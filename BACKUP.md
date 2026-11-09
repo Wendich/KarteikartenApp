@@ -392,6 +392,113 @@ GRUB-Menü (Umschalttaste bzw. Esc), „Advanced options“ → „recovery mode
 „root shell“, dann `mount -o remount,rw /` und `passwd confiuszius`. Die Platte
 ist nicht verschlüsselt, das funktioniert also ohne weitere Schlüssel.
 
+## Entwickeln mit der lokalen KI
+
+Seit die App auf dem Server läuft, lässt sie sich dort auch weiterentwickeln —
+mit dem eigenen Sprachmodell auf Knoten 1, ohne Kosten und ohne dass Code den
+Rechner verlässt.
+
+### Git: das Sicherheitsnetz
+
+Das Projekt liegt in einem lokalen Git-Repository. Das ist die Grundlage für
+alles Weitere: Jede KI-Änderung wird ein eigener Commit und lässt sich mit
+`/undo` oder `git revert` zurücknehmen.
+
+**Git ersetzt die USB-Sicherung nicht.** Bewusst nicht im Repository:
+
+| Ausgeschlossen | Grund |
+|---|---|
+| `karteikarten.db`, `wwwroot/uploads/` | Daten der Benutzer |
+| `appsettings.Production.json` | maschinenspezifisch, enthält die Freigabeliste |
+| `bin/`, `obj/`, `.vs/` | Bauergebnisse |
+| `App_Data/openttd/server/`, `openschafkopf`, `spiele/openttd/engine/` | Fremdmaterial und kompilierte Programme (87 MB) |
+
+Dadurch bleibt das Repository bei rund 30 MB statt 264 MB. Der vollständige
+Bestand — inklusive Datenbank und Spieldateien — kommt weiterhin ausschließlich
+aus der USB-Sicherung.
+
+**Vor dem ersten Hochladen zu GitHub** die Absenderadresse anpassen, sonst wird
+der Commit deinem Konto nicht zugeordnet:
+
+```sh
+git config user.email "deine-adresse@example.com"
+```
+
+### Aider im Terminal
+
+Installiert über `uv` im Heimverzeichnis, ohne `sudo`. Gestartet wird er mit dem
+Kürzel `ki`, das Schlüssel und Adresse selbst setzt und Aider auf Knoten 0
+bindet:
+
+```sh
+cd ~/KI-Ordner/Karteikarten\ App
+ki "Karteikarten WebApp/Services/LokaleKi.cs"
+```
+
+Immer **nur die Dateien nennen, um die es geht**. Der Kontext fasst 16 384
+Token; eine Datei mit 130 Zeilen verbraucht davon bereits rund 6 000. „Lies das
+ganze Projekt“ funktioniert nicht.
+
+Zwei Betriebsarten, der Unterschied ist wichtig:
+
+* `/ask <Frage>` — antwortet nur, ändert **nichts**. Für Verständnisfragen.
+* Normale Eingabe — das Modell ändert Dateien und committet selbst.
+
+Ohne `/ask` versucht das Modell fast jede Äußerung als Änderungsauftrag zu
+deuten: Auf die Bitte „erkläre mir diese Klasse“ wollte es prompt einen
+Kommentarblock in die Datei schreiben. Zum gefahrlosen Ausprobieren:
+
+```sh
+ki --dry-run "Datei.cs"      # zeigt Änderungen an, schreibt sie nicht
+```
+
+Nützliche Befehle im Gespräch: `/undo` nimmt den letzten Commit zurück,
+`/diff` zeigt das zuletzt Geänderte, `/drop` entfernt Dateien aus dem Kontext,
+`/clear` leert den Verlauf (hilft, wenn der Kontext voll ist).
+
+**Nach jeder KI-Änderung die Tests laufen lassen** — das ersetzt einen großen
+Teil der Sorgfalt, die sonst ein Mensch leisten müsste:
+
+```sh
+cd ~/KI-Ordner/Karteikarten\ App/Tests/Spiele.Regression
+taskset -c 0-47,96-143 dotnet run
+```
+
+### VS Code mit Continue
+
+Einmalig als root:
+
+```sh
+sudo bash deploy/server/entwicklungswerkzeuge.sh
+```
+
+Danach als normaler Benutzer die Erweiterung:
+
+```sh
+code --install-extension Continue.continue
+```
+
+Die Anbindung steht in `~/.continue/config.yaml` (Rechte 0600, enthält den
+Schlüssel im Klartext). Eingerichtet sind Chat, Bearbeiten und Übernehmen —
+**keine** automatische Vervollständigung beim Tippen: Dafür bräuchte es ein
+Modell mit Fill-in-the-Middle-Unterstützung, und ein allgemeines Chatmodell
+liefert dabei nur Unsinn.
+
+Wird der Schlüssel des Sprachmodells neu erzeugt, muss er hier **und** in
+`~/.config/blueprinthub/lokale-ki.key` nachgezogen werden.
+
+### Was das Modell nicht kann
+
+Es sagt Token für Token das nächste wahrscheinliche Wort voraus. Seine Gewichte
+sind eingefroren, es lernt im Betrieb nichts dazu und erinnert sich nach dem
+Gespräch an nichts. Es prüft seine Vorschläge nicht und merkt eigene Fehler
+nicht.
+
+Belege aus dem eigenen Betrieb: Es empfahl `ua` statt `pro` — ein seit Jahren
+veralteter Befehl — und riet zu einem überflüssigen Paket. Auf eine reine
+Verständnisfrage wollte es ungefragt Dateien ändern. Prüfe deshalb besonders
+Befehle, Paketnamen und Versionsangaben nach, und verlasse dich auf die Tests.
+
 ## Wiederherstellung
 
 Zuerst in einen **leeren, privaten lokalen Ordner**, niemals über eine laufende
