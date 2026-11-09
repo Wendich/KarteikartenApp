@@ -286,7 +286,8 @@
                             var aktivesModell = Model.AktivesModell;
                             var claudeModelle = AiModellKatalog.Claude;
                             var openAiModelle = AiModellKatalog.OpenAi;
-                            var modellInListe = claudeModelle.Contains(aktivesModell) || openAiModelle.Contains(aktivesModell);
+                            var modellInListe = claudeModelle.Contains(aktivesModell) || openAiModelle.Contains(aktivesModell)
+                                || (Model.DarfLokal && aktivesModell == Model.LokalModell);
                             <div class="modell-leiste mt-2" role="tablist" aria-label="Schlüsselauswahl">
                                 <span class="modell-leiste-label">Schlüssel:</span>
                                 @foreach (var p in Model.Profile)
@@ -303,6 +304,12 @@
                                     @if (!modellInListe)
                                     {
                                         <option value="@aktivesModell" selected>@aktivesModell (aktuell)</option>
+                                    }
+                                    @if (Model.DarfLokal && !string.IsNullOrWhiteSpace(Model.LokalModell))
+                                    {
+                                        <optgroup label="🏠 Zuhause gehostet">
+                                            <option value="@Model.LokalModell" selected="@(Model.LokalModell == aktivesModell)">@Model.LokalModell</option>
+                                        </optgroup>
                                     }
                                     <optgroup label="Claude">
                                         @foreach (var m in claudeModelle)

@@ -86,6 +86,12 @@ public class IndexModel : PageModel
 
     private string Benutzer => User.Identity!.Name!;
 
+    /// <summary>true, wenn dieses Konto das selbst gehostete Modell benutzen darf.</summary>
+    public bool DarfLokal => _lokal.DarfNutzen(User.Identity?.Name);
+
+    /// <summary>Modellname des eigenen Servers, für die Auswahlliste.</summary>
+    public string LokalModell => _lokal.StandardModell;
+
     public async Task<IActionResult> OnGetAsync(int? chatId, bool antwort = false)
     {
         await LadeSeitenleisteAsync();

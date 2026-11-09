@@ -304,6 +304,14 @@ In der KI-Anbieterauswahl steht neben Anthropic und OpenAI ein dritter Eintrag:
 **🏠 Zuhause gehostet**. Er benutzt das Sprachmodell auf dem eigenen Server
 (Knoten 1), kostet nichts und verlässt den Rechner nicht.
 
+Mehrere Anbieter nebeneinander sind möglich: Unter *Einstellungen* lassen sich
+beliebig viele Profile anlegen — etwa eines für Anthropic, eines für OpenAI und
+eines für das eigene Modell. Im Chat erscheinen sie als Leiste **„Schlüssel:“**
+unter dem Eingabefeld; ein Klick wechselt den Anbieter samt hinterlegtem Modell,
+ohne die Einstellungen zu öffnen. Die Modellauswahl daneben zeigt bei
+freigeschaltetem Konto zusätzlich die Gruppe **🏠 Zuhause gehostet** mit dem
+Modell des eigenen Servers.
+
 Eingerichtet wird er ausschließlich über `appsettings.Production.json`:
 
 ```json
@@ -368,6 +376,63 @@ Eigenes Sprachmodell aktiv: http://127.0.0.1:8080/v1, freigeschaltet für 2 Kont
 
 Fehlt diese Zeile, ist der Abschnitt nicht eingerichtet oder die Freigabeliste
 ist leer.
+
+### Bildschirm, Desktop und Terminals
+
+Am Server hängt ein Bildschirm an der Onboard-Grafik (ASPEED, Ausgang `VGA-1`).
+Die Radeon VII bleibt dem Sprachmodell vorbehalten und wird für die Anzeige
+**nicht** benutzt.
+
+Der Desktop (XFCE über `lightdm`, eingerichtet mit `deploy/server/desktop.sh`)
+läuft auf dem virtuellen Terminal **vt7**. Die Textkonsolen daneben bleiben
+davon unberührt — eine Anmeldung auf `tty1` läuft also weiter, auch wenn der
+Desktop den Bildschirm zeigt.
+
+| Tastenkombination | Ziel |
+| --- | --- |
+| `Strg`+`Alt`+`F1` | Textkonsole 1 — die ursprüngliche Anmeldung samt Verlauf |
+| `Strg`+`Alt`+`F2` … `F6` | weitere Textkonsolen |
+| `Strg`+`Alt`+`F7` | zurück zum Desktop |
+
+Im Desktop selbst gibt es `xfce4-terminal`. Ob eine alte Sitzung noch lebt,
+verrät `ps -eo tty,pid,etime,comm | grep tty1`; die eingegebenen Befehle stehen
+zusätzlich in `~/.bash_history`, der Systemverlauf in `journalctl`.
+
+### Wiederkehrende AppArmor-Meldungen
+
+Ubuntu liefert `who` inzwischen aus dem Paket `coreutils-from-uutils` (eine
+Neufassung in Rust). Dessen AppArmor-Profil erlaubt kein Lesen von
+`/etc/passwd` — dadurch zeigen `who` und `w` die Benutzernummer `1000` statt
+`confiuszius`, und bei **jeder** Anmeldung landen mehrere Zeilen
+`apparmor="DENIED" … comm="who"` im Kernelprotokoll. Auf dem Bildschirm kann
+das wie ein Dauerfehler wirken; mit der Grafikkarte hat es nichts zu tun.
+
+Reparatur (einmalig):
+
+```sh
+sudo bash deploy/server/apparmor-who-fix.sh
+```
+
+Das Skript legt nur `/etc/apparmor.d/local/who` an — die Originaldatei bleibt
+unangetastet und wird weiter von Paketaktualisierungen gepflegt.
+
+Prüfen, ob noch etwas abgelehnt wird:
+
+```sh
+journalctl -k -b | grep apparmor | grep DENIED
+```
+
+Davon zu unterscheiden sind Zeilen wie
+
+```
+workqueue: amdgpu_amdkfd_restore_userptr_worker [amdgpu] hogged CPU for >10000us
+```
+
+Das ist eine **Warnung, kein Fehler**: Ein Arbeitsauftrag der Grafikkarte lief
+länger als 10 ms am Stück. Der Kernel meldet sie nur, wenn sich der Zähler etwa
+verdoppelt (5, 11, 35, 131 …), sie wird also immer seltener. Sie tritt auf,
+während das Sprachmodell Speicher auf der Karte umschichtet, und erfordert
+nichts.
 
 ### Passwort des Serverkontos vergessen
 
@@ -483,6 +548,17 @@ Schlüssel im Klartext). Eingerichtet sind Chat, Bearbeiten und Übernehmen —
 **keine** automatische Vervollständigung beim Tippen: Dafür bräuchte es ein
 Modell mit Fill-in-the-Middle-Unterstützung, und ein allgemeines Chatmodell
 liefert dabei nur Unsinn.
+
+Wichtig ist der Block, der das Denken abschaltet — ohne ihn bleiben die
+Antworten **leer**, weil alle Token in den Gedankengang fließen (siehe
+„Anbieter Zuhause gehostet“):
+
+```yaml
+    requestOptions:
+      extraBodyProperties:
+        chat_template_kwargs:
+          enable_thinking: false
+```
 
 Wird der Schlüssel des Sprachmodells neu erzeugt, muss er hier **und** in
 `~/.config/blueprinthub/lokale-ki.key` nachgezogen werden.
