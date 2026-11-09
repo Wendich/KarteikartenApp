@@ -1,0 +1,117 @@
+@page "{id:int}"
+@using System.Text.Json
+@model Karteikarten_WebApp.Pages.Lernen.OeffentlichModel
+@{
+    var stapelName = Model.Stapel!.Name;
+    var hatBeschreibung = !string.IsNullOrWhiteSpace(Model.Stapel.Beschreibung);
+    var kurz = hatBeschreibung
+        ? Model.Stapel.Beschreibung!.Trim()
+        : $"Karteikarten-Stapel „{stapelName}“ mit {Model.Gesamt} Karten.";
+    ViewData["Title"] = stapelName + " – Karteikarten kostenlos lernen";
+    ViewData["Description"] = $"{stapelName}: {Model.Gesamt} Karteikarten kostenlos und ohne Konto lernen." + (hatBeschreibung ? " " + kurz : "");
+    var basisUrl = $"{Request.Scheme}://{Request.Host}";
+}
+
+<div class="container my-4" id="oe-lernen" data-stapel="@Model.Stapel.Id" data-gesamt="@Model.Gesamt"
+     data-url="@Url.Page("/Lernen/Oeffentlich", "Karten", new { id = Model.Stapel.Id })"
+     data-karten="@JsonSerializer.Serialize(Model.Karten, new JsonSerializerOptions(JsonSerializerDefaults.Web))">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h1 class="fw-bold h2">🎓 @Model.Stapel.Name</h1>
+        <a asp-page="/Index" class="btn btn-outline-secondary">⬅️ Zurück</a>
+    </div>
+    <p class="text-muted mb-2">@kurz</p>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="badge bg-secondary fs-6">@Model.Gesamt Karteikarten</span>
+        <a href="#oe-bereich" class="btn btn-primary" id="oe-start">▶ Lernen starten</a>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form method="post" asp-page-handler="Kopieren" asp-route-id="@Model.Stapel.Id" class="m-0">
+                <button type="submit" class="btn btn-outline-primary" title="Als eigenen Stapel kopieren und weiterbearbeiten">📋 In meine Stapel kopieren</button>
+            </form>
+        }
+        else
+        {
+            <a asp-page="/Konto/Registrieren" class="btn btn-outline-primary" title="Mit Konto lässt sich der Stapel kopieren und bearbeiten">📋 Kopieren (Konto nötig)</a>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-success" role="status">@Model.Meldung</div>
+    }
+    <div class="alert alert-info small" role="note">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <text>Dies ist ein öffentlicher Stapel. Dein Fortschritt wird nur in diesem Browser gespeichert.</text>
+        }
+        else
+        {
+            <text>Du lernst ohne Konto. Dein Fortschritt wird nur in diesem Browser gespeichert.
+            <a asp-page="/Konto/Registrieren" class="alert-link">Kostenloses Konto erstellen</a>, um überall zu lernen und eigene Karten anzulegen.</text>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-3 small mb-2">
+        <span id="oe-zaehler" role="status"></span>
+        <label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="oe-umgekehrt" /> 🔄 Rückseite zuerst</label>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="oe-reset">Fortschritt zurücksetzen</button>
+    </div>
+    <div class="progress mb-3" role="progressbar" aria-label="Gelernt"><div class="progress-bar bg-success" id="oe-balken" style="width:0%"></div></div>
+
+    <div id="oe-laedt" class="text-center text-muted py-5 d-none" role="status">Weitere Karten werden geladen …</div>
+
+    <div id="oe-fertig" class="text-center py-5 d-none">
+        <div class="fs-1 fw-bold text-success mb-3">🎉 Alles geschafft!</div>
+        <p class="fs-5 text-muted">Im Moment sind keine Karten fällig.</p>
+        <button type="button" class="btn btn-outline-primary" id="oe-ueben">🔁 Trotzdem weiter üben</button>
+    </div>
+
+    <div id="oe-bereich" class="lern-bereich">
+        <div class="karteikarte">
+            <div class="karte-innen" title="Antippen: Antwort zeigen">
+                <div class="karte-seite"><span class="karte-label">Frage</span><img id="oe-bild-v" class="karte-bild d-none" alt="Bild zur Frage" /><div class="karte-inhalt" id="oe-text-v"></div></div>
+                <div class="karte-seite rueckseite"><span class="karte-label">Antwort</span><img id="oe-bild-h" class="karte-bild d-none" alt="Bild zur Antwort" /><div class="karte-inhalt" id="oe-text-h"></div></div>
+            </div>
+        </div>
+        <div class="text-center text-muted small mt-2 umdreh-hinweis">Karte antippen oder <kbd>Leertaste</kbd> drücken</div>
+        <div class="text-center mt-3">
+            <div class="aktion-aufdecken"><button type="button" class="btn btn-primary btn-riesig btn-aufdecken" id="oe-aufdecken">Antwort zeigen</button></div>
+            <div class="aktion-einstufen">
+                <div class="gruppen-bewertung-label mb-2">Wie gut kanntest du die Karte? <span class="text-muted small">(Tasten <kbd>1</kbd>–<kbd>4</kbd>)</span></div>
+                <div class="bewertung-reihe">
+                    <button type="button" class="btn btn-danger bewertung-btn" data-b="1" data-taste="1">🔁 Nochmal</button>
+                    <button type="button" class="btn btn-warning bewertung-btn" data-b="2" data-taste="2">😅 Schwer</button>
+                    <button type="button" class="btn btn-success bewertung-btn" data-b="3" data-taste="3">👍 Gut</button>
+                    <button type="button" class="btn btn-primary bewertung-btn" data-b="4" data-taste="4">🚀 Leicht</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container mb-4">
+    <section class="mb-4">
+        <p class="text-muted small mb-0">Der Stapel enthält insgesamt @Model.Gesamt Karteikarten. @(User.Identity?.IsAuthenticated == true ? "Dein Fortschritt bleibt in diesem Browser gespeichert." : "Du lernst ohne Konto, dein Fortschritt bleibt in diesem Browser gespeichert.")</p>
+    </section>
+    @Karteikarten_WebApp.Services.StrukturierteDaten.Skript(new Dictionary<string, object>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "Course",
+        ["name"] = stapelName,
+        ["description"] = kurz,
+        ["inLanguage"] = "de",
+        ["url"] = basisUrl + "/lernen/oeffentlich/" + Model.Stapel.Id,
+        ["isAccessibleForFree"] = true,
+        ["provider"] = new Dictionary<string, object> { ["@type"] = "Organization", ["name"] = "BlueprintHub", ["url"] = basisUrl }
+    })
+    <details class="small text-muted">
+        <summary>🚩 Diesen Stapel melden</summary>
+        <form method="post" asp-page-handler="Melden" asp-route-id="@Model.Stapel.Id" class="mt-2 d-flex flex-wrap gap-2">
+            <input asp-for="Grund" class="form-control" maxlength="500" placeholder="Was ist das Problem? (z. B. Urheberrecht, beleidigend, Spam)" required style="max-width:480px" />
+            <button type="submit" class="btn btn-outline-danger btn-sm">Melden</button>
+        </form>
+    </details>
+</div>
+
+@section Scripts {
+    <script src="~/js/oeffentlich-lernen.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,38 @@
+name: blueprinthub-umami
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:3.4.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:${POSTGRES_PASSWORD:?Passwort fehlt}@db:5432/umami
+      APP_SECRET: ${APP_SECRET:?App-Secret fehlt}
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?2FA-Schluessel fehlt}
+      DISABLE_TELEMETRY: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Passwort fehlt}
+    volumes:
+      - daten:/var/lib/postgresql/data
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+volumes:
+  daten:

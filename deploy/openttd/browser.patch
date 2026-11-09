@@ -1,0 +1,90 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -366,7 +366,8 @@
+     add_definitions(-s DISABLE_EXCEPTION_CATCHING=0)
+ 
+     # Export functions to Javascript.
+-    target_link_libraries(WASM::WASM INTERFACE "-s EXPORTED_FUNCTIONS='[\"_main\", \"_em_openttd_add_server\"]' -s EXPORTED_RUNTIME_METHODS='[\"cwrap\"]'")
++    target_link_libraries(WASM::WASM INTERFACE "-s EXPORTED_FUNCTIONS='[\"_main\", \"_em_openttd_add_server\"]' -s EXPORTED_RUNTIME_METHODS='[\"cwrap\", \"FS\"]'")
++    target_link_libraries(WASM::WASM INTERFACE "-s DYNAMIC_EXECUTION=0")
+ 
+     # Preload all the files we generate during build.
+     # As we do not compile with FreeType / FontConfig, we also have no way to
+@@ -376,6 +377,7 @@
+     # only ship the English language.
+     target_link_libraries(WASM::WASM INTERFACE "--preload-file ${CMAKE_BINARY_DIR}/baseset@/baseset")
+     target_link_libraries(WASM::WASM INTERFACE "--preload-file ${CMAKE_BINARY_DIR}/lang/english.lng@/lang/english.lng")
++    target_link_libraries(WASM::WASM INTERFACE "--preload-file ${CMAKE_BINARY_DIR}/lang/german.lng@/lang/german.lng")
+     target_link_libraries(WASM::WASM INTERFACE "--preload-file ${CMAKE_SOURCE_DIR}/bin/ai@/ai")
+     target_link_libraries(WASM::WASM INTERFACE "--preload-file ${CMAKE_SOURCE_DIR}/bin/game@/game")
+     # Documentation files for the in-game text file viewer
+--- a/os/emscripten/pre.js
++++ b/os/emscripten/pre.js
+@@ -1,24 +1,10 @@
+-Module.arguments.push('-mnull', '-snull', '-vsdl');
++Module.arguments.push('-mnull', '-ssdl', '-vsdl');
+-Module['websocket'] = { url: function(host, port, proto) {
+-    /* openttd.org hosts a WebSocket proxy for the content service. */
+-    if (host == "content.openttd.org" && port == 3978 && proto == "tcp") {
+-        return "wss://bananas-server.openttd.org/";
+-    }
+-
+-    /* Everything else just tries to make a default WebSocket connection.
+-     * If you run your own server you can setup your own WebSocket proxy in
+-     * front of it and let people connect to your server via the proxy. You
+-     * are best to add another "if" statement as above for this. */
+-
+-    if (location.protocol === 'https:') {
+-        /* Insecure WebSockets do not work over HTTPS, so we force
+-         * secure ones. */
+-        return 'wss://';
+-    } else {
+-        /* Use the default provided by Emscripten. */
+-        return null;
++Module['websocket'] = {
++    subprotocol: null,
++    url: function(host, port, proto) {
++        return Module['openttdResolveWebSocketUrl'](host, port, proto);
+     }
+-} };
++};
+ 
+ Module.preRun.push(function() {
+     personal_dir = '/home/web_user/.openttd';
+@@ -119,8 +105,11 @@
+    {
+        let func = Module['websocket']['url'];
+        Module['websocket']['url'] = func(addr, port, (sock.type == 2) ? 'udp' : 'tcp');
+-       let ret = SOCKFS.websocket_sock_ops.createPeer_(sock, addr, port);
+-       Module['websocket']['url'] = func;
+-       return ret;
++       try {
++           return SOCKFS.websocket_sock_ops.createPeer_(sock, addr, port);
++       } finally {
++           /* Do not leave a string instead of the URL factory on failure. */
++           Module['websocket']['url'] = func;
++       }
+    }
+ });
+--- a/src/sound/sdl2_s.cpp
++++ b/src/sound/sdl2_s.cpp
+@@ -15,6 +15,9 @@
+ #include "../mixer.h"
+ #include "sdl_s.h"
+ #include <SDL.h>
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ 
+ #include "../safeguards.h"
+ 
+@@ -57,6 +60,9 @@
+ 	SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &spec, &spec_actual, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+ 	MxInitialize(spec_actual.freq);
+ 	SDL_PauseAudioDevice(dev, 0);
++#ifdef __EMSCRIPTEN__
++	EM_ASM({ Module['openttdInitializeAudio'](); });
++#endif
+ 	return std::nullopt;
+ }
+ 

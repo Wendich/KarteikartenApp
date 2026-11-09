@@ -1,0 +1,180 @@
+@page
+@using System.Text.Encodings.Web
+@inject HtmlEncoder Enc
+@model Karteikarten_WebApp.Pages.Community.IndexModel
+@{
+    ViewData["Title"] = "Community-Chat";
+    var kanal = Model.AktuellerKanal;
+}
+
+<div class="d-flex flex-column h-100 community-layout">
+    <div class="border-bottom p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="h5 mb-0 fw-bold">💬 Community@(kanal is null ? "" : " · # " + kanal.Name)</h1>
+            <span class="text-muted small">@(kanal?.Beschreibung)</span>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a asp-page="/Community/Entdecken" class="btn btn-outline-secondary btn-sm">🔎 Entdecken</a>
+            <a asp-page="/Community/Sicherheit" class="btn btn-outline-secondary btn-sm">🛡️ Sicherheit@(Model.IstModerator ? " &amp; Moderation" : "")</a>
+            <a asp-page="/Community/Index" asp-route-kanal="@Model.Kanal" class="btn btn-outline-secondary btn-sm" title="Neu laden">🔄</a>
+        </div>
+    </div>
+
+    <ul class="nav nav-pills px-3 py-2 border-bottom gap-1 flex-nowrap overflow-auto">
+        @foreach (var k in Model.Kanaele)
+        {
+            <li class="nav-item">
+                <a class="nav-link py-1 @(k.Id == kanal?.Id ? "active" : "")" asp-page="/Community/Index" asp-route-kanal="@k.Slug">
+                    # @k.Name
+                    @if (k.UngeleseneErwaehnungen > 0)
+                    {
+                        <span class="badge bg-danger" title="Ungelesene Erwähnungen">@@@k.UngeleseneErwaehnungen</span>
+                    }
+                </a>
+            </li>
+        }
+        @if (Model.IstModerator)
+        {
+            <li class="nav-item">
+                <button type="button" class="nav-link py-1" data-bs-toggle="collapse" data-bs-target="#kanalAnlegen">➕ Kanal</button>
+            </li>
+        }
+    </ul>
+
+    @if (Model.IstModerator)
+    {
+        <div class="collapse border-bottom p-3" id="kanalAnlegen">
+            <form method="post" asp-page-handler="KanalAnlegen" asp-route-kanal="@Model.Kanal" class="d-flex gap-2 flex-wrap">
+                <input name="KanalName" class="form-control w-auto" placeholder="Kanalname" maxlength="40" required />
+                <input name="KanalBeschreibung" class="form-control w-auto flex-grow-1" placeholder="Beschreibung (optional)" maxlength="120" />
+                <button type="submit" class="btn btn-primary">Anlegen</button>
+            </form>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(Model.Meldung))
+    {
+        <div class="alert alert-info m-3 mb-0 py-2">@Model.Meldung</div>
+    }
+
+    @* Neueste Nachricht zuerst im HTML – CSS (column-reverse) hält die Ansicht unten. *@
+    <div class="nachrichten p-3">
+        @foreach (var n in Enumerable.Reverse(Model.Nachrichten))
+        {
+            <div class="nachricht @(n.Eigene ? "user" : "assistent")" id="n@(n.Id)">
+                <div class="nachricht-kopf">
+                    <span class="nachricht-rolle">
+                        @if (n.BenutzerId > 0)
+                        {
+                            <a asp-page="/Community/Profil" asp-route-id="@n.BenutzerId" class="community-autor" title="Profil ansehen">
+                                <span class="community-avatar avatar-f@(n.AvatarFarbe)">@n.Initial</span>@n.AnzeigeName
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="community-autor"><span class="community-avatar avatar-f@(n.AvatarFarbe)">@n.Initial</span>@n.AnzeigeName</span>
+                        }
+                        <span class="community-zeit">· @n.ZeitText</span>
+                        @if (n.Verborgen)
+                        {
+                            <span class="badge bg-warning text-dark">verborgen</span>
+                        }
+                    </span>
+                    <span class="d-inline-flex gap-1 align-items-center">
+                        <a asp-page="/Community/Index" asp-route-kanal="@Model.Kanal" asp-route-antwortAuf="@n.Id" class="kopier-btn" title="Antworten">↩️</a>
+                        @if (n.Eigene)
+                        {
+                            <form method="post" asp-page-handler="Loeschen" asp-route-kanal="@Model.Kanal" class="m-0 d-inline">
+                                <input type="hidden" name="NachrichtId" value="@n.Id" />
+                                <button type="submit" class="kopier-btn kopier-btn-loeschen" title="Eigene Nachricht löschen">🗑️</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <details class="d-inline position-relative">
+                                <summary class="kopier-btn" style="list-style:none;cursor:pointer" title="Melden / Blockieren">⋯</summary>
+                                <div class="card card-body p-2 position-absolute end-0 shadow" style="z-index:5;min-width:240px">
+                                    @if (n.Gemeldet)
+                                    {
+                                        <div class="small text-muted mb-1">Du hast diese Nachricht gemeldet.</div>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="Melden" asp-route-kanal="@Model.Kanal" class="mb-2">
+                                            <input type="hidden" name="NachrichtId" value="@n.Id" />
+                                            <input name="Grund" class="form-control form-control-sm mb-1" maxlength="300" placeholder="Grund (optional)" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger w-100">🚩 Melden</button>
+                                        </form>
+                                    }
+                                    @if (n.BenutzerId > 0)
+                                    {
+                                        <form method="post" asp-page-handler="Blockieren" asp-route-kanal="@Model.Kanal" class="m-0"
+                                              onsubmit="return confirm('Diesen Nutzer blockieren? Seine Nachrichten werden dir nicht mehr angezeigt.');">
+                                            <input type="hidden" name="BenutzerIdZiel" value="@n.BenutzerId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary w-100">🚫 Nutzer blockieren</button>
+                                        </form>
+                                    }
+                                </div>
+                            </details>
+                        }
+                        @if (Model.IstModerator)
+                        {
+                            <form method="post" asp-page-handler="@(n.Verborgen ? "Wiederherstellen" : "Verbergen")" asp-route-kanal="@Model.Kanal" class="m-0 d-inline">
+                                <input type="hidden" name="NachrichtId" value="@n.Id" />
+                                <button type="submit" class="kopier-btn" title="@(n.Verborgen ? "Wiederherstellen" : "Verbergen")">@(n.Verborgen ? "👁️" : "🙈")</button>
+                            </form>
+                        }
+                    </span>
+                </div>
+                @if (n.Antwort is not null)
+                {
+                    <div class="small text-muted border-start border-3 ps-2 mb-1">
+                        @if (n.Antwort.Verfuegbar)
+                        {
+                            <span>↩️ <strong>@n.Antwort.Autor</strong>: @n.Antwort.Vorschau</span>
+                        }
+                        else
+                        {
+                            <span>↩️ Ursprüngliche Nachricht nicht verfügbar</span>
+                        }
+                    </div>
+                }
+                <div class="inhalt">@Html.Raw(Karteikarten_WebApp.Pages.Community.IndexModel.MitErwaehnungen(n.Inhalt, n.Erwaehnt, Enc))</div>
+                <div class="d-flex gap-1 flex-wrap mt-1">
+                    @foreach (var r in n.Reaktionen)
+                    {
+                        <form method="post" asp-page-handler="Reagieren" asp-route-kanal="@Model.Kanal" class="m-0">
+                            <input type="hidden" name="NachrichtId" value="@n.Id" />
+                            <input type="hidden" name="Emoji" value="@r.Emoji" />
+                            <button type="submit" class="btn btn-sm py-0 @(r.Selbst ? "btn-primary" : "btn-outline-secondary")">@r.Emoji@(r.Anzahl > 0 ? " " + r.Anzahl : "")</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+        @if (Model.Nachrichten.Count == 0)
+        {
+            <div class="text-muted">Noch keine Nachrichten in diesem Kanal. Schreib unten die erste!</div>
+        }
+    </div>
+
+    <div class="border-top p-3">
+        @if (Model.AntwortZiel is not null)
+        {
+            <div class="small mb-2 d-flex justify-content-between">
+                <span>↩️ Antwort an <strong>@Model.AntwortZiel.Autor</strong>: @Model.AntwortZiel.Vorschau</span>
+                <a asp-page="/Community/Index" asp-route-kanal="@Model.Kanal">Abbrechen</a>
+            </div>
+        }
+        <form method="post" asp-page-handler="Senden" asp-route-kanal="@Model.Kanal">
+            @if (Model.AntwortZiel is not null)
+            {
+                <input type="hidden" name="AntwortAuf" value="@Model.AntwortZiel.Id" />
+            }
+            <div class="d-flex gap-2">
+                <textarea asp-for="NeueNachricht" class="form-control" rows="2" placeholder="Nachricht in # @(kanal?.Name) … (@@Anzeigename erwähnt jemanden)" maxlength="1000"></textarea>
+                <button type="submit" class="btn btn-primary align-self-end btn-gross">Senden</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,36 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Stapel.BearbeitenModel
+@{
+    ViewData["Title"] = "Stapel bearbeiten";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    <h1 class="fw-bold mb-4">✏️ Stapel bearbeiten</h1>
+
+    <form method="post">
+        <input type="hidden" asp-for="Stapel.Id" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+        <div class="mb-3">
+            <label asp-for="Stapel.Name" class="form-label fw-semibold fs-5"></label>
+            <input asp-for="Stapel.Name" class="form-control form-control-lg" />
+            <span asp-validation-for="Stapel.Name" class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Stapel.Beschreibung" class="form-label fw-semibold fs-5"></label>
+            <textarea asp-for="Stapel.Beschreibung" class="form-control form-control-lg" rows="3"></textarea>
+            <span asp-validation-for="Stapel.Beschreibung" class="text-danger"></span>
+        </div>
+
+        <div class="form-check mb-4">
+            <input asp-for="Stapel.Favorit" class="form-check-input" />
+            <label asp-for="Stapel.Favorit" class="form-check-label">⭐ Als Favorit markieren</label>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary btn-lg btn-gross">💾 Speichern</button>
+            <a asp-page="/Stapel/Detail" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+        </div>
+    </form>
+</div>

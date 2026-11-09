@@ -1,0 +1,482 @@
+@page "{chatId:int?}"
+@model Karteikarten_WebApp.Pages.ApiChat.IndexModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = "AI API Chat";
+}
+
+<div class="row g-0 chat-layout">
+    <div class="col-md-3 sidebar">
+        <div class="p-3">
+            <form method="post" asp-page-handler="NeuerChat">
+                <input type="hidden" name="ZielOrdnerId" value="0" />
+                <button type="submit" class="btn btn-primary w-100 mb-2">➕ Neuer Chat</button>
+            </form>
+
+            <form method="post" asp-page-handler="NeuerOrdner" class="d-flex gap-1 mb-3">
+                <input asp-for="OrdnerName" class="form-control form-control-sm" placeholder="Neuer Ordner" />
+                <button type="submit" class="btn btn-outline-secondary btn-sm">+</button>
+            </form>
+            <form method="get" class="mb-3">
+                <input type="search" name="Suche" value="@Model.Suche" class="form-control form-control-sm"
+                       placeholder="Chats und Nachrichten suchen …" aria-label="Chats und Nachrichten suchen" />
+            </form>
+
+            <a asp-page="/ApiChat/Einstellungen" class="btn btn-outline-warning btn-sm w-100 mb-3">⚙️ API-Einstellungen</a>
+            @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+            {
+                <div class="alert alert-info small py-2">@Model.Meldung</div>
+            }
+
+            @if (!Model.HatApiKey)
+            {
+                <div class="alert alert-warning small py-2 mb-3">Noch kein API-Key hinterlegt.</div>
+            }
+
+            <hr />
+
+            @if (Model.Vorlagen.Count > 0)
+            {
+                <div class="fw-semibold small mb-1">🎭 Gespeicherte Rollen</div>
+                @foreach (var vorlage in Model.Vorlagen)
+                {
+                    <div class="d-flex justify-content-between align-items-center small mb-1">
+                        <span class="text-truncate" title="@vorlage.Prompt">@vorlage.Name</span>
+                        <form method="post" asp-page-handler="VorlageLoeschen" class="m-0">
+                            <input type="hidden" name="id" value="@vorlage.Id" />
+                            <input type="hidden" name="ChatId" value="@Model.AktiverChat?.Id" />
+                            <input type="hidden" name="Suche" value="@Model.Suche" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger p-0 px-1" title="Vorlage löschen">×</button>
+                        </form>
+                    </div>
+                }
+                <hr />
+            }
+
+            @foreach (var ordner in Model.Ordner)
+            {
+                @if (!Model.Chats.Any(c => c.OrdnerId == ordner.Id))
+                {
+                    continue;
+                }
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="fw-semibold small">📁 @ordner.Name</div>
+                    <div class="d-flex gap-1">
+                        <form method="post" asp-page-handler="NeuerChat" class="m-0">
+                            <input type="hidden" name="ZielOrdnerId" value="@ordner.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary p-0 px-1" title="Chat in diesem Ordner">+</button>
+                        </form>
+                        <form method="post" asp-page-handler="LoeschenOrdner" class="m-0">
+                            <input type="hidden" name="ZielOrdnerId" value="@ordner.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger p-0 px-1" title="Ordner löschen">×</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="ms-2 mb-2">
+                    @foreach (var chat in Model.Chats.Where(c => c.OrdnerId == ordner.Id))
+                    {
+                        <div class="d-flex justify-content-between align-items-center">
+                            <a asp-page="/ApiChat/Index" asp-route-chatId="@chat.Id" asp-route-Suche="@Model.Suche" class="chat-link @(Model.AktiverChat?.Id == chat.Id ? "active" : "")">@chat.Titel</a>
+                            <div class="d-flex gap-1">
+                                <form method="post" asp-page-handler="Favorit" class="m-0">
+                                    <input type="hidden" name="ChatId" value="@chat.Id" />
+                                    <input type="hidden" name="Suche" value="@Model.Suche" />
+                                    <button type="submit" class="btn btn-sm btn-outline-warning p-0 px-1" title="@(chat.Favorit ? "Favorit lösen" : "Chat favorisieren")">@(chat.Favorit ? "★" : "☆")</button>
+                                </form>
+                                <a asp-page="/ApiChat/Umbenennen" asp-route-id="@chat.Id" class="btn btn-sm btn-outline-secondary p-0 px-1" title="Chat umbenennen">✏️</a>
+                                <form method="post" asp-page-handler="LoeschenChat" class="m-0">
+                                    <input type="hidden" name="ChatId" value="@chat.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger p-0 px-1" title="Chat löschen">×</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                    @if (!Model.Chats.Any(c => c.OrdnerId == ordner.Id))
+                    {
+                        <div class="text-muted small">(leer)</div>
+                    }
+                </div>
+            }
+
+            <div class="fw-semibold small mb-1">🗂️ Ohne Ordner</div>
+            <div class="ms-2">
+                @foreach (var chat in Model.Chats.Where(c => c.OrdnerId is null))
+                {
+                    <div class="d-flex justify-content-between align-items-center">
+                        <a asp-page="/ApiChat/Index" asp-route-chatId="@chat.Id" asp-route-Suche="@Model.Suche" class="chat-link @(Model.AktiverChat?.Id == chat.Id ? "active" : "")">@chat.Titel</a>
+                        <div class="d-flex gap-1">
+                            <form method="post" asp-page-handler="Favorit" class="m-0">
+                                <input type="hidden" name="ChatId" value="@chat.Id" />
+                                <input type="hidden" name="Suche" value="@Model.Suche" />
+                                <button type="submit" class="btn btn-sm btn-outline-warning p-0 px-1" title="@(chat.Favorit ? "Favorit lösen" : "Chat favorisieren")">@(chat.Favorit ? "★" : "☆")</button>
+                            </form>
+                            <a asp-page="/ApiChat/Umbenennen" asp-route-id="@chat.Id" class="btn btn-sm btn-outline-secondary p-0 px-1" title="Chat umbenennen">✏️</a>
+                            <form method="post" asp-page-handler="LoeschenChat" class="m-0">
+                                <input type="hidden" name="ChatId" value="@chat.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger p-0 px-1" title="Chat löschen">×</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+                @if (!Model.Chats.Any(c => c.OrdnerId is null) && string.IsNullOrWhiteSpace(Model.Suche))
+                {
+                    <div class="text-muted small">(keine)</div>
+                }
+                @if (Model.Chats.Count == 0)
+                {
+                    <div class="text-muted small">Keine passenden Chats gefunden.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-9 main-chat">
+        @if (Model.AktiverChat is null)
+        {
+            <div class="d-flex align-items-center justify-content-center h-100 text-muted fs-5">
+                Wähle links einen Chat oder erstelle einen neuen.
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column h-100">
+                <div class="border-bottom p-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <h1 class="h5 mb-0 fw-bold">@Model.AktiverChat.Titel</h1>
+                        <span class="small text-muted" title="Verbrauch dieses Chats">
+                            @Model.ChatTokensEin.ToString("N0") Eingabe + @Model.ChatTokensAus.ToString("N0") Ausgabe-Tokens
+                            @if (Model.ChatKostenSchaetzung > 0)
+                            {
+                                <span> · ≈ @Model.ChatKostenSchaetzung.ToString("C4", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))</span>
+                            }
+                        </span>
+                    </div>
+                </div>
+
+                @* Achtung: Die Liste wird per CSS (flex-direction: column-reverse)
+                   von unten nach oben dargestellt. Deshalb steht hier die NEUESTE
+                   Nachricht zuerst im HTML. Dadurch zeigt die Liste nach jedem
+                   Neuladen von selbst das Ende an – ohne Sprung zum Seitenanfang. *@
+                <div class="nachrichten p-3">
+                    @if (Model.AntwortAusstehend)
+                    {
+                        <div class="nachricht assistent">
+                            <div class="nachricht-kopf">
+                                <span class="nachricht-rolle">Assistent</span>
+                            </div>
+                            <div class="inhalt d-flex align-items-center gap-2">
+                                <span class="spinner-border spinner-border-sm" role="status"></span>
+                                @(Model.DenkAufwand != "aus" ? $"Denkt nach (Denkaufwand: {AiModellKatalog.DenkStufeName(Model.DenkAufwand)}) …" : "Denkt nach …")
+                            </div>
+                        </div>
+                    }
+                    @foreach (var n in Enumerable.Reverse(Model.AktiverChat.Nachrichten))
+                    {
+                        <div class="nachricht @(n.Rolle == "user" ? "user" : "assistent")">
+                            <div class="nachricht-kopf">
+                                <span class="nachricht-rolle">@(n.Rolle == "user" ? "Du" : "Assistent")</span>
+                                <div class="nachricht-aktionen">
+                                    <button type="button" class="kopier-btn" onclick="kopiereNachricht(this)" title="In Zwischenablage kopieren">📋 Kopieren</button>
+                                    <form method="post" asp-page-handler="LoeschenNachricht" class="m-0 d-inline">
+                                        <input type="hidden" name="ChatId" value="@Model.AktiverChat.Id" />
+                                        <input type="hidden" name="NachrichtId" value="@n.Id" />
+                                        <button type="submit" class="kopier-btn kopier-btn-loeschen" title="Nachricht löschen">🗑️ Löschen</button>
+                                    </form>
+                                </div>
+                            </div>
+                            @if (n.Rolle == "assistant" && n.WebSucheVerwendet)
+                            {
+                                <div class="websuche-badge">🔎 Websuche@(n.Quellen > 0 ? $" · {n.Quellen} Quellen" : "")</div>
+                                @foreach (var quelle in Karteikarten_WebApp.Pages.ApiChat.IndexModel.SichereQuellen(n))
+                                {
+                                    <a class="badge bg-secondary text-decoration-none me-1" href="@quelle.AbsoluteUri" target="_blank" rel="noopener noreferrer">@quelle.Host</a>
+                                }
+                            }
+                            @if (n.Rolle == "assistant" && !string.IsNullOrWhiteSpace(n.Denkprozess))
+                            {
+                                <details class="denkprozess">
+                                    <summary>🧠 Denkprozess anzeigen</summary>
+                                    <div class="denkprozess-text">@n.Denkprozess</div>
+                                </details>
+                            }
+                            <div class="inhalt">@n.Inhalt</div>
+                            @if (n.Rolle == "assistant")
+                            {
+                                var meta = Karteikarten_WebApp.Pages.ApiChat.IndexModel.MetaZeile(n);
+                                if (!string.IsNullOrWhiteSpace(meta))
+                                {
+                                    <div class="nachricht-meta">@meta</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(n.Inhalt) && !n.Inhalt.StartsWith("⚠️ Fehler:", StringComparison.Ordinal))
+                                {
+                                    <form method="post" asp-page-handler="AlsNotizSpeichern" class="mt-2">
+                                        <input type="hidden" name="ChatId" value="@Model.AktiverChat.Id" />
+                                        <input type="hidden" name="NachrichtId" value="@n.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">📝 Als neue Notiz speichern</button>
+                                    </form>
+                                }
+                            }
+                            @if (n.Rolle == "assistant" && !string.IsNullOrWhiteSpace(n.Bilder))
+                            {
+                                <div class="nachricht-bilder">
+                                    @foreach (var bild in n.Bilder.Split(new[] { '\n' }, System.StringSplitOptions.RemoveEmptyEntries))
+                                    {
+                                        <a href="@bild" target="_blank" rel="noopener"><img src="@bild" class="nachricht-bild" alt="Bild aus der Websuche" loading="lazy" /></a>
+                                    }
+                                </div>
+                            }
+                            @if (n.Rolle == "assistant" && n.DateiId is int dateiId)
+                            {
+                                <a asp-page-handler="Datei" asp-route-id="@dateiId" class="btn btn-outline-success btn-sm mt-2">⬇ Datei herunterladen</a>
+                            }
+                        </div>
+                    }
+                    @if (Model.AktiverChat.Nachrichten.Count == 0)
+                    {
+                        <div class="text-muted">Noch keine Nachrichten. Schreibe deine erste Frage unten.</div>
+                    }
+                </div>
+
+                <div class="border-top p-3">
+                    <form method="post" asp-page-handler="Senden">
+                        <input type="hidden" name="ChatId" value="@Model.AktiverChat.Id" />
+                        <input type="hidden" name="ProfilId" id="ProfilId" value="@Model.AktiveProfilId" />
+                        <input type="hidden" name="ClientApiKey" value="" />
+                        <input type="hidden" name="ClientWebSucheKey" value="" />
+
+                        <div class="d-flex gap-2">
+                            <textarea asp-for="NeueNachricht" class="form-control" rows="2" placeholder="Nachricht an den Assistenten …"></textarea>
+                            <button type="submit" class="btn btn-primary align-self-end btn-gross">Senden</button>
+                        </div>
+
+                        <div class="row g-2 align-items-end mt-1">
+                            <div class="col-auto">
+                                <div class="form-check">
+                                    <input asp-for="DateiErstellen" class="form-check-input" />
+                                    <label asp-for="DateiErstellen" class="form-check-label">Datei erzeugen</label>
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <label asp-for="DateiAnzahl" class="form-label small mb-0">Einträge</label>
+                                <input asp-for="DateiAnzahl" type="number" min="1" max="2000" class="form-control form-control-sm" style="width: 110px" />
+                            </div>
+                            <div class="col-auto">
+                                <label asp-for="DateiFormat" class="form-label small mb-0">Format</label>
+                                <select asp-for="DateiFormat" class="form-select form-select-sm">
+                                    <option value="karten">CSV-Karteikarten</option>
+                                    <option value="csv">CSV mit Spalten</option>
+                                    <option value="txt">Textdatei</option>
+                                </select>
+                            </div>
+                            <div class="col small text-muted">Große Dateien werden in Runden erstellt und doppelte Einträge entfernt.</div>
+                        </div>
+
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="WebSucheCheck" name="WebSucheAktiv" value="true"
+                                   @(Model.WebSucheAktiv ? "checked" : "") @(Model.HatWebSucheKey ? "" : "disabled") />
+                            <label class="form-check-label" for="WebSucheCheck">🌐 Web-Suche (aktuelle Internet-Informationen)</label>
+                            @if (!Model.HatWebSucheKey)
+                            {
+                                <div class="form-text text-muted" id="websuche-hinweis">Websuche ist deaktiviert – hinterlege zuerst einen Tavily-Schlüssel in den <a asp-page="/ApiChat/Einstellungen">API-Einstellungen</a>.</div>
+                            }
+                        </div>
+
+                        @if (Model.Profile.Count > 0)
+                        {
+                            var aktivesModell = Model.AktivesModell;
+                            var claudeModelle = AiModellKatalog.Claude;
+                            var openAiModelle = AiModellKatalog.OpenAi;
+                            var modellInListe = claudeModelle.Contains(aktivesModell) || openAiModelle.Contains(aktivesModell);
+                            <div class="modell-leiste mt-2" role="tablist" aria-label="Schlüsselauswahl">
+                                <span class="modell-leiste-label">Schlüssel:</span>
+                                @foreach (var p in Model.Profile)
+                                {
+                                    var istAktiv = p.Id == Model.AktiveProfilId;
+                                    <button type="button" class="modell-tab @(istAktiv ? "aktiv" : "")" data-profil="@p.Id" data-model="@p.Model">
+                                        @p.Name
+                                    </button>
+                                }
+                            </div>
+                            <div class="modell-leiste mt-2">
+                                <span class="modell-leiste-label">Modell:</span>
+                                <select name="Modell" id="ModellSelect" class="form-select form-select-lg modell-select">
+                                    @if (!modellInListe)
+                                    {
+                                        <option value="@aktivesModell" selected>@aktivesModell (aktuell)</option>
+                                    }
+                                    <optgroup label="Claude">
+                                        @foreach (var m in claudeModelle)
+                                        {
+                                            <option value="@m" selected="@(m == aktivesModell)">@m</option>
+                                        }
+                                    </optgroup>
+                                    <optgroup label="OpenAI">
+                                        @foreach (var m in openAiModelle)
+                                        {
+                                            <option value="@m" selected="@(m == aktivesModell)">@m</option>
+                                        }
+                                    </optgroup>
+                                </select>
+                            </div>
+                        }
+
+                        @* ===== Parameter: Denkaufwand, Temperatur, Länge … ===== *@
+                        <details class="parameter-panel mt-2" id="parameter-panel">
+                            <summary>
+                                <span class="fw-semibold">🎛️ Parameter</span>
+                                @foreach (var chip in Model.ParameterChips)
+                                {
+                                    <span class="parameter-chip">@chip</span>
+                                }
+                            </summary>
+
+                            <div class="parameter-inhalt">
+                                <div class="mb-3">
+                                    <div class="parameter-label">🧠 Denkaufwand (Thinking Effort)</div>
+                                    <div class="denk-stufen" role="radiogroup" aria-label="Denkaufwand">
+                                        @foreach (var stufe in AiModellKatalog.DenkStufen)
+                                        {
+                                            var id = "denk-" + stufe.Wert;
+                                            <input type="radio" class="btn-check" name="DenkAufwand" id="@id" value="@stufe.Wert" autocomplete="off"
+                                                   @(Model.DenkAufwand == stufe.Wert ? "checked" : "") />
+                                            <label class="btn btn-outline-primary btn-sm" for="@id" title="@stufe.Beschreibung">@stufe.Name</label>
+                                        }
+                                    </div>
+                                    <div class="form-text" id="parameter-hinweis">
+                                        Claude: „Extended Thinking“ mit festem Denk-Budget · OpenAI o-Reihe/GPT-5: <code>reasoning_effort</code>.
+                                        Modelle ohne Denkfunktion ignorieren die Einstellung.
+                                    </div>
+                                </div>
+
+                                <div class="row g-3">
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label for="Temperatur" class="parameter-label">🌡️ Temperatur</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="range" class="form-range me-2 parameter-slider" min="0" max="2" step="0.1"
+                                                   data-ziel="Temperatur" value="@(string.IsNullOrEmpty(Model.Temperatur) ? "1" : Model.Temperatur)" aria-label="Temperatur-Regler" />
+                                            <input type="text" inputmode="decimal" class="form-control form-control-sm parameter-zahl" id="Temperatur" name="Temperatur"
+                                                   value="@Model.Temperatur" placeholder="Standard" />
+                                        </div>
+                                        <div class="form-text">0 = sachlich, 1+ = kreativ. Leer = Standard.</div>
+                                    </div>
+
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label for="TopP" class="parameter-label">🎯 Top-P</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="range" class="form-range me-2 parameter-slider" min="0" max="1" step="0.05"
+                                                   data-ziel="TopP" value="@(string.IsNullOrEmpty(Model.TopP) ? "1" : Model.TopP)" aria-label="Top-P-Regler" />
+                                            <input type="text" inputmode="decimal" class="form-control form-control-sm parameter-zahl" id="TopP" name="TopP"
+                                                   value="@Model.TopP" placeholder="Standard" />
+                                        </div>
+                                        <div class="form-text">Wortauswahl-Breite. Leer = Standard.</div>
+                                    </div>
+
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label for="MaxTokens" class="parameter-label">📏 Max. Antwortlänge</label>
+                                        <select id="MaxTokens" name="MaxTokens" class="form-select form-select-sm">
+                                            @foreach (var t in AiModellKatalog.MaxTokensStufen)
+                                            {
+                                                <option value="@t" selected="@(t == Model.MaxTokens)">@t.ToString("N0") Tokens</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">Denk-Tokens kommen automatisch dazu.</div>
+                                    </div>
+
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label for="VerlaufLimit" class="parameter-label">🕙 Verlauf mitsenden</label>
+                                        <select id="VerlaufLimit" name="VerlaufLimit" class="form-select form-select-sm">
+                                            @foreach (var v in AiModellKatalog.VerlaufStufen)
+                                            {
+                                                <option value="@v" selected="@(v == Model.VerlaufLimit)">@(v == 0 ? "Ganzer Chat" : $"Letzte {v} Nachrichten")</option>
+                                            }
+                                        </select>
+                                        <div class="form-text">Weniger = günstiger &amp; schneller.</div>
+                                    </div>
+
+                                    <div class="col-sm-6 col-lg-3">
+                                        <label for="Ausfuehrlichkeit" class="parameter-label">💬 Ausführlichkeit</label>
+                                        <select id="Ausfuehrlichkeit" name="Ausfuehrlichkeit" class="form-select form-select-sm">
+                                            <option value="" selected="@(Model.Ausfuehrlichkeit == "")">Standard</option>
+                                            <option value="low" selected="@(Model.Ausfuehrlichkeit == "low")">Knapp</option>
+                                            <option value="medium" selected="@(Model.Ausfuehrlichkeit == "medium")">Mittel</option>
+                                            <option value="high" selected="@(Model.Ausfuehrlichkeit == "high")">Ausführlich</option>
+                                        </select>
+                                        <div class="form-text">Nur GPT-5-Modelle.</div>
+                                    </div>
+
+                                    <div class="col-lg-9">
+                                        <label for="SystemPrompt" class="parameter-label">📜 System-Prompt für diesen Chat</label>
+                                        <textarea id="SystemPrompt" name="SystemPrompt" class="form-control form-control-sm" rows="2" maxlength="4000"
+                                                  placeholder="z. B. „Du bist ein geduldiger Nachhilfelehrer. Antworte kurz und mit Beispielen.“">@Model.SystemPrompt</textarea>
+                                        <div class="d-flex flex-wrap gap-1 mt-1">
+                                            <button type="button" class="btn btn-light btn-sm vorlage-btn" data-vorlage="Du bist ein geduldiger Nachhilfelehrer. Erkläre Schritt für Schritt und mit einfachen Beispielen.">👩‍🏫 Nachhilfe</button>
+                                            <button type="button" class="btn btn-light btn-sm vorlage-btn" data-vorlage="Erstelle aus dem Thema Karteikarten. Gib jede Karte als eine Zeile im Format: Frage :: Antwort aus.">🃏 Karteikarten-Generator</button>
+                                            <button type="button" class="btn btn-light btn-sm vorlage-btn" data-vorlage="Frage mich zu dem Thema ab. Stelle immer nur eine Frage, warte auf meine Antwort und bewerte sie dann kurz.">❓ Abfrage-Modus</button>
+                                            <button type="button" class="btn btn-light btn-sm vorlage-btn" data-vorlage="Antworte so knapp wie möglich, ohne Einleitung und ohne Wiederholungen.">✂️ Kurz &amp; knapp</button>
+                                            <button type="button" class="btn btn-light btn-sm vorlage-btn" data-vorlage="">🧹 Leeren</button>
+                                        </div>
+                                        @if (Model.Vorlagen.Count > 0)
+                                        {
+                                            <div class="input-group input-group-sm mt-2">
+                                                <select name="VorlageId" class="form-select" aria-label="Gespeicherte Rolle auswählen">
+                                                    @foreach (var vorlage in Model.Vorlagen)
+                                                    {
+                                                        <option value="@vorlage.Id">@vorlage.Name</option>
+                                                    }
+                                                </select>
+                                                <button type="submit" asp-page-handler="VorlageAnwenden" class="btn btn-outline-primary">Rolle anwenden</button>
+                                            </div>
+                                        }
+                                        <div class="input-group input-group-sm mt-2">
+                                            <input name="VorlagenName" maxlength="60" class="form-control" placeholder="Name für eigene Rolle" aria-label="Name für gespeicherte Rolle" />
+                                            <button type="submit" asp-page-handler="VorlageSpeichern" class="btn btn-outline-secondary">Rolle speichern</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2 mt-3">
+                                    <button type="submit" asp-page-handler="ParameterSpeichern" class="btn btn-outline-primary btn-sm">💾 Parameter speichern</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="parameter-zuruecksetzen">↺ Standardwerte</button>
+                                    <span class="form-text align-self-center">Die Parameter werden auch beim Senden automatisch gespeichert.</span>
+                                </div>
+                            </div>
+                        </details>
+                    </form>
+
+                    @if (Model.AntwortAusstehend)
+                    {
+                        <form method="post" asp-page-handler="Generieren" id="generieren-form" class="d-none"
+                              data-user="@User.Identity?.Name" data-profil="@Model.AktiveProfilId">
+                            <input type="hidden" name="ChatId" value="@Model.AktiverChat.Id" />
+                            <input type="hidden" name="ClientApiKey" value="" />
+                            <input type="hidden" name="ClientWebSucheKey" value="" />
+                        </form>
+                        <script>
+                            (function () {
+                                var f = document.getElementById('generieren-form');
+                                function lies(n) { try { return localStorage.getItem('kk.' + f.dataset.user + '.' + n) || ''; } catch (e) { return ''; } }
+                                f.querySelector('[name="ClientApiKey"]').value = lies('profil.' + f.dataset.profil);
+                                f.querySelector('[name="ClientWebSucheKey"]').value = lies('websuche');
+                                f.submit();
+                            })();
+                        </script>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Websuche ist auch mit einem nur im Browser gespeicherten Schlüssel nutzbar.
+        (function () {
+            var box = document.getElementById('WebSucheCheck');
+            var hinweis = document.getElementById('websuche-hinweis');
+            if (box && box.disabled && window.KkKeys && window.KkKeys.get('websuche')) {
+                box.disabled = false;
+                if (hinweis) hinweis.remove();
+            }
+        })();
+    </script>
+}

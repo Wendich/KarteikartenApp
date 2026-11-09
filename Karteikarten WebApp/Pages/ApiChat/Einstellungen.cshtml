@@ -1,0 +1,430 @@
+@page
+@model Karteikarten_WebApp.Pages.ApiChat.EinstellungenModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = "API-Einstellungen";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <h1 class="fw-bold">⚙️ API-Einstellungen</h1>
+        <a asp-page="/ApiChat/Index" class="btn btn-outline-secondary btn-lg">Zurück zum Chat</a>
+    </div>
+
+    @if (Model.KeyFehlt)
+    {
+        <div class="alert alert-warning">
+            Für den gewählten Zugang ist auf <strong>diesem Gerät</strong> kein Schlüssel gespeichert. Bearbeite ihn unten und trage den Schlüssel erneut ein.
+        </div>
+    }
+
+    <h2 class="h4 fw-semibold mb-3">Deine API-Schlüssel</h2>
+
+    @if (Model.Profile.Count == 0)
+    {
+        <div class="alert alert-warning">Noch kein API-Schlüssel hinterlegt. Lege unten einen an.</div>
+    }
+    else
+    {
+        <div class="list-group mb-4">
+            @foreach (var p in Model.Profile)
+            {
+                <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <div class="fw-semibold fs-5">@p.Name</div>
+                        <div class="text-muted small">
+                            @(p.Anbieter == "lokal" ? "🏠 Zuhause gehostet" : p.Anbieter == "anthropic" ? "🤖 Claude (Anthropic)" : "🧠 OpenAI")
+                            &middot; Modell <code>@p.Model</code>
+                            &middot; <code>@p.BaseUrl</code>
+                        </div>
+                        @if (p.Anbieter == "lokal")
+                        {
+                            <div class="small text-success">🏠 Läuft auf deinem eigenen Server – keine Kosten, kein fremder Anbieter</div>
+                        }
+                        else if (string.IsNullOrWhiteSpace(p.ApiKey))
+                        {
+                            <div class="small text-success" data-lokal-profil="@p.Id">🔒 Schlüssel nur in diesem Browser</div>
+                        }
+                        else
+                        {
+                            <div class="small text-warning-emphasis">☁️ Schlüssel auf dem Server gespeichert</div>
+                        }
+                    </div>
+                    <div class="d-flex gap-1">
+                        <a asp-page="/ApiChat/Einstellungen" asp-route-bearbeiten="@p.Id" class="btn btn-outline-primary btn-sm">Bearbeiten</a>
+                        <form method="post" asp-page-handler="Loeschen" class="m-0">
+                            <input type="hidden" name="id" value="@p.Id" />
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Löschen</button>
+                        </form>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <h2 class="h4 fw-semibold mb-3">@(Model.Profil.Id > 0 ? "Schlüssel bearbeiten" : "Neuen Schlüssel anlegen")</h2>
+
+    <form method="post" id="profil-form" data-server-key="@(Model.KeyAufServer ? "1" : "0")"
+          data-lokal-url="@Model.LokalBaseUrl" data-lokal-modell="@Model.LokalModell">
+        <input type="hidden" asp-for="Profil.Id" />
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="Profil.Name" class="form-label fw-semibold fs-5"></label>
+                <input asp-for="Profil.Name" class="form-control form-control-lg" placeholder="z. B. Claude Sonnet" />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Profil.Anbieter" class="form-label fw-semibold fs-5"></label>
+                <select asp-for="Profil.Anbieter" class="form-select form-select-lg">
+                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="openai">OpenAI</option>
+                    @if (Model.DarfLokal)
+                    {
+                        <option value="lokal">🏠 Zuhause gehostet (eigener Server)</option>
+                    }
+                </select>
+                @if (Model.DarfLokal)
+                {
+                    <div class="form-text">
+                        „Zuhause gehostet“ benutzt das Sprachmodell auf deinem eigenen Server.
+                        Schlüssel und Adresse stellt der Server bereit – du musst nichts eintragen.
+                    </div>
+                }
+            </div>
+
+            <div class="col-12" id="block-schluessel">
+                <label asp-for="Profil.ApiKey" class="form-label fw-semibold fs-5"></label>
+                <input asp-for="Profil.ApiKey" type="password" class="form-control form-control-lg" autocomplete="off"
+                       placeholder="@(Model.Profil.Id > 0 ? "(leer lassen, um vorhandenen Schlüssel zu behalten)" : "sk-…")" />
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" asp-for="KeyAufServer" />
+                    <label class="form-check-label fw-semibold" asp-for="KeyAufServer">Auf Server speichern (Server vertrauen)</label>
+                </div>
+                <div class="form-text">
+                    Aus (Standard): Der Schlüssel bleibt nur in diesem Browser und wird nur für die einzelne Anfrage an den Server gesendet. Auf anderen Geräten musst du ihn erneut eingeben.
+                    An: Der Schlüssel liegt in der Datenbank des Servers und funktioniert überall. Beim Ausschalten bitte den Schlüssel erneut eingeben.
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label asp-for="Profil.Model" class="form-label fw-semibold fs-5"></label>
+                <div class="input-group">
+                    <input asp-for="Profil.Model" class="form-control form-control-lg" list="modell-liste" placeholder="z. B. claude-sonnet-5-5" />
+                    <button type="button" id="modelle-laden" class="btn btn-outline-primary btn-lg" title="Verfügbare Modelle vom Anbieter laden">🔄 Laden</button>
+                </div>
+                <datalist id="modell-liste">
+                    @foreach (var m in AiModellKatalog.Claude)
+                    {
+                        <option value="@m"></option>
+                    }
+                    @foreach (var m in AiModellKatalog.OpenAi)
+                    {
+                        <option value="@m"></option>
+                    }
+                </datalist>
+                <div class="form-text" id="modelle-status">
+                    Tipp: Schlüssel eingeben und „🔄 Laden“ klicken, um alle beim Anbieter verfügbaren Modelle abzurufen.
+                </div>
+            </div>
+
+            <div class="col-md-6" id="block-baseurl">
+                <label asp-for="Profil.BaseUrl" class="form-label fw-semibold fs-5"></label>
+                <input asp-for="Profil.BaseUrl" class="form-control form-control-lg" />
+                <div class="form-text">Anthropic: <code>https://api.anthropic.com/v1</code> · OpenAI: <code>https://api.openai.com/v1</code></div>
+            </div>
+            <div class="col-md-6" id="block-preis-ein">
+                <label asp-for="Profil.PreisEingabeProMillion" class="form-label fw-semibold">Eingabe-Preis pro 1 Mio. Tokens (€)</label>
+                <input asp-for="Profil.PreisEingabeProMillion" type="number" min="0" max="100000" step="any" class="form-control form-control-lg" />
+            </div>
+            <div class="col-md-6" id="block-preis-aus">
+                <label asp-for="Profil.PreisAusgabeProMillion" class="form-label fw-semibold">Ausgabe-Preis pro 1 Mio. Tokens (€)</label>
+                <input asp-for="Profil.PreisAusgabeProMillion" type="number" min="0" max="100000" step="any" class="form-control form-control-lg" />
+            </div>
+            <div class="col-12 form-text" id="block-preis-hinweis">
+                Preise findest du beim API-Anbieter. Leer/0 zeigt nur den tatsächlichen Tokenverbrauch, keine Kostenschätzung.
+            </div>
+            <div class="col-12 d-none" id="block-lokal-hinweis">
+                <div class="alert alert-success mb-0">
+                    <div class="fw-semibold">🏠 Dein eigenes Modell</div>
+                    Die Anfragen verlassen deinen Server nicht. Es entstehen keine Kosten und du brauchst
+                    keinen Schlüssel – beides regelt der Server. Adresse: <code>@Model.LokalBaseUrl</code>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2 flex-wrap">
+            <button type="submit" class="btn btn-primary btn-lg btn-gross">💾 Speichern</button>
+            @if (Model.Profil.Id > 0)
+            {
+                <a asp-page="/ApiChat/Einstellungen" class="btn btn-outline-secondary btn-lg">Abbrechen</a>
+            }
+        </div>
+    </form>
+
+    <h2 class="h4 fw-semibold mt-5 mb-3">🌐 Websuche (Internet-Recherche)</h2>
+    <div class="alert alert-info py-2">
+        Aktiviere die Websuche, damit die KI im Chat auf aktuelle Internet-Informationen zugreifen kann.
+        Dafür ist ein kostenloser Tavily-API-Schlüssel nötig (<a href="https://tavily.com" target="_blank" rel="noopener">tavily.com</a>).
+    </div>
+
+    <form method="post" asp-page-handler="WebSuche" id="websuche-form" data-server-key="@(Model.WebSucheKeyAufServer ? "1" : "0")">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="WebSucheAnbieter" class="form-label fw-semibold fs-5"></label>
+                <select asp-for="WebSucheAnbieter" class="form-select form-select-lg">
+                    <option value="tavily">Tavily</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="WebSucheApiKey" class="form-label fw-semibold fs-5"></label>
+                <input asp-for="WebSucheApiKey" type="password" class="form-control form-control-lg" autocomplete="off"
+                       placeholder="@(Model.WebSucheKeyAufServer ? "(leer lassen, um vorhandenen Schlüssel zu behalten)" : "tvly-…")" />
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" asp-for="WebSucheKeyAufServer" />
+                    <label class="form-check-label fw-semibold" asp-for="WebSucheKeyAufServer">Auf Server speichern (Server vertrauen)</label>
+                </div>
+                <div class="form-text">Aus (Standard): Der Schlüssel bleibt nur in diesem Browser. An: Er wird in der Datenbank des Servers gespeichert.</div>
+            </div>
+
+            <div class="col-md-6">
+                <label asp-for="WebSucheTiefe" class="form-label fw-semibold fs-5"></label>
+                <select asp-for="WebSucheTiefe" class="form-select form-select-lg">
+                    <option value="basic">Standard (schnell)</option>
+                    <option value="advanced">Tiefgehend (gründlicher, mehr Inhalte)</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="WebSucheThema" class="form-label fw-semibold fs-5"></label>
+                <select asp-for="WebSucheThema" class="form-select form-select-lg">
+                    <option value="general">Allgemein</option>
+                    <option value="news">Nachrichten</option>
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label fw-semibold fs-5 d-block">🔎 Such-Intensität (wie viele Seiten durchsucht werden)</label>
+                <div class="d-flex align-items-center gap-3">
+                    <input asp-for="WebSucheProzent" type="range" class="form-range flex-grow-1" min="50" max="250" step="50" list="websuche-prozent-werte" />
+                    <span class="badge bg-primary fs-6" id="websuche-prozent-anzeige">@Model.WebSucheProzent %</span>
+                </div>
+                <datalist id="websuche-prozent-werte">
+                    <option value="50" label="50 %"></option>
+                    <option value="100" label="100 %"></option>
+                    <option value="150" label="150 %"></option>
+                    <option value="200" label="200 %"></option>
+                    <option value="250" label="250 %"></option>
+                </datalist>
+                <div class="form-text">5 Stufen: je Stufe +50 % (Start bei 50 %). Mehr % = mehr durchsuchte Seiten / Treffer.</div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="form-check form-switch mt-4">
+                    <input class="form-check-input" type="checkbox" asp-for="WebSucheBilder" />
+                    <label class="form-check-label fw-semibold fs-5" asp-for="WebSucheBilder">🖼️ Bildersuche aktivieren</label>
+                </div>
+                <div class="form-text">Passende Bilder werden mit den Suchtreffern geladen und im Chat angezeigt.</div>
+            </div>
+
+            <div class="col-md-6" id="websuche-zeitraum-block">
+                <label asp-for="WebSucheZeitraum" class="form-label fw-semibold fs-5"></label>
+                <select asp-for="WebSucheZeitraum" class="form-select form-select-lg">
+                    <option value="">Kein Zeitraum</option>
+                    <option value="day">Letzter Tag</option>
+                    <option value="week">Letzte Woche</option>
+                    <option value="month">Letzter Monat</option>
+                    <option value="year">Letztes Jahr</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-4">
+            <button type="submit" class="btn btn-success btn-lg btn-gross">💾 Websuche speichern</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        // Schlüssel nur im Browser speichern, solange "Auf Server speichern" aus ist.
+        (function () {
+            var K = window.KkKeys;
+            var params = new URLSearchParams(location.search);
+
+            // Neu angelegtes Profil: den zwischengespeicherten Schlüssel der echten Id zuordnen.
+            var neu = params.get('neu');
+            var wartend = K.get('profil.neu');
+            if (neu && wartend) {
+                K.set('profil.' + neu, wartend);
+            }
+            K.set('profil.neu', '');
+            if (neu) {
+                history.replaceState(null, '', location.pathname);
+            }
+
+            document.querySelectorAll('[data-lokal-profil]').forEach(function (el) {
+                if (!K.get('profil.' + el.getAttribute('data-lokal-profil'))) {
+                    el.className = 'small text-danger';
+                    el.textContent = '⚠️ Auf diesem Gerät ist kein Schlüssel gespeichert – bitte erneut eingeben';
+                }
+            });
+
+            function absichern(formId, feldId, boxId, name, idFeld) {
+                var form = document.getElementById(formId);
+                var feld = document.getElementById(feldId);
+                var box = document.getElementById(boxId);
+                if (!form || !feld || !box) return;
+
+                var id = idFeld ? (document.getElementById(idFeld) || {}).value : '';
+                var lokalName = function () { return name === 'profil' ? (id && id !== '0' ? 'profil.' + id : 'profil.neu') : name; };
+
+                if (!box.checked && K.get(lokalName()) && !feld.value) {
+                    feld.value = K.get(lokalName());
+                }
+
+                form.addEventListener('submit', function (e) {
+                    if (box.checked) {
+                        K.set(lokalName(), '');
+                        return;
+                    }
+                    var wert = feld.value.trim();
+                    if (!wert && form.getAttribute('data-server-key') === '1' && !K.get(lokalName())) {
+                        e.preventDefault();
+                        alert('Bitte gib den Schlüssel erneut ein. Er wird vom Server gelöscht und nur noch in diesem Browser gespeichert.');
+                        return;
+                    }
+                    if (wert) K.set(lokalName(), wert);
+                    feld.value = '';
+                });
+            }
+
+            absichern('profil-form', 'Profil_ApiKey', 'KeyAufServer', 'profil', 'Profil_Id');
+            absichern('websuche-form', 'WebSucheApiKey', 'WebSucheKeyAufServer', 'websuche', null);
+        })();
+    </script>
+    <script>
+        (function () {
+            var sel = document.getElementById('Profil_Anbieter');
+            var model = document.getElementById('Profil_Model');
+            var baseUrl = document.getElementById('Profil_BaseUrl');
+            var key = document.getElementById('Profil_ApiKey');
+            var ladenBtn = document.getElementById('modelle-laden');
+            var datalist = document.getElementById('modell-liste');
+            var status = document.getElementById('modelle-status');
+            var form = document.getElementById('profil-form');
+            var lokalUrl = form ? form.getAttribute('data-lokal-url') : '';
+            var lokalModell = form ? form.getAttribute('data-lokal-modell') : '';
+
+            function istLokal() { return sel && sel.value === 'lokal'; }
+
+            // Beim eigenen Modell gibt es nichts einzutragen: Adresse, Schlüssel
+            // und Preise bestimmt der Server.
+            function ansichtAktualisieren() {
+                var lokal = istLokal();
+                [['block-schluessel', lokal], ['block-baseurl', lokal],
+                 ['block-preis-ein', lokal], ['block-preis-aus', lokal],
+                 ['block-preis-hinweis', lokal], ['block-lokal-hinweis', !lokal]]
+                    .forEach(function (paar) {
+                        var el = document.getElementById(paar[0]);
+                        if (el) el.classList.toggle('d-none', paar[1]);
+                    });
+                if (status) {
+                    status.textContent = lokal
+                        ? 'Beim eigenen Server genügt „🔄 Laden“ – ein Schlüssel ist nicht nötig.'
+                        : 'Tipp: Schlüssel eingeben und „🔄 Laden“ klicken, um alle beim Anbieter verfügbaren Modelle abzurufen.';
+                }
+            }
+
+            function ladeModelle() {
+                if (!istLokal() && (!key || !key.value.trim())) {
+                    if (status) status.textContent = 'Bitte zuerst einen API-Schlüssel eingeben.';
+                    return;
+                }
+                if (ladenBtn) ladenBtn.disabled = true;
+                if (status) status.textContent = 'Lade Modelle …';
+
+                fetch('/api/modelle/listen', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        anbieter: sel ? sel.value : 'anthropic',
+                        baseUrl: baseUrl ? baseUrl.value : '',
+                        apiKey: key ? key.value.trim() : ''
+                    })
+                })
+                    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                    .then(function (res) {
+                        if (ladenBtn) ladenBtn.disabled = false;
+                        if (!res.ok) {
+                            if (status) status.textContent = '⚠️ ' + (res.data.fehler || 'Fehler beim Laden.');
+                            return;
+                        }
+                        var modelle = res.data;
+                        if (datalist) {
+                            datalist.innerHTML = '';
+                            modelle.forEach(function (m) {
+                                var o = document.createElement('option');
+                                o.value = m;
+                                datalist.appendChild(o);
+                            });
+                        }
+                        if (status) status.textContent = modelle.length + ' Modelle verfügbar.';
+                        if (modelle.length > 0 && model && !model.value.trim()) {
+                            model.value = modelle[0];
+                        }
+                    })
+                    .catch(function (e) {
+                        if (ladenBtn) ladenBtn.disabled = false;
+                        if (status) status.textContent = '⚠️ Fehler: ' + e;
+                    });
+            }
+
+            if (sel && model && baseUrl) {
+                sel.addEventListener('change', function () {
+                    if (sel.value === 'anthropic') {
+                        baseUrl.value = 'https://api.anthropic.com/v1';
+                        model.value = 'claude-sonnet-5-5';
+                    } else if (sel.value === 'lokal') {
+                        baseUrl.value = lokalUrl || '';
+                        model.value = lokalModell || '';
+                    } else {
+                        baseUrl.value = 'https://api.openai.com/v1';
+                        model.value = 'gpt-4o-mini';
+                    }
+                    ansichtAktualisieren();
+                    if (sel.value === 'lokal' || (key && key.value.trim())) ladeModelle();
+                });
+            }
+
+            ansichtAktualisieren();
+
+            if (ladenBtn) ladenBtn.addEventListener('click', ladeModelle);
+
+            if (key) {
+                key.addEventListener('change', function () {
+                    if (key.value.trim()) ladeModelle();
+                });
+            }
+        })();
+    </script>
+
+    <script>
+        (function () {
+            var slider = document.getElementById('WebSucheProzent');
+            var anzeige = document.getElementById('websuche-prozent-anzeige');
+            if (slider && anzeige) {
+                function update() { anzeige.textContent = slider.value + ' %'; }
+                slider.addEventListener('input', update);
+                update();
+            }
+
+            var thema = document.getElementById('WebSucheThema');
+            var zeitraumBlock = document.getElementById('websuche-zeitraum-block');
+            if (thema && zeitraumBlock) {
+                function toggleZeitraum() {
+                    zeitraumBlock.style.display = thema.value === 'news' ? '' : 'none';
+                }
+                thema.addEventListener('change', toggleZeitraum);
+                toggleZeitraum();
+            }
+        })();
+    </script>
+}

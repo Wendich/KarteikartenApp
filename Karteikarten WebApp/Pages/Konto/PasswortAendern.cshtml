@@ -1,0 +1,30 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.PasswortAendernModel
+@{
+    ViewData["Title"] = "Passwort ändern";
+}
+<div class="container my-4" style="max-width:560px;">
+    <h1 class="h3">Passwort ändern</h1>
+    <p class="text-muted">Bestätige dein aktuelles Passwort, bevor du ein neues festlegst.</p>
+    @if (Model.Fehler is not null)
+    {
+        <div class="alert alert-warning" role="alert">@Model.Fehler</div>
+    }
+    <form method="post" autocomplete="off">
+        <div class="mb-3">
+            <label asp-for="AktuellesPasswort" class="form-label fw-semibold">Aktuelles Passwort</label>
+            <input asp-for="AktuellesPasswort" type="password" class="form-control" required autocomplete="current-password" />
+        </div>
+        <div class="mb-3">
+            <label asp-for="NeuesPasswort" class="form-label fw-semibold">Neues Passwort</label>
+            <input asp-for="NeuesPasswort" type="password" class="form-control" required minlength="10" maxlength="200" autocomplete="new-password" />
+            <div class="form-text">Mindestens 10 Zeichen.</div>
+        </div>
+        <div class="mb-3">
+            <label asp-for="PasswortWiederholung" class="form-label fw-semibold">Neues Passwort wiederholen</label>
+            <input asp-for="PasswortWiederholung" type="password" class="form-control" required minlength="10" maxlength="200" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary">Passwort speichern</button>
+        <a asp-page="/Index" class="btn btn-outline-secondary">Abbrechen</a>
+    </form>
+</div>

@@ -1,0 +1,60 @@
+@page "/spiele/openttd/spiel.html"
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>OpenTTD – BlueprintHub</title>
+    <link rel="stylesheet" href="/spiele/openttd/openttd.css" asp-append-version="true">
+    <script src="/spiele/openttd/openttd-ui.js" asp-append-version="true" defer></script>
+</head>
+<body>
+    <main>
+        <header class="toolbar">
+            <h1>OpenTTD 15.3</h1>
+            <button id="start" type="button">Spiel starten</button>
+            <a href="/spiele/openttd/engine/LIZENZEN.txt" target="_blank" rel="noopener">Lizenzen &amp; Quellen</a>
+        </header>
+        <p id="status" role="status" aria-live="polite">Bereit. Das Spiel wird erst beim Start heruntergeladen.</p>
+        <p id="modus" class="hint" hidden></p>
+        <p id="speicher-hinweis" class="notice" role="note">Nur lokal in diesem Browser, keine Serverkopie. Browserdaten können gelöscht werden.
+            Im Spiel speichern und wichtige Spielstände regelmäßig als .sav-Datei exportieren.
+            Soundeffekte kannst du über „Ton aktivieren“ einschalten. Hintergrundmusik ist in dieser Browser-Ausgabe nicht enthalten.</p>
+        <div id="spielansicht">
+            <div class="spiel-steuerung">
+                <button id="fullscreen" type="button" disabled>Vollbild</button>
+                <button id="sound" type="button" aria-pressed="false" disabled>Ton aktivieren</button>
+                <span class="hint">Vollbild mit Esc wieder verlassen.</span>
+                <span id="audio-status" role="status" aria-live="polite"></span>
+            </div>
+            <canvas id="canvas" width="1024" height="640" tabindex="0" aria-label="OpenTTD-Spielfeld"></canvas>
+        </div>
+        <section aria-labelledby="save-title">
+            <h2 id="save-title">Spielstand-Dateien</h2>
+            <p>Zuerst im Diskettenmenü von OpenTTD speichern. Dann die Liste aktualisieren und die Datei exportieren.
+                Einen importierten Spielstand im Spiel über „Spiel laden“ öffnen.
+                Für PC-Spielstände müssen Spielversion und benötigte Erweiterungen passen.
+                Alte LZO-Spielstände werden nicht unterstützt; speichere sie am PC erneut mit LZMA oder zlib.
+                Zusätzliche NewGRF-Pakete können hier nicht nachgeladen werden.</p>
+            <div class="toolbar">
+                <button id="refresh" type="button" disabled>Liste aktualisieren</button>
+                <label for="saves">Spielstand</label>
+                <select id="saves" disabled><option value="">Noch keine Spielstände</option></select>
+                <button id="export" type="button" disabled>Spielstand exportieren</button>
+                <label class="file-label">.sav importieren (bis 128 MiB)
+                    <input id="import" type="file" accept=".sav" disabled>
+                </label>
+            </div>
+            <p class="hint">Import und Export übertragen keine Spielstände an den Server.
+                Es kann nur ein OpenTTD-Tab gleichzeitig auf diesen Browserspeicher zugreifen.
+                Browserwechsel und privater Modus übernehmen keine Spielstände.
+                Mehrspieler-Exporte enthalten die gesamte gemeinsame Welt. Importierte Welten lassen sich hier im Einzelspielermodus fortsetzen, nicht als Raum hochladen.</p>
+        </section>
+        <noscript>Zum Spielen und zum Importieren oder Exportieren ist JavaScript erforderlich.</noscript>
+    </main>
+</body>
+</html>

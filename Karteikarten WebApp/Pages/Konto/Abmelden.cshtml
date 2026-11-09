@@ -1,0 +1,13 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.AbmeldenModel
+@{
+    ViewData["Title"] = "Abmelden";
+}
+
+<div class="container my-4" style="max-width:420px;">
+    <h1 class="h4 fw-bold mb-3">Abmelden?</h1>
+    <form method="post">
+        <button type="submit" class="btn btn-danger btn-lg w-100 mb-2">Abmelden</button>
+    </form>
+    <a asp-page="/Index" class="btn btn-outline-secondary btn-lg w-100">Abbrechen</a>
+</div>

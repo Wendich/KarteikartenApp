@@ -1,0 +1,136 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Notizen.TeilenModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "Notiz teilen";
+}
+
+<div class="container my-4" style="max-width: 760px;">
+    <h1 class="h3 fw-bold mb-1">🔗 Notiz teilen</h1>
+    <p class="text-muted">„@Model.Notiz.Titel“</p>
+    @if (Model.IstGast)
+    {
+        <partial name="_GastHinweis" />
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-success py-2">@Model.Meldung</div>
+    }
+
+    <form method="post" asp-page-handler="Speichern" asp-route-id="@Model.Notiz.Id">
+        <div asp-validation-summary="All" class="text-danger"></div>
+
+        <div class="mb-3">
+            <label for="Beschreibung" class="form-label fw-semibold">Was enthält diese Notiz?</label>
+            <textarea id="Beschreibung" name="Beschreibung" rows="3" maxlength="@Notiz.BeschreibungMaxLaenge" class="form-control"
+                      placeholder="z. B. Zusammenfassung zur Zellbiologie für die Klausur, mit Begriffen und Skizzen">@Model.Beschreibung</textarea>
+            <span asp-validation-for="Beschreibung" class="text-danger"></span>
+            <div class="d-flex justify-content-between align-items-center mt-1">
+                <span class="form-text">Wird beim Teilen und unter „Öffentliche Notizen“ im Reiter „Notizen“ angezeigt (max. @Notiz.BeschreibungMaxLaenge Zeichen).</span>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="@Url.Page("/Notizen/Teilen", "Vorschlag", new { id = Model.Notiz.Id })"
+                        title="Beschreibung aus dem Anfang der Notiz erzeugen">✨ Vorschlag aus Inhalt</button>
+            </div>
+        </div>
+
+        <fieldset class="mb-3">
+            <legend class="form-label fw-semibold fs-6">Sichtbarkeit</legend>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="Freigabe" id="fr0" value="@Notiz.Privat" checked="@(Model.Freigabe == Notiz.Privat)" />
+                <label class="form-check-label" for="fr0">🔒 <b>Privat</b> – nur ich</label>
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="radio" name="Freigabe" id="fr1" value="@Notiz.NurLink" checked="@(Model.Freigabe == Notiz.NurLink)" />
+                <label class="form-check-label" for="fr1">🔗 <b>Nur mit Link</b> – jeder mit dem Link kann lesen, ohne Konto</label>
+            </div>
+            @if (!Model.IstGast)
+            {
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="Freigabe" id="fr2" value="@Notiz.Oeffentlich" checked="@(Model.Freigabe == Notiz.Oeffentlich)" />
+                <label class="form-check-label" for="fr2">🌍 <b>Öffentlich</b> – erscheint unter „Öffentliche Notizen“ im Reiter „Notizen“</label>
+            </div>
+            }
+        </fieldset>
+
+        <div class="mb-3">
+            <label asp-for="AblaufTage" class="form-label fw-semibold">Link gültig für (Tage)</label>
+            <input asp-for="AblaufTage" type="number" min="1" max="90" class="form-control" required />
+            <span asp-validation-for="AblaufTage" class="text-danger"></span>
+            <div class="form-text">1 bis 90 Tage ab dem Speichern der Freigabe. Danach ist der Link einschließlich PDF gesperrt; die eigene Notiz bleibt erhalten.</div>
+        </div>
+        <div id="gruppe-block" class="@(Model.Freigabe == Notiz.Oeffentlich ? "" : "d-none")">
+            <partial name="_GruppeAuswahl" model="new GruppeAuswahlModel(Model.Gruppen, Model.GruppeWahl, Model.NeuerGruppenName, Model.GruppeFehler)" />
+            <div class="form-text mb-3 mt-n2">Die Gruppe bestimmt, unter welchem Menüpunkt die Notiz unter „Öffentliche Notizen“ erscheint.</div>
+        </div>
+
+        @if (Model.Notiz.HatPdf)
+        {
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="RechteBestaetigt" name="RechteBestaetigt" value="true" @(Model.RechteBestaetigt ? "checked" : "") />
+                <label class="form-check-label" for="RechteBestaetigt">
+                    Ich bestätige, dass ich die PDF „@Model.Notiz.PdfName“ weitergeben darf (z. B. eigene Inhalte oder erlaubte Quellen, keine urheberrechtlich geschützten Fremdwerke).
+                </label>
+                <span asp-validation-for="RechteBestaetigt" class="text-danger d-block"></span>
+            </div>
+        }
+
+        <div class="alert alert-light border small">
+            Geteilt wird eine schreibgeschützte Ansicht. Andere sehen Titel, Beschreibung, Schlagwörter, Inhalt@(Model.Notiz.HatPdf ? ", die angehängte PDF" : "")@(Model.IstGast ? ", als Autor „Gast“" : " und deinen Benutzernamen"), aber keine Verläufe oder Ordner.
+            Du kannst das Teilen jederzeit beenden.
+            Bereits heruntergeladene Kopien werden dadurch nicht gelöscht.
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Speichern</button>
+            <a asp-page="/Notizen/Bearbeiten" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-secondary">Zurück zur Notiz</a>
+        </div>
+    </form>
+
+    @if (Model.LinkUrl is not null)
+    {
+        <hr />
+        @if (Model.Notiz.FreigabeBis is { } bis)
+        {
+            <p class="small">Freigabe endet am @bis.ToString("dd.MM.yyyy HH:mm") UTC.
+                @(bis <= DateTime.UtcNow ? "Der Link ist bereits abgelaufen. Zum Verlängern die Freigabe erneut speichern." : "")</p>
+        }
+        <label for="linkFeld" class="form-label fw-semibold">Dein Link</label>
+        <div class="input-group mb-2">
+            <input id="linkFeld" class="form-control" readonly value="@Model.LinkUrl" onfocus="this.select()" />
+            <button type="button" class="btn btn-outline-primary" id="linkKopieren">📋 Kopieren</button>
+            <a class="btn btn-outline-secondary" href="@Model.LinkUrl" target="_blank" rel="noopener">Öffnen</a>
+        </div>
+        <form method="post" asp-page-handler="NeuerLink" asp-route-id="@Model.Notiz.Id"
+              onsubmit="return confirm('Der bisherige Link funktioniert danach nicht mehr. Fortfahren?');">
+            <button type="submit" class="btn btn-sm btn-outline-danger">🔄 Neuen Link erzeugen</button>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var block = document.getElementById('gruppe-block');
+            var radios = document.querySelectorAll('input[name="Freigabe"]');
+            function umschalten() {
+                var fr2 = document.getElementById('fr2');
+                var oeffentlich = fr2 && fr2.checked;
+                block.classList.toggle('d-none', !oeffentlich);
+                // Deaktivierte Felder werden weder geprüft noch gesendet.
+                block.querySelectorAll('input, select').forEach(function (f) { f.disabled = !oeffentlich; });
+            }
+            radios.forEach(function (r) { r.addEventListener('change', umschalten); });
+            umschalten();
+        })();
+
+        var kopieren = document.getElementById('linkKopieren');
+        if (kopieren) kopieren.addEventListener('click', function () {
+            var feld = document.getElementById('linkFeld');
+            feld.select();
+            (navigator.clipboard ? navigator.clipboard.writeText(feld.value) : Promise.reject())
+                .catch(function () { document.execCommand('copy'); });
+            kopieren.textContent = '✓ Kopiert';
+        });
+    </script>
+}

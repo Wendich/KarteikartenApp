@@ -1,0 +1,11 @@
+<section id="meine-karten" aria-labelledby="meine-karten-titel">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h2 id="meine-karten-titel" class="h4 me-auto mb-0">Meine lokalen Karten <span id="gastkarten-anzahl" class="badge bg-secondary">0</span></h2>
+        <button id="gastkarten-export" type="button" class="btn btn-outline-primary">Sicherung herunterladen</button>
+        <label for="gastkarten-import" class="btn btn-outline-secondary mb-0">Sicherung importieren</label>
+        <input id="gastkarten-import" type="file" accept=".json,application/json" class="visually-hidden" />
+        <button id="gastkarten-alle-loeschen" type="button" class="btn btn-outline-danger">Alle Karten löschen</button>
+    </div>
+    <p id="gastkarten-leer" class="text-muted">Noch keine Karten vorhanden. Lege oben deine erste Karte an.</p>
+    <div id="gastkarten-liste" class="row g-3"></div>
+</section>

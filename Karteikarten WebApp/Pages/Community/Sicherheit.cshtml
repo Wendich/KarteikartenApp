@@ -1,0 +1,94 @@
+@page
+@model Karteikarten_WebApp.Pages.Community.SicherheitModel
+@{
+    ViewData["Title"] = "Community-Sicherheit";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="h4 fw-bold mb-0">🛡️ Sicherheit @(Model.IstModerator ? "& Moderation" : "")</h1>
+        <a asp-page="/Community/Index" class="btn btn-outline-primary">⬅️ Zurück zum Chat</a>
+    </div>
+
+    @if (Model.IstModerator)
+    {
+        <h2 class="h5">Gemeldete Nachrichten</h2>
+        @if (Model.ModMeldungen.Count == 0)
+        {
+            <div class="text-muted mb-4">Keine Meldungen.</div>
+        }
+        <div class="list-group mb-4">
+            @foreach (var m in Model.ModMeldungen)
+            {
+                <div class="list-group-item">
+                    <div class="d-flex justify-content-between flex-wrap gap-2">
+                        <div>
+                            <strong>@m.Autor</strong> <span class="text-muted small">· gemeldet von @m.Melder · @m.Zeit</span>
+                            <span class="badge @(m.Status == "offen" ? "bg-danger" : "bg-success")">@m.Status</span>
+                            @if (m.Verborgen)
+                            {
+                                <span class="badge bg-warning text-dark">verborgen</span>
+                            }
+                            <div>@m.Inhalt</div>
+                            @if (!string.IsNullOrWhiteSpace(m.Grund))
+                            {
+                                <div class="small text-muted">Grund: @m.Grund</div>
+                            }
+                        </div>
+                        <div class="d-flex gap-1 align-items-start">
+                            <form method="post" asp-page-handler="@(m.Verborgen ? "Wiederherstellen" : "Verbergen")" class="m-0">
+                                <input type="hidden" name="NachrichtId" value="@m.NachrichtId" />
+                                <button class="btn btn-sm btn-outline-warning">@(m.Verborgen ? "Wiederherstellen" : "Verbergen")</button>
+                            </form>
+                            @if (m.Status == "offen")
+                            {
+                                <form method="post" asp-page-handler="Erledigen" class="m-0">
+                                    <input type="hidden" name="BerichtId" value="@m.BerichtId" />
+                                    <button class="btn btn-sm btn-outline-success">Erledigt</button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <h2 class="h5">Blockierte Nutzer</h2>
+    @if (Model.Blockierte.Count == 0)
+    {
+        <div class="text-muted mb-4">Du hast niemanden blockiert.</div>
+    }
+    <ul class="list-group mb-4">
+        @foreach (var b in Model.Blockierte)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <a asp-page="/Community/Profil" asp-route-id="@b.BenutzerId">@b.Name</a>
+                <form method="post" asp-page-handler="Entblockieren" class="m-0">
+                    <input type="hidden" name="BenutzerIdZiel" value="@b.BenutzerId" />
+                    <button class="btn btn-sm btn-outline-secondary">Blockierung aufheben</button>
+                </form>
+            </li>
+        }
+    </ul>
+
+    <h2 class="h5">Meine Meldungen</h2>
+    @if (Model.Meldungen.Count == 0)
+    {
+        <div class="text-muted">Du hast noch nichts gemeldet.</div>
+    }
+    <ul class="list-group">
+        @foreach (var m in Model.Meldungen)
+        {
+            <li class="list-group-item">
+                <span class="badge @(m.Status == "offen" ? "bg-secondary" : "bg-success")">@m.Status</span>
+                <span class="small text-muted">@m.Zeit</span>
+                <div>@m.Vorschau</div>
+                @if (!string.IsNullOrWhiteSpace(m.Grund))
+                {
+                    <div class="small text-muted">Grund: @m.Grund</div>
+                }
+            </li>
+        }
+    </ul>
+</div>

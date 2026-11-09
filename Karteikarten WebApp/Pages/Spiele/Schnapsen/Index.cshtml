@@ -1,0 +1,138 @@
+@page
+@model Karteikarten_WebApp.Pages.Spiele.Schnapsen.IndexModel
+@{
+    ViewData["Title"] = "Schnapsen (66) online: gegen den Computer oder Freunde";
+    ViewData["Description"] = "Schnapsen (66) im Browser: Kartenspiel für zwei mit Heirat, Atout-Tausch und Zudrehen. Gegen Bots in drei Stufen oder mit einem Freund, kostenlos und ohne Anmeldung.";
+}
+
+<link rel="stylesheet" href="~/spiele/schnapsen/css/schnapsen.css" asp-append-version="true" />
+
+<div class="container my-3" id="sn" data-raum="@Model.Raum">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h1 class="h3 fw-bold mb-0">♠️ Schnapsen (66)</h1>
+        <a asp-page="/Spiele/Index" class="btn btn-sm btn-outline-secondary">⬅️ Alle Webspiele</a>
+    </div>
+
+    <p id="sn-rauminfo" class="small text-muted d-none" aria-live="polite"></p>
+    <div id="sn-meldung" class="alert alert-danger py-2 d-none" role="alert"></div>
+    <div id="sn-laden" class="text-muted py-4 text-center" role="status">Verbindung wird aufgebaut …</div>
+
+    <section id="ansicht-start" class="sn-ansicht d-none" aria-labelledby="start-titel">
+        <h2 id="start-titel" class="h5 fw-bold">Mitspielen</h2>
+        <p class="text-muted">Ein Kartenspiel für zwei mit 20 Karten. Wer als Erste oder Erster 66 Augen hat und ansagt, gewinnt die Hand. Wer 7 Spielpunkte sammelt, gewinnt die Partie.</p>
+        <div class="row g-3">
+            <div class="col-12">
+                <label for="sn-name" class="form-label fw-semibold">Dein Name</label>
+                <input id="sn-name" class="form-control form-control-lg" maxlength="20" autocomplete="nickname" placeholder="z. B. Anna" />
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100"><div class="card-body">
+                    <h3 class="h6 fw-bold">Gegen den Computer</h3>
+                    <label for="sn-stufe" class="form-label small">Stärke</label>
+                    <select id="sn-stufe" class="form-select mb-2">
+                        <option value="leicht">Leicht</option>
+                        <option value="mittel" selected>Mittel</option>
+                        <option value="schwer">Schwer</option>
+                    </select>
+                    <button type="button" id="sn-bot" class="btn btn-primary">▶ Spiel starten</button>
+                </div></div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100"><div class="card-body">
+                    <h3 class="h6 fw-bold">Mit einem Freund</h3>
+                    <p class="small text-muted">Der Raumname wird automatisch vergeben. Schicke den Code oder Link weiter.</p>
+                    <button type="button" id="sn-erstellen" class="btn btn-outline-primary">➕ Raum erstellen</button>
+                </div></div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100"><div class="card-body">
+                    <h3 class="h6 fw-bold">Raum beitreten</h3>
+                    <label for="sn-code" class="form-label small">Raumcode (6 Ziffern)</label>
+                    <div class="input-group">
+                        <input id="sn-code" class="form-control" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off" />
+                        <button type="button" id="sn-beitreten" class="btn btn-outline-primary">Beitreten</button>
+                    </div>
+                </div></div>
+            </div>
+        </div>
+        <details class="mt-3">
+            <summary class="fw-semibold">Kurze Spielregeln</summary>
+            <ul class="small mt-2">
+                <li>20 Karten: Ass 11, Zehn 10, König 4, Ober 3, Unter 2 Augen. Jeder bekommt 5 Karten, die oberste Talonkarte bestimmt das <b>Atout</b>.</li>
+                <li>Solange der Talon offen ist, darfst du jede Karte spielen. Nach jedem Stich ziehen beide nach, der Sieger zuerst.</li>
+                <li><b>Heirat:</b> König und Ober einer Farbe. Als Ausspieler ansagen und danach eine der beiden Karten ausspielen: 20 Augen, im Atout 40 (zählen ab dem ersten eigenen Stich).</li>
+                <li><b>Atout-Unter tauschen:</b> Wer den Unter der Atout-Farbe hat, tauscht ihn vor dem Ausspielen gegen die offene Atout-Karte.</li>
+                <li><b>Zudrehen:</b> Danach wird nicht mehr gezogen, und es gilt Farb-, Stich- und Atoutzwang. Wer zudreht, muss selbst 66 erreichen.</li>
+                <li><b>66 ansagen:</b> Als Ausspieler vor dem Ausspielen. Stimmt es, gewinnst du 2 Spielpunkte (3, wenn der Gegner keinen Stich hat), sonst gewinnt der Gegner. Ohne Ansage gewinnt der letzte Stich 1 Punkt.</li>
+            </ul>
+        </details>
+    </section>
+
+    <section id="ansicht-lobby" class="sn-ansicht d-none" aria-labelledby="lobby-titel">
+        <h2 id="lobby-titel" class="h5 fw-bold">Warteraum</h2>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="text-muted">Raumcode:</span>
+            <span id="lobby-code" class="sn-code"></span>
+            <button type="button" id="lobby-link" class="btn btn-sm btn-outline-secondary">🔗 Einladungslink kopieren</button>
+        </div>
+        <ul id="lobby-spieler" class="list-group mb-3"></ul>
+        <div id="lobby-host" class="d-none">
+            <div id="lobby-botzeile" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <label for="bot-stufe" class="form-label mb-0 small">Bot:</label>
+                <select id="bot-stufe" class="form-select form-select-sm w-auto">
+                    <option value="leicht">Leicht</option>
+                    <option value="mittel" selected>Mittel</option>
+                    <option value="schwer">Schwer</option>
+                </select>
+                <button type="button" id="bot-neu" class="btn btn-sm btn-outline-primary">🤖 Bot hinzufügen</button>
+            </div>
+            <button type="button" id="sn-starten" class="btn btn-success btn-lg">▶ Spiel starten</button>
+            <div class="form-text">Zum Starten werden zwei Personen gebraucht (ein Bot zählt mit).</div>
+        </div>
+        <p id="lobby-warten" class="text-muted d-none">Warte darauf, dass der Gastgeber das Spiel startet.</p>
+        <button type="button" id="lobby-verlassen" class="btn btn-sm btn-outline-secondary mt-3">Raum verlassen</button>
+    </section>
+
+    <section id="ansicht-spiel" class="sn-ansicht d-none" aria-label="Spielfeld">
+        <div class="sn-kopf mb-2">
+            <div id="sn-gegner" class="sn-spielerinfo"></div>
+            <div id="sn-punkte" class="sn-punkte" title="Spielpunkte der Partie"></div>
+        </div>
+        <div id="sn-gegnerhand" class="sn-reihe mb-2" aria-label="Karten des Gegners"></div>
+
+        <div class="sn-tisch mb-2">
+            <div class="sn-talon" id="sn-talon" aria-label="Talon und Atout"></div>
+            <div class="sn-stich" id="sn-stich" aria-label="Aktueller Stich"></div>
+            <div class="sn-atoutinfo" id="sn-atoutinfo"></div>
+        </div>
+
+        <div id="sn-status" class="sn-status mb-2" role="status" aria-live="polite"></div>
+        <div id="sn-aktionen" class="d-flex flex-wrap gap-2 mb-2"></div>
+        <div id="sn-hand" class="sn-reihe sn-hand mb-2" aria-label="Deine Karten"></div>
+        <div id="sn-augen" class="small text-muted mb-2"></div>
+        <ul id="sn-log" class="sn-log small text-muted list-unstyled mb-2" aria-label="Spielverlauf"></ul>
+        <button type="button" id="sn-verlassen" class="btn btn-sm btn-outline-secondary">Spiel verlassen</button>
+
+        <div id="sn-ende" class="sn-overlay d-none" role="dialog" aria-modal="true" aria-labelledby="ende-titel">
+            <div class="card shadow"><div class="card-body text-center">
+                <h2 id="ende-titel" class="h4 fw-bold"></h2>
+                <p id="ende-text" class="mb-1"></p>
+                <p id="ende-augen" class="small text-muted"></p>
+                <div class="d-flex gap-2 justify-content-center flex-wrap mt-3">
+                    <button type="button" id="ende-weiter" class="btn btn-primary"></button>
+                    <button type="button" id="ende-verlassen" class="btn btn-outline-secondary">Verlassen</button>
+                </div>
+            </div></div>
+        </div>
+    </section>
+
+    <p class="text-muted small mt-4 mb-0">
+        Regeln nach <a href="https://github.com/OMerkel/schnapsen" target="_blank" rel="noopener">OMerkel/schnapsen</a> (MIT-Lizenz), für BlueprintHub neu umgesetzt.
+        Kartenbilder: Noto-Emoji-Motive im deutschen Blatt, aus dem Schafkopf-Spiel (GPL-3.0) übernommen und freigestellt.
+    </p>
+</div>
+
+@section Scripts {
+    <script src="~/spiele/schnapsen/js/signalr.min.js"></script>
+    <script src="~/spiele/schnapsen/js/schnapsen.js" asp-append-version="true"></script>
+}

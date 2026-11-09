@@ -1,0 +1,13 @@
+@page
+@{
+    var code = Request.Query["code"].ToString();
+    var nichtGefunden = code == "404" || code == "";
+    ViewData["Title"] = nichtGefunden ? "Seite nicht gefunden" : "Fehler " + code;
+    ViewData["Robots"] = "noindex";
+}
+<div class="container my-5 text-center">
+    <h1 class="display-5 fw-bold">@(nichtGefunden ? "Seite nicht gefunden" : "Hoppla – Fehler " + code)</h1>
+    <p class="lead text-muted">@(nichtGefunden ? "Diese Seite gibt es nicht (mehr) oder sie ist nicht öffentlich." : "Der Zugriff war nicht möglich.")</p>
+    <a asp-page="/Index" class="btn btn-primary btn-lg">Zur Startseite</a>
+    <a asp-page="/Demo" class="btn btn-outline-primary btn-lg">Demo ausprobieren</a>
+</div>

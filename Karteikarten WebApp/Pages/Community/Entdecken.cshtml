@@ -1,0 +1,64 @@
+@page
+@model Karteikarten_WebApp.Pages.Community.EntdeckenModel
+@{
+    ViewData["Title"] = "Community entdecken";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="h4 fw-bold mb-0">🔎 Community entdecken</h1>
+        <a asp-page="/Community/Index" class="btn btn-outline-primary">⬅️ Zurück zum Chat</a>
+    </div>
+
+    <form method="get" class="d-flex gap-2 mb-4">
+        <input name="Q" value="@Model.Q" class="form-control" maxlength="60" placeholder="Mitglied, Stapel oder Thema suchen …" />
+        <button type="submit" class="btn btn-primary">Suchen</button>
+    </form>
+
+    <h2 class="h5">🌐 Öffentliche Stapel</h2>
+    <p class="text-muted small">Nur Stapel mit mindestens @Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen Karteikarten.</p>
+    @if (Model.Stapel.Count == 0)
+    {
+        <div class="text-muted mb-4">Keine passenden öffentlichen Stapel gefunden.</div>
+    }
+    else
+    {
+        <div class="list-group mb-4">
+            @foreach (var s in Model.Stapel)
+            {
+                <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <a asp-page="/Lernen/Oeffentlich" asp-route-id="@s.Id" class="fw-semibold">@s.Name</a>
+                        <span class="badge bg-secondary">@s.KartenAnzahl Karten</span>
+                        @if (!string.IsNullOrWhiteSpace(s.Beschreibung))
+                        {
+                            <div class="small text-muted">@s.Beschreibung</div>
+                        }
+                        <div class="small">von <a asp-page="/Community/Profil" asp-route-id="@s.BesitzerId">@s.BesitzerName</a></div>
+                    </div>
+                    <a asp-page="/Lernen/Oeffentlich" asp-route-id="@s.Id" class="btn btn-sm btn-outline-primary">Ansehen</a>
+                </div>
+            }
+        </div>
+    }
+
+    <h2 class="h5">👥 Mitglieder</h2>
+    @if (Model.Mitglieder.Count == 0)
+    {
+        <div class="text-muted">Keine Mitglieder gefunden.</div>
+    }
+    <div class="row g-2">
+        @foreach (var m in Model.Mitglieder)
+        {
+            <div class="col-6 col-md-4">
+                <a asp-page="/Community/Profil" asp-route-id="@m.Id" class="d-flex align-items-center gap-2 border rounded p-2 text-decoration-none">
+                    <span class="community-avatar avatar-f@(m.AvatarFarbe)">@m.Initial</span>
+                    <span>
+                        <span class="d-block">@m.AnzeigeName</span>
+                        <span class="small text-muted">@m.OeffentlicheStapel öffentl. Stapel</span>
+                    </span>
+                </a>
+            </div>
+        }
+    </div>
+</div>

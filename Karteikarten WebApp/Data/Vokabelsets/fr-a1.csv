@@ -1,0 +1,701 @@
+Frage;Antwort
+ja;oui
+nein;non
+bitte;s'il vous plaît
+danke;merci
+hallo;bonjour
+tschüss;salut
+guten Morgen;bonjour
+guten Tag;bonjour
+guten Abend;bonsoir
+gute Nacht;bonne nuit
+auf Wiedersehen;au revoir
+bis bald;à bientôt
+bis morgen;à demain
+willkommen;bienvenue
+Entschuldigung;pardon
+es tut mir leid;je suis désolé
+kein Problem;pas de problème
+gern geschehen;de rien
+vielleicht;peut-être
+sicher;sûr
+natürlich;bien sûr
+genau;exactement
+richtig;correct
+falsch;faux
+wer;qui
+was;quoi
+wo;où
+wann;quand
+warum;pourquoi
+wie;comment
+wie viel;combien
+wie viele;combien
+welcher;quel
+wohin;où
+woher;d'où
+ich;je
+du;tu
+er;il
+sie;elle
+es;il
+wir;nous
+ihr;vous
+Sie;vous
+mein;mon
+dein;ton
+euer;votre
+unser;notre
+null;zéro
+eins;un
+zwei;deux
+drei;trois
+vier;quatre
+fünf;cinq
+sechs;six
+sieben;sept
+acht;huit
+neun;neuf
+zehn;dix
+elf;onze
+zwölf;douze
+dreizehn;treize
+vierzehn;quatorze
+fünfzehn;quinze
+sechzehn;seize
+siebzehn;dix-sept
+achtzehn;dix-huit
+neunzehn;dix-neuf
+zwanzig;vingt
+dreißig;trente
+vierzig;quarante
+fünfzig;cinquante
+sechzig;soixante
+siebzig;soixante-dix
+achtzig;quatre-vingts
+neunzig;quatre-vingt-dix
+hundert;cent
+tausend;mille
+die Million;le million
+erste;premier
+zweite;deuxième
+dritte;troisième
+letzte;dernier
+die Hälfte;la moitié
+das Viertel;le quart
+rot;rouge
+blau;bleu
+grün;vert
+gelb;jaune
+schwarz;noir
+weiß;blanc
+grau;gris
+braun;marron
+orange;orange
+rosa;rose
+lila;violet
+hell;clair
+dunkel;foncé
+bunt;coloré
+die Farbe;la couleur
+der Montag;le lundi
+der Dienstag;le mardi
+der Mittwoch;le mercredi
+der Donnerstag;le jeudi
+der Freitag;le vendredi
+der Samstag;le samedi
+der Sonntag;le dimanche
+der Januar;janvier
+der Februar;février
+der März;mars
+der April;avril
+der Mai;mai
+der Juni;juin
+der Juli;juillet
+der August;août
+der September;septembre
+der Oktober;octobre
+der November;novembre
+der Dezember;décembre
+der Tag;le jour
+die Woche;la semaine
+der Monat;le mois
+das Jahr;l'année
+die Stunde;l'heure
+die Minute;la minute
+die Sekunde;la seconde
+der Morgen;le matin
+der Vormittag;la matinée
+der Mittag;le midi
+der Nachmittag;l'après-midi
+der Abend;le soir
+die Nacht;la nuit
+heute;aujourd'hui
+morgen;demain
+gestern;hier
+jetzt;maintenant
+später;plus tard
+früh;tôt
+spät;tard
+immer;toujours
+nie;jamais
+oft;souvent
+manchmal;parfois
+selten;rarement
+der Frühling;le printemps
+der Sommer;l'été
+der Herbst;l'automne
+der Winter;l'hiver
+die Zeit;le temps
+die Uhr;l'horloge
+der Kalender;le calendrier
+der Geburtstag;l'anniversaire
+die Familie;la famille
+die Mutter;la mère
+der Vater;le père
+die Eltern;les parents
+der Sohn;le fils
+die Tochter;la fille
+das Kind;l'enfant
+das Baby;le bébé
+der Bruder;le frère
+die Schwester;la sœur
+die Großmutter;la grand-mère
+der Großvater;le grand-père
+der Onkel;l'oncle
+die Tante;la tante
+der Cousin;le cousin
+der Mann;l'homme
+die Frau;la femme
+der Junge;le garçon
+das Mädchen;la fille
+der Freund;l'ami
+die Freundin;l'amie
+der Nachbar;le voisin
+der Name;le nom
+der Mensch;l'être humain
+die Leute;les gens
+der Kopf;la tête
+das Haar;les cheveux
+das Gesicht;le visage
+das Auge;l'œil
+die Nase;le nez
+der Mund;la bouche
+das Ohr;l'oreille
+der Zahn;la dent
+der Hals;le cou
+die Schulter;l'épaule
+der Arm;le bras
+die Hand;la main
+der Finger;le doigt
+der Bauch;le ventre
+der Rücken;le dos
+das Bein;la jambe
+das Knie;le genou
+der Fuß;le pied
+das Herz;le cœur
+der Körper;le corps
+die Kleidung;les vêtements
+das Hemd;la chemise
+die Hose;le pantalon
+der Rock;la jupe
+das Kleid;la robe
+die Jacke;la veste
+der Mantel;le manteau
+der Pullover;le pull
+das T-Shirt;le tee-shirt
+die Schuhe;les chaussures
+die Socke;la chaussette
+der Hut;le chapeau
+die Mütze;le bonnet
+der Schal;l'écharpe
+der Handschuh;le gant
+die Brille;les lunettes
+die Tasche;le sac
+der Gürtel;la ceinture
+das Essen;la nourriture
+das Frühstück;le petit-déjeuner
+das Mittagessen;le déjeuner
+das Abendessen;le dîner
+das Brot;le pain
+das Brötchen;le petit pain
+die Butter;le beurre
+der Käse;le fromage
+die Wurst;la saucisse
+das Fleisch;la viande
+das Hähnchen;le poulet
+der Fisch;le poisson
+das Ei;l'œuf
+die Milch;le lait
+der Joghurt;le yaourt
+der Zucker;le sucre
+das Salz;le sel
+der Pfeffer;le poivre
+das Öl;l'huile
+der Reis;le riz
+die Nudeln;les pâtes
+die Kartoffel;la pomme de terre
+das Gemüse;les légumes
+die Tomate;la tomate
+die Zwiebel;l'oignon
+die Karotte;la carotte
+der Salat;la salade
+die Gurke;le concombre
+das Obst;les fruits
+der Apfel;la pomme
+die Banane;la banane
+die Orange;l'orange
+die Zitrone;le citron
+die Erdbeere;la fraise
+die Traube;le raisin
+der Kuchen;le gâteau
+die Schokolade;le chocolat
+das Eis;la glace
+die Suppe;la soupe
+das Getränk;la boisson
+das Wasser;l'eau
+der Kaffee;le café
+der Tee;le thé
+der Saft;le jus
+das Bier;la bière
+der Wein;le vin
+hungrig;affamé
+durstig;assoiffé
+lecker;délicieux
+süß;sucré
+salzig;salé
+sauer;acide
+scharf;épicé
+das Haus;la maison
+die Wohnung;l'appartement
+das Zimmer;la chambre
+die Küche;la cuisine
+das Bad;la salle de bains
+das Schlafzimmer;la chambre à coucher
+das Wohnzimmer;le salon
+der Flur;le couloir
+der Keller;la cave
+der Garten;le jardin
+der Balkon;le balcon
+die Tür;la porte
+das Fenster;la fenêtre
+die Wand;le mur
+der Boden;le sol
+die Decke;le plafond
+die Treppe;l'escalier
+das Dach;le toit
+der Schlüssel;la clé
+die Möbel;les meubles
+der Tisch;la table
+der Stuhl;la chaise
+das Sofa;le canapé
+das Bett;le lit
+der Schrank;l'armoire
+das Regal;l'étagère
+die Lampe;la lampe
+der Spiegel;le miroir
+der Teppich;le tapis
+das Bild;le tableau
+der Herd;la cuisinière
+der Kühlschrank;le réfrigérateur
+die Waschmaschine;la machine à laver
+der Ofen;le four
+der Teller;l'assiette
+die Tasse;la tasse
+das Glas;le verre
+die Gabel;la fourchette
+das Messer;le couteau
+der Löffel;la cuillère
+die Flasche;la bouteille
+die Schüssel;le bol
+die Pfanne;la poêle
+der Topf;la casserole
+die Seife;le savon
+das Handtuch;la serviette
+die Zahnbürste;la brosse à dents
+die Dusche;la douche
+sein;être
+haben;avoir
+werden;devenir
+machen;faire
+gehen;aller
+kommen;venir
+sehen;voir
+hören;entendre
+sprechen;parler
+sagen;dire
+fragen;demander
+antworten;répondre
+essen;manger
+trinken;boire
+schlafen;dormir
+wohnen;habiter
+arbeiten;travailler
+lernen;apprendre
+lesen;lire
+schreiben;écrire
+spielen;jouer
+kaufen;acheter
+geben;donner
+nehmen;prendre
+finden;trouver
+suchen;chercher
+warten;attendre
+öffnen;ouvrir
+schließen;fermer
+anfangen;commencer
+aufhören;arrêter
+helfen;aider
+brauchen;avoir besoin de
+mögen;aimer
+lieben;aimer
+die Stadt;la ville
+das Dorf;le village
+das Land;le pays
+die Straße;la rue
+der Platz;la place
+der Weg;le chemin
+die Brücke;le pont
+der Park;le parc
+das Geschäft;le magasin
+der Markt;le marché
+der Supermarkt;le supermarché
+die Bäckerei;la boulangerie
+die Apotheke;la pharmacie
+die Bank;la banque
+die Post;la poste
+das Restaurant;le restaurant
+das Café;le café
+das Hotel;l'hôtel
+das Krankenhaus;l'hôpital
+die Kirche;l'église
+das Museum;le musée
+das Kino;le cinéma
+das Theater;le théâtre
+die Bibliothek;la bibliothèque
+die Schule;l'école
+die Universität;l'université
+das Büro;le bureau
+die Fabrik;l'usine
+der Bahnhof;la gare
+der Flughafen;l'aéroport
+die Haltestelle;l'arrêt
+das Auto;la voiture
+der Bus;le bus
+der Zug;le train
+das Fahrrad;le vélo
+das Motorrad;la moto
+das Flugzeug;l'avion
+das Schiff;le bateau
+das Taxi;le taxi
+die Fahrkarte;le billet
+die Reise;le voyage
+der Urlaub;les vacances
+der Koffer;la valise
+die Karte;la carte
+fahren;conduire
+fliegen;voler
+laufen;courir
+reisen;voyager
+ankommen;arriver
+abfahren;partir
+der Lehrer;le professeur
+der Schüler;l'élève
+der Student;l'étudiant
+die Klasse;la classe
+der Unterricht;le cours
+die Hausaufgabe;les devoirs
+die Prüfung;l'examen
+die Note;la note
+das Buch;le livre
+das Heft;le cahier
+der Stift;le stylo
+der Bleistift;le crayon
+das Papier;le papier
+die Tafel;le tableau
+die Frage;la question
+die Antwort;la réponse
+das Wort;le mot
+der Satz;la phrase
+die Sprache;la langue
+der Fehler;l'erreur
+die Arbeit;le travail
+der Beruf;le métier
+der Arzt;le médecin
+die Krankenschwester;l'infirmière
+der Polizist;le policier
+der Verkäufer;le vendeur
+der Koch;le cuisinier
+der Kellner;le serveur
+der Fahrer;le conducteur
+der Bauer;l'agriculteur
+der Chef;le chef
+der Kollege;le collègue
+der Kunde;le client
+das Geld;l'argent
+der Preis;le prix
+die Rechnung;l'addition
+das Geschenk;le cadeau
+teuer;cher
+billig;bon marché
+kostenlos;gratuit
+bezahlen;payer
+kosten;coûter
+verkaufen;vendre
+das Tier;l'animal
+der Hund;le chien
+die Katze;le chat
+das Pferd;le cheval
+die Kuh;la vache
+das Schwein;le cochon
+das Schaf;le mouton
+der Vogel;l'oiseau
+die Maus;la souris
+der Löwe;le lion
+der Bär;l'ours
+der Elefant;l'éléphant
+die Spinne;l'araignée
+die Biene;l'abeille
+der Schmetterling;le papillon
+die Natur;la nature
+der Baum;l'arbre
+die Blume;la fleur
+das Gras;l'herbe
+der Wald;la forêt
+der Berg;la montagne
+das Tal;la vallée
+der Fluss;la rivière
+der See;le lac
+das Meer;la mer
+der Strand;la plage
+die Insel;l'île
+der Himmel;le ciel
+die Sonne;le soleil
+der Mond;la lune
+der Stern;l'étoile
+die Wolke;le nuage
+der Regen;la pluie
+der Schnee;la neige
+der Wind;le vent
+das Gewitter;l'orage
+das Wetter;le temps
+die Luft;l'air
+das Feuer;le feu
+die Erde;la terre
+der Stein;la pierre
+das Holz;le bois
+warm;chaud
+heiß;chaud
+kalt;froid
+kühl;frais
+nass;mouillé
+trocken;sec
+sonnig;ensoleillé
+bewölkt;nuageux
+windig;venteux
+groß;grand
+klein;petit
+lang;long
+kurz;court
+hoch;haut
+niedrig;bas
+breit;large
+schmal;étroit
+dick;épais
+dünn;mince
+schwer;lourd
+leicht;léger
+neu;nouveau
+alt;vieux
+jung;jeune
+schön;beau
+hässlich;laid
+gut;bon
+schlecht;mauvais
+schnell;rapide
+langsam;lent
+stark;fort
+schwach;faible
+voll;plein
+leer;vide
+sauber;propre
+schmutzig;sale
+laut;bruyant
+leise;silencieux
+stehen;être debout
+sitzen;être assis
+liegen;être allongé
+legen;poser
+stellen;placer
+setzen;asseoir
+bringen;apporter
+holen;aller chercher
+tragen;porter
+ziehen;tirer
+drücken;pousser
+werfen;lancer
+fangen;attraper
+treffen;rencontrer
+besuchen;visiter
+bleiben;rester
+verlassen;quitter
+aufstehen;se lever
+duschen;se doucher
+waschen;laver
+putzen;nettoyer
+kochen;cuisiner
+backen;cuire au four
+aufräumen;ranger
+einkaufen;faire les courses
+anrufen;appeler
+telefonieren;téléphoner
+schicken;envoyer
+bekommen;recevoir
+verstehen;comprendre
+wissen;savoir
+kennen;connaître
+denken;penser
+glauben;croire
+hoffen;espérer
+wünschen;souhaiter
+vergessen;oublier
+zeigen;montrer
+erklären;expliquer
+üben;s'entraîner
+wiederholen;répéter
+zählen;compter
+rechnen;calculer
+malen;peindre
+singen;chanter
+tanzen;danser
+lachen;rire
+weinen;pleurer
+lächeln;sourire
+rufen;crier
+schwimmen;nager
+springen;sauter
+wandern;randonner
+fallen;tomber
+steigen;monter
+können;pouvoir
+müssen;devoir
+wollen;vouloir
+sollen;devoir
+dürfen;avoir le droit
+glücklich;heureux
+traurig;triste
+müde;fatigué
+wach;éveillé
+krank;malade
+gesund;en bonne santé
+fröhlich;joyeux
+böse;fâché
+nett;gentil
+freundlich;aimable
+höflich;poli
+nervös;nerveux
+ruhig;calme
+mutig;courageux
+fleißig;travailleur
+faul;paresseux
+klug;intelligent
+dumm;bête
+lustig;drôle
+langweilig;ennuyeux
+interessant;intéressant
+wichtig;important
+einfach;facile
+schwierig;difficile
+möglich;possible
+unmöglich;impossible
+fertig;fini
+bereit;prêt
+frei;libre
+besetzt;occupé
+bekannt;connu
+fremd;étranger
+gleich;pareil
+verschieden;différent
+allein;seul
+zusammen;ensemble
+reich;riche
+arm;pauvre
+die Angst;la peur
+die Freude;la joie
+die Liebe;l'amour
+die Hoffnung;l'espoir
+der Spaß;l'amusement
+das Glück;la chance
+das Problem;le problème
+die Idee;l'idée
+die Hilfe;l'aide
+der Schmerz;la douleur
+die Krankheit;la maladie
+die Medizin;le médicament
+die Tablette;le comprimé
+das Fieber;la fièvre
+die Erkältung;le rhume
+der Husten;la toux
+der Unfall;l'accident
+die Feuerwehr;les pompiers
+die Polizei;la police
+der Computer;l'ordinateur
+das Handy;le portable
+das Telefon;le téléphone
+das Internet;l'internet
+die E-Mail;le courriel
+der Fernseher;la télévision
+das Radio;la radio
+die Kamera;l'appareil photo
+die Musik;la musique
+das Lied;la chanson
+der Film;le film
+das Spiel;le jeu
+die Zeitung;le journal
+der Brief;la lettre
+der Sport;le sport
+der Fußball;le football
+das Hobby;le passe-temps
+die Freizeit;le temps libre
+die Party;la fête
+das Fest;la fête
+in;dans
+auf;sur
+unter;sous
+über;au-dessus de
+neben;à côté de
+zwischen;entre
+vor;devant
+hinter;derrière
+bei;chez
+mit;avec
+ohne;sans
+für;pour
+gegen;contre
+durch;à travers
+um;autour de
+aus;de
+nach;après
+von;de
+zu;à
+seit;depuis
+bis;jusqu'à
+und;et
+oder;ou
+aber;mais
+weil;parce que
+wenn;si
+also;donc
+deshalb;c'est pourquoi
+hier;ici
+dort;là
+oben;en haut
+unten;en bas
+links;à gauche
+rechts;à droite
+vorne;devant
+hinten;derrière
+überall;partout
+sehr;très
+fast;presque
+nur;seulement

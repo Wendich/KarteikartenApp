@@ -1,0 +1,50 @@
+@model Karteikarten_WebApp.Services.GruppeAuswahlModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Services
+@{
+    var keine = Model.Gruppen.Count == 0;
+    var neuGewaehlt = keine || Model.Wahl == GruppenDienst.NeuWert;
+}
+
+<div class="mb-3" id="gruppe-auswahl">
+    <label for="GruppeWahl" class="form-label fw-semibold fs-5">Gruppe <span class="text-danger" title="Pflichtfeld">*</span></label>
+    @if (keine)
+    {
+        <input type="hidden" name="GruppeWahl" value="@GruppenDienst.NeuWert" />
+        <div class="form-text mb-1">Öffentlich geteilte Notizen werden nach Gruppen einsortiert. Lege hier deine erste Gruppe an, z. B. „Schule“ oder „Deutsch - Englisch“.</div>
+    }
+    else
+    {
+        <select id="GruppeWahl" name="GruppeWahl" class="form-select form-select-lg" required>
+            <option value="">– Gruppe wählen –</option>
+            @foreach (var g in Model.Gruppen)
+            {
+                <option value="@g.Id" selected="@(Model.Wahl == g.Id.ToString())">📁 @g.Name</option>
+            }
+            <option value="@GruppenDienst.NeuWert" selected="@(Model.Wahl == GruppenDienst.NeuWert)">➕ Neue Gruppe anlegen …</option>
+        </select>
+    }
+    <div id="neue-gruppe-block" class="@(neuGewaehlt ? "" : "d-none") mt-2">
+        <input id="NeueGruppe" name="NeuerGruppenName" value="@Model.NeuerName" class="form-control form-control-lg"
+               maxlength="@Gruppe.NameMaxLaenge" placeholder="Name der neuen Gruppe" aria-label="Name der neuen Gruppe" required="@neuGewaehlt" />
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Fehler))
+    {
+        <div class="text-danger small mt-1" role="alert">@Model.Fehler</div>
+    }
+</div>
+<script>
+    (function () {
+        var auswahl = document.getElementById('GruppeWahl');
+        var block = document.getElementById('neue-gruppe-block');
+        var feld = document.getElementById('NeueGruppe');
+        if (!auswahl) return;
+        function umschalten() {
+            var neu = auswahl.value === '@GruppenDienst.NeuWert';
+            block.classList.toggle('d-none', !neu);
+            feld.required = neu;
+            if (neu) feld.focus();
+        }
+        auswahl.addEventListener('change', umschalten);
+    })();
+</script>

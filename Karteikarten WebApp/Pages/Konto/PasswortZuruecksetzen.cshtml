@@ -1,0 +1,22 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.PasswortZuruecksetzenModel
+@{
+    ViewData["Title"] = "Passwort zurücksetzen";
+}
+<div class="container my-4" style="max-width:520px;">
+    <h1 class="h3">Passwort zurücksetzen</h1>
+    <p class="text-muted">Gib deinen Benutzernamen und den Wiederherstellungscode ein, den du bei der Registrierung erhalten hast.</p>
+    @if (Model.Fehler is not null)
+    {
+        <div class="alert alert-warning">@Model.Fehler</div>
+    }
+    <form method="post" autocomplete="off">
+        <div class="mb-3"><label asp-for="Benutzername" class="form-label fw-semibold">Benutzername</label><input asp-for="Benutzername" class="form-control" required /></div>
+        <div class="mb-3"><label asp-for="Code" class="form-label fw-semibold">Wiederherstellungscode</label><input asp-for="Code" class="form-control font-monospace" placeholder="XXXX-XXXX-XXXX-XXXX" required /></div>
+        <div class="mb-3"><label asp-for="NeuesPasswort" class="form-label fw-semibold">Neues Passwort (mind. 10 Zeichen)</label><input asp-for="NeuesPasswort" type="password" class="form-control" required autocomplete="new-password" /></div>
+        <div class="mb-3"><label asp-for="PasswortWiederholung" class="form-label fw-semibold">Neues Passwort wiederholen</label><input asp-for="PasswortWiederholung" type="password" class="form-control" required autocomplete="new-password" /></div>
+        <button type="submit" class="btn btn-primary">Passwort zurücksetzen</button>
+        <a asp-page="/Konto/Login" class="btn btn-outline-secondary">Abbrechen</a>
+    </form>
+    <p class="small text-muted mt-3">Ohne Code kann das Konto nicht wiederhergestellt werden, da keine E-Mail-Adresse gespeichert wird.</p>
+</div>

@@ -1,0 +1,125 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Notizen.KartenErstellenModel
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "Karteikarten aus Notiz";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 class="fw-bold mb-0">🃏 Karteikarten aus Notiz</h1>
+        <a asp-page="/Notizen/Bearbeiten" asp-route-id="@Model.Notiz!.Id" class="btn btn-outline-secondary btn-lg">⬅️ Zur Notiz</a>
+    </div>
+    <p class="text-muted fs-5">Notiz: <strong>@Model.Notiz.Titel</strong></p>
+
+    <div class="alert alert-info">
+        Jede Zeile der Notiz, die das gewählte Trennzeichen enthält, wird zu einer Karte –
+        links davon die <strong>Vorderseite</strong>, rechts die <strong>Rückseite</strong>.
+        Beispiel: <code>Hauptstadt von Frankreich :: Paris</code>
+    </div>
+
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-4">
+        <div>
+            <label for="Trenner" class="form-label fw-semibold mb-1">Trennzeichen</label>
+            <select id="Trenner" name="Trenner" class="form-select" onchange="this.form.submit()">
+                @foreach (var t in NotizText.Trenner)
+                {
+                    <option value="@t.Schluessel" selected="@(t.Schluessel == Model.Trenner)">@t.Name</option>
+                }
+            </select>
+        </div>
+        <noscript><button type="submit" class="btn btn-outline-primary">Neu erkennen</button></noscript>
+        <span class="badge bg-primary fs-6 ms-auto">@Model.Paare.Count Karten erkannt</span>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Fehler))
+    {
+        <div class="alert alert-danger">@Model.Fehler</div>
+    }
+
+    @if (Model.Paare.Count == 0)
+    {
+        <div class="alert alert-warning fs-5">
+            Mit diesem Trennzeichen wurden keine Karten gefunden. Wähle oben ein anderes Trennzeichen
+            oder schreibe in der Notiz Zeilen wie <code>Frage :: Antwort</code>
+            (Tipp: Der Knopf „🃏 ::“ in der Editor-Leiste fügt eine solche Zeile ein).
+        </div>
+    }
+    else
+    {
+        <form method="post" asp-route-id="@Model.Notiz.Id">
+            <input type="hidden" name="Trenner" value="@Model.Trenner" />
+
+            <div class="card mb-3">
+                <div class="card-body row g-3">
+                    <div class="col-md-6">
+                        <label for="ZielStapelId" class="form-label fw-semibold">Ziel-Stapel</label>
+                        <select id="ZielStapelId" name="ZielStapelId" class="form-select form-select-lg">
+                            <option value="0">➕ Neuen Stapel anlegen</option>
+                            @foreach (var s in Model.MeineStapel)
+                            {
+                                <option value="@s.Id" selected="@(s.Id == Model.ZielStapelId)">@s.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6" id="neuer-stapel-block">
+                        <label for="NeuerStapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
+                        <input id="NeuerStapelName" name="NeuerStapelName" class="form-control form-control-lg" value="@(Model.NeuerStapelName ?? Model.Notiz.Titel)" maxlength="100" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="AuchUmgekehrt" name="AuchUmgekehrt" value="true" />
+                            <label class="form-check-label" for="AuchUmgekehrt">🔄 Zusätzlich umgekehrte Karten anlegen (Rückseite → Vorderseite)</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Vorschau</h2>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="alle-waehlen" checked />
+                    <label class="form-check-label" for="alle-waehlen">Alle auswählen</label>
+                </div>
+            </div>
+
+            <div class="list-group mb-4">
+                @for (var i = 0; i < Model.Paare.Count; i++)
+                {
+                    var p = Model.Paare[i];
+                    <label class="list-group-item d-flex gap-3 align-items-start">
+                        <input class="form-check-input mt-1 paar-auswahl" type="checkbox" name="Auswahl" value="@i" checked />
+                        <span class="flex-grow-1 row g-2">
+                            <span class="col-md-6"><span class="text-muted small d-block">Vorderseite</span><span class="fw-semibold">@p.Frage</span></span>
+                            <span class="col-md-6"><span class="text-muted small d-block">Rückseite</span>@p.Antwort</span>
+                        </span>
+                    </label>
+                }
+            </div>
+
+            <button type="submit" class="btn btn-success btn-lg btn-gross">🃏 Ausgewählte Karten erstellen</button>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var alle = document.getElementById('alle-waehlen');
+            if (alle) {
+                alle.addEventListener('change', function () {
+                    document.querySelectorAll('.paar-auswahl').forEach(function (c) { c.checked = alle.checked; });
+                });
+            }
+            var ziel = document.getElementById('ZielStapelId');
+            var block = document.getElementById('neuer-stapel-block');
+            if (ziel && block) {
+                var umschalten = function () {
+                    block.style.display = ziel.value === '0' ? '' : 'none';
+                };
+                ziel.addEventListener('change', umschalten);
+                umschalten();
+            }
+        })();
+    </script>
+}

@@ -1,0 +1,61 @@
+@page
+@model Karteikarten_WebApp.Pages.Stapel.GruppenModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = "Gruppen";
+}
+
+<div class="container my-4" style="max-width: 760px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="fw-bold mb-0">📁 Gruppen</h1>
+        <a asp-page="/Notizen/Index" class="btn btn-outline-secondary">⬅️ Zu meinen Notizen</a>
+    </div>
+    <p class="text-muted">Gruppen sortieren deine öffentlich geteilten Notizen unter „Öffentliche Notizen“ ein, zum Beispiel „Schule“ oder „Deutsch - Englisch“. Karteikasten-Stapel brauchen keine Gruppe mehr.</p>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-success py-2" role="status">@Model.Meldung</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Fehler))
+    {
+        <div class="alert alert-danger py-2" role="alert">@Model.Fehler</div>
+    }
+
+    <form method="post" asp-page-handler="Anlegen" class="d-flex gap-2 mb-4">
+        <input name="neuerGruppenName" class="form-control" maxlength="@Gruppe.NameMaxLaenge" placeholder="Neue Gruppe, z. B. Schule" aria-label="Name der neuen Gruppe" required />
+        <button type="submit" class="btn btn-primary text-nowrap">➕ Anlegen</button>
+    </form>
+
+    @if (Model.Gruppen.Count == 0)
+    {
+        <div class="alert alert-info">Noch keine Gruppen. Lege oben die erste an.</div>
+    }
+    else
+    {
+        <ul class="list-group">
+            @foreach (var g in Model.Gruppen)
+            {
+                <li class="list-group-item">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <form method="post" asp-page-handler="Umbenennen" asp-route-id="@g.Id" class="d-flex gap-2 flex-grow-1 m-0">
+                            <input name="name" value="@g.Name" class="form-control" maxlength="@Gruppe.NameMaxLaenge" aria-label="Gruppenname" required />
+                            <button type="submit" class="btn btn-outline-secondary text-nowrap">✏️ Umbenennen</button>
+                        </form>
+                        @if (g.Notizen > 0)
+                        {
+                            <span class="badge bg-secondary">@g.Notizen @(g.Notizen == 1 ? "Notiz" : "Notizen")</span>
+                        }
+                        @if (g.Stapel > 0)
+                        {
+                            <span class="badge bg-secondary" title="Stapel aus der Zeit, als Stapel noch Gruppen hatten">@g.Stapel Stapel (Altbestand)</span>
+                        }
+                        <form method="post" asp-page-handler="Loeschen" asp-route-id="@g.Id" class="m-0" onsubmit="return confirm('Gruppe „@g.Name“ löschen?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" disabled="@(g.Stapel + g.Notizen > 0)"
+                                    title="@(g.Stapel + g.Notizen > 0 ? "Nur leere Gruppen können gelöscht werden" : "Gruppe löschen")">🗑️</button>
+                        </form>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>

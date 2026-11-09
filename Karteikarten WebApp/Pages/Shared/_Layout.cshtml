@@ -1,0 +1,182 @@
+@inject Microsoft.Extensions.Options.IOptionsMonitor<Karteikarten_WebApp.Services.UmamiOptionen> Umami
+@using Karteikarten_WebApp.Services
+<!DOCTYPE html>
+<html lang="de" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+        try {
+            const gespeichertesThema = localStorage.getItem("karteikarten-theme");
+            document.documentElement.setAttribute("data-bs-theme", gespeichertesThema === "light" ? "light" : "dark");
+        } catch { }
+    </script>
+    <title>@(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? ViewData["Title"] : $"{ViewData["Title"]} - BlueprintHub")</title>
+    @if (ViewData["Description"] is string description)
+    {
+        <meta name="description" content="@description" />
+    }
+    @{
+        var seitenTitel = ViewData["Title"]?.ToString() ?? "BlueprintHub";
+        var beschreibung = ViewData["Description"] as string ?? "BlueprintHub: Karteikarten und Notizen kostenlos, ohne Anmeldung ausprobieren.";
+        var basis = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    }
+    <link rel="icon" href="~/favicon.ico" />
+    @if (ViewData["Robots"] is string robots)
+    {
+        <meta name="robots" content="@robots" />
+    }
+    else
+    {
+        <link rel="canonical" href="@(basis + Context.Request.Path)" />
+    }
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BlueprintHub" />
+    <meta property="og:title" content="@seitenTitel" />
+    <meta property="og:description" content="@beschreibung" />
+    <meta property="og:url" content="@(basis + Context.Request.Path)" />
+    <meta property="og:image" content="@(basis)/images/og-bild.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/passwort-anzeigen.css" asp-append-version="true" />
+</head>
+@{
+    var angemeldet = User.Identity?.IsAuthenticated == true;
+    var aktuelleSeite = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    var notizenAktiv = aktuelleSeite.StartsWith("/Notizen", StringComparison.OrdinalIgnoreCase);
+    var chatAktiv = aktuelleSeite.StartsWith("/ApiChat", StringComparison.OrdinalIgnoreCase);
+    var werkzeugeAktiv = aktuelleSeite.StartsWith("/Werkzeuge", StringComparison.OrdinalIgnoreCase);
+    var communityAktiv = aktuelleSeite.StartsWith("/Community", StringComparison.OrdinalIgnoreCase);
+    var infoAktiv = aktuelleSeite.Equals("/Info", StringComparison.OrdinalIgnoreCase);
+    var spieleAktiv = aktuelleSeite.StartsWith("/Spiele", StringComparison.OrdinalIgnoreCase);
+    var statistikAktiv = aktuelleSeite.StartsWith("/Statistik", StringComparison.OrdinalIgnoreCase);
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv;
+    // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
+    // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
+    var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
+        || aktuelleSeite.Equals("/Community/Index", StringComparison.OrdinalIgnoreCase);
+}
+<body class="@(festeChatSeite ? "chat-seite" : "")" data-user="@User.Identity?.Name">
+    <header>
+        <nav class="navbar navbar-expand-xl navbar-dark bg-primary shadow">
+            <div class="container">
+                <div class="d-flex flex-column align-items-start me-3">
+                    <a class="navbar-brand fw-bold mb-0" asp-page="/Index">BlueprintHub</a>
+                    <span class="badge rounded-pill bg-primary border border-light text-light">Beta</span>
+                </div>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#hauptnavigation"
+                        aria-controls="hauptnavigation" aria-expanded="false" aria-label="Navigation öffnen oder schließen">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="hauptnavigation">
+                    <ul class="navbar-nav flex-column flex-xl-row flex-wrap gap-1 me-auto">
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(karteikartenAktiv ? "active" : "")" asp-page="/Index">📇 Karteikarten</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
+                        </li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link nav-tab dropdown-toggle @(werkzeugeAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🧰 Werkzeuge</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="">Alle Werkzeuge</a></li>
+                                @foreach (var gruppe in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.GroupBy(w => w.Gruppe))
+                                {
+                                    <li><h6 class="dropdown-header">@gruppe.Key</h6></li>
+                                    @foreach (var w in gruppe)
+                                    {
+                                        <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="@w.Slug">@w.Symbol @w.Name</a></li>
+                                    }
+                                }
+                                @if (angemeldet)
+                                {
+                                    <li><a class="dropdown-item" asp-page="/Werkzeuge/Lernplan">🗓️ Lernplan</a></li>
+                                }
+                            </ul>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(spieleAktiv ? "active" : "")" asp-page="/Spiele/Index">🎮 Webspiele</a>
+                        </li>
+                        @if (angemeldet)
+                        {
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(chatAktiv ? "active" : "")" asp-page="/ApiChat/Index">🤖 AI API Chat</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
+                        </li>
+                        }
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(infoAktiv ? "active" : "")" asp-page="/Info">ℹ️ Info &amp; Wiki</a>
+                        </li>
+                    </ul>
+                    <div class="nav-account-actions d-flex flex-column gap-2 py-2 py-xl-0">
+                        @if (StatistikZugriff.IstAdm(User))
+                        {
+                            <a class="btn btn-sm btn-outline-light @(statistikAktiv ? "active" : "")" asp-page="/Statistik/Index">Statistiken</a>
+                        }
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <div class="nav-account-row">
+                                <span class="text-white small">👤 @User.Identity.Name</span>
+                                <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
+                                <a asp-page="/Konto/PasswortAendern" class="btn btn-outline-light btn-sm">🔒 Passwort ändern</a>
+                            </div>
+                            <div class="nav-account-row">
+                                <a asp-page="/Konto/Wiederherstellungscode" class="btn btn-outline-light btn-sm" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a>
+                                <form method="post" asp-page="/Konto/Abmelden" class="m-0">
+                                    <button type="submit" class="btn btn-outline-light btn-sm">Abmelden</button>
+                                </form>
+                                <a asp-page="/Konto/Loeschen" class="btn btn-konto-loeschen btn-sm" title="Konto und alle Daten löschen">Konto löschen</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-xl-end flex-wrap gap-2">
+                                <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
+                                <a asp-page="/Konto/Login" class="btn btn-outline-light btn-sm">Anmelden</a>
+                                <a asp-page="/Konto/Registrieren" class="btn btn-light btn-sm">Registrieren</a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container">
+        <main role="main" class="pb-3">
+            @RenderBody()
+        </main>
+    </div>
+
+    <footer class="border-top footer text-muted">
+        <div class="container py-2">
+            &copy; @DateTime.Now.Year - BlueprintHub: Karteikarten, Notizen &amp; AI Chat
+            <span class="mx-1">·</span><a asp-page="/Info" class="text-muted">Info &amp; Wiki</a>
+            <span class="mx-1">·</span><a asp-page="/Werkzeuge/Index" asp-route-tool="" class="text-muted">Werkzeuge</a>
+            <span class="mx-1">·</span><a asp-page="/Community/Index" class="text-muted">Community</a>
+            <span class="mx-1">·</span><a asp-page="/Privacy" class="text-muted">Datenschutz</a>
+            <span class="mx-1">·</span><a asp-page="/Impressum" class="text-muted">Impressum</a>
+            <span class="mx-1">·</span><a asp-page="/Nutzungsbedingungen" class="text-muted">Nutzungsbedingungen</a>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/passwort-anzeigen.js" asp-append-version="true"></script>
+    <script src="~/js/api-keys.js" asp-append-version="true"></script>
+    @{
+        var statistikSeite = StatistikSeiten.FuerRazorSeite(aktuelleSeite);
+        var umami = Umami.CurrentValue;
+    }
+    @if (umami.Aktiv && umami.Gueltig && statistikSeite is not null
+        && !StatistikZugriff.IstAdm(User)
+        && string.Equals(Context.Request.Host.Host, umami.Domain, StringComparison.OrdinalIgnoreCase))
+    {
+        <script defer src="~/js/umami-statistik.js" data-seite="@statistikSeite" asp-append-version="true"></script>
+    }
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

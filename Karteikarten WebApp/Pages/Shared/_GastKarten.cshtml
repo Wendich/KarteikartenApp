@@ -1,0 +1,33 @@
+<section id="karteikarten-anlegen" aria-labelledby="gastkarten-titel">
+    <h1 id="gastkarten-titel" class="fw-bold">Karteikarten anlegen</h1>
+    <p>Schreibe und lerne eigene Karteikarten direkt ohne Anmeldung.</p>
+    <div class="alert alert-warning" role="note">
+        <strong>Nur in diesem Browser gespeichert!</strong> Deine Karten bleiben ohne feste Ablaufzeit im lokalen Browserspeicher.
+        Wenn du Browserdaten löschst, einen anderen Browser verwendest oder ein privates Fenster schließt, können sie verloren gehen.
+        Es gibt keine Serverkopie und keine automatische Übernahme in ein Konto. Lade regelmäßig eine Sicherung herunter.
+    </div>
+    <noscript><div class="alert alert-danger">Zum Anlegen und Lernen lokaler Karten muss JavaScript aktiviert sein.</div></noscript>
+    <p id="gastkarten-status" role="status" aria-live="polite"></p>
+    <div class="card mb-4"><div class="card-body">
+        <h2 class="h4" id="gastkarten-formtitel">Neue Karte</h2>
+        <form id="gastkarten-form" class="row g-3">
+            <div class="col-md-6">
+                <label for="gastkarten-frage" class="form-label">Frage / Vorderseite</label>
+                <textarea id="gastkarten-frage" class="form-control" rows="3" maxlength="300" required></textarea>
+            </div>
+            <div class="col-md-6">
+                <label for="gastkarten-antwort" class="form-label">Antwort / Rückseite</label>
+                <textarea id="gastkarten-antwort" class="form-control" rows="3" maxlength="1500" required></textarea>
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Karte speichern</button>
+                <button id="gastkarten-abbrechen" type="button" class="btn btn-outline-secondary d-none">Bearbeiten abbrechen</button>
+            </div>
+        </form>
+    </div></div>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a asp-page="/Notizen/Index" class="btn btn-outline-primary">Notiz schreiben und teilen</a>
+        <a asp-page="/Spiele/Index" class="btn btn-outline-primary">Spiele ohne Anmeldung</a>
+        <a asp-page="/Konto/Registrieren" class="btn btn-outline-secondary">Konto für servergespeicherte Stapel erstellen</a>
+    </div>
+</section>

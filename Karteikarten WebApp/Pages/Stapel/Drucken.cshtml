@@ -1,0 +1,41 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Stapel.DruckenModel
+@{
+    ViewData["Title"] = "Druckbogen";
+    ViewData["Robots"] = "noindex";
+    var seiten = Model.Karten.Chunk(8).ToList();
+}
+
+<div class="container my-4 druck-steuerung">
+    <a asp-page="/Stapel/Detail" asp-route-id="@Model.Stapel!.Id" class="text-decoration-none">← @Model.Stapel!.Name</a>
+    <h1 class="fw-bold my-3">🖨️ Druckbogen</h1>
+    <p>A4-Bögen mit 8 Karten (2 × 4) zum Ausschneiden. Jeweils eine Seite mit Vorderseiten, danach eine mit Rückseiten – spiegelbildlich angeordnet. Zum Beidseitigen Drucken „An der langen Kante wenden“ wählen. Im Druckdialog „Als PDF speichern“ nutzen, um ein PDF zu erhalten.</p>
+    <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">🖨️ Drucken / Als PDF speichern</button>
+</div>
+
+<div class="druck-bogen-liste">
+    @foreach (var seite in seiten)
+    {
+        <div class="druck-seite">
+            @foreach (var k in seite)
+            {
+                <div class="druck-karte">@k.Vorderseite</div>
+            }
+        </div>
+        <div class="druck-seite">
+            @for (var i = 0; i < seite.Length; i += 2)
+            {
+                // Rückseiten pro Zeile vertauscht, damit sie beim Wenden hinter der Vorderseite liegen.
+                if (i + 1 < seite.Length)
+                {
+                    <div class="druck-karte">@seite[i + 1].Rueckseite</div>
+                }
+                else
+                {
+                    <div class="druck-karte leer"></div>
+                }
+                <div class="druck-karte">@seite[i].Rueckseite</div>
+            }
+        </div>
+    }
+</div>

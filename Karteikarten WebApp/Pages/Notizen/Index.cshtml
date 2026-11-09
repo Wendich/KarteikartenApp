@@ -1,0 +1,221 @@
+@page
+@model Karteikarten_WebApp.Pages.Notizen.IndexModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = "Notizen";
+    ViewData["Description"] = "Notizen schreiben, öffentliche Lernnotizen suchen und eigene Notizen und Dokumente verwalten – auch ohne Anmeldung.";
+    var gefiltert = !string.IsNullOrWhiteSpace(Model.Q) || !string.IsNullOrWhiteSpace(Model.Tag) || !string.IsNullOrWhiteSpace(Model.Farbe) || !string.IsNullOrWhiteSpace(Model.Ordner);
+    var hatNotizen = Model.Gesamt > 0 || Model.ArchivAnzahl > 0;
+}
+
+<div class="container my-4">
+    <section id="notizen-anlegen" class="mb-5" aria-labelledby="notizen-anlegen-titel">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 id="notizen-anlegen-titel" class="fw-bold mb-0">📝 Notizen anlegen</h1>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (!Model.IstGast)
+            {
+                <a asp-page="/Notizen/PdfNeu" class="btn btn-outline-primary btn-lg" title="Eine PDF als Notiz hochladen und optional veröffentlichen">📄 PDF</a>
+                <a asp-page="/Notizen/KiErstellen" class="btn btn-outline-primary btn-lg" title="Aus eingefügtem Text eine neue Notiz per KI erstellen">✨ KI-Notiz</a>
+                <a asp-page="/Stapel/Gruppen" class="btn btn-outline-secondary btn-lg" title="Gruppen für öffentlich geteilte Notizen anlegen, umbenennen oder löschen">📁 Gruppen</a>
+            }
+        </div>
+    </div>
+    <partial name="_Editor" model="Model.NeuerEditor" />
+    </section>
+
+    <section id="oeffentliche-notizen" class="mb-5" aria-labelledby="oeffentliche-notizen-titel">
+        <h2 id="oeffentliche-notizen-titel" class="h3 fw-bold">🌍 Öffentliche Notizen <span class="badge bg-secondary fs-6">@Model.Oeffentlich.NotizAnzahl</span></h2>
+        <form method="get" asp-page="/Notizen/Index" asp-fragment="oeffentliche-notizen" class="entdecken-suche mb-3" role="search">
+            <input type="hidden" name="Q" value="@Model.Q" />
+            <input type="hidden" name="Tag" value="@Model.Tag" />
+            <input type="hidden" name="Farbe" value="@Model.Farbe" />
+            <input type="hidden" name="Sortierung" value="@Model.Sortierung" />
+            <input type="hidden" name="Ordner" value="@Model.Ordner" />
+            <input type="hidden" name="Archiv" value="@Model.Archiv.ToString().ToLowerInvariant()" />
+            <label for="OeffentlichQ" class="visually-hidden">Öffentliche Notizen suchen</label>
+            <input id="OeffentlichQ" name="OeffentlichQ" value="@Model.OeffentlichQ" class="form-control form-control-lg" type="search" maxlength="100"
+                   placeholder="Öffentliche Notizen, Beschreibungen oder Schlagwörter suchen …" />
+            <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
+        </form>
+        <partial name="_OeffentlicheNotizen" model="Model.Oeffentlich" />
+    </section>
+
+    <section id="meine-notizen" aria-labelledby="meine-notizen-titel">
+    <h2 id="meine-notizen-titel" class="fw-bold mb-3">📝 Meine Notizen <span class="badge bg-secondary fs-6 align-middle">@Model.Gesamt</span></h2>
+
+    <ul class="nav nav-pills mb-3">
+        <li class="nav-item"><a asp-page="/Notizen/Index" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="nav-link @(Model.Archiv ? "" : "active")">📝 Aktiv <span class="badge bg-secondary">@Model.Gesamt</span></a></li>
+        <li class="nav-item"><a asp-page="/Notizen/Index" asp-route-Archiv="true" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="nav-link @(Model.Archiv ? "active" : "")">🗄️ Archiv <span class="badge bg-secondary">@Model.ArchivAnzahl</span></a></li>
+    </ul>
+
+    @if (!Model.IstGast)
+    {
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <span class="small text-muted">📁 Ordner:</span>
+        <a asp-page="/Notizen/Index" asp-route-Archiv="@Model.Archiv" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="tag-chip @(string.IsNullOrEmpty(Model.Ordner) ? "aktiv" : "")">Alle</a>
+        <a asp-page="/Notizen/Index" asp-route-Archiv="@Model.Archiv" asp-route-Ordner="keiner" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="tag-chip @(Model.Ordner == "keiner" ? "aktiv" : "")">Ohne Ordner <span class="text-muted">@Model.OhneOrdnerAnzahl</span></a>
+        @foreach (var o in Model.OrdnerListe)
+        {
+            <a asp-page="/Notizen/Index" asp-route-Archiv="@Model.Archiv" asp-route-Ordner="@o.Id" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="tag-chip @(Model.Ordner == o.Id.ToString() ? "aktiv" : "")">📁 @o.Name <span class="text-muted">@Model.OrdnerAnzahl.GetValueOrDefault(o.Id)</span></a>
+        }
+        <form method="post" asp-page-handler="OrdnerAnlegen" class="d-flex gap-1 m-0">
+            <input type="hidden" name="OeffentlichQ" value="@Model.OeffentlichQ" />
+            <input name="NeuerOrdnerName" class="form-control form-control-sm" placeholder="Neuer Ordner" maxlength="60" aria-label="Neuer Ordner" />
+            <button type="submit" class="btn btn-sm btn-outline-primary">➕</button>
+        </form>
+    </div>
+    }
+    @if (int.TryParse(Model.Ordner, out var gewaehlterOrdner) && Model.OrdnerListe.FirstOrDefault(o => o.Id == gewaehlterOrdner) is { } aktuellerOrdner)
+    {
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <form method="post" asp-page-handler="OrdnerUmbenennen" asp-route-id="@aktuellerOrdner.Id" asp-route-Ordner="@Model.Ordner" class="d-flex gap-1 m-0">
+                <input type="hidden" name="OeffentlichQ" value="@Model.OeffentlichQ" />
+                <input name="NeuerOrdnerName" value="@aktuellerOrdner.Name" class="form-control form-control-sm" maxlength="60" aria-label="Ordnername" />
+                <button type="submit" class="btn btn-sm btn-outline-secondary">✏️ Umbenennen</button>
+            </form>
+            <form method="post" asp-page-handler="OrdnerLoeschen" asp-route-id="@aktuellerOrdner.Id" asp-route-OeffentlichQ="@Model.OeffentlichQ" class="m-0" onsubmit="return confirm('Ordner löschen? Die Notizen bleiben erhalten.');">
+                <button type="submit" class="btn btn-sm btn-outline-danger">🗑️ Ordner löschen</button>
+            </form>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-info">@Model.Meldung</div>
+    }
+
+    @if (hatNotizen)
+    {
+        <form method="get" asp-fragment="meine-notizen" class="notiz-filter card card-body mb-3" role="search">
+            <input type="hidden" name="OeffentlichQ" value="@Model.OeffentlichQ" />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="Q" class="form-label small fw-semibold mb-1">🔍 Suchen</label>
+                    <input type="search" id="Q" name="Q" value="@Model.Q" class="form-control" placeholder="Titel, Inhalt oder Schlagwort …" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="Sortierung" class="form-label small fw-semibold mb-1">↕️ Sortieren</label>
+                    <select id="Sortierung" name="Sortierung" class="form-select" onchange="this.form.submit()">
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.Sortierung))">Zuletzt geändert</option>
+                        <option value="erstellt" selected="@(Model.Sortierung == "erstellt")">Zuletzt erstellt</option>
+                        <option value="titel" selected="@(Model.Sortierung == "titel")">Titel A–Z</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label for="Farbe" class="form-label small fw-semibold mb-1">🎨 Farbe</label>
+                    <select id="Farbe" name="Farbe" class="form-select" onchange="this.form.submit()">
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.Farbe))">Alle</option>
+                        @foreach (var f in Notiz.Farben.Where(f => f.Wert != ""))
+                        {
+                            <option value="@f.Wert" selected="@(Model.Farbe == f.Wert)">@f.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-1">
+                    <input type="hidden" name="Tag" value="@Model.Tag" />
+                    <input type="hidden" name="Ordner" value="@Model.Ordner" />
+                    <input type="hidden" name="Archiv" value="@Model.Archiv.ToString().ToLowerInvariant()" />
+                    <button type="submit" class="btn btn-primary flex-grow-1">Suchen</button>
+                    @if (gefiltert)
+                    {
+                        <a asp-page="/Notizen/Index" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="btn btn-outline-secondary" title="Filter zurücksetzen">✖</a>
+                    }
+                </div>
+            </div>
+
+            @if (Model.AlleTags.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1 mt-2 align-items-center">
+                    <span class="small text-muted me-1">🏷️ Schlagwörter:</span>
+                    @foreach (var (tag, anzahl) in Model.AlleTags.Take(25))
+                    {
+                        var aktiv = string.Equals(Model.Tag, tag, StringComparison.OrdinalIgnoreCase);
+                        <a asp-page="/Notizen/Index" asp-route-Tag="@(aktiv ? null : tag)" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-Farbe="@Model.Farbe" asp-route-Sortierung="@Model.Sortierung" asp-route-Ordner="@Model.Ordner" asp-route-Archiv="@Model.Archiv" asp-fragment="meine-notizen"
+                           class="tag-chip @(aktiv ? "aktiv" : "")">#@tag <span class="text-muted">@anzahl</span></a>
+                    }
+                </div>
+            }
+        </form>
+    }
+
+    @if (!hatNotizen)
+    {
+        <div class="alert alert-info fs-4 text-center py-5">
+            Noch keine Notizen vorhanden.<br />
+            Schreibe oben im Editor dein erstes Dokument.
+        </div>
+    }
+    else if (Model.Notizen.Count == 0)
+    {
+        <div class="alert alert-warning fs-5 text-center py-4">
+            @(Model.Archiv && !gefiltert ? "Das Archiv ist leer." : "Keine Notiz passt zu deiner Auswahl.")
+            <a asp-page="/Notizen/Index" asp-route-Archiv="@Model.Archiv" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="alert-link">Alle anzeigen</a>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var n in Model.Notizen)
+            {
+                var vorschau = Karteikarten_WebApp.Pages.Notizen.IndexModel.Vorschau(n.Inhalt);
+                var woerter = Karteikarten_WebApp.Pages.Notizen.IndexModel.Woerter(n.Inhalt);
+                <div class="col-sm-6 col-md-4 col-xl-3">
+                    <div class="card h-100 kachel text-dark notiz-kachel @(string.IsNullOrEmpty(n.Farbe) ? "" : "notiz-farbe-" + n.Farbe)">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <h2 class="h5 fw-bold mb-2">
+                                    <a asp-page="/Notizen/Bearbeiten" asp-route-id="@n.Id" class="stretched-link-titel text-dark text-decoration-none">@n.Titel</a>
+                                </h2>
+                                <form method="post" asp-page-handler="Anheften" asp-route-id="@n.Id"
+                                      asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-Tag="@Model.Tag" asp-route-Farbe="@Model.Farbe" asp-route-Sortierung="@Model.Sortierung" asp-route-Ordner="@Model.Ordner" asp-route-Archiv="@Model.Archiv" class="m-0">
+                                    <button type="submit" class="btn btn-sm anheft-btn @(n.Angeheftet ? "aktiv" : "")"
+                                            title="@(n.Angeheftet ? "Lösen" : "Oben anheften")">📌</button>
+                                </form>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(vorschau))
+                            {
+                                <p class="card-text text-muted small mb-2">@vorschau</p>
+                            }
+                            @if (n.TagListe().Any())
+                            {
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (var t in n.TagListe())
+                                    {
+                                        <a asp-page="/Notizen/Index" asp-route-Tag="@t" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-notizen" class="tag-chip klein">#@t</a>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <div class="card-footer bg-transparent">
+                            <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                                <span title="Zuletzt geändert">🕒 @n.Geaendert.ToString("dd.MM.yyyy HH:mm")</span>
+                                <span>@(n.Freigabe == Notiz.Oeffentlich ? "🌍 " : n.Freigabe == Notiz.NurLink ? "🔗 " : "")@(n.HatPdf ? "📄 PDF" + (woerter > 0 ? " · " : "") : "")@(n.HatPdf && woerter == 0 ? "" : woerter + " Wörter")</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <a asp-page="/Notizen/Bearbeiten" asp-route-id="@n.Id" class="btn btn-sm btn-primary">Öffnen</a>
+                                @if (!Model.IstGast)
+                                {
+                                    <a asp-page="/Notizen/KartenErstellen" asp-route-id="@n.Id" class="btn btn-sm btn-outline-success" title="Karteikarten aus dieser Notiz erstellen">🃏 Karten</a>
+                                }
+                                <a asp-page="/Notizen/Teilen" asp-route-id="@n.Id" class="btn btn-sm btn-outline-secondary" title="Teilen">🔗</a>
+                                @if (!Model.IstGast)
+                                {
+                                    <a asp-page="/Notizen/Verlauf" asp-route-id="@n.Id" class="btn btn-sm btn-outline-secondary" title="Versionsverlauf">🕘</a>
+                                }
+                                <form method="post" asp-page-handler="Archivieren" asp-route-id="@n.Id" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-Tag="@Model.Tag" asp-route-Farbe="@Model.Farbe" asp-route-Sortierung="@Model.Sortierung" asp-route-Ordner="@Model.Ordner" asp-route-Archiv="@Model.Archiv" class="m-0">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="@(n.Archiviert ? "Aus dem Archiv holen" : "Archivieren")">@(n.Archiviert ? "📤" : "🗄️")</button>
+                                </form>
+                                <form method="post" asp-page-handler="Duplizieren" asp-route-id="@n.Id" asp-route-OeffentlichQ="@Model.OeffentlichQ" class="m-0">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Kopie anlegen">📄</button>
+                                </form>
+                                <a asp-page="/Notizen/Loeschen" asp-route-id="@n.Id" class="btn btn-sm btn-outline-danger ms-auto" title="Löschen">🗑️</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    </section>
+</div>

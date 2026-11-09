@@ -1,0 +1,211 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Stapel.DetailModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = Model.Stapel?.Name ?? "Stapel";
+}
+
+<div class="container my-4">
+    @if (Model.Stapel is null)
+    {
+        <div class="alert alert-warning">Stapel nicht gefunden.</div>
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+        {
+            <div class="alert alert-info fs-5">@Model.Meldung</div>
+        }
+
+        <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+            <div>
+                <h1 class="fw-bold">@(Model.Stapel.Favorit ? "⭐ " : "")@Model.Stapel.Name</h1>
+                @if (!string.IsNullOrWhiteSpace(Model.Stapel.Beschreibung))
+                {
+                    <p class="text-muted fs-5">@Model.Stapel.Beschreibung</p>
+                }
+                <span class="badge bg-secondary fs-6">@Model.Karten.Count Karten</span>
+                <span class="badge @(Model.Stapel.Oeffentlich ? "bg-success" : "bg-secondary") fs-6">
+                    @(Model.Stapel.Oeffentlich ? "🌐 Öffentlich" : "🔒 Privat")
+                </span>
+                @if (!Model.Stapel.Oeffentlich && Model.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)
+                {
+                    <span class="text-muted small d-block mt-2">
+                        Zum Veröffentlichen sind mindestens @Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen Karteikarten erforderlich. Aktuell: @Model.Karten.Count.
+                    </span>
+                }
+                @if (Model.Faellig > 0)
+                {
+                    <span class="badge bg-warning text-dark fs-6">@Model.Faellig fällig</span>
+                }
+                @if (Model.Karten.Count > 0)
+                {
+                    var prozent = Model.HeuteGelernt * 100 / Model.Karten.Count;
+                    <div class="mt-2" style="max-width: 360px;">
+                        <div class="progress" style="height: .7rem;" title="Heute gelernt: @Model.HeuteGelernt von @Model.Karten.Count Karten">
+                            <div class="progress-bar bg-success" style="width: @(prozent)%"></div>
+                        </div>
+                        <small class="text-muted">Heute gelernt: @Model.HeuteGelernt / @Model.Karten.Count (@prozent %)</small>
+                    </div>
+                }
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <form method="post" asp-page-handler="Sichtbarkeit" asp-route-id="@Model.Stapel.Id" class="m-0">
+                    <button type="submit" class="btn @(Model.Stapel.Oeffentlich ? "btn-outline-secondary" : "btn-outline-success") btn-lg"
+                            disabled="@(!Model.Stapel.Oeffentlich && Model.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)">
+                        @(Model.Stapel.Oeffentlich ? "🔒 Ganzen Stapel privat stellen" : "🌐 Ganzen Stapel veröffentlichen")
+                    </button>
+                </form>
+                <form method="post" asp-page-handler="Favorit" asp-route-id="@Model.Stapel.Id" class="m-0">
+                    <button type="submit" class="btn btn-outline-warning btn-lg">@(Model.Stapel.Favorit ? "★ Favorit entfernen" : "☆ Als Favorit")</button>
+                </form>
+                <a asp-page="/Stapel/Bearbeiten" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-secondary btn-lg">✏️ Bearbeiten</a>
+                <a asp-page="/Stapel/Loeschen" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-danger btn-lg">🗑️ Löschen</a>
+            </div>
+        </div>
+
+        @if (Model.Karten.Count > 0)
+        {
+            <!-- Verteilung der Lern-Gruppen – antippen = gezielt nur diese Gruppe lernen -->
+            <div class="gruppen-uebersicht mb-1">
+                @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                {
+                    var anzahl = Model.Karten.Count(k => KarteGruppe.BoxKlammern(k.Box) == g);
+                    <a asp-page="/Lernen/Index" asp-route-stapelId="@Model.Stapel.Id" asp-route-gruppe="@g"
+                       class="badge gruppen-badge text-decoration-none @KarteGruppe.Css(g)"
+                       title="Nur die Gruppe „@KarteGruppe.Name(g)“ lernen (@anzahl Karten)">@KarteGruppe.Emoji(g) @KarteGruppe.Name(g): @anzahl</a>
+                }
+            </div>
+            <div class="text-muted small mb-3">Tipp: Eine Gruppe antippen, um gezielt nur ihre Karten zu lernen.</div>
+
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <a asp-page="/Stapel/Pruefung" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-primary">📝 Prüfungsmodus</a>
+                <a asp-page="/Stapel/Drucken" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-primary">🖨️ Als PDF / Druckbogen</a>
+            </div>
+            <a asp-page="/Lernen/Index" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-success btn-lg btn-gross w-100 mb-4">
+                🎓 Lernen starten
+                @if (Model.Faellig > 0)
+                {
+                    <span class="badge bg-light text-dark ms-2">@Model.Faellig fällig</span>
+                }
+            </a>
+        }
+
+        <!-- Import & Export: zusammengefasst; bei leerem Stapel offen, sonst eingeklappt -->
+        <details class="card mb-4 import-export" open="@(Model.Karten.Count == 0)">
+            <summary class="card-header fw-semibold">📥 Importieren &amp; Exportieren <span class="text-muted fw-normal small">– CSV, Anki, Quizlet-PDF</span></summary>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between mb-3">
+                    <form method="post" asp-page-handler="Importieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="csv-import-form d-flex flex-wrap gap-2 align-items-center">
+                        <label for="csv-datei" class="visually-hidden">CSV-Datei auswählen</label>
+                        <input id="csv-datei" type="file" name="CsvDatei" accept=".csv,.txt,.tsv,text/csv,text/plain" class="form-control" required />
+                        <div class="form-check" title="Bild-Adressen aus Spalte 3 und 4 herunterladen und lokal speichern">
+                            <input type="hidden" name="BilderLaden" value="false" />
+                            <input class="form-check-input" type="checkbox" name="BilderLaden" value="true" id="BilderLaden" />
+                            <label class="form-check-label" for="BilderLaden">🖼️ Bilder mitladen (langsamer)</label>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary">📥 CSV / Anki / Quizlet importieren</button>
+                    </form>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a asp-page-handler="Exportieren" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary">📤 CSV exportieren</a>
+                        <a asp-page-handler="Anki" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary" title="Textdatei für den Anki-Import (Datei → Importieren)">🧠 Anki-Export</a>
+                    </div>
+                </div>
+
+                <form method="post" asp-page-handler="PdfImportieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+                    <label for="pdf-datei" class="visually-hidden">Quizlet-PDF auswählen</label>
+                    <input id="pdf-datei" type="file" name="PdfDatei" accept=".pdf,application/pdf" class="form-control" required />
+                    <button type="submit" class="btn btn-outline-primary">📄 Quizlet-PDF importieren</button>
+                </form>
+            </div>
+            <div class="card-footer text-muted small">
+                CSV-Datei maximal 5 MB, Quizlet-PDF maximal 20 MB. Ein Stapel darf höchstens @Karteikarten_WebApp.Models.Stapel.MaxKartenProStapel.ToString("N0") Karten enthalten. <a href="/beispiele/karteikarten-vorlage.csv" download>Beispiel-CSV herunterladen</a>.
+                Identische Vorder- und Rückseiten werden im Stapel übersprungen. Bilder werden nur auf Wunsch geladen; ohne Bild-Download ist der Import schneller.
+                <details>
+                    <summary class="fw-semibold csv-anleitung-summary">📖 Kurzanleitung: In welchem Format muss die CSV-Datei sein?</summary>
+                    <div class="mt-2">
+                        <p class="mb-1">So einfach ist das Format – erstellbar in Excel, LibreOffice, einem Texteditor oder direkt aus <strong>Quizlet</strong> exportiert:</p>
+                        <ul class="mb-2">
+                            <li><strong>Eine Karte pro Zeile</strong>: erst die Vorderseite, dann die Rückseite.</li>
+                            <li><strong>Trennzeichen</strong>: Komma, Semikolon <em>oder</em> Tabulator – wird automatisch erkannt.</li>
+                            <li>Eine <strong>Überschriftszeile</strong> (z.&nbsp;B. <code>Vorderseite,Rueckseite</code>) ist erlaubt und wird automatisch übersprungen.</li>
+                            <li>Texte, die Kommas oder Zeilenumbrüche enthalten, in <strong>&quot;doppelte Anführungszeichen&quot;</strong> setzen.</li>
+                            <li><strong>Quizlet</strong>: Set öffnen → <em>…</em> → <em>Exportieren</em> → als Trennung „Tabulator“ wählen → Text kopieren und als <code>.csv</code>-Datei speichern. Alternativ das Set über <em>Drucken → Als PDF speichern</em> sichern und oben als PDF hochladen.</li>
+                            <li><strong>Bilder (optional)</strong>: In <strong>Spalte 3</strong> die Bild-Adresse für die Vorderseite, in <strong>Spalte 4</strong> die für die Rückseite – jeweils als vollständige <code>https://…</code>-Adresse. Ist „Bilder mitladen“ angehakt, werden sie heruntergeladen und dauerhaft gespeichert. Spalten 3 und 4 dürfen leer bleiben.</li>
+                        </ul>
+                        <p class="mb-1 fw-semibold">Beispiel (nur Text):</p>
+                        <pre class="bg-white border rounded p-2 mb-2">Hund,dog
+Katze,cat
+&quot;Hauptstadt, Land&quot;,&quot;Paris, Frankreich&quot;</pre>
+                        <p class="mb-1 fw-semibold">Beispiel (mit Bildern):</p>
+                        <pre class="bg-white border rounded p-2 mb-0">Vorderseite,Rueckseite,BildVorderseite,BildRueckseite
+Hund,dog,https://example.com/hund.jpg,
+Katze,cat,,https://example.com/katze.png</pre>
+                    </div>
+                </details>
+            </div>
+        </details>
+
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h2 class="h4 mb-0">Karten</h2>
+            <a asp-page="/Karten/Neu" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-primary btn-lg">➕ Neue Karte</a>
+        </div>
+
+        @if (Model.Karten.Count == 0)
+        {
+            <div class="alert alert-info fs-5 text-center py-4">
+                Noch keine Karten.<br />Lege mit „Neue Karte“ die erste an oder importiere eine CSV-Datei.
+            </div>
+        }
+        else
+        {
+            @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+            {
+                var gruppenKarten = Model.Karten.Where(k => KarteGruppe.BoxKlammern(k.Box) == g).ToList();
+                if (gruppenKarten.Count == 0)
+                {
+                    continue;
+                }
+
+                <h3 class="h5 gruppen-ueberschrift @KarteGruppe.Css(g)">
+                    @KarteGruppe.Emoji(g) @KarteGruppe.Name(g)
+                    <span class="badge gruppen-badge @KarteGruppe.Css(g)">@gruppenKarten.Count</span>
+                </h3>
+                <div class="list-group mb-3">
+                    @foreach (var karte in gruppenKarten)
+                    {
+                        <div class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div class="me-auto d-flex gap-2 align-items-center">
+                                @if (!string.IsNullOrWhiteSpace(karte.BildVorderseite) || !string.IsNullOrWhiteSpace(karte.BildRueckseite))
+                                {
+                                    <div class="karten-liste-bilder">
+                                        @if (!string.IsNullOrWhiteSpace(karte.BildVorderseite))
+                                        {
+                                            <img src="@karte.BildVorderseite" class="karten-liste-bild" alt="Bild der Vorderseite" loading="lazy" />
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(karte.BildRueckseite))
+                                        {
+                                            <img src="@karte.BildRueckseite" class="karten-liste-bild" alt="Bild der Rückseite" loading="lazy" />
+                                        }
+                                    </div>
+                                }
+                                <div>
+                                    <div class="fw-semibold fs-5">@karte.Vorderseite</div>
+                                    <div class="text-muted small">@karte.Rueckseite</div>
+                                    <span class="badge @(Model.Stapel.Oeffentlich ? "bg-success" : "bg-secondary") mt-1">
+                                        @(Model.Stapel.Oeffentlich ? "🌐 Teil eines öffentlichen Stapels" : "🔒 Privat")
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 align-items-center">
+                                <span class="badge gruppen-badge @KarteGruppe.Css(karte.Box)">@KarteGruppe.Titel(karte.Box)</span>
+                                <a asp-page="/Karten/Bearbeiten" asp-route-id="@karte.Id" class="btn btn-sm btn-outline-secondary">Bearbeiten</a>
+                                <a asp-page="/Karten/Loeschen" asp-route-id="@karte.Id" class="btn btn-sm btn-outline-danger">Löschen</a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    }
+</div>

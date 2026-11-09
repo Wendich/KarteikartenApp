@@ -1,0 +1,178 @@
+@page
+@model Karteikarten_WebApp.Pages.IndexModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "Karteikarten – BlueprintHub";
+    ViewData["Description"] = "Schreibe und lerne eigene Karteikarten kostenlos ohne Anmeldung. Gastkarten bleiben lokal in deinem Browser; Notizen und Spiele sind ebenfalls ohne Konto nutzbar.";
+}
+
+<div class="container my-4">
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-warning" role="alert">@Model.Meldung</div>
+    }
+
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <partial name="_GastKarten" />
+    }
+    else
+    {
+        <section id="karteikarten-anlegen" class="mb-4" aria-labelledby="karteikarten-anlegen-titel">
+            <h1 id="karteikarten-anlegen-titel" class="fw-bold">📇 Karteikarten anlegen</h1>
+            <p>Lege einen Stapel manuell an oder erstelle ihn direkt aus einer Quizlet-PDF – anschließend kannst du weitere Karteikarten hinzufügen.</p>
+            <div class="card card-body">
+                <partial name="_StapelAnlegenTabs" model="Model.NeuerStapel" />
+            </div>
+        </section>
+    }
+
+    <section id="oeffentliche-karten" class="mb-5" aria-labelledby="oeffentliche-karten-titel">
+        <h2 id="oeffentliche-karten-titel" class="h3 fw-bold">🌍 Öffentliche Karteikarten <span class="badge bg-secondary fs-6">@Model.Oeffentlich.StapelAnzahl</span></h2>
+        <form method="get" asp-page="/Index" asp-fragment="oeffentliche-karten" class="entdecken-suche mb-3" role="search">
+            <input type="hidden" name="Q" value="@Model.Q" />
+            <input type="hidden" name="Sortierung" value="@Model.Sortierung" />
+            <input type="hidden" name="NurFavoriten" value="@Model.NurFavoriten.ToString().ToLowerInvariant()" />
+            <label for="OeffentlichQ" class="visually-hidden">Öffentliche Karteikarten suchen</label>
+            <input id="OeffentlichQ" name="OeffentlichQ" value="@Model.OeffentlichQ" class="form-control form-control-lg" type="search" maxlength="100"
+                   placeholder="Öffentliche Stapel, Schlagwörter oder Begriffe in den Karten suchen …" />
+            <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
+        </form>
+        <partial name="_OeffentlicheKarten" model="Model.Oeffentlich" />
+    </section>
+
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <partial name="_GastKartenListe" />
+    }
+
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+    <section id="meine-stapel" aria-labelledby="meine-stapel-titel">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <h2 id="meine-stapel-titel" class="fw-bold">📇 Meine Stapel</h2>
+        @if (Model.Lernstand is { } stand)
+        {
+            <span class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge bg-success fs-6" title="Heute bereits eingestufte Karten">✅ Heute gelernt: @stand.HeuteGelernt</span>
+                @if (stand.Serie > 0)
+                {
+                    <span class="badge bg-warning text-dark fs-6" title="Aufeinanderfolgende Lerntage">🔥 Lernserie: @stand.Serie @(stand.Serie == 1 ? "Tag" : "Tage")</span>
+                }
+            </span>
+        }
+    </div>
+
+    <form method="get" asp-fragment="meine-stapel" class="d-flex flex-wrap gap-2 align-items-end mb-3" role="search">
+        <input type="hidden" name="ansicht" value="stapel" />
+        <input type="hidden" name="OeffentlichQ" value="@Model.OeffentlichQ" />
+        <div>
+            <label for="Q" class="form-label small mb-0">Meine Stapel durchsuchen</label>
+            <input id="Q" name="Q" value="@Model.Q" class="form-control form-control-sm" type="search" placeholder="Name oder Beschreibung …" />
+        </div>
+        <div>
+            <label for="Sortierung" class="form-label small mb-0">Sortierung</label>
+            <select id="Sortierung" name="Sortierung" class="form-select form-select-sm">
+                @foreach (var (wert, text) in IndexModel.Sortierungen)
+                {
+                    <option value="@wert" selected="@(Model.Sortierung == wert)">@text</option>
+                }
+            </select>
+        </div>
+        <div class="form-check mb-1">
+            <input id="NurFavoriten" name="NurFavoriten" type="checkbox" value="true" class="form-check-input" checked="@Model.NurFavoriten" />
+            <label for="NurFavoriten" class="form-check-label">⭐ Nur Favoriten</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary">Anwenden</button>
+        <a asp-page="/Index" asp-route-ansicht="stapel" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-stapel" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>
+    </form>
+
+    @if (Model.Stapel.Count == 0 && (Model.NurFavoriten || !string.IsNullOrWhiteSpace(Model.Q)))
+    {
+        <div class="alert alert-info" role="alert">Keine Stapel für diese Filter gefunden.</div>
+    }
+    else if (Model.Stapel.Count == 0)
+    {
+        <div class="alert alert-info fs-4 text-center py-5" role="alert">
+            Noch keine Stapel vorhanden.<br />
+            Lege mit „Neuer Stapel“ deinen ersten Stapel an.
+        </div>
+
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var stapel in Model.Stapel)
+            {
+                var faellig = stapel.Karten.Count(k => k.NaechsteFaelligkeit <= DateTime.Now);
+                var heuteGelernt = Model.HeuteGelerntProStapel.GetValueOrDefault(stapel.Id);
+                var stapelProzent = stapel.Karten.Count == 0 ? 0 : heuteGelernt * 100 / stapel.Karten.Count;
+                <div class="col-sm-6 col-md-4 col-xl-3">
+                    <div class="card h-100 kachel text-dark">
+                        <a asp-page="/Stapel/Detail" asp-route-id="@stapel.Id" class="text-decoration-none">
+                            <div class="card-body">
+                                <h2 class="h5 fw-bold mb-2">@(stapel.Favorit ? "⭐ " : "")@stapel.Name</h2>
+                                @if (!string.IsNullOrWhiteSpace(stapel.Beschreibung))
+                                {
+                                    <p class="card-text text-muted small mb-0">@stapel.Beschreibung</p>
+                                }
+                                @if (stapel.Karten.Count > 0)
+                                {
+                                    <div class="gruppen-mini mt-2">
+                                        @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                                        {
+                                            var anzahl = stapel.Karten.Count(k => KarteGruppe.BoxKlammern(k.Box) == g);
+                                            <span class="gruppen-mini-badge @KarteGruppe.Css(g)" title="@KarteGruppe.Name(g): @anzahl Karten">@KarteGruppe.Emoji(g) @anzahl</span>
+                                        }
+                                    </div>
+                                    <div class="progress mt-2" style="height: .6rem;" title="Heute gelernt: @heuteGelernt von @stapel.Karten.Count Karten">
+                                        <div class="progress-bar bg-success" style="width: @(stapelProzent)%"></div>
+                                    </div>
+                                    <small class="text-muted">Heute gelernt: @heuteGelernt / @stapel.Karten.Count (@stapelProzent %)</small>
+                                }
+                            </div>
+                            <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
+                                <span class="badge bg-secondary">@stapel.Karten.Count Karten</span>
+                                @if (faellig > 0)
+                                {
+                                    <span class="badge bg-warning text-dark">@faellig fällig</span>
+                                }
+                            </div>
+                        </a>
+                        <div class="card-footer d-flex justify-content-between align-items-center gap-2">
+                            <span class="badge @(stapel.Oeffentlich ? "bg-success" : "bg-secondary")">
+                                @(stapel.Oeffentlich ? "🌐 Öffentlich" : "🔒 Privat")
+                            </span>
+                            <form method="post" asp-page-handler="Favorit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
+                                <button type="submit" class="btn btn-sm btn-outline-warning" title="@(stapel.Favorit ? "Favorit entfernen" : "Als Favorit markieren")">@(stapel.Favorit ? "★" : "☆")</button>
+                            </form>
+                            <form method="post" asp-page-handler="Sichtbarkeit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
+                                <button type="submit" class="btn btn-sm @(stapel.Oeffentlich ? "btn-outline-secondary" : "btn-outline-success")"
+                                        disabled="@(!stapel.Oeffentlich && stapel.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)"
+                                        title="@(!stapel.Oeffentlich && stapel.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen ? $"Mindestens {Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen} Karteikarten erforderlich." : null)">
+                                    @(stapel.Oeffentlich ? "Privat stellen" : "Veröffentlichen")
+                                </button>
+                            </form>
+                        </div>
+                        @if (!stapel.Oeffentlich && stapel.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)
+                        {
+                            <div class="card-footer text-muted small">
+                                Zum Veröffentlichen fehlen @(Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen - stapel.Karten.Count) Karteikarten.
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    </section>
+    }
+</div>
+
+@section Scripts {
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <script src="~/js/gastkarten.js" asp-append-version="true"></script>
+    }
+}

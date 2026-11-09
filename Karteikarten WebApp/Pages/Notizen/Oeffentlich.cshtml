@@ -1,0 +1,31 @@
+@page
+@model Karteikarten_WebApp.Pages.Notizen.OeffentlichModel
+@{
+    ViewData["Title"] = "Öffentliche Notizen & Karteikarten zum Lernen";
+    ViewData["Description"] = "Öffentliche Karteikarten-Stapel und Lernnotizen nach Gruppen sortiert: kostenlos lernen, lesen und in die eigenen Stapel und Notizen kopieren.";
+}
+
+<div class="container my-4">
+    <h1 class="fw-bold mb-3">🌍 Öffentliche Notizen &amp; Karteikarten</h1>
+    <p>Öffentliche Inhalte findest du jetzt auch direkt unter dem Anlegebereich des jeweiligen Reiters.</p>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a asp-page="/Index" asp-route-OeffentlichQ="@Model.Q" asp-fragment="oeffentliche-karten" class="btn btn-primary">📇 Zu den Karteikarten</a>
+        <a asp-page="/Notizen/Index" asp-route-OeffentlichQ="@Model.Q" asp-fragment="oeffentliche-notizen" class="btn btn-outline-primary">📝 Zu den Notizen</a>
+    </div>
+    <form method="get" class="entdecken-suche mb-4" role="search">
+        <label for="Q" class="visually-hidden">Öffentliche Stapel und Notizen suchen</label>
+        <input id="Q" name="Q" value="@Model.Q" class="form-control form-control-lg" type="search" maxlength="100"
+               placeholder="Suchen: Stapel, Notizen, Schlagwörter oder Begriffe in den Karten …" />
+        <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
+    </form>
+    <div class="row g-4">
+        <section class="col-lg-6" aria-labelledby="spalte-karten">
+            <h2 id="spalte-karten" class="h4 fw-bold mb-3">🃏 Karteikarten <span class="badge bg-secondary">@Model.StapelAnzahl</span></h2>
+            <partial name="_OeffentlicheKarten" model="Model" />
+        </section>
+        <section class="col-lg-6" aria-labelledby="spalte-notizen">
+            <h2 id="spalte-notizen" class="h4 fw-bold mb-3">📝 Notizen <span class="badge bg-secondary">@Model.NotizAnzahl</span></h2>
+            <partial name="_OeffentlicheNotizen" model="Model" />
+        </section>
+    </div>
+</div>

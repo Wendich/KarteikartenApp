@@ -1,0 +1,56 @@
+@model Karteikarten_WebApp.Pages.Notizen.OeffentlichModel
+@{
+    var suche = !string.IsNullOrWhiteSpace(Model.Q);
+}
+<div id="oeffentliche-karten-ergebnisse">
+    @if (Model.StapelGruppen.Count == 0)
+    {
+        <div class="alert alert-light border">@(suche ? "Keine Stapel zu dieser Suche gefunden." : "Noch keine öffentlichen Stapel.")</div>
+    }
+    @foreach (var gruppe in Model.StapelGruppen)
+    {
+        <details class="card mb-2 gruppe-menue" open="@(suche || Model.StapelGruppen.Count == 1)">
+            <summary class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>📁 @gruppe.Name</span>
+                <span class="badge bg-secondary">@gruppe.Eintraege.Count</span>
+            </summary>
+            <div class="list-group list-group-flush">
+                @foreach (var s in gruppe.Eintraege)
+                {
+                    <a asp-page="/Lernen/Oeffentlich" asp-route-id="@s.Id" class="list-group-item list-group-item-action">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <span class="fw-semibold">@s.Name</span>
+                            <span class="badge bg-light text-dark border text-nowrap">@s.KartenAnzahl Karten</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(s.Beschreibung))
+                        {
+                            <div class="small text-muted">@s.Beschreibung</div>
+                        }
+                    </a>
+                }
+            </div>
+        </details>
+    }
+    @if (Model.KartenInhalte.Count > 0)
+    {
+        <details class="card mb-2 gruppe-menue" open>
+            <summary class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>🔎 Treffer in den Karten</span>
+                <span class="badge bg-secondary">@Model.KartenInhalte.Count@(Model.KartenInhalte.Count >= Karteikarten_WebApp.Pages.Notizen.OeffentlichModel.MaxKartenTreffer ? "+" : "")</span>
+            </summary>
+            <div class="list-group list-group-flush">
+                @foreach (var k in Model.KartenInhalte)
+                {
+                    <a asp-page="/Lernen/Oeffentlich" asp-route-id="@k.StapelId" class="list-group-item list-group-item-action">
+                        <div><span class="fw-semibold">@k.Vorderseite</span> → @k.Rueckseite</div>
+                        <div class="small text-muted">aus „@k.StapelName“</div>
+                    </a>
+                }
+            </div>
+        </details>
+    }
+    @if (Model.StapelAnzahl > Karteikarten_WebApp.Pages.Notizen.OeffentlichModel.MaxProSpalte)
+    {
+        <p class="text-muted small">Es werden höchstens @Karteikarten_WebApp.Pages.Notizen.OeffentlichModel.MaxProSpalte Stapel angezeigt. Nutze die Suche, um gezielt zu finden.</p>
+    }
+</div>

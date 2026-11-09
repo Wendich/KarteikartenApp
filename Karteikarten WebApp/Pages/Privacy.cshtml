@@ -1,0 +1,58 @@
+@page
+@model PrivacyModel
+@{
+    ViewData["Title"] = "Datenschutzerklärung";
+    ViewData["Description"] = "Datenschutzerklärung von BlueprintHub: welche Daten gespeichert werden, Cookies, KI-Anbieter, Speicherdauer und deine Rechte.";
+}
+<div class="container my-4">
+    <h1>Datenschutzerklärung</h1>
+    <div class="alert alert-warning">Platzhalter in eckigen Klammern vor Veröffentlichung ersetzen (<code>Pages/Privacy.cshtml</code>).</div>
+
+    <h2 class="h4 mt-4">1. Verantwortlicher</h2>
+    <p>[Vor- und Nachname, Anschrift, E-Mail-Adresse] – siehe auch <a asp-page="/Impressum">Impressum</a>.</p>
+
+    <h2 class="h4 mt-4">2. Hosting und Server-Protokolle</h2>
+    <p>Die Seite wird von [Hosting-Betreiber/Standort] ausgeliefert, teilweise über Cloudflare als Vermittler (Verschlüsselung, Schutz vor Missbrauch). Dabei verarbeitet der Server technisch notwendige Verbindungsdaten wie IP-Adresse, Zeitpunkt, aufgerufene Adresse und Browserkennung. Sie dienen dem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO). Die IP-Adresse wird außerdem kurzzeitig zur Begrenzung automatisierter Zugriffe verwendet. Aufbewahrung der Protokolle: [Dauer].</p>
+
+    <h2 class="h4 mt-4">2a. Datensicherung</h2>
+    <p>Zur Ausfallsicherheit wird bei laufender App alle 3 Stunden eine verschlüsselte Sicherung der dauerhaft gespeicherten App-Daten auf einem externen Datenträger versucht. Dazu gehören die Datenbank, Uploads, die Umami-Statistik und die für eine Wiederherstellung erforderliche private Konfiguration. Die letzten 40 erfolgreichen verschlüsselten Sicherungen werden aufbewahrt; bei fehlendem Datenträger oder Sicherungsfehlern kann der Zeitraum länger sein. Ältere, vor dieser Umstellung erstellte Archive werden nicht automatisch gelöscht. Gelöschte Inhalte können deshalb noch in älteren Sicherungen enthalten sein.</p>
+
+    <h2 class="h4 mt-4">3. Benutzerkonto</h2>
+    <p>Für ein Konto werden Benutzername (auch als Anzeigename), ein gesalzener Passwort-Hash und das Erstellungsdatum gespeichert. Es wird <strong>keine E-Mail-Adresse</strong> verlangt; stattdessen wird ein Wiederherstellungscode erzeugt (nur als Hash gespeichert), mit dem du ein vergessenes Passwort zurücksetzen kannst. Ohne Code ist keine Wiederherstellung möglich. Ebenfalls in deinem Konto gespeichert: Stapel, Karten, hochgeladene Kartenbilder, Notizen, Chatverläufe und Lernfortschritt sowie Community-Beiträge. Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO). Die Daten bleiben bis zur Löschung des Kontos gespeichert.</p>
+
+    <h2 class="h4 mt-4">4. Cookies und lokaler Speicher</h2>
+    <ul>
+        <li><strong>Anmelde-Cookie</strong> (notwendig, 7 Tage gültig): hält dich angemeldet.</li>
+        <li><strong>Demo-Cookie</strong> (notwendig, HTTP-only): zufälliges Kennzeichen, um deine Demo-Karten auf dem Server wiederzufinden. In der Datenbank liegt nur dessen Hash.</li>
+        <li><strong>Gastnotizen-Cookie</strong> (notwendig, HttpOnly, SameSite=Lax, 90 Tage ab Erstellung): ein zufälliger Besitznachweis für deine servergespeicherten Gastnotizen, kein Anmelde-Cookie. In der Datenbank wird nur sein SHA-256-Hash gespeichert. Bei HTTPS wird das Cookie ausschließlich verschlüsselt übertragen.</li>
+        <li><strong>Lokaler Speicher</strong> des Browsers: gewähltes Design, eigene Gast-Karteikarten auf der Startseite, Demo-Karten, Lernfortschritt öffentlicher Stapel ohne Konto und – standardmäßig – deine API-Schlüssel.</li>
+        <li><strong>OpenTTD</strong>: Eigene Sicherungsdateien und Spieleinstellungen werden lokal in der IndexedDB dieses Browsers gespeichert, nicht in deinem Benutzerkonto. Importierte .sav-Dateien werden ausschließlich im Browser verarbeitet. Im Mehrspielermodus verarbeitet ein temporärer Spielserver die gemeinsame Welt, Spielaktionen, gewählten Spieler- und Unternehmensnamen; andere Personen im Raum können diese sehen. Räume sind ohne Anmeldung über ihren Code zugänglich. Die serverseitige Welt wird nach 10 Minuten ohne Verbindung beziehungsweise beim Serverneustart entfernt und ist nicht zur dauerhaften Fortsetzung vorgesehen. Ein Export enthält die gesamte gemeinsame Welt. Beim Löschen der Website-Daten, Browserwechsel oder im privaten Modus können lokale Sicherungen verloren gehen. Sichere sie regelmäßig mit dem Spielstand-Export; die USB-Sicherung des Servers enthält diese Browser-Spielstände nicht.</li>
+    </ul>
+    <p>Es werden keine Cookies für Werbung oder Reichweitenmessung gesetzt. Die optionale eigene Reichweitenmessung wird im folgenden Abschnitt beschrieben.</p>
+
+    <h2 class="h4 mt-4">4a. Eigene Website-Statistik mit Umami</h2>
+    <p>Bei aktivierter Statistik verwenden wir eine selbst betriebene Umami-Installation auf demselben Server, keinen externen Analysedienst. Gezählt werden ausschließlich allgemeine Seitenbereiche wie Startseite, Notizübersicht, öffentliche Übersicht, Werkzeuge und Spiele. Notiz- und Karteninhalte, Benutzerkennungen, private Bearbeitungsseiten, Kontoseiten, Freigabelinks und deren Schlüssel sowie Suchbegriffe, URL-Parameter, Fragmente und Verweisadressen werden nicht an Umami übertragen.</p>
+    <p>Für die pseudonyme Besucher- und Sitzungserkennung sowie Browser- und Gerätestatistik erhält die lokale Umami-Installation die technisch übermittelte IP-Adresse und Browserkennung (User-Agent). Dafür werden weder Statistik-Cookies noch Statistikdaten im lokalen Browserspeicher abgelegt. Das ist keine Garantie vollständiger Anonymität. Die Statistik ist nicht mit einem Benutzerkonto verknüpft; lesenden Zugriff erhält nur das Administratorkonto ADM beziehungsweise die getrennte lokale Umami-Verwaltung. „Do Not Track“ und „Global Privacy Control“ werden berücksichtigt.</p>
+    <p>Die Messung beginnt erst nach technischer Aktivierung. Rechtsgrundlage und Aufbewahrungsfrist für den konkreten Betrieb sind vom Betreiber vor der Aktivierung festzulegen: [Rechtsgrundlage und Löschfrist ergänzen]. Ein Zeitraumfilter der Statistikansicht ist keine automatische Löschfrist.</p>
+
+    <h2 class="h4 mt-4">5. Registrierungsfreie Demo</h2>
+    <p>Eigene Gast-Karteikarten auf der Startseite werden ausschließlich in diesem Browser ohne feste Ablaufzeit gespeichert, nicht an den Server übertragen und nicht automatisch in ein Konto übernommen. Beim Löschen der Browserdaten oder Schließen privater Fenster können sie verloren gehen. Eine lokale Sicherung kann als JSON-Datei heruntergeladen und wieder importiert werden. Dies ist unabhängig von der folgenden Demo.</p>
+    <p>Die Serverkopie der Demo-Karten ist 24 Stunden nach der letzten Aktivität abrufbar und wird spätestens innerhalb einer weiteren Stunde gelöscht. Abgelaufene Browserdaten werden beim nächsten Öffnen entfernt. Demo-Daten werden nicht in ein späteres Konto übernommen.</p>
+
+    <h2 class="h4 mt-4">5a. Notizen ohne Konto und Linkfreigaben</h2>
+    <p>Anders als lokale Gast-Karteikarten werden Gastnotizen mit Titel, Text, Schlagwörtern und weiteren Notizmetadaten in der Serverdatenbank gespeichert. Ein zufälliges Browser-Cookie dient als Besitznachweis; Gäste erhalten dadurch kein Benutzerkonto. Ohne dieses Cookie sind die eigenen privaten Gastnotizen nicht zugänglich. Beim Löschen der Cookies, Browserwechsel, Schließen privater Fenster oder nach Ablauf des Cookies kann der Bearbeitungszugriff verloren gehen. Es gibt keine automatische Übernahme beim Anmelden und keine Wiederherstellung eines verlorenen Besitznachweises. Sichere wichtige Notizen über den Text- oder HTML-Export.</p>
+    <p>Gastnotizen sind zunächst privat und werden nicht öffentlich gelistet. Nur durch deine ausdrückliche Freigabe entsteht ein separater Leselink. Jeder mit diesem Link kann Titel, Beschreibung, Schlagwörter und Inhalt lesen, kopieren und den Link weitergeben. Die gewählte Gültigkeit beträgt 1 bis 90 Tage; anschließend sperrt der Server den Zugriff über den Link. Freigaben können auch vorher widerrufen werden. Soweit bei freigegebenen Kontonotizen eine PDF vorhanden ist, gilt der Ablauf ebenso für deren Zugriff.</p>
+    <p>Der Ablauf eines Besitz-Cookies oder Leselinks ist keine Löschfrist für die gespeicherten Notizinhalte. Eine automatische Inhaltslöschung ist dafür nicht eingerichtet. Du kannst Gastnotizen über die Notizoberfläche löschen, solange dein Besitz-Cookie noch verfügbar ist; heruntergeladene Kopien bei Empfängern werden durch Löschen oder Widerruf nicht entfernt. Für Datenbanksicherungen gelten die oben genannten Sicherungsfristen.</p>
+
+    <h2 class="h4 mt-4">6. KI-Funktionen und externe Anbieter</h2>
+    <p>KI-Funktionen sind optional und benötigen deinen eigenen API-Schlüssel. Wenn du eine Anfrage sendest, werden dein Text und ggf. der Gesprächsverlauf über unseren Server an den von dir gewählten KI-Anbieter übermittelt, bei aktivierter Websuche zusätzlich eine Suchanfrage an den gewählten Suchdienst. Dort gelten deren Datenschutzbestimmungen und Preise. Ohne eigene Nutzung dieser Funktion findet keine Übermittlung statt. API-Schlüssel bleiben im Browser, außer du aktivierst ausdrücklich „Auf Server speichern“.</p>
+
+    <h2 class="h4 mt-4">7. Öffentliche Inhalte</h2>
+    <p>Stapel, die du veröffentlichst, und Community-Beiträge sind für andere sichtbar, ein veröffentlichter Stapel auch ohne Konto. Private Stapel sind es nicht.</p>
+
+    <h2 class="h4 mt-4">8. Deine Rechte</h2>
+    <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). Karteikarten kannst du als CSV exportieren. Dein Konto samt aller Daten kannst du jederzeit selbst unter <a asp-page="/Konto/Loeschen">Konto löschen</a> entfernen. Wegen fehlender E-Mail-Adresse benötigen wir für die Zuordnung von Kontoanfragen eine Legitimation über dein Konto. Bei Gastnotizen erfolgt der Zugriff über den browsergebundenen Besitznachweis; dessen Rohwert darf nicht weitergegeben werden. Außerdem kannst du dich bei einer Datenschutzaufsichtsbehörde beschweren.</p>
+
+    <h2 class="h4 mt-4">9. Speicherung im Überblick</h2>
+    <p>Eine verständliche Übersicht findest du unter <a asp-page="/Info">Info &amp; Wiki</a>.</p>
+</div>

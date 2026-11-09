@@ -1,0 +1,45 @@
+@model Karteikarten_WebApp.Pages.Notizen.OeffentlichModel
+@{
+    var suche = !string.IsNullOrWhiteSpace(Model.Q);
+}
+<div id="oeffentliche-notizen-ergebnisse">
+    @if (Model.NotizGruppen.Count == 0)
+    {
+        <div class="alert alert-light border">@(suche ? "Keine Notizen zu dieser Suche gefunden." : "Noch hat niemand eine Notiz öffentlich geteilt.")</div>
+    }
+    @foreach (var gruppe in Model.NotizGruppen)
+    {
+        <details class="card mb-2 gruppe-menue" open="@(suche || Model.NotizGruppen.Count == 1)">
+            <summary class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                <span>📁 @gruppe.Name</span>
+                <span class="badge bg-secondary">@gruppe.Eintraege.Count</span>
+            </summary>
+            <div class="list-group list-group-flush">
+                @foreach (var n in gruppe.Eintraege)
+                {
+                    <a href="/notizen/geteilt/@n.FreigabeToken" class="list-group-item list-group-item-action">
+                        <div class="fw-semibold">@(n.HatPdf ? "📄 " : "")@n.Titel</div>
+                        @if (!string.IsNullOrWhiteSpace(n.Beschreibung))
+                        {
+                            <div class="small">@n.Beschreibung</div>
+                        }
+                        @if (n.TagListe().Any())
+                        {
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                @foreach (var t in n.TagListe())
+                                {
+                                    <span class="tag-chip klein">#@t</span>
+                                }
+                            </div>
+                        }
+                        <div class="small text-muted mt-1">👤 @n.UserId · 🕒 @n.Geaendert.ToString("dd.MM.yyyy")@(n.HatPdf ? " · PDF" : "")</div>
+                    </a>
+                }
+            </div>
+        </details>
+    }
+    @if (Model.NotizAnzahl > Karteikarten_WebApp.Pages.Notizen.OeffentlichModel.MaxProSpalte)
+    {
+        <p class="text-muted small">Es werden höchstens @Karteikarten_WebApp.Pages.Notizen.OeffentlichModel.MaxProSpalte Notizen angezeigt. Nutze die Suche, um gezielt zu finden.</p>
+    }
+</div>

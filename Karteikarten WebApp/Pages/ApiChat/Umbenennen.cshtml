@@ -1,0 +1,21 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.ApiChat.UmbenennenModel
+@{
+    ViewData["Title"] = "Chat umbenennen";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    <h1 class="fw-bold mb-4">✏️ Chat umbenennen</h1>
+
+    <form method="post">
+        <div class="mb-4">
+            <label asp-for="Titel" class="form-label fw-semibold fs-5">Neuer Titel</label>
+            <input asp-for="Titel" class="form-control form-control-lg" maxlength="60" autofocus />
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary btn-lg btn-gross">💾 Speichern</button>
+            <a asp-page="/ApiChat/Index" asp-route-chatId="@Model.Id" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+        </div>
+    </form>
+</div>

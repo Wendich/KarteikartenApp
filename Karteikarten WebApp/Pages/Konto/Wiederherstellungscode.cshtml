@@ -1,0 +1,32 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.WiederherstellungscodeModel
+@{
+    ViewData["Title"] = "Wiederherstellungscode";
+}
+<div class="container my-4" style="max-width:560px;">
+    <h1 class="h3">Wiederherstellungscode</h1>
+    @if (Model.Code is not null)
+    {
+        <div class="alert alert-success">
+            <p class="mb-2">Schreibe diesen Code jetzt auf und bewahre ihn sicher auf. Er wird <strong>nur einmal</strong> angezeigt.</p>
+            <p class="fs-3 fw-bold font-monospace text-center mb-2" id="wcode">@Model.Code</p>
+            <p class="mb-0 small">Damit kannst du ein vergessenes Passwort unter „Passwort vergessen?“ zurücksetzen. Ein alter Code verliert dabei seine Gültigkeit.</p>
+        </div>
+        <a asp-page="/Index" class="btn btn-primary">Weiter zur Startseite</a>
+    }
+    else
+    {
+        <p>Du hast keinen Code mehr oder noch nie einen erzeugt (z. B. bei älteren Konten)? Erzeuge hier einen neuen. Ein bisheriger Code wird dadurch ungültig.</p>
+        @if (Model.Fehler is not null)
+        {
+            <div class="alert alert-warning">@Model.Fehler</div>
+        }
+        <form method="post">
+            <div class="mb-3">
+                <label asp-for="Passwort" class="form-label fw-semibold">Passwort zur Bestätigung</label>
+                <input asp-for="Passwort" type="password" class="form-control" required autocomplete="current-password" />
+            </div>
+            <button type="submit" class="btn btn-primary">Neuen Code erzeugen</button>
+        </form>
+    }
+</div>

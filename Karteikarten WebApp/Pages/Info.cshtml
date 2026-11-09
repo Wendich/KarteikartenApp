@@ -1,0 +1,159 @@
+@page
+@model Karteikarten_WebApp.Pages.InfoModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Info & Wiki: kostenlose Karteikarten, Lernen und Notizen";
+    ViewData["Description"] = "Erfahre, wie du kostenlos Karteikarten erstellst, mit Lernstufen übst, Notizen organisierst, CSV-Dateien importierst und wie Demo, Datenschutz und KI-Daten funktionieren.";
+}
+
+<div class="container my-4 info-seite">
+    <header class="mb-4">
+        <h1 class="fw-bold">Info &amp; Wiki: Karteikarten, Notizen und Datenschutz</h1>
+        <p class="lead">Hier findest du einen Überblick über Funktionen, Kosten und darüber, wie deine Daten in der Lern-App gespeichert und verwendet werden.</p>
+        <nav class="info-sprungmarken d-flex flex-wrap gap-2" aria-label="Themen auf dieser Seite">
+            <a class="btn btn-outline-primary btn-sm" href="#funktionen">Funktionen</a>
+            <a class="btn btn-outline-primary btn-sm" href="#speicherung">Datenspeicherung</a>
+            <a class="btn btn-outline-primary btn-sm" href="#kosten">Kosten</a>
+            <a class="btn btn-outline-primary btn-sm" href="#ki-daten">KI &amp; API</a>
+            <a class="btn btn-outline-primary btn-sm" href="#community">Community</a>
+            <a class="btn btn-outline-primary btn-sm" href="#faq">Häufige Fragen</a>
+        </nav>
+    </header>
+
+    <section id="funktionen" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">Was kann die Karteikarten- und Lern-App?</h2>
+            <p>Die Web-App bündelt digitale Karteikarten, Lernnotizen und Werkzeuge zum selbstständigen Lernen. Sie eignet sich zum Wiederholen von Schulstoff, Studium, Sprachen und weiteren Themen.</p>
+            <ul class="info-funktionen">
+                <li>Karteikarten mit Frage, Antwort und optionalen Bildern erstellen, bearbeiten und in eigenen Stapeln sammeln.</li>
+                <li>Ohne Anmeldung direkt auf der Startseite eigene Text-Karteikarten schreiben, bearbeiten und lernen. Diese Gastkarten bleiben ausschließlich im Browser; JSON-Sicherungen lassen sich herunterladen und wieder importieren.</li>
+                <li>Auch ohne Konto formatierte Textnotizen im bestehenden Notizeditor anlegen und für 1 bis 90 Tage per Leselink teilen. Anders als Gast-Karteikarten werden Gastnotizen auf dem Server gespeichert.</li>
+                <li>Karten nach Fälligkeit lernen, Antworten aufdecken und den eigenen Wissensstand in Lernstufen einordnen.</li>
+                <li>Wiederholungen, tägliche Lernziele, Lernserien und Fortschritt überblicken.</li>
+                <li>Stapel in Gruppen einsortieren, mit Schlagwörtern versehen, sortieren und als Favoriten markieren.</li>
+                <li>Notizen und Lernunterlagen anlegen, bearbeiten, durchsuchen, formatieren, einfärben und in Ordnern ablegen.</li>
+                <li>Notizen archivieren, frühere Fassungen im Änderungsverlauf ansehen und Karteikarten direkt aus Notizen erstellen.</li>
+                <li>Karteikarten als CSV-Datei importieren oder exportieren; Komma, Semikolon und Tabulator werden erkannt. Für einen schnelleren Import bleiben Bild-Downloads standardmäßig ausgeschaltet.</li>
+                <li>Öffentliche Karteikartenstapel im Reiter „Öffentliche“ entdecken und eigene Stapel bei ausreichender Kartenzahl freigeben.</li>
+                <li>Optional einen KI-Chat mit eigenem API-Zugang verwenden, Chats verwalten und – mit passendem Schlüssel – Websuche einschalten.</li>
+                <li>Aus eingefügtem Text mit einem eigenen KI-Zugang Zusammenfassungen, Quizfragen oder Lernpläne für Notizen erstellen.</li>
+                <li>Mit anderen in der Community austauschen und den integrierten Rechner nutzen.</li>
+            </ul>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a asp-page="/Index" class="btn btn-success">Karteikarten ohne Anmeldung anlegen</a>
+                <a asp-page="/Notizen/Index" class="btn btn-outline-primary">Notizen ohne Anmeldung nutzen</a>
+                <a asp-page="/Konto/Registrieren" class="btn btn-primary">Konto kostenlos erstellen</a>
+                <a href="/beispiele/karteikarten-vorlage.csv" class="btn btn-outline-secondary" download>CSV-Beispielvorlage</a>
+            </div>
+        </div>
+    </section>
+
+    <section id="speicherung" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">Wie werden deine Daten gespeichert?</h2>
+            <p><strong>Gast-Karteikarten auf der Startseite:</strong> ausschließlich im lokalen Speicher dieses Browsers, ohne feste Ablaufzeit und ohne Serverkopie. Browserdaten löschen, private Fenster oder ein anderes Gerät können den Zugriff verlieren lassen. Sichere deine Karten regelmäßig über „Sicherung herunterladen“. Bis zu 1.000 lokale Textkarten sind möglich; sie werden nicht automatisch in ein Konto übertragen. Die bisherige Demo mit Beispielkarten ist davon unabhängig.</p>
+            <p><strong>Gastnotizen:</strong> Titel, Text und Metadaten liegen auf dem Server, nicht ausschließlich im Browser. Ein notwendiges, zufälliges HttpOnly-Cookie ermöglicht den Besitzerzugriff; in der Datenbank wird nur sein Hash gespeichert. Es ist kein Anmelde-Cookie und läuft 90 Tage nach seiner Erstellung ab. Beim Löschen des Cookies, Browserwechsel oder Schließen privater Fenster kann der Bearbeitungszugriff verloren gehen. Sichere wichtige Notizen über „Als Text“ oder „Als HTML“. Eine Anmeldung übernimmt Gastnotizen nicht automatisch in dein Konto.</p>
+            <p><strong>Notizen teilen:</strong> Gastnotizen bleiben privat, bis du ausdrücklich einen Leselink freigibst; sie erscheinen nicht in der öffentlichen Liste. Jeder mit dem Link kann den Inhalt lesen und weitergeben. Du wählst 1 bis 90 Tage Gültigkeit (Vorgabe: sieben Tage) und kannst die Freigabe widerrufen oder den Link austauschen. Der Ablauf sperrt den Leselink, löscht aber weder die Servernotiz noch heruntergeladene Kopien. Für Gastnotizen gibt es keine automatische Inhaltslöschung nach Cookie- oder Linkablauf und keine Wiederherstellung verlorener Besitz-Cookies. Lösche nicht mehr benötigte Notizen, solange du noch Zugriff hast.</p>
+            <div class="accordion" id="speicherInfo">
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#kontoSpeicherung" aria-expanded="true" aria-controls="kontoSpeicherung">
+                            Konto, Karteikarten, Notizen und Chats
+                        </button>
+                    </h3>
+                    <div id="kontoSpeicherung" class="accordion-collapse collapse show" data-bs-parent="#speicherInfo">
+                        <div class="accordion-body">
+                            Kontodaten, Kartenstapel, Karten, Notizen und Chatverläufe werden in der Datenbank der App auf dem Server gespeichert und deinem angemeldeten Konto zugeordnet. Hochgeladene Kartenbilder liegen ebenfalls auf dem Server. Private Stapel sind nicht öffentlich; ein Stapel wird erst durch die Freigabe-Einstellung öffentlich sichtbar.
+                            Für diese Inhalte ist in der App keine automatische Ablaufzeit hinterlegt. Einzelne Karten, Notizen, Chats und Stapel können – je nach Bereich – in der App gelöscht werden. Dein Konto samt aller Daten kannst du jederzeit selbst unter „Konto löschen“ entfernen.
+                        </div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#demoSpeicherung" aria-expanded="false" aria-controls="demoSpeicherung">
+                            Registrierungsfreie Demo
+                        </button>
+                    </h3>
+                    <div id="demoSpeicherung" class="accordion-collapse collapse" data-bs-parent="#speicherInfo">
+                        <div class="accordion-body">
+                            Demo-Karten werden zusätzlich im lokalen Speicher des aktuellen Browsers abgelegt. Für die Serversynchronisierung nutzt die Demo ein zufälliges, notwendiges HTTP-only-Cookie; in der Datenbank wird nur der Hash des Kennzeichens gespeichert. Die Serverkopie ist 24 Stunden nach der letzten Aktivität abrufbar und wird spätestens innerhalb einer weiteren Stunde gelöscht. Abgelaufene Browserdaten werden beim nächsten Öffnen der Demo entfernt. Die Demo-Daten werden nicht in ein später angelegtes Konto übernommen.
+                            <a asp-page="/Demo" class="d-block mt-2">Demo öffnen</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="accordion-item">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schluesselSpeicherung" aria-expanded="false" aria-controls="schluesselSpeicherung">
+                            Cookies, Einstellungen und API-Schlüssel
+                        </button>
+                    </h3>
+                    <div id="schluesselSpeicherung" class="accordion-collapse collapse" data-bs-parent="#speicherInfo">
+                        <div class="accordion-body">
+                            Für die Anmeldung wird ein notwendiges Authentifizierungs-Cookie eingesetzt. Die gewählte Darstellung wird im lokalen Speicher des Browsers gemerkt. API-Schlüssel verbleiben standardmäßig im lokalen Speicher deines Browsers und werden für einzelne Anfragen an den Server gesendet. Nur wenn du „Auf Server speichern“ aktivierst, wird der Schlüssel in der App-Datenbank abgelegt. Teile API-Schlüssel nicht mit anderen Personen.
+                            Die IP-Adresse dient der Begrenzung automatisierter Zugriffe. Sie wird von der Demo nicht als Kennung für dein Postfach oder deine Karten verwendet. Zusätzlich können Server- und Hosting-Protokolle nach den Einstellungen des Betreibers technische Verbindungsdaten enthalten.
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <p class="small text-muted mt-3 mb-0">Hinweis: Diese Funktionsbeschreibung nennt die in der App implementierte Speicherung. Die vollständige Datenschutzerklärung muss zusätzlich an den konkreten Hosting-Betrieb und dessen Protokoll- und Backup-Regeln angepasst werden.</p>
+        </div>
+    </section>
+
+    <section id="kosten" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">Kosten: Was ist kostenlos?</h2>
+            <p>Karteikarten erstellen, lernen, Notizen verwalten und die registrierungsfreie Demo sind derzeit ohne Zahlungsfunktion der App nutzbar. Für ein Benutzerkonto wird keine E-Mail-Adresse verlangt; stattdessen erhältst du einen Wiederherstellungscode zum Zurücksetzen des Passworts.</p>
+            <p class="mb-0">KI-Funktionen sind optional und benötigen einen eigenen API-Schlüssel. Der jeweilige KI- oder Suchanbieter kann die Nutzung nach seinen Tarifen berechnen. Diese Kosten entstehen beim Drittanbieter und nicht als KI-Gebühr der Karteikarten-App. Prüfe vor dem Einsatz die Preise und Nutzungsbedingungen des gewählten Anbieters.</p>
+        </div>
+    </section>
+
+    <section id="ki-daten" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">KI, API-Schlüssel und externe Anbieter</h2>
+            <p>Wenn du eine KI-Anfrage absendest, werden dein Prompt und – abhängig von deiner Aktion – der eingestellte Gesprächsverlauf oder der von dir eingefügte Text an den ausgewählten KI-Anbieter übermittelt. Bei aktivierter Websuche wird zusätzlich eine Suchanfrage an den konfigurierten Suchdienst gesendet. Inhalte können somit den Server der App verlassen.</p>
+            <p>Die App speichert Chatverläufe in deinem Konto. API-Schlüssel bleiben standardmäßig im Browser; die optionale Serverspeicherung ist ausdrücklich als solche gekennzeichnet. Aufbewahrung, Verarbeitung und mögliche Kosten beim externen Anbieter richten sich auch nach dessen Bedingungen und deinen Kontoeinstellungen dort.</p>
+            <a asp-page="/ApiChat/Einstellungen" class="btn btn-outline-primary">API- und KI-Einstellungen ansehen</a>
+        </div>
+    </section>
+
+    <section id="community" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">Community und Hilfe</h2>
+            <p class="mb-2">Fragen zur App, Lerntipps und Austausch findest du in der Community. In diesem Info- und Wiki-Bereich stehen außerdem die Funktions- und Speicherhinweise gesammelt bereit.</p>
+            <a asp-page="/Community/Index" class="btn btn-outline-primary">Zur Community</a>
+            <a asp-page="/Privacy" class="btn btn-outline-secondary ms-1">Datenschutzerklärung</a>
+        </div>
+    </section>
+    @{
+        var faq = new[]
+        {
+            ("Brauche ich eine E-Mail-Adresse für ein Konto?", "Nein. Für ein Konto genügen Benutzername und Passwort. Mit dem Wiederherstellungscode kannst du dein Passwort zurücksetzen, falls du es vergisst."),
+            ("Was bedeutet „Beta“?", "BlueprintHub befindet sich noch im Aufbau. Funktionen können sich ändern oder erweitert werden. Deine Karten und Notizen bleiben dabei erhalten. Exportiere wichtige Karten trotzdem regelmäßig als CSV."),
+            ("Ist BlueprintHub kostenlos?", "Ja. Karteikarten, Notizen, Werkzeuge und die Demo sind kostenlos. Nur optionale KI-Funktionen können beim jeweiligen Anbieter Kosten verursachen, weil du dafür einen eigenen API-Schlüssel nutzt."),
+            ("Kann ich Karteikarten ohne Registrierung lernen?", "Ja. Öffentliche Stapel und die Demo funktionieren ohne Konto. Dein Fortschritt wird dann nur in deinem Browser gespeichert.")
+        };
+    }
+    <section id="faq" class="card info-abschnitt mb-4">
+        <div class="card-body">
+            <h2 class="h3 fw-bold">Häufige Fragen</h2>
+            @foreach (var (frage, antwort) in faq)
+            {
+                <details class="mb-2">
+                    <summary class="fw-semibold">@frage</summary>
+                    <p class="mt-2 mb-0">@antwort</p>
+                </details>
+            }
+        </div>
+    </section>
+    @Karteikarten_WebApp.Services.StrukturierteDaten.Skript(new Dictionary<string, object>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = "FAQPage",
+        ["mainEntity"] = faq.Select(f => new Dictionary<string, object>
+        {
+            ["@type"] = "Question",
+            ["name"] = f.Item1,
+            ["acceptedAnswer"] = new Dictionary<string, object> { ["@type"] = "Answer", ["text"] = f.Item2 }
+        }).ToArray()
+    })
+</div>

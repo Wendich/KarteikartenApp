@@ -1,0 +1,28 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.LoeschenModel
+@{
+    ViewData["Title"] = "Konto löschen";
+}
+<div class="container my-4" style="max-width:560px;">
+    <h1 class="h3">Konto löschen</h1>
+    <div class="alert alert-danger">
+        Dein Konto und <strong>alle</strong> Daten (Stapel, Karten, Notizen, Chats, API-Einstellungen, Community-Beiträge, Lernfortschritt) werden endgültig gelöscht.
+        Das lässt sich nicht rückgängig machen. Exportiere vorher deine Karten als CSV.
+    </div>
+    @if (Model.Fehler is not null)
+    {
+        <div class="alert alert-warning">@Model.Fehler</div>
+    }
+    <form method="post" autocomplete="off">
+        <div class="mb-3">
+            <label asp-for="Passwort" class="form-label fw-semibold">Passwort</label>
+            <input asp-for="Passwort" type="password" class="form-control" required autocomplete="current-password" />
+        </div>
+        <div class="mb-3">
+            <label asp-for="Bestaetigung" class="form-label fw-semibold">Zur Bestätigung <code>LÖSCHEN</code> eintippen</label>
+            <input asp-for="Bestaetigung" class="form-control" required />
+        </div>
+        <button type="submit" class="btn btn-danger">Konto endgültig löschen</button>
+        <a asp-page="/Index" class="btn btn-outline-secondary">Abbrechen</a>
+    </form>
+</div>

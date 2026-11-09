@@ -1,0 +1,28 @@
+# ---- Bauergebnisse ----
+bin/
+obj/
+*.user
+.vs/
+
+# ---- Daten der Benutzer: NIEMALS veroeffentlichen ----
+*.db
+*.db-shm
+*.db-wal
+wwwroot/uploads/
+**/wwwroot/uploads/
+
+# ---- Maschinenspezifische Konfiguration ----
+# Enthaelt Pfade, Hostnamen und die Freigabeliste des eigenen Sprachmodells.
+appsettings.Production.json
+
+# ---- Grosse Fremd- und Bauartefakte ----
+# Kein Quellcode, sondern heruntergeladene bzw. kompilierte Dateien.
+# Der vollstaendige Bestand liegt weiterhin in der USB-Sicherung (siehe BACKUP.md).
+**/App_Data/openttd/server/
+**/Data/Tools/openschafkopf/openschafkopf
+**/wwwroot/spiele/openttd/engine/
+
+# ---- Sonstiges ----
+*.swp
+*~
+.DS_Store

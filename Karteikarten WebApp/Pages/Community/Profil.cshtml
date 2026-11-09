@@ -1,0 +1,56 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Community.ProfilModel
+@{
+    ViewData["Title"] = "Profil";
+}
+
+<div class="container my-4" style="max-width: 480px;">
+    @if (Model.AnzeigeName is null)
+    {
+        <div class="alert alert-warning fs-5">Dieses Konto wurde nicht gefunden.</div>
+        <a asp-page="/Community/Index" class="btn btn-outline-primary btn-lg">⬅️ Zurück zum Chat</a>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body p-5 text-center">
+                <div class="community-avatar community-avatar-gross avatar-f@(Model.AvatarFarbe) mx-auto mb-3">@Model.Initial</div>
+                <h1 class="h3 fw-bold mb-1">@Model.AnzeigeName</h1>
+                <div class="text-muted">Community-Mitglied</div>
+                @if (!Model.Eigenes && !Model.Blockiert)
+                {
+                    <form method="post" asp-page="/Community/Index" asp-page-handler="Blockieren"
+                          onsubmit="return confirm('Diesen Nutzer blockieren?');" class="mt-3">
+                        <input type="hidden" name="BenutzerIdZiel" value="@Model.ProfilId" />
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">🚫 Blockieren</button>
+                    </form>
+                }
+                else if (Model.Blockiert)
+                {
+                    <form method="post" asp-page="/Community/Sicherheit" asp-page-handler="Entblockieren" class="mt-3">
+                        <input type="hidden" name="BenutzerIdZiel" value="@Model.ProfilId" />
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Blockierung aufheben</button>
+                    </form>
+                }
+            </div>
+        </div>
+        @if (Model.Stapel.Count > 0)
+        {
+            <div class="card shadow-sm mt-3">
+                <div class="card-header fw-semibold">🌐 Öffentliche Stapel</div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var s in Model.Stapel)
+                    {
+                        <li class="list-group-item d-flex justify-content-between">
+                            <a asp-page="/Lernen/Oeffentlich" asp-route-id="@s.Id">@s.Name</a>
+                            <span class="badge bg-secondary">@s.Anzahl Karten</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        <div class="text-center mt-3">
+            <a asp-page="/Community/Index" class="btn btn-outline-primary btn-lg">⬅️ Zurück zum Chat</a>
+        </div>
+    }
+</div>

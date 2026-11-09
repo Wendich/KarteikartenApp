@@ -1,0 +1,33 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Stapel.LoeschenModel
+@{
+    ViewData["Title"] = "Stapel löschen";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    @if (Model.Stapel is null)
+    {
+        <div class="alert alert-warning">Stapel nicht gefunden.</div>
+    }
+    else
+    {
+        <div class="card border-danger">
+            <div class="card-body p-4">
+                <h1 class="fw-bold text-danger mb-3">🗑️ Stapel löschen?</h1>
+                <p class="fs-5">
+                    Soll der Stapel <strong>„@Model.Stapel.Name“</strong> wirklich gelöscht werden?
+                </p>
+                <p class="text-danger">
+                    Das löscht auch alle <strong>@Model.Stapel.Karten.Count Karten</strong> in diesem Stapel. Das kann nicht rückgängig gemacht werden.
+                </p>
+
+                <form method="post" class="mt-4">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-danger btn-lg btn-gross">Ja, löschen</button>
+                        <a asp-page="/Stapel/Detail" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+</div>

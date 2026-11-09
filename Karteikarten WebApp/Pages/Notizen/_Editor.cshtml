@@ -1,0 +1,403 @@
+@model Karteikarten_WebApp.Pages.Notizen.BearbeitenModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Services
+
+<div class="notiz-editor my-3 mx-auto">
+    @if (Model.IstGast)
+    {
+        <partial name="_GastHinweis" />
+        <p class="small text-muted">Textnotizen, Formatierung, Export und Linkfreigabe sind ohne Konto nutzbar. PDF-Upload, Ordner, KI und Versionsverlauf benötigen ein Konto.</p>
+    }
+    <form method="post" asp-page="/Notizen/Bearbeiten" asp-route-id="@(Model.IstNeu ? (int?)null : Model.Notiz.Id)"
+          id="notizForm" data-eingebettet="@Model.Eingebettet.ToString().ToLowerInvariant()"
+          data-autospeichern-url="@Url.Page("/Notizen/Bearbeiten", "Autospeichern")">
+        <input type="hidden" asp-for="Notiz.Id" />
+        <input type="hidden" name="Weiter" value="false" id="weiterFeld" />
+        <textarea asp-for="Notiz.Inhalt" style="display:none;" aria-hidden="true"></textarea>
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+        {
+            <div class="alert alert-success py-2 mb-2 notiz-meldung">@Model.Meldung</div>
+        }
+
+        <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+            <div class="flex-grow-1">
+                <input asp-for="Notiz.Titel" class="form-control form-control-lg titel-feld" placeholder="Titel der Notiz" maxlength="200" />
+                <span asp-validation-for="Notiz.Titel" class="text-danger"></span>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-outline-primary btn-lg" id="speichernWeiter" title="Speichern und weiter bearbeiten (Strg+S)">💾 Speichern</button>
+                <button type="submit" class="btn btn-primary btn-lg" title="Speichern und zur Übersicht">✔ Fertig</button>
+                <a id="teilenLink" asp-page="/Notizen/Teilen" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-secondary btn-lg @(Model.IstNeu ? "d-none" : "")" title="Notiz per Link teilen">@(Model.Notiz.Freigabe == Notiz.Privat ? "🔗 Teilen" : "🔗 Geteilt")</a>
+                @if (!Model.IstNeu && !Model.IstGast)
+                {
+                    <a asp-page="/Notizen/Verlauf" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-secondary btn-lg" title="Frühere Versionen ansehen und wiederherstellen">🕘 Verlauf</a>
+                }
+                <a asp-page="/Notizen/Index" class="btn btn-outline-secondary btn-lg" id="abbrechenLink">Abbrechen</a>
+            </div>
+        </div>
+
+        @* Metadaten: Schlagwörter, Farbe, Anheften *@
+        <div class="notiz-meta d-flex flex-wrap gap-3 align-items-center mb-2">
+            <div class="flex-grow-1" style="min-width: 220px;">
+                <input asp-for="Notiz.Tags" class="form-control form-control-sm" placeholder="🏷️ Schlagwörter, kommagetrennt (z. B. Bio, Prüfung)" />
+            </div>
+            <div class="d-flex align-items-center gap-1" role="radiogroup" aria-label="Farbe">
+                <span class="small text-muted me-1">🎨</span>
+                @foreach (var f in Notiz.Farben)
+                {
+                    var fid = "farbe-" + (f.Wert == "" ? "keine" : f.Wert);
+                    <input type="radio" class="btn-check" name="Notiz.Farbe" id="@fid" value="@f.Wert" autocomplete="off" @(Model.Notiz.Farbe == f.Wert ? "checked" : "") />
+                    <label for="@fid" class="farb-punkt @(f.Wert == "" ? "farb-keine" : "notiz-farbe-" + f.Wert)" title="@f.Name"></label>
+                }
+            </div>
+            @if (!Model.IstGast)
+            {
+            <div>
+                <select asp-for="Notiz.OrdnerId" class="form-select form-select-sm" aria-label="Ordner">
+                    <option value="">📁 Kein Ordner</option>
+                    @foreach (var o in Model.Ordner)
+                    {
+                        <option value="@o.Id" selected="@(Model.Notiz.OrdnerId == o.Id)">📁 @o.Name</option>
+                    }
+                </select>
+            </div>
+            }
+            <div class="form-check form-switch m-0">
+                <input asp-for="Notiz.Angeheftet" class="form-check-input" />
+                <label asp-for="Notiz.Angeheftet" class="form-check-label small">📌 Oben anheften</label>
+            </div>
+        </div>
+
+        <div class="toolbar" role="toolbar" aria-label="Formatierung">
+            <button type="button" class="btn btn-light tb" data-cmd="undo" title="Rückgängig (Strg+Z)">↶</button>
+            <button type="button" class="btn btn-light tb" data-cmd="redo" title="Wiederholen (Strg+Y)">↷</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-cmd="bold" title="Fett (Strg+B)"><b>F</b></button>
+            <button type="button" class="btn btn-light tb" data-cmd="italic" title="Kursiv (Strg+I)"><i>K</i></button>
+            <button type="button" class="btn btn-light tb" data-cmd="underline" title="Unterstrichen (Strg+U)"><u>U</u></button>
+            <button type="button" class="btn btn-light tb" data-cmd="strikeThrough" title="Durchgestrichen"><s>S</s></button>
+            <button type="button" class="btn btn-light tb" data-cmd="hiliteColor" data-val="#fff3a3" title="Textmarker">🖍️</button>
+            <button type="button" class="btn btn-light tb" data-aktion="textfarbe-auto" title="Textfarbe automatisch (passt sich dem Hintergrund an)">A<small>auto</small></button>
+            <button type="button" class="btn btn-light tb" data-cmd="foreColor" data-val="#000000" title="Schwarze Schrift"><span class="tb-schwarz">A</span></button>
+            <button type="button" class="btn btn-light tb" data-cmd="foreColor" data-val="#ffffff" title="Weiße Schrift"><span class="tb-weiss">A</span></button>
+            <button type="button" class="btn btn-light tb" data-cmd="removeFormat" title="Formatierung entfernen">⌫</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="p" title="Normaler Text">Normal</button>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="h1" title="Überschrift 1">H1</button>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="h2" title="Überschrift 2">H2</button>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="h3" title="Überschrift 3">H3</button>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="blockquote" title="Zitat">❝</button>
+            <button type="button" class="btn btn-light tb" data-cmd="formatBlock" data-val="pre" title="Code-Block">&lt;/&gt;</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-cmd="insertUnorderedList" title="Aufzählung">• Liste</button>
+            <button type="button" class="btn btn-light tb" data-cmd="insertOrderedList" title="Nummerierte Liste">1. Liste</button>
+            <button type="button" class="btn btn-light tb" data-aktion="checkliste" title="Checkliste (Punkt antippen = erledigt)">☑ Aufgaben</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-cmd="justifyLeft" title="Linksbündig">⬅</button>
+            <button type="button" class="btn btn-light tb" data-cmd="justifyCenter" title="Zentriert">⬌</button>
+            <button type="button" class="btn btn-light tb" data-cmd="justifyRight" title="Rechtsbündig">➡</button>
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-aktion="link" title="Link einfügen">🔗</button>
+            <button type="button" class="btn btn-light tb" data-cmd="insertHorizontalRule" title="Trennlinie">―</button>
+            <button type="button" class="btn btn-light tb" data-aktion="datum" title="Heutiges Datum einfügen">📅</button>
+            <button type="button" class="btn btn-light tb" data-aktion="karte" title="Karteikarten-Zeile einfügen (Frage :: Antwort)">🃏 ::</button>
+        </div>
+
+        <div id="editor" class="editor-area @(string.IsNullOrEmpty(Model.Notiz.Farbe) ? "" : "notiz-farbe-" + Model.Notiz.Farbe)" contenteditable="true">@Html.Raw(Model.Notiz.Inhalt)</div>
+
+        <div class="editor-status d-flex justify-content-between flex-wrap gap-2">
+            <span><span id="wortZahl">0</span> Wörter · <span id="zeichenZahl">0</span> Zeichen · ca. <span id="leseZeit">1</span> Min. Lesezeit</span>
+            <span id="speicherStatus" class="text-muted">Alles gespeichert</span>
+        </div>
+
+        @if (!Model.IstNeu)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                @if (!Model.IstGast)
+                {
+                    <a asp-page="/Notizen/KartenErstellen" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-success">🃏 Karteikarten aus Notiz erstellen</a>
+                }
+                <a asp-page="/Notizen/Bearbeiten" asp-page-handler="Exportieren" asp-route-id="@Model.Notiz.Id" asp-route-format="html" class="btn btn-outline-secondary">⬇️ Als HTML</a>
+                <a asp-page="/Notizen/Bearbeiten" asp-page-handler="Exportieren" asp-route-id="@Model.Notiz.Id" asp-route-format="txt" class="btn btn-outline-secondary">⬇️ Als Text</a>
+                <button type="button" class="btn btn-outline-secondary" onclick="window.print()">🖨️ Drucken</button>
+                <a asp-page="/Notizen/Loeschen" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-danger ms-auto">🗑️ Löschen</a>
+            </div>
+            <div class="text-muted small mt-2">
+                Erstellt am @Model.Notiz.Erstellt.ToString("dd.MM.yyyy HH:mm") · zuletzt geändert @Model.Notiz.Geaendert.ToString("dd.MM.yyyy HH:mm")
+            </div>
+        }
+    </form>
+
+    @if (!Model.IstNeu && !Model.IstGast)
+    {
+        <section class="card card-body mt-3" aria-labelledby="pdf-titel">
+            <h2 id="pdf-titel" class="h5 fw-bold">📄 PDF-Anhang</h2>
+            @if (Model.Notiz.HatPdf)
+            {
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span><b>@Model.Notiz.PdfName</b> <span class="text-muted small">(@PdfSpeicher.GroesseText(Model.Notiz.PdfGroesse))</span></span>
+                    <a href="@Url.Page("/Notizen/Bearbeiten", "Pdf", new { id = Model.Notiz.Id })" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">👁️ Ansehen</a>
+                    <a href="@Url.Page("/Notizen/Bearbeiten", "Pdf", new { id = Model.Notiz.Id, herunterladen = true })" class="btn btn-sm btn-outline-secondary">⬇️ Herunterladen</a>
+                    <form method="post" asp-page-handler="PdfEntfernen" asp-route-id="@Model.Notiz.Id" class="m-0" onsubmit="return confirm('PDF von dieser Notiz entfernen?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">🗑️ Entfernen</button>
+                    </form>
+                </div>
+            }
+            <form method="post" enctype="multipart/form-data" asp-page-handler="PdfHochladen" asp-route-id="@Model.Notiz.Id" class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="file" name="pdf" accept="application/pdf,.pdf" class="form-control" style="max-width:420px" required aria-label="PDF-Datei" />
+                <button type="submit" class="btn btn-primary">@(Model.Notiz.HatPdf ? "PDF ersetzen" : "PDF anhängen")</button>
+            </form>
+            <div class="form-text">Nur PDF, bis @(PdfSpeicher.MaxBytes / (1024 * 1024)) MB. Beim Teilen der Notiz wird die PDF mitgeteilt.</div>
+        </section>
+    }
+</div>
+
+    <script>
+        (function () {
+            var editor = document.getElementById('editor');
+            var form = document.getElementById('notizForm');
+            var hidden = document.querySelector('textarea[name="Notiz.Inhalt"]');
+            var weiter = document.getElementById('weiterFeld');
+            var status = document.getElementById('speicherStatus');
+            var geaendert = false;
+            var absenden = false;
+            var aenderungen = 0;
+
+            function markiereGeaendert() {
+                geaendert = true;
+                aenderungen++;
+                if (status) { status.textContent = '● Ungespeicherte Änderungen'; status.classList.add('text-warning'); }
+                // Auch Toolbar-/Checklisten-Aktionen erzeugen nicht in jedem Browser ein input-Ereignis.
+                planeAutospeichern();
+            }
+
+            function zaehle() {
+                var text = (editor.innerText || '').trim();
+                var woerter = text.length ? text.split(/\s+/).length : 0;
+                document.getElementById('wortZahl').textContent = woerter;
+                document.getElementById('zeichenZahl').textContent = text.length;
+                document.getElementById('leseZeit').textContent = Math.max(1, Math.round(woerter / 200));
+            }
+
+            function befehl(cmd, val) {
+                editor.focus();
+                document.execCommand(cmd, false, val || null);
+                markiereGeaendert();
+                zaehle();
+                pruefeLesbarkeit();
+            }
+
+            // Lesbarkeit: Schrift- und Markerfarben werden gegen den tatsächlichen Hintergrund geprüft.
+            function rgb(c) {
+                var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(c || '');
+                return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : +m[4] } : null;
+            }
+            function leuchtdichte(c) {
+                var k = [c.r, c.g, c.b].map(function (v) {
+                    v /= 255;
+                    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+                });
+                return 0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2];
+            }
+            function kontrast(a, b) {
+                var l1 = leuchtdichte(a), l2 = leuchtdichte(b);
+                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            }
+            function hintergrundVon(el) {
+                for (var n = el; n && n !== document.body; n = n.parentElement) {
+                    var c = rgb(getComputedStyle(n).backgroundColor);
+                    if (c && c.a > 0.5) return c;
+                    if (n === editor) break;
+                }
+                return { r: 255, g: 255, b: 255, a: 1 };
+            }
+            function pruefeLesbarkeit() {
+                editor.querySelectorAll('[style], font[color]').forEach(function (el) {
+                    var text = rgb(getComputedStyle(el).color);
+                    if (!text) return;
+                    var bg = hintergrundVon(el);
+                    if (kontrast(text, bg) >= 4.5) return;
+                    var schwarz = { r: 0, g: 0, b: 0 }, weiss = { r: 255, g: 255, b: 255 };
+                    el.removeAttribute('color');
+                    el.style.color = kontrast(schwarz, bg) >= kontrast(weiss, bg) ? '#000000' : '#ffffff';
+                });
+            }
+            var lesbarTimer = null;
+            function planeLesbarkeit() {
+                clearTimeout(lesbarTimer);
+                lesbarTimer = setTimeout(pruefeLesbarkeit, 150);
+            }
+
+            function textfarbeAuto() {
+                var sel = window.getSelection();
+                if (!sel.rangeCount) return;
+                editor.focus();
+                editor.querySelectorAll('[style*="color"], font[color]').forEach(function (el) {
+                    if (!sel.containsNode(el, true)) return;
+                    el.removeAttribute('color');
+                    el.style.removeProperty('color');
+                });
+                markiereGeaendert();
+            }
+
+            function escapeHtml(s) {
+                return s.replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+
+            document.querySelectorAll('.tb').forEach(function (btn) {
+                // mousedown verhindern, damit die Textauswahl im Editor erhalten bleibt.
+                btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    var aktion = btn.getAttribute('data-aktion');
+                    if (aktion === 'link') {
+                        var url = prompt('Link-Adresse (https://…):', 'https://');
+                        if (url && /^https?:\/\//i.test(url)) befehl('createLink', url);
+                        return;
+                    }
+                    if (aktion === 'textfarbe-auto') { textfarbeAuto(); return; }
+                    if (aktion === 'checkliste') {
+                        befehl('insertHTML', '<ul class="checkliste"><li>Aufgabe</li></ul><p><br></p>');
+                        return;
+                    }
+                    if (aktion === 'datum') {
+                        befehl('insertText', new Date().toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }));
+                        return;
+                    }
+                    if (aktion === 'karte') {
+                        befehl('insertHTML', '<p>' + escapeHtml('Frage :: Antwort') + '</p>');
+                        return;
+                    }
+                    var cmd = btn.getAttribute('data-cmd');
+                    var val = btn.getAttribute('data-val');
+                    if (cmd === 'formatBlock' && val) val = '<' + val + '>';
+                    if (cmd === 'hiliteColor' && !document.queryCommandSupported('hiliteColor')) cmd = 'backColor';
+                    befehl(cmd, val);
+                });
+            });
+
+            // Checkliste: Punkt am linken Rand antippen = erledigt / offen.
+            editor.addEventListener('click', function (e) {
+                var li = e.target.closest ? e.target.closest('ul.checkliste > li') : null;
+                if (!li) return;
+                var rand = li.getBoundingClientRect().left;
+                if (e.clientX - rand < 26) {
+                    li.classList.toggle('erledigt');
+                    markiereGeaendert();
+                }
+            });
+
+            editor.addEventListener('input', function () { markiereGeaendert(); zaehle(); planeLesbarkeit(); });
+            ['Notiz_Titel', 'Notiz_Tags', 'Notiz_Angeheftet', 'Notiz_OrdnerId'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.addEventListener('input', markiereGeaendert);
+                if (el) el.addEventListener('change', markiereGeaendert);
+            });
+            document.querySelectorAll('input[name="Notiz.Farbe"]').forEach(function (r) {
+                r.addEventListener('change', function () {
+                    markiereGeaendert();
+                    Array.prototype.slice.call(editor.classList).forEach(function (c) {
+                        if (c.indexOf('notiz-farbe-') === 0) editor.classList.remove(c);
+                    });
+                    if (r.checked && r.value) editor.classList.add('notiz-farbe-' + r.value);
+                    pruefeLesbarkeit();
+                });
+            });
+            new MutationObserver(pruefeLesbarkeit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+            document.getElementById('speichernWeiter').addEventListener('click', function () {
+                weiter.value = 'true';
+            });
+
+            form.addEventListener('submit', function (e) {
+                // Ein laufendes erstes Autospeichern muss seine ID zurückliefern, bevor
+                // ein normaler Submit dieselbe Notiz statt einer zweiten Notiz speichert.
+                if (autoLaeuft) {
+                    e.preventDefault();
+                    var submitter = e.submitter;
+                    autoVersprechen.then(function () { form.requestSubmit(submitter || undefined); });
+                    return;
+                }
+                clearTimeout(autoTimer);
+                hidden.value = editor.innerHTML;
+                absenden = true;
+            });
+
+            // Strg+S / Cmd+S = speichern und weiter bearbeiten.
+            document.addEventListener('keydown', function (e) {
+                if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+                    e.preventDefault();
+                    weiter.value = 'true';
+                    hidden.value = editor.innerHTML;
+                    form.requestSubmit ? form.requestSubmit() : form.submit();
+                }
+            });
+
+            // Warnen, bevor ungespeicherte Änderungen verloren gehen.
+            window.addEventListener('beforeunload', function (e) {
+                if (geaendert && !absenden) {
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+
+            // Autospeichern: 5 s nach der letzten Änderung, nur bei Änderungen und vorhandenem Titel.
+            var autoTimer = null;
+            var autoLaeuft = false;
+            var autoVersprechen = Promise.resolve();
+            function autospeichern() {
+                if (!geaendert || absenden || autoLaeuft) return;
+                var titel = document.getElementById('Notiz_Titel');
+                if (!titel || !titel.value.trim()) return;
+                autoLaeuft = true;
+                var staendeAm = aenderungen;
+                hidden.value = editor.innerHTML;
+                var daten = new FormData(form);
+                daten.set('Weiter', 'false');
+                autoVersprechen = fetch(form.dataset.autospeichernUrl, { method: 'POST', body: daten, credentials: 'same-origin' })
+                    .then(function (r) {
+                        if (!r.ok) throw new Error('Autospeichern fehlgeschlagen');
+                        return r.json();
+                    })
+                    .then(function (j) {
+                        if (j && j.ok) {
+                            var idFeld = document.getElementById('Notiz_Id');
+                            if (idFeld && idFeld.value === '0') {
+                                idFeld.value = j.id;
+                                if (form.dataset.eingebettet !== 'true') {
+                                    history.replaceState(null, '', '/Notizen/Bearbeiten/' + j.id);
+                                }
+                                form.action = '/Notizen/Bearbeiten/' + j.id;
+                                var teilenLink = document.getElementById('teilenLink');
+                                teilenLink.href = '/Notizen/Teilen/' + j.id;
+                                teilenLink.classList.remove('d-none');
+                            }
+                            if (aenderungen === staendeAm) {
+                                geaendert = false;
+                                if (status) { status.textContent = '✓ Automatisch gespeichert um ' + j.zeit; status.classList.remove('text-warning'); }
+                            } else planeAutospeichern();
+                        } else {
+                            if (status) { status.textContent = 'Automatisches Speichern fehlgeschlagen. Bitte Eingaben prüfen und erneut speichern.'; status.classList.add('text-warning'); }
+                        }
+                    })
+                    .catch(function () {
+                        if (status) { status.textContent = 'Automatisches Speichern fehlgeschlagen. Bitte erneut speichern.'; status.classList.add('text-warning'); }
+                    })
+                    .then(function () { autoLaeuft = false; });
+            }
+            function planeAutospeichern() {
+                clearTimeout(autoTimer);
+                autoTimer = setTimeout(autospeichern, 5000);
+            }
+            editor.addEventListener('input', planeAutospeichern);
+            form.addEventListener('input', planeAutospeichern);
+            form.addEventListener('change', planeAutospeichern);
+
+            zaehle();
+            pruefeLesbarkeit();
+        })();
+    </script>

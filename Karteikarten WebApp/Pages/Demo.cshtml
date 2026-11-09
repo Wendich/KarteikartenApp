@@ -1,0 +1,60 @@
+@page
+@model Karteikarten_WebApp.Pages.DemoModel
+@{
+    ViewData["Title"] = "Karteikarten direkt ausprobieren";
+    ViewData["Description"] = "Erstelle und lerne Karteikarten kostenlos und ohne Registrierung in der interaktiven Demo.";
+}
+
+<div class="container my-4 demo-seite">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="fw-bold">Karteikarten direkt ausprobieren</h1>
+            <p class="lead mb-1">Ohne Anmeldung 50 Beispielkarten durchsehen, eigene Karten ergänzen und den Lernmodus testen.</p>
+        </div>
+        <a asp-page="/Konto/Registrieren" class="btn btn-primary btn-lg">Kostenloses Konto erstellen</a>
+    </div>
+
+    <div class="alert alert-info" role="note">
+        Deine Demo-Karten werden in diesem Browser gespeichert; auf dem Server sind sie 24 Stunden nach deiner letzten Aktivität verfügbar.
+        Abgelaufene Serverdaten werden spätestens innerhalb einer weiteren Stunde gelöscht.
+        Abgelaufene Browserdaten werden beim nächsten Öffnen der Demo entfernt.
+        Ohne Registrierung lassen sie sich nicht auf ein anderes Gerät übertragen. <a asp-page="/Privacy" class="alert-link">Mehr zum Datenschutz</a>.
+    </div>
+
+    @Html.AntiForgeryToken()
+    <noscript><div class="alert alert-warning">Die Demo braucht JavaScript. Bitte aktiviere es in deinem Browser.</div></noscript>
+    <div id="demo-status" class="small text-muted mb-3" role="status" aria-live="polite">Demo wird geladen …</div>
+
+    <section class="card mb-4">
+        <div class="card-body">
+            <h2 class="h4">Eigene Karte anlegen</h2>
+            <form id="demo-form" class="row g-3">
+                <div class="col-md-5">
+                    <label for="demo-frage" class="form-label">Frage oder Vorderseite</label>
+                    <textarea id="demo-frage" class="form-control" rows="3" maxlength="300" required></textarea>
+                </div>
+                <div class="col-md-5">
+                    <label for="demo-antwort" class="form-label">Antwort oder Rückseite</label>
+                    <textarea id="demo-antwort" class="form-control" rows="3" maxlength="1500" required></textarea>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button id="demo-hinzufuegen" type="submit" class="btn btn-primary w-100">Karte hinzufügen</button>
+                </div>
+            </form>
+            <p class="small text-muted mt-2 mb-0">Die Demo startet mit 50 Beispielkarten; insgesamt sind bis zu 100 Karten möglich. Demo-Karten speichern keine Bilder und werden nicht in ein späteres Konto übertragen.</p>
+        </div>
+    </section>
+
+    <section aria-labelledby="demo-karten-titel">
+        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+            <h2 id="demo-karten-titel" class="h4 mb-0">Deine Demo-Karten <span id="demo-anzahl" class="badge bg-secondary">0</span></h2>
+            <button id="demo-loeschen" type="button" class="btn btn-outline-danger btn-sm">Demo-Daten löschen</button>
+        </div>
+        <div id="demo-karten" class="row g-3"></div>
+        <p id="demo-leer" class="text-muted d-none">Noch keine Karten vorhanden. Lege oben deine erste Karte an.</p>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/demo.js" asp-append-version="true"></script>
+}

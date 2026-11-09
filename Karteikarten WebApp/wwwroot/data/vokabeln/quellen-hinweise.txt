@@ -1,0 +1,46 @@
+Offline-Wortlisten fuer die Vokabelvervollstaendigung
+====================================================
+
+Diese Dateien enthalten eigenstaendige Wortlisten und sind getrennt von der
+BlueprintHub-Anwendung lizenziert. Sie stammen aus LibreOffice/dictionaries,
+Revision 4f1df64b2e8e14751aa7c2205d170ca016071315:
+https://github.com/LibreOffice/dictionaries/tree/4f1df64b2e8e14751aa7c2205d170ca016071315
+
+en_US.dic
+  English Hunspell Dictionary, en_US, from SCOWL.
+  Copyright 2000-2018 Kevin Atkinson and contributors.
+  The word-list license grants use, copying, modification, distribution and
+  sale with the copyright and permission notice retained in copies and
+  supporting documentation. Full upstream notice: quellen/en_README.txt and
+  quellen/en_license.txt.
+  Source: https://github.com/LibreOffice/dictionaries/blob/4f1df64b2e8e14751aa7c2205d170ca016071315/en/en_US.dic
+
+de_DE_frami.dic
+  German Hunspell word list, based on igerman98, including the frami add-on.
+  Copyright Bjoern Jacke; add-on by Franz Michael Baumann.
+  Licensed under GNU GPL version 2 or 3. The original, unmodified word list is
+  included. The corresponding GPL texts and upstream description are provided
+  in quellen/de_GPLv2.txt, quellen/de_GPLv3.txt, and quellen/de_README.txt.
+  Source: https://github.com/LibreOffice/dictionaries/blob/4f1df64b2e8e14751aa7c2205d170ca016071315/de/de_DE_frami.dic
+
+es_ES.dic
+  Spanish Hunspell dictionary maintained by the LibreOffice/OpenOffice
+  community. The upstream offers GPL-3.0-or-later, LGPL-3.0-or-later, or
+  MPL-1.1-or-later; this distribution selects MPL 1.1 for this separate data
+  file. The license text, terms and upstream description are provided in
+  quellen/es_MPL-1.1.txt, quellen/es_LICENSE.md and quellen/es_README.txt.
+  Source: https://github.com/LibreOffice/dictionaries/blob/4f1df64b2e8e14751aa7c2205d170ca016071315/es/es_ES.dic
+
+fr.dic
+  French Hunspell dictionary from Grammalecte, version 7.7.
+  Copyright contributors listed in quellen/fr_README.txt.
+  Licensed under Mozilla Public License 2.0. Its license text and upstream
+  description are provided in quellen/fr_MPL-2.0.txt and quellen/fr_README.txt.
+  Source: https://github.com/LibreOffice/dictionaries/blob/4f1df64b2e8e14751aa7c2205d170ca016071315/fr_FR/dictionaries/fr.dic
+
+The dictionaries above are fetched from the upstream revision named above.
+BlueprintHub uses the word spellings for local completion; it does not use
+Hunspell affix expansion or redistribute upstream dictionary descriptions as
+application content. The dictionary files themselves are supplied unchanged.
+
+This notice records the upstream license information; it is not legal advice.

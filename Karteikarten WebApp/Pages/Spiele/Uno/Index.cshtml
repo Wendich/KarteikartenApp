@@ -1,0 +1,124 @@
+@page
+@model Karteikarten_WebApp.Pages.Spiele.Uno.IndexModel
+@{
+    ViewData["Title"] = "Farbspiel online – Kartenspiel mit Freunden und Bots";
+    ViewData["Description"] = "Farbspiel im Browser: Kartenspiel in der Art von UNO für 2 bis 10 Personen, auch gegen Bots in drei Stufen. Kostenlos und ohne Anmeldung.";
+}
+
+<link rel="stylesheet" href="~/spiele/uno/css/uno.css" asp-append-version="true" />
+
+<div class="container my-3" id="uno" data-raum="@Model.Raum">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h1 class="h3 fw-bold mb-0">🎴 Farbspiel</h1>
+        <a asp-page="/Spiele/Index" class="btn btn-sm btn-outline-secondary">⬅️ Alle Webspiele</a>
+    </div>
+
+    <p id="uno-rauminfo" class="small text-muted d-none" aria-live="polite"></p>
+    <div id="uno-meldung" class="alert alert-danger py-2 d-none" role="alert"></div>
+    <div id="uno-laden" class="text-muted py-4 text-center" role="status">Verbindung wird aufgebaut …</div>
+
+    <section id="ansicht-start" class="uno-ansicht d-none" aria-labelledby="start-titel">
+        <h2 id="start-titel" class="h5 fw-bold">Mitspielen</h2>
+        <p class="text-muted">Lege Karten gleicher Farbe oder gleichen Werts ab. Wer zuerst keine Karten mehr hat, gewinnt. Du kannst mit Freunden oder gegen Bots spielen. Wer alle Karten los ist, ist fertig und wird ausgegraut; die Partie läuft, bis nur noch eine Person übrig ist. Wer nichts ablegen kann, zieht eine Karte und darf sie gleich legen, wenn sie passt. Gegen +2 und +4 lassen sich beliebig +2 und +4 stapeln. Ohne eigene +2/+4 ziehst du die Strafkarten automatisch und setzt aus. Mit einer Konterkarte kannst du stapeln oder die Strafe über „Ziehen“ annehmen.</p>
+        <div class="row g-3">
+            <div class="col-12">
+                <label for="uno-name" class="form-label fw-semibold">Dein Name</label>
+                <input id="uno-name" class="form-control form-control-lg" maxlength="20" autocomplete="nickname" placeholder="z. B. Anna" />
+            </div>
+            <div class="col-md-6">
+                <div class="card h-100"><div class="card-body">
+                    <h3 class="h6 fw-bold">Neuen Raum erstellen</h3>
+                    <p class="small text-muted">Der Raumname wird automatisch vergeben. Du bist Gastgeber, kannst Bots hinzufügen und das Spiel starten.</p>
+                    <button type="button" id="uno-erstellen" class="btn btn-primary">➕ Raum erstellen</button>
+                </div></div>
+            </div>
+            <div class="col-md-6">
+                <div class="card h-100"><div class="card-body">
+                    <h3 class="h6 fw-bold">Einem Raum beitreten</h3>
+                    <label for="uno-code" class="form-label small">Raumcode (6 Ziffern)</label>
+                    <div class="input-group">
+                        <input id="uno-code" class="form-control" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="off" />
+                        <button type="button" id="uno-beitreten" class="btn btn-outline-primary">Beitreten</button>
+                    </div>
+                </div></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="ansicht-lobby" class="uno-ansicht d-none" aria-labelledby="lobby-titel">
+        <h2 id="lobby-titel" class="h5 fw-bold">Warteraum</h2>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="text-muted">Raumcode:</span>
+            <span id="lobby-code" class="uno-code"></span>
+            <button type="button" id="lobby-link" class="btn btn-sm btn-outline-secondary">🔗 Einladungslink kopieren</button>
+        </div>
+        <ul id="lobby-spieler" class="list-group mb-3"></ul>
+        <div id="lobby-host" class="d-none">
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <label for="bot-stufe" class="form-label mb-0 small">Bot:</label>
+                <select id="bot-stufe" class="form-select form-select-sm w-auto">
+                    <option value="leicht">Leicht</option>
+                    <option value="mittel" selected>Mittel</option>
+                    <option value="schwer">Schwer</option>
+                </select>
+                <button type="button" id="bot-neu" class="btn btn-sm btn-outline-primary">🤖 Bot hinzufügen</button>
+            </div>
+            <button type="button" id="uno-starten" class="btn btn-success btn-lg">▶ Spiel starten</button>
+            <div id="lobby-hinweis" class="form-text">Zum Starten werden mindestens 2 Mitspieler gebraucht (Bots zählen mit).</div>
+        </div>
+        <p id="lobby-warten" class="text-muted d-none">Warte darauf, dass der Gastgeber das Spiel startet.</p>
+        <button type="button" id="lobby-verlassen" class="btn btn-sm btn-outline-secondary mt-3">Raum verlassen</button>
+    </section>
+
+    <section id="ansicht-spiel" class="uno-ansicht d-none" aria-label="Spielfeld">
+        <div id="spiel-spieler" class="uno-spieler mb-3" aria-label="Mitspieler"></div>
+        <div class="uno-tisch mb-3">
+            <div class="text-center">
+                <button type="button" id="spiel-ziehen" class="uno-karte uno-rueck" aria-label="Karte ziehen"><span class="mitte">?</span></button>
+                <div id="spiel-ziehen-text" class="small mt-1 text-muted">Ziehen</div>
+            </div>
+            <div class="text-center">
+                <div id="spiel-top" class="d-inline-block"></div>
+                <div class="small mt-1"><span id="spiel-farbe" class="uno-farbpunkt"></span> <span id="spiel-richtung" title="Spielrichtung"></span></div>
+            </div>
+        </div>
+        <div id="spiel-status" class="uno-status mb-2" role="status" aria-live="polite"></div>
+        <div id="spiel-hand" class="uno-hand mb-3" aria-label="Deine Karten"></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <button type="button" id="spiel-uno" class="btn btn-danger btn-lg d-none">UNO!</button>
+        </div>
+        <ul id="spiel-log" class="uno-log small text-muted list-unstyled mb-0" aria-label="Spielverlauf"></ul>
+        <div id="spiel-ende" class="uno-ende d-none" role="dialog" aria-modal="true" aria-labelledby="ende-titel">
+            <div class="card shadow"><div class="card-body text-center">
+                <h2 id="ende-titel" class="h4 fw-bold"></h2>
+                <ol id="ende-liste" class="list-group text-start mt-3 mb-0" aria-label="Platzierungen"></ol>
+                <div class="d-flex gap-2 justify-content-center flex-wrap mt-3">
+                    <button type="button" id="ende-neu" class="btn btn-primary">🔁 Zurück in den Warteraum</button>
+                    <button type="button" id="ende-verlassen" class="btn btn-outline-secondary">Verlassen</button>
+                </div>
+            </div></div>
+        </div>
+        <div id="farbwahl" class="uno-ende d-none" role="dialog" aria-modal="true" aria-label="Farbe wählen">
+            <div class="card shadow"><div class="card-body text-center">
+                <h2 class="h5 fw-bold">Welche Farbe?</h2>
+                <div class="d-flex gap-2 justify-content-center flex-wrap mt-3">
+                    <button type="button" class="btn uno-farbknopf f-rot" data-farbe="rot">Rot</button>
+                    <button type="button" class="btn uno-farbknopf f-gelb" data-farbe="gelb">Gelb</button>
+                    <button type="button" class="btn uno-farbknopf f-gruen" data-farbe="gruen">Grün</button>
+                    <button type="button" class="btn uno-farbknopf f-blau" data-farbe="blau">Blau</button>
+                </div>
+                <button type="button" id="farbwahl-abbrechen" class="btn btn-sm btn-link mt-2">Abbrechen</button>
+            </div></div>
+        </div>
+    </section>
+
+    <p class="text-muted small mt-4 mb-0">
+        Spielregeln und Aufbau nach <a href="https://github.com/thjaed/online-uno-match" target="_blank" rel="noopener">thjaed/online-uno-match</a>
+        (GPL-3.0), für BlueprintHub neu umgesetzt. Kartengestaltung eigene Darstellung.
+    </p>
+</div>
+
+@section Scripts {
+    <script src="~/spiele/uno/js/signalr.min.js"></script>
+    <script src="~/spiele/uno/js/uno.js" asp-append-version="true"></script>
+}

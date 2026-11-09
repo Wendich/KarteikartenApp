@@ -1,0 +1,32 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Notizen.LoeschenModel
+@{
+    ViewData["Title"] = "Notiz löschen";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    @if (Model.Notiz is null)
+    {
+        <div class="alert alert-warning">Notiz nicht gefunden.</div>
+    }
+    else
+    {
+        <div class="card border-danger">
+            <div class="card-body p-4">
+                <h1 class="fw-bold text-danger mb-3">🗑️ Notiz löschen?</h1>
+
+                <div class="mb-3 p-3 bg-light rounded">
+                    <div class="fw-semibold fs-5">@Model.Notiz.Titel</div>
+                    <div class="text-muted small">Zuletzt geändert: @Model.Notiz.Geaendert.ToString("dd.MM.yyyy HH:mm")</div>
+                </div>
+
+                <form method="post" class="mt-4">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-danger btn-lg btn-gross">Ja, löschen</button>
+                        <a asp-page="/Notizen/Index" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+</div>

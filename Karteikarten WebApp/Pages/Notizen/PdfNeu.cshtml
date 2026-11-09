@@ -1,0 +1,36 @@
+@page
+@model Karteikarten_WebApp.Pages.Notizen.PdfNeuModel
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "PDF hochladen";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    <h1 class="h3 fw-bold mb-1">📄 PDF hochladen</h1>
+    <p class="text-muted">Lege eine Notiz an, die nur aus einer PDF besteht. Du kannst sie privat aufbewahren oder veröffentlichen.</p>
+
+    @if (Model.Fehler is not null)
+    {
+        <div class="alert alert-danger" role="alert">@Model.Fehler</div>
+    }
+
+    <form method="post" enctype="multipart/form-data">
+        <div class="mb-3">
+            <label for="Pdf" class="form-label fw-semibold">PDF-Datei</label>
+            <input type="file" id="Pdf" name="Pdf" accept="application/pdf,.pdf" class="form-control" required />
+            <div class="form-text">Nur PDF, bis @(PdfSpeicher.MaxBytes / (1024 * 1024)) MB.</div>
+        </div>
+        <div class="mb-3">
+            <label for="Titel" class="form-label fw-semibold">Titel (optional)</label>
+            <input id="Titel" name="Titel" value="@Model.Titel" maxlength="200" class="form-control" placeholder="Sonst wird der Dateiname verwendet" />
+        </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="Veroeffentlichen" name="Veroeffentlichen" value="true" @(Model.Veroeffentlichen ? "checked" : "") />
+            <label class="form-check-label" for="Veroeffentlichen">Danach direkt teilen oder veröffentlichen</label>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Hochladen</button>
+            <a asp-page="/Notizen/Index" class="btn btn-outline-secondary">Abbrechen</a>
+        </div>
+    </form>
+</div>

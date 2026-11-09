@@ -1,0 +1,701 @@
+Frage;Antwort
+ja;yes
+nein;no
+bitte;please
+danke;thank you
+hallo;hello
+tschüss;bye
+guten Morgen;good morning
+guten Tag;good day
+guten Abend;good evening
+gute Nacht;good night
+auf Wiedersehen;goodbye
+bis bald;see you soon
+bis morgen;see you tomorrow
+willkommen;welcome
+Entschuldigung;sorry
+es tut mir leid;I am sorry
+kein Problem;no problem
+gern geschehen;you are welcome
+vielleicht;maybe
+sicher;sure
+natürlich;of course
+genau;exactly
+richtig;right
+falsch;wrong
+wer;who
+was;what
+wo;where
+wann;when
+warum;why
+wie;how
+wie viel;how much
+wie viele;how many
+welcher;which
+wohin;where to
+woher;where from
+ich;I
+du;you
+er;he
+sie;she
+es;it
+wir;we
+ihr;you (plural)
+Sie;you (formal)
+mein;my
+dein;your
+euer;your (plural)
+unser;our
+null;zero
+eins;one
+zwei;two
+drei;three
+vier;four
+fünf;five
+sechs;six
+sieben;seven
+acht;eight
+neun;nine
+zehn;ten
+elf;eleven
+zwölf;twelve
+dreizehn;thirteen
+vierzehn;fourteen
+fünfzehn;fifteen
+sechzehn;sixteen
+siebzehn;seventeen
+achtzehn;eighteen
+neunzehn;nineteen
+zwanzig;twenty
+dreißig;thirty
+vierzig;forty
+fünfzig;fifty
+sechzig;sixty
+siebzig;seventy
+achtzig;eighty
+neunzig;ninety
+hundert;hundred
+tausend;thousand
+die Million;million
+erste;first
+zweite;second
+dritte;third
+letzte;last
+die Hälfte;half
+das Viertel;quarter
+rot;red
+blau;blue
+grün;green
+gelb;yellow
+schwarz;black
+weiß;white
+grau;grey
+braun;brown
+orange;orange
+rosa;pink
+lila;purple
+hell;light
+dunkel;dark
+bunt;colourful
+die Farbe;colour
+der Montag;Monday
+der Dienstag;Tuesday
+der Mittwoch;Wednesday
+der Donnerstag;Thursday
+der Freitag;Friday
+der Samstag;Saturday
+der Sonntag;Sunday
+der Januar;January
+der Februar;February
+der März;March
+der April;April
+der Mai;May
+der Juni;June
+der Juli;July
+der August;August
+der September;September
+der Oktober;October
+der November;November
+der Dezember;December
+der Tag;day
+die Woche;week
+der Monat;month
+das Jahr;year
+die Stunde;hour
+die Minute;minute
+die Sekunde;second
+der Morgen;morning
+der Vormittag;late morning
+der Mittag;noon
+der Nachmittag;afternoon
+der Abend;evening
+die Nacht;night
+heute;today
+morgen;tomorrow
+gestern;yesterday
+jetzt;now
+später;later
+früh;early
+spät;late
+immer;always
+nie;never
+oft;often
+manchmal;sometimes
+selten;rarely
+der Frühling;spring
+der Sommer;summer
+der Herbst;autumn
+der Winter;winter
+die Zeit;time
+die Uhr;clock
+der Kalender;calendar
+der Geburtstag;birthday
+die Familie;family
+die Mutter;mother
+der Vater;father
+die Eltern;parents
+der Sohn;son
+die Tochter;daughter
+das Kind;child
+das Baby;baby
+der Bruder;brother
+die Schwester;sister
+die Großmutter;grandmother
+der Großvater;grandfather
+der Onkel;uncle
+die Tante;aunt
+der Cousin;cousin
+der Mann;man
+die Frau;woman
+der Junge;boy
+das Mädchen;girl
+der Freund;friend
+die Freundin;girlfriend
+der Nachbar;neighbour
+der Name;name
+der Mensch;human being
+die Leute;people
+der Kopf;head
+das Haar;hair
+das Gesicht;face
+das Auge;eye
+die Nase;nose
+der Mund;mouth
+das Ohr;ear
+der Zahn;tooth
+der Hals;neck
+die Schulter;shoulder
+der Arm;arm
+die Hand;hand
+der Finger;finger
+der Bauch;belly
+der Rücken;back
+das Bein;leg
+das Knie;knee
+der Fuß;foot
+das Herz;heart
+der Körper;body
+die Kleidung;clothing
+das Hemd;shirt
+die Hose;trousers
+der Rock;skirt
+das Kleid;dress
+die Jacke;jacket
+der Mantel;coat
+der Pullover;sweater
+das T-Shirt;T-shirt
+die Schuhe;shoes
+die Socke;sock
+der Hut;hat
+die Mütze;cap
+der Schal;scarf
+der Handschuh;glove
+die Brille;glasses
+die Tasche;bag
+der Gürtel;belt
+das Essen;food
+das Frühstück;breakfast
+das Mittagessen;lunch
+das Abendessen;dinner
+das Brot;bread
+das Brötchen;bread roll
+die Butter;butter
+der Käse;cheese
+die Wurst;sausage
+das Fleisch;meat
+das Hähnchen;chicken
+der Fisch;fish
+das Ei;egg
+die Milch;milk
+der Joghurt;yoghurt
+der Zucker;sugar
+das Salz;salt
+der Pfeffer;pepper
+das Öl;oil
+der Reis;rice
+die Nudeln;pasta
+die Kartoffel;potato
+das Gemüse;vegetables
+die Tomate;tomato
+die Zwiebel;onion
+die Karotte;carrot
+der Salat;salad
+die Gurke;cucumber
+das Obst;fruit
+der Apfel;apple
+die Banane;banana
+die Orange;orange
+die Zitrone;lemon
+die Erdbeere;strawberry
+die Traube;grape
+der Kuchen;cake
+die Schokolade;chocolate
+das Eis;ice cream
+die Suppe;soup
+das Getränk;drink
+das Wasser;water
+der Kaffee;coffee
+der Tee;tea
+der Saft;juice
+das Bier;beer
+der Wein;wine
+hungrig;hungry
+durstig;thirsty
+lecker;tasty
+süß;sweet
+salzig;salty
+sauer;sour
+scharf;spicy
+das Haus;house
+die Wohnung;flat
+das Zimmer;room
+die Küche;kitchen
+das Bad;bathroom
+das Schlafzimmer;bedroom
+das Wohnzimmer;living room
+der Flur;hallway
+der Keller;cellar
+der Garten;garden
+der Balkon;balcony
+die Tür;door
+das Fenster;window
+die Wand;wall
+der Boden;floor
+die Decke;ceiling
+die Treppe;stairs
+das Dach;roof
+der Schlüssel;key
+die Möbel;furniture
+der Tisch;table
+der Stuhl;chair
+das Sofa;sofa
+das Bett;bed
+der Schrank;cupboard
+das Regal;shelf
+die Lampe;lamp
+der Spiegel;mirror
+der Teppich;carpet
+das Bild;picture
+der Herd;stove
+der Kühlschrank;fridge
+die Waschmaschine;washing machine
+der Ofen;oven
+der Teller;plate
+die Tasse;cup
+das Glas;glass
+die Gabel;fork
+das Messer;knife
+der Löffel;spoon
+die Flasche;bottle
+die Schüssel;bowl
+die Pfanne;pan
+der Topf;pot
+die Seife;soap
+das Handtuch;towel
+die Zahnbürste;toothbrush
+die Dusche;shower
+sein;to be
+haben;to have
+werden;to become
+machen;to do
+gehen;to go
+kommen;to come
+sehen;to see
+hören;to hear
+sprechen;to speak
+sagen;to say
+fragen;to ask
+antworten;to answer
+essen;to eat
+trinken;to drink
+schlafen;to sleep
+wohnen;to live
+arbeiten;to work
+lernen;to learn
+lesen;to read
+schreiben;to write
+spielen;to play
+kaufen;to buy
+geben;to give
+nehmen;to take
+finden;to find
+suchen;to search
+warten;to wait
+öffnen;to open
+schließen;to close
+anfangen;to begin
+aufhören;to stop
+helfen;to help
+brauchen;to need
+mögen;to like
+lieben;to love
+die Stadt;city
+das Dorf;village
+das Land;country
+die Straße;street
+der Platz;square
+der Weg;way
+die Brücke;bridge
+der Park;park
+das Geschäft;shop
+der Markt;market
+der Supermarkt;supermarket
+die Bäckerei;bakery
+die Apotheke;pharmacy
+die Bank;bank
+die Post;post office
+das Restaurant;restaurant
+das Café;café
+das Hotel;hotel
+das Krankenhaus;hospital
+die Kirche;church
+das Museum;museum
+das Kino;cinema
+das Theater;theatre
+die Bibliothek;library
+die Schule;school
+die Universität;university
+das Büro;office
+die Fabrik;factory
+der Bahnhof;train station
+der Flughafen;airport
+die Haltestelle;bus stop
+das Auto;car
+der Bus;bus
+der Zug;train
+das Fahrrad;bicycle
+das Motorrad;motorcycle
+das Flugzeug;plane
+das Schiff;ship
+das Taxi;taxi
+die Fahrkarte;ticket
+die Reise;journey
+der Urlaub;holiday
+der Koffer;suitcase
+die Karte;map
+fahren;to drive
+fliegen;to fly
+laufen;to run
+reisen;to travel
+ankommen;to arrive
+abfahren;to depart
+der Lehrer;teacher
+der Schüler;pupil
+der Student;student
+die Klasse;class
+der Unterricht;lesson
+die Hausaufgabe;homework
+die Prüfung;exam
+die Note;grade
+das Buch;book
+das Heft;notebook
+der Stift;pen
+der Bleistift;pencil
+das Papier;paper
+die Tafel;blackboard
+die Frage;question
+die Antwort;answer
+das Wort;word
+der Satz;sentence
+die Sprache;language
+der Fehler;mistake
+die Arbeit;work
+der Beruf;profession
+der Arzt;doctor
+die Krankenschwester;nurse
+der Polizist;police officer
+der Verkäufer;salesperson
+der Koch;cook
+der Kellner;waiter
+der Fahrer;driver
+der Bauer;farmer
+der Chef;boss
+der Kollege;colleague
+der Kunde;customer
+das Geld;money
+der Preis;price
+die Rechnung;bill
+das Geschenk;gift
+teuer;expensive
+billig;cheap
+kostenlos;free of charge
+bezahlen;to pay
+kosten;to cost
+verkaufen;to sell
+das Tier;animal
+der Hund;dog
+die Katze;cat
+das Pferd;horse
+die Kuh;cow
+das Schwein;pig
+das Schaf;sheep
+der Vogel;bird
+die Maus;mouse
+der Löwe;lion
+der Bär;bear
+der Elefant;elephant
+die Spinne;spider
+die Biene;bee
+der Schmetterling;butterfly
+die Natur;nature
+der Baum;tree
+die Blume;flower
+das Gras;grass
+der Wald;forest
+der Berg;mountain
+das Tal;valley
+der Fluss;river
+der See;lake
+das Meer;sea
+der Strand;beach
+die Insel;island
+der Himmel;sky
+die Sonne;sun
+der Mond;moon
+der Stern;star
+die Wolke;cloud
+der Regen;rain
+der Schnee;snow
+der Wind;wind
+das Gewitter;thunderstorm
+das Wetter;weather
+die Luft;air
+das Feuer;fire
+die Erde;earth
+der Stein;stone
+das Holz;wood
+warm;warm
+heiß;hot
+kalt;cold
+kühl;cool
+nass;wet
+trocken;dry
+sonnig;sunny
+bewölkt;cloudy
+windig;windy
+groß;big
+klein;small
+lang;long
+kurz;short
+hoch;high
+niedrig;low
+breit;wide
+schmal;narrow
+dick;thick
+dünn;thin
+schwer;heavy
+leicht;light
+neu;new
+alt;old
+jung;young
+schön;beautiful
+hässlich;ugly
+gut;good
+schlecht;bad
+schnell;fast
+langsam;slow
+stark;strong
+schwach;weak
+voll;full
+leer;empty
+sauber;clean
+schmutzig;dirty
+laut;loud
+leise;quiet
+stehen;to stand
+sitzen;to sit
+liegen;to lie
+legen;to put down
+stellen;to place
+setzen;to set
+bringen;to bring
+holen;to fetch
+tragen;to carry
+ziehen;to pull
+drücken;to push
+werfen;to throw
+fangen;to catch
+treffen;to meet
+besuchen;to visit
+bleiben;to stay
+verlassen;to leave
+aufstehen;to get up
+duschen;to shower
+waschen;to wash
+putzen;to clean
+kochen;to cook
+backen;to bake
+aufräumen;to tidy up
+einkaufen;to go shopping
+anrufen;to call
+telefonieren;to phone
+schicken;to send
+bekommen;to receive
+verstehen;to understand
+wissen;to know
+kennen;to be acquainted with
+denken;to think
+glauben;to believe
+hoffen;to hope
+wünschen;to wish
+vergessen;to forget
+zeigen;to show
+erklären;to explain
+üben;to practise
+wiederholen;to repeat
+zählen;to count
+rechnen;to calculate
+malen;to paint
+singen;to sing
+tanzen;to dance
+lachen;to laugh
+weinen;to cry
+lächeln;to smile
+rufen;to shout
+schwimmen;to swim
+springen;to jump
+wandern;to hike
+fallen;to fall
+steigen;to climb
+können;to be able to
+müssen;to have to
+wollen;to want
+sollen;ought to
+dürfen;to be allowed to
+glücklich;happy
+traurig;sad
+müde;tired
+wach;awake
+krank;ill
+gesund;healthy
+fröhlich;cheerful
+böse;angry
+nett;nice
+freundlich;friendly
+höflich;polite
+nervös;nervous
+ruhig;calm
+mutig;brave
+fleißig;hard-working
+faul;lazy
+klug;clever
+dumm;stupid
+lustig;funny
+langweilig;boring
+interessant;interesting
+wichtig;important
+einfach;easy
+schwierig;difficult
+möglich;possible
+unmöglich;impossible
+fertig;finished
+bereit;ready
+frei;free
+besetzt;occupied
+bekannt;well known
+fremd;foreign
+gleich;same
+verschieden;different
+allein;alone
+zusammen;together
+reich;rich
+arm;poor
+die Angst;fear
+die Freude;joy
+die Liebe;love
+die Hoffnung;hope
+der Spaß;fun
+das Glück;luck
+das Problem;problem
+die Idee;idea
+die Hilfe;help
+der Schmerz;pain
+die Krankheit;illness
+die Medizin;medicine
+die Tablette;tablet
+das Fieber;fever
+die Erkältung;cold
+der Husten;cough
+der Unfall;accident
+die Feuerwehr;fire brigade
+die Polizei;police
+der Computer;computer
+das Handy;mobile phone
+das Telefon;telephone
+das Internet;internet
+die E-Mail;email
+der Fernseher;television set
+das Radio;radio
+die Kamera;camera
+die Musik;music
+das Lied;song
+der Film;film
+das Spiel;game
+die Zeitung;newspaper
+der Brief;letter
+der Sport;sport
+der Fußball;football
+das Hobby;hobby
+die Freizeit;free time
+die Party;party
+das Fest;celebration
+in;in
+auf;on
+unter;under
+über;above
+neben;next to
+zwischen;between
+vor;in front of
+hinter;behind
+bei;at
+mit;with
+ohne;without
+für;for
+gegen;against
+durch;through
+um;around
+aus;out of
+nach;after
+von;from
+zu;to
+seit;since
+bis;until
+und;and
+oder;or
+aber;but
+weil;because
+wenn;if
+also;so
+deshalb;therefore
+hier;here
+dort;there
+oben;at the top
+unten;at the bottom
+links;left
+rechts;right
+vorne;at the front
+hinten;at the back
+überall;everywhere
+sehr;very
+fast;almost
+nur;only

@@ -1,0 +1,53 @@
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Notizen.VerlaufModel
+@{
+    ViewData["Title"] = "Versionsverlauf";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="fw-bold mb-0">🕘 Verlauf: @Model.Notiz!.Titel</h1>
+        <a asp-page="/Notizen/Bearbeiten" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-secondary">Zurück zur Notiz</a>
+    </div>
+    <p class="text-muted">Bei jedem Speichern mit Änderungen wird der vorherige Stand gesichert (die letzten @Karteikarten_WebApp.Services.NotizVerlauf.MaxVersionen Versionen; automatisches Speichern höchstens alle 5 Minuten).</p>
+
+    @if (Model.Versionen.Count == 0)
+    {
+        <div class="alert alert-info">Noch keine früheren Versionen vorhanden.</div>
+    }
+    else
+    {
+        <div class="row g-3">
+            <div class="col-md-4">
+                <div class="list-group">
+                    @foreach (var v in Model.Versionen)
+                    {
+                        <a asp-page="/Notizen/Verlauf" asp-route-id="@Model.Notiz.Id" asp-route-version="@v.Id"
+                           class="list-group-item list-group-item-action @(Model.Gewaehlt?.Id == v.Id ? "active" : "")">
+                            🕒 @v.Erstellt.ToString("dd.MM.yyyy HH:mm:ss")
+                        </a>
+                    }
+                </div>
+            </div>
+            <div class="col-md-8">
+                @if (Model.Gewaehlt is null)
+                {
+                    <div class="alert alert-secondary">Wähle links eine Version aus.</div>
+                }
+                else
+                {
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <strong>@Model.Gewaehlt.Titel</strong>
+                            <form method="post" asp-page-handler="Wiederherstellen" asp-route-id="@Model.Notiz.Id" asp-route-versionId="@Model.Gewaehlt.Id" class="m-0"
+                                  onsubmit="return confirm('Diese Version wiederherstellen? Der aktuelle Stand wird als Version gesichert.');">
+                                <button type="submit" class="btn btn-primary btn-sm">♻️ Wiederherstellen</button>
+                            </form>
+                        </div>
+                        <div class="card-body" style="white-space: pre-wrap;">@Model.GewaehlterText</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

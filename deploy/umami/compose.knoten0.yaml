@@ -1,0 +1,11 @@
+name: blueprinthub-umami
+# Ergänzung für den Ubuntu-Server: Umami und PostgreSQL bleiben auf
+# NUMA-Knoten 0. Knoten 1 (CPUs 48-95,144-191) gehört dem Sprachmodell.
+# Aufruf:
+#   docker compose --env-file "$HOME/.config/blueprinthub/umami.env" \
+#       -f deploy/umami/compose.yaml -f deploy/umami/compose.knoten0.yaml up -d
+services:
+  umami:
+    cpuset: "0-47,96-143"
+  db:
+    cpuset: "0-47,96-143"

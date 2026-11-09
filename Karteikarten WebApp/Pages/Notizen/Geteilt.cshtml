@@ -1,0 +1,69 @@
+@page "{token}"
+@model Karteikarten_WebApp.Pages.Notizen.GeteiltModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = Model.Notiz.Titel + " – geteilte Notiz";
+    if (!string.IsNullOrWhiteSpace(Model.Notiz.Beschreibung))
+        ViewData["Description"] = Model.Notiz.Beschreibung;
+}
+
+<div class="notiz-editor my-3 mx-auto">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+        <div>
+            <h1 class="fw-bold mb-1">@Model.Notiz.Titel</h1>
+            <div class="small text-muted">
+                von @(Model.Notiz.GastBesitzHash == "" ? Model.Notiz.UserId : "Gast") · zuletzt geändert @Model.Notiz.Geaendert.ToString("dd.MM.yyyy")
+                · @(Model.Notiz.Freigabe == Notiz.Oeffentlich ? "🌍 öffentlich" : "🔗 per Link geteilt")
+            </div>
+            @if (Model.Notiz.FreigabeBis is { } bis)
+            {
+                <div class="small text-muted">Freigabe bis @bis.ToString("dd.MM.yyyy HH:mm") UTC</div>
+            }
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (Model.IstBesitzer)
+            {
+                <a asp-page="/Notizen/Teilen" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-primary">🔗 Freigabe ändern</a>
+                <a asp-page="/Notizen/Bearbeiten" asp-route-id="@Model.Notiz.Id" class="btn btn-outline-secondary">✏️ Bearbeiten</a>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="Kopieren" asp-route-token="@Model.Notiz.FreigabeToken" class="m-0">
+                    <button type="submit" class="btn btn-primary" title="Als eigene Kopie in deine Notizen übernehmen">📥 In meine Notizen kopieren</button>
+                </form>
+            }
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">🖨️ Drucken</button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Notiz.Beschreibung))
+    {
+        <div class="alert alert-info py-2 mb-2"><b>Inhalt:</b> @Model.Notiz.Beschreibung</div>
+    }
+    @if (Model.Notiz.TagListe().Any())
+    {
+        <div class="d-flex flex-wrap gap-1 mb-2">
+            @foreach (var t in Model.Notiz.TagListe())
+            {
+                <span class="tag-chip klein">#@t</span>
+            }
+        </div>
+    }
+
+    @if (Model.Notiz.HatPdf)
+    {
+        var pdfUrl = Url.Page("/Notizen/Geteilt", "Pdf", new { token = Model.Notiz.FreigabeToken });
+        <div class="d-flex flex-wrap align-items-center gap-2 my-2">
+            <span class="fw-semibold">📄 @Model.Notiz.PdfName</span>
+            <span class="text-muted small">(@PdfSpeicher.GroesseText(Model.Notiz.PdfGroesse))</span>
+            <a href="@pdfUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">In neuem Tab öffnen</a>
+            <a href="@Url.Page("/Notizen/Geteilt", "Pdf", new { token = Model.Notiz.FreigabeToken, herunterladen = true })" class="btn btn-sm btn-outline-secondary">⬇️ Herunterladen</a>
+        </div>
+        <iframe src="@pdfUrl" title="PDF: @Model.Notiz.Titel" class="w-100 border rounded mb-3" style="height: 80vh;" loading="lazy"></iframe>
+    }
+    @if (!Model.Notiz.HatPdf || !string.IsNullOrWhiteSpace(Model.InhaltSicher))
+    {
+    <div class="editor-area @(string.IsNullOrEmpty(Model.Notiz.Farbe) ? "" : "notiz-farbe-" + Model.Notiz.Farbe)" style="border-top: 1px solid #dee2e6; min-height: 30vh;">@Html.Raw(Model.InhaltSicher)</div>
+    }
+</div>

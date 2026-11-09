@@ -1,0 +1,7 @@
+@page "{id:int?}"
+@model Karteikarten_WebApp.Pages.Notizen.BearbeitenModel
+@{
+    ViewData["Title"] = Model.IstNeu ? "Neue Notiz" : "Notiz bearbeiten";
+}
+
+<partial name="_Editor" model="Model" />

@@ -1,0 +1,701 @@
+Frage;Antwort
+ja;sí
+nein;no
+bitte;por favor
+danke;gracias
+hallo;hola
+tschüss;adiós
+guten Morgen;buenos días
+guten Tag;buenos días
+guten Abend;buenas tardes
+gute Nacht;buenas noches
+auf Wiedersehen;hasta luego
+bis bald;hasta pronto
+bis morgen;hasta mañana
+willkommen;bienvenido
+Entschuldigung;perdón
+es tut mir leid;lo siento
+kein Problem;no hay problema
+gern geschehen;de nada
+vielleicht;quizás
+sicher;seguro
+natürlich;por supuesto
+genau;exactamente
+richtig;correcto
+falsch;incorrecto
+wer;quién
+was;qué
+wo;dónde
+wann;cuándo
+warum;por qué
+wie;cómo
+wie viel;cuánto
+wie viele;cuántos
+welcher;cuál
+wohin;adónde
+woher;de dónde
+ich;yo
+du;tú
+er;él
+sie;ella
+es;ello
+wir;nosotros
+ihr;vosotros
+Sie;usted
+mein;mi
+dein;tu
+euer;vuestro
+unser;nuestro
+null;cero
+eins;uno
+zwei;dos
+drei;tres
+vier;cuatro
+fünf;cinco
+sechs;seis
+sieben;siete
+acht;ocho
+neun;nueve
+zehn;diez
+elf;once
+zwölf;doce
+dreizehn;trece
+vierzehn;catorce
+fünfzehn;quince
+sechzehn;dieciséis
+siebzehn;diecisiete
+achtzehn;dieciocho
+neunzehn;diecinueve
+zwanzig;veinte
+dreißig;treinta
+vierzig;cuarenta
+fünfzig;cincuenta
+sechzig;sesenta
+siebzig;setenta
+achtzig;ochenta
+neunzig;noventa
+hundert;cien
+tausend;mil
+die Million;el millón
+erste;primero
+zweite;segundo
+dritte;tercero
+letzte;último
+die Hälfte;la mitad
+das Viertel;el cuarto
+rot;rojo
+blau;azul
+grün;verde
+gelb;amarillo
+schwarz;negro
+weiß;blanco
+grau;gris
+braun;marrón
+orange;naranja
+rosa;rosa
+lila;morado
+hell;claro
+dunkel;oscuro
+bunt;colorido
+die Farbe;el color
+der Montag;el lunes
+der Dienstag;el martes
+der Mittwoch;el miércoles
+der Donnerstag;el jueves
+der Freitag;el viernes
+der Samstag;el sábado
+der Sonntag;el domingo
+der Januar;enero
+der Februar;febrero
+der März;marzo
+der April;abril
+der Mai;mayo
+der Juni;junio
+der Juli;julio
+der August;agosto
+der September;septiembre
+der Oktober;octubre
+der November;noviembre
+der Dezember;diciembre
+der Tag;el día
+die Woche;la semana
+der Monat;el mes
+das Jahr;el año
+die Stunde;la hora
+die Minute;el minuto
+die Sekunde;el segundo
+der Morgen;la mañana
+der Vormittag;la mañana
+der Mittag;el mediodía
+der Nachmittag;la tarde
+der Abend;la tarde
+die Nacht;la noche
+heute;hoy
+morgen;mañana
+gestern;ayer
+jetzt;ahora
+später;más tarde
+früh;temprano
+spät;tarde
+immer;siempre
+nie;nunca
+oft;a menudo
+manchmal;a veces
+selten;raramente
+der Frühling;la primavera
+der Sommer;el verano
+der Herbst;el otoño
+der Winter;el invierno
+die Zeit;el tiempo
+die Uhr;el reloj
+der Kalender;el calendario
+der Geburtstag;el cumpleaños
+die Familie;la familia
+die Mutter;la madre
+der Vater;el padre
+die Eltern;los padres
+der Sohn;el hijo
+die Tochter;la hija
+das Kind;el niño
+das Baby;el bebé
+der Bruder;el hermano
+die Schwester;la hermana
+die Großmutter;la abuela
+der Großvater;el abuelo
+der Onkel;el tío
+die Tante;la tía
+der Cousin;el primo
+der Mann;el hombre
+die Frau;la mujer
+der Junge;el chico
+das Mädchen;la chica
+der Freund;el amigo
+die Freundin;la amiga
+der Nachbar;el vecino
+der Name;el nombre
+der Mensch;el ser humano
+die Leute;la gente
+der Kopf;la cabeza
+das Haar;el pelo
+das Gesicht;la cara
+das Auge;el ojo
+die Nase;la nariz
+der Mund;la boca
+das Ohr;la oreja
+der Zahn;el diente
+der Hals;el cuello
+die Schulter;el hombro
+der Arm;el brazo
+die Hand;la mano
+der Finger;el dedo
+der Bauch;la barriga
+der Rücken;la espalda
+das Bein;la pierna
+das Knie;la rodilla
+der Fuß;el pie
+das Herz;el corazón
+der Körper;el cuerpo
+die Kleidung;la ropa
+das Hemd;la camisa
+die Hose;el pantalón
+der Rock;la falda
+das Kleid;el vestido
+die Jacke;la chaqueta
+der Mantel;el abrigo
+der Pullover;el jersey
+das T-Shirt;la camiseta
+die Schuhe;los zapatos
+die Socke;el calcetín
+der Hut;el sombrero
+die Mütze;el gorro
+der Schal;la bufanda
+der Handschuh;el guante
+die Brille;las gafas
+die Tasche;el bolso
+der Gürtel;el cinturón
+das Essen;la comida
+das Frühstück;el desayuno
+das Mittagessen;el almuerzo
+das Abendessen;la cena
+das Brot;el pan
+das Brötchen;el panecillo
+die Butter;la mantequilla
+der Käse;el queso
+die Wurst;la salchicha
+das Fleisch;la carne
+das Hähnchen;el pollo
+der Fisch;el pescado
+das Ei;el huevo
+die Milch;la leche
+der Joghurt;el yogur
+der Zucker;el azúcar
+das Salz;la sal
+der Pfeffer;la pimienta
+das Öl;el aceite
+der Reis;el arroz
+die Nudeln;la pasta
+die Kartoffel;la patata
+das Gemüse;la verdura
+die Tomate;el tomate
+die Zwiebel;la cebolla
+die Karotte;la zanahoria
+der Salat;la ensalada
+die Gurke;el pepino
+das Obst;la fruta
+der Apfel;la manzana
+die Banane;el plátano
+die Orange;la naranja
+die Zitrone;el limón
+die Erdbeere;la fresa
+die Traube;la uva
+der Kuchen;el pastel
+die Schokolade;el chocolate
+das Eis;el helado
+die Suppe;la sopa
+das Getränk;la bebida
+das Wasser;el agua
+der Kaffee;el café
+der Tee;el té
+der Saft;el zumo
+das Bier;la cerveza
+der Wein;el vino
+hungrig;hambriento
+durstig;sediento
+lecker;rico
+süß;dulce
+salzig;salado
+sauer;ácido
+scharf;picante
+das Haus;la casa
+die Wohnung;el piso
+das Zimmer;la habitación
+die Küche;la cocina
+das Bad;el baño
+das Schlafzimmer;el dormitorio
+das Wohnzimmer;el salón
+der Flur;el pasillo
+der Keller;el sótano
+der Garten;el jardín
+der Balkon;el balcón
+die Tür;la puerta
+das Fenster;la ventana
+die Wand;la pared
+der Boden;el suelo
+die Decke;el techo
+die Treppe;la escalera
+das Dach;el tejado
+der Schlüssel;la llave
+die Möbel;los muebles
+der Tisch;la mesa
+der Stuhl;la silla
+das Sofa;el sofá
+das Bett;la cama
+der Schrank;el armario
+das Regal;la estantería
+die Lampe;la lámpara
+der Spiegel;el espejo
+der Teppich;la alfombra
+das Bild;el cuadro
+der Herd;la cocina
+der Kühlschrank;la nevera
+die Waschmaschine;la lavadora
+der Ofen;el horno
+der Teller;el plato
+die Tasse;la taza
+das Glas;el vaso
+die Gabel;el tenedor
+das Messer;el cuchillo
+der Löffel;la cuchara
+die Flasche;la botella
+die Schüssel;el cuenco
+die Pfanne;la sartén
+der Topf;la olla
+die Seife;el jabón
+das Handtuch;la toalla
+die Zahnbürste;el cepillo de dientes
+die Dusche;la ducha
+sein;ser
+haben;tener
+werden;llegar a ser
+machen;hacer
+gehen;ir
+kommen;venir
+sehen;ver
+hören;oír
+sprechen;hablar
+sagen;decir
+fragen;preguntar
+antworten;responder
+essen;comer
+trinken;beber
+schlafen;dormir
+wohnen;vivir
+arbeiten;trabajar
+lernen;aprender
+lesen;leer
+schreiben;escribir
+spielen;jugar
+kaufen;comprar
+geben;dar
+nehmen;tomar
+finden;encontrar
+suchen;buscar
+warten;esperar
+öffnen;abrir
+schließen;cerrar
+anfangen;empezar
+aufhören;parar
+helfen;ayudar
+brauchen;necesitar
+mögen;gustar
+lieben;amar
+die Stadt;la ciudad
+das Dorf;el pueblo
+das Land;el país
+die Straße;la calle
+der Platz;la plaza
+der Weg;el camino
+die Brücke;el puente
+der Park;el parque
+das Geschäft;la tienda
+der Markt;el mercado
+der Supermarkt;el supermercado
+die Bäckerei;la panadería
+die Apotheke;la farmacia
+die Bank;el banco
+die Post;la oficina de correos
+das Restaurant;el restaurante
+das Café;la cafetería
+das Hotel;el hotel
+das Krankenhaus;el hospital
+die Kirche;la iglesia
+das Museum;el museo
+das Kino;el cine
+das Theater;el teatro
+die Bibliothek;la biblioteca
+die Schule;la escuela
+die Universität;la universidad
+das Büro;la oficina
+die Fabrik;la fábrica
+der Bahnhof;la estación
+der Flughafen;el aeropuerto
+die Haltestelle;la parada
+das Auto;el coche
+der Bus;el autobús
+der Zug;el tren
+das Fahrrad;la bicicleta
+das Motorrad;la motocicleta
+das Flugzeug;el avión
+das Schiff;el barco
+das Taxi;el taxi
+die Fahrkarte;el billete
+die Reise;el viaje
+der Urlaub;las vacaciones
+der Koffer;la maleta
+die Karte;el mapa
+fahren;conducir
+fliegen;volar
+laufen;correr
+reisen;viajar
+ankommen;llegar
+abfahren;salir
+der Lehrer;el profesor
+der Schüler;el alumno
+der Student;el estudiante
+die Klasse;la clase
+der Unterricht;la clase
+die Hausaufgabe;los deberes
+die Prüfung;el examen
+die Note;la nota
+das Buch;el libro
+das Heft;el cuaderno
+der Stift;el bolígrafo
+der Bleistift;el lápiz
+das Papier;el papel
+die Tafel;la pizarra
+die Frage;la pregunta
+die Antwort;la respuesta
+das Wort;la palabra
+der Satz;la frase
+die Sprache;el idioma
+der Fehler;el error
+die Arbeit;el trabajo
+der Beruf;la profesión
+der Arzt;el médico
+die Krankenschwester;la enfermera
+der Polizist;el policía
+der Verkäufer;el vendedor
+der Koch;el cocinero
+der Kellner;el camarero
+der Fahrer;el conductor
+der Bauer;el agricultor
+der Chef;el jefe
+der Kollege;el colega
+der Kunde;el cliente
+das Geld;el dinero
+der Preis;el precio
+die Rechnung;la cuenta
+das Geschenk;el regalo
+teuer;caro
+billig;barato
+kostenlos;gratis
+bezahlen;pagar
+kosten;costar
+verkaufen;vender
+das Tier;el animal
+der Hund;el perro
+die Katze;el gato
+das Pferd;el caballo
+die Kuh;la vaca
+das Schwein;el cerdo
+das Schaf;la oveja
+der Vogel;el pájaro
+die Maus;el ratón
+der Löwe;el león
+der Bär;el oso
+der Elefant;el elefante
+die Spinne;la araña
+die Biene;la abeja
+der Schmetterling;la mariposa
+die Natur;la naturaleza
+der Baum;el árbol
+die Blume;la flor
+das Gras;la hierba
+der Wald;el bosque
+der Berg;la montaña
+das Tal;el valle
+der Fluss;el río
+der See;el lago
+das Meer;el mar
+der Strand;la playa
+die Insel;la isla
+der Himmel;el cielo
+die Sonne;el sol
+der Mond;la luna
+der Stern;la estrella
+die Wolke;la nube
+der Regen;la lluvia
+der Schnee;la nieve
+der Wind;el viento
+das Gewitter;la tormenta
+das Wetter;el tiempo
+die Luft;el aire
+das Feuer;el fuego
+die Erde;la tierra
+der Stein;la piedra
+das Holz;la madera
+warm;cálido
+heiß;caliente
+kalt;frío
+kühl;fresco
+nass;mojado
+trocken;seco
+sonnig;soleado
+bewölkt;nublado
+windig;ventoso
+groß;grande
+klein;pequeño
+lang;largo
+kurz;corto
+hoch;alto
+niedrig;bajo
+breit;ancho
+schmal;estrecho
+dick;grueso
+dünn;delgado
+schwer;pesado
+leicht;ligero
+neu;nuevo
+alt;viejo
+jung;joven
+schön;bonito
+hässlich;feo
+gut;bueno
+schlecht;malo
+schnell;rápido
+langsam;lento
+stark;fuerte
+schwach;débil
+voll;lleno
+leer;vacío
+sauber;limpio
+schmutzig;sucio
+laut;ruidoso
+leise;silencioso
+stehen;estar de pie
+sitzen;estar sentado
+liegen;estar tumbado
+legen;poner
+stellen;colocar
+setzen;sentar
+bringen;traer
+holen;recoger
+tragen;llevar
+ziehen;tirar
+drücken;empujar
+werfen;lanzar
+fangen;atrapar
+treffen;encontrarse
+besuchen;visitar
+bleiben;quedarse
+verlassen;dejar
+aufstehen;levantarse
+duschen;ducharse
+waschen;lavar
+putzen;limpiar
+kochen;cocinar
+backen;hornear
+aufräumen;ordenar
+einkaufen;hacer la compra
+anrufen;llamar
+telefonieren;hablar por teléfono
+schicken;enviar
+bekommen;recibir
+verstehen;entender
+wissen;saber
+kennen;conocer
+denken;pensar
+glauben;creer
+hoffen;esperar
+wünschen;desear
+vergessen;olvidar
+zeigen;mostrar
+erklären;explicar
+üben;practicar
+wiederholen;repetir
+zählen;contar
+rechnen;calcular
+malen;pintar
+singen;cantar
+tanzen;bailar
+lachen;reír
+weinen;llorar
+lächeln;sonreír
+rufen;gritar
+schwimmen;nadar
+springen;saltar
+wandern;hacer senderismo
+fallen;caer
+steigen;subir
+können;poder
+müssen;tener que
+wollen;querer
+sollen;deber
+dürfen;poder
+glücklich;feliz
+traurig;triste
+müde;cansado
+wach;despierto
+krank;enfermo
+gesund;sano
+fröhlich;alegre
+böse;enfadado
+nett;simpático
+freundlich;amable
+höflich;educado
+nervös;nervioso
+ruhig;tranquilo
+mutig;valiente
+fleißig;aplicado
+faul;perezoso
+klug;listo
+dumm;tonto
+lustig;divertido
+langweilig;aburrido
+interessant;interesante
+wichtig;importante
+einfach;fácil
+schwierig;difícil
+möglich;posible
+unmöglich;imposible
+fertig;terminado
+bereit;listo
+frei;libre
+besetzt;ocupado
+bekannt;conocido
+fremd;extranjero
+gleich;igual
+verschieden;diferente
+allein;solo
+zusammen;juntos
+reich;rico
+arm;pobre
+die Angst;el miedo
+die Freude;la alegría
+die Liebe;el amor
+die Hoffnung;la esperanza
+der Spaß;la diversión
+das Glück;la suerte
+das Problem;el problema
+die Idee;la idea
+die Hilfe;la ayuda
+der Schmerz;el dolor
+die Krankheit;la enfermedad
+die Medizin;la medicina
+die Tablette;la pastilla
+das Fieber;la fiebre
+die Erkältung;el resfriado
+der Husten;la tos
+der Unfall;el accidente
+die Feuerwehr;los bomberos
+die Polizei;la policía
+der Computer;el ordenador
+das Handy;el móvil
+das Telefon;el teléfono
+das Internet;el internet
+die E-Mail;el correo electrónico
+der Fernseher;el televisor
+das Radio;la radio
+die Kamera;la cámara
+die Musik;la música
+das Lied;la canción
+der Film;la película
+das Spiel;el juego
+die Zeitung;el periódico
+der Brief;la carta
+der Sport;el deporte
+der Fußball;el fútbol
+das Hobby;el pasatiempo
+die Freizeit;el tiempo libre
+die Party;la fiesta
+das Fest;la fiesta
+in;en
+auf;sobre
+unter;debajo de
+über;encima de
+neben;al lado de
+zwischen;entre
+vor;delante de
+hinter;detrás de
+bei;en
+mit;con
+ohne;sin
+für;para
+gegen;contra
+durch;por
+um;alrededor de
+aus;de
+nach;después de
+von;de
+zu;a
+seit;desde
+bis;hasta
+und;y
+oder;o
+aber;pero
+weil;porque
+wenn;si
+also;así que
+deshalb;por eso
+hier;aquí
+dort;allí
+oben;arriba
+unten;abajo
+links;izquierda
+rechts;derecha
+vorne;delante
+hinten;detrás
+überall;en todas partes
+sehr;muy
+fast;casi
+nur;solo

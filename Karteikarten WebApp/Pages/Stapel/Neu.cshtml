@@ -1,0 +1,16 @@
+@page
+@model Karteikarten_WebApp.Pages.Stapel.NeuModel
+@{
+    ViewData["Title"] = "Neuer Stapel";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    <h1 class="fw-bold mb-4">➕ Neuer Stapel</h1>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Meldung))
+    {
+        <div class="alert alert-warning" role="alert">@Model.Meldung</div>
+    }
+
+    <partial name="_StapelAnlegenTabs" model="Model" />
+</div>

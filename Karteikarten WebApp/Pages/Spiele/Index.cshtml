@@ -1,0 +1,102 @@
+@page
+@model Karteikarten_WebApp.Pages.Spiele.IndexModel
+@{
+    ViewData["Title"] = "Webspiele: OpenTTD, Schafkopf, Schnapsen und Farbspiel";
+    ViewData["Description"] = "OpenTTD mit Spielstand-Export, Schafkopf, Schnapsen (66) und Farbspiel direkt im Browser. Kostenlos, ohne Anmeldung und mit Kurzanleitung.";
+}
+
+<div class="container my-4">
+    <h1 class="fw-bold mb-1">🎮 Webspiele</h1>
+    <p class="text-muted">Spiele direkt im Browser, ohne Installation.</p>
+
+    <div class="row g-3">
+        @foreach (var spiel in Karteikarten_WebApp.Spiele.SpielKatalog.Alle)
+        {
+            <div class="col-md-6 col-lg-4">
+                <article class="card h-100 kachel-klickbar">
+                    <div class="card-body">
+                        <h2 class="h4 fw-bold">
+                            <a asp-page="@spiel.Seite" class="stretched-link text-reset text-decoration-none">@spiel.Titel</a>
+                        </h2>
+                        <p class="mb-2">@spiel.Beschreibung</p>
+                        @foreach (var merkmal in spiel.Merkmale)
+                        {
+                            <span class="badge bg-secondary">@merkmal</span>
+                        }
+                    </div>
+                    <div class="card-footer bg-transparent d-flex flex-wrap gap-2">
+                        <span class="btn btn-primary">▶ Spielen</span>
+                        <button type="button" class="btn btn-outline-secondary position-relative" style="z-index: 2"
+                                data-bs-toggle="modal" data-bs-target="#anleitung-@spiel.Schluessel">📖 Anleitung</button>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+
+    @foreach (var spiel in Karteikarten_WebApp.Spiele.SpielKatalog.Alle)
+    {
+        <div class="modal fade" id="anleitung-@spiel.Schluessel" tabindex="-1" aria-labelledby="anleitung-titel-@spiel.Schluessel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" id="anleitung-titel-@spiel.Schluessel">📖 Anleitung: @spiel.Titel</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+                    </div>
+                    <div class="modal-body">
+                        <ol class="mb-3">
+                            @foreach (var punkt in spiel.Anleitung.Punkte)
+                            {
+                                <li class="mb-1">@punkt</li>
+                            }
+                        </ol>
+                        <p class="small text-muted mb-0">
+                            Kurzfassung nach <a href="@spiel.Anleitung.QuelleUrl" target="_blank" rel="noopener">@spiel.Anleitung.QuelleName</a>,
+                            angepasst an die Regeln in diesem Spiel. Dort stehen alle Einzelheiten.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <a asp-page="@spiel.Seite" class="btn btn-primary">▶ Spielen</a>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Schließen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <section class="mt-4" aria-labelledby="schafkopf-hilfe">
+        <h2 id="schafkopf-hilfe" class="h5 fw-bold">So spielst du Schafkopf mit Freunden</h2>
+        <ol class="mb-3">
+            <li>Öffne das Spiel, eine Anmeldung ist nicht nötig.</li>
+            <li>Einer legt einen Tisch an (der Name ist schon vorgegeben, du kannst ihn ändern) und wählt die Regeln.</li>
+            <li>Die anderen öffnen den Einladungslink, den das Spiel am Tisch anzeigt, oder geben denselben Tischnamen ein. Sobald vier Personen am Tisch sitzen, werden die Karten ausgeteilt. Weitere Personen können zuschauen.</li>
+        </ol>
+        <p class="text-muted small mb-0">
+            Beim Anlegen eines Tischs kannst du bis zu drei Computer-Mitspieler in vier Stärken hinzufügen; ohne sie werden vier echte Spieler gebraucht. Tische werden nur im Arbeitsspeicher gehalten und nach längerer Zeit ohne Spieler automatisch entfernt.
+        </p>
+    </section>
+
+    <section class="mt-4 small text-muted" aria-labelledby="spiele-lizenz">
+        <h2 id="spiele-lizenz" class="h6 fw-bold">Quellen und Lizenz</h2>
+        <p class="mb-0">
+            Das Schafkopf-Spiel stammt von
+            <a href="https://github.com/mkre/Schafkopf" target="_blank" rel="noopener">mkre/Schafkopf</a>,
+            das auf <a href="https://github.com/thielepaul/Schafkopf" target="_blank" rel="noopener">thielepaul/Schafkopf</a> aufbaut.
+            Es steht unter der <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU General Public License v3.0</a>.
+            Für BlueprintHub wurde es angepasst (Begrenzung der Tischzahl, Aufräumen leerer Tische, Einbettung).
+        </p>
+        <p class="mt-2 mb-0">
+            <a href="https://www.openttd.org/" target="_blank" rel="noopener">OpenTTD</a>
+            wird als eigenes Browser-Spiel mit freien OpenGFX-Grafiken bereitgestellt.
+            <a href="/spiele/openttd/engine/LIZENZEN.txt">Lizenzen, Quellen und Buildhinweise</a>
+            sind beim Spiel verfügbar.
+        </p>
+        <p class="mt-2 mb-0">
+            Das Schnapsen setzt die Regeln von
+            <a href="https://github.com/OMerkel/schnapsen" target="_blank" rel="noopener">OMerkel/schnapsen</a>
+            (MIT-Lizenz) in einer eigenen Umsetzung um; die Kartenbilder stammen aus dem Schafkopf-Spiel. Das Farbspiel setzt die Regeln und den Aufbau von
+            <a href="https://github.com/thjaed/online-uno-match" target="_blank" rel="noopener">thjaed/online-uno-match</a>
+            (GPL-3.0) in einer eigenen Umsetzung für BlueprintHub um: eigene Oberfläche, deutsche Texte, Bots in drei Stufen.
+        </p>
+    </section>
+</div>

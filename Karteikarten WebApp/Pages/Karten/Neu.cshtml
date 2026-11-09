@@ -1,0 +1,119 @@
+@page "{stapelId:int}"
+@model Karteikarten_WebApp.Pages.Karten.NeuModel
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "Neue Karte";
+}
+
+<div class="container my-4" style="max-width: 640px;">
+    <h1 class="fw-bold mb-2">➕ Neue Karte</h1>
+    @if (!string.IsNullOrWhiteSpace(Model.StapelName))
+    {
+        <p class="text-muted fs-5 mb-4">im Stapel „@Model.StapelName“</p>
+    }
+
+    <form method="post" enctype="multipart/form-data">
+        <input type="hidden" asp-for="StapelId" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+        <script id="vokabel-karten-data" type="application/json" data-woerterbuch-basis="@Url.Content("~/data/vokabeln/")">@Html.Raw(Model.VokabelKartenJson)</script>
+        <div class="card card-body mb-3">
+            <div class="fw-semibold mb-2">🌍 Sprachen für Vokabelvorschläge</div>
+            <div class="row g-2">
+                <div class="col-sm-6">
+                    <label class="form-label small mb-1" for="vokabel-sprache-vorne">Vorderseite</label>
+                    <select asp-for="Karte.SpracheVorne" id="vokabel-sprache-vorne" class="form-select form-select-sm" data-vokabel-sprache="front">
+                        <option value="auto" selected>Automatisch erkennen</option>
+                        <option value="de">Deutsch</option>
+                        <option value="en">Englisch</option>
+                        <option value="fr">Französisch</option>
+                        <option value="es">Spanisch</option>
+                    </select>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label small mb-1" for="vokabel-sprache-hinten">Rückseite</label>
+                    <select asp-for="Karte.SpracheHinten" id="vokabel-sprache-hinten" class="form-select form-select-sm" data-vokabel-sprache="back">
+                        <option value="auto" selected>Automatisch erkennen</option>
+                        <option value="de">Deutsch</option>
+                        <option value="en">Englisch</option>
+                        <option value="fr">Französisch</option>
+                        <option value="es">Spanisch</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-text">Vorschläge nutzen Karten aus diesem Stapel und lokale Wörterbücher, die bei Bedarf von BlueprintHub geladen und danach im Browser durchsucht werden. Es gibt keine externe Übersetzungsanfrage. <a href="~/data/vokabeln/quellen-hinweise.txt" target="_blank" rel="noopener">Quellen und Lizenzen</a>.</div>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Karte.Vorderseite" class="form-label fw-semibold fs-5"></label>
+            <div class="vokabel-eingabe-rahmen">
+                <textarea asp-for="Karte.Vorderseite" class="form-control form-control-lg" rows="3" placeholder="Frage / Vorderseite" data-vokabel-eingabe="front" aria-autocomplete="list"></textarea>
+            </div>
+            <span asp-validation-for="Karte.Vorderseite" class="text-danger"></span>
+
+            <div class="bild-feld mt-2" data-bild-feld>
+                <label asp-for="BildVorne" class="form-label mb-1">🖼️ Bild zur Vorderseite (optional)</label>
+                <input asp-for="BildVorne" type="file" class="form-control" accept="@BildSpeicher.AcceptAttribut" data-bild-datei />
+
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                    <label asp-for="BildVorneModus" class="form-label mb-0 small fw-semibold"></label>
+                    <select asp-for="BildVorneModus" class="form-select form-select-sm w-auto" data-bild-modus>
+                        <option value="contain">Ganz zeigen (weiße Ränder)</option>
+                        <option value="cover">Formatfüllend (zuschneiden)</option>
+                        <option value="original">Nicht skalieren</option>
+                    </select>
+                </div>
+
+                <input type="hidden" asp-for="BildVorneDaten" data-bild-daten />
+                <input asp-for="BildVorneUrl" class="form-control mt-2" placeholder="… oder Bild-Adresse (https://…)" />
+
+                <div class="bild-rahmen mt-2 d-none" data-bild-rahmen>
+                    <img class="bild-vorschau" alt="Vorschau Vorderseite" data-bild-vorschau />
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-4">
+            <label asp-for="Karte.Rueckseite" class="form-label fw-semibold fs-5"></label>
+            <div class="vokabel-eingabe-rahmen">
+                <textarea asp-for="Karte.Rueckseite" class="form-control form-control-lg" rows="3" placeholder="Antwort / Rückseite" data-vokabel-eingabe="back" aria-autocomplete="list"></textarea>
+            </div>
+            <span asp-validation-for="Karte.Rueckseite" class="text-danger"></span>
+
+            <div class="bild-feld mt-2" data-bild-feld>
+                <label asp-for="BildHinten" class="form-label mb-1">🖼️ Bild zur Rückseite (optional)</label>
+                <input asp-for="BildHinten" type="file" class="form-control" accept="@BildSpeicher.AcceptAttribut" data-bild-datei />
+
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                    <label asp-for="BildHintenModus" class="form-label mb-0 small fw-semibold"></label>
+                    <select asp-for="BildHintenModus" class="form-select form-select-sm w-auto" data-bild-modus>
+                        <option value="contain">Ganz zeigen (weiße Ränder)</option>
+                        <option value="cover">Formatfüllend (zuschneiden)</option>
+                        <option value="original">Nicht skalieren</option>
+                    </select>
+                </div>
+
+                <input type="hidden" asp-for="BildHintenDaten" data-bild-daten />
+                <input asp-for="BildHintenUrl" class="form-control mt-2" placeholder="… oder Bild-Adresse (https://…)" />
+
+                <div class="bild-rahmen mt-2 d-none" data-bild-rahmen>
+                    <img class="bild-vorschau" alt="Vorschau Rückseite" data-bild-vorschau />
+                </div>
+            </div>
+        </div>
+
+        <div class="form-text mb-3">
+            Bilder werden automatisch auf Karteikartenformat (3:2) gebracht – die Vorschau zeigt genau das,
+            was gespeichert wird. Erlaubt: @BildSpeicher.ErlaubteEndungenText – bis @(BildSpeicher.MaxBytes / (1024 * 1024)) MB.
+            Eine Karte braucht je Seite entweder Text oder ein Bild.
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary btn-lg btn-gross">💾 Speichern</button>
+            <a asp-page="/Stapel/Detail" asp-route-id="@Model.StapelId" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/vokabel-autocomplete.js" asp-append-version="true"></script>
+}

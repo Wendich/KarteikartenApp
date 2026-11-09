@@ -1,0 +1,61 @@
+@page
+@model Karteikarten_WebApp.Pages.Statistik.IndexModel
+@{
+    ViewData["Title"] = "Website-Statistiken";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<div class="container my-4">
+    <h1 class="fw-bold">Website-Statistiken</h1>
+    <p class="text-muted">Umami auf diesem Server · Zugriff nur für ADM · Stand: @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</p>
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-center mb-4">
+        <label for="tage" class="form-label mb-0">Zeitraum</label>
+        <select id="tage" name="tage" class="form-select w-auto">
+            @foreach (var tage in new[] { 1, 7, 30, 90 })
+            {
+                <option value="@tage" selected="@(Model.Tage == tage)">Letzte @tage Tage</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-primary">Aktualisieren</button>
+    </form>
+    @if (Model.Fehler is not null)
+    {
+        <div class="alert alert-warning" role="alert">@Model.Fehler</div>
+    }
+    @if (Model.Bericht is { } bericht)
+    {
+        <div class="row g-3 mb-4">
+            @foreach (var (titel, wert) in new[] {
+                ("Seitenaufrufe", bericht.Zahlen.Pageviews),
+                ("Besucher (geschätzt)", bericht.Zahlen.Visitors),
+                ("Besuche (stündlich gruppiert)", bericht.Zahlen.Visits) })
+            {
+                <div class="col-md-4"><div class="card"><div class="card-body">
+                    <h2 class="h6">@titel</h2><p class="display-6 mb-0">@wert.ToString("N0")</p>
+                </div></div></div>
+            }
+        </div>
+        @foreach (var (titel, werte) in new[] { ("Meistbesuchte Bereiche", bericht.Seiten), ("Browser", bericht.Browser) })
+        {
+            <section class="card mb-3"><div class="card-body">
+                <h2 class="h4">@titel</h2>
+                @if (werte.Count == 0)
+                {
+                    <p class="text-muted mb-0">In diesem Zeitraum noch keine Daten.</p>
+                }
+                else
+                {
+                    <div class="table-responsive"><table class="table">
+                        <thead><tr><th scope="col">Bereich</th><th scope="col">Anzahl</th></tr></thead>
+                        <tbody>
+                        @foreach (var wert in werte)
+                        {
+                            <tr><td>@wert.X</td><td>@wert.Y.ToString("N0")</td></tr>
+                        }
+                        </tbody>
+                    </table></div>
+                }
+            </div></section>
+        }
+    }
+    <p class="small text-muted">Erfasst werden nur freigegebene allgemeine Seiten. Notizinhalte, Karteninhalte, Freigabelinks, Suchbegriffe und Kontoseiten werden nicht übertragen. Do Not Track und Global Privacy Control werden beachtet. Aufrufe von ADM werden nicht erfasst. Besucherzahlen sind keine exakte Personenzählung; Blocker können Aufrufe verhindern.</p>
+</div>

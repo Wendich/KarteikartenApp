@@ -1,0 +1,910 @@
+using Karteikarten_WebApp.Data;
+using Karteikarten_WebApp.Models;
+using Karteikarten_WebApp.Services;
+using Karteikarten_WebApp.Spiele.OpenTtd;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Configuration
+    .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".config", "blueprinthub", "umami.json"), optional: true, reloadOnChange: true)
+    .AddEnvironmentVariables();
+if (args.Length > 0)
+    builder.Configuration.AddCommandLine(args);
+builder.Services.Configure<UmamiOptionen>(builder.Configuration.GetSection("Umami"));
+builder.Services.AddHttpClient<UmamiDienst>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.MaxResponseContentBufferSize = 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    UseProxy = false
+});
+
+// SQLite-Datenbank registrieren (Verbindungszeichenkette aus appsettings.json)
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddHostedService<DemoSpeicherBereinigung>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.OpenSchafkopfRunner>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.SchafkopfBotDienst>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.BotHubFilter>();
+builder.Services.AddSignalR(o => Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter<Karteikarten_WebApp.Spiele.BotHubFilter>(o));
+builder.Services.AddHostedService<Karteikarten_WebApp.Spiele.TischAufraeumer>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.Uno.UnoDienst>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Spiele.Uno.UnoTicker>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenDienst>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenTicker>();
+builder.Services.Configure<OpenTtdOptionen>(builder.Configuration.GetSection(OpenTtdOptionen.Abschnitt));
+builder.Services.AddSingleton<OpenTtdRaumManager>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<OpenTtdRaumManager>());
+
+builder.Services.AddRazorPages(o =>
+    {
+        o.Conventions.AllowAnonymousToPage("/Privacy");
+        o.Conventions.AllowAnonymousToPage("/Impressum");
+        o.Conventions.AllowAnonymousToPage("/Nutzungsbedingungen");
+        o.Conventions.AllowAnonymousToPage("/Konto/PasswortZuruecksetzen");
+        o.Conventions.AllowAnonymousToPage("/Fehler404");
+        o.Conventions.AllowAnonymousToPage("/Notizen/Geteilt");
+        o.Conventions.AllowAnonymousToPage("/Notizen/Index");
+        o.Conventions.AllowAnonymousToPage("/Notizen/Bearbeiten");
+        // Direkter Neu-Einstieg bleibt derselbe Editor. Bestehende Bearbeiten-
+        // Links behalten ihre kanonische Route (auch mit Notiz-ID).
+        o.Conventions.AddPageRouteModelConvention("/Notizen/Bearbeiten", model =>
+        {
+            var alias = new Microsoft.AspNetCore.Mvc.ApplicationModels.SelectorModel(model.Selectors[0])
+            {
+                AttributeRouteModel = new Microsoft.AspNetCore.Mvc.ApplicationModels.AttributeRouteModel
+                {
+                    Template = "Notizen/Neu",
+                    SuppressLinkGeneration = true
+                }
+            };
+            model.Selectors.Add(alias);
+        });
+        o.Conventions.AllowAnonymousToPage("/Notizen/Teilen");
+        o.Conventions.AllowAnonymousToPage("/Notizen/Loeschen");
+        o.Conventions.AllowAnonymousToPage("/Notizen/Oeffentlich");
+        o.Conventions.AllowAnonymousToPage("/Taschenrechner/Index");
+        o.Conventions.AllowAnonymousToPage("/Werkzeuge/Index");
+        // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
+        // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
+        o.Conventions.AllowAnonymousToFolder("/Spiele");
+    })
+    .AddMvcOptions(options =>
+    {
+        // Nicht-nullbare string-Eigenschaften (z. B. Karte.Hinweis, Notiz.Tags) sollen
+        // nicht automatisch Pflichtfelder werden. Echte Pflichtfelder sind
+        // ausdrücklich mit [Required] markiert (z. B. Notiz.Titel, Stapel.Name).
+        options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    });
+
+// Hinter dem Reverse Proxy (Caddy) kommen HTTPS und die echte Client-IP nur über
+// X-Forwarded-*-Header an. Vertraut wird nur dem Proxy auf demselben Rechner (Loopback).
+// Erzeugte Links sind klein geschrieben. Query-Strings bleiben unverändert, weil dort Suchbegriffe
+// und Schlagwörter stehen, bei denen die Schreibweise zählt.
+builder.Services.Configure<RouteOptions>(o => o.LowercaseUrls = true);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 1;
+});
+
+var cookieSicherheit = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+
+AiClient.PrivateZieleErlaubt = builder.Configuration.GetValue<bool>("Sicherheit:PrivateZieleErlaubt");
+
+// Selbst gehostetes Sprachmodell („Zuhause gehostet“). Adresse, Schlüssel und
+// Freigabeliste stehen in der Konfiguration, nie in der Datenbank.
+builder.Services.AddSingleton<LokaleKi>();
+
+// Login über Cookies (ohne E-Mail-Bestätigung)
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Konto/Login";
+        options.AccessDeniedPath = "/Konto/Login";
+        options.ExpireTimeSpan = TimeSpan.FromDays(7);
+        options.SlidingExpiration = true;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = cookieSicherheit;
+    });
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = cookieSicherheit;
+});
+
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
+
+// Begrenzung gegen Passwort-Raten und Missbrauch (pro Client-IP).
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("statistik", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("login", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+    options.AddPolicy("api", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("spiel", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("openttd-erstellen", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+
+// Standardmäßig alles geschützt, nur Login/Registrieren sind erlaubt.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+var app = builder.Build();
+
+// Beim Start: Datenbank und Tabellen anlegen (falls noch nicht vorhanden)
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.EnsureCreated();
+
+    // Gruppierungen der Stapel (ersetzen die frühere Freitext-Kategorie), auch für bestehende Datenbanken.
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""Gruppen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Gruppen"" PRIMARY KEY AUTOINCREMENT,
+            ""Name"" TEXT NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Gruppen_UserId_Name"" ON ""Gruppen"" (""UserId"", ""Name"");");
+    DatenbankSchema.SpalteErgaenzen(db, "Stapel", "GruppeId", "INTEGER NULL");
+    db.Database.ExecuteSqlRaw(@"CREATE INDEX IF NOT EXISTS ""IX_Stapel_GruppeId"" ON ""Stapel"" (""GruppeId"");");
+
+    // Nachträglich hinzugefügte Tabellen auch für bereits bestehende Datenbanken
+    // anlegen – ohne vorhandene Daten zu verlieren.
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""Notizen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Notizen"" PRIMARY KEY AUTOINCREMENT,
+            ""Titel"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL,
+            ""UserId"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""Benutzer"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Benutzer"" PRIMARY KEY AUTOINCREMENT,
+            ""Benutzername"" TEXT NOT NULL,
+            ""PasswortHash"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""ChatOrdner"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChatOrdner"" PRIMARY KEY AUTOINCREMENT,
+            ""Name"" TEXT NOT NULL,
+            ""UserId"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""Chats"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Chats"" PRIMARY KEY AUTOINCREMENT,
+            ""Titel"" TEXT NOT NULL,
+            ""OrdnerId"" INTEGER NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL,
+            CONSTRAINT ""FK_Chats_ChatOrdner_OrdnerId"" FOREIGN KEY (""OrdnerId"") REFERENCES ""ChatOrdner"" (""Id"")
+        );
+        CREATE TABLE IF NOT EXISTS ""ChatNachrichten"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChatNachrichten"" PRIMARY KEY AUTOINCREMENT,
+            ""ChatId"" INTEGER NOT NULL,
+            ""Rolle"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL,
+            CONSTRAINT ""FK_ChatNachrichten_Chats_ChatId"" FOREIGN KEY (""ChatId"") REFERENCES ""Chats"" (""Id"") ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS ""CommunityNachrichten"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityNachrichten"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""ApiEinstellungen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ApiEinstellungen"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""ApiKey"" TEXT NOT NULL,
+            ""Model"" TEXT NOT NULL,
+            ""BaseUrl"" TEXT NOT NULL,
+            ""Anbieter"" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Benutzer_Benutzername"" ON ""Benutzer"" (""Benutzername"");
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ApiEinstellungen_UserId"" ON ""ApiEinstellungen"" (""UserId"");
+        CREATE TABLE IF NOT EXISTS ""ApiProfile"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ApiProfile"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Name"" TEXT NOT NULL,
+            ""Anbieter"" TEXT NOT NULL,
+            ""ApiKey"" TEXT NOT NULL,
+            ""Model"" TEXT NOT NULL,
+            ""BaseUrl"" TEXT NOT NULL
+        );
+    ");
+
+    // Spalte "Anbieter" für bereits bestehende Datenbanken ergänzen (falls noch nicht vorhanden).
+    var hatAnbieter = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'Anbieter'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatAnbieter)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"Anbieter\" TEXT NOT NULL DEFAULT 'openai';");
+    }
+
+    // Spalten für die gespeicherte Auswahl (aktives Profil + Modell) ergänzen.
+    var hatAktivesProfil = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'AktivesProfilId'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatAktivesProfil)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"AktivesProfilId\" INTEGER NULL;");
+    }
+
+    var hatAktivesModell = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'AktivesModell'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatAktivesModell)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"AktivesModell\" TEXT NULL;");
+    }
+
+    // Spalten für die Websuche (Internet-Recherche) ergänzen.
+    var hatWebSucheApiKey = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheApiKey'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheApiKey)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheApiKey\" TEXT NOT NULL DEFAULT '';");
+    }
+
+    var hatWebSucheAnbieter = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheAnbieter'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheAnbieter)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheAnbieter\" TEXT NOT NULL DEFAULT 'tavily';");
+    }
+
+    var hatNachrichtWebSuche = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ChatNachrichten') WHERE name = 'WebSuche'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatNachrichtWebSuche)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ChatNachrichten\" ADD COLUMN \"WebSuche\" INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    var hatNachrichtBilder = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ChatNachrichten') WHERE name = 'Bilder'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatNachrichtBilder)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ChatNachrichten\" ADD COLUMN \"Bilder\" TEXT NOT NULL DEFAULT '';");
+    }
+
+    var hatNachrichtWebSucheVerwendet = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ChatNachrichten') WHERE name = 'WebSucheVerwendet'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatNachrichtWebSucheVerwendet)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ChatNachrichten\" ADD COLUMN \"WebSucheVerwendet\" INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    var hatNachrichtQuellen = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ChatNachrichten') WHERE name = 'Quellen'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatNachrichtQuellen)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ChatNachrichten\" ADD COLUMN \"Quellen\" INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    // Weitere Websuche-Parameter ergänzen.
+    var hatWebSucheTiefe = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheTiefe'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheTiefe)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheTiefe\" TEXT NOT NULL DEFAULT 'basic';");
+    }
+
+    var hatWebSucheThema = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheThema'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheThema)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheThema\" TEXT NOT NULL DEFAULT 'general';");
+    }
+
+    var hatWebSucheProzent = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheProzent'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheProzent)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheProzent\" INTEGER NOT NULL DEFAULT 100;");
+    }
+
+    var hatWebSucheBilder = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheBilder'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheBilder)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheBilder\" INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    var hatWebSucheZeitraum = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheZeitraum'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheZeitraum)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheZeitraum\" TEXT NOT NULL DEFAULT '';");
+    }
+
+    var hatWebSucheStandard = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('ApiEinstellungen') WHERE name = 'WebSucheStandard'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatWebSucheStandard)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"ApiEinstellungen\" ADD COLUMN \"WebSucheStandard\" INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    // Anzeigename mit dem Benutzernamen synchronisieren.
+    var hatAnzeigeName = db.Database.SqlQueryRaw<int>(
+        "SELECT COUNT(*) FROM pragma_table_info('Benutzer') WHERE name = 'AnzeigeName'").AsEnumerable().FirstOrDefault() > 0;
+    if (!hatAnzeigeName)
+    {
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"Benutzer\" ADD COLUMN \"AnzeigeName\" TEXT NOT NULL DEFAULT '';");
+    }
+    db.Database.ExecuteSqlRaw("UPDATE \"Benutzer\" SET \"AnzeigeName\" = \"Benutzername\" WHERE \"AnzeigeName\" <> \"Benutzername\";");
+
+    DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "WiederherstellungsHash", "TEXT NOT NULL DEFAULT ''");
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""StapelBerichte"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_StapelBerichte"" PRIMARY KEY AUTOINCREMENT,
+            ""StapelId"" INTEGER NOT NULL,
+            ""MelderId"" TEXT NOT NULL,
+            ""Grund"" TEXT NOT NULL,
+            ""Status"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );");
+
+    // Bild-Spalten für Karteikarten ergänzen (Bildunterstützung bei Karten und CSV-Import).
+    // Über DatenbankSchema, damit das Nachziehen zuverlässig und wiederholbar läuft.
+    var startProtokoll = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Datenbank");
+    foreach (var (spalte, definition) in new[]
+             {
+                 ("SpracheVorne", "TEXT NOT NULL DEFAULT 'auto'"),
+                 ("SpracheHinten", "TEXT NOT NULL DEFAULT 'auto'")
+             })
+    {
+        if (DatenbankSchema.SpalteErgaenzen(db, "Karten", spalte, definition))
+            startProtokoll.LogInformation("Datenbank: Spalte Karten.{Spalte} wurde ergänzt.", spalte);
+    }
+
+    // Karteninhalte (Texte, Bilder) in die gemeinsam genutzte Tabelle überführen.
+    InhaltMigration.Ausfuehren(db, startProtokoll);
+    await InhaltPflege.VerwaisteInhalteLoeschenAsync(db);
+    await GruppenDienst.AltbestandUmstellenAsync(db, startProtokoll);
+
+    // ===== Ausbau 2026-10-25-A: Karteikarten, Notizen, Chat-Parameter, Nachrichtenportal =====
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""Artikel"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Artikel"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Titel"" TEXT NOT NULL,
+            ""Teaser"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Kategorie"" TEXT NOT NULL,
+            ""Tags"" TEXT NOT NULL,
+            ""Titelbild"" TEXT NOT NULL,
+            ""Veroeffentlicht"" INTEGER NOT NULL,
+            ""Aufrufe"" INTEGER NOT NULL,
+            ""StapelId"" INTEGER NULL,
+            ""Erstellt"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL,
+            ""VeroeffentlichtAm"" TEXT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""ArtikelKommentare"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ArtikelKommentare"" PRIMARY KEY AUTOINCREMENT,
+            ""ArtikelId"" INTEGER NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""ArtikelReaktionen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ArtikelReaktionen"" PRIMARY KEY AUTOINCREMENT,
+            ""ArtikelId"" INTEGER NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Typ"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ArtikelReaktionen_ArtikelId_UserId_Typ"" ON ""ArtikelReaktionen"" (""ArtikelId"", ""UserId"", ""Typ"");
+        CREATE INDEX IF NOT EXISTS ""IX_ArtikelKommentare_ArtikelId"" ON ""ArtikelKommentare"" (""ArtikelId"");
+        CREATE INDEX IF NOT EXISTS ""IX_Artikel_Veroeffentlicht_VeroeffentlichtAm"" ON ""Artikel"" (""Veroeffentlicht"", ""VeroeffentlichtAm"");
+        CREATE TABLE IF NOT EXISTS ""ChatDateien"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChatDateien"" PRIMARY KEY AUTOINCREMENT,
+            ""ChatId"" INTEGER NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""NachrichtId"" INTEGER NOT NULL,
+            ""Name"" TEXT NOT NULL,
+            ""Format"" TEXT NOT NULL,
+            ""ZielAnzahl"" INTEGER NOT NULL,
+            ""Anzahl"" INTEGER NOT NULL,
+            ""Kopf"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Runden"" INTEGER NOT NULL,
+            ""Fehlversuche"" INTEGER NOT NULL,
+            ""LetzterFehler"" TEXT NOT NULL,
+            ""Fertig"" INTEGER NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ChatDateien_NachrichtId"" ON ""ChatDateien"" (""NachrichtId"");
+        CREATE TABLE IF NOT EXISTS ""Lernprotokolle"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Lernprotokolle"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Datum"" TEXT NOT NULL,
+            ""Anzahl"" INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Lernprotokolle_UserId_Datum"" ON ""Lernprotokolle"" (""UserId"", ""Datum"");
+        CREATE TABLE IF NOT EXISTS ""NotizOrdner"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_NotizOrdner"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Name"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""NotizVersionen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_NotizVersionen"" PRIMARY KEY AUTOINCREMENT,
+            ""NotizId"" INTEGER NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Titel"" TEXT NOT NULL,
+            ""Inhalt"" TEXT NOT NULL,
+            ""Tags"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_NotizVersionen_NotizId_Erstellt"" ON ""NotizVersionen"" (""NotizId"", ""Erstellt"");
+        CREATE TABLE IF NOT EXISTS ""ChatVorlagen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_ChatVorlagen"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Name"" TEXT NOT NULL,
+            ""Prompt"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_ChatVorlagen_UserId_Name"" ON ""ChatVorlagen"" (""UserId"", ""Name"");
+    ");
+
+    foreach (var (tabelle, spalte, definition) in new[]
+             {
+                 // Karteikarten: Stern, Tipp, Lernstatistik
+                 ("Karten", "Markiert", "INTEGER NOT NULL DEFAULT 0"),
+                 ("Karten", "Hinweis", "TEXT NOT NULL DEFAULT ''"),
+                 ("Karten", "Wiederholungen", "INTEGER NOT NULL DEFAULT 0"),
+                 ("Karten", "ZuletztGelernt", "TEXT NULL"),
+                 ("Stapel", "Oeffentlich", "INTEGER NOT NULL DEFAULT 0"),
+                 // Stapel-Organisation (Gruppe/Tags: nur noch Altbestand, in der Oberfläche entfernt)
+                 ("Stapel", "Kategorie", "TEXT NOT NULL DEFAULT ''"),
+                 ("Stapel", "Tags", "TEXT NOT NULL DEFAULT ''"),
+                 ("Stapel", "Favorit", "INTEGER NOT NULL DEFAULT 0"),
+                 // Notizen: Schlagwörter, Anheften, Farbe
+                 ("Notizen", "Tags", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "Angeheftet", "INTEGER NOT NULL DEFAULT 0"),
+                 ("Notizen", "Farbe", "TEXT NOT NULL DEFAULT ''"),
+                 // Notizen: Ordner und Archiv
+                 ("Notizen", "OrdnerId", "INTEGER NULL"),
+                 ("Notizen", "Archiviert", "INTEGER NOT NULL DEFAULT 0"),
+                 // Notizen: Teilen per Link oder öffentlich
+                 ("Notizen", "Beschreibung", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "Freigabe", "INTEGER NOT NULL DEFAULT 0"),
+                 ("Notizen", "FreigabeToken", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "GastBesitzHash", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "FreigabeBis", "TEXT NULL"),
+                 ("Notizen", "GruppeId", "INTEGER NULL"),
+                 ("Notizen", "PdfDatei", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "PdfName", "TEXT NOT NULL DEFAULT ''"),
+                 ("Notizen", "PdfGroesse", "INTEGER NOT NULL DEFAULT 0"),
+                 // AI-Chat: System-Prompt pro Chat
+                 ("Chats", "SystemPrompt", "TEXT NOT NULL DEFAULT ''"),
+                 ("Chats", "Favorit", "INTEGER NOT NULL DEFAULT 0"),
+                 // AI-Chat: Metadaten pro Antwort
+                 ("ChatNachrichten", "Denkprozess", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "Modell", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "DenkAufwand", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "TokensEin", "INTEGER NOT NULL DEFAULT 0"),
+                 ("ChatNachrichten", "TokensAus", "INTEGER NOT NULL DEFAULT 0"),
+                 ("ChatNachrichten", "DauerMs", "INTEGER NOT NULL DEFAULT 0"),
+                 ("ChatNachrichten", "QuellenUrls", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "PreisEingabeProMillion", "REAL NOT NULL DEFAULT 0"),
+                 ("ChatNachrichten", "PreisAusgabeProMillion", "REAL NOT NULL DEFAULT 0"),
+                 ("ApiProfile", "PreisEingabeProMillion", "REAL NOT NULL DEFAULT 0"),
+                 ("ApiProfile", "PreisAusgabeProMillion", "REAL NOT NULL DEFAULT 0"),
+                 // AI-Chat: Parameter (Denkaufwand, Temperatur …)
+                 ("ApiEinstellungen", "DenkAufwand", "TEXT NOT NULL DEFAULT 'aus'"),
+                 ("ApiEinstellungen", "Temperatur", "REAL NULL"),
+                 ("ApiEinstellungen", "TopP", "REAL NULL"),
+                 ("ApiEinstellungen", "MaxTokens", "INTEGER NOT NULL DEFAULT 4096"),
+                 ("ApiEinstellungen", "Ausfuehrlichkeit", "TEXT NOT NULL DEFAULT ''"),
+                 ("ApiEinstellungen", "VerlaufLimit", "INTEGER NOT NULL DEFAULT 0"),
+                 // AI-Chat: Dateien und Anhänge
+                 ("ChatNachrichten", "DateiAnzahl", "INTEGER NOT NULL DEFAULT 0"),
+                 ("ChatNachrichten", "DateiFormat", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "DateiId", "INTEGER NULL"),
+                 ("ChatNachrichten", "AnhangName", "TEXT NOT NULL DEFAULT ''"),
+                 ("ChatNachrichten", "AnhangInhalt", "TEXT NOT NULL DEFAULT ''"),
+             })
+    {
+        if (DatenbankSchema.SpalteErgaenzen(db, tabelle, spalte, definition))
+            startProtokoll.LogInformation("Datenbank: Spalte {Tabelle}.{Spalte} wurde ergänzt.", tabelle, spalte);
+    }
+    db.Database.ExecuteSqlRaw(@"CREATE INDEX IF NOT EXISTS ""IX_Notizen_GastBesitzHash"" ON ""Notizen"" (""GastBesitzHash"");");
+
+    // Community: Kanäle, Antworten, Reaktionen, Erwähnungen, Blockierungen, Meldungen.
+    // Idempotent und ohne Datenverlust (nur CREATE IF NOT EXISTS / ADD COLUMN / gezieltes UPDATE).
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""CommunityKanaele"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityKanaele"" PRIMARY KEY AUTOINCREMENT,
+            ""Slug"" TEXT NOT NULL,
+            ""Name"" TEXT NOT NULL,
+            ""Beschreibung"" TEXT NOT NULL,
+            ""ErstelltVon"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""CommunityReaktionen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityReaktionen"" PRIMARY KEY AUTOINCREMENT,
+            ""NachrichtId"" INTEGER NOT NULL,
+            ""UserId"" TEXT NOT NULL,
+            ""Emoji"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""CommunityErwaehnungen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityErwaehnungen"" PRIMARY KEY AUTOINCREMENT,
+            ""NachrichtId"" INTEGER NOT NULL,
+            ""ErwaehntUserId"" TEXT NOT NULL,
+            ""Token"" TEXT NOT NULL,
+            ""Gelesen"" INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""CommunityBlockierungen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityBlockierungen"" PRIMARY KEY AUTOINCREMENT,
+            ""BlockiererId"" TEXT NOT NULL,
+            ""BlockierterId"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ""CommunityBerichte"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_CommunityBerichte"" PRIMARY KEY AUTOINCREMENT,
+            ""NachrichtId"" INTEGER NOT NULL,
+            ""MelderId"" TEXT NOT NULL,
+            ""Grund"" TEXT NOT NULL,
+            ""Status"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL,
+            ""BearbeitetVon"" TEXT NULL,
+            ""BearbeitetAm"" TEXT NULL
+        );
+    ");
+    foreach (var (spalte, definition) in new[]
+             {
+                 ("KanalId", "INTEGER NOT NULL DEFAULT 0"),
+                 ("AntwortAufId", "INTEGER NULL"),
+                 ("Verborgen", "INTEGER NOT NULL DEFAULT 0"),
+                 ("VerborgenVon", "TEXT NULL"),
+                 ("VerborgenAm", "TEXT NULL"),
+             })
+    {
+        DatenbankSchema.SpalteErgaenzen(db, "CommunityNachrichten", spalte, definition);
+    }
+    db.Database.ExecuteSqlRaw(@"
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CommunityKanaele_Slug"" ON ""CommunityKanaele"" (""Slug"");
+        CREATE INDEX IF NOT EXISTS ""IX_CommunityNachrichten_KanalId_Id"" ON ""CommunityNachrichten"" (""KanalId"", ""Id"");
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CommunityReaktionen_NachrichtId_UserId_Emoji"" ON ""CommunityReaktionen"" (""NachrichtId"", ""UserId"", ""Emoji"");
+        CREATE INDEX IF NOT EXISTS ""IX_CommunityErwaehnungen_ErwaehntUserId_Gelesen"" ON ""CommunityErwaehnungen"" (""ErwaehntUserId"", ""Gelesen"");
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CommunityBlockierungen_BlockiererId_BlockierterId"" ON ""CommunityBlockierungen"" (""BlockiererId"", ""BlockierterId"");
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CommunityBerichte_NachrichtId_MelderId"" ON ""CommunityBerichte"" (""NachrichtId"", ""MelderId"");
+        INSERT OR IGNORE INTO ""CommunityKanaele"" (""Slug"", ""Name"", ""Beschreibung"", ""ErstelltVon"", ""Erstellt"") VALUES
+            ('allgemein', 'Allgemein', 'Alles rund ums Lernen und die Community', '', '2026-01-01 00:00:00'),
+            ('fragen', 'Fragen & Hilfe', 'Fragen zu Stapeln, Lerninhalten und der App', '', '2026-01-01 00:00:00'),
+            ('lerntipps', 'Lerntipps', 'Methoden und Erfahrungen zum Lernen', '', '2026-01-01 00:00:00');
+        UPDATE ""CommunityNachrichten""
+           SET ""KanalId"" = (SELECT ""Id"" FROM ""CommunityKanaele"" WHERE ""Slug"" = 'allgemein')
+         WHERE ""KanalId"" = 0 OR ""KanalId"" NOT IN (SELECT ""Id"" FROM ""CommunityKanaele"");
+    ");
+
+    db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS \"IX_Stapel_Oeffentlich_UserId\" ON \"Stapel\" (\"Oeffentlich\", \"UserId\");");
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""DemoSpeicherungen"" (
+            ""TokenHash"" TEXT NOT NULL CONSTRAINT ""PK_DemoSpeicherungen"" PRIMARY KEY,
+            ""KartenJson"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL,
+            ""Ablauf"" TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_DemoSpeicherungen_Ablauf"" ON ""DemoSpeicherungen"" (""Ablauf"");
+    ");
+
+    // Beim Start festhalten, welcher Quellstand tatsächlich läuft und welche
+    // Datenbankdatei benutzt wird. Erscheint dieser Marker beim Start nicht,
+    // wurde eine veraltete Programmdatei aus bin/ gestartet (kein echter Neubau).
+    startProtokoll.LogInformation(
+        "### AUSBAUSTAND 2026-10-26-A (Chat-Dateien/CSV, Anhaenge, Retro-Rechner) ###");
+    startProtokoll.LogInformation(
+        "Datenbank: {Pfad} | Arbeitsverzeichnis: {Cwd}",
+        db.Database.GetDbConnection().DataSource, Directory.GetCurrentDirectory());
+
+    // Gleich beim Start auflösen: So steht eine falsche Einstellung des eigenen
+    // Sprachmodells sofort im Protokoll und nicht erst beim ersten Klick.
+    var lokaleKi = app.Services.GetRequiredService<LokaleKi>();
+    if (!lokaleKi.Eingerichtet)
+        startProtokoll.LogInformation("Eigenes Sprachmodell ist nicht eingerichtet (Abschnitt \"LokaleKi\").");
+
+    await VokabelSets.SynchronisierenOeffentlicheSetsAsync(
+        db,
+        app.Environment.ContentRootPath,
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Vokabelsets"));
+
+    // Bestehende Einzel-Einstellungen (altes Schema) einmalig in Profile übernehmen.
+    var alteEinstellungen = db.ApiEinstellungen.Where(e => !string.IsNullOrWhiteSpace(e.ApiKey)).ToList();
+    foreach (var e in alteEinstellungen)
+    {
+        var hatProfil = db.ApiProfile.Any(p => p.UserId == e.UserId);
+        if (!hatProfil)
+        {
+            db.ApiProfile.Add(new ApiProfil
+            {
+                UserId = e.UserId,
+                Name = e.Anbieter == "anthropic" ? "Claude" : "OpenAI",
+                Anbieter = e.Anbieter,
+                ApiKey = e.ApiKey,
+                Model = e.Model,
+                BaseUrl = e.BaseUrl
+            });
+        }
+    }
+    db.SaveChanges();
+}
+
+// Muss ganz am Anfang stehen, damit alles Folgende Schema/IP des Besuchers kennt.
+app.UseForwardedHeaders();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error");
+    app.UseHsts();
+}
+
+// Kleinschreibung verhindert einen Canonical-Redirect bei der internen
+// Fehlerseiten-Ausführung, der sonst aus einer 404 eine weitergeleitete 200 macht.
+app.UseStatusCodePagesWithReExecute("/fehler404", "?code={0}");
+
+// Unverschlüsselte Aufrufe (laut X-Forwarded-Proto) sofort auf HTTPS umleiten.
+if (!app.Environment.IsDevelopment())
+{
+    app.Use(async (kontext, next) =>
+    {
+        if (!kontext.Request.IsHttps)
+        {
+            var ziel = "https://" + kontext.Request.Host + kontext.Request.PathBase + kontext.Request.Path + kontext.Request.QueryString;
+            kontext.Response.Redirect(ziel, permanent: true);
+            return;
+        }
+        await next();
+    });
+}
+
+// Sicherheits-Header für alle Antworten.
+app.Use(async (kontext, next) =>
+{
+    var h = kontext.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    var openttdSpielfeld = kontext.Request.Path.Equals("/spiele/openttd/spiel.html", StringComparison.OrdinalIgnoreCase);
+    var openttdSeite = kontext.Request.Path.Equals("/spiele/openttd", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.Equals("/spiele/openttd/", StringComparison.OrdinalIgnoreCase);
+    var einbettbar = openttdSpielfeld
+        || kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase);
+    var socketQuelle = openttdSpielfeld && Uri.CheckHostName(kontext.Request.Host.Host) != UriHostNameType.Unknown
+        ? (kontext.Request.IsHttps ? "wss://" : "ws://") + kontext.Request.Host.ToUriComponent()
+        : "";
+    if (openttdSpielfeld)
+        h["Cache-Control"] = "no-store";
+    h["X-Frame-Options"] = einbettbar ? "SAMEORIGIN" : "DENY";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    h["Content-Security-Policy"] =
+        "default-src 'self'; " +
+        (openttdSpielfeld
+            ? "script-src 'self' 'wasm-unsafe-eval'; "
+            : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; ") +
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+        "img-src 'self' data: blob: https:; " +
+        "font-src 'self' data: https://cdn.jsdelivr.net; " +
+        "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
+        // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
+        (openttdSeite || openttdSpielfeld ? "frame-src 'self' blob:; " : "") +
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
+    await next();
+});
+
+// Die Weiterleitung auf HTTPS übernimmt in Produktion Caddy.
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
+
+app.UseRouting();
+app.UseRateLimiter();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
+app.UseAuthentication();
+
+// Upload-Bilder liegen aus Kompatibilitätsgründen unter wwwroot. Den direkten
+// statischen Zugriff darauf ersetzen wir durch eine Besitzer-/Freigabeprüfung.
+app.Use(async (kontext, next) =>
+{
+    if (!kontext.Request.Path.StartsWithSegments("/uploads/karten", out var rest))
+    {
+        await next();
+        return;
+    }
+
+    var restPfad = (rest.Value ?? "").TrimStart('/');
+    var dateiname = Path.GetFileName(restPfad);
+    if (string.IsNullOrWhiteSpace(dateiname) || dateiname != restPfad)
+    {
+        kontext.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var webPfad = "/uploads/karten/" + dateiname;
+    var benutzer = kontext.User.Identity?.Name;
+    var db = kontext.RequestServices.GetRequiredService<AppDbContext>();
+    var karteFreigegeben = await db.Karten.AnyAsync(k =>
+        (k.Inhalt!.BildVorderseite == webPfad || k.Inhalt.BildRueckseite == webPfad)
+        && (k.Stapel!.Oeffentlich || (benutzer != null && k.Stapel.UserId == benutzer)));
+    var artikelFreigegeben = await db.Artikel.AnyAsync(a =>
+        a.Titelbild == webPfad
+        && (a.Veroeffentlicht || (benutzer != null && a.UserId == benutzer)));
+
+    if (!karteFreigegeben && !artikelFreigegeben)
+    {
+        kontext.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var webRoot = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+        ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+        : app.Environment.WebRootPath;
+    var dateipfad = Path.Combine(webRoot, BildSpeicher.Unterordner, dateiname);
+    if (!File.Exists(dateipfad))
+    {
+        kontext.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    var typen = new FileExtensionContentTypeProvider();
+    kontext.Response.ContentType = typen.TryGetContentType(dateiname, out var inhaltstyp)
+        ? inhaltstyp
+        : "application/octet-stream";
+    kontext.Response.Headers["Cache-Control"] = "no-store";
+    kontext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    await kontext.Response.SendFileAsync(dateipfad);
+});
+
+// Hunspell-Wortlisten (.dic) kennt der Standard-Typanbieter nicht; ohne Typ liefert
+// UseStaticFiles sie nicht aus und die Anfrage fällt in die Razor-Pages-Pipeline.
+var statischeTypen = new FileExtensionContentTypeProvider();
+statischeTypen.Mappings[".dic"] = "text/plain";
+var openttdTypen = new FileExtensionContentTypeProvider();
+openttdTypen.Mappings[".data"] = "application/octet-stream";
+app.UseWhen(k => k.Request.Path.StartsWithSegments("/spiele/openttd/engine"), zweig =>
+    zweig.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = openttdTypen }));
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen });
+// Doppelte Inhalte vermeiden: /Werkzeuge und /werkzeuge sind sonst dieselbe Seite.
+// Der Freigabe-Link enthält einen Schlüssel, bei dem die Schreibweise zählt, und bleibt unberührt.
+app.Use(async (kontext, next) =>
+{
+    var pfad = kontext.Request.Path.Value ?? "";
+    if ((HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
+        && pfad.Any(char.IsUpper)
+        && !pfad.StartsWith("/notizen/geteilt/", StringComparison.OrdinalIgnoreCase))
+    {
+        kontext.Response.Redirect(kontext.Request.PathBase + pfad.ToLowerInvariant() + kontext.Request.QueryString, permanent: true);
+        return;
+    }
+    await next();
+});
+
+// WebSocket-Verbindungen zum Spiel nur von der eigenen Seite zulassen (Schutz vor Missbrauch durch fremde Webseiten).
+app.Use(async (kontext, next) =>
+{
+    if (kontext.Request.Path.StartsWithSegments("/spiele", StringComparison.OrdinalIgnoreCase)
+        && kontext.Request.Path.Value!.Contains("/hub", StringComparison.OrdinalIgnoreCase)
+        && kontext.Request.Headers.Origin.ToString() is { Length: > 0 } herkunft
+        && !(Uri.TryCreate(herkunft, UriKind.Absolute, out var herkunftUri)
+             && string.Equals(herkunftUri.Authority, kontext.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
+    {
+        kontext.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    await next();
+});
+
+app.UseAuthorization();
+
+app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext kontext, LokaleKi lokal) =>
+{
+    try
+    {
+        var anbieter = anfrage.Anbieter;
+        var baseUrl = anfrage.BaseUrl;
+        var apiKey = anfrage.ApiKey;
+
+        // Beim eigenen Modell zählt nur, was der Server vorgibt: Ein Benutzer
+        // könnte sonst über diesen Endpunkt eine beliebige Adresse im Heimnetz
+        // abfragen lassen.
+        if (LokaleKi.IstLokal(anbieter))
+        {
+            if (!lokal.DarfNutzen(kontext.User.Identity?.Name))
+                return Results.BadRequest(new { fehler = "Das eigene Sprachmodell ist für dieses Konto nicht freigeschaltet." });
+            baseUrl = lokal.BaseUrl;
+            apiKey = lokal.ApiKey;
+        }
+
+        var modelle = await AiClient.ListeModelleAsync(anbieter, baseUrl, apiKey);
+        return Results.Ok(modelle);
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { fehler = ex.Message });
+    }
+}).RequireRateLimiting("api");
+
+app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
+    "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
+    "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +
+    $"Sitemap: {c.Request.Scheme}://{c.Request.Host}/sitemap.xml\n", "text/plain")).AllowAnonymous();
+
+// Sitemap wird bei jeder Anfrage aus dem aktuellen Bestand gebaut (Werkzeuge, öffentliche Stapel und Notizen).
+app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
+{
+    var basis = $"{c.Request.Scheme}://{c.Request.Host}";
+    var seiten = new List<(string Pfad, DateTime? Geaendert)>
+    {
+        ("/", null), ("/demo", null), ("/info", null),
+        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null), ("/spiele/openttd", null),
+        ("/privacy", null), ("/impressum", null), ("/nutzungsbedingungen", null)
+    };
+    seiten.AddRange(Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.Select(w => ("/werkzeuge/" + w.Slug, (DateTime?)null)));
+
+    var stapel = await db.Stapel.AsNoTracking()
+        .Where(x => x.Oeffentlich && x.Karten.Count >= Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)
+        .Select(x => x.Id).ToListAsync();
+    seiten.AddRange(stapel.Select(i => ("/lernen/oeffentlich/" + i, (DateTime?)null)));
+
+    var notizen = await db.Notizen.AsNoTracking()
+        .Where(n => n.Freigabe == Karteikarten_WebApp.Models.Notiz.Oeffentlich && !n.Archiviert && n.FreigabeToken != ""
+            && n.GastBesitzHash == "" && (n.FreigabeBis == null || n.FreigabeBis > DateTime.UtcNow))
+        .OrderByDescending(n => n.Geaendert).Take(5000)
+        .Select(n => new { n.FreigabeToken, n.Geaendert }).ToListAsync();
+    seiten.AddRange(notizen.Select(n => ("/notizen/geteilt/" + n.FreigabeToken, (DateTime?)n.Geaendert)));
+
+    var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+        + string.Concat(seiten.Select(u => $"<url><loc>{System.Security.SecurityElement.Escape(basis + u.Pfad)}</loc>"
+            + (u.Geaendert is { } d ? $"<lastmod>{d:yyyy-MM-dd}</lastmod>" : "") + "</url>"))
+        + "</urlset>";
+    return Results.Content(xml, "application/xml");
+}).AllowAnonymous();
+
+app.MapRazorPages();
+app.MapUmamiErfassung();
+app.MapOpenTtdEndpunkte();
+app.MapHub<global::Schafkopf.Hubs.SchafkopfHub>("/spiele/schafkopf/hub").AllowAnonymous().RequireRateLimiting("spiel");
+app.MapHub<Karteikarten_WebApp.Spiele.Uno.UnoHub>("/spiele/uno/hub").AllowAnonymous().RequireRateLimiting("spiel");
+app.MapHub<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenHub>("/spiele/schnapsen/hub").AllowAnonymous().RequireRateLimiting("spiel");
+
+app.Run();
+
+/// <summary>Anfragekörper für den Endpunkt /api/modelle/listen (Schlüssel als POST-Body, nicht in der URL).</summary>
+public record ModelleAnfrage(string Anbieter, string BaseUrl, string ApiKey);

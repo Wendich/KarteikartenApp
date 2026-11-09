@@ -1,0 +1,191 @@
+@page "{stapelId:int}"
+@model Karteikarten_WebApp.Pages.Lernen.IndexModel
+@using Karteikarten_WebApp.Models
+@{
+    ViewData["Title"] = "Lernen";
+}
+
+<div class="container my-4">
+    @if (Model.Stapel is null)
+    {
+        <div class="alert alert-warning">Stapel nicht gefunden.</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+            <h1 class="fw-bold">🎓 @Model.Stapel.Name</h1>
+            <a asp-page="/Stapel/Detail" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-secondary btn-lg">⬅️ Zurück</a>
+        </div>
+
+        @if (Model.Gesamt > 0)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                <span class="fw-semibold me-1">Lernen:</span>
+                <a asp-page="/Lernen/Index" asp-route-stapelId="@Model.Stapel.Id" asp-route-umgekehrt="@(Model.Umgekehrt ? "true" : null)" asp-route-mischen="@(Model.Mischen ? "true" : null)" asp-route-nurMarkierte="@(Model.NurMarkierte ? "true" : null)"
+                   class="badge bg-secondary gruppen-wahl text-decoration-none @(Model.Gruppe is null ? "gruppen-wahl-aktiv" : "")">⏰ Alle fälligen</a>
+                @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                {
+                    <a asp-page="/Lernen/Index" asp-route-stapelId="@Model.Stapel.Id" asp-route-gruppe="@g" asp-route-umgekehrt="@(Model.Umgekehrt ? "true" : null)" asp-route-nurMarkierte="@(Model.NurMarkierte ? "true" : null)"
+                       class="badge gruppen-badge gruppen-wahl text-decoration-none @KarteGruppe.Css(g) @(Model.Gruppe == g ? "gruppen-wahl-aktiv" : "")"
+                       title="Nur Karten der Gruppe „@KarteGruppe.Name(g)“ lernen">@KarteGruppe.Emoji(g) @KarteGruppe.Name(g)</a>
+                }
+            </div>
+        }
+
+        @if (Model.Gesamt > 0)
+        {
+            var f = Model.Fortschritt!;
+            var gesamtBoxen = Math.Max(1, Model.GruppenAnzahl.Sum());
+            <div class="lern-statistik card card-body mb-3">
+                <div class="d-flex flex-wrap gap-2 justify-content-between small mb-1">
+                    <span>✅ Heute gelernt: <strong>@f.HeuteGelernt</strong> Karten@(f.Serie > 0 ? $" · 🔥 {f.Serie} Tage Serie" : "")</span>
+                    <span>🆕 @Model.NeuAnzahl neu · ⏰ @Model.Faellig @(Model.Gruppe is >= 1 and <= 5 ? "in Gruppe" : "fällig") · 📚 @Model.Gesamt gesamt</span>
+                </div>
+                <div class="progress" style="height:.6rem" title="Verteilung der Karten auf die Lern-Gruppen">
+                    @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                    {
+                        var n = Model.GruppenAnzahl[g - 1];
+                        if (n == 0) { continue; }
+                        <div class="progress-bar gruppen-badge @KarteGruppe.Css(g)" style="width:@(n * 100.0 / gesamtBoxen)%" title="@KarteGruppe.Name(g): @n"></div>
+                    }
+                </div>
+                <form method="get" class="d-flex flex-wrap gap-3 mt-2 small">
+                    <input type="hidden" name="gruppe" value="@Model.Gruppe" />
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="opt-misch" name="mischen" value="true" @(Model.Mischen ? "checked" : "") onchange="this.form.submit()" /><label class="form-check-label" for="opt-misch">🔀 Mischen</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="opt-umgek" name="umgekehrt" value="true" @(Model.Umgekehrt ? "checked" : "") onchange="this.form.submit()" /><label class="form-check-label" for="opt-umgek">🔄 Rückseite zuerst</label></div>
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="opt-stern" name="nurMarkierte" value="true" @(Model.NurMarkierte ? "checked" : "") onchange="this.form.submit()" /><label class="form-check-label" for="opt-stern">⭐ Nur markierte (@Model.MarkiertAnzahl)</label></div>
+                    <noscript><button class="btn btn-sm btn-outline-secondary">Übernehmen</button></noscript>
+                </form>
+            </div>
+        }
+
+        @if (Model.Gesamt == 0)
+        {
+            <div class="alert alert-info fs-4 text-center py-5">
+                Dieser Stapel hat noch keine Karten.<br />
+                <a asp-page="/Karten/Neu" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-primary btn-lg btn-gross mt-3">➕ Erste Karte erstellen</a>
+            </div>
+        }
+        else if (Model.Karte is null)
+        {
+            <div class="text-center py-5">
+                @if (Model.Gruppe is >= 1 and <= 5)
+                {
+                    <div class="fs-1 fw-bold text-muted mb-3">📭 Diese Gruppe ist leer</div>
+                    <p class="fs-5 text-muted">In der Gruppe „@KarteGruppe.Titel(Model.Gruppe.Value)“ sind keine Karten.</p>
+                }
+                else
+                {
+                    <div class="fs-1 fw-bold text-success mb-3">🎉 Alles geschafft!</div>
+                    <p class="fs-5 text-muted">Im Moment sind keine Karten fällig.</p>
+                }
+                <a asp-page="/Stapel/Detail" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-primary btn-lg btn-gross mt-3">Zurück zum Stapel</a>
+            </div>
+        }
+        else
+        {
+            var vorn = Model.Umgekehrt ? (Model.Karte.Rueckseite, Model.Karte.BildRueckseite) : (Model.Karte.Vorderseite, Model.Karte.BildVorderseite);
+            var hinten = Model.Umgekehrt ? (Model.Karte.Vorderseite, Model.Karte.BildVorderseite) : (Model.Karte.Rueckseite, Model.Karte.BildRueckseite);
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge gruppen-badge fs-6 @KarteGruppe.Css(Model.Karte.Box)">@KarteGruppe.Titel(Model.Karte.Box)</span>
+                @if (Model.Karte.Wiederholungen == 0) { <span class="badge bg-info text-dark fs-6">🆕 Neue Karte</span> }
+                <form method="post" asp-page-handler="Markieren" class="m-0">
+                    <input type="hidden" name="StapelId" value="@Model.StapelId" />
+                    <input type="hidden" name="KarteId" value="@Model.Karte.Id" />
+                    <input type="hidden" name="Gruppe" value="@Model.Gruppe" />
+                    <input type="hidden" name="Umgekehrt" value="@(Model.Umgekehrt ? "true" : "false")" />
+                    <input type="hidden" name="Mischen" value="@(Model.Mischen ? "true" : "false")" />
+                    <input type="hidden" name="NurMarkierte" value="@(Model.NurMarkierte ? "true" : "false")" />
+                    <button type="submit" class="btn btn-sm btn-outline-warning" title="Karte mit Stern markieren">@(Model.Karte.Markiert ? "⭐ Markiert" : "☆ Markieren")</button>
+                </form>
+            </div>
+
+            @* Die Klassen setzt der Browser beim Umdrehen per JavaScript:
+               "aufgedeckt" wechselt bei jedem Dreh, "schon-gesehen" bleibt ab dem
+               ersten Mal stehen (damit die Einstufen-Knöpfe sichtbar bleiben).
+               Ohne JavaScript übernimmt das der Server (Model.Aufgedeckt) – dann gibt
+               es keine Animation, aber die Antwort ist trotzdem sichtbar. *@
+            <div class="d-flex gap-2 mb-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary vorlesen-knopf" data-vorlesen=".karte-seite:not(.rueckseite) .karte-inhalt" title="Frage vorlesen">🔊 Frage</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary vorlesen-knopf" data-vorlesen=".karte-seite.rueckseite .karte-inhalt" title="Antwort vorlesen">🔊 Antwort</button>
+            </div>
+            <div class="lern-bereich @(Model.Aufgedeckt ? "aufgedeckt schon-gesehen" : "")">
+                <div class="karteikarte">
+                    <div class="karte-innen" title="Antippen: Antwort zeigen">
+                        <div class="karte-seite">
+                            <span class="karte-label">Frage</span>
+                            @if (!string.IsNullOrWhiteSpace(vorn.Item2))
+                            {
+                                <img src="@vorn.Item2" class="karte-bild" alt="Bild zur Frage" />
+                            }
+                            @if (!string.IsNullOrWhiteSpace(vorn.Item1))
+                            {
+                                <div class="karte-inhalt">@vorn.Item1</div>
+                            }
+                        </div>
+
+                        <div class="karte-seite rueckseite">
+                            <span class="karte-label">Antwort</span>
+                            @if (!string.IsNullOrWhiteSpace(hinten.Item2))
+                            {
+                                <img src="@hinten.Item2" class="karte-bild" alt="Bild zur Antwort" />
+                            }
+                            @if (!string.IsNullOrWhiteSpace(hinten.Item1))
+                            {
+                                <div class="karte-inhalt">@hinten.Item1</div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-center text-muted small mt-2 umdreh-hinweis">
+                    Karte antippen oder <kbd>Leertaste</kbd> drücken – beliebig oft hin- und herdrehbar
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.Karte.Hinweis))
+                {
+                    <details class="text-center mt-2"><summary class="small text-muted">💡 Tipp / Eselsbrücke</summary><div class="mt-1">@Model.Karte.Hinweis</div></details>
+                }
+
+                <form method="post" class="text-center mt-3">
+                    <input type="hidden" name="StapelId" value="@Model.StapelId" />
+                    <input type="hidden" name="KarteId" value="@Model.Karte.Id" />
+                    <input type="hidden" name="Gruppe" value="@Model.Gruppe" />
+                    <input type="hidden" name="Umgekehrt" value="@(Model.Umgekehrt ? "true" : "false")" />
+                    <input type="hidden" name="Mischen" value="@(Model.Mischen ? "true" : "false")" />
+                    <input type="hidden" name="NurMarkierte" value="@(Model.NurMarkierte ? "true" : "false")" />
+
+                    <div class="aktion-aufdecken">
+                        <button type="submit" asp-page-handler="Aufdecken" asp-route-gruppe="@Model.Gruppe"
+                                class="btn btn-primary btn-riesig btn-aufdecken">Antwort zeigen</button>
+                    </div>
+
+                    <div class="aktion-einstufen">
+                        <div class="gruppen-bewertung-label mb-2">Wie gut kanntest du die Karte? <span class="text-muted small">(Tasten <kbd>1</kbd>–<kbd>4</kbd>)</span></div>
+                        <div class="bewertung-reihe">
+                            <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="1" class="btn btn-danger bewertung-btn" data-taste="1">🔁 Nochmal<small>@Model.Abstand(KarteGruppe.Bewertung.Nochmal)</small></button>
+                            <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="2" class="btn btn-warning bewertung-btn" data-taste="2">😅 Schwer<small>@Model.Abstand(KarteGruppe.Bewertung.Schwer)</small></button>
+                            <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="3" class="btn btn-success bewertung-btn" data-taste="3">👍 Gut<small>@Model.Abstand(KarteGruppe.Bewertung.Gut)</small></button>
+                            <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="4" class="btn btn-primary bewertung-btn" data-taste="4">🚀 Leicht<small>@Model.Abstand(KarteGruppe.Bewertung.Leicht)</small></button>
+                        </div>
+                        <details class="mt-3">
+                            <summary class="small text-muted">Manuell in eine Gruppe einsortieren</summary>
+                            <div class="d-flex flex-wrap justify-content-center gap-2 mt-2">
+                                @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                                {
+                                    <button type="submit" asp-page-handler="Einstufen" name="GruppeBox" value="@g" class="btn gruppen-btn @KarteGruppe.Css(g)">
+                                        @KarteGruppe.Emoji(g) @KarteGruppe.Name(g)
+                                    </button>
+                                }
+                            </div>
+                        </details>
+                    </div>
+                </form>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/vorlesen.js" asp-append-version="true"></script>
+}
