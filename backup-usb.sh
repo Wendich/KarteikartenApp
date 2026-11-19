@@ -90,6 +90,9 @@ sqlite3 -readonly "$app/karteikarten.db" ".timeout 10000" ".backup '$tmp/bluepri
 [ "$(sqlite3 -readonly "$tmp/blueprinthub/karteikarten.db" 'PRAGMA integrity_check;')" = ok ] \
     || { echo "Datenbank-Prüfung fehlgeschlagen." >&2; exit 1; }
 python3 "$projekt/deploy/backup/konfiguration.py" "$tmp/blueprinthub/konfiguration"
+if [ -f "$HOME/.config/blueprinthub/librechat.json" ]; then
+    python3 "$projekt/deploy/librechat/sichern.py" "$tmp/blueprinthub/librechat"
+fi
 if ! timeout 300 sudo -n /usr/local/sbin/blueprinthub-umami-export > "$tmp/blueprinthub/umami.dump"; then
     echo "Umami-Export/Wiederherstellungsprüfung fehlgeschlagen. Kein vollständiges Archiv erstellt." >&2
     echo "Bei fehlender Freigabe einmal sudo python3 deploy/backup/umami-installieren.py ausführen." >&2
@@ -102,6 +105,7 @@ printf '%s\n' \
     "Enthalten: vollständiger Projektcode, Uploads/PDFs, Build-Ordner, Spiele und Assets." \
     "Konsistenter SQLite-Snapshot und Umami-PostgreSQL-Custom-Dump mit Testwiederherstellung." \
     "Private App-/Umami-Konfiguration, .env-Dateien im Projekt, ASP.NET-DataProtection-Schlüssel." \
+    "Falls eingerichtet: LibreChat-MongoDB-Export, OIDC-Snapshot, Dateien und private Verschluesselungsschluessel." \
     "Caddy-Konfiguration und Desktop-/optionale Dienstdatei." \
     "GPG-Empfänger: $empfaenger; Archiv vollständig verschlüsselt." \
     "Wiederherstellungsschlüssel absichtlich separat aufbewahren, niemals nur in diesem Archiv." \

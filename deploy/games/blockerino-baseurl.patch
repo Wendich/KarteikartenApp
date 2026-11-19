@@ -1,0 +1,13 @@
+diff --git a/app.json b/app.json
+index fc3013d..d9e6a75 100644
+--- a/app.json
++++ b/app.json
+@@ -45,7 +45,7 @@
+     ],
+     "experiments": {
+       "typedRoutes": true,
+-      "baseUrl": "/blockerino"
++      "baseUrl": "/spiele/blockerino"
+     }
+   }
+ }

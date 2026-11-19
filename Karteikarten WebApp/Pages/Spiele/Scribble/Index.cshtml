@@ -1,0 +1,21 @@
+@page
+@{
+    ViewData["Title"] = "Scribble.rs im Browser";
+    ViewData["Description"] = "Gemeinsam zeichnen und Begriffe erraten – Scribble.rs direkt im Browser.";
+}
+
+<div class="container-fluid my-3 px-lg-4">
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+        <h1 class="h3 fw-bold mb-0">🎨 Scribble.rs</h1>
+        <div class="d-flex gap-2 flex-wrap">
+            <a asp-page="/Spiele/Index" class="btn btn-sm btn-outline-secondary">Alle Webspiele &amp; Anleitung</a>
+            <a href="/spiele/scribble/" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">In eigenem Tab öffnen</a>
+        </div>
+    </div>
+    <p class="text-muted small">
+        Erstelle einen Raum und teile den Einladungslink. Zum Zeichnen und Raten wird eine aktive Verbindung benötigt.
+    </p>
+    <iframe src="/spiele/scribble/" title="Scribble.rs: gemeinsam zeichnen und raten"
+            class="w-100 border rounded" style="height: calc(100vh - 12rem); min-height: 42rem;"
+            allow="fullscreen" loading="eager"></iframe>
+</div>

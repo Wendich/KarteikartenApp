@@ -1,0 +1,40 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.KiModel
+@{
+    ViewData["Title"] = "KI & API-Schlüssel";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<h1>KI &amp; API-Schlüssel</h1>
+@if (Model.Aktiv)
+{
+    <p>LibreChat läuft auf unserem Server. Der Zugang wird über dein BlueprintHub-Konto
+        <strong>@User.Identity?.Name</strong> zugeordnet; ein zweites Passwort brauchst du nicht.</p>
+    <a class="btn btn-primary mb-3" asp-page-handler="Oeffnen">LibreChat mit diesem Konto öffnen</a>
+    <h2 class="h4">Persönliche Schlüssel verwalten</h2>
+    <p>Hinterlege deine Anbieter-Schlüssel in LibreChat über die Schlüsselauswahl des jeweiligen Anbieters.
+        Den Tavily-Schlüssel für die Websuche verwaltest du in den Websuche-Einstellungen.
+        Gespeicherte Schlüssel liegen verschlüsselt auf dem Server und gehören ausschließlich
+        zu deinem verknüpften Konto. Zum Entfernen benutze die Schlüsselverwaltung in LibreChat.</p>
+    @if (Model.LokalesModell)
+    {
+        <p>Dein Konto ist auch für das lokale Qwen-Modell freigeschaltet. Dafür brauchst du keinen eigenen Modellschlüssel.</p>
+    }
+    else
+    {
+        <p>Das lokale Qwen-Modell ist nur für ausdrücklich freigeschaltete Konten verfügbar.
+            Eigene Anbieter-Schlüssel kannst du unabhängig davon verwenden.</p>
+    }
+    <p>Alte Chats und bisherige API-Einstellungen bleiben unverändert erhalten. Sie werden nicht automatisch nach LibreChat übertragen.</p>
+    <p><a asp-page="/ApiChat/Index">Bisherige Chats</a> ·
+        <a asp-page="/ApiChat/Einstellungen">Bisherige API-Einstellungen</a></p>
+    <div class="alert alert-info">
+        LibreChat hat eine eigene Sitzung. Melde dich auf gemeinsam genutzten Geräten sowohl in
+        LibreChat als auch auf dieser Webseite ab. Vor dem Löschen deines BlueprintHub-Kontos
+        lösche bitte auch dein LibreChat-Konto in dessen Einstellungen.
+    </div>
+}
+else
+{
+    <p>LibreChat ist noch nicht aktiviert.</p>
+    <a asp-page="/ApiChat/Index">Zum bisherigen API-Chat</a>
+}

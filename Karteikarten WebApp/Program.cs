@@ -13,9 +13,17 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration
     .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".config", "blueprinthub", "umami.json"), optional: true, reloadOnChange: true)
+    .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".config", "blueprinthub", "librechat.json"), optional: true, reloadOnChange: false)
     .AddEnvironmentVariables();
 if (args.Length > 0)
     builder.Configuration.AddCommandLine(args);
+var libreChat = builder.Configuration.GetSection("LibreChat").Get<LibreChatOptionen>() ?? new();
+var libreChatHost = new Uri(libreChat.ChatUrl).Host;
+LibreChatIdentitaet.Registrieren(builder.Services, libreChat);
+if (libreChat.Aktiv)
+    builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
+        o.AllowedHosts = o.AllowedHosts.Append(libreChatHost).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
 builder.Services.Configure<UmamiOptionen>(builder.Configuration.GetSection("Umami"));
 builder.Services.AddHttpClient<UmamiDienst>(client =>
 {
@@ -167,6 +175,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+await LibreChatIdentitaet.InitialisierenAsync(app.Services, libreChat);
 
 // Beim Start: Datenbank und Tabellen anlegen (falls noch nicht vorhanden)
 using (var scope = app.Services.CreateScope())
@@ -679,7 +688,12 @@ if (!app.Environment.IsDevelopment())
 
 // Kleinschreibung verhindert einen Canonical-Redirect bei der internen
 // Fehlerseiten-Ausführung, der sonst aus einer 404 eine weitergeleitete 200 macht.
-app.UseStatusCodePagesWithReExecute("/fehler404", "?code={0}");
+app.UseWhen(k => !(libreChat.Aktiv
+    && (string.Equals(k.Request.Host.Host, libreChatHost, StringComparison.OrdinalIgnoreCase)
+        || k.Request.Path.StartsWithSegments("/connect")
+        || k.Request.Path.StartsWithSegments("/.well-known")
+        || k.Request.Path.StartsWithSegments("/internal/librechat"))),
+    zweig => zweig.UseStatusCodePagesWithReExecute("/fehler404", "?code={0}"));
 
 // Unverschlüsselte Aufrufe (laut X-Forwarded-Proto) sofort auf HTTPS umleiten.
 if (!app.Environment.IsDevelopment())
@@ -699,15 +713,24 @@ if (!app.Environment.IsDevelopment())
 // Sicherheits-Header für alle Antworten.
 app.Use(async (kontext, next) =>
 {
+    if (libreChat.Aktiv && string.Equals(kontext.Request.Host.Host,
+        libreChatHost, StringComparison.OrdinalIgnoreCase))
+    {
+        await next();
+        return;
+    }
     var h = kontext.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
     var openttdSpielfeld = kontext.Request.Path.Equals("/spiele/openttd/spiel.html", StringComparison.OrdinalIgnoreCase);
     var openttdSeite = kontext.Request.Path.Equals("/spiele/openttd", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.Equals("/spiele/openttd/", StringComparison.OrdinalIgnoreCase);
+    var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
     var einbettbar = openttdSpielfeld
         || kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
-        || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase);
-    var socketQuelle = openttdSpielfeld && Uri.CheckHostName(kontext.Request.Host.Host) != UriHostNameType.Unknown
+        || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase)
+        || scribbleSpiel;
+    var socketQuelle = (openttdSpielfeld || scribbleSpiel)
+        && Uri.CheckHostName(kontext.Request.Host.Host) != UriHostNameType.Unknown
         ? (kontext.Request.IsHttps ? "wss://" : "ws://") + kontext.Request.Host.ToUriComponent()
         : "";
     if (openttdSpielfeld)
@@ -725,8 +748,10 @@ app.Use(async (kontext, next) =>
         "font-src 'self' data: https://cdn.jsdelivr.net; " +
         "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
         // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
-        (openttdSeite || openttdSpielfeld ? "frame-src 'self' blob:; " : "") +
-        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
+        (openttdSeite || openttdSpielfeld || scribbleSpiel ? "frame-src 'self' blob:; " : "") +
+        "object-src 'none'; base-uri 'self'; form-action 'self'" +
+        (libreChat.Aktiv ? " " + new Uri(libreChat.ChatUrl).GetLeftPart(UriPartial.Authority) : "") +
+        "; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
     await next();
 });
 
@@ -806,9 +831,13 @@ app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen 
 app.Use(async (kontext, next) =>
 {
     var pfad = kontext.Request.Path.Value ?? "";
-    if ((HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
+    var libreChatAnfrage = libreChat.Aktiv && string.Equals(kontext.Request.Host.Host,
+        libreChatHost, StringComparison.OrdinalIgnoreCase);
+    if (!libreChatAnfrage
+        && (HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
         && pfad.Any(char.IsUpper)
-        && !pfad.StartsWith("/notizen/geteilt/", StringComparison.OrdinalIgnoreCase))
+        && !pfad.StartsWith("/notizen/geteilt/", StringComparison.OrdinalIgnoreCase)
+        && !kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase))
     {
         kontext.Response.Redirect(kontext.Request.PathBase + pfad.ToLowerInvariant() + kontext.Request.QueryString, permanent: true);
         return;
@@ -898,6 +927,12 @@ app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
 }).AllowAnonymous();
 
 app.MapRazorPages();
+if (libreChat.Aktiv)
+{
+    LibreChatIdentitaet.Endpunkte(app);
+    LibreChatModell.Endpunkte(app);
+    app.MapReverseProxy().AllowAnonymous();
+}
 app.MapUmamiErfassung();
 app.MapOpenTtdEndpunkte();
 app.MapHub<global::Schafkopf.Hubs.SchafkopfHub>("/spiele/schafkopf/hub").AllowAnonymous().RequireRateLimiting("spiel");

@@ -1,0 +1,68 @@
+name: blueprinthub-librechat
+services:
+  api:
+    image: ${LIBRECHAT_IMAGE:?LibreChat-Image muss festgelegt sein}
+    network_mode: host
+    restart: unless-stopped
+    cpuset: ${APP_CPUS:-0-47,96-143}
+    mem_limit: 4g
+    user: "${APP_UID}:${APP_GID}"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
+    env_file: .env
+    environment:
+      HOST: 127.0.0.1
+      PORT: "3080"
+      MONGO_URI: mongodb://librechat:${MONGO_PASSWORD}@127.0.0.1:27018/LibreChat?authSource=admin
+      MEILI_HOST: http://127.0.0.1:7701
+      LIBRECHAT_TEMP_CREDENTIALS_PATH: /app/data/.env.temp
+    volumes:
+      - ./.env:/app/.env:ro
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - images:/app/client/public/images
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+      - ./data:/app/data
+      - ./skills:/app/skill
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3080/api/config').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+  mongodb:
+    image: mongo:8.0.20
+    restart: unless-stopped
+    cpuset: ${APP_CPUS:-0-47,96-143}
+    mem_limit: 2g
+    ports:
+      - 127.0.0.1:27018:27017
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: librechat
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?MongoDB-Passwort fehlt}
+    volumes:
+      - mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  meilisearch:
+    image: getmeili/meilisearch:v1.35.1
+    restart: unless-stopped
+    cpuset: ${APP_CPUS:-0-47,96-143}
+    mem_limit: 1g
+    ports:
+      - 127.0.0.1:7701:7700
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?Meilisearch-Schluessel fehlt}
+    volumes:
+      - meilisearch:/meili_data
+volumes:
+  mongodb:
+  meilisearch:
+  images:

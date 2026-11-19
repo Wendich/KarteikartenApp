@@ -29,6 +29,9 @@ public class LoginModel : PageModel
 
     public string? Fehler { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
     public void OnGet()
     {
     }
@@ -47,10 +50,9 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        var claims = new List<Claim> { new(ClaimTypes.Name, benutzer.Benutzername) };
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
 
-        return RedirectToPage("/Index");
+        return Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl!) : RedirectToPage("/Index");
     }
 }

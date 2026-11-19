@@ -1,4 +1,5 @@
 @inject Microsoft.Extensions.Options.IOptionsMonitor<Karteikarten_WebApp.Services.UmamiOptionen> Umami
+@inject Karteikarten_WebApp.Services.LibreChatOptionen LibreChat
 @using Karteikarten_WebApp.Services
 <!DOCTYPE html>
 <html lang="de" data-bs-theme="dark">
@@ -101,7 +102,14 @@
                         @if (angemeldet)
                         {
                         <li class="nav-item">
-                            <a class="nav-link nav-tab @(chatAktiv ? "active" : "")" asp-page="/ApiChat/Index">🤖 AI API Chat</a>
+                            @if (LibreChat.Aktiv)
+                            {
+                                <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen">🤖 LibreChat</a>
+                            }
+                            else
+                            {
+                                <a class="nav-link nav-tab @(chatAktiv ? "active" : "")" asp-page="/ApiChat/Index">🤖 AI API Chat</a>
+                            }
                         </li>
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
@@ -122,6 +130,10 @@
                                 <span class="text-white small">👤 @User.Identity.Name</span>
                                 <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
                                 <a asp-page="/Konto/PasswortAendern" class="btn btn-outline-light btn-sm">🔒 Passwort ändern</a>
+                                @if (LibreChat.Aktiv)
+                                {
+                                    <a asp-page="/Konto/Ki" class="btn btn-outline-light btn-sm">KI &amp; API-Schlüssel</a>
+                                }
                             </div>
                             <div class="nav-account-row">
                                 <a asp-page="/Konto/Wiederherstellungscode" class="btn btn-outline-light btn-sm" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a>

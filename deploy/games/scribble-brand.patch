@@ -1,0 +1,141 @@
+diff --git a/internal/frontend/lobby.js b/internal/frontend/lobby.js
+index 247ac51..66fcaa7 100644
+--- a/internal/frontend/lobby.js
++++ b/internal/frontend/lobby.js
+@@ -1,4 +1,4 @@
+-import KeyboardManager from "./resources/keyboardManager.js";
++import KeyboardManager from "./resources/keyboard-manager.js";
+ 
+ String.prototype.format = function () {
+     return [...arguments].reduce((p, c) => p.replace(/%s/, c), this);
+diff --git a/internal/frontend/resources/index.css b/internal/frontend/resources/index.css
+index c2a73be..5e787c3 100644
+--- a/internal/frontend/resources/index.css
++++ b/internal/frontend/resources/index.css
+@@ -6,11 +6,13 @@
+ /*root end*/
+ 
+ #logo {
+-    width: 50vw;
+-    margin-top: 1rem;
+-    margin-bottom: 1rem;
+-    margin-left: auto;
+-    margin-right: auto;
++    width: auto;
++    max-width: 90vw;
++    margin: 1rem auto;
++    color: #f894a4;
++    font-size: clamp(2.5rem, 5vw, 4rem);
++    line-height: 1.1;
++    text-align: center;
+ }
+ 
+ #home-choices {
+@@ -331,10 +333,7 @@
+     }
+ 
+     #logo {
+-        width: 95vw;
+-        max-height: 10vh;
+-        margin-left: 0;
+-        margin-right: 0;
++        max-width: 95vw;
+         margin-top: 0;
+     }
+ 
+diff --git a/internal/frontend/resources/keyboardManager.js b/internal/frontend/resources/keyboard-manager.js
+similarity index 98%
+rename from internal/frontend/resources/keyboardManager.js
+rename to internal/frontend/resources/keyboard-manager.js
+index 68ea925..27f70cc 100644
+--- a/internal/frontend/resources/keyboardManager.js
++++ b/internal/frontend/resources/keyboard-manager.js
+@@ -9,7 +9,6 @@ class KeyboardManager {
+       size24:       "3",
+       size32:       "4",
+       undo:         "z",
+-      
+       // multiple modifiers should be separated by +, for example "ctrl+shift"
+       undoModifier: "ctrl",
+     }
+diff --git a/internal/frontend/resources/keyboardmanager.js b/internal/frontend/resources/keyboardmanager.js
+new file mode 100644
+index 0000000..27f70cc
+--- /dev/null
++++ b/internal/frontend/resources/keyboardmanager.js
+@@ -0,0 +1,22 @@
++class KeyboardManager {
++  constructor() {
++    this.keys = {
++      bucket:       "w",
++      pen:          "q",
++      rubber:       "e",
++      size8:        "1",
++      size16:       "2",
++      size24:       "3",
++      size32:       "4",
++      undo:         "z",
++      // multiple modifiers should be separated by +, for example "ctrl+shift"
++      undoModifier: "ctrl",
++    }
++  }
++
++  get(key) {
++    return this.keys[key]
++  }
++}
++
++export default KeyboardManager;
+diff --git a/internal/frontend/templates/favicon.html b/internal/frontend/templates/favicon.html
+index c097064..ff9f06d 100644
+--- a/internal/frontend/templates/favicon.html
++++ b/internal/frontend/templates/favicon.html
+@@ -1,6 +1 @@
+-{{define "favicon-decl"}}
+-<link rel="icon" type="image/svg+xml" href='{{.RootPath}}/resources/{{.WithCacheBust "favicon.svg"}}' sizes="any">
+-<link rel="icon" type="image/png" sizes="16x16" href='{{.RootPath}}/resources/{{.WithCacheBust "favicon_16.png"}}'>
+-<link rel="icon" type="image/png" sizes="32x32" href='{{.RootPath}}/resources/{{.WithCacheBust "favicon_32.png"}}'>
+-<link rel="icon" type="image/png" sizes="92x92" href='{{.RootPath}}/resources/{{.WithCacheBust "favicon_92.png"}}'>
+-{{end}}
++{{define "favicon-decl"}}{{end}}
+diff --git a/internal/frontend/templates/index.html b/internal/frontend/templates/index.html
+index 2f437ce..d9ac3ff 100644
+--- a/internal/frontend/templates/index.html
++++ b/internal/frontend/templates/index.html
+@@ -14,14 +14,6 @@
+     <link rel="canonical" href="{{.CanonicalURL}}" />
+     {{if not .AllowIndexing}}
+     <meta name="robots" content="noindex, nofollow">{{end}}
+-    {{if ne "" .RootURL}}
+-    <meta property="og:image" content="{{.RootURL}}{{.RootPath}}/resources/logo.png">
+-    <meta property="og:image:type" content="image/png">
+-    <meta property="og:image:width" content="1600">
+-    <meta property="og:image:height" content="800">
+-    <meta property="twitter:image" content="{{.RootURL}}{{.RootPath}}/resources/logo.png">
+-    <meta name="twitter:card" content="summary_large_image">
+-    {{end}}
+     {{template "non-static-css-decl" .}}
+     <link rel="stylesheet" type="text/css" href='{{.RootPath}}/resources/{{.WithCacheBust "root.css"}}' />
+     <link rel="stylesheet" type="text/css" href='{{.RootPath}}/resources/{{.WithCacheBust "index.css"}}' />
+@@ -34,7 +26,7 @@
+   <body {{if eq .Translation.IsRtl true}} dir="rtl" {{end}}>
+     <div id="app">
+         <div class="home">
+-            <img id="logo" src='{{.RootPath}}/resources/{{.WithCacheBust "logo.svg"}}' alt="Scribble.rs logo">
++            <h1 id="logo">Scribble.rs</h1>
+             <div id="home-choices">
+                 <div class="home-choice">
+                     <div class="home-choice-inner">
+diff --git a/internal/frontend/templates/non-static-css.html b/internal/frontend/templates/non-static-css.html
+index b12e411..e96dc77 100644
+--- a/internal/frontend/templates/non-static-css.html
++++ b/internal/frontend/templates/non-static-css.html
+@@ -3,7 +3,7 @@
+ {{define "non-static-css-decl"}}
+ <style>
+     :root {
+-        --scribble-background: url('{{.RootPath}}/resources/{{.WithCacheBust "background.png"}}');
++        --scribble-background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0));
+     }
+ </style>
+ {{end}}

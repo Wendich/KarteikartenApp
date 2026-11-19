@@ -1,0 +1,31 @@
+[Unit]
+Description=P2Pool Mini mit eigener primaerer Monero-Adresse
+After=blueprinthub-monero.service
+Wants=blueprinthub-monero.service
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -u %h/.local/share/blueprinthub/mining/p2pool_runtime.py p2pool
+WorkingDirectory=%h/.local/share/blueprinthub/p2pool
+UMask=0077
+NoNewPrivileges=yes
+Nice=19
+CPUSchedulingPolicy=idle
+CPUWeight=1
+CPUQuota=100%
+IOWeight=1
+IOSchedulingClass=idle
+MemoryHigh=1536M
+MemoryMax=2G
+MemorySwapMax=0
+OOMScoreAdjust=500
+TimeoutStopSec=30
+KillMode=control-group
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=default.target

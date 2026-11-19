@@ -59,9 +59,7 @@ public class PasswortAendernModel : PageModel
         benutzer.PasswortHash = PasswortHasher.Hashen(neuesPasswort);
         await _db.SaveChangesAsync();
 
-        var identity = new ClaimsIdentity(
-            new[] { new Claim(ClaimTypes.Name, benutzer.Benutzername) },
-            CookieAuthenticationDefaults.AuthenticationScheme);
+        var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity));

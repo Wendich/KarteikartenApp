@@ -1,0 +1,29 @@
+services:
+  scribble:
+    image: blueprinthub-scribble:1bda7ed8b880bb598dede5096c0e2f3f58abe0b8
+    build:
+      context: ${SCRIBBLE_SOURCE_DIR:?Set SCRIBBLE_SOURCE_DIR to the pinned Scribble source directory}
+      dockerfile: linux.Dockerfile
+      args:
+        VERSION: 1bda7ed8b880bb598dede5096c0e2f3f58abe0b8
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8089:8080"
+    environment:
+      PORT: "8080"
+      ROOT_PATH: "/spiele/scribble"
+      ROOT_URL: "https://blueprinthub.org"
+      CANONICAL_URL: "https://blueprinthub.org/spiele/scribble/"
+      CORS_ALLOWED_ORIGINS: "https://blueprinthub.org,https://www.blueprinthub.org"
+      ALLOW_INDEXING: "false"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 30s

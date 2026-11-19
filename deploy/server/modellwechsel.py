@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Privater, serialisierter Wechsel genau zweier gepruefter lokaler GGUF-Modelle."""
+import argparse
+import contextlib
+import errno
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = Path.home() / "KI-Ordner/Karteikarten App"
+CONFIG = ROOT / "Karteikarten WebApp/appsettings.Production.json"
+STATE = Path.home() / ".local/share/blueprinthub/modellwechsel"
+IMAGE = "sha256:e2c6eb94324ad55e5dff32d85b81f56b93f5bb866c877c5c439bf16d7c3b69eb"
+OLD_BACKUP = "llama-qwen36-vor-wechsel"
+MINING = "blueprinthub-mining.service"
+PROXY = "blueprinthub-modellzugang.service"
+MODELS = {
+    "35b": {
+        "id": "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K",
+        "path": "/models/models--unsloth--Qwen3.6-35B-A3B-GGUF/snapshots/"
+                "a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q6_K.gguf",
+        "files": [("Qwen3.6-35B-A3B-UD-Q6_K.gguf", 29308320736)],
+        "ncmoe": "24", "params": (34660610688, 34660610688),
+    },
+    "122b": {
+        "id": "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL",
+        "path": "/models/qwen35-122b-ud-q4-k-xl/"
+                "Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf",
+        "files": [
+            ("Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf", 10943552),
+            ("Qwen3.5-122B-A10B-UD-Q4_K_XL-00002-of-00003.gguf", 49640779424),
+            ("Qwen3.5-122B-A10B-UD-Q4_K_XL-00003-of-00003.gguf", 27378273056),
+        ],
+        "ncmoe": "45", "params": (122111526912, 122111526912),
+    },
+}
+HASHES = [
+    "467c9bd92ea518539cf75bf5a5fbfbd35e9a0b40d766ccaa67bf120e12041df3",
+    "ecdbd42d43b0df9fa0ef9a584e09e95a43966ef03a122aba0b87a99d44d9ad98",
+    "13300e0f059e6fa21aa0fabde2a554f9deea366c0e54f268045769b214b28c97",
+]
+
+
+class Refused(RuntimeError):
+    pass
+
+
+def command(*args):
+    result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode:
+        # Docker/HTTP diagnostics can contain private configuration: never echo them.
+        raise Refused("Serverkommando fehlgeschlagen: " + args[0])
+    return result.stdout.strip()
+
+
+def inspect(name="llama"):
+    return json.loads(command("docker", "inspect", name))[0]
+
+
+def credentials():
+    data = json.loads(CONFIG.read_text())["LokaleKi"]
+    key = Path(data["SchluesselDatei"]).read_text().strip()
+    if not key or "\n" in key or "\r" in key:
+        raise Refused("Private Produktions-Schluesseldatei ist ungueltig.")
+    return key
+
+
+def api(path, payload=None, port=8081, timeout=15):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}" + path,
+        headers={"Authorization": "Bearer " + credentials()})
+    if payload is not None:
+        request.data = json.dumps(payload).encode()
+        request.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def write_state(phase, **details):
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = STATE / "wechsel.json"
+    pending = STATE / "wechsel.json.neu"
+    with pending.open("w") as file:
+        os.chmod(pending, 0o600)
+        json.dump({"phase": phase, "zeit": time.time(), **details}, file, indent=2)
+        file.write("\n")
+        file.flush()
+        os.fsync(file.fileno())
+    pending.replace(target)
+
+
+@contextlib.contextmanager
+def admission_lock(exclusive):
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (STATE / "zugang.lock").open("a") as lock:
+        os.chmod(lock.name, 0o600)
+        try:
+            fcntl.flock(lock, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("Laufende Anfrage oder Modellwechsel; Wechsel verweigert.")
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def intake_lock():
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (STATE / "intake.lock").open("a+b") as lock:
+        os.chmod(lock.name, 0o600)
+        try:
+            # POSIX byte-range locks interoperate with .NET FileStream.Lock(0, 1).
+            fcntl.lockf(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0, os.SEEK_SET)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN):
+                raise Refused("Laufende Gateway-Anfrage; Intake-Lock belegt, Wechsel verweigert.")
+            raise
+        try:
+            if os.fstat(lock.fileno()).st_size == 0:
+                lock.write(b"\0")
+                lock.flush()
+            yield
+        finally:
+            fcntl.lockf(lock.fileno(), fcntl.LOCK_UN, 1, 0, os.SEEK_SET)
+
+
+def option(args, flag):
+    if args.count(flag) != 1 or args.index(flag) + 1 >= len(args):
+        raise Refused("Modellargument fehlt oder ist mehrdeutig: " + flag)
+    return args[args.index(flag) + 1]
+
+
+def identify(container, legacy=False):
+    args = container["Args"]
+    if "-hf" in args:
+        if legacy and option(args, "-hf") == MODELS["35b"]["id"]:
+            return "35b"
+        raise Refused("Automatisches Herunterladen ist im Wechselmanager nicht erlaubt.")
+    for name, model in MODELS.items():
+        if "-m" in args and option(args, "-m") == model["path"]:
+            aliases = option(args, "--alias")
+            if aliases == model["id"] or (
+                legacy and name == "122b"
+                and aliases == MODELS["122b"]["id"] + "," + MODELS["35b"]["id"]
+            ):
+                return name
+    raise Refused("GGUF-Pfad oder API-Alias entspricht keinem freigegebenen Modell.")
+
+
+def validate(container, legacy=False):
+    name = identify(container, legacy)
+    host = container["HostConfig"]
+    required = {"NetworkMode": "host", "IpcMode": "host", "CpusetCpus": "48-95",
+                "ShmSize": 8589934592, "Privileged": False, "Memory": 0}
+    if any(host.get(key) != value for key, value in required.items()):
+        raise Refused("Host-, Speicher- oder CPU-Konfiguration wurde veraendert.")
+    if host.get("CpusetMems") != "0,1" and not (
+        legacy and name == "35b" and host.get("CpusetMems") == ""
+    ):
+        raise Refused("RAM muss auf beiden NUMA-Knoten verfuegbar sein.")
+    if container["Image"] != IMAGE or container["Path"] != "llama-server":
+        raise Refused("Unbekanntes Modellimage oder Entrypoint.")
+    if host.get("CapAdd") or host.get("DeviceRequests"):
+        raise Refused("Unerwartete Containerrechte oder GPU-Konfiguration.")
+    if host.get("SecurityOpt") != ["label=disable"] or host.get("GroupAdd") != ["video"]:
+        raise Refused("Unerwartete Container-Sicherheitskonfiguration.")
+    devices = {(d["PathOnHost"], d["PathInContainer"], d["CgroupPermissions"])
+               for d in host.get("Devices", [])}
+    if devices != {("/dev/kfd", "/dev/kfd", "rwm"), ("/dev/dri", "/dev/dri", "rwm")}:
+        raise Refused("GPU-Geraetemapping wurde veraendert.")
+    mounts = {(m["Source"], m["Destination"], m["RW"])
+              for m in container["Mounts"] if m["Type"] == "bind"}
+    expected = {("/srv/models", "/models", True), ("/srv/llama", "/secrets", False),
+                (str(Path.home() / "rocblas-633/library"), "/opt/rocm/lib/rocblas/library", False)}
+    if mounts != expected or len(container["Mounts"]) != 3:
+        raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
+    args = container["Args"]
+    checks = {"--api-key-file": "/secrets/api-key", "-c": "16384", "-ngl": "99",
+              "-ncmoe": MODELS[name]["ncmoe"], "-t": "24", "-fa": "off",
+              "--load-mode": "none", "--port": "8080" if legacy else "8081",
+              "--host": "0.0.0.0" if legacy else "127.0.0.1"}
+    if not legacy or name == "122b":
+        checks.update({"-np": "1", "-b": "512", "-ub": "128"})
+    if any(option(args, k) != v for k, v in checks.items()):
+        raise Refused("Kontext-, Slot-, Offload- oder API-Konfiguration wurde veraendert.")
+    if not all(flag in args for flag in ["--jinja", "--no-mmproj"]):
+        raise Refused("Erforderliche Modellargumente fehlen.")
+    expected_args = set(checks) | {"-m", "--alias", "-hf", "--jinja", "--no-mmproj"}
+    if any(arg.startswith("-") and arg not in expected_args for arg in args):
+        raise Refused("Unerwartete Modellargumente; kein automatisches Ueberschreiben.")
+    policy = host["RestartPolicy"]["Name"]
+    if policy != "always" and not (legacy and name == "35b" and policy == "no"):
+        raise Refused("Restartpolicy entspricht nicht der freigegebenen Konfiguration.")
+    env = dict(value.split("=", 1) for value in container["Config"]["Env"])
+    if env.get("LLAMA_CACHE") != "/models" or env.get("HSA_OVERRIDE_GFX_VERSION") != "9.0.6":
+        raise Refused("ROCm-Umgebungsvariablen wurden veraendert.")
+    return name
+
+
+def validate_files(name):
+    model = MODELS[name]
+    folder = Path("/srv/models") / Path(model["path"]).relative_to("/models").parent
+    for filename, size in model["files"]:
+        path = folder / filename
+        if not path.is_file() or path.stat().st_size != size:
+            raise Refused("Verifiziertes GGUF fehlt oder hat eine andere Groesse: " + filename)
+        with path.open("rb") as file:
+            if file.read(8) != b"GGUF\x03\x00\x00\x00":
+                raise Refused("GGUF-v3-Dateikopf fehlt: " + filename)
+    if name == "122b":
+        manifest = json.loads((folder / "manifest.json").read_text())
+        if (manifest.get("repository") != "unsloth/Qwen3.5-122B-A10B-GGUF"
+            or manifest.get("revision") != "51eab4d59d53f573fb9206cb3ce613f1d0aa392b"
+            or manifest.get("quantization") != "UD-Q4_K_XL"
+            or manifest.get("files") != [
+                {"name": f, "bytes": b, "sha256": h}
+                for (f, b), h in zip(model["files"], HASHES)
+            ]):
+            raise Refused("Download-Pruefmanifest stimmt nicht mit der freigegebenen Revision ueberein.")
+
+
+def idle(port):
+    if api("/health", port=port).get("status") != "ok":
+        raise Refused("Modell ist nicht bereit; Wechsel verweigert.")
+    slots = api("/slots", port=port)
+    if not isinstance(slots, list) or len(slots) != 1:
+        raise Refused("Genau ein autorisierter Modellslot wird erwartet.")
+    if slots[0].get("is_processing") is not False:
+        raise Refused("Laufende oder unbekannte Slot-Anfrage; Wechsel verweigert.")
+
+
+def verify_models(name, port=8081):
+    data = api("/v1/models", port=port).get("data")
+    if not isinstance(data, list) or len(data) != 1 or data[0].get("id") != MODELS[name]["id"]:
+        raise Refused("Tatsaechliche API-Modellkennung passt nicht zum geladenen GGUF.")
+    meta = data[0].get("meta", {})
+    low, high = MODELS[name]["params"]
+    if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") != 16384:
+        raise Refused("Tatsaechliche Parameterzahl oder Kontext passt nicht zum Modell.")
+    return meta
+
+
+def ready(name):
+    deadline = time.monotonic() + 1200
+    while time.monotonic() < deadline:
+        container = inspect()
+        state = container["State"]
+        if state["Status"] != "running" or state.get("OOMKilled") or state.get("Restarting"):
+            raise Refused("Modellcontainer ist nicht stabil.")
+        try:
+            healthy = api("/health").get("status") == "ok"
+        except urllib.error.HTTPError as error:
+            if error.code not in (502, 503):
+                raise Refused("Autorisierter API-Test wurde abgelehnt.")
+            healthy = False
+        except OSError:
+            healthy = False
+        if healthy:
+            idle(8081)
+            return verify_models(name)
+        time.sleep(3)
+    raise Refused("Modell nach 20 Minuten nicht bereit.")
+
+
+def completion(name):
+    result = api("/v1/chat/completions", {
+        "model": MODELS[name]["id"],
+        "messages": [{"role": "user", "content": "Antworte nur mit dem Wort OK."}],
+        "max_tokens": 8, "temperature": 0,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }, timeout=300)
+    if result.get("model") != MODELS[name]["id"]:
+        raise Refused("Antwort identifiziert ein anderes Modell.")
+    content = result.get("choices", [{}])[0].get("message", {}).get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise Refused("Keine sichtbare kurze Modellantwort.")
+    return content.strip()[:100]
+
+
+def ready_proxy(name, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            healthy = api("/health", port=8080, timeout=3).get("status") == "ok"
+        except (OSError, urllib.error.HTTPError):
+            healthy = False
+        if healthy:
+            return verify_models(name, port=8080)
+        time.sleep(.2)
+    raise Refused("Autorisierter Modellzugang ist noch nicht bereit.")
+
+
+def create(name):
+    model = MODELS[name]
+    command("docker", "create", "--name", "llama", "--restart", "always",
+            "--network", "host", "--ipc", "host", "--security-opt", "label=disable",
+            "--device", "/dev/kfd", "--device", "/dev/dri", "--group-add", "video",
+            "--cpuset-cpus", "48-95", "--cpuset-mems", "0,1", "--shm-size", "8g",
+            "-e", "LLAMA_CACHE=/models", "-e", "HSA_OVERRIDE_GFX_VERSION=9.0.6",
+            "-v", "/srv/models:/models", "-v", "/srv/llama:/secrets:ro",
+            "-v", str(Path.home() / "rocblas-633/library") + ":/opt/rocm/lib/rocblas/library:ro",
+            IMAGE, "llama-server", "-m", model["path"], "--alias", model["id"],
+            "-ngl", "99", "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384",
+            "-np", "1", "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
+            "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
+            "--host", "127.0.0.1", "--port", "8081")
+
+
+def service_active(name):
+    result = subprocess.run(["systemctl", "--user", "is-active", name],
+                            capture_output=True, text=True)
+    return result.returncode == 0
+
+
+def switch(name, bootstrap=False, restart=False):
+    credentials()
+    with admission_lock(True), intake_lock():
+        previous = inspect()
+        old = validate(previous, legacy=bootstrap)
+        port = 8080 if bootstrap else 8081
+        if not bootstrap and not service_active(PROXY):
+            raise Refused("Autorisierter Modellzugang ist nicht aktiv.")
+        validate_files(name)
+        validate_files(old)
+        idle(port)
+        verify_models(old, port)
+        if old == name and not bootstrap and not restart:
+            return {"aktiv": old, "model_id": MODELS[old]["id"], "bereits_aktiv": True}
+        mining_was_active = service_active(MINING)
+        backup = "llama-vor-modellwechsel-" + str(time.time_ns())
+        write_state("wechsel", vorher=old, ziel=name, mining_was_active=mining_was_active)
+        stopped = False
+        new_created = False
+        renamed = False
+        try:
+            if mining_was_active:
+                command("systemctl", "--user", "stop", MINING)
+            if service_active(MINING):
+                raise Refused("Mining konnte nicht sicher angehalten werden.")
+            # A second authorized slot read catches direct legacy traffic before initial deployment.
+            idle(port)
+            command("docker", "stop", "--time", "30", "llama")
+            stopped = True
+            command("docker", "update", "--restart", "no", "llama")
+            command("docker", "rename", "llama", backup)
+            renamed = True
+            create(name)
+            new_created = True
+            command("docker", "start", "llama")
+            validate(inspect())
+            meta = ready(name)
+            response = completion(name)
+            idle(8081)
+            if bootstrap:
+                command("systemctl", "--user", "start", PROXY)
+            ready_proxy(name)
+            result = {"aktiv": name, "model_id": MODELS[name]["id"],
+                      "gguf": MODELS[name]["path"], "meta": meta, "antwort": response,
+                      "vorher_container": backup, "mining_was_active": mining_was_active}
+            write_state("bereit", **result)
+            with (STATE / "pruefungen.jsonl").open("a") as audit:
+                os.chmod(audit.name, 0o600)
+                audit.write(json.dumps({"zeit": time.time(), **result}) + "\n")
+            if mining_was_active:
+                command("systemctl", "--user", "start", MINING)
+            return result
+        except BaseException:
+            if bootstrap and service_active(PROXY):
+                command("systemctl", "--user", "stop", PROXY)
+            if new_created:
+                with contextlib.suppress(Exception):
+                    command("docker", "stop", "--time", "30", "llama")
+                if inspect()["State"]["Status"] == "running":
+                    write_state("fehlgeschlagen", grund="Neuer Container nicht sicher angehalten.")
+                    raise Refused("Rueckfall verweigert: neuer Container laeuft noch; Mining bleibt gestoppt.")
+                failed = "llama-fehlgeschlagen-" + str(time.time_ns())
+                command("docker", "update", "--restart", "no", "llama")
+                command("docker", "rename", "llama", failed)
+            if stopped:
+                if renamed:
+                    command("docker", "rename", backup, "llama")
+                command("docker", "update", "--restart", "always", "llama")
+                command("docker", "start", "llama")
+            write_state("fehlgeschlagen", vorher=old, ziel=name,
+                        grund="Wechsel fehlgeschlagen; vorheriger Container wieder gestartet, Mining bleibt gestoppt.")
+            raise Refused("Wechsel fehlgeschlagen. Vorheriger Container wieder gestartet; Mining bleibt gestoppt.")
+
+
+def menu():
+    print("Echter GGUF-Modellwechsel (kein blosser Aliaswechsel)")
+    print("1: Qwen 3.6 35B Q6_K\n2: Qwen 3.5 122B UD-Q4_K_XL\n3: Status\nEnter: Abbruch")
+    choice = input("Auswahl: ").strip()
+    if choice == "3":
+        return status()
+    if choice not in ("1", "2"):
+        return
+    name = "35b" if choice == "1" else "122b"
+    print("Wechselt tatsaechlich die Gewichte. Laufende Chats verhindern den Wechsel.")
+    if input("Zum Bestaetigen WECHSEL eingeben: ").strip() == "WECHSEL":
+        print(json.dumps(switch(name), indent=2, ensure_ascii=False))
+
+
+def status():
+    name = validate(inspect())
+    meta = verify_models(name)
+    slots = api("/slots")
+    return {"aktiv": name, "model_id": MODELS[name]["id"], "gguf": MODELS[name]["path"],
+            "meta": meta, "slot_belegt": any(s.get("is_processing") is not False for s in slots),
+            "zugang": json.loads((STATE / "wechsel.json").read_text()).get("phase")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("aktion", choices=["status", "wechsel", "neustart", "dialog"])
+    parser.add_argument("modell", nargs="?", choices=MODELS)
+    parser.add_argument("--initialisieren", action="store_true",
+                        help="Nur einmal bei Installation des geschuetzten API-Zugangs.")
+    args = parser.parse_args()
+    try:
+        if args.aktion == "dialog":
+            result = menu()
+        elif args.aktion == "status":
+            result = status()
+        else:
+            if args.aktion == "wechsel" and not args.modell:
+                parser.error("wechsel benoetigt 35b oder 122b")
+            name = args.modell or validate(inspect())
+            result = switch(name, bootstrap=args.initialisieren, restart=args.aktion == "neustart")
+        if result is not None:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+    except Exception as error:
+        if isinstance(error, Refused):
+            print(str(error), file=sys.stderr)
+        else:
+            print("Serverpruefung fehlgeschlagen (" + type(error).__name__ + "); keine privaten Details ausgegeben.",
+                  file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,12 +1,22 @@
 @page
 @model Karteikarten_WebApp.Pages.Konto.LoeschenModel
+@inject Karteikarten_WebApp.Services.LibreChatOptionen LibreChat
 @{
     ViewData["Title"] = "Konto löschen";
 }
 <div class="container my-4" style="max-width:560px;">
     <h1 class="h3">Konto löschen</h1>
+    @if (LibreChat.Aktiv)
+    {
+        <div class="alert alert-warning">
+            <strong>LibreChat zuerst löschen:</strong> LibreChat hat einen getrennten Datenspeicher.
+            Lösche dort vorab unter Einstellungen → Account dein LibreChat-Konto samt Chats
+            und API-Schlüsseln. Die folgende Aktion löscht nur die Daten dieser Webseite.
+            <a asp-page="/Konto/Ki" asp-page-handler="Oeffnen">LibreChat mit diesem Konto öffnen</a>
+        </div>
+    }
     <div class="alert alert-danger">
-        Dein Konto und <strong>alle</strong> Daten (Stapel, Karten, Notizen, Chats, API-Einstellungen, Community-Beiträge, Lernfortschritt) werden endgültig gelöscht.
+        Dein Konto und <strong>alle Daten dieser Webseite</strong> (Stapel, Karten, Notizen, bisherige Chats, API-Einstellungen, Community-Beiträge, Lernfortschritt) werden endgültig gelöscht.
         Das lässt sich nicht rückgängig machen. Exportiere vorher deine Karten als CSV.
     </div>
     @if (Model.Fehler is not null)

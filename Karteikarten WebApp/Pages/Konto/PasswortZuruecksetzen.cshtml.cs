@@ -59,8 +59,7 @@ public class PasswortZuruecksetzenModel : PageModel
         benutzer.WiederherstellungsHash = Wiederherstellung.Hashen(neuerCode);
         await _db.SaveChangesAsync();
 
-        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, benutzer.Benutzername) },
-            CookieAuthenticationDefaults.AuthenticationScheme);
+        var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         TempData["Wiederherstellungscode"] = neuerCode;
         return RedirectToPage("/Konto/Wiederherstellungscode");

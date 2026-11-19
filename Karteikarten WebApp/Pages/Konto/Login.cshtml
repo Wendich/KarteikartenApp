@@ -25,6 +25,7 @@
                 }
 
                 <form method="post">
+                    <input type="hidden" asp-for="ReturnUrl" />
                     <div class="mb-3">
                         <label asp-for="Benutzername" class="form-label fw-semibold"></label>
                         <input asp-for="Benutzername" class="form-control form-control-lg" autofocus />

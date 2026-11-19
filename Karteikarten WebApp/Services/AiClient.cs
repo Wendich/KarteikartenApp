@@ -155,7 +155,8 @@ public static class AiClient
     {
         var client = ClientFuer(anbieter);
         var lokal = LokaleKi.IstLokal(anbieter);
-        var url = (baseUrl ?? "").Trim().TrimEnd('/') + "/chat/completions";
+        var basis = (baseUrl ?? "").Trim().TrimEnd('/');
+        var url = basis + "/chat/completions";
 
         var nachrichten = new List<object>();
         if (!string.IsNullOrWhiteSpace(systemPrompt))
@@ -240,9 +241,24 @@ public static class AiClient
             }
         }
 
+        if (lokal && !string.IsNullOrWhiteSpace(model))
+        {
+            await ModellBetrieb.AnfordernAsync(client, basis, apiKey, model);
+        }
+        using var freigabe = lokal ? await ModellBetrieb.FreigabeAsync() : null;
+        if (lokal && !string.IsNullOrWhiteSpace(model)
+            && !await ModellBetrieb.IstGeladenAsync(client, basis, apiKey, model))
+        {
+            throw new InvalidOperationException(
+                "Das ausgewaehlte Modell ist nicht geladen. Zuerst auf dem Serverdesktop Qwen Modell wechseln verwenden.");
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = JsonContent.Create(body);
+        request.Content = lokal
+            ? new StringContent(JsonSerializer.Serialize(body, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                Encoding.UTF8, "application/json")
+            : JsonContent.Create(body);
 
         using var response = await client.SendAsync(request);
         var antwortText = await response.Content.ReadAsStringAsync();

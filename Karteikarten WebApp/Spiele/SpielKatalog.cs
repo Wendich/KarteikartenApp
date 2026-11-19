@@ -67,5 +67,29 @@ public static class SpielKatalog
                 "Es herrscht Farb- und Trumpfzwang: Was ausgespielt wurde, musst du bedienen, sonst darfst du abwerfen oder stechen. Den Stich gewinnt der höchste Trumpf oder die höchste Karte der ausgespielten Farbe.",
                 "Die Spielpartei braucht 61 von 120 Augen. Mit Klopfen (nach den ersten vier Karten) und Contra/Re lässt sich der Einsatz erhöhen.",
             }, "Pagat.com: Bavarian Schafkopf", "https://www.pagat.com/schafkopf/bavarian.html")),
+
+        new SpielInfo(
+            "blockerino", "🧱 Blockerino", "/Spiele/Blockerino/Index",
+            "Einzelspieler-Blockpuzzle: Platziere Formen auf dem Raster und räume vollständige Reihen und Spalten ab.",
+            new[] { "Einzelspieler", "Im Browser", "MIT-Lizenz" },
+            new SpielAnleitung(new[]
+            {
+                "Wähle einen der angebotenen Blöcke und platziere ihn auf einem freien Bereich des Spielfelds.",
+                "Vervollständige eine waagerechte Reihe oder senkrechte Spalte, um die belegten Felder abzuräumen.",
+                "Plane mehrere Züge voraus: Die Partie endet, sobald keiner der übrigen Blöcke mehr auf das Feld passt.",
+                "Sammle möglichst viele Punkte und starte anschließend eine neue Runde.",
+            }, "Blockerino auf GitHub (MIT)", "https://github.com/tokaa1/blockerino")),
+
+        new SpielInfo(
+            "scribble", "🎨 Scribble.rs", "/Spiele/Scribble/Index",
+            "Zeichne Begriffe und lass Freunde raten. Erstelle einen Raum und teile den Einladungslink für eine gemeinsame Runde.",
+            new[] { "2–24 Spieler", "Echtzeit-Mehrspieler", "Mehrsprachig" },
+            new SpielAnleitung(new[]
+            {
+                "Erstelle einen Raum und wähle Sprache sowie Runden- und Zeitoptionen.",
+                "Teile den Einladungslink mit den anderen Mitspielenden; sie öffnen ihn im Browser und geben einen Namen ein.",
+                "Wer an der Reihe ist, zeichnet den angezeigten Begriff. Die anderen raten über den Chat.",
+                "Je früher ein Begriff erraten wird, desto mehr Punkte gibt es. Danach zeichnet die nächste Person.",
+            }, "Scribble.rs: Projekt und Spiel", "https://github.com/scribble-rs/scribble.rs")),
     };
 }

@@ -1,0 +1,30 @@
+[Unit]
+Description=Begrenzter Monero Pruned Node fuer P2Pool
+After=network-online.target blueprinthub.service
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -u %h/.local/share/blueprinthub/mining/p2pool_runtime.py node
+WorkingDirectory=%h/.local/share/blueprinthub/monero
+UMask=0077
+NoNewPrivileges=yes
+Nice=19
+CPUSchedulingPolicy=idle
+CPUWeight=1
+CPUQuota=200%
+IOWeight=1
+IOSchedulingClass=idle
+MemoryHigh=3G
+MemoryMax=4G
+MemorySwapMax=0
+OOMScoreAdjust=500
+TimeoutStopSec=30
+KillMode=control-group
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=default.target

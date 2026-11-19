@@ -86,8 +86,7 @@ public class RegistrierenModel : PageModel
         await _db.SaveChangesAsync();
 
         // Direkt nach der Registrierung anmelden.
-        var claims = new List<Claim> { new(ClaimTypes.Name, benutzer.Benutzername) };
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
 
         TempData["Wiederherstellungscode"] = code;
