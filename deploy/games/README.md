@@ -20,6 +20,6 @@ Die Spieleübersicht verwendet `Spiele/SpielKatalog.cs`; die zugehörigen Razor-
 - `scribble-resource.patch` begrenzt die parallelen Go-Buildjobs auf zwei; beide Patches lassen sich auf den angegebenen Commit anwenden.
 - Der Container wird mit `deploy/games/compose.yml` gebaut. Er bindet ausschließlich an `127.0.0.1:8089`; die Website leitet `/spiele/scribble/` einschließlich WebSocket-Verbindungen per YARP weiter.
 - Die Keyboard-Ressource verwendet einen kleingeschriebenen, neu benannten Pfad für Linux; ein Alias fängt bereits gespeicherte Browser-Weiterleitungen ab. Der Website-Canonicalizer bewahrt außerdem den Originalfall innerhalb dieses Spielpfads.
-- Für einen erneuten Build muss `SCRIBBLE_SOURCE_DIR` auf den gepinnten, entsprechend angepassten Quellcode zeigen.
+- Der gepinnte, bereits gepatchte Quellcode (ohne Markendateien) liegt unter `deploy/games/scribble-src/`. Neu bauen: `SCRIBBLE_SOURCE_DIR="$PWD/deploy/games/scribble-src" docker compose -f deploy/games/compose.yml up -d --build`.
 
 Für Websiteänderungen zuerst `python3 deploy/librechat/gateway_aktivieren.py --nur-pruefen` ausführen und danach den abgesicherten Aktivierungsweg des Skripts verwenden.

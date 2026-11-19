@@ -15,15 +15,12 @@ wwwroot/uploads/
 # Enthaelt Pfade, Hostnamen und die Freigabeliste des eigenen Sprachmodells.
 appsettings.Production.json
 
-# ---- Grosse Fremd- und Bauartefakte ----
-# Kein Quellcode, sondern heruntergeladene bzw. kompilierte Dateien.
-# Der vollstaendige Bestand liegt weiterhin in der USB-Sicherung (siehe BACKUP.md).
-**/App_Data/openttd/server/
-**/Data/Tools/openschafkopf/openschafkopf
-**/wwwroot/spiele/openttd/engine/
+# OpenTTD-Engine, OpenTTD-Server und openschafkopf sind bewusst versioniert,
+# damit ein frischer Klon alle Spiele enthaelt.
 
 # ---- Sonstiges ----
 *.swp
 *~
 .DS_Store
 .aider*
+__pycache__/

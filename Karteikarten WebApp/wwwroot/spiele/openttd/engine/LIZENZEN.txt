@@ -1,0 +1,88 @@
+OpenTTD 15.3 – selbstgehostete Browser-Engine
+==========================================
+
+Dies ist der offizielle OpenTTD-Emscripten-Port mit den im Quellenverzeichnis
+offengelegten Integrationsänderungen. OpenTTD ist freie Software, kein
+Transport-Tycoon-Originalprodukt. Keine Original-TTD-Grafiken/Sounds enthalten.
+Die jeweiligen Autoren behalten ihre Urheberrechte.
+
+OpenTTD 15.3:
+  Copyright OpenTTD-Team und Mitwirkende, siehe CREDITS.md im Quellarchiv.
+  GNU General Public License, Version 2.
+  Vollständiger Lizenztext: quellen/OpenTTD-COPYING.txt
+  Vollständiger Quelltext: quellen/openttd-15.3.tar.gz
+  Upstream: https://github.com/OpenTTD/OpenTTD/tree/15.3
+
+OpenGFX 7.1:
+  Freies Grafikset der OpenGFX-Mitwirkenden.
+  GNU General Public License v2.
+  Lizenztext: quellen/OpenGFX-LICENSE.txt
+  Vollständige bevorzugte Quelldateien: quellen/opengfx-7.1-source.tar.xz
+  Upstream: https://cdn.openttd.org/opengfx-releases/7.1/
+
+OpenSFX 1.0.3 (unverändertes vollständiges Soundset):
+  Sounds: Creative Commons Attribution-ShareAlike 3.0 Unported.
+  Übrige Dateien: GPL v2 oder neuer / CDDL 1.1 (dual-lizenziert).
+  Autoren: die OpenSFX-Mitwirkenden; vollständige Einzelzuordnung der
+  Soundautoren und Editoren in quellen/OpenSFX-README.txt, Abschnitt 4,
+  sowie src/opensfx.sfo im Quellarchiv. Diese Namensnennungen bleiben erhalten.
+  Vollständige Lizenztexte: quellen/OpenSFX-LICENSE.txt
+  Bevorzugte Quellen: quellen/opensfx-1.0.3-source.tar.xz
+  Komplettes Basisset einschließlich Lizenz/Readme: quellen/opensfx-1.0.3.tar
+  Upstream: https://cdn.openttd.org/opensfx-releases/1.0.3/
+  Es wurden keine Sounds bearbeitet; lediglich in OpenTTDs Datenpaket gebündelt.
+
+Lokale Änderungen / Buildanleitung (GPL v2):
+  Direkt herunterladbares Gesamtarchiv: quellen/integration-15.3.tar.gz
+  quellen/browser.patch
+  quellen/persistence-pre.js
+  quellen/build.sh
+  quellen/README.md
+  Die unveränderten Upstreamquellen zusammen mit diesen Dateien entsprechen
+  dem ausgelieferten Browser-Build. Buildwerkzeuge und Zwischenprodukte bleiben
+  außerhalb des Webroots; es werden keine Benutzerprofile mitgeliefert.
+
+Emscripten 3.1.57:
+  Copyright Emscripten authors.
+  MIT / University of Illinois NCSA Open Source License.
+  Lizenz: quellen/Emscripten-LICENSE.txt
+  Quellen einschließlich Systemlaufzeit: quellen/emscripten-3.1.57.tar.gz
+  SDK-Skripte: quellen/emsdk-3.1.57.tar.gz
+  https://github.com/emscripten-core/emscripten/tree/3.1.57
+
+SDL 2.28.4:
+  Copyright Sam Lantinga und weitere Mitwirkende, zlib-Lizenz.
+  Lizenz: quellen/SDL-LICENSE.txt
+  Quellen: quellen/sdl-2.28.4.zip
+  https://github.com/libsdl-org/SDL/tree/release-2.28.4
+
+zlib 1.2.13:
+  Copyright Jean-loup Gailly und Mark Adler, zlib-Lizenz.
+  Lizenz: quellen/zlib-LICENSE.txt
+  Quellen: quellen/zlib-1.2.13.tar.gz
+  https://github.com/madler/zlib/tree/v1.2.13
+
+libpng 1.6.39:
+  PNG Reference Library License; Copyright siehe vollständiger Lizenztext.
+  Lizenz: quellen/libpng-LICENSE.txt
+  Quellen: quellen/libpng-1.6.39.tar.gz
+  https://storage.googleapis.com/webassembly/emscripten-ports/libpng-1.6.39.tar.gz
+
+XZ/liblzma 5.4.6:
+  liblzma überwiegend Public Domain; vollständige Zuordnung der Komponenten
+  und weiteren Lizenzen in COPYING und den Quelldateien.
+  Hinweise: quellen/xz-COPYING.txt
+  Quellen mit sämtlichen Lizenztexten: quellen/xz-5.4.6.tar.xz
+  https://github.com/tukaani-project/xz/tree/v5.4.6
+
+LLVM libc++ / libc++abi:
+  Apache License 2.0 with LLVM exceptions, siehe
+  quellen/LLVM-libcxx-LICENSE.txt und die Systemquellen im Emscripten-Archiv.
+
+Weitere im OpenTTD-Quellarchiv enthaltene Komponenten (u.a. fmt und freie
+Schriften) besitzen eigene Hinweise unter src/3rdparty bzw. media/baseset.
+Diese Hinweise und Lizenztexte bleiben im vollständigen Archiv erhalten.
+
+KEINE GEWÄHRLEISTUNG. Maßgeblich sind die vollständigen jeweiligen Lizenztexte.
+Freie Weitergabe und Änderungen gemäß den jeweiligen Lizenzbedingungen.
+Quellen sind direkt hier zugänglich; ein externer Download ist nicht nötig.
