@@ -35,6 +35,9 @@
 }
 else
 {
-    <p>LibreChat ist noch nicht aktiviert.</p>
-    <a asp-page="/ApiChat/Index">Zum bisherigen API-Chat</a>
+    <p>Diese Installation betreibt kein eigenes LibreChat. Der Reiter „LibreChat“ öffnet die
+        Server-Instanz unter <strong>@Model.ChatUrl</strong>; die Anmeldung erfolgt dort mit deinem
+        BlueprintHub-Konto der Live-Seite.</p>
+    <a class="btn btn-primary mb-3" asp-page-handler="Oeffnen" target="_blank" rel="noopener">LibreChat öffnen</a>
+    <p><a asp-page="/ApiChat/Index">Zum API-Chat</a></p>
 }

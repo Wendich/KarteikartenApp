@@ -12,8 +12,7 @@ public sealed class KiModel(LibreChatOptionen optionen, LokaleKi lokal) : PageMo
 
     public void OnGet() { }
 
+    // Ohne eigene LibreChat-Instanz (z. B. localhost) wird die Server-Instanz unter ChatUrl geöffnet.
     public IActionResult OnGetOeffnen()
-        => optionen.Aktiv
-            ? Redirect(new Uri(new Uri(optionen.ChatUrl), "oauth/openid").AbsoluteUri)
-            : RedirectToPage("/ApiChat/Index");
+        => Redirect(new Uri(new Uri(optionen.ChatUrl), "oauth/openid").AbsoluteUri);
 }
