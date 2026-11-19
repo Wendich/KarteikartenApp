@@ -293,7 +293,12 @@ befehl_deploy() {
     [ "${raeume:-0}" -gt 0 ] && hinweis "$raeume offene OpenTTD-Räume gehen beim Neustart verloren."
 
     local pid
-    if pid="$(prod_pid)"; then
+    if systemctl --user is-active --quiet blueprinthub 2>/dev/null; then
+        # Dauerbetrieb über den Benutzerdienst (deploy/server/autostart.sh).
+        systemctl --user restart blueprinthub \
+            || { schlecht "Neustart von blueprinthub.service fehlgeschlagen."; return 1; }
+        gut "Produktion über blueprinthub.service neu gestartet"
+    elif pid="$(prod_pid)"; then
         # Kette: konsole -> start-kartei-app.sh -> start-produktion.sh -> dotnet.
         # Das Startskript hält einen flock; der Neustart klappt erst, wenn es
         # wirklich beendet ist und Port 5000 wieder frei ist.
@@ -322,7 +327,9 @@ befehl_deploy() {
     fi
 
     local verknuepfung="$HOME/Schreibtisch/Karteikarten-WebApp.desktop"
-    if [ -f "$verknuepfung" ] && command -v kioclient >/dev/null 2>&1; then
+    if systemctl --user is-active --quiet blueprinthub 2>/dev/null; then
+        :
+    elif [ -f "$verknuepfung" ] && command -v kioclient >/dev/null 2>&1; then
         kioclient exec "file://$verknuepfung" >/dev/null 2>&1 &
         disown 2>/dev/null || true
     else
