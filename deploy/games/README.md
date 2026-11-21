@@ -23,3 +23,14 @@ Die Spieleübersicht verwendet `Spiele/SpielKatalog.cs`; die zugehörigen Razor-
 - Der gepinnte, bereits gepatchte Quellcode (ohne Markendateien) liegt unter `deploy/games/scribble-src/`. Neu bauen: `SCRIBBLE_SOURCE_DIR="$PWD/deploy/games/scribble-src" docker compose -f deploy/games/compose.yml up -d --build`.
 
 Für Websiteänderungen zuerst `python3 deploy/librechat/gateway_aktivieren.py --nur-pruefen` ausführen und danach den abgesicherten Aktivierungsweg des Skripts verwenden.
+
+## Brettspiele (lan-games)
+
+- Upstream: [kbennett2000/lan-games](https://github.com/kbennett2000/lan-games), Commit `47da57fde05a28c23fedaecc1032300bfd25b967`
+- Lizenz: MIT; der Lizenztext liegt unter `wwwroot/spiele/brettspiele-LICENSE.txt`.
+- Der Quellcode liegt bereits gepatcht unter `deploy/games/brettspiele-src/` (ohne `.github`, `.claude`, `CLAUDE.md`, `docs`). `brettspiele-basepath.patch` setzt alle Client-Pfade (Assets, `/api`, Socket.io) auf `/spiele/brettspiele/` und aktiviert `trust proxy`, damit das Login-Limit pro Client-IP greift.
+- YARP leitet `/spiele/brettspiele/` mit `PathRemovePrefix` an `127.0.0.1:8090` weiter; der Server selbst läuft weiter unter `/`.
+- Geheimnis einmalig anlegen (nicht im Repo):
+  `install -m 600 /dev/null ~/.config/blueprinthub/brettspiele.env && echo "JWT_SECRET=$(openssl rand -hex 48)" > ~/.config/blueprinthub/brettspiele.env`
+- Bauen und starten: `SCRIBBLE_SOURCE_DIR="$PWD/deploy/games/scribble-src" docker compose -f deploy/games/compose.yml up -d --build brettspiele`
+- Konten und Spielstände liegen im Docker-Volume `games_brettspiele-daten`.

@@ -725,11 +725,12 @@ app.Use(async (kontext, next) =>
     var openttdSeite = kontext.Request.Path.Equals("/spiele/openttd", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.Equals("/spiele/openttd/", StringComparison.OrdinalIgnoreCase);
     var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
+    var brettspiele = kontext.Request.Path.StartsWithSegments("/spiele/brettspiele", StringComparison.OrdinalIgnoreCase);
     var einbettbar = openttdSpielfeld
         || kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase)
-        || scribbleSpiel;
-    var socketQuelle = (openttdSpielfeld || scribbleSpiel)
+        || scribbleSpiel || brettspiele;
+    var socketQuelle = (openttdSpielfeld || scribbleSpiel || brettspiele)
         && Uri.CheckHostName(kontext.Request.Host.Host) != UriHostNameType.Unknown
         ? (kontext.Request.IsHttps ? "wss://" : "ws://") + kontext.Request.Host.ToUriComponent()
         : "";
@@ -748,7 +749,7 @@ app.Use(async (kontext, next) =>
         "font-src 'self' data: https://cdn.jsdelivr.net; " +
         "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
         // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
-        (openttdSeite || openttdSpielfeld || scribbleSpiel ? "frame-src 'self' blob:; " : "") +
+        (openttdSeite || openttdSpielfeld || scribbleSpiel || brettspiele ? "frame-src 'self' blob:; " : "") +
         "object-src 'none'; base-uri 'self'; form-action 'self'" +
         (libreChat.Aktiv ? " " + new Uri(libreChat.ChatUrl).GetLeftPart(UriPartial.Authority) : "") +
         "; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
@@ -837,7 +838,9 @@ app.Use(async (kontext, next) =>
         && (HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
         && pfad.Any(char.IsUpper)
         && !pfad.StartsWith("/notizen/geteilt/", StringComparison.OrdinalIgnoreCase)
-        && !kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase))
+        && !kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase)
+        // Brettspiele-API: Spiel-IDs enthalten Großbuchstaben (nur der kleingeschriebene Proxy-Pfad).
+        && !pfad.StartsWith("/spiele/brettspiele/", StringComparison.Ordinal))
     {
         kontext.Response.Redirect(kontext.Request.PathBase + pfad.ToLowerInvariant() + kontext.Request.QueryString, permanent: true);
         return;

@@ -91,5 +91,18 @@ public static class SpielKatalog
                 "Wer an der Reihe ist, zeichnet den angezeigten Begriff. Die anderen raten über den Chat.",
                 "Je früher ein Begriff erraten wird, desto mehr Punkte gibt es. Danach zeichnet die nächste Person.",
             }, "Scribble.rs: Projekt und Spiel", "https://github.com/scribble-rs/scribble.rs")),
+
+        new SpielInfo(
+            "brettspiele", "🎲 Brettspiele (8)", "/Spiele/Brettspiele/Index",
+            "Acht rundenbasierte Klassiker für mehrere Personen: Grundstückshandel, Eroberung, Lebensweg, Schiffe versenken, Würfelpoker, Dame, Vier gewinnt und Tic-Tac-Toe. Mit Chat, Zuschauen und Spielstand-Speicherung.",
+            new[] { "1–8 Spieler", "Echtzeit-Mehrspieler", "Eigenes Spielkonto" },
+            new SpielAnleitung(new[]
+            {
+                "Registriere dich mit Benutzername und Passwort. Das Spielkonto gilt nur für die Brettspiele.",
+                "Wähle ein Spiel, stelle die Regeln ein und erstelle eine Partie.",
+                "Die anderen melden sich ebenfalls an und treten der Partie aus der Liste bei. Wer möchte, kann auch nur zuschauen.",
+                "Der Ersteller startet die Partie, sobald genug Leute da sind. Unterbrochene Partien lassen sich speichern und später fortsetzen.",
+                "Zu jedem Spiel gibt es im Spiel eine eigene Hilfe mit den genauen Regeln.",
+            }, "LAN Games auf GitHub (MIT)", "https://github.com/kbennett2000/lan-games")),
     };
 }

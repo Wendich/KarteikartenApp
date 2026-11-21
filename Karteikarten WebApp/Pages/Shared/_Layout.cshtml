@@ -95,8 +95,16 @@
                                 }
                             </ul>
                         </li>
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(spieleAktiv ? "active" : "")" asp-page="/Spiele/Index">🎮 Webspiele</a>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🎮 Webspiele</a>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item" asp-page="/Spiele/Index">Alle Webspiele</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                @foreach (var spiel in Karteikarten_WebApp.Spiele.SpielKatalog.Alle)
+                                {
+                                    <li><a class="dropdown-item @(aktuelleSeite.Equals(spiel.Seite, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="@spiel.Seite">@spiel.Titel</a></li>
+                                }
+                            </ul>
                         </li>
                         @if (angemeldet)
                         {

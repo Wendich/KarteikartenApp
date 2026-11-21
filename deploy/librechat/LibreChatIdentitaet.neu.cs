@@ -62,6 +62,19 @@ public static class LibreChatIdentitaet
                     Hosts = ["blueprinthub.org", "www.blueprinthub.org"],
                     Path = "/spiele/scribble/{**rest}"
                 }
+            },
+            new RouteConfig
+            {
+                // lan-games kennt keinen Basispfad: Präfix abschneiden, der Client ist gepatcht.
+                RouteId = "brettspiele", ClusterId = "brettspiele", Order = -50,
+                Match = new RouteMatch
+                {
+                    Hosts = ["blueprinthub.org", "www.blueprinthub.org"],
+                    Path = "/spiele/brettspiele/{**rest}"
+                },
+                Transforms = [
+                    new Dictionary<string, string> { ["PathRemovePrefix"] = "/spiele/brettspiele" }
+                ]
             }
         ], [
             new ClusterConfig
@@ -78,6 +91,14 @@ public static class LibreChatIdentitaet
                 Destinations = new Dictionary<string, DestinationConfig>
                 {
                     ["lokal"] = new() { Address = "http://127.0.0.1:8089/" }
+                }
+            },
+            new ClusterConfig
+            {
+                ClusterId = "brettspiele",
+                Destinations = new Dictionary<string, DestinationConfig>
+                {
+                    ["lokal"] = new() { Address = "http://127.0.0.1:8090/" }
                 }
             }
         ]);
