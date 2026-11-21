@@ -56,7 +56,8 @@ public static class LibreChatIdentitaet
             },
             new RouteConfig
             {
-                RouteId = "scribble", ClusterId = "scribble", Order = -50,
+                // Order 1: /spiele/scribble ohne Schrägstrich bleibt die Razor-Seite mit Navigation.
+                RouteId = "scribble", ClusterId = "scribble", Order = 1,
                 Match = new RouteMatch
                 {
                     Hosts = ["blueprinthub.org", "www.blueprinthub.org"],
@@ -66,7 +67,8 @@ public static class LibreChatIdentitaet
             new RouteConfig
             {
                 // lan-games kennt keinen Basispfad: Präfix abschneiden, der Client ist gepatcht.
-                RouteId = "brettspiele", ClusterId = "brettspiele", Order = -50,
+                // Order 1: /spiele/brettspiele ohne Schrägstrich bleibt die Razor-Seite mit Navigation.
+                RouteId = "brettspiele", ClusterId = "brettspiele", Order = 1,
                 Match = new RouteMatch
                 {
                     Hosts = ["blueprinthub.org", "www.blueprinthub.org"],
