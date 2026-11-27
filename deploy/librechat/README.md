@@ -44,8 +44,17 @@ API-Einstellungen erreichbar. Es gibt keine automatische Datenmigration.
 LibreChat darf nicht den gemeinsamen llama.cpp-Schluessel an Benutzer ausgeben.
 Stattdessen authentifiziert es Anfragen am Website-Modellproxy mit dem
 persoenlichen OpenID-Access-Token. Der Proxy prueft Token, Client, bestehende
-Konto-ID und die vorhandene `LokaleKi:Benutzer`-Freigabeliste. Erst danach
-setzt er den internen Schluessel ein.
+Konto-ID und die Freigabe. Mit `LokaleKi:AlleKonten: true`
+(Produktion, seit 2026-11-27) darf jedes bestehende BlueprintHub-Konto die
+Modelle nutzen; ohne diese Option gilt die `LokaleKi:Benutzer`-Freigabeliste.
+Erst danach setzt er den internen Schluessel ein.
+
+`OPENID_AUTO_REDIRECT=true` in `librechat.env` leitet die LibreChat-Anmeldeseite
+direkt zu BlueprintHub weiter; wer dort schon angemeldet ist, landet ohne
+Klick wieder in LibreChat. Das fruehere Fenster „AI API Chat“
+(`/apichat`, `/apichat/umbenennen`) leitet auf LibreChat um; die
+API-Einstellungen unter `/apichat/einstellungen` bleiben fuer die
+KI-Funktionen in Notizen erhalten.
 
 Nur `GET .../models` und `POST .../chat/completions` werden weitergeleitet.
 Antworten bleiben streamingfaehig. Nicht freigeschaltete Konten koennen

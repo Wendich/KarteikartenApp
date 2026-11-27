@@ -760,6 +760,26 @@ app.Use(async (kontext, next) =>
 if (app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 
+// Das frühere „AI API Chat“-Fenster ist durch LibreChat ersetzt. Die API-Einstellungen
+// (/apichat/einstellungen) bleiben für die KI-Funktionen in Notizen und Karteikarten erreichbar.
+if (libreChat.Aktiv)
+{
+    app.Use(async (kontext, next) =>
+    {
+        var pfad = kontext.Request.Path;
+        if (!string.Equals(kontext.Request.Host.Host, libreChatHost, StringComparison.OrdinalIgnoreCase)
+            && (pfad.Equals("/apichat", StringComparison.OrdinalIgnoreCase)
+                || pfad.Equals("/apichat/", StringComparison.OrdinalIgnoreCase)
+                || pfad.StartsWithSegments("/apichat/index", StringComparison.OrdinalIgnoreCase)
+                || pfad.StartsWithSegments("/apichat/umbenennen", StringComparison.OrdinalIgnoreCase)))
+        {
+            kontext.Response.Redirect("/Konto/Ki?handler=Oeffnen");
+            return;
+        }
+        await next();
+    });
+}
+
 app.UseRouting();
 app.UseRateLimiter();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });

@@ -17,16 +17,15 @@
         zu deinem verknüpften Konto. Zum Entfernen benutze die Schlüsselverwaltung in LibreChat.</p>
     @if (Model.LokalesModell)
     {
-        <p>Dein Konto ist auch für das lokale Qwen-Modell freigeschaltet. Dafür brauchst du keinen eigenen Modellschlüssel.</p>
+        <p>Dein Konto kann die Qwen-Modelle auf unserem Server nutzen. Dafür brauchst du keinen eigenen Modellschlüssel.</p>
     }
     else
     {
         <p>Das lokale Qwen-Modell ist nur für ausdrücklich freigeschaltete Konten verfügbar.
             Eigene Anbieter-Schlüssel kannst du unabhängig davon verwenden.</p>
     }
-    <p>Alte Chats und bisherige API-Einstellungen bleiben unverändert erhalten. Sie werden nicht automatisch nach LibreChat übertragen.</p>
-    <p><a asp-page="/ApiChat/Index">Bisherige Chats</a> ·
-        <a asp-page="/ApiChat/Einstellungen">Bisherige API-Einstellungen</a></p>
+    <p>API-Zugänge für die KI-Funktionen in Notizen und Karteikarten:
+        <a asp-page="/ApiChat/Einstellungen">API-Einstellungen</a></p>
     <div class="alert alert-info">
         LibreChat hat eine eigene Sitzung. Melde dich auf gemeinsam genutzten Geräten sowohl in
         LibreChat als auch auf dieser Webseite ab. Vor dem Löschen deines BlueprintHub-Kontos
@@ -39,5 +38,4 @@ else
         Server-Instanz unter <strong>@Model.ChatUrl</strong>; die Anmeldung erfolgt dort mit deinem
         BlueprintHub-Konto der Live-Seite.</p>
     <a class="btn btn-primary mb-3" asp-page-handler="Oeffnen" target="_blank" rel="noopener">LibreChat öffnen</a>
-    <p><a asp-page="/ApiChat/Index">Zum API-Chat</a></p>
 }

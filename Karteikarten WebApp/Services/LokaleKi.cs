@@ -52,15 +52,21 @@ public sealed class LokaleKi
             abschnitt.GetSection("Benutzer").Get<string[]>() ?? Array.Empty<string>(),
             StringComparer.Ordinal);
 
-        // Ohne Freigabeliste bleibt die Funktion aus – im Zweifel lieber gesperrt.
+        // „AlleKonten“: jedes angemeldete Konto darf das Modell nutzen.
+        AlleKonten = abschnitt.GetValue("AlleKonten", false);
+
+        // Ohne Freigabeliste (und ohne „AlleKonten“) bleibt die Funktion aus – im Zweifel lieber gesperrt.
         Eingerichtet = abschnitt.GetValue("Aktiv", false)
             && BaseUrl.Length > 0
-            && _benutzer.Count > 0;
+            && (AlleKonten || _benutzer.Count > 0);
 
         if (Eingerichtet)
-            protokoll.LogInformation("Eigenes Sprachmodell aktiv: {Url}, freigeschaltet für {Anzahl} Konto/Konten.",
-                BaseUrl, _benutzer.Count);
+            protokoll.LogInformation("Eigenes Sprachmodell aktiv: {Url}, freigeschaltet für {Freigabe}.",
+                BaseUrl, AlleKonten ? "alle Konten" : _benutzer.Count + " Konto/Konten");
     }
+
+    /// <summary>true, wenn jedes angemeldete Konto das eigene Modell nutzen darf.</summary>
+    public bool AlleKonten { get; }
 
     /// <summary>true, wenn der Server ein eigenes Modell anbietet.</summary>
     public bool Eingerichtet { get; }
@@ -77,7 +83,8 @@ public sealed class LokaleKi
 
     /// <summary>Darf dieses Konto das eigene Modell benutzen?</summary>
     public bool DarfNutzen(string? benutzername)
-        => Eingerichtet && !string.IsNullOrEmpty(benutzername) && _benutzer.Contains(benutzername);
+        => Eingerichtet && !string.IsNullOrEmpty(benutzername)
+            && (AlleKonten || _benutzer.Contains(benutzername));
 
     /// <summary>
     /// Der Schlüssel des eigenen Modells. Wird bei jedem Zugriff frisch gelesen,
