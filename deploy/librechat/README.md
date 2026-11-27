@@ -227,3 +227,24 @@ Dadurch wird der bisherige API-Chat wieder zum Hauptreiter. Alte Chats und
 API-Profile werden durch die LibreChat-Einrichtung nicht geloescht.
 Die neuen Docker-Volumes bleiben erhalten. Niemals `docker compose down -v`
 verwenden, wenn diese Daten noch gebraucht werden.
+
+## PC-Bruecke (MCP „Mein PC“)
+
+Die KI kann auf dem eigenen PC eines Nutzers programmieren. Ablauf:
+LibreChat → MCP `pc-bruecke` (`/internal/librechat/pc/mcp`, persoenliches
+OpenID-Token) → `PcBrueckeVermittlung` → Long-Polling der Brücke
+(`/pc-bruecke/api/abholen` / `ergebnis`, Schluessel `bhpc_…`, nur SHA-256 in
+`PcBrueckeSchluessel`). Auftraege gehen nur an die Brücke desselben Kontos;
+eine neu gestartete Brücke loest die alte ab.
+
+- Nutzerseite: `/Konto/PcBruecke` (Download, Schluessel, Status).
+- Programm: `PcBruecke/` (Windows/Linux, eigenstaendig). Bauen und
+  bereitstellen: `deploy/pc-bruecke/bauen.sh` → `App_Data/pc-bruecke/`
+  (nicht versioniert), Download unter `/pc-bruecke/download/{windows,linux}`.
+- Lesen nur innerhalb des Arbeitsordners (auch Symlinks werden geprueft),
+  Schreiben und Befehle nur nach Bestaetigung (j/n) oder Sitzungsfreigabe (s).
+- `librechat.yaml`: `mcpSettings.allowedAddresses: 127.0.0.1:5000`;
+  `interface.mcpServers.create: false`, damit Nutzer keine eigenen
+  MCP-Ziele (z. B. 127.0.0.1:5000 mit gefaelschten Kopfzeilen) anlegen.
+- Interne LibreChat-Aufrufe (Qwen und MCP) sind pro Zugriffstoken auf
+  120/min begrenzt (`librechat-intern`), nicht mehr gemeinsam pro IP.

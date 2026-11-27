@@ -9,6 +9,11 @@ interface:
   webSearch: true
   defaultPinnedTools:
     - web_search
+  mcpServers:
+    use: true
+    create: false
+    share: false
+    public: false
 modelSpecs:
   enforce: false
   prioritize: true
@@ -67,3 +72,21 @@ webSearch:
   scraperProvider: tavily
   tavilyApiKey: "${TAVILY_API_KEY}"
   rerankerType: none
+mcpSettings:
+  allowedAddresses:
+    - "127.0.0.1:5000"
+mcpServers:
+  pc-bruecke:
+    title: "Mein PC"
+    description: "Dateien und Terminal auf deinem eigenen PC ueber die BlueprintHub PC-Bruecke (jede Aenderung bestaetigst du am PC)."
+    type: streamable-http
+    url: "http://127.0.0.1:5000/internal/librechat/pc/mcp"
+    headers:
+      Authorization: "Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}"
+      X-Forwarded-Proto: "https"
+      Host: "blueprinthub.org"
+    timeout: 900000
+    initTimeout: 20000
+    chatMenu: true
+    serverInstructions: true
+    startup: false

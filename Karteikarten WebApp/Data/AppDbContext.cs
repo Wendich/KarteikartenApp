@@ -48,6 +48,7 @@ public class AppDbContext : DbContext
     public DbSet<ArtikelKommentar> ArtikelKommentare { get; set; } = default!;
     public DbSet<ArtikelReaktion> ArtikelReaktionen { get; set; } = default!;
     public DbSet<DemoSpeicherung> DemoSpeicherungen { get; set; } = default!;
+    public DbSet<PcBrueckeSchluessel> PcBrueckeSchluessel { get; set; } = default!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -103,6 +104,11 @@ public class AppDbContext : DbContext
             .HasKey(d => d.TokenHash);
         modelBuilder.Entity<DemoSpeicherung>()
             .HasIndex(d => d.Ablauf);
+
+        modelBuilder.Entity<PcBrueckeSchluessel>()
+            .HasKey(p => p.BenutzerId);
+        modelBuilder.Entity<PcBrueckeSchluessel>()
+            .HasIndex(p => p.Hash).IsUnique();
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

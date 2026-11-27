@@ -1,0 +1,113 @@
+@page
+@model Karteikarten_WebApp.Pages.Konto.PcBrueckeModel
+@{
+    ViewData["Title"] = "PC-Brücke";
+    ViewData["Robots"] = "noindex, nofollow";
+    var basis = $"{Request.Scheme}://{Request.Host}";
+}
+<h1>🖥️ PC-Brücke</h1>
+<p>Mit der PC-Brücke kann die KI in <strong>LibreChat</strong> auf deinem eigenen PC programmieren:
+    Dateien in einem von dir gewählten Ordner lesen und ändern und Befehle im Terminal ausführen.
+    Die Brücke baut die Verbindung selbst zu blueprinthub.org auf – am Router musst du nichts einstellen.</p>
+
+<div class="alert alert-warning">
+    <strong>Du behältst die Kontrolle:</strong> Jede Dateiänderung und jeder Befehl wird dir vorher im Fenster
+    der Brücke angezeigt und erst nach deinem <kbd>j</kbd> ausgeführt. Mit <kbd>s</kbd> erlaubst du alles bis zum
+    Beenden der Brücke – das nur bei Aufgaben, denen du vertraust. Lesen innerhalb des Arbeitsordners geht ohne Rückfrage.
+    Befehle laufen mit deinen Benutzerrechten; prüfe sie, bevor du zustimmst. Schließen des Fensters trennt die Verbindung sofort.
+</div>
+
+<h2 class="h4 mt-4">Status</h2>
+@if (Model.Verbunden)
+{
+    <p class="text-success">● Verbunden – @Model.VerbindungsInfo</p>
+}
+else
+{
+    <p class="text-secondary">○ Keine Brücke verbunden.</p>
+}
+
+<h2 class="h4 mt-4">1. Programm herunterladen</h2>
+@if (Model.Dateien.Count == 0)
+{
+    <p class="text-danger">Die Programmdateien sind auf dem Server noch nicht bereitgestellt.</p>
+}
+<div class="row g-3">
+    @if (Model.Dateien.TryGetValue("windows", out var win))
+    {
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h3 class="h5">Windows 10/11 (64 Bit)</h3>
+            <a class="btn btn-primary mb-2" href="/pc-bruecke/download/windows">⬇ blueprinthub-pc-bruecke.exe</a>
+            <span class="small text-secondary">(@(win.Groesse / 1024 / 1024) MB)</span>
+            <p class="small mb-1">Doppelklick zum Starten. Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“,
+                weil das Programm nicht signiert ist: <em>Weitere Informationen → Trotzdem ausführen</em>.</p>
+            <p class="small mb-1">Alternativ in PowerShell (ohne SmartScreen-Hinweis):</p>
+            <pre class="small bg-body-tertiary p-2 rounded"><code>irm @basis/pc-bruecke/download/windows -OutFile "$HOME\Downloads\blueprinthub-pc-bruecke.exe"
+&amp; "$HOME\Downloads\blueprinthub-pc-bruecke.exe"</code></pre>
+            @if (win.Sha256.Length > 0) { <p class="small text-break mb-0">SHA-256: <code>@win.Sha256</code></p> }
+        </div></div>
+    </div>
+    }
+    @if (Model.Dateien.TryGetValue("linux", out var lin))
+    {
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h3 class="h5">Linux (x86-64)</h3>
+            <a class="btn btn-primary mb-2" href="/pc-bruecke/download/linux">⬇ blueprinthub-pc-bruecke</a>
+            <span class="small text-secondary">(@(lin.Groesse / 1024 / 1024) MB)</span>
+            <p class="small mb-1">Im Terminal herunterladen und starten:</p>
+            <pre class="small bg-body-tertiary p-2 rounded"><code>curl -fLo ~/blueprinthub-pc-bruecke @basis/pc-bruecke/download/linux
+chmod +x ~/blueprinthub-pc-bruecke
+~/blueprinthub-pc-bruecke --ordner ~/mein-projekt</code></pre>
+            @if (lin.Sha256.Length > 0) { <p class="small text-break mb-0">SHA-256: <code>@lin.Sha256</code></p> }
+        </div></div>
+    </div>
+    }
+</div>
+
+<h2 class="h4 mt-4">2. Schlüssel erzeugen</h2>
+@if (Model.NeuerSchluessel is not null)
+{
+    <div class="alert alert-success">
+        <p class="mb-2">Dein neuer Schlüssel – er wird <strong>nur jetzt</strong> angezeigt. Füge ihn beim ersten Start in die Brücke ein:</p>
+        <div class="input-group">
+            <input id="pc-schluessel" class="form-control font-monospace" readonly value="@Model.NeuerSchluessel">
+            <button class="btn btn-outline-secondary" type="button"
+                    onclick="navigator.clipboard.writeText(document.getElementById('pc-schluessel').value);this.textContent='Kopiert ✓'">Kopieren</button>
+        </div>
+        <p class="small mb-0 mt-2">Behandle ihn wie ein Passwort. Wer ihn hat, kann sich als deine Brücke ausgeben.</p>
+    </div>
+}
+else if (Model.SchluesselErstellt is { } erstellt)
+{
+    <p>Ein Schlüssel ist aktiv (erstellt am @erstellt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")).
+        Ein neuer Schlüssel ersetzt ihn und trennt die verbundene Brücke.</p>
+}
+else
+{
+    <p>Noch kein Schlüssel vorhanden.</p>
+}
+<div class="d-flex gap-2 flex-wrap">
+    <form method="post" asp-page-handler="Neu" class="m-0">
+        <button class="btn btn-primary" type="submit">@(Model.SchluesselErstellt is null ? "Schlüssel erzeugen" : "Neuen Schlüssel erzeugen")</button>
+    </form>
+    @if (Model.SchluesselErstellt is not null)
+    {
+        <form method="post" asp-page-handler="Widerrufen" class="m-0">
+            <button class="btn btn-outline-danger" type="submit">Schlüssel widerrufen</button>
+        </form>
+    }
+</div>
+
+<h2 class="h4 mt-4">3. In LibreChat benutzen</h2>
+<ol>
+    <li>Brücke starten, Schlüssel einfügen (nur beim ersten Mal) und den Projektordner wählen.</li>
+    <li><a asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener">LibreChat öffnen</a>,
+        unter dem Eingabefeld bei den <strong>MCP-Servern</strong> „Mein PC“ aktivieren.</li>
+    <li>Der KI die Aufgabe beschreiben, z. B. „Lege im Projekt ein Python-Skript an, das … und teste es“.
+        Die Anfragen erscheinen im Fenster der Brücke zur Bestätigung.</li>
+</ol>
+<p class="small text-secondary">Optionen der Brücke: <code>--ordner PFAD</code> (Arbeitsordner), <code>--neu</code> (Schlüssel neu eingeben),
+    <code>--server URL</code>. Gespeichert wird nur der Schlüssel, unter Windows in <code>%APPDATA%\BlueprintHub</code>,
+    unter Linux in <code>~/.config/blueprinthub</code>.</p>

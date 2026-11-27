@@ -110,7 +110,7 @@ public static class LibreChatModell
                         "Weiterleitung zum lokalen Modell fehlgeschlagen: {Fehler}", fehler);
                 }
             }
-        }).AllowAnonymous().RequireRateLimiting("api");
+        }).AllowAnonymous().RequireRateLimiting("librechat-intern");
     }
 
     private static async Task<bool> ModellPruefenAsync(HttpContext kontext, LokaleKi lokal,

@@ -21,6 +21,7 @@ if (args.Length > 0)
 var libreChat = builder.Configuration.GetSection("LibreChat").Get<LibreChatOptionen>() ?? new();
 var libreChatHost = new Uri(libreChat.ChatUrl).Host;
 LibreChatIdentitaet.Registrieren(builder.Services, libreChat);
+builder.Services.AddSingleton<PcBrueckeVermittlung>();
 if (libreChat.Aktiv)
     builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
         o.AllowedHosts = o.AllowedHosts.Append(libreChatHost).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
@@ -161,6 +162,14 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("openttd-erstellen", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Interne Aufrufe von LibreChat kommen alle von 127.0.0.1: pro Zugriffstoken begrenzen, nicht pro IP.
+    options.AddPolicy("librechat-intern", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(kontext.Request.Headers.Authorization.ToString()))),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("pc-bruecke", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -635,6 +644,14 @@ using (var scope = app.Services.CreateScope())
         );
         CREATE INDEX IF NOT EXISTS ""IX_DemoSpeicherungen_Ablauf"" ON ""DemoSpeicherungen"" (""Ablauf"");
     ");
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""PcBrueckeSchluessel"" (
+            ""BenutzerId"" INTEGER NOT NULL CONSTRAINT ""PK_PcBrueckeSchluessel"" PRIMARY KEY,
+            ""Hash"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PcBrueckeSchluessel_Hash"" ON ""PcBrueckeSchluessel"" (""Hash"");
+    ");
 
     // Beim Start festhalten, welcher Quellstand tatsächlich läuft und welche
     // Datenbankdatei benutzt wird. Erscheint dieser Marker beim Start nicht,
@@ -954,6 +971,7 @@ if (libreChat.Aktiv)
 {
     LibreChatIdentitaet.Endpunkte(app);
     LibreChatModell.Endpunkte(app);
+    PcBruecke.Endpunkte(app);
     app.MapReverseProxy().AllowAnonymous();
 }
 app.MapUmamiErfassung();

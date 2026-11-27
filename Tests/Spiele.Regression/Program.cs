@@ -3,6 +3,7 @@ using SchnapsenRaum = Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenRaum;
 
 NotizenRegression.Ausfuehren();
 LokaleKiRegression.Ausfuehren();
+PcBrueckeRegression.Ausfuehren();
 
 var tests = new (string Name, Action Test)[]
 {

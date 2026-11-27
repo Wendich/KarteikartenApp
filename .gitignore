@@ -24,3 +24,7 @@ appsettings.Production.json
 .DS_Store
 .aider*
 __pycache__/
+
+# ---- PC-Brücke: gebaute Programmdateien (deploy/pc-bruecke/bauen.sh) ----
+App_Data/pc-bruecke/
+**/App_Data/pc-bruecke/
