@@ -16,13 +16,19 @@ LAUF="${BLUEPRINTHUB_LAUF:-/tmp/blueprinthub-dev}"
 PORT="${BLUEPRINTHUB_TESTPORT:-5311}"
 PROD_PORT=5000
 PROD_URL="https://blueprinthub.org/"
+# Ausgelieferte Versionen für das automatische Zurück (start-produktion.sh startet "aktuell").
+VERSIONEN="${BLUEPRINTHUB_VERSIONEN:-$HOME/.local/share/blueprinthub/deploy}"
+VERSIONEN_BEHALTEN=6
 TEST_DB="$LAUF/test.db"
+# Lokale Werkzeuge ohne Root: Node.js, Playwright und dessen Chromium (siehe "werkzeuge").
+WERKZEUGE="$HOME/.local/share/blueprinthub"
+[ -x "$WERKZEUGE/node/bin/node" ] && PATH="$WERKZEUGE/node/bin:$PATH"
 SERVER_LOG="$LAUF/testserver.log"
 
 # Testgruppen. "standard" läuft bei "pruefen" ohne weitere Angabe.
 GRUPPE_STANDARD=(navigation gastkarten notizen rechner)
 GRUPPE_SPIELE=(spiele-regression openttd openttd.lobby openttd.multiplayer)
-GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes)
+GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test)
 
 rot=$'\e[31m'; gruen=$'\e[32m'; gelb=$'\e[33m'; normal=$'\e[0m'
 [ -t 1 ] || { rot=""; gruen=""; gelb=""; normal=""; }
@@ -50,7 +56,8 @@ node_pfad() {
     if [ -n "${NODE_PATH:-}" ] && [ -d "$NODE_PATH/playwright-core" ]; then
         printf '%s' "$NODE_PATH"; return 0
     fi
-    for k in $(ls -dt "$HOME"/.copilot/session-state/*/files/browser-tools/node_modules 2>/dev/null) \
+    for k in "$WERKZEUGE/browser-tools/node_modules" \
+             $(ls -dt "$HOME"/.copilot/session-state/*/files/browser-tools/node_modules 2>/dev/null) \
              "$PROJEKT/Tests/node_modules" "$HOME/node_modules"; do
         [ -d "$k/playwright-core" ] && { printf '%s' "$k"; return 0; }
     done
@@ -64,8 +71,9 @@ browser_pfad() {
 }
 
 chromium_pfad() {
-    local k
-    for k in "${CHROMIUM_PATH:-}" /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome-stable; do
+    local k bp="${1:-}"
+    for k in "${CHROMIUM_PATH:-}" /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome-stable \
+             $( [ -n "$bp" ] && ls -d "$bp"/chromium-*/chrome-linux*/chrome 2>/dev/null | sort -V | tail -1 ); do
         [ -n "$k" ] && [ -x "$k" ] && { printf '%s' "$k"; return 0; }
     done
     return 1
@@ -224,7 +232,8 @@ tests_laufen() {
     local namen=("$@") name fehler=0
     NP="$(node_pfad)" || abbruch "Playwright nicht gefunden. NODE_PATH setzen oder browser-tools installieren."
     BP="$(browser_pfad "$NP")"
-    CP="$(chromium_pfad)" || abbruch "Chromium nicht gefunden. CHROMIUM_PATH setzen."
+    command -v node >/dev/null 2>&1 || abbruch "Node.js nicht gefunden. Einrichten: siehe Kopf von entwicklung.sh (Werkzeuge)."
+    CP="$(chromium_pfad "$BP")" || abbruch "Chromium nicht gefunden. CHROMIUM_PATH setzen."
     mkdir -p "$LAUF/artefakte"
 
     for name in "${namen[@]}"; do
@@ -282,33 +291,27 @@ prod_pid() {
     return 1
 }
 
-befehl_deploy() {
-    bauen Release || return 1
-
-    # Laufende OpenTTD-Mehrspielerräume gehen beim Neustart verloren.
-    local raeume
-    raeume="$(curl --noproxy '*' --silent --max-time 3 \
-              "http://127.0.0.1:$PROD_PORT/spiele/openttd/raeume" 2>/dev/null \
-              | grep -o '"id"' | wc -l)"
-    [ "${raeume:-0}" -gt 0 ] && hinweis "$raeume offene OpenTTD-Räume gehen beim Neustart verloren."
-
+# Startet die Produktion neu (Benutzerdienst oder Desktop-Verknüpfung).
+produktion_neustarten() {
     local pid
-    if systemctl --user is-active --quiet blueprinthub 2>/dev/null; then
+    if systemctl --user is-active --quiet blueprinthub 2>/dev/null \
+       || systemctl --user is-failed --quiet blueprinthub 2>/dev/null; then
         # Dauerbetrieb über den Benutzerdienst (deploy/server/autostart.sh).
         systemctl --user restart blueprinthub \
             || { schlecht "Neustart von blueprinthub.service fehlgeschlagen."; return 1; }
         gut "Produktion über blueprinthub.service neu gestartet"
-    elif pid="$(prod_pid)"; then
+        return 0
+    fi
+    if pid="$(prod_pid)"; then
         # Kette: konsole -> start-kartei-app.sh -> start-produktion.sh -> dotnet.
         # Das Startskript hält einen flock; der Neustart klappt erst, wenn es
         # wirklich beendet ist und Port 5000 wieder frei ist.
-        local eltern
+        local eltern i
         eltern="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
         kill -TERM "$pid" 2>/dev/null
         if [ -n "$eltern" ] && [ "$eltern" != "1" ]; then
             kill -TERM "$eltern" 2>/dev/null
         fi
-        local i
         for ((i = 0; i < 40; i++)); do
             kill -0 "$pid" 2>/dev/null && { sleep 1; continue; }
             [ -n "$eltern" ] && kill -0 "$eltern" 2>/dev/null && { sleep 1; continue; }
@@ -327,29 +330,163 @@ befehl_deploy() {
     fi
 
     local verknuepfung="$HOME/Schreibtisch/Karteikarten-WebApp.desktop"
-    if systemctl --user is-active --quiet blueprinthub 2>/dev/null; then
-        :
-    elif [ -f "$verknuepfung" ] && command -v kioclient >/dev/null 2>&1; then
+    if [ -f "$verknuepfung" ] && command -v kioclient >/dev/null 2>&1; then
         kioclient exec "file://$verknuepfung" >/dev/null 2>&1 &
         disown 2>/dev/null || true
-    else
-        hinweis "Desktop-Verknüpfung fehlt – bitte im Terminal starten: bash start-kartei-app.sh"
-        return 1
+        return 0
     fi
+    hinweis "Desktop-Verknüpfung fehlt – bitte im Terminal starten: bash start-kartei-app.sh"
+    return 1
+}
 
-    local i
+# Prüft, ob die Produktion wirklich läuft: Startseite, OpenID für LibreChat und
+# nach einer Wartezeit noch einmal (fängt Abstürze kurz nach dem Start ab).
+produktion_pruefen() {
+    local i ok=0
     for ((i = 0; i < 90; i++)); do
         if curl --noproxy '*' --silent --fail --max-time 2 --output /dev/null \
              "http://127.0.0.1:$PROD_PORT/"; then
-            if curl --silent --fail --location --max-time 15 --output /dev/null "$PROD_URL"; then
-                gut "Produktion läuft wieder: $PROD_URL"
-                return 0
-            fi
+            ok=1; break
         fi
         sleep 1
     done
-    schlecht "Produktion wurde nicht rechtzeitig erreichbar."
+    [ "$ok" -eq 1 ] || { schlecht "Produktion antwortet nicht auf Port $PROD_PORT."; return 1; }
+    if ! curl --noproxy '*' --silent --fail --max-time 5 --output /dev/null \
+         -H "Host: blueprinthub.org" -H "X-Forwarded-Proto: https" \
+         "http://127.0.0.1:$PROD_PORT/.well-known/openid-configuration"; then
+        schlecht "OpenID-Anmeldung (für LibreChat) antwortet nicht."
+        return 1
+    fi
+    sleep 15
+    if ! curl --noproxy '*' --silent --fail --max-time 5 --output /dev/null \
+         "http://127.0.0.1:$PROD_PORT/"; then
+        schlecht "Produktion ist kurz nach dem Start wieder ausgefallen."
+        return 1
+    fi
+    gut "Produktion antwortet (Startseite, OpenID, nach 15 s stabil)"
+    if curl --silent --fail --location --max-time 15 --output /dev/null "$PROD_URL"; then
+        gut "Öffentlich erreichbar: $PROD_URL"
+    else
+        hinweis "$PROD_URL von außen nicht erreichbar (Cloudflare-Tunnel prüfen); die App selbst läuft."
+    fi
+    return 0
+}
+
+version_aktuell() { [ -L "$VERSIONEN/aktuell" ] && readlink -f "$VERSIONEN/aktuell"; }
+
+# Alle abgelegten Versionen, nach Name (= Zeit) sortiert, ins Array ALLE_VERSIONEN.
+versionen_lesen() {
+    local k
+    ALLE_VERSIONEN=()
+    for k in "$VERSIONEN"/versionen/*/; do
+        [ -d "$k" ] && ALLE_VERSIONEN+=("${k%/}")
+    done
+}
+
+versionen_aufraeumen() {
+    local aktuell i anzahl
+    aktuell="$(version_aktuell)"
+    versionen_lesen
+    anzahl=${#ALLE_VERSIONEN[@]}
+    for ((i = 0; i < anzahl - VERSIONEN_BEHALTEN; i++)); do
+        [ "${ALLE_VERSIONEN[i]}" = "$aktuell" ] && continue
+        rm -rf -- "${ALLE_VERSIONEN[i]}"
+    done
+}
+
+# Schaltet auf eine Version um und startet neu; 0 nur wenn sie danach läuft.
+version_starten() {
+    ln -sfn "$1" "$VERSIONEN/aktuell.neu" && mv -T "$VERSIONEN/aktuell.neu" "$VERSIONEN/aktuell" || return 1
+    produktion_neustarten && produktion_pruefen
+}
+
+befehl_deploy() {
+    mkdir -p "$VERSIONEN/versionen"
+    local vorher neu stand
+    vorher="$(version_aktuell)"
+    if [ -z "$vorher" ] && [ -f "$APP/bin/Release/net10.0/Karteikarten WebApp.dll" ]; then
+        # Erste Auslieferung mit Versionen: den bisher laufenden Stand als Rückfall sichern.
+        vorher="$VERSIONEN/versionen/$(date +%Y%m%d-%H%M%S)-vor-umstellung"
+        cp -a "$APP/bin/Release/net10.0" "$vorher" || { schlecht "Rückfallstand konnte nicht gesichert werden."; return 1; }
+        gut "Bisherigen Stand als Rückfall gesichert"
+    fi
+
+    bauen Release || { hinweis "Nichts ausgeliefert, die laufende Version bleibt."; return 1; }
+
+    stand="$(git -C "$PROJEKT" rev-parse --short HEAD 2>/dev/null || echo ohne-git)"
+    if [ -n "$(git -C "$PROJEKT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+        stand="$stand-geaendert"
+        hinweis "Nicht committete Änderungen werden ausgeliefert (Zurück ist trotzdem möglich)."
+    fi
+    neu="$VERSIONEN/versionen/$(date +%Y%m%d-%H%M%S)-$stand"
+    local nr=2 basis="$neu"
+    while [ -e "$neu" ] || [ -e "$neu-fehlgeschlagen" ]; do neu="$basis-$nr"; nr=$((nr + 1)); done
+    rm -rf -- "$neu.teil"
+    cp -a "$APP/bin/Release/net10.0" "$neu.teil" && mv -T "$neu.teil" "$neu" \
+        || { schlecht "Version konnte nicht abgelegt werden."; return 1; }
+
+    # Laufende OpenTTD-Mehrspielerräume gehen beim Neustart verloren.
+    local raeume
+    raeume="$(curl --noproxy '*' --silent --max-time 3 \
+              "http://127.0.0.1:$PROD_PORT/spiele/openttd/raeume" 2>/dev/null \
+              | grep -o '"id"' | wc -l)"
+    [ "${raeume:-0}" -gt 0 ] && hinweis "$raeume offene OpenTTD-Räume gehen beim Neustart verloren."
+
+    if version_starten "$neu"; then
+        gut "Ausgeliefert: $(basename "$neu")"
+        versionen_aufraeumen
+        return 0
+    fi
+
+    schlecht "Die neue Version $(basename "$neu") läuft nicht."
+    mv -T "$neu" "$neu-fehlgeschlagen" 2>/dev/null && neu="$neu-fehlgeschlagen"
+    if [ -z "$vorher" ] || [ ! -d "$vorher" ]; then
+        schlecht "Kein Rückfallstand vorhanden. Protokoll: journalctl --user -u blueprinthub -n 80"
+        return 1
+    fi
+    hinweis "Automatisches Zurück auf $(basename "$vorher") …"
+    if version_starten "$vorher"; then
+        gut "Zurück erfolgreich: $(basename "$vorher") läuft wieder."
+        schlecht "Deploy fehlgeschlagen. Fehlerhafte Version zur Analyse: $neu"
+        melde "  Protokoll: journalctl --user -u blueprinthub -n 80"
+        return 1
+    fi
+    schlecht "Auch die vorherige Version startet nicht. Protokoll: journalctl --user -u blueprinthub -n 80"
     return 1
+}
+
+# Nimmt die laufende Version von Hand zurück (z. B. wenn sie startet, aber Fehler hat).
+befehl_zurueck() {
+    local aktuell ziel k
+    aktuell="$(version_aktuell)"
+    [ -n "$aktuell" ] || abbruch "Noch keine ausgelieferten Versionen (erst einmal deployen)."
+    local i
+    versionen_lesen
+    for ((i = ${#ALLE_VERSIONEN[@]} - 1; i >= 0; i--)); do
+        k="${ALLE_VERSIONEN[i]}"
+        [[ "$k" < "$aktuell" ]] || continue
+        [[ "$k" == *-fehlgeschlagen ]] && continue
+        ziel="$k"; break
+    done
+    [ -n "${ziel:-}" ] || abbruch "Keine ältere Version vorhanden."
+    hinweis "Zurück von $(basename "$aktuell") auf $(basename "$ziel") …"
+    if version_starten "$ziel"; then
+        gut "$(basename "$ziel") läuft."
+        return 0
+    fi
+    schlecht "$(basename "$ziel") startet nicht; zurück auf $(basename "$aktuell") …"
+    version_starten "$aktuell"
+    return 1
+}
+
+befehl_versionen() {
+    local aktuell k
+    aktuell="$(version_aktuell)"
+    [ -d "$VERSIONEN/versionen" ] || { melde "Noch keine ausgelieferten Versionen."; return 0; }
+    versionen_lesen
+    for k in "${ALLE_VERSIONEN[@]}"; do
+        if [ "$k" = "$aktuell" ]; then gut "$(basename "$k")  ← läuft"; else melde "  $(basename "$k")"; fi
+    done
 }
 
 befehl_status() {
@@ -381,7 +518,10 @@ BlueprintHub – Werkzeugkiste
   status                  Was läuft gerade, wo liegen die Protokolle
   test [Namen...]         Tests ausführen (Server muss laufen)
   pruefen [Namen...]      bauen + start + test + stop in einem Durchlauf
-  deploy                  Release bauen, Produktion neu starten, Smoke-Test
+  deploy                  Release bauen, Produktion neu starten, prüfen;
+                          startet die neue Version nicht, automatisch zurück
+  zurueck                 laufende Version von Hand auf die vorherige zurücknehmen
+  versionen               ausgelieferte Versionen anzeigen
   backup                  Vollsicherung auf den USB-Stick
   hashes                  CSP-Hashes des Taschenrechners neu setzen
                           (nötig nach jeder Änderung an dessen Inline-Skripten)
@@ -389,7 +529,7 @@ BlueprintHub – Werkzeugkiste
 Namen und Gruppen für test/pruefen:
   standard   navigation gastkarten notizen rechner      (Vorgabe)
   spiele     spiele-regression openttd openttd.lobby openttd.multiplayer
-  python     py:startskripte_test py:backup_usb_test py:rechner_csp_hashes
+  python     py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test
   alle       alle oben genannten
   Einzeln geht auch, z. B.:  bash entwicklung.sh pruefen notizen rechner
 
@@ -410,6 +550,8 @@ case "${1:-hilfe}" in
     test)    shift; mapfile -t n < <(namen_aufloesen "$@"); tests_laufen "${n[@]}" ;;
     pruefen) shift; befehl_pruefen "$@" ;;
     deploy)  befehl_deploy ;;
+    zurueck) befehl_zurueck ;;
+    versionen) befehl_versionen ;;
     backup)  bash "$PROJEKT/backup-usb.sh" --voll ;;
     hashes)  python3 "$PROJEKT/Tests/rechner_csp_hashes.py" --setzen ;;
     hilfe|--help|-h) befehl_hilfe ;;

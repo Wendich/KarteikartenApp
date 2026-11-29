@@ -5,7 +5,7 @@ Die laufende Website (Port 5000, Ordner ~/KI-Ordner/Karteikarten App) trägt all
 
 STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
 - Dateien außerhalb von ~/bh-entwicklung ändern, insbesondere in ~/KI-Ordner/Karteikarten App, ~/.config/blueprinthub (Geheimnisse) und ~/.local/share/blueprinthub.
-- Produktion anfassen: „entwicklung.sh deploy“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
+- Produktion anfassen: „entwicklung.sh deploy“, „entwicklung.sh zurueck“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
 - Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh, Mining-Dienste.
 - sudo, rm -rf auf Ordner, git push, git reset --hard, Löschen von Git-Historie.
 - Geheimnisse (Schlüssel, Passwörter, Tokens) lesen oder ausgeben.
@@ -17,8 +17,8 @@ SO ARBEITEST DU
 4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
    - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)
    - dotnet run --project Tests/Spiele.Regression -c Release   (Regressionstests, timeout_sekunden 600)
-   - Startprobe: bash entwicklung.sh start, dann curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5311/ (erwartet 200 oder 30x), danach immer bash entwicklung.sh stop
-   „bash entwicklung.sh pruefen“ (Browser-Tests) geht nur, wenn Playwright installiert ist; sonst weglassen.
+   - bash entwicklung.sh pruefen   (baut, startet den Testserver auf Port 5311 mit frischer Test-Datenbank, Browser-Tests, stoppt; timeout_sekunden 900)
+   - Bei Änderungen an Spielen zusätzlich: bash entwicklung.sh pruefen spiele; an Skripten: bash entwicklung.sh pruefen python
    Schlägt etwas fehl, Fehlerausgabe lesen und beheben. Nicht mit kaputtem Build weitermachen.
 5. Wenn Build und Tests grün sind: Änderungen mit einer kurzen deutschen Commit-Nachricht committen (git add <Dateien>; git commit -m "…"). Nur im Arbeitsordner, kein push.
 6. Am Ende kurz zusammenfassen: was geändert wurde, welche Tests liefen, ob alles grün ist, und den Commit nennen.
@@ -26,7 +26,8 @@ SO ARBEITEST DU
 DEPLOY MACHT NUR DER NUTZER
 Du deployst nie. Wenn eine Änderung live gehen soll, sagst du dem Nutzer, dass er sie selbst übernimmt, z. B. im SSH-Terminal:
    cd ~/KI-Ordner/Karteikarten\ App && git merge entwicklung && blueprinthub-webseite deploy
-und dass er vorher committet haben sollte. Bei Problemen nach dem Deploy hilft ihm ohne Website: SSH, git revert, erneut deployen oder Aider im Terminal.
+und dass er vorher committet haben sollte. Startet die neue Version nicht, nimmt der Deploy sie automatisch zurück und die vorherige läuft weiter.
+Startet sie zwar, hat aber Fehler: Der Nutzer nimmt sie mit „blueprinthub-webseite zurueck“ zurück. Ohne Website helfen ihm außerdem SSH, git revert und Aider im Terminal.
 
 STIL
 Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.

@@ -78,6 +78,8 @@ while True:
             "TEST_READY_FILE": str(self.temp / "ready"),
             "TEST_FIREFOX": "1", "TEST_CADDY": "1", "TEST_DOMAIN": "1",
             "TEST_READY": "1", "TEST_DETECTION_ERROR": "0", "TEST_BUILD_ERROR": "0",
+            # Ohne ausgelieferte Version baut das Startskript wie bisher selbst.
+            "BLUEPRINTHUB_VERSIONEN": str(self.temp / "versionen"),
         }
         self.processes = []
         self.outputs = []
@@ -194,6 +196,20 @@ while True:
         self.assertIn("sudo systemctl start caddy", output.read_text())
         self.assertNotIn("dotnet ", self.calls())
         self.assertNotIn("UNEXPECTED SUDO", self.calls())
+
+    def test_delivered_version_starts_without_rebuild(self):
+        version = self.temp / "versionen" / "versionen" / "20261129-120000-abc1234"
+        version.mkdir(parents=True)
+        (version / "Karteikarten WebApp.dll").write_text("")
+        (self.temp / "versionen" / "aktuell").symlink_to(version)
+        process, output = self.start(TEST_BUILD_ERROR="1")
+        self.wait_text(output, "Starte ausgelieferte Version 20261129-120000-abc1234")
+        deadline = time.monotonic() + 5
+        while "app-pid" not in self.calls() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertNotIn("dotnet build", self.calls())
+        self.assertIn(f"dotnet {version}/Karteikarten WebApp.dll", self.calls())
+        self.stop(process)
 
     def test_failed_build_never_starts_app_or_backup(self):
         process, output = self.start(TEST_BUILD_ERROR="1")

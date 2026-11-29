@@ -31,7 +31,7 @@ async function rechnen(rahmen, ausdruck) {
         assert.equal(await karte.count(), 1, 'Der Rechner muss in der Werkzeuge-Übersicht stehen.');
         assert.equal(await page.locator('header').getByRole('link', { name: /🧮 Taschenrechner/ }).count(), 0,
             'Der alte eigene Reiter darf nicht mehr in der Navigation stehen.');
-        await page.locator('header .nav-tab.dropdown-toggle').click();
+        await page.locator('header .nav-tab.dropdown-toggle', { hasText: 'Werkzeuge' }).click();
         assert.equal(await page.locator('header .dropdown-menu').getByRole('link', { name: /Wissenschaftlicher Taschenrechner/ }).count(), 1,
             'Der Rechner muss im Werkzeuge-Aufklappmenü stehen.');
         await page.keyboard.press('Escape');

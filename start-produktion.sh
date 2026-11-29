@@ -39,7 +39,16 @@ trap 'exit 129' HUP
 cd "$projekt/Karteikarten WebApp"
 export ASPNETCORE_ENVIRONMENT=Production
 printf 'BlueprintHub startet in diesem Terminal. Zum Beenden Strg+C drücken.\n'
-dotnet build --configuration Release --no-restore
+# Ausgelieferte Version (entwicklung.sh deploy) hat Vorrang: sie wird ohne Neubau gestartet,
+# damit ein automatisches Zurück nicht beim nächsten Start wieder überbaut wird.
+versionen="${BLUEPRINTHUB_VERSIONEN:-$HOME/.local/share/blueprinthub/deploy}"
+if [ -f "$versionen/aktuell/Karteikarten WebApp.dll" ]; then
+    app_dll="$(readlink -f "$versionen/aktuell")/Karteikarten WebApp.dll"
+    printf 'Starte ausgelieferte Version %s.\n' "$(basename "$(dirname "$app_dll")")"
+else
+    dotnet build --configuration Release --no-restore
+    app_dll="bin/Release/net10.0/Karteikarten WebApp.dll"
+fi
 
 (
     exec 9>&-
@@ -69,7 +78,7 @@ dotnet build --configuration Release --no-restore
 ) &
 backup_pid=$!
 
-dotnet "bin/Release/net10.0/Karteikarten WebApp.dll" &
+dotnet "$app_dll" &
 app_pid=$!
 
 if [ "$browser" -eq 1 ]; then
