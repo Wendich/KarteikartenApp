@@ -42,9 +42,9 @@ MODELS = {
         "files": [("Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf", 14334446752)],
         "manifest": ("unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF", "6e458b8add42681bfd023de5eab93637694aaf82",
                      "Q4_K_M", ["d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496"]),
-        # Dichtes Modell mit 32k Kontext: KV-Cache ~160 KiB/Token (5 GiB bei 32k). Damit Gewichte + KV
-        # in 16 GB VRAM passen, liegen 26 der 40 Schichten auf der GPU, der Rest auf NUMA 1.
-        "ngl": "26", "ncmoe": "0", "mems": "1", "ctx": "32768",
+        # Dichtes Modell, Kontext bis ~95 % von NUMA 1 ausgereizt: KV-Cache ~160 KiB/Token (~24 GiB bei 152k).
+        # 13 der 40 Schichten auf der GPU (VRAM ~16,0 GB), der Rest auf NUMA 1 (gemessen ~28,5 von 30,2 GB).
+        "ngl": "13", "ncmoe": "0", "mems": "1", "ctx": "155648",
         # Frueher ausgelieferte Einstellung: als laufender Ausgangszustand eines Wechsels weiter erlaubt.
         "frueher": [{"ngl": "32", "ctx": "16384"}], "params": (23572403200, 23572403200),
     },
