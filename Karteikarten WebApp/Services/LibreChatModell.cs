@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Karteikarten_WebApp.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +29,78 @@ public sealed class LibreChatModellTransport : IDisposable
 
 public static class LibreChatModell
 {
+    /// <summary>
+    /// Bringt die Chatverlauf-Rollen in die Form, die strenge Chat-Vorlagen (z. B. Devstral/Mistral) verlangen:
+    /// höchstens eine Systemnachricht ganz am Anfang, danach abwechselnd user/assistant. LibreChat schickt
+    /// teils mehrere Systemnachrichten (Agent-Anweisungen, MCP-Hinweise) oder zwei Nutzernachrichten hintereinander.
+    /// Werkzeugaufrufe (assistant mit tool_calls) und Werkzeugergebnisse (tool) bleiben unverändert.
+    /// Gibt true zurück, wenn etwas geändert wurde.
+    /// </summary>
+    public static bool NachrichtenOrdnen(JsonObject anfrage)
+    {
+        if (anfrage["messages"] is not JsonArray nachrichten || nachrichten.Count == 0)
+            return false;
+        var geaendert = false;
+        JsonObject? system = null;
+        var rest = new List<JsonObject>();
+        foreach (var eintrag in nachrichten)
+        {
+            if (eintrag is not JsonObject n)
+                return false; // Unbekannte Form: lieber unverändert weiterreichen.
+            var rolle = n["role"]?.GetValue<string>();
+            if (rolle is "system" or "developer")
+            {
+                if (system is null)
+                {
+                    system = (JsonObject)n.DeepClone();
+                    system["role"] = "system";
+                    if (rest.Count > 0 || rolle != "system") geaendert = true;
+                }
+                else
+                {
+                    system["content"] = InhaltVerbinden(system["content"], n["content"]);
+                    geaendert = true;
+                }
+                continue;
+            }
+            var vorher = rest.Count > 0 ? rest[^1] : null;
+            if (vorher is not null && rolle is "user" or "assistant"
+                && vorher["role"]?.GetValue<string>() == rolle
+                && vorher["tool_calls"] is null && n["tool_calls"] is null)
+            {
+                vorher["content"] = InhaltVerbinden(vorher["content"], n["content"]);
+                geaendert = true;
+                continue;
+            }
+            rest.Add((JsonObject)n.DeepClone());
+        }
+        if (!geaendert)
+            return false;
+        var neu = new JsonArray();
+        if (system is not null) neu.Add(system);
+        foreach (var n in rest) neu.Add(n);
+        anfrage["messages"] = neu;
+        return true;
+    }
+
+    private static JsonNode? InhaltVerbinden(JsonNode? a, JsonNode? b)
+    {
+        if (a is null) return b?.DeepClone();
+        if (b is null) return a.DeepClone();
+        if (a is JsonValue && b is JsonValue)
+            return JsonValue.Create(a.GetValue<string>() + "\n\n" + b.GetValue<string>());
+        // Mindestens ein Teil ist eine Liste (Text/Bild): beides als Liste von Teilen zusammenfügen.
+        var teile = new JsonArray();
+        foreach (var x in new[] { a, b })
+        {
+            if (x is JsonArray liste)
+                foreach (var t in liste) teile.Add(t?.DeepClone());
+            else
+                teile.Add(new JsonObject { ["type"] = "text", ["text"] = x.GetValue<string>() });
+        }
+        return teile;
+    }
+
     public static void Endpunkte(WebApplication app)
     {
         app.MapMethods("/internal/librechat/qwen/v1/{**pfad}", ["GET", "POST"],
@@ -210,8 +284,37 @@ public static class LibreChatModell
             anfrage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", schluessel);
             if (anfrage.Content is not null && kontext.Request.Body.CanSeek)
             {
-                anfrage.Content.Headers.ContentLength = kontext.Request.Body.Length;
+                if (pfad == "chat/completions" && await GeordnetAsync(kontext, abbruch) is { } geordnet)
+                {
+                    anfrage.Content = new StringContent(geordnet, Encoding.UTF8, "application/json");
+                }
+                else
+                {
+                    anfrage.Content.Headers.ContentLength = kontext.Request.Body.Length;
+                }
                 anfrage.Headers.TransferEncodingChunked = false;
+            }
+        }
+
+        // Liest den (gepufferten) Anfragekörper; liefert nur dann neuen Text, wenn die Rollen umgeordnet wurden.
+        private static async Task<string?> GeordnetAsync(HttpContext kontext, CancellationToken abbruch)
+        {
+            var koerper = kontext.Request.Body;
+            koerper.Position = 0;
+            try
+            {
+                if (await JsonNode.ParseAsync(koerper, cancellationToken: abbruch) is JsonObject daten
+                    && NachrichtenOrdnen(daten))
+                    return daten.ToJsonString();
+                return null;
+            }
+            catch (Exception fehler) when (fehler is JsonException or InvalidOperationException or FormatException)
+            {
+                return null;
+            }
+            finally
+            {
+                koerper.Position = 0;
             }
         }
     }
