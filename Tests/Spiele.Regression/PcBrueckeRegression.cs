@@ -73,6 +73,15 @@ internal static class PcBrueckeRegression
         v.Trennen(7);
         v.Trennen(8);
         await Task.WhenAll(neu.ContinueWith(_ => { }), fremd.ContinueWith(_ => { }));
+
+        // Lange Werkzeugausgaben werden für das Sprachmodell in der Mitte gekürzt.
+        Pruefe(PcBruecke.FuerModellKuerzen("kurz") == "kurz" && PcBruecke.FuerModellKuerzen(null) == "", "kurze Ausgabe unverändert");
+        var lang = "ANFANG" + new string('x', 200_000) + "FEHLER AM ENDE";
+        var gekuerzt = PcBruecke.FuerModellKuerzen(lang);
+        Pruefe(gekuerzt.Length <= PcBruecke.MaxText, "Ausgabe höchstens MaxText Zeichen");
+        Pruefe(gekuerzt.StartsWith("ANFANG") && gekuerzt.EndsWith("FEHLER AM ENDE"), "Anfang und Ende bleiben");
+        Pruefe(gekuerzt.Contains("Zeichen ausgelassen") && gekuerzt.Contains("ab_zeile"), "Hinweis zum gezielten Nachlesen");
+        Pruefe(PcBruecke.FuerModellKuerzen(new string('y', PcBruecke.MaxText)).Length == PcBruecke.MaxText, "Grenzfall genau MaxText");
         Console.WriteLine("PC-Brücke: OK");
     }
 }

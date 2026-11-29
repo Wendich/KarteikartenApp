@@ -176,7 +176,10 @@ public sealed class PcBrueckeVermittlung
 public static class PcBruecke
 {
     public const string SchluesselPraefix = "bhpc_";
-    private const int MaxText = 200_000;
+    // Höchstlänge einer Werkzeugausgabe für das Sprachmodell. Lokale Modelle haben wenig Kontext
+    // (Qwen 65.000 Tokens); 20.000 Zeichen sind etwa 5.000–7.000 Tokens.
+    public const int MaxText = 20_000;
+    private const int MaxTextEnde = 6_000;
 
     public static readonly IReadOnlyDictionary<string, string> Downloads = new Dictionary<string, string>
     {
@@ -227,6 +230,20 @@ public static class PcBruecke
 
     private static string Kuerzen(string? text, int max)
         => text is null ? "" : text.Length <= max ? text : text[..max];
+
+    // Kürzt lange Ausgaben in der Mitte: Anfang und Ende (dort stehen meist Fehlermeldungen
+    // und Testergebnisse) bleiben erhalten, dazwischen ein Hinweis für das Modell.
+    public static string FuerModellKuerzen(string? text)
+    {
+        if (text is null) return "";
+        if (text.Length <= MaxText) return text;
+        var anfang = MaxText - MaxTextEnde - 300; // 300 Zeichen Platz für den Hinweis
+        var ausgelassen = text.Length - anfang - MaxTextEnde;
+        var hinweis = $"\n\n[… {ausgelassen} Zeichen ausgelassen, die Ausgabe war zu lang. "
+            + "Lies gezielt nach: datei_suchen, datei_lesen mit ab_zeile/zeilen, oder Befehle mit "
+            + "| head -n 50, | tail -n 50, | grep …]\n\n";
+        return text[..anfang] + hinweis + text[^MaxTextEnde..];
+    }
 
     public static void Endpunkte(WebApplication app)
     {
@@ -286,7 +303,7 @@ public static class PcBruecke
                     statusCode: 409);
             vermittlung.Melden(id.Value, sitzung, S(daten?["id"]) ?? "",
                 new PcBrueckeVermittlung.Ergebnis(B(daten?["ok"]),
-                    Kuerzen(S(daten?["text"]), MaxText)));
+                    FuerModellKuerzen(S(daten?["text"]))));
             return Results.NoContent();
         }).AllowAnonymous().DisableAntiforgery().RequireRateLimiting("pc-bruecke");
 
