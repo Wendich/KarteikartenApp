@@ -28,20 +28,27 @@ modelSpecs:
     - agents
   list:
     - name: "qwen-zuhause"
-      label: "Qwen 3.5 122B"
-      description: "Neues Modell. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft."
+      label: "Qwen 3.5 35B"
+      description: "Standardmodell, schnell und vielseitig. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
       default: true
       hideBadgeRow: false
       preset:
         endpoint: "Qwen Zuhause"
-        model: "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL"
-    - name: "qwen-zuhause-35b"
-      label: "Qwen 3.6 35B"
-      description: "Vorheriges Modell. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft."
+        model: "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
+    - name: "devstral-zuhause"
+      label: "Devstral Small 2 24B"
+      description: "Zum Programmieren. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
       hideBadgeRow: false
       preset:
         endpoint: "Qwen Zuhause"
-        model: "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K"
+        model: "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
+    - name: "gptoss-zuhause"
+      label: "gpt-oss-120b"
+      description: "Groesstes Modell, langsamer. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
+      hideBadgeRow: false
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "ggml-org/gpt-oss-120b-GGUF:MXFP4"
 endpoints:
   custom:
     - name: "Qwen Zuhause"
@@ -53,17 +60,22 @@ endpoints:
         Host: "blueprinthub.org"
       models:
         default:
-          - "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL"
-          - "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K"
+          - "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
+          - "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
+          - "ggml-org/gpt-oss-120b-GGUF:MXFP4"
         fetch: false
       titleConvo: false
-      modelDisplayLabel: "Qwen Zuhause (freigeschaltete Konten)"
+      modelDisplayLabel: "KI Zuhause (freigeschaltete Konten)"
       tokenConfig:
-        "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL":
+        "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K":
           prompt: 0
           completion: 0
           context: 16384
-        "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K":
+        "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M":
+          prompt: 0
+          completion: 0
+          context: 16384
+        "ggml-org/gpt-oss-120b-GGUF:MXFP4":
           prompt: 0
           completion: 0
           context: 16384

@@ -11,10 +11,10 @@ import modellwechsel as manager
 
 def main():
     name = manager.validate(manager.inspect())
-    model_id = manager.MODELS[name]["id"]
+    model_id = manager.ALL[name]["id"]
     manager.idle(8081)
     meta = manager.verify_models(name, port=8080)
-    for wrong in [manager.MODELS["35b" if name == "122b" else "122b"]["id"],
+    for wrong in [*(m["id"] for k, m in manager.ALL.items() if k != name),
                   "not-a-real-local-model"]:
         try:
             manager.api("/v1/chat/completions",

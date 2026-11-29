@@ -1,22 +1,29 @@
 # Echter Modellwechsel auf dem Heimserver
 
-Es laeuft immer **genau ein GGUF-Modell**. Die beiden Namen sind keine
-Marketinglabels fuer dieselben Gewichte:
+Es laeuft immer **genau ein GGUF-Modell**. Standard ist `qwen35b`
+(`python3 modellwechsel.py standard` laedt es).
 
-| Auswahl | Tatsaechlicher API-Modellname | GGUF |
-| --- | --- | --- |
-| `35b` | `unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K` | `Qwen3.6-35B-A3B-UD-Q6_K.gguf`, 29.308.320.736 Bytes |
-| `122b` | `unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL` | `Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf` mit allen drei Teilen, 77.029.996.032 Bytes |
+| Auswahl | API-Modellname | GGUF | GPU-Aufteilung |
+| --- | --- | --- | --- |
+| `qwen35b` (Standard) | `unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K` | `qwen35-35b-a3b-q6-k/Qwen3.5-35B-A3B-Q6_K.gguf`, 28.852.861.568 Bytes | `-ngl 99 -ncmoe 24` |
+| `devstral24b` | `unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M` | `devstral-small-2-24b-q4-k-m/…-Q4_K_M.gguf`, 14.334.446.752 Bytes | `-ngl 32` (dicht; passt nicht ganz in 16 GB VRAM) |
+| `gptoss120b` | `ggml-org/gpt-oss-120b-GGUF:MXFP4` | `gpt-oss-120b-mxfp4/gpt-oss-120b-MXFP4.gguf`, 63.387.346.208 Bytes | `-ngl 99 -ncmoe 30` |
 
-Der alte Dateiname enthaelt `UD-Q6_K`; die bisherige Repository-Auswahl
-und echte API-ID bleiben `:Q6_K`. Der alte Snapshot ist
-`a483e9e6cbd595906af30beda3187c2663a1118c`.
-Der neue Snapshot ist `51eab4d59d53f573fb9206cb3ce613f1d0aa392b`.
+RAM-Aufteilung: NUMA 0 (46,7 GB, CPUs 0-47/96-143) gehoert der Website. Das Modell rechnet auf
+CPUs 48-95 und nutzt strikt den RAM von NUMA 1 (29,5 GB, `--cpuset-mems 1`). Einzige Ausnahme:
+`gptoss120b` braucht ~50 GB CPU-RAM und darf nur bei ausdruecklicher Wahl NUMA 0 mitnutzen
+(`--cpuset-mems 0,1`). Danach mit `standard` zurueck zu Qwen 3.5 35B.
+
+Download und SHA256-Pruefung: `python3 modelle-herunterladen.py [qwen35b|devstral24b|gptoss120b]`
+(revisionsgebunden; schreibt `manifest.json`, das der Wechsel verlangt).
+Die frueheren Modelle Qwen 3.6 35B (`35b`) und Qwen 3.5 122B (`122b`) sind
+ausgemustert (`RETIRED`): nur noch als laufender Ausgangszustand erkannt, nicht waehlbar.
+LibreChat-Auswahl: `deploy/librechat/drei_modelle_aktivieren.py`.
 
 ## Bedienung
 
-Auf dem Serverdesktop **Qwen Modell wechseln** oeffnen.
-Das Terminalmenue bietet 35B, 122B und Status; zum Wechsel muss
+Auf dem Serverdesktop **KI-Modell wechseln** oeffnen.
+Das Terminalmenue bietet die drei Modelle und Status; zum Wechsel muss
 `WECHSEL` bestaetigt werden. Abbrechen veraendert nichts.
 
 Alternativ per SSH, ohne sudo und ohne Passwortabfrage:
@@ -25,15 +32,15 @@ Alternativ per SSH, ohne sudo und ohne Passwortabfrage:
 ssh -o BatchMode=yes confiuszius@192.168.0.31 \
   'python3 "$HOME/KI-Ordner/Karteikarten App/deploy/server/modellwechsel.py" status'
 ssh -o BatchMode=yes confiuszius@192.168.0.31 \
-  'python3 "$HOME/KI-Ordner/Karteikarten App/deploy/server/modellwechsel.py" wechsel 35b'
+  'python3 "$HOME/KI-Ordner/Karteikarten App/deploy/server/modellwechsel.py" wechsel devstral24b'
 ssh -o BatchMode=yes confiuszius@192.168.0.31 \
-  'python3 "$HOME/KI-Ordner/Karteikarten App/deploy/server/modellwechsel.py" wechsel 122b'
+  'python3 "$HOME/KI-Ordner/Karteikarten App/deploy/server/modellwechsel.py" standard'
 ```
 
 `neustart` startet das aktuell gewaehlte Modell erneut mit denselben
-Sicherheitspruefungen. `sprachmodell.sh [35b|122b|status|neustart|dialog]`
+Sicherheitspruefungen. `sprachmodell.sh [qwen35b|devstral24b|gptoss120b|standard|status|neustart|dialog]`
 ist der kompatible Einstieg. Ohne Argument startet es das aktive Modell
-neu, statt ungefragt auf 122B zu wechseln.
+neu, statt ungefragt das Modell zu wechseln.
 
 **Eine Modellwahl in LibreChat startet keinen Servermodellwechsel.**
 Die Anwendung muss inaktive IDs sichtbar als nicht verfuegbar behandeln.
@@ -109,7 +116,7 @@ Beide Varianten verwenden ROCm 6.3.3 mit der erforderlichen Bindung
 `/home/confiuszius/rocblas-633/library:/opt/rocm/lib/rocblas/library:ro`,
 CPUs `48-95`, RAM-Knoten `0,1`, Hostnetz/Host-IPC, dieselben GPU-Geraete,
 `/secrets/api-key`, `restart: always`, 16.384 Tokens und einen Slot.
-CPU-Experten-Layer: 24 fuer 35B, 45 fuer 122B.
+GPU-Schichten und CPU-Experten-Layer je Modell siehe Tabelle oben.
 Es werden keine zwei Modelle gleichzeitig geladen.
 
 Vor jedem Wechsel werden das aktuelle Image, GGUF-Pfad, Alias, Offload,

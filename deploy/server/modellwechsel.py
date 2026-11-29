@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Privater, serialisierter Wechsel genau zweier gepruefter lokaler GGUF-Modelle."""
+"""Privater, serialisierter Wechsel gepruefter lokaler GGUF-Modelle; es ist immer genau eines geladen."""
 import argparse
 import contextlib
 import errno
@@ -20,15 +20,55 @@ IMAGE = "sha256:e2c6eb94324ad55e5dff32d85b81f56b93f5bb866c877c5c439bf16d7c3b69eb
 OLD_BACKUP = "llama-qwen36-vor-wechsel"
 MINING = "blueprinthub-mining.service"
 PROXY = "blueprinthub-modellzugang.service"
+# Freigegebene Modelle. Es laeuft immer genau eines; STANDARD ist die Vorgabe.
+# ngl/ncmoe: GPU-Schichten bzw. MoE-Experten-Schichten auf der CPU (Radeon VII, 16 GB VRAM).
+# mems: RAM-Knoten. NUMA 0 gehoert der Website; Modelle laufen strikt auf NUMA 1 (29,5 GB).
+# Einzige Ausnahme ist gpt-oss-120b (~50 GB CPU-Anteil), das nur bei ausdruecklicher Wahl NUMA 0 mitnutzt.
 MODELS = {
+    "qwen35b": {
+        "name": "Qwen 3.5 35B-A3B (Q6_K)",
+        "id": "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K",
+        "path": "/models/qwen35-35b-a3b-q6-k/Qwen3.5-35B-A3B-Q6_K.gguf",
+        "files": [("Qwen3.5-35B-A3B-Q6_K.gguf", 28852861568)],
+        "manifest": ("unsloth/Qwen3.5-35B-A3B-GGUF", "bc014a17be43adabd7066b7a86075ff935c6a4e2", "Q6_K",
+                     ["56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a"]),
+        "ngl": "99", "ncmoe": "24", "mems": "1", "params": (34660610688, 34660610688),
+    },
+    "devstral24b": {
+        "name": "Devstral Small 2 24B (Q4_K_M)",
+        "id": "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M",
+        "path": "/models/devstral-small-2-24b-q4-k-m/Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf",
+        "files": [("Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf", 14334446752)],
+        "manifest": ("unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF", "6e458b8add42681bfd023de5eab93637694aaf82",
+                     "Q4_K_M", ["d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496"]),
+        # Dichtes Modell: 14,3 GB Gewichte + 2,7 GB KV-Cache passen nicht ganz in 16 GB VRAM.
+        "ngl": "32", "ncmoe": "0", "mems": "1", "params": (23572403200, 23572403200),
+    },
+    "gptoss120b": {
+        "name": "gpt-oss-120b (MXFP4)",
+        "id": "ggml-org/gpt-oss-120b-GGUF:MXFP4",
+        "path": "/models/gpt-oss-120b-mxfp4/gpt-oss-120b-MXFP4.gguf",
+        "files": [("gpt-oss-120b-MXFP4.gguf", 63387346208)],
+        "manifest": ("ggml-org/gpt-oss-120b-GGUF", "f59990363fbbb67f01bce03e5e7bf0929e3e320b", "MXFP4",
+                     ["582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d"]),
+        "ngl": "99", "ncmoe": "30", "mems": "0,1", "params": (116829156672, 116829156672),
+        # Denkt immer (Harmony); fuer den Kurztest knapp halten und genug Tokens lassen.
+        "test_kwargs": {"reasoning_effort": "low"}, "test_tokens": 400,
+    },
+}
+STANDARD = "qwen35b"
+# Fruehere Modelle: nur noch als laufender Ausgangszustand eines Wechsels erkannt, nicht mehr waehlbar.
+RETIRED = {
     "35b": {
+        "name": "Qwen 3.6 35B (Q6_K, ausgemustert)",
         "id": "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K",
         "path": "/models/models--unsloth--Qwen3.6-35B-A3B-GGUF/snapshots/"
                 "a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q6_K.gguf",
         "files": [("Qwen3.6-35B-A3B-UD-Q6_K.gguf", 29308320736)],
-        "ncmoe": "24", "params": (34660610688, 34660610688),
+        "ngl": "99", "ncmoe": "24", "mems": "0,1", "params": (34660610688, 34660610688),
     },
     "122b": {
+        "name": "Qwen 3.5 122B (UD-Q4_K_XL, ausgemustert)",
         "id": "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL",
         "path": "/models/qwen35-122b-ud-q4-k-xl/"
                 "Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf",
@@ -37,14 +77,15 @@ MODELS = {
             ("Qwen3.5-122B-A10B-UD-Q4_K_XL-00002-of-00003.gguf", 49640779424),
             ("Qwen3.5-122B-A10B-UD-Q4_K_XL-00003-of-00003.gguf", 27378273056),
         ],
-        "ncmoe": "45", "params": (122111526912, 122111526912),
+        "manifest": ("unsloth/Qwen3.5-122B-A10B-GGUF", "51eab4d59d53f573fb9206cb3ce613f1d0aa392b", "UD-Q4_K_XL", [
+            "467c9bd92ea518539cf75bf5a5fbfbd35e9a0b40d766ccaa67bf120e12041df3",
+            "ecdbd42d43b0df9fa0ef9a584e09e95a43966ef03a122aba0b87a99d44d9ad98",
+            "13300e0f059e6fa21aa0fabde2a554f9deea366c0e54f268045769b214b28c97",
+        ]),
+        "ngl": "99", "ncmoe": "45", "mems": "0,1", "params": (122111526912, 122111526912),
     },
 }
-HASHES = [
-    "467c9bd92ea518539cf75bf5a5fbfbd35e9a0b40d766ccaa67bf120e12041df3",
-    "ecdbd42d43b0df9fa0ef9a584e09e95a43966ef03a122aba0b87a99d44d9ad98",
-    "13300e0f059e6fa21aa0fabde2a554f9deea366c0e54f268045769b214b28c97",
-]
+ALL = {**MODELS, **RETIRED}
 
 
 class Refused(RuntimeError):
@@ -140,15 +181,15 @@ def option(args, flag):
 def identify(container, legacy=False):
     args = container["Args"]
     if "-hf" in args:
-        if legacy and option(args, "-hf") == MODELS["35b"]["id"]:
+        if legacy and option(args, "-hf") == RETIRED["35b"]["id"]:
             return "35b"
         raise Refused("Automatisches Herunterladen ist im Wechselmanager nicht erlaubt.")
-    for name, model in MODELS.items():
+    for name, model in ALL.items():
         if "-m" in args and option(args, "-m") == model["path"]:
             aliases = option(args, "--alias")
             if aliases == model["id"] or (
                 legacy and name == "122b"
-                and aliases == MODELS["122b"]["id"] + "," + MODELS["35b"]["id"]
+                and aliases == RETIRED["122b"]["id"] + "," + RETIRED["35b"]["id"]
             ):
                 return name
     raise Refused("GGUF-Pfad oder API-Alias entspricht keinem freigegebenen Modell.")
@@ -161,10 +202,10 @@ def validate(container, legacy=False):
                 "ShmSize": 8589934592, "Privileged": False, "Memory": 0}
     if any(host.get(key) != value for key, value in required.items()):
         raise Refused("Host-, Speicher- oder CPU-Konfiguration wurde veraendert.")
-    if host.get("CpusetMems") != "0,1" and not (
+    if host.get("CpusetMems") != ALL[name]["mems"] and not (
         legacy and name == "35b" and host.get("CpusetMems") == ""
     ):
-        raise Refused("RAM muss auf beiden NUMA-Knoten verfuegbar sein.")
+        raise Refused("RAM-Knotenbindung entspricht nicht der Freigabe fuer dieses Modell.")
     if container["Image"] != IMAGE or container["Path"] != "llama-server":
         raise Refused("Unbekanntes Modellimage oder Entrypoint.")
     if host.get("CapAdd") or host.get("DeviceRequests"):
@@ -182,8 +223,8 @@ def validate(container, legacy=False):
     if mounts != expected or len(container["Mounts"]) != 3:
         raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
     args = container["Args"]
-    checks = {"--api-key-file": "/secrets/api-key", "-c": "16384", "-ngl": "99",
-              "-ncmoe": MODELS[name]["ncmoe"], "-t": "24", "-fa": "off",
+    checks = {"--api-key-file": "/secrets/api-key", "-c": "16384", "-ngl": ALL[name]["ngl"],
+              "-ncmoe": ALL[name]["ncmoe"], "-t": "24", "-fa": "off",
               "--load-mode": "none", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
     if not legacy or name == "122b":
@@ -205,7 +246,7 @@ def validate(container, legacy=False):
 
 
 def validate_files(name):
-    model = MODELS[name]
+    model = ALL[name]
     folder = Path("/srv/models") / Path(model["path"]).relative_to("/models").parent
     for filename, size in model["files"]:
         path = folder / filename
@@ -214,14 +255,18 @@ def validate_files(name):
         with path.open("rb") as file:
             if file.read(8) != b"GGUF\x03\x00\x00\x00":
                 raise Refused("GGUF-v3-Dateikopf fehlt: " + filename)
-    if name == "122b":
-        manifest = json.loads((folder / "manifest.json").read_text())
-        if (manifest.get("repository") != "unsloth/Qwen3.5-122B-A10B-GGUF"
-            or manifest.get("revision") != "51eab4d59d53f573fb9206cb3ce613f1d0aa392b"
-            or manifest.get("quantization") != "UD-Q4_K_XL"
+    if "manifest" in model:
+        repository, revision, quantization, hashes = model["manifest"]
+        try:
+            manifest = json.loads((folder / "manifest.json").read_text())
+        except (OSError, ValueError):
+            raise Refused("Download-Pruefmanifest fehlt; zuerst modelle-herunterladen.py ausfuehren.")
+        if (manifest.get("repository") != repository
+            or manifest.get("revision") != revision
+            or manifest.get("quantization") != quantization
             or manifest.get("files") != [
                 {"name": f, "bytes": b, "sha256": h}
-                for (f, b), h in zip(model["files"], HASHES)
+                for (f, b), h in zip(model["files"], hashes)
             ]):
             raise Refused("Download-Pruefmanifest stimmt nicht mit der freigegebenen Revision ueberein.")
 
@@ -238,10 +283,10 @@ def idle(port):
 
 def verify_models(name, port=8081):
     data = api("/v1/models", port=port).get("data")
-    if not isinstance(data, list) or len(data) != 1 or data[0].get("id") != MODELS[name]["id"]:
+    if not isinstance(data, list) or len(data) != 1 or data[0].get("id") != ALL[name]["id"]:
         raise Refused("Tatsaechliche API-Modellkennung passt nicht zum geladenen GGUF.")
     meta = data[0].get("meta", {})
-    low, high = MODELS[name]["params"]
+    low, high = ALL[name]["params"]
     if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") != 16384:
         raise Refused("Tatsaechliche Parameterzahl oder Kontext passt nicht zum Modell.")
     return meta
@@ -270,11 +315,12 @@ def ready(name):
 
 
 def completion(name):
+    model = MODELS[name]
     result = api("/v1/chat/completions", {
-        "model": MODELS[name]["id"],
+        "model": model["id"],
         "messages": [{"role": "user", "content": "Antworte nur mit dem Wort OK."}],
-        "max_tokens": 8, "temperature": 0,
-        "chat_template_kwargs": {"enable_thinking": False},
+        "max_tokens": model.get("test_tokens", 8), "temperature": 0,
+        "chat_template_kwargs": model.get("test_kwargs", {"enable_thinking": False}),
     }, timeout=300)
     if result.get("model") != MODELS[name]["id"]:
         raise Refused("Antwort identifiziert ein anderes Modell.")
@@ -302,12 +348,12 @@ def create(name):
     command("docker", "create", "--name", "llama", "--restart", "always",
             "--network", "host", "--ipc", "host", "--security-opt", "label=disable",
             "--device", "/dev/kfd", "--device", "/dev/dri", "--group-add", "video",
-            "--cpuset-cpus", "48-95", "--cpuset-mems", "0,1", "--shm-size", "8g",
+            "--cpuset-cpus", "48-95", "--cpuset-mems", model["mems"], "--shm-size", "8g",
             "-e", "LLAMA_CACHE=/models", "-e", "HSA_OVERRIDE_GFX_VERSION=9.0.6",
             "-v", "/srv/models:/models", "-v", "/srv/llama:/secrets:ro",
             "-v", str(Path.home() / "rocblas-633/library") + ":/opt/rocm/lib/rocblas/library:ro",
             IMAGE, "llama-server", "-m", model["path"], "--alias", model["id"],
-            "-ngl", "99", "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384",
+            "-ngl", model["ngl"], "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384",
             "-np", "1", "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "127.0.0.1", "--port", "8081")
@@ -332,7 +378,7 @@ def switch(name, bootstrap=False, restart=False):
         idle(port)
         verify_models(old, port)
         if old == name and not bootstrap and not restart:
-            return {"aktiv": old, "model_id": MODELS[old]["id"], "bereits_aktiv": True}
+            return {"aktiv": old, "model_id": ALL[old]["id"], "bereits_aktiv": True}
         mining_was_active = service_active(MINING)
         backup = "llama-vor-modellwechsel-" + str(time.time_ns())
         write_state("wechsel", vorher=old, ziel=name, mining_was_active=mining_was_active)
@@ -394,14 +440,17 @@ def switch(name, bootstrap=False, restart=False):
 
 
 def menu():
-    print("Echter GGUF-Modellwechsel (kein blosser Aliaswechsel)")
-    print("1: Qwen 3.6 35B Q6_K\n2: Qwen 3.5 122B UD-Q4_K_XL\n3: Status\nEnter: Abbruch")
+    print("Echter GGUF-Modellwechsel (kein blosser Aliaswechsel) - es ist immer genau ein Modell geladen")
+    keys = list(MODELS)
+    for i, key in enumerate(keys, 1):
+        print(f"{i}: {MODELS[key]['name']}" + (" [Standard]" if key == STANDARD else ""))
+    print(f"{len(keys) + 1}: Status\nEnter: Abbruch")
     choice = input("Auswahl: ").strip()
-    if choice == "3":
+    if choice == str(len(keys) + 1):
         return status()
-    if choice not in ("1", "2"):
+    if not choice.isdigit() or not 1 <= int(choice) <= len(keys):
         return
-    name = "35b" if choice == "1" else "122b"
+    name = keys[int(choice) - 1]
     print("Wechselt tatsaechlich die Gewichte. Laufende Chats verhindern den Wechsel.")
     if input("Zum Bestaetigen WECHSEL eingeben: ").strip() == "WECHSEL":
         print(json.dumps(switch(name), indent=2, ensure_ascii=False))
@@ -411,14 +460,14 @@ def status():
     name = validate(inspect())
     meta = verify_models(name)
     slots = api("/slots")
-    return {"aktiv": name, "model_id": MODELS[name]["id"], "gguf": MODELS[name]["path"],
+    return {"aktiv": name, "model_id": ALL[name]["id"], "gguf": ALL[name]["path"], "standard": STANDARD,
             "meta": meta, "slot_belegt": any(s.get("is_processing") is not False for s in slots),
             "zugang": json.loads((STATE / "wechsel.json").read_text()).get("phase")}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("aktion", choices=["status", "wechsel", "neustart", "dialog"])
+    parser.add_argument("aktion", choices=["status", "wechsel", "neustart", "standard", "dialog"])
     parser.add_argument("modell", nargs="?", choices=MODELS)
     parser.add_argument("--initialisieren", action="store_true",
                         help="Nur einmal bei Installation des geschuetzten API-Zugangs.")
@@ -430,8 +479,13 @@ def main():
             result = status()
         else:
             if args.aktion == "wechsel" and not args.modell:
-                parser.error("wechsel benoetigt 35b oder 122b")
-            name = args.modell or validate(inspect())
+                parser.error("wechsel benoetigt eines von: " + ", ".join(MODELS))
+            if args.aktion == "standard":
+                name = STANDARD
+            else:
+                name = args.modell or validate(inspect())
+            if name not in MODELS:
+                raise Refused("Ausgemustertes Modell; bitte eines von " + ", ".join(MODELS) + " waehlen.")
             result = switch(name, bootstrap=args.initialisieren, restart=args.aktion == "neustart")
         if result is not None:
             print(json.dumps(result, indent=2, ensure_ascii=False))

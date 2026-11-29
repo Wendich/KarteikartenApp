@@ -250,7 +250,7 @@ public static class AiClient
             && !await ModellBetrieb.IstGeladenAsync(client, basis, apiKey, model))
         {
             throw new InvalidOperationException(
-                "Das ausgewaehlte Modell ist nicht geladen. Zuerst auf dem Serverdesktop Qwen Modell wechseln verwenden.");
+                "Das ausgewaehlte Modell ist nicht geladen. Zuerst auf dem Serverdesktop „KI-Modell wechseln“ verwenden.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url);

@@ -15,20 +15,20 @@ import modellzugang as proxy
 
 
 def container(name="122b", legacy=False):
-    model = manager.MODELS[name]
-    args = ["-m", model["path"], "--alias", model["id"], "-ngl", "99",
+    model = manager.ALL[name]
+    args = ["-m", model["path"], "--alias", model["id"], "-ngl", model["ngl"],
             "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384", "-np", "1",
             "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "0.0.0.0" if legacy else "127.0.0.1",
             "--port", "8080" if legacy else "8081"]
     if legacy and name == "122b":
-        args[args.index("--alias") + 1] += "," + manager.MODELS["35b"]["id"]
+        args[args.index("--alias") + 1] += "," + manager.ALL["35b"]["id"]
     return {"Image": manager.IMAGE, "Path": "llama-server", "Args": args,
             "Config": {"Env": ["LLAMA_CACHE=/models", "HSA_OVERRIDE_GFX_VERSION=9.0.6"]},
             "State": {"Status": "running", "OOMKilled": False, "Restarting": False},
             "HostConfig": {"NetworkMode": "host", "IpcMode": "host", "CpusetCpus": "48-95",
-                           "CpusetMems": "0,1", "ShmSize": 8589934592, "Privileged": False,
+                           "CpusetMems": model["mems"], "ShmSize": 8589934592, "Privileged": False,
                            "Memory": 0, "CapAdd": None, "DeviceRequests": None,
                            "SecurityOpt": ["label=disable"], "GroupAdd": ["video"],
                            "Devices": [{"PathOnHost": p, "PathInContainer": p,
@@ -70,7 +70,7 @@ class ManagerTests(unittest.TestCase):
                 c[section][key] = value
             with self.subTest(section=section, key=key), self.assertRaises(manager.Refused):
                 manager.validate(c)
-        for flag, value in [("-np", "2"), ("-c", "8192"), ("--alias", manager.MODELS["35b"]["id"])]:
+        for flag, value in [("-np", "2"), ("-c", "8192"), ("--alias", manager.ALL["35b"]["id"])]:
             c = container()
             c["Args"][c["Args"].index(flag) + 1] = value
             with self.subTest(flag=flag), self.assertRaises(manager.Refused):
@@ -94,7 +94,7 @@ class ManagerTests(unittest.TestCase):
             with patch.object(manager, "credentials", return_value="private"), \
                  patch.object(manager, "inspect") as inspect:
                 with self.assertRaises(manager.Refused):
-                    manager.switch("35b")
+                    manager.switch("qwen35b")
                 inspect.assert_not_called()
 
     @contextlib.contextmanager
@@ -115,13 +115,13 @@ class ManagerTests(unittest.TestCase):
             self.assertEqual(process.returncode, 0)
 
     def test_busy_posix_intake_lock_refuses_switch_without_changing_ready_state(self):
-        manager.write_state("bereit", aktiv="122b", model_id=manager.MODELS["122b"]["id"])
+        manager.write_state("bereit", aktiv="122b", model_id=manager.ALL["122b"]["id"])
         before = (manager.STATE / "wechsel.json").read_bytes()
         with self.external_intake_lock(), \
              patch.object(manager, "credentials", return_value="private"), \
              patch.object(manager, "inspect") as inspect:
             with self.assertRaisesRegex(manager.Refused, "Intake-Lock belegt"):
-                manager.switch("35b")
+                manager.switch("qwen35b")
             inspect.assert_not_called()
             self.assertEqual((manager.STATE / "wechsel.json").read_bytes(), before)
 
@@ -142,12 +142,12 @@ class ManagerTests(unittest.TestCase):
             pass
 
     def test_models_metadata_must_match_real_gguf(self):
-        data = {"data": [{"id": manager.MODELS["122b"]["id"],
+        data = {"data": [{"id": manager.ALL["122b"]["id"],
                           "meta": {"n_params": 122111526912, "n_ctx": 16384}}]}
         with patch.object(manager, "api", return_value=data):
             self.assertEqual(manager.verify_models("122b")["n_params"], 122111526912)
         for bad in [{"data": []}, {"data": [data["data"][0], data["data"][0]]},
-                    {"data": [{"id": manager.MODELS["35b"]["id"], "meta": data["data"][0]["meta"]}]}]:
+                    {"data": [{"id": manager.ALL["35b"]["id"], "meta": data["data"][0]["meta"]}]}]:
             with patch.object(manager, "api", return_value=bad), self.assertRaises(manager.Refused):
                 manager.verify_models("122b")
         data["data"][0]["meta"]["n_params"] = 35000000000
@@ -155,34 +155,58 @@ class ManagerTests(unittest.TestCase):
             manager.verify_models("122b")
 
     def test_short_completion_requires_right_returned_model(self):
-        result = {"model": manager.MODELS["122b"]["id"],
+        result = {"model": manager.MODELS["gptoss120b"]["id"],
                   "choices": [{"message": {"content": "OK"}}]}
-        with patch.object(manager, "api", return_value=result):
-            self.assertEqual(manager.completion("122b"), "OK")
-        result["model"] = manager.MODELS["35b"]["id"]
+        with patch.object(manager, "api", return_value=result) as aufruf:
+            self.assertEqual(manager.completion("gptoss120b"), "OK")
+        anfrage = aufruf.call_args.args[1]
+        self.assertEqual(anfrage["chat_template_kwargs"], {"reasoning_effort": "low"})
+        self.assertGreaterEqual(anfrage["max_tokens"], 200)
+        result["model"] = manager.MODELS["qwen35b"]["id"]
         with patch.object(manager, "api", return_value=result), self.assertRaises(manager.Refused):
-            manager.completion("122b")
+            manager.completion("gptoss120b")
+
+    def test_three_models_one_standard_and_retired_not_selectable(self):
+        self.assertEqual(set(manager.MODELS), {"qwen35b", "devstral24b", "gptoss120b"})
+        self.assertIn(manager.STANDARD, manager.MODELS)
+        self.assertFalse(set(manager.RETIRED) & set(manager.MODELS))
+        for name in manager.ALL:
+            self.assertEqual(manager.validate(container(name)), name)
+        with patch.object(manager, "command") as run:
+            manager.create("devstral24b")
+        args = run.call_args.args
+        self.assertEqual(args[args.index("-ngl") + 1], manager.MODELS["devstral24b"]["ngl"])
+        self.assertEqual(manager.validate(container("devstral24b")), "devstral24b")
+
+    def test_numa0_belongs_to_website_except_gptoss(self):
+        self.assertEqual(manager.MODELS[manager.STANDARD]["mems"], "1")
+        self.assertEqual(manager.MODELS["devstral24b"]["mems"], "1")
+        self.assertEqual(manager.MODELS["gptoss120b"]["mems"], "0,1")
+        falsch = container("qwen35b")
+        falsch["HostConfig"]["CpusetMems"] = "0,1"
+        with self.assertRaises(manager.Refused):
+            manager.validate(falsch)
 
     def test_proxy_readiness_waits_until_socket_is_bound(self):
         with patch.object(manager, "api", side_effect=[
             urllib.error.URLError("not listening"),
             {"status": "ok"},
-            {"data": [{"id": manager.MODELS["122b"]["id"],
+            {"data": [{"id": manager.ALL["122b"]["id"],
                        "meta": {"n_params": 122111526912, "n_ctx": 16384}}]},
         ]), patch.object(manager.time, "sleep"):
             self.assertEqual(manager.ready_proxy("122b")["n_params"], 122111526912)
 
     def test_create_is_explicit_and_keeps_all_required_bindings(self):
         with patch.object(manager, "command") as run:
-            manager.create("35b")
+            manager.create("qwen35b")
         args = run.call_args.args
-        self.assertEqual(args[args.index("--alias") + 1], manager.MODELS["35b"]["id"])
-        self.assertEqual(args[args.index("-m") + 1], manager.MODELS["35b"]["path"])
+        self.assertEqual(args[args.index("--alias") + 1], manager.MODELS["qwen35b"]["id"])
+        self.assertEqual(args[args.index("-m") + 1], manager.MODELS["qwen35b"]["path"])
         self.assertIn(str(Path.home() / "rocblas-633/library") + ":/opt/rocm/lib/rocblas/library:ro", args)
         self.assertIn("/srv/llama:/secrets:ro", args)
         self.assertNotIn("-hf", args)
         self.assertNotIn("--api-key", args)
-        self.assertEqual(args[args.index("--cpuset-mems") + 1], "0,1")
+        self.assertEqual(args[args.index("--cpuset-mems") + 1], "1")
 
     def test_switch_stops_one_model_before_starting_next_and_stops_only_mining(self):
         calls = []
@@ -199,7 +223,7 @@ class ManagerTests(unittest.TestCase):
             return "OK"
 
         with patch.object(manager, "credentials", return_value="private"), \
-             patch.object(manager, "inspect", side_effect=[container(), container("35b")]), \
+             patch.object(manager, "inspect", side_effect=[container(), container("qwen35b")]), \
              patch.object(manager, "validate_files"), patch.object(manager, "idle"), \
              patch.object(manager, "verify_models"), \
              patch.object(manager, "ready", return_value={"n_params": 35000000000}), \
@@ -207,8 +231,8 @@ class ManagerTests(unittest.TestCase):
              patch.object(manager, "completion", side_effect=checked_completion), \
              patch.object(manager, "service_active", side_effect=[True, True, False]), \
              patch.object(manager, "command", side_effect=lambda *a: calls.append(a) or ""):
-            result = manager.switch("35b")
-        self.assertEqual(result["aktiv"], "35b")
+            result = manager.switch("qwen35b")
+        self.assertEqual(result["aktiv"], "qwen35b")
         stop = next(i for i, c in enumerate(calls) if c[:2] == ("docker", "stop"))
         start = next(i for i, c in enumerate(calls) if c[:2] == ("docker", "start"))
         self.assertLess(stop, start)
@@ -219,10 +243,10 @@ class ManagerTests(unittest.TestCase):
 
     def test_failed_inference_restores_previous_container_without_two_running(self):
         calls = []
-        stopped = container("35b")
+        stopped = container("qwen35b")
         stopped["State"]["Status"] = "exited"
         with patch.object(manager, "credentials", return_value="private"), \
-             patch.object(manager, "inspect", side_effect=[container(), container("35b"), stopped]), \
+             patch.object(manager, "inspect", side_effect=[container(), container("qwen35b"), stopped]), \
              patch.object(manager, "validate_files"), patch.object(manager, "idle"), \
              patch.object(manager, "verify_models"), patch.object(manager, "ready", return_value={}), \
              patch.object(manager, "ready_proxy", return_value={}), \
@@ -230,7 +254,7 @@ class ManagerTests(unittest.TestCase):
              patch.object(manager, "service_active", side_effect=[True, True, False]), \
              patch.object(manager, "command", side_effect=lambda *a: calls.append(a) or ""):
             with self.assertRaises(manager.Refused):
-                manager.switch("35b")
+                manager.switch("qwen35b")
         self.assertEqual(sum(c[:2] == ("docker", "stop") for c in calls), 2)
         self.assertFalse(any(c == ("systemctl", "--user", "start", manager.MINING) for c in calls))
         self.assertEqual(json.loads((manager.STATE / "wechsel.json").read_text())["phase"], "fehlgeschlagen")
@@ -247,7 +271,7 @@ class ProxyTests(unittest.TestCase):
         self.proxy_paths = patch.object(proxy, "STATE", root)
         self.proxy_paths.start()
         self.addCleanup(self.proxy_paths.stop)
-        manager.write_state("bereit", model_id=manager.MODELS["122b"]["id"])
+        manager.write_state("bereit", model_id=manager.ALL["122b"]["id"])
         self.key = "test-key-local-not-an-external-key"
         self.credentials = patch.object(proxy, "credentials", return_value=self.key)
         self.credentials.start()
@@ -281,25 +305,25 @@ class ProxyTests(unittest.TestCase):
             return code
 
     def test_wrong_model_never_reaches_backend(self):
-        self.assertEqual(self.request(manager.MODELS["35b"]["id"]), 404)
+        self.assertEqual(self.request(manager.ALL["35b"]["id"]), 404)
         self.assertFalse(self.backend_calls)
-        self.assertEqual(self.request(manager.MODELS["122b"]["id"]), 200)
+        self.assertEqual(self.request(manager.ALL["122b"]["id"]), 200)
         self.assertEqual(len(self.backend_calls), 1)
 
     def test_switch_lock_and_crashed_switch_fail_closed(self):
         with manager.admission_lock(True):
-            self.assertEqual(self.request(manager.MODELS["122b"]["id"]), 503)
+            self.assertEqual(self.request(manager.ALL["122b"]["id"]), 503)
             self.assertEqual(self.request(path="/slots"), 200)
         manager.write_state("wechsel")
-        self.assertEqual(self.request(manager.MODELS["122b"]["id"]), 503)
+        self.assertEqual(self.request(manager.ALL["122b"]["id"]), 503)
 
     def test_both_ready_contract_phases_are_accepted(self):
         for phase in ["bereit", "erfolgreich"]:
-            manager.write_state(phase, model_id=manager.MODELS["122b"]["id"])
-            self.assertEqual(self.request(manager.MODELS["122b"]["id"]), 200)
+            manager.write_state(phase, model_id=manager.ALL["122b"]["id"])
+            self.assertEqual(self.request(manager.ALL["122b"]["id"]), 200)
 
     def test_authentication_and_no_admin_endpoints(self):
-        self.assertEqual(self.request(manager.MODELS["122b"]["id"], key="wrong"), 401)
+        self.assertEqual(self.request(manager.ALL["122b"]["id"], key="wrong"), 401)
         for path in ["/switch", "/docker", "/v1/models?x=1", "/slots/0"]:
             self.assertEqual(self.request(path=path), 404)
         self.assertFalse(self.backend_calls)

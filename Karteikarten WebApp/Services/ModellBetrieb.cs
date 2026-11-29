@@ -22,8 +22,10 @@ public static class ModellBetrieb
     {
         var ziel = modell switch
         {
-            "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL" => "122b",
-            "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K" => "35b",
+            // Kurznamen wie in deploy/server/modellwechsel.py (MODELS); es ist immer genau eines geladen.
+            "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K" => "qwen35b",
+            "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M" => "devstral24b",
+            "ggml-org/gpt-oss-120b-GGUF:MXFP4" => "gptoss120b",
             _ => null
         };
         if (!Automatisch || ziel is null)

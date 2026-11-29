@@ -171,7 +171,7 @@ public static class LibreChatModell
                 error = new
                 {
                     message = "Das ausgewaehlte Modell ist derzeit nicht geladen. "
-                        + "Auf dem Serverdesktop mit Qwen Modell wechseln das passende Modell laden "
+                        + "Auf dem Serverdesktop mit „KI-Modell wechseln“ das passende Modell laden "
                         + "oder in LibreChat das aktuell geladene Modell auswaehlen.",
                     code = "model_not_active"
                 }
