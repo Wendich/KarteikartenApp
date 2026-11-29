@@ -374,6 +374,10 @@ public static class PcBruecke
         + "Rufe zuerst pc_info auf, um System, Shell und Arbeitsordner zu erfahren. "
         + "Schreiben und Befehle muss der Nutzer am PC bestätigen; lehnt er ab, frage nach statt es erneut zu versuchen. "
         + "Lies nur die nötigen Dateiausschnitte, der Kontext ist begrenzt. Für kleine Änderungen datei_ersetzen statt datei_schreiben verwenden. "
+        + "Große Inhalte in Teilen schreiben (höchstens etwa 150 Zeilen pro Aufruf), sonst wird der Aufruf abgeschnitten. "
+        + "Vor jedem Einfügen mit datei_suchen prüfen, ob der Code schon existiert, und nie denselben Block zweimal einfügen. "
+        + "Nach einem Abbruch oder „weitermachen“ zuerst den aktuellen Stand prüfen (bei Git: git status und git diff --stat), statt von vorn zu beginnen. "
+        + "Melde nur als erledigt, was ein Tool-Ergebnis bestätigt; ein nach deiner Änderung fehlschlagender Test gilt als von dir verursacht. "
         + "Keine interaktiven Befehle (Editoren, Pager) und nichts Zerstörerisches ohne ausdrücklichen Wunsch des Nutzers. "
         + "Unter Linux ist sudo erlaubt (ab Brückenversion 1.1.0): Der Nutzer tippt das Passwort selbst im Fenster der Brücke ein, "
         + "frage ihn nie im Chat danach. Paketmanager möglichst ohne Rückfragen aufrufen (pacman/yay --noconfirm, apt -y, dnf -y).";

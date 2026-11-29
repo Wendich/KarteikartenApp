@@ -26,7 +26,7 @@ WERKZEUGE="$HOME/.local/share/blueprinthub"
 SERVER_LOG="$LAUF/testserver.log"
 
 # Testgruppen. "standard" läuft bei "pruefen" ohne weitere Angabe.
-GRUPPE_STANDARD=(navigation gastkarten notizen rechner)
+GRUPPE_STANDARD=(navigation gastkarten notizen rechner gluecksrad)
 GRUPPE_SPIELE=(spiele-regression openttd openttd.lobby openttd.multiplayer)
 GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test)
 
@@ -81,10 +81,24 @@ chromium_pfad() {
 
 # ------------------------------------------------------------------- Bauen ---
 
+# Syntaxprüfung der eigenen Skripte: ein Fehler legt sonst die ganze Seite lahm.
+js_pruefen() {
+    command -v node >/dev/null 2>&1 || { hinweis "Node.js fehlt, JS-Syntax nicht geprüft"; return 0; }
+    local datei fehler=0
+    for datei in "$APP"/wwwroot/js/*.js; do
+        node --check "$datei" >"$LAUF/js-check.log" 2>&1 && continue
+        schlecht "JavaScript-Syntaxfehler in ${datei#"$PROJEKT"/}"
+        head -6 "$LAUF/js-check.log" | sed 's/^/  /'
+        fehler=1
+    done
+    return "$fehler"
+}
+
 bauen() {
     local konfig="${1:-Debug}"
     local protokoll="$LAUF/build-$konfig.log"
     mkdir -p "$LAUF"
+    js_pruefen || return 1
     if dotnet build "$APP/Karteikarten WebApp.csproj" --configuration "$konfig" \
          --nologo >"$protokoll" 2>&1; then
         gut "Build ($konfig) ohne Fehler"
@@ -527,7 +541,7 @@ BlueprintHub – Werkzeugkiste
                           (nötig nach jeder Änderung an dessen Inline-Skripten)
 
 Namen und Gruppen für test/pruefen:
-  standard   navigation gastkarten notizen rechner      (Vorgabe)
+  standard   navigation gastkarten notizen rechner gluecksrad   (Vorgabe)
   spiele     spiele-regression openttd openttd.lobby openttd.multiplayer
   python     py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test
   alle       alle oben genannten

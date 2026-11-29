@@ -143,6 +143,46 @@ else
                 </div></div>
             </div>
             break;
+        case "gluecksrad":
+            <div class="row g-4">
+                <div class="col-lg-7 text-center">
+                    <canvas id="rad-canvas" width="420" height="420" class="w-100 mx-auto d-block" style="max-width:420px;aspect-ratio:1" role="img" aria-label="Glücksrad"></canvas>
+                    <button type="button" id="rad-drehen" class="btn btn-primary btn-lg mt-3 px-5">Drehen</button>
+                    <div id="rad-ergebnis" class="display-6 fw-bold mt-3 text-break" aria-live="polite">&nbsp;</div>
+                </div>
+                <div class="col-lg-5">
+                    <fieldset id="rad-einstellungen">
+                        <div class="btn-group w-100 mb-3" role="group" aria-label="Modus">
+                            <input type="radio" class="btn-check" name="rad-modus" id="rad-modus-zahl" value="zahl" checked />
+                            <label class="btn btn-outline-primary" for="rad-modus-zahl">Zufallszahl</label>
+                            <input type="radio" class="btn-check" name="rad-modus" id="rad-modus-liste" value="liste" />
+                            <label class="btn btn-outline-primary" for="rad-modus-liste">Eigene Einträge</label>
+                        </div>
+                        <div id="rad-zahl-box" class="row g-2 mb-3">
+                            <div class="col"><label class="form-label" for="rad-min">Von</label><input id="rad-min" type="number" step="1" value="1" class="form-control" /></div>
+                            <div class="col"><label class="form-label" for="rad-max">Bis</label><input id="rad-max" type="number" step="1" value="10" class="form-control" /></div>
+                        </div>
+                        <div id="rad-liste-box" class="mb-3" hidden>
+                            <label class="form-label" for="rad-text">Einträge, einer pro Zeile</label>
+                            <textarea id="rad-text" class="form-control" rows="7">Anna
+Ben
+Clara
+David
+Emma
+Felix</textarea>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input id="rad-entfernen" type="checkbox" class="form-check-input" />
+                            <label class="form-check-label" for="rad-entfernen">Gezogene Einträge entfernen</label>
+                        </div>
+                    </fieldset>
+                    <p id="rad-hinweis" class="small text-muted mb-3"></p>
+                    <h2 class="h6">Letzte Ergebnisse</h2>
+                    <ol id="rad-historie" class="small mb-2"></ol>
+                    <button type="button" id="rad-zuruecksetzen" class="btn btn-sm btn-outline-secondary">Zurücksetzen</button>
+                </div>
+            </div>
+            break;
         case "einheiten":
             <div class="row g-2 align-items-end">
                 <div class="col-md-3"><label class="form-label" for="e-art">Größe</label><select id="e-art" class="form-select"></select></div>

@@ -176,5 +176,15 @@ public static class WerkzeugTexte
             Q("Was bedeutet \\d in einem regulären Ausdruck?", "Eine Ziffer von 0 bis 9."),
             Q("Wie finde ich alle Treffer?", "Trage das Flag g ein, dann werden alle Vorkommen markiert."),
             Q("Gelten die Muster auch in Python oder PHP?", "Meist ja, aber Details wie Lookbehind oder benannte Gruppen können abweichen.")),
+
+        ["gluecksrad"] = T("UtilitiesApplication", new[]
+        {
+            "Mit dem Glücksrad lost du eine Zufallszahl oder einen Eintrag aus einer eigenen Liste aus. Im Zahlenmodus legst du den Bereich fest, zum Beispiel 1 bis 10, im Listenmodus schreibst du einen Eintrag pro Zeile, etwa Namen für die Reihenfolge beim Vortrag.",
+            "Jedes Feld hat exakt dieselbe Chance. Die Ziehung nutzt den kryptografischen Zufallsgenerator deines Browsers und vermeidet die Verzerrung, die bei einfachem Teilen mit Rest entstehen würde. Mit „Gezogene Einträge entfernen“ kommt jeder Wert nur einmal dran, „Zurücksetzen“ stellt alles wieder her.",
+            "Die letzten zehn Ergebnisse siehst du in der Liste daneben. Alles läuft im Browser, deine Einträge werden nur lokal auf deinem Gerät gespeichert."
+        },
+            Q("Ist das Glücksrad wirklich fair?", "Ja. Jeder Eintrag hat dieselbe Wahrscheinlichkeit, gezogen wird mit crypto.getRandomValues ohne Modulo-Verzerrung."),
+            Q("Kann ich verhindern, dass ein Name doppelt gezogen wird?", "Ja. Setze den Haken bei „Gezogene Einträge entfernen“. Mit „Zurücksetzen“ kommen alle Einträge zurück."),
+            Q("Wie viele Einträge sind möglich?", "Bis zu 200 Einträge oder 100.000 Zahlen. Ab 37 Werten zeigt das Rad keine Beschriftung mehr, das Ergebnis steht darunter.")),
     };
 }
