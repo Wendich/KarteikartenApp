@@ -15,9 +15,10 @@ SO ARBEITEST DU
 2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist auf 16.000 Tokens begrenzt.
 3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
 4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
-   - bash entwicklung.sh bauen
-   - bash entwicklung.sh pruefen   (baut, startet den Testserver auf Port 5311 mit frischer Test-Datenbank, testet, stoppt)
-   - Für Spiele-Änderungen: bash entwicklung.sh pruefen spiele
+   - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)
+   - dotnet run --project Tests/Spiele.Regression -c Release   (Regressionstests, timeout_sekunden 600)
+   - Startprobe: bash entwicklung.sh start, dann curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5311/ (erwartet 200 oder 30x), danach immer bash entwicklung.sh stop
+   „bash entwicklung.sh pruefen“ (Browser-Tests) geht nur, wenn Playwright installiert ist; sonst weglassen.
    Schlägt etwas fehl, Fehlerausgabe lesen und beheben. Nicht mit kaputtem Build weitermachen.
 5. Wenn Build und Tests grün sind: Änderungen mit einer kurzen deutschen Commit-Nachricht committen (git add <Dateien>; git commit -m "…"). Nur im Arbeitsordner, kein push.
 6. Am Ende kurz zusammenfassen: was geändert wurde, welche Tests liefen, ob alles grün ist, und den Commit nennen.
