@@ -12,7 +12,7 @@ STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
 
 SO ARBEITEST DU
 1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
-2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist auf 16.000 Tokens begrenzt.
+2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 32.000, Qwen 16.000 Tokens).
 3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
 4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
    - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)

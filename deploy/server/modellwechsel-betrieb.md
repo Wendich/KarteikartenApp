@@ -6,13 +6,15 @@ Es laeuft immer **genau ein GGUF-Modell**. Standard ist `qwen35b`
 | Auswahl | API-Modellname | GGUF | GPU-Aufteilung |
 | --- | --- | --- | --- |
 | `qwen35b` (Standard) | `unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K` | `qwen35-35b-a3b-q6-k/Qwen3.5-35B-A3B-Q6_K.gguf`, 28.852.861.568 Bytes | `-ngl 99 -ncmoe 24` |
-| `devstral24b` | `unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M` | `devstral-small-2-24b-q4-k-m/…-Q4_K_M.gguf`, 14.334.446.752 Bytes | `-ngl 32` (dicht; passt nicht ganz in 16 GB VRAM) |
+| `devstral24b` | `unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M` | `devstral-small-2-24b-q4-k-m/…-Q4_K_M.gguf`, 14.334.446.752 Bytes | `-ngl 26`, Kontext 32.768 (dicht; KV-Cache ~160 KiB/Token) |
 | `gptoss120b` | `ggml-org/gpt-oss-120b-GGUF:MXFP4` | `gpt-oss-120b-mxfp4/gpt-oss-120b-MXFP4.gguf`, 63.387.346.208 Bytes | `-ngl 99 -ncmoe 30` |
 
 RAM-Aufteilung: NUMA 0 (46,7 GB, CPUs 0-47/96-143) gehoert der Website. Das Modell rechnet auf
 CPUs 48-95 und nutzt strikt den RAM von NUMA 1 (29,5 GB, `--cpuset-mems 1`). Einzige Ausnahme:
 `gptoss120b` braucht ~50 GB CPU-RAM und darf nur bei ausdruecklicher Wahl NUMA 0 mitnutzen
 (`--cpuset-mems 0,1`). Danach mit `standard` zurueck zu Qwen 3.5 35B.
+
+Kontextgroesse pro Modell (`ctx` in MODELS, Vorgabe 16.384): Devstral 32.768. LibreChat-`tokenConfig` muss dazu passen.
 
 Download und SHA256-Pruefung: `python3 modelle-herunterladen.py [qwen35b|devstral24b|gptoss120b]`
 (revisionsgebunden; schreibt `manifest.json`, das der Wechsel verlangt).

@@ -17,7 +17,7 @@ import modellzugang as proxy
 def container(name="122b", legacy=False):
     model = manager.ALL[name]
     args = ["-m", model["path"], "--alias", model["id"], "-ngl", model["ngl"],
-            "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384", "-np", "1",
+            "-ncmoe", model["ncmoe"], "-t", "24", "-c", manager.ctx(name), "-np", "1",
             "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "0.0.0.0" if legacy else "127.0.0.1",
@@ -177,6 +177,25 @@ class ManagerTests(unittest.TestCase):
         args = run.call_args.args
         self.assertEqual(args[args.index("-ngl") + 1], manager.MODELS["devstral24b"]["ngl"])
         self.assertEqual(manager.validate(container("devstral24b")), "devstral24b")
+
+    def test_context_size_per_model(self):
+        self.assertEqual(manager.ctx("devstral24b"), "32768")
+        self.assertEqual(manager.ctx("qwen35b"), "16384")
+        with patch.object(manager, "command") as run:
+            manager.create("devstral24b")
+        args = run.call_args.args
+        self.assertEqual(args[args.index("-c") + 1], "32768")
+        falsch = container("devstral24b")
+        falsch["Args"][falsch["Args"].index("-c") + 1] = "16384"
+        with self.assertRaises(manager.Refused):
+            manager.validate(falsch)
+        meta = {"data": [{"id": manager.MODELS["devstral24b"]["id"],
+                          "meta": {"n_params": 23572403200, "n_ctx": 16384}}]}
+        with patch.object(manager, "api", return_value=meta), self.assertRaises(manager.Refused):
+            manager.verify_models("devstral24b")
+        meta["data"][0]["meta"]["n_ctx"] = 32768
+        with patch.object(manager, "api", return_value=meta):
+            self.assertEqual(manager.verify_models("devstral24b")["n_ctx"], 32768)
 
     def test_numa0_belongs_to_website_except_gptoss(self):
         self.assertEqual(manager.MODELS[manager.STANDARD]["mems"], "1")

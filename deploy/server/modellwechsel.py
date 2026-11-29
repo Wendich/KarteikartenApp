@@ -22,6 +22,7 @@ MINING = "blueprinthub-mining.service"
 PROXY = "blueprinthub-modellzugang.service"
 # Freigegebene Modelle. Es laeuft immer genau eines; STANDARD ist die Vorgabe.
 # ngl/ncmoe: GPU-Schichten bzw. MoE-Experten-Schichten auf der CPU (Radeon VII, 16 GB VRAM).
+# ctx: Kontextgroesse in Tokens (pro Modell; Vorgabe 16384).
 # mems: RAM-Knoten. NUMA 0 gehoert der Website; Modelle laufen strikt auf NUMA 1 (29,5 GB).
 # Einzige Ausnahme ist gpt-oss-120b (~50 GB CPU-Anteil), das nur bei ausdruecklicher Wahl NUMA 0 mitnutzt.
 MODELS = {
@@ -41,8 +42,9 @@ MODELS = {
         "files": [("Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf", 14334446752)],
         "manifest": ("unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF", "6e458b8add42681bfd023de5eab93637694aaf82",
                      "Q4_K_M", ["d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496"]),
-        # Dichtes Modell: 14,3 GB Gewichte + 2,7 GB KV-Cache passen nicht ganz in 16 GB VRAM.
-        "ngl": "32", "ncmoe": "0", "mems": "1", "params": (23572403200, 23572403200),
+        # Dichtes Modell mit 32k Kontext: KV-Cache ~160 KiB/Token (5 GiB bei 32k). Damit Gewichte + KV
+        # in 16 GB VRAM passen, liegen 26 der 40 Schichten auf der GPU, der Rest auf NUMA 1.
+        "ngl": "26", "ncmoe": "0", "mems": "1", "ctx": "32768", "params": (23572403200, 23572403200),
     },
     "gptoss120b": {
         "name": "gpt-oss-120b (MXFP4)",
@@ -172,6 +174,10 @@ def intake_lock():
             fcntl.lockf(lock.fileno(), fcntl.LOCK_UN, 1, 0, os.SEEK_SET)
 
 
+def ctx(name):
+    return ALL[name].get("ctx", "16384")
+
+
 def option(args, flag):
     if args.count(flag) != 1 or args.index(flag) + 1 >= len(args):
         raise Refused("Modellargument fehlt oder ist mehrdeutig: " + flag)
@@ -223,7 +229,7 @@ def validate(container, legacy=False):
     if mounts != expected or len(container["Mounts"]) != 3:
         raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
     args = container["Args"]
-    checks = {"--api-key-file": "/secrets/api-key", "-c": "16384", "-ngl": ALL[name]["ngl"],
+    checks = {"--api-key-file": "/secrets/api-key", "-c": ctx(name), "-ngl": ALL[name]["ngl"],
               "-ncmoe": ALL[name]["ncmoe"], "-t": "24", "-fa": "off",
               "--load-mode": "none", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
@@ -287,7 +293,7 @@ def verify_models(name, port=8081):
         raise Refused("Tatsaechliche API-Modellkennung passt nicht zum geladenen GGUF.")
     meta = data[0].get("meta", {})
     low, high = ALL[name]["params"]
-    if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") != 16384:
+    if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") != int(ctx(name)):
         raise Refused("Tatsaechliche Parameterzahl oder Kontext passt nicht zum Modell.")
     return meta
 
@@ -353,7 +359,7 @@ def create(name):
             "-v", "/srv/models:/models", "-v", "/srv/llama:/secrets:ro",
             "-v", str(Path.home() / "rocblas-633/library") + ":/opt/rocm/lib/rocblas/library:ro",
             IMAGE, "llama-server", "-m", model["path"], "--alias", model["id"],
-            "-ngl", model["ngl"], "-ncmoe", model["ncmoe"], "-t", "24", "-c", "16384",
+            "-ngl", model["ngl"], "-ncmoe", model["ncmoe"], "-t", "24", "-c", ctx(name),
             "-np", "1", "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "127.0.0.1", "--port", "8081")
