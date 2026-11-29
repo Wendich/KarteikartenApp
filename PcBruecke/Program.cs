@@ -14,9 +14,9 @@ using System.Text.Json.Nodes;
 
 namespace BlueprintHub.PcBruecke;
 
-internal static class Programm
+internal static partial class Programm
 {
-    private const string Version = "1.0.0";
+    private const string Version = "1.1.0";
     private static readonly string[] Uebersprungen = [".git", "node_modules", "bin", "obj", ".venv", "venv", "__pycache__", ".idea", ".vs", "target", "dist", "build"];
     private static readonly bool IstWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
     private static readonly StringComparison PfadVergleich = IstWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -75,21 +75,20 @@ internal static class Programm
             && !server.StartsWith("http://localhost", StringComparison.Ordinal))
             throw new BrueckenFehler("Der Server muss per https:// erreichbar sein.");
 
+        // Nur eine Brücke pro PC: zwei Fenster würden sich beim Server gegenseitig ablösen.
+        using var sperre = EinzigeInstanz();
+
         if (neu || string.IsNullOrWhiteSpace(konfig.Schluessel))
-        {
-            Console.WriteLine();
-            Console.WriteLine($"Erzeuge auf {server}/Konto/PcBruecke einen Schlüssel und füge ihn hier ein.");
-            Console.Write("Schlüssel: ");
-            var eingabe = (Console.ReadLine() ?? "").Trim();
-            if (!eingabe.StartsWith("bhpc_", StringComparison.Ordinal) || eingabe.Length < 30)
-                throw new BrueckenFehler("Das sieht nicht nach einem PC-Brücken-Schlüssel aus (beginnt mit bhpc_).");
-            konfig.Schluessel = eingabe;
-        }
+            konfig.Schluessel = SchluesselAbfragen(server, null);
+        else
+            Console.WriteLine("Gespeicherter Schlüssel wird verwendet (neu eingeben: --neu).");
 
         if (ordner is null)
         {
             var vorschlag = Directory.Exists(konfig.LetzterOrdner) ? konfig.LetzterOrdner! : Environment.CurrentDirectory;
             Console.WriteLine();
+            Console.WriteLine("Die KI darf nur Dateien in einem Arbeitsordner lesen und ändern (z. B. dein Projektordner).");
+            Console.WriteLine("Gibt es den Ordner noch nicht, wird er auf Wunsch angelegt.");
             Console.Write($"Arbeitsordner für die KI (Enter = {vorschlag}): ");
             var eingabe = (Console.ReadLine() ?? "").Trim().Trim('"');
             ordner = eingabe.Length == 0 ? vorschlag : eingabe;
@@ -97,16 +96,79 @@ internal static class Programm
         if (ordner.StartsWith('~'))
             ordner = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + ordner[1..];
         Wurzel = Path.TrimEndingDirectorySeparator(Path.GetFullPath(ordner));
-        if (!Directory.Exists(Wurzel))
-            throw new BrueckenFehler("Ordner existiert nicht: " + Wurzel);
         if (Path.GetPathRoot(Wurzel) is { } laufwerk && Path.TrimEndingDirectorySeparator(laufwerk).Equals(Wurzel, PfadVergleich))
             throw new BrueckenFehler("Bitte einen Projektordner wählen, nicht das ganze Laufwerk.");
+        if (!Directory.Exists(Wurzel))
+        {
+            if (File.Exists(Wurzel))
+                throw new BrueckenFehler("Das ist eine Datei, kein Ordner: " + Wurzel);
+            const string hinweis = "Die KI darf nur in diesem Arbeitsordner Dateien lesen und ändern. "
+                + "Gib einen vorhandenen Projektordner an oder lege ihn vorher an, z. B. mit: mkdir -p ";
+            if (Console.IsInputRedirected)
+                throw new BrueckenFehler($"Ordner existiert nicht: {Wurzel}\n{hinweis}\"{Wurzel}\"");
+            Console.WriteLine();
+            Farbe(ConsoleColor.Yellow, $"Der Ordner {Wurzel} existiert noch nicht.");
+            Console.Write("Jetzt anlegen? [J/n] ");
+            var antwort = (Console.ReadLine() ?? "").Trim();
+            if (antwort.Length > 0 && !antwort.StartsWith('j') && !antwort.StartsWith('J') && !antwort.StartsWith('y') && !antwort.StartsWith('Y'))
+                throw new BrueckenFehler($"Ordner existiert nicht: {Wurzel}\n{hinweis}\"{Wurzel}\"");
+            Directory.CreateDirectory(Wurzel);
+            Farbe(ConsoleColor.Green, "Ordner angelegt.");
+        }
 
         konfig.Server = server;
         konfig.LetzterOrdner = Wurzel;
         konfig.Speichern();
 
         return await VerbindenAsync(server, konfig);
+    }
+
+    private static string SchluesselAbfragen(string server, string? grund)
+    {
+        if (Console.IsInputRedirected)
+            throw new BrueckenFehler((grund ?? "Kein Schlüssel gespeichert.") + " Starte die Brücke in einem Terminal, um einen Schlüssel einzugeben.");
+        Console.WriteLine();
+        if (grund is not null) Farbe(ConsoleColor.Yellow, grund);
+        Console.WriteLine($"Schlüssel erzeugen oder anzeigen: {server}/Konto/PcBruecke");
+        while (true)
+        {
+            Console.Write("Schlüssel einfügen: ");
+            var eingabe = (Console.ReadLine() ?? throw new BrueckenFehler("Eingabe beendet.")).Trim().Trim('"', '\'');
+            if (eingabe.StartsWith("bhpc_", StringComparison.Ordinal) && eingabe.Length >= 30 && !eingabe.Any(char.IsWhiteSpace))
+                return eingabe;
+            Farbe(ConsoleColor.DarkYellow, "Das sieht nicht nach einem PC-Brücken-Schlüssel aus (beginnt mit bhpc_). Bitte erneut einfügen.");
+        }
+    }
+
+    private static FileStream EinzigeInstanz()
+    {
+        var datei = Path.Combine(Path.GetDirectoryName(Konfig.Datei())!, "pc-bruecke.lock");
+        Directory.CreateDirectory(Path.GetDirectoryName(datei)!);
+        try
+        {
+            return new FileStream(datei, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException)
+        {
+            throw new BrueckenFehler("Die PC-Brücke läuft auf diesem PC bereits in einem anderen Fenster. "
+                + "Nutze das offene Fenster oder beende es (Strg+C) und starte dann neu.");
+        }
+    }
+
+    /// <summary>Kurze, lesbare Fehlerursache aus einer Serverantwort (JSON-Feld „fehler“ oder HTML-Titel).</summary>
+    private static async Task<string> UrsacheAsync(HttpResponseMessage antwort)
+    {
+        string text;
+        try { text = await antwort.Content.ReadAsStringAsync(); } catch (Exception e) when (e is HttpRequestException or IOException) { return ""; }
+        try
+        {
+            if (JsonNode.Parse(text) is JsonObject o && Text(o["fehler"]) is { Length: > 0 } f) return f;
+        }
+        catch (JsonException) { }
+        var titel = System.Text.RegularExpressions.Regex.Match(text, @"<title>\s*(.*?)\s*</title>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (titel.Success) return WebUtility.HtmlDecode(titel.Groups[1].Value);
+        return Kuerzen(text.Trim().ReplaceLineEndings(" "), 160);
     }
 
     private static async Task<int> VerbindenAsync(string server, Konfig konfig)
@@ -134,9 +196,25 @@ internal static class Programm
 
         var verbunden = false;
         var fehlerGemeldet = false;
+        string? letzteMeldung = null;
+        var fehlversuche = 0;
+
+        // Meldet Verbindungsprobleme: jede neue Ursache sofort, eine anhaltende etwa alle fünf Minuten.
+        void Stoerung(string meldung)
+        {
+            verbunden = false;
+            fehlerGemeldet = true;
+            fehlversuche++;
+            if (meldung != letzteMeldung || fehlversuche % 20 == 0)
+                Farbe(ConsoleColor.DarkYellow, $"{DateTime.Now:HH:mm:ss} {meldung} Neuer Versuch läuft … (Beenden mit Strg+C)");
+            letzteMeldung = meldung;
+        }
+        TimeSpan Wartezeit() => TimeSpan.FromSeconds(Math.Min(15, 2 + fehlversuche * 2));
+
         while (true)
         {
             HttpResponseMessage antwort;
+            var abfrageStart = Stopwatch.StartNew();
             try
             {
                 antwort = await http.PostAsync(server + "/pc-bruecke/api/abholen",
@@ -144,11 +222,8 @@ internal static class Programm
             }
             catch (Exception fehler) when (fehler is HttpRequestException or TaskCanceledException)
             {
-                if (!fehlerGemeldet)
-                    Farbe(ConsoleColor.DarkYellow, $"Keine Verbindung zu {server} ({fehler.Message}). Neuer Versuch läuft …");
-                fehlerGemeldet = true;
-                verbunden = false;
-                await Task.Delay(5000);
+                Stoerung($"Keine Verbindung zu {server} ({fehler.Message}).");
+                await Task.Delay(Wartezeit());
                 continue;
             }
 
@@ -157,32 +232,56 @@ internal static class Programm
                 switch (antwort.StatusCode)
                 {
                     case HttpStatusCode.Unauthorized:
-                        konfig.Schluessel = null;
+                        // Typisch: Auf der Website wurde ein neuer Schlüssel erzeugt. Direkt nach dem neuen fragen,
+                        // statt zu beenden und einen weiteren Neustart zu verlangen.
+                        verbunden = false;
+                        http.DefaultRequestHeaders.Authorization = null;
+                        konfig.Schluessel = SchluesselAbfragen(server,
+                            "Der gespeicherte Schlüssel gilt nicht mehr (auf der Website neu erzeugt oder widerrufen).");
                         konfig.Speichern();
-                        throw new BrueckenFehler("Der Schlüssel ist ungültig oder wurde widerrufen. Starte die Brücke neu und gib einen neuen Schlüssel ein.");
+                        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", konfig.Schluessel);
+                        letzteMeldung = null;
+                        continue;
                     case HttpStatusCode.Conflict:
-                        throw new BrueckenFehler("Eine andere PC-Brücke deines Kontos hat die Verbindung übernommen.");
+                        throw new BrueckenFehler("Eine andere PC-Brücke deines Kontos hat die Verbindung übernommen "
+                            + "(neu gestartet oder auf einem anderen PC). Dieses Fenster kann geschlossen werden.");
                     case HttpStatusCode.TooManyRequests:
+                        Stoerung("Zu viele Anfragen, kurze Pause.");
                         await Task.Delay(10000);
                         continue;
                     case HttpStatusCode.NoContent:
                     case HttpStatusCode.OK:
                         if (!verbunden)
-                            Farbe(ConsoleColor.Green, "● Verbunden. In LibreChat bei den MCP-Servern „Mein PC“ aktivieren.");
+                            Farbe(ConsoleColor.Green, fehlerGemeldet
+                                ? "● Wieder verbunden."
+                                : "● Verbunden. In LibreChat unter dem Eingabefeld bei den MCP-Servern „Mein PC“ aktivieren.");
                         verbunden = true;
                         fehlerGemeldet = false;
+                        letzteMeldung = null;
+                        fehlversuche = 0;
                         break;
                     default:
-                        if (!fehlerGemeldet)
-                            Farbe(ConsoleColor.DarkYellow, $"Server antwortet mit {(int)antwort.StatusCode}. Neuer Versuch läuft …");
-                        fehlerGemeldet = true;
-                        await Task.Delay(5000);
+                        var ursache = await UrsacheAsync(antwort);
+                        Stoerung($"Server antwortet mit {(int)antwort.StatusCode}{(ursache.Length > 0 ? ": " + ursache : "")}.");
+                        await Task.Delay(Wartezeit());
                         continue;
                 }
                 if (antwort.StatusCode == HttpStatusCode.NoContent)
+                {
+                    // Normalerweise hält der Server die Anfrage bis zu 25 s offen; antwortet ein Proxy sofort, nicht hämmern.
+                    if (abfrageStart.Elapsed < TimeSpan.FromSeconds(1)) await Task.Delay(1000);
                     continue;
+                }
 
-                var auftrag = JsonNode.Parse(await antwort.Content.ReadAsStringAsync()) as JsonObject;
+                JsonObject? auftrag;
+                try { auftrag = JsonNode.Parse(await antwort.Content.ReadAsStringAsync()) as JsonObject; }
+                catch (JsonException) { auftrag = null; }
+                if (auftrag is null)
+                {
+                    Stoerung("Unerwartete Antwort vom Server (kein Auftrag).");
+                    await Task.Delay(Wartezeit());
+                    continue;
+                }
                 var id = Text(auftrag?["id"]) ?? "";
                 var werkzeug = Text(auftrag?["werkzeug"]) ?? "";
                 var argumente = auftrag?["argumente"] as JsonObject ?? new JsonObject();
@@ -446,14 +545,21 @@ internal static class Programm
     {
         var arbeitsordner = Pfad(verzeichnis);
         if (!Directory.Exists(arbeitsordner)) throw new BrueckenFehler("Arbeitsverzeichnis nicht gefunden: " + verzeichnis);
+        // sudo (auch indirekt über yay/paru/makepkg) fragt im Fenster der Brücke nach dem Passwort. Dafür bekommt der
+        // Befehl das Terminal als Eingabe, sonst bleibt die Eingabe geschlossen (keine hängenden Rückfragen).
+        var imTerminal = !IstWindows && !Console.IsInputRedirected && SudoBefehl().IsMatch(befehl);
+        if (imTerminal) sekunden = Math.Max(sekunden, 300);
         Bestaetigen($"Befehl ausführen in {Relativ(arbeitsordner)} (max. {sekunden} s):", "  $ " + befehl.Replace("\n", "\n    "));
+        if (imTerminal)
+            Farbe(ConsoleColor.Yellow, "  Fragt sudo nach deinem Passwort, gib es hier ein. Es bleibt auf deinem PC (nicht an KI oder Server).\n"
+                + "  Rückfragen wie [J/n] beantwortest du ebenfalls hier.");
 
         var psi = new ProcessStartInfo
         {
             WorkingDirectory = arbeitsordner,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            RedirectStandardInput = true,
+            RedirectStandardInput = !imTerminal,
             UseShellExecute = false,
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -495,7 +601,7 @@ internal static class Programm
         prozess.ErrorDataReceived += (_, e) => Zeile(e.Data);
         var uhr = Stopwatch.StartNew();
         prozess.Start();
-        prozess.StandardInput.Close();
+        if (!imTerminal) prozess.StandardInput.Close();
         prozess.BeginOutputReadLine();
         prozess.BeginErrorReadLine();
         var zeitUeberschritten = false;
@@ -520,6 +626,9 @@ internal static class Programm
         Farbe(prozess.ExitCode == 0 && !zeitUeberschritten ? ConsoleColor.DarkGray : ConsoleColor.DarkYellow, "  → " + kopf);
         return kopf + "\n" + (text.Length == 0 ? "(keine Ausgabe)" : text);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w./-])(sudo|yay|paru|makepkg)(?![\w-])")]
+    private static partial System.Text.RegularExpressions.Regex SudoBefehl();
 
     // ------------------------------------------------------------------ Bestätigung
 
@@ -598,7 +707,7 @@ internal static class Programm
         public string? Server;
         public string? LetzterOrdner;
 
-        private static string Datei()
+        public static string Datei()
         {
             var basis = IstWindows
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueprintHub")

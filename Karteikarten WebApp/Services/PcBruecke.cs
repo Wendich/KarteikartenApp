@@ -23,7 +23,7 @@ namespace Karteikarten_WebApp.Services;
 /// </summary>
 public sealed class PcBrueckeVermittlung
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
     private static readonly TimeSpan AktivFenster = TimeSpan.FromSeconds(45);
 
     private readonly ConcurrentDictionary<int, Zustand> _konten = new();
@@ -37,6 +37,9 @@ public sealed class PcBrueckeVermittlung
         public Channel<Auftrag> Warteschlange = Channel.CreateUnbounded<Auftrag>();
         public readonly ConcurrentDictionary<string, TaskCompletionSource<Ergebnis>> Offen = new();
         public string Sitzung = "";
+        // Abgelöste Sitzungen dürfen die Verbindung nicht zurückholen. Sonst verdrängen sich zwei laufende
+        // Brücken gegenseitig: die ältere fragt zwischen zwei Long-Polls erneut an und wirft die neue hinaus.
+        public readonly Queue<string> Abgeloest = new();
         public CancellationTokenSource Abloesung = new();
         public DateTime ZuletztGesehen = DateTime.MinValue;
         public string Info = "";
@@ -75,9 +78,16 @@ public sealed class PcBrueckeVermittlung
         CancellationToken ablosung;
         lock (z.Sperre)
         {
+            if (z.Abgeloest.Contains(sitzung))
+                throw new AbgeloestException();
             if (z.Sitzung != sitzung)
             {
-                // Neueste Brücke gewinnt; die alte wird beim nächsten Abholen abgewiesen.
+                // Neueste Brücke gewinnt; die alte wird ab jetzt dauerhaft abgewiesen.
+                if (z.Sitzung.Length > 0)
+                {
+                    z.Abgeloest.Enqueue(z.Sitzung);
+                    while (z.Abgeloest.Count > 32) z.Abgeloest.Dequeue();
+                }
                 z.Abloesung.Cancel();
                 z.Abloesung = new CancellationTokenSource();
                 z.Sitzung = sitzung;
@@ -364,7 +374,9 @@ public static class PcBruecke
         + "Rufe zuerst pc_info auf, um System, Shell und Arbeitsordner zu erfahren. "
         + "Schreiben und Befehle muss der Nutzer am PC bestätigen; lehnt er ab, frage nach statt es erneut zu versuchen. "
         + "Lies nur die nötigen Dateiausschnitte, der Kontext ist begrenzt. Für kleine Änderungen datei_ersetzen statt datei_schreiben verwenden. "
-        + "Keine interaktiven Befehle (Editoren, Passwortabfragen) und nichts Zerstörerisches ohne ausdrücklichen Wunsch des Nutzers.";
+        + "Keine interaktiven Befehle (Editoren, Pager) und nichts Zerstörerisches ohne ausdrücklichen Wunsch des Nutzers. "
+        + "Unter Linux ist sudo erlaubt (ab Brückenversion 1.1.0): Der Nutzer tippt das Passwort selbst im Fenster der Brücke ein, "
+        + "frage ihn nie im Chat danach. Paketmanager möglichst ohne Rückfragen aufrufen (pacman/yay --noconfirm, apt -y, dnf -y).";
 
     private static readonly JsonArray Werkzeuge = (JsonArray)JsonNode.Parse("""
     [
@@ -389,7 +401,7 @@ public static class PcBruecke
       {"name":"datei_ersetzen","description":"Ersetzt in einer Datei genau eine Fundstelle von alt durch neu (Bestätigung durch den Nutzer). alt muss exakt und eindeutig vorkommen.",
        "inputSchema":{"type":"object","required":["pfad","alt","neu"],"properties":{
          "pfad":{"type":"string"},"alt":{"type":"string"},"neu":{"type":"string"}}}},
-      {"name":"befehl_ausfuehren","description":"Führt einen Shell-Befehl aus (Linux: bash, Windows: PowerShell) und liefert Exit-Code und Ausgabe (Bestätigung durch den Nutzer).",
+      {"name":"befehl_ausfuehren","description":"Führt einen Shell-Befehl aus (Linux: bash, Windows: PowerShell) und liefert Exit-Code und Ausgabe (Bestätigung durch den Nutzer). Unter Linux darf der Befehl sudo enthalten; das Passwort gibt der Nutzer am PC ein.",
        "inputSchema":{"type":"object","required":["befehl"],"properties":{
          "befehl":{"type":"string"},
          "arbeitsverzeichnis":{"type":"string","description":"Relativ zum Arbeitsordner, Standard Arbeitsordner"},

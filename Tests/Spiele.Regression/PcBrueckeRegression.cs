@@ -64,6 +64,12 @@ internal static class PcBrueckeRegression
         Pruefe(abgeloest, "alte Sitzung abgelöst");
         Pruefe(!v.IstAktuelleSitzung(7, "sitzung-aaaa") && v.IstAktuelleSitzung(7, "sitzung-cccc"), "aktuelle Sitzung");
 
+        // Die abgelöste Brücke darf die Verbindung nicht zurückholen (kein gegenseitiges Verdrängen).
+        var zurueck = false;
+        try { await v.AbholenAsync(7, "sitzung-aaaa", "System: Test", keine); }
+        catch (PcBrueckeVermittlung.AbgeloestException) { zurueck = true; }
+        Pruefe(zurueck && v.IstAktuelleSitzung(7, "sitzung-cccc") && !neu.IsCompleted, "abgelöste Sitzung bleibt abgewiesen");
+
         v.Trennen(7);
         v.Trennen(8);
         await Task.WhenAll(neu.ContinueWith(_ => { }), fremd.ContinueWith(_ => { }));

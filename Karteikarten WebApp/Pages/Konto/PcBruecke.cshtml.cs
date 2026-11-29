@@ -27,6 +27,15 @@ public sealed class PcBrueckeModel(AppDbContext db, PcBrueckeVermittlung vermitt
         return Page();
     }
 
+    public IActionResult OnGetStatus()
+    {
+        if (BenutzerId is not { } id)
+            return Unauthorized();
+        Response.Headers.CacheControl = "no-store";
+        var verbunden = vermittlung.IstVerbunden(id, out var info);
+        return new JsonResult(new { verbunden, info = verbunden ? info : "" });
+    }
+
     public async Task<IActionResult> OnPostNeuAsync()
     {
         if (BenutzerId is not { } id)

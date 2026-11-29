@@ -18,14 +18,27 @@
 </div>
 
 <h2 class="h4 mt-4">Status</h2>
-@if (Model.Verbunden)
-{
-    <p class="text-success">● Verbunden – @Model.VerbindungsInfo</p>
-}
-else
-{
-    <p class="text-secondary">○ Keine Brücke verbunden.</p>
-}
+<p id="pc-status" class="@(Model.Verbunden ? "text-success" : "text-secondary")" aria-live="polite">@(Model.Verbunden
+    ? "● Verbunden – " + Model.VerbindungsInfo
+    : "○ Keine Brücke verbunden. Starte das Programm auf deinem PC, diese Anzeige aktualisiert sich von selbst.")</p>
+<script>
+(() => {
+    const el = document.getElementById('pc-status');
+    const pruefen = async () => {
+        if (document.hidden) return;
+        try {
+            const r = await fetch('?handler=Status', { cache: 'no-store', credentials: 'same-origin' });
+            if (!r.ok) return;
+            const d = await r.json();
+            el.className = d.verbunden ? 'text-success' : 'text-secondary';
+            el.textContent = d.verbunden ? '● Verbunden – ' + d.info
+                : '○ Keine Brücke verbunden. Starte das Programm auf deinem PC, diese Anzeige aktualisiert sich von selbst.';
+        } catch { }
+    };
+    setInterval(pruefen, 4000);
+    document.addEventListener('visibilitychange', pruefen);
+})();
+</script>
 
 <h2 class="h4 mt-4">1. Programm herunterladen</h2>
 @if (Model.Dateien.Count == 0)
@@ -59,18 +72,23 @@ else
             <p class="small mb-1">Im Terminal herunterladen und starten:</p>
             <pre class="small bg-body-tertiary p-2 rounded"><code>curl -fLo ~/blueprinthub-pc-bruecke @basis/pc-bruecke/download/linux
 chmod +x ~/blueprinthub-pc-bruecke
+mkdir -p ~/mein-projekt
 ~/blueprinthub-pc-bruecke --ordner ~/mein-projekt</code></pre>
+            <p class="small mb-1"><code>~/mein-projekt</code> ist der <strong>Arbeitsordner</strong>: Nur darin darf die KI Dateien lesen und ändern.
+                Ersetze ihn durch deinen eigenen Projektordner oder lass ihn so. <code>mkdir -p</code> legt ihn an, falls es ihn noch nicht gibt.
+                Ohne <code>--ordner</code> fragt die Brücke beim Start nach.</p>
             @if (lin.Sha256.Length > 0) { <p class="small text-break mb-0">SHA-256: <code>@lin.Sha256</code></p> }
         </div></div>
     </div>
     }
 </div>
 
-<h2 class="h4 mt-4">2. Schlüssel erzeugen</h2>
+<h2 class="h4 mt-4">2. Schlüssel (nur einmal nötig)</h2>
 @if (Model.NeuerSchluessel is not null)
 {
     <div class="alert alert-success">
-        <p class="mb-2">Dein neuer Schlüssel – er wird <strong>nur jetzt</strong> angezeigt. Füge ihn beim ersten Start in die Brücke ein:</p>
+        <p class="mb-2">Dein neuer Schlüssel – er wird <strong>nur jetzt</strong> angezeigt. Füge ihn in die Brücke ein, wenn sie danach fragt.
+            Eine bereits laufende Brücke fragt von selbst nach dem neuen Schlüssel.</p>
         <div class="input-group">
             <input id="pc-schluessel" class="form-control font-monospace" readonly value="@Model.NeuerSchluessel">
             <button class="btn btn-outline-secondary" type="button"
@@ -81,20 +99,24 @@ chmod +x ~/blueprinthub-pc-bruecke
 }
 else if (Model.SchluesselErstellt is { } erstellt)
 {
-    <p>Ein Schlüssel ist aktiv (erstellt am @erstellt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")).
-        Ein neuer Schlüssel ersetzt ihn und trennt die verbundene Brücke.</p>
+    <p>✓ Ein Schlüssel ist aktiv (erstellt am @erstellt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")).
+        Die Brücke hat ihn gespeichert – zum erneuten Verbinden einfach das Programm wieder starten, <strong>kein neuer Schlüssel nötig</strong>.</p>
+    <p class="small text-secondary">Neu erzeugen nur, wenn der Schlüssel verloren ist, du ihn auf einem weiteren PC brauchst
+        oder ihn sperren willst. Der alte wird dabei ungültig; die Brücke fragt dann nach dem neuen.</p>
 }
 else
 {
-    <p>Noch kein Schlüssel vorhanden.</p>
+    <p>Noch kein Schlüssel vorhanden. Erzeuge einen und füge ihn beim ersten Start in die Brücke ein.</p>
 }
 <div class="d-flex gap-2 flex-wrap">
-    <form method="post" asp-page-handler="Neu" class="m-0">
-        <button class="btn btn-primary" type="submit">@(Model.SchluesselErstellt is null ? "Schlüssel erzeugen" : "Neuen Schlüssel erzeugen")</button>
+    <form method="post" asp-page-handler="Neu" class="m-0"
+          onsubmit="@(Model.SchluesselErstellt is null ? "" : "return confirm('Neuen Schlüssel erzeugen? Der bisherige wird sofort ungültig und eine verbundene Brücke getrennt.')")">
+        <button class="btn @(Model.SchluesselErstellt is null ? "btn-primary" : "btn-outline-secondary")" type="submit">@(Model.SchluesselErstellt is null ? "Schlüssel erzeugen" : "Neuen Schlüssel erzeugen")</button>
     </form>
     @if (Model.SchluesselErstellt is not null)
     {
-        <form method="post" asp-page-handler="Widerrufen" class="m-0">
+        <form method="post" asp-page-handler="Widerrufen" class="m-0"
+              onsubmit="return confirm('Schlüssel widerrufen? Die Brücke wird getrennt.')">
             <button class="btn btn-outline-danger" type="submit">Schlüssel widerrufen</button>
         </form>
     }
@@ -102,12 +124,24 @@ else
 
 <h2 class="h4 mt-4">3. In LibreChat benutzen</h2>
 <ol>
-    <li>Brücke starten, Schlüssel einfügen (nur beim ersten Mal) und den Projektordner wählen.</li>
+    <li>Brücke starten (beim ersten Mal Schlüssel einfügen und den Projektordner wählen, danach reicht der Start).
+        Oben muss „● Verbunden“ erscheinen.</li>
     <li><a asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener">LibreChat öffnen</a>,
         unter dem Eingabefeld bei den <strong>MCP-Servern</strong> „Mein PC“ aktivieren.</li>
     <li>Der KI die Aufgabe beschreiben, z. B. „Lege im Projekt ein Python-Skript an, das … und teste es“.
         Die Anfragen erscheinen im Fenster der Brücke zur Bestätigung.</li>
 </ol>
+<h2 class="h4 mt-4">Wenn es nicht verbindet</h2>
+<ul class="small">
+    <li><strong>„Der gespeicherte Schlüssel gilt nicht mehr“</strong> – es wurde ein neuer Schlüssel erzeugt. Den aktuellen einfügen
+        (oder hier einen neuen erzeugen); die Brücke verbindet danach ohne Neustart.</li>
+    <li><strong>„läuft bereits in einem anderen Fenster“</strong> – es darf nur eine Brücke pro PC laufen. Das alte Fenster benutzen oder schließen.</li>
+    <li><strong>„Eine andere PC-Brücke hat übernommen“</strong> – die zuletzt gestartete Brücke deines Kontos gewinnt. Das Fenster mit dieser Meldung schließen.</li>
+    <li><strong>„Keine Verbindung“ / „Server antwortet mit …“</strong> – die Brücke versucht es selbst weiter. Internet bzw. Proxy prüfen;
+        die angezeigte Ursache hilft bei der Fehlersuche.</li>
+    <li>Linux: Vor dem erneuten Herunterladen die laufende Brücke beenden, sonst kann die Datei nicht ersetzt werden.</li>
+    <li>In LibreChat „Mein PC“ ohne Werkzeuge? Seite neu laden bzw. „Mein PC“ einmal ab- und wieder anwählen.</li>
+</ul>
 <p class="small text-secondary">Optionen der Brücke: <code>--ordner PFAD</code> (Arbeitsordner), <code>--neu</code> (Schlüssel neu eingeben),
-    <code>--server URL</code>. Gespeichert wird nur der Schlüssel, unter Windows in <code>%APPDATA%\BlueprintHub</code>,
+    <code>--server URL</code>. Gespeichert werden der Schlüssel, der Server und der zuletzt gewählte Ordner, unter Windows in <code>%APPDATA%\BlueprintHub</code>,
     unter Linux in <code>~/.config/blueprinthub</code>.</p>
