@@ -44,7 +44,9 @@ MODELS = {
                      "Q4_K_M", ["d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496"]),
         # Dichtes Modell mit 32k Kontext: KV-Cache ~160 KiB/Token (5 GiB bei 32k). Damit Gewichte + KV
         # in 16 GB VRAM passen, liegen 26 der 40 Schichten auf der GPU, der Rest auf NUMA 1.
-        "ngl": "26", "ncmoe": "0", "mems": "1", "ctx": "32768", "params": (23572403200, 23572403200),
+        "ngl": "26", "ncmoe": "0", "mems": "1", "ctx": "32768",
+        # Frueher ausgelieferte Einstellung: als laufender Ausgangszustand eines Wechsels weiter erlaubt.
+        "frueher": [{"ngl": "32", "ctx": "16384"}], "params": (23572403200, 23572403200),
     },
     "gptoss120b": {
         "name": "gpt-oss-120b (MXFP4)",
@@ -178,6 +180,15 @@ def ctx(name):
     return ALL[name].get("ctx", "16384")
 
 
+def varianten(name, laufend):
+    """Erlaubte (ngl, ctx)-Paare: neue Container nur die aktuelle Vorgabe, laufende auch fruehere."""
+    model = ALL[name]
+    erlaubt = [(model["ngl"], ctx(name))]
+    if laufend:
+        erlaubt += [(v["ngl"], v["ctx"]) for v in model.get("frueher", [])]
+    return erlaubt
+
+
 def option(args, flag):
     if args.count(flag) != 1 or args.index(flag) + 1 >= len(args):
         raise Refused("Modellargument fehlt oder ist mehrdeutig: " + flag)
@@ -201,7 +212,7 @@ def identify(container, legacy=False):
     raise Refused("GGUF-Pfad oder API-Alias entspricht keinem freigegebenen Modell.")
 
 
-def validate(container, legacy=False):
+def validate(container, legacy=False, laufend=False):
     name = identify(container, legacy)
     host = container["HostConfig"]
     required = {"NetworkMode": "host", "IpcMode": "host", "CpusetCpus": "48-95",
@@ -229,13 +240,15 @@ def validate(container, legacy=False):
     if mounts != expected or len(container["Mounts"]) != 3:
         raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
     args = container["Args"]
-    checks = {"--api-key-file": "/secrets/api-key", "-c": ctx(name), "-ngl": ALL[name]["ngl"],
+    checks = {"--api-key-file": "/secrets/api-key", "-c": "", "-ngl": "",
               "-ncmoe": ALL[name]["ncmoe"], "-t": "24", "-fa": "off",
               "--load-mode": "none", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
     if not legacy or name == "122b":
         checks.update({"-np": "1", "-b": "512", "-ub": "128"})
-    if any(option(args, k) != v for k, v in checks.items()):
+    fest = {k: v for k, v in checks.items() if k not in ("-c", "-ngl")}
+    if any(option(args, k) != v for k, v in fest.items()) or (
+            (option(args, "-ngl"), option(args, "-c")) not in varianten(name, laufend or legacy)):
         raise Refused("Kontext-, Slot-, Offload- oder API-Konfiguration wurde veraendert.")
     if not all(flag in args for flag in ["--jinja", "--no-mmproj"]):
         raise Refused("Erforderliche Modellargumente fehlen.")
@@ -287,13 +300,14 @@ def idle(port):
         raise Refused("Laufende oder unbekannte Slot-Anfrage; Wechsel verweigert.")
 
 
-def verify_models(name, port=8081):
+def verify_models(name, port=8081, laufend=False):
     data = api("/v1/models", port=port).get("data")
     if not isinstance(data, list) or len(data) != 1 or data[0].get("id") != ALL[name]["id"]:
         raise Refused("Tatsaechliche API-Modellkennung passt nicht zum geladenen GGUF.")
     meta = data[0].get("meta", {})
     low, high = ALL[name]["params"]
-    if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") != int(ctx(name)):
+    kontexte = {int(c) for _, c in varianten(name, laufend)}
+    if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") not in kontexte:
         raise Refused("Tatsaechliche Parameterzahl oder Kontext passt nicht zum Modell.")
     return meta
 
@@ -375,14 +389,14 @@ def switch(name, bootstrap=False, restart=False):
     credentials()
     with admission_lock(True), intake_lock():
         previous = inspect()
-        old = validate(previous, legacy=bootstrap)
+        old = validate(previous, legacy=bootstrap, laufend=True)
         port = 8080 if bootstrap else 8081
         if not bootstrap and not service_active(PROXY):
             raise Refused("Autorisierter Modellzugang ist nicht aktiv.")
         validate_files(name)
         validate_files(old)
         idle(port)
-        verify_models(old, port)
+        verify_models(old, port, laufend=True)
         if old == name and not bootstrap and not restart:
             return {"aktiv": old, "model_id": ALL[old]["id"], "bereits_aktiv": True}
         mining_was_active = service_active(MINING)
@@ -463,8 +477,8 @@ def menu():
 
 
 def status():
-    name = validate(inspect())
-    meta = verify_models(name)
+    name = validate(inspect(), laufend=True)
+    meta = verify_models(name, laufend=True)
     slots = api("/slots")
     return {"aktiv": name, "model_id": ALL[name]["id"], "gguf": ALL[name]["path"], "standard": STANDARD,
             "meta": meta, "slot_belegt": any(s.get("is_processing") is not False for s in slots),
@@ -489,7 +503,7 @@ def main():
             if args.aktion == "standard":
                 name = STANDARD
             else:
-                name = args.modell or validate(inspect())
+                name = args.modell or validate(inspect(), laufend=True)
             if name not in MODELS:
                 raise Refused("Ausgemustertes Modell; bitte eines von " + ", ".join(MODELS) + " waehlen.")
             result = switch(name, bootstrap=args.initialisieren, restart=args.aktion == "neustart")

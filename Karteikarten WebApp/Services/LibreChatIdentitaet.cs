@@ -125,6 +125,11 @@ public static class LibreChatIdentitaet
                 o.SetAccessTokenLifetime(TimeSpan.FromMinutes(15));
                 o.SetIdentityTokenLifetime(TimeSpan.FromMinutes(10));
                 o.SetRefreshTokenLifetime(TimeSpan.FromDays(7));
+                // LibreChat haelt das Refresh-Token an mehreren Stellen (Chat-Sitzung, MCP-Verbindungen) und
+                // nutzt gelegentlich eine aeltere Kopie. Mit rollierenden Tokens wertet OpenIddict das als
+                // Replay und widerruft die ganze Anmeldung (HTTP 401 im Chat). Das Refresh-Token bleibt daher
+                // bis zum Ablauf gueltig; Code-Replay-Schutz, PKCE und kurze Access-Tokens bleiben bestehen.
+                o.DisableRollingRefreshTokens();
                 o.AddSigningKey(new RsaSecurityKey(rsa));
                 o.AddEncryptionKey(new SymmetricSecurityKey(Convert.FromHexString(optionen.Verschluesselung)));
                 o.DisableAccessTokenEncryption();

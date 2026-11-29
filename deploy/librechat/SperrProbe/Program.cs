@@ -31,7 +31,7 @@ var erwartet = args[1];
 var modell = erwartet switch
 {
     "inaktiv" => "test-inaktiv",
-    "automatisch" => "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K",
+    "automatisch" => "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K",
     _ => "test-qwen"
 };
 try

@@ -197,6 +197,23 @@ class ManagerTests(unittest.TestCase):
         with patch.object(manager, "api", return_value=meta):
             self.assertEqual(manager.verify_models("devstral24b")["n_ctx"], 32768)
 
+    def test_running_model_with_previous_settings_is_accepted_only_as_source(self):
+        alt = container("devstral24b")
+        args = alt["Args"]
+        args[args.index("-ngl") + 1] = "32"
+        args[args.index("-c") + 1] = "16384"
+        self.assertEqual(manager.validate(alt, laufend=True), "devstral24b")
+        with self.assertRaises(manager.Refused):
+            manager.validate(alt)
+        meta = {"data": [{"id": manager.MODELS["devstral24b"]["id"],
+                          "meta": {"n_params": 23572403200, "n_ctx": 16384}}]}
+        with patch.object(manager, "api", return_value=meta):
+            self.assertEqual(manager.verify_models("devstral24b", laufend=True)["n_ctx"], 16384)
+        fremd = container("devstral24b")
+        fremd["Args"][fremd["Args"].index("-ngl") + 1] = "40"
+        with self.assertRaises(manager.Refused):
+            manager.validate(fremd, laufend=True)
+
     def test_numa0_belongs_to_website_except_gptoss(self):
         self.assertEqual(manager.MODELS[manager.STANDARD]["mems"], "1")
         self.assertEqual(manager.MODELS["devstral24b"]["mems"], "1")

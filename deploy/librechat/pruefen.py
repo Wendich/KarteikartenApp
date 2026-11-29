@@ -98,6 +98,9 @@ def main():
             "BLUEPRINTHUB_AUTO_MODEL_SWITCH": "1",
             "BLUEPRINTHUB_MODEL_MANAGER_SCRIPT": str(Path(__file__).with_name("SperrProbe") / "fake_manager.py"),
         }
+        # Immer den aktuellen Quellstand testen, nicht einen alten Release-Build.
+        subprocess.run(["dotnet", "build", str(app / "Karteikarten WebApp.csproj"), "-c", "Release", "--nologo", "-v", "q"],
+                       check=True, stdout=subprocess.DEVNULL)
         probe = temp / "sperrprobe"
         subprocess.run(["dotnet", "build", str(Path(__file__).with_name("SperrProbe") / "SperrProbe.csproj"),
                         "-c", "Release", "-o", str(probe),
@@ -314,8 +317,8 @@ def main():
                 stream.join(timeout=10)
                 steuerung.write_text('{"phase":"bereit"}')
             assert len(ergebnisse) == 1 and ergebnisse[0][0] == 200 and "data: [DONE]" in ergebnisse[0][2]
-            old_id = "unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K"
-            new_id = "unsloth/Qwen3.5-122B-A10B-GGUF:UD-Q4_K_XL"
+            old_id = "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
+            new_id = "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
             for model in (old_id, new_id):
                 s, _, body = anfrage("/internal/librechat/qwen/v1/chat/completions", "POST",
                     {"model": model}, token=tokens["access_token"], mit_cookies=False)
@@ -346,6 +349,17 @@ def main():
             assert s == 200 and "access_token" in json.loads(body), (s, body)
             erneuert = json.loads(body)
             token_laufzeiten_pruefen(erneuert)
+            # LibreChat nutzt mitunter eine aeltere Kopie des Refresh-Tokens (Chat-Sitzung und MCP).
+            # Das darf die Anmeldung nicht widerrufen (frueher: HTTP 401 im Chat). Gewartet wird laenger als die
+            # Kulanzzeit von OpenIddict (30 s), im echten Fall lagen 8,5 Minuten dazwischen.
+            time.sleep(31)
+            s, _, body = anfrage("/connect/token", "POST", {
+                "client_id": "blueprinthub-librechat", "client_secret": geheimnis,
+                "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}, mit_cookies=False)
+            assert s == 200 and "access_token" in json.loads(body), ("Zweite Nutzung des Refresh-Tokens", s, body)
+            s, _, body = anfrage("/internal/librechat/qwen/v1/chat/completions", "POST",
+                {"model": "test-qwen"}, token=erneuert["access_token"], mit_cookies=False)
+            assert s == 200, ("Erstes erneuertes Token nach zweiter Nutzung widerrufen", s, body)
             s, _, body = anfrage("/internal/librechat/qwen/v1/chat/completions", "POST",
                 {"model": "test-qwen"}, token=erneuert["access_token"], mit_cookies=False)
             assert s == 200 and "data: [DONE]" in body, (s, body)

@@ -10,10 +10,10 @@ import modellwechsel as manager
 
 
 def main():
-    name = manager.validate(manager.inspect())
+    name = manager.validate(manager.inspect(), laufend=True)
     model_id = manager.ALL[name]["id"]
     manager.idle(8081)
-    meta = manager.verify_models(name, port=8080)
+    meta = manager.verify_models(name, port=8080, laufend=True)
     for wrong in [*(m["id"] for k, m in manager.ALL.items() if k != name),
                   "not-a-real-local-model"]:
         try:
