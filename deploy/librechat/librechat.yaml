@@ -70,7 +70,7 @@ endpoints:
         "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K":
           prompt: 0
           completion: 0
-          context: 16384
+          context: 65536
         "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M":
           prompt: 0
           completion: 0

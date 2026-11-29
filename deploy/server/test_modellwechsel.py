@@ -180,7 +180,7 @@ class ManagerTests(unittest.TestCase):
 
     def test_context_size_per_model(self):
         self.assertEqual(manager.ctx("devstral24b"), "155648")
-        self.assertEqual(manager.ctx("qwen35b"), "16384")
+        self.assertEqual(manager.ctx("qwen35b"), "65536")
         with patch.object(manager, "command") as run:
             manager.create("devstral24b")
         args = run.call_args.args

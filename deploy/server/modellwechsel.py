@@ -33,7 +33,9 @@ MODELS = {
         "files": [("Qwen3.5-35B-A3B-Q6_K.gguf", 28852861568)],
         "manifest": ("unsloth/Qwen3.5-35B-A3B-GGUF", "bc014a17be43adabd7066b7a86075ff935c6a4e2", "Q6_K",
                      ["56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a"]),
-        "ngl": "99", "ncmoe": "24", "mems": "1", "params": (34660610688, 34660610688),
+        # Hybrides Modell: nur jede 4. Schicht hat volle Attention, KV-Cache ~20 KiB/Token (64k ~1,3 GB VRAM).
+        "ngl": "99", "ncmoe": "24", "mems": "1", "ctx": "65536",
+        "frueher": [{"ngl": "99", "ctx": "16384"}], "params": (34660610688, 34660610688),
     },
     "devstral24b": {
         "name": "Devstral Small 2 24B (Q4_K_M)",
