@@ -174,6 +174,10 @@ public static class LibreChatModell
                 {
                     return;
                 }
+                if (pfad == "chat/completions")
+                {
+                    await KoerperOrdnenAsync(kontext);
+                }
                 var fehler = await proxy.SendAsync(kontext, lokal.BaseUrl.TrimEnd('/') + "/",
                     transport.Client, new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
                     new ModellTransformation(pfad!, lokal.ApiKey));
@@ -185,6 +189,32 @@ public static class LibreChatModell
                 }
             }
         }).AllowAnonymous().RequireRateLimiting("librechat-intern");
+    }
+
+    /// <summary>Ersetzt den (gepufferten) Anfragekörper, falls die Chatrollen umgeordnet werden müssen.
+    /// YARP erlaubt das nur über HttpContext.Request, nicht im Transformer.</summary>
+    public static async Task KoerperOrdnenAsync(HttpContext kontext)
+    {
+        var koerper = kontext.Request.Body;
+        if (!koerper.CanSeek)
+            return;
+        koerper.Position = 0;
+        try
+        {
+            if (await JsonNode.ParseAsync(koerper, cancellationToken: kontext.RequestAborted) is JsonObject daten
+                && NachrichtenOrdnen(daten))
+            {
+                var bytes = Encoding.UTF8.GetBytes(daten.ToJsonString());
+                kontext.Request.Body = new MemoryStream(bytes, writable: false);
+                kontext.Request.ContentLength = bytes.Length;
+                return;
+            }
+        }
+        catch (Exception fehler) when (fehler is JsonException or InvalidOperationException or FormatException)
+        {
+            // Unbekannte Form: unverändert weiterreichen.
+        }
+        koerper.Position = 0;
     }
 
     private static async Task<bool> ModellPruefenAsync(HttpContext kontext, LokaleKi lokal,
@@ -272,6 +302,8 @@ public static class LibreChatModell
         }
     }
 
+    public static HttpTransformer Transformation(string pfad, string schluessel) => new ModellTransformation(pfad, schluessel);
+
     private sealed class ModellTransformation(string pfad, string schluessel) : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext kontext,
@@ -284,37 +316,8 @@ public static class LibreChatModell
             anfrage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", schluessel);
             if (anfrage.Content is not null && kontext.Request.Body.CanSeek)
             {
-                if (pfad == "chat/completions" && await GeordnetAsync(kontext, abbruch) is { } geordnet)
-                {
-                    anfrage.Content = new StringContent(geordnet, Encoding.UTF8, "application/json");
-                }
-                else
-                {
-                    anfrage.Content.Headers.ContentLength = kontext.Request.Body.Length;
-                }
+                anfrage.Content.Headers.ContentLength = kontext.Request.Body.Length;
                 anfrage.Headers.TransferEncodingChunked = false;
-            }
-        }
-
-        // Liest den (gepufferten) Anfragekörper; liefert nur dann neuen Text, wenn die Rollen umgeordnet wurden.
-        private static async Task<string?> GeordnetAsync(HttpContext kontext, CancellationToken abbruch)
-        {
-            var koerper = kontext.Request.Body;
-            koerper.Position = 0;
-            try
-            {
-                if (await JsonNode.ParseAsync(koerper, cancellationToken: abbruch) is JsonObject daten
-                    && NachrichtenOrdnen(daten))
-                    return daten.ToJsonString();
-                return null;
-            }
-            catch (Exception fehler) when (fehler is JsonException or InvalidOperationException or FormatException)
-            {
-                return null;
-            }
-            finally
-            {
-                koerper.Position = 0;
             }
         }
     }

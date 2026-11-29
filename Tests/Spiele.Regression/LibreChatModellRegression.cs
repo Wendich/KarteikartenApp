@@ -1,5 +1,10 @@
+using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
 using Karteikarten_WebApp.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Yarp.ReverseProxy.Forwarder;
 
 internal static class LibreChatModellRegression
 {
@@ -38,7 +43,55 @@ internal static class LibreChatModellRegression
 
         // Unbekannte Formen werden nicht angefasst.
         Pruefe(!LibreChatModell.NachrichtenOrdnen(new JsonObject { ["prompt"] = "x" }), "ohne messages unverändert");
+
+        WeiterleitungPruefenAsync().GetAwaiter().GetResult();
         Console.WriteLine("LibreChat-Modell: OK");
+    }
+
+    /// <summary>Echter YARP-Weg wie im Produktionsendpunkt: umgeordneter Körper muss vollständig beim Modell ankommen.</summary>
+    private static async Task WeiterleitungPruefenAsync()
+    {
+        using var ziel = new HttpListener();
+        var port = Random.Shared.Next(41000, 49000);
+        ziel.Prefixes.Add($"http://127.0.0.1:{port}/");
+        ziel.Start();
+        var empfangen = Task.Run(async () =>
+        {
+            var k = await ziel.GetContextAsync();
+            using var leser = new StreamReader(k.Request.InputStream, Encoding.UTF8);
+            var text = await leser.ReadToEndAsync();
+            var auth = k.Request.Headers["Authorization"];
+            var antwort = Encoding.UTF8.GetBytes("{\"ok\":true}");
+            k.Response.ContentType = "application/json";
+            await k.Response.OutputStream.WriteAsync(antwort);
+            k.Response.Close();
+            return (text, auth, k.Request.Url!.AbsolutePath, k.Request.ContentLength64);
+        });
+
+        var dienste = new ServiceCollection().AddLogging().AddHttpForwarder().BuildServiceProvider();
+        var forwarder = dienste.GetRequiredService<IHttpForwarder>();
+        var anfrage = """{"model":"m","messages":[{"role":"system","content":"A"},{"role":"system","content":"B"},{"role":"user","content":"U1"},{"role":"user","content":"U2 äöü"}]}""";
+        var kontext = new DefaultHttpContext { RequestServices = dienste };
+        kontext.Request.Method = "POST";
+        kontext.Request.ContentType = "application/json";
+        kontext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(anfrage));
+        kontext.Request.ContentLength = kontext.Request.Body.Length;
+        kontext.Response.Body = new MemoryStream();
+        kontext.Request.EnableBuffering();
+
+        await LibreChatModell.KoerperOrdnenAsync(kontext);
+        using var client = new HttpMessageInvoker(new SocketsHttpHandler { UseProxy = false });
+        var fehler = await forwarder.SendAsync(kontext, $"http://127.0.0.1:{port}/", client,
+            ForwarderRequestConfig.Empty, LibreChatModell.Transformation("chat/completions", "geheim"));
+        Pruefe(fehler == ForwarderError.None, "Weiterleitung ohne Fehler (war: " + fehler + ")");
+        var (text, auth, pfad, laenge) = await empfangen.WaitAsync(TimeSpan.FromSeconds(10));
+        var daten = JsonNode.Parse(text)!.AsObject();
+        var rollen = string.Join(",", daten["messages"]!.AsArray().Select(m => m!["role"]!.GetValue<string>()));
+        Pruefe(rollen == "system,user", "geordnet weitergeleitet: " + rollen);
+        Pruefe(daten["messages"]![1]!["content"]!.GetValue<string>() == "U1\n\nU2 äöü", "Inhalt samt Umlauten vollständig");
+        Pruefe(laenge == Encoding.UTF8.GetByteCount(text), "Content-Length passt zum neuen Körper");
+        Pruefe(auth == "Bearer geheim" && pfad == "/chat/completions", "Schlüssel und Pfad gesetzt");
+        Pruefe(kontext.Response.StatusCode == 200, "Antwort durchgereicht");
     }
 
     private static void Pruefe(bool bedingung, string text)
