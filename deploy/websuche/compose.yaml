@@ -1,0 +1,63 @@
+name: blueprinthub-websuche
+# SearXNG (Metasuche) und der Websuche-MCP-Server für LibreChat.
+# Beide nur an 127.0.0.1, NUMA-Knoten 0 (Knoten 1 gehört dem Sprachmodell).
+# Aufruf (Geheimnis liegt außerhalb des Repos, siehe README.md):
+#   docker compose --env-file "$HOME/.config/blueprinthub/websuche.env" -f deploy/websuche/compose.yaml up -d
+services:
+  searxng:
+    image: searxng/searxng:2026.11.28-d96f0ec9b@sha256:cf1291dbfb8f21585ebbaeb2665d5ecd10431c62cbbcf6503301f362a9c3f6db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8094:8080"
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?SEARXNG_SECRET fehlt}
+      SEARXNG_BASE_URL: "http://127.0.0.1:8094/"
+      GRANIAN_WORKERS: "2"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+      - searxng-cache:/var/cache/searxng
+    cpuset: "0-47,96-143"
+    cpus: 2.0
+    mem_limit: 768m
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  mcp:
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    restart: unless-stopped
+    command: ["python3", "-I", "/app/websuche_mcp.py"]
+    user: "65534:65534"
+    ports:
+      - "127.0.0.1:8095:8000"
+    environment:
+      SEARXNG_URL: "http://searxng:8080"
+      PORT: "8000"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./websuche_mcp.py:/app/websuche_mcp.py:ro
+    depends_on:
+      - searxng
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpuset: "0-47,96-143"
+    cpus: 2.0
+    mem_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/gesund',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  searxng-cache:
