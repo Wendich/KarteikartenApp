@@ -20,21 +20,29 @@ MODELLE = [
 
 PRUEFUNG = r"""
 const fs=require("fs"),yaml=require("js-yaml"),dp=require("librechat-data-provider");
-const [text,modelle]=JSON.parse(fs.readFileSync(0,"utf8"));
+const [text,modelle,arbeitsprompt]=JSON.parse(fs.readFileSync(0,"utf8"));
 const c=dp.configSchema.parse(yaml.load(text));
-const specs=c.modelSpecs.list.map(s=>s.preset.model);
+const entw=c.modelSpecs.list.filter(s=>s.name==="qwen-entwicklung");
+if(entw.length!==1||entw[0].preset.model!==modelle[0]||entw[0].preset.promptPrefix!==arbeitsprompt
+   ||JSON.stringify(entw[0].mcpServers)!==JSON.stringify(["pc-bruecke"]))
+  throw new Error("Vorgabe qwen-entwicklung fehlt oder weicht von arbeitsprompt-website-entwicklung.txt ab.");
+const specs=c.modelSpecs.list.filter(s=>s.name!=="qwen-entwicklung").map(s=>s.preset.model);
 if(JSON.stringify(specs)!==JSON.stringify(modelle)) throw new Error("Modellauswahl passt nicht: "+specs);
 const standard=c.modelSpecs.list.filter(s=>s.default);
 if(standard.length!==1||standard[0].preset.model!==modelle[0]) throw new Error("Standardmodell muss "+modelle[0]+" sein.");
 const ep=c.endpoints.custom.find(e=>e.name==="Qwen Zuhause");
 if(!ep||JSON.stringify(ep.models.default)!==JSON.stringify(modelle)) throw new Error("Endpunkt-Modellliste passt nicht.");
-console.log("LibreChat-Konfiguration gueltig: drei Modelle, Standard "+modelle[0]+".");
+console.log("LibreChat-Konfiguration gueltig: drei Modelle, Standard "+modelle[0]+", Vorgabe Website-Entwicklung (Qwen).");
 """
 
 
+ARBEITSPROMPT = QUELLE.parent / "arbeitsprompt-website-entwicklung.txt"
+
+
 def pruefen(text):
+    prompt = ARBEITSPROMPT.read_text(encoding="utf-8").rstrip("\n")
     subprocess.run(["docker", "exec", "-i", "blueprinthub-librechat-api-1", "node", "-e", PRUEFUNG],
-                   input=json.dumps([text, MODELLE]), text=True, check=True)
+                   input=json.dumps([text, MODELLE, prompt]), text=True, check=True)
 
 
 def main():
