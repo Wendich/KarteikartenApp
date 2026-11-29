@@ -24,6 +24,7 @@ public class IndexModel : PageModel
         new("base64", "🔐", "Base64", "Text kodieren und dekodieren.", "Kodierung & Hashing"),
         new("json", "{ }", "JSON-Formatter", "JSON prüfen, formatieren und verdichten.", "Entwicklung"),
         new("hash", "#️⃣", "Hash-Rechner", "SHA-1, SHA-256, SHA-384, SHA-512.", "Kodierung & Hashing"),
+        new("passwort", "🔑", "Passwort-Generator", "Sichere Zufallspasswörter mit Stärke in Bit.", "Kodierung & Hashing"),
         new("regex", "🔍", "Regex-Tester", "Reguläre Ausdrücke live testen.", "Entwicklung"),
         new("gluecksrad", "🎡", "Glücksrad & Zufallszahl", "Zufallszahl oder Eintrag per Drehrad auslosen.", "Zufall"),
     };

@@ -265,6 +265,33 @@ Felix</textarea>
             <textarea id="h-eingabe" class="form-control mb-3" rows="4" placeholder="Text"></textarea>
             <div id="h-ausgabe"></div>
             break;
+        case "passwort":
+            <div class="mb-3">
+                <label for="pw-ausgabe" class="form-label">Passwort</label>
+                <div class="input-group">
+                    <input id="pw-ausgabe" class="form-control font-monospace" readonly spellcheck="false" autocomplete="off" />
+                    <button type="button" id="pw-kopieren" class="btn btn-outline-secondary">Kopieren</button>
+                    <button type="button" id="pw-neu" class="btn btn-primary">Neu erzeugen</button>
+                </div>
+                <div class="d-flex justify-content-between flex-wrap small mt-1">
+                    <span id="pw-staerke" class="text-muted"></span>
+                    <span id="pw-meldung" class="text-success" aria-live="polite"></span>
+                </div>
+            </div>
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-auto"><label for="pw-laenge" class="col-form-label">Länge (8–64)</label></div>
+                <div class="col-auto"><input id="pw-laenge" type="number" min="8" max="64" value="16" class="form-control" style="width:6rem" /></div>
+                <div class="col"><input id="pw-regler" type="range" min="8" max="64" value="16" class="form-range" aria-label="Länge" /></div>
+            </div>
+            <div class="mb-2">
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-gross" checked /><label class="form-check-label" for="pw-gross">Großbuchstaben (A–Z)</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-klein" checked /><label class="form-check-label" for="pw-klein">Kleinbuchstaben (a–z)</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-ziffern" checked /><label class="form-check-label" for="pw-ziffern">Ziffern (0–9)</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-sonder" checked /><label class="form-check-label" for="pw-sonder">Sonderzeichen (! # $ % &amp; * + - = ? …)</label></div>
+                <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="pw-eindeutig" /><label class="form-check-label" for="pw-eindeutig">Verwechselbare Zeichen weglassen (0 O l 1 I)</label></div>
+            </div>
+            <div id="pw-hinweis" class="text-danger"></div>
+            break;
         case "regex":
             <div class="input-group mb-2"><span class="input-group-text">/</span><input id="r-muster" class="form-control" placeholder="Muster, z. B. \d+" /><span class="input-group-text">/</span><input id="r-flags" class="form-control" value="g" style="max-width:5rem" /></div>
             <textarea id="r-text" class="form-control mb-2" rows="6" placeholder="Testtext"></textarea>

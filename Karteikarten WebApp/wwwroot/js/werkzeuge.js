@@ -852,6 +852,82 @@
             rechne();
         },
 
+        passwort() {
+            const GRUPPEN = [
+                ["pw-gross", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
+                ["pw-klein", "abcdefghijklmnopqrstuvwxyz"],
+                ["pw-ziffern", "0123456789"],
+                ["pw-sonder", "!#$%&()*+,-./:;<=>?@[]^_{|}~"]
+            ];
+            const VERWECHSELBAR = /[0Ol1I]/g;
+
+            // Gleichverteilte Ganzzahl in [0, n) ohne Modulo-Verzerrung (wie in gluecksrad()).
+            function zufall(n) {
+                const grenze = 4294967296 - (4294967296 % n), wert = new Uint32Array(1);
+                do crypto.getRandomValues(wert); while (wert[0] >= grenze);
+                return wert[0] % n;
+            }
+
+            function laenge() {
+                const n = parseInt($("pw-laenge").value, 10);
+                return isFinite(n) ? Math.min(64, Math.max(8, n)) : 16;
+            }
+
+            // Gewählte Gruppen, bei Bedarf ohne verwechselbare Zeichen.
+            function gruppen() {
+                const eindeutig = $("pw-eindeutig").checked;
+                return GRUPPEN.filter(([id]) => $(id).checked)
+                    .map(([, zeichen]) => eindeutig ? zeichen.replace(VERWECHSELBAR, "") : zeichen);
+            }
+
+            function erzeugen() {
+                const n = laenge(), g = gruppen();
+                $("pw-laenge").value = n;
+                $("pw-regler").value = n;
+                $("pw-meldung").textContent = "";
+                if (!g.length) {
+                    $("pw-ausgabe").value = "";
+                    $("pw-staerke").textContent = "";
+                    $("pw-hinweis").textContent = "Bitte mindestens eine Zeichengruppe wählen.";
+                    $("pw-kopieren").disabled = true;
+                    return;
+                }
+                $("pw-hinweis").textContent = "";
+                $("pw-kopieren").disabled = false;
+                const vorrat = g.join("");
+                // Aus jeder gewählten Gruppe ein Zeichen, der Rest aus dem ganzen Vorrat, dann mischen (Fisher-Yates).
+                const zeichen = g.map(z => z[zufall(z.length)]);
+                while (zeichen.length < n) zeichen.push(vorrat[zufall(vorrat.length)]);
+                for (let i = zeichen.length - 1; i > 0; i--) {
+                    const j = zufall(i + 1);
+                    [zeichen[i], zeichen[j]] = [zeichen[j], zeichen[i]];
+                }
+                $("pw-ausgabe").value = zeichen.join("");
+                const bit = Math.round(n * Math.log2(vorrat.length));
+                const urteil = bit < 60 ? "schwach" : bit < 80 ? "mittel" : bit < 100 ? "stark" : "sehr stark";
+                $("pw-staerke").textContent = `Stärke: ${bit} Bit (${n} Zeichen aus ${vorrat.length} möglichen) – ${urteil}`;
+            }
+
+            async function kopieren() {
+                const feld = $("pw-ausgabe");
+                if (!feld.value) return;
+                try {
+                    await navigator.clipboard.writeText(feld.value);
+                    $("pw-meldung").textContent = "Kopiert";
+                } catch {
+                    feld.select();
+                    $("pw-meldung").textContent = "Bitte markiertes Passwort mit Strg+C kopieren.";
+                }
+            }
+
+            $("pw-laenge").addEventListener("change", erzeugen);
+            $("pw-regler").addEventListener("input", () => { $("pw-laenge").value = $("pw-regler").value; erzeugen(); });
+            ["pw-gross", "pw-klein", "pw-ziffern", "pw-sonder", "pw-eindeutig"].forEach(id => $(id).addEventListener("change", erzeugen));
+            $("pw-neu").addEventListener("click", erzeugen);
+            $("pw-kopieren").addEventListener("click", kopieren);
+            erzeugen();
+        },
+
         regex() {
             function lauf() {
                 $("r-fehler").textContent = "";

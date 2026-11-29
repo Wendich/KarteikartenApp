@@ -167,6 +167,16 @@ public static class WerkzeugTexte
             Q("Welcher Hash ist heute sicher?", "SHA-256 oder länger. SHA-1 gilt als unsicher."),
             Q("Kann ich damit Passwörter speichern?", "Besser nicht. Für Passwörter nutzt man langsame Verfahren mit Salt, etwa bcrypt oder Argon2.")),
 
+        ["passwort"] = T("SecurityApplication", new[]
+        {
+            "Der Passwort-Generator erstellt zufällige Passwörter mit 8 bis 64 Zeichen. Du wählst, ob Großbuchstaben, Kleinbuchstaben, Ziffern und Sonderzeichen vorkommen sollen. Aus jeder gewählten Gruppe ist mindestens ein Zeichen enthalten.",
+            "Die Stärke wird in Bit angegeben: Länge mal Logarithmus zur Basis 2 der Anzahl möglicher Zeichen. Jedes zusätzliche Bit verdoppelt die Zahl der Möglichkeiten. Ab etwa 80 Bit gilt ein Passwort als stark. Mit der Option für verwechselbare Zeichen fallen 0, O, l, 1 und I weg, damit sich das Passwort leichter abtippen lässt.",
+            "Der Zufall kommt aus crypto.getRandomValues, dem kryptografisch sicheren Zufallsgenerator deines Browsers. Die Passwörter werden nur in deinem Browser erzeugt, nicht gespeichert und nicht übertragen."
+        },
+            Q("Wie lang sollte ein Passwort sein?", "Mindestens 12, besser 16 Zeichen. Länge bringt mehr Sicherheit als zusätzliche Sonderzeichen."),
+            Q("Was bedeutet die Angabe in Bit?", "Sie misst, wie viele Möglichkeiten ein Angreifer durchprobieren müsste. 80 Bit sind rund 1,2 Quadrillionen Möglichkeiten, eine Zahl mit 25 Stellen."),
+            Q("Wird mein Passwort gespeichert?", "Nein. Es entsteht nur im Browser und verschwindet, sobald du die Seite verlässt. Zum Aufbewahren eignet sich ein Passwortmanager wie Bitwarden oder KeePass.")),
+
         ["regex"] = T("DeveloperApplication", new[]
         {
             "Mit dem Regex-Tester prüfst du reguläre Ausdrücke live. Du gibst das Muster und einen Testtext ein und siehst sofort alle Treffer hervorgehoben. Mit Flags wie g (alle Treffer) oder i (Groß-/Kleinschreibung ignorieren) steuerst du die Suche.",
