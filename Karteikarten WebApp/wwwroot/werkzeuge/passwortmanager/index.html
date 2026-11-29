@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Passwortmanager</title>
+  <meta name="description" content="Erstelle starke Passwörter mit konfigurierbaren Einstellungen. Läuft komplett im Browser.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="../js/passwortmanager.js" type="module"></script>
+  <script>
+    try {
+      const t = localStorage.getItem('karteikarten-theme') === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+    } catch {}
+  </script>
+</head>
+<body>
+  <main class="container mt-4">
+    <div class="card mb-4">
+      <div class="card-header">
+        <h2 class="mb-0">Passwort generieren</h2>
+      </div>
+      <div class="card-body">
+        <div class="mb-3">
+          <label class="form-label fw-bold" for="passwort-ergebnis">Generiertes Passwort:</label>
+          <div class="input-group">
+            <input type="text" class="form-control" id="passwort-ergebnis" readonly aria-label="Generiertes Passwort">
+            <button class="btn btn-outline-secondary" type="button" id="kopieren" aria-label="In Zwischenablage kopieren">
+              <i class="bi bi-clipboard"></i> Kopieren
+            </button>
+            <button class="btn btn-outline-secondary" type="button" id="neu-generieren" aria-label="Neues Passwort generieren">
+              <i class="bi bi-arrow-clockwise"></i> Neu
+            </button>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-bold" for="passwort-staerke">Passwortstärke:</label>
+          <div class="progress" role="progressbar" aria-label="Passwortstärke">
+            <div id="passwort-staerke" class="progress-bar" style="width: 0%"></div>
+          </div>
+          <div id="staerke-text" class="mt-1 text-muted small"></div>
+        </div>
+
+        <div class="accordion" id="Einstellungen">
+          <div class="accordion-item">
+            <h2 class="accordion-header">
+              <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#einstellungen-body" aria-expanded="true" aria-controls="einstellungen-body">
+                Einstellungen
+              </button>
+            </h2>
+            <div id="einstellungen-body" class="accordion-collapse collapse show" data-bs-parent="#Einstellungen">
+              <div class="accordion-body">
+                <div class="row">
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold" for="passwort-laenge">Länge: <span id="laenge-wert" class="fw-bold">16</span> Zeichen</label>
+                    <input type="range" class="form-range" id="passwort-laenge" min="8" max="64" value="16">
+                  </div>
+                  <div class="col-md-6 mb-3">
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="grossbuchstaben" checked>
+                      <label class="form-check-label" for="grossbuchstaben">Großbuchstaben (A-Z)</label>
+                    </div>
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="kleinbuchstaben" checked>
+                      <label class="form-check-label" for="kleinbuchstaben">Kleinbuchstaben (a-z)</label>
+                    </div>
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="zahlen" checked>
+                      <label class="form-check-label" for="zahlen">Zahlen (0-9)</label>
+                    </div>
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="zeichen">
+                      <label class="form-check-label" for="zeichen">Sonderzeichen (!@#$%^&amp;*)</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="alert alert-info mt-3">
+                  <strong>Hinweis:</strong> Mindestens eine Zeichenart muss ausgewählt sein. Das Passwort enthält nur gewählte Zeichenarten.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert alert-warning mt-4" role="alert">
+      <strong>⚠️ Wichtiger Hinweis:</strong> Dieser Passwortmanager läuft komplett im Browser. Passwörter werden nicht gespeichert und nicht an einen Server gesendet. Nach dem Schließen des Tabs sind die generierten Passwörter nicht mehr verfügbar. Für echte Passwortverwaltung empfehlen wir spezialisierte Passwort-Manager wie Bitwarden, KeePass oder 1Password.
+    </div>
+  </main>
+</body>
+</html>
