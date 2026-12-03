@@ -1,4 +1,5 @@
 @inject Microsoft.Extensions.Options.IOptionsMonitor<Karteikarten_WebApp.Services.UmamiOptionen> Umami
+@inject Karteikarten_WebApp.Services.LokaleKi LokaleKiDienst
 @using Karteikarten_WebApp.Services
 <!DOCTYPE html>
 <html lang="de" data-bs-theme="dark">
@@ -51,7 +52,9 @@
     var infoAktiv = aktuelleSeite.Equals("/Info", StringComparison.OrdinalIgnoreCase);
     var spieleAktiv = aktuelleSeite.StartsWith("/Spiele", StringComparison.OrdinalIgnoreCase);
     var statistikAktiv = aktuelleSeite.StartsWith("/Statistik", StringComparison.OrdinalIgnoreCase);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv;
+    var kartenKiAktiv = aktuelleSeite.StartsWith("/KartenKi", StringComparison.OrdinalIgnoreCase);
+    var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -74,6 +77,12 @@
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(karteikartenAktiv ? "active" : "")" asp-page="/Index">📇 Karteikarten</a>
                         </li>
+                        @if (kartenKiSichtbar)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten</a>
+                            </li>
+                        }
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
                         </li>

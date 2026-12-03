@@ -5,6 +5,7 @@ NotizenRegression.Ausfuehren();
 LokaleKiRegression.Ausfuehren();
 PcBrueckeRegression.Ausfuehren();
 LibreChatModellRegression.Ausfuehren();
+KartenKiRegression.Ausfuehren();
 
 var tests = new (string Name, Action Test)[]
 {
