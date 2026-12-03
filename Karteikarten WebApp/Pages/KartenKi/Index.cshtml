@@ -53,25 +53,50 @@
             </div>
         }
 
+        @if (Model.Auftrag is not null)
+        {
+            <form method="post" asp-page-handler="Abholen" id="kk-abholen" class="card border-primary mb-4"
+                  data-stand-url="@Url.Page("/KartenKi/Index", "Stand", new { auftrag = Model.Auftrag })">
+                <input type="hidden" asp-for="Auftrag" />
+                <input type="hidden" asp-for="VerlaufJson" />
+                <input type="hidden" asp-for="StapelId" />
+                <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                    <span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold fs-5">Qwen erstellt die Karteikarten … <span id="kk-zeit" class="text-muted fw-normal"></span></div>
+                        <div class="text-muted small">Bei vielen Karten kann das mehrere Minuten dauern. Lass die Seite einfach offen, die Karten erscheinen von selbst.</div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary">Nachsehen, ob fertig</button>
+                </div>
+            </form>
+        }
+        else
+        {
         <form method="post" asp-page-handler="Senden" id="kk-chat" class="mb-4 kk-chat-form">
             <input type="hidden" asp-for="VerlaufJson" />
             <input type="hidden" asp-for="StapelId" />
-            <label for="Eingabe" class="form-label fw-semibold">
-                @(Model.Verlauf.Count == 0 ? "Was soll erstellt werden? (Vorlage einfach überschreiben)" : "Änderungswunsch (z. B. „5 Karten mehr“ oder „Rückseite auf Spanisch“)")
-            </label>
-            <textarea asp-for="Eingabe" class="form-control mb-2" rows="5" maxlength="@KartenKiDienst.MaxZeichenNachricht"
-                      placeholder="@KartenKiDienst.Vorlage"></textarea>
+            @if (Model.Verlauf.Count == 0)
+            {
+                <p class="form-label fw-semibold mb-2">Was soll erstellt werden?</p>
+                <partial name="_KartenKiFelder" model="Model.KiFelder" />
+            }
+            else
+            {
+                <label for="Eingabe" class="form-label fw-semibold">Änderungswunsch (z. B. „5 Karten mehr“ oder „Rückseite auf Spanisch“)</label>
+                <textarea asp-for="Eingabe" class="form-control mb-2" rows="3" maxlength="@KartenKiDienst.MaxZeichenNachricht" required
+                          placeholder="z. B. 5 Karten mehr"></textarea>
+            }
             <div class="d-flex align-items-center gap-3">
                 <button type="submit" class="btn btn-primary btn-lg" id="kk-senden" data-kk-knopf>✨ Karteikarten erstellen</button>
                 <span id="kk-warten" class="text-muted d-none" data-kk-warten>
                     <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                    Qwen erstellt die Karteikarten … das kann eine Minute dauern.
+                    Auftrag wird gestartet …
                 </span>
             </div>
-            <div class="form-text">Höchstens @KartenKiDienst.MaxKarten Karteikarten pro Stapel.</div>
         </form>
+        }
 
-        @if (Model.Karten.Count > 0)
+        @if (Model.Karten.Count > 0 && Model.Auftrag is null)
         {
             <div class="card mb-3">
                 <div class="card-body">

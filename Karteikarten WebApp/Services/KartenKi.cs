@@ -13,25 +13,70 @@ public static partial class KartenKi
     /// <summary>Einziges Modell für diese Funktion (Kennung wie in deploy/server/modellwechsel.py).</summary>
     public const string Modell = "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K";
 
-    public const int MaxKarten = 100;
+    public const int MaxKarten = 300;
     public const int MaxZeichenSeite = 500;
     public const int MaxZeichenNachricht = 4000;
+
+    /// <summary>Höchstlänge einer KI-Antwort im Verlauf (reicht für MaxKarten Karten mit langen Seiten).</summary>
+    public const int MaxZeichenAntwort = MaxKarten * 300;
+
+    /// <summary>
+    /// Token-Grenze für eine Antwort mit so vielen Karten. Gemessen braucht eine Karte etwa 11 Tokens;
+    /// 30 pro Karte lässt Platz für lange Karten. Ohne diese Grenze schreibt Qwen bei großen
+    /// Aufträgen oft weit über die gewünschte Liste hinaus (gemessen: 15.000 statt 3.500 Tokens).
+    /// </summary>
+    public static int TokenGrenze(int karten) => Math.Clamp(karten, 1, MaxKarten) * 30 + 256;
     public const int MaxNachrichten = 20;
 
-    /// <summary>Vorbefüllter Text im Eingabefeld, direkt zum Überschreiben.</summary>
-    public const string Vorlage =
-        "Anzahl Karteikarten: 20\n" +
-        "Vorderseite (Sprache): Deutsch\n" +
-        "Rückseite (Sprache): Englisch\n" +
-        "Themengebiet: Tiere im Zoo";
+    /// <summary>
+    /// Die vier festen Zeilen der ersten Anfrage. Die Beispiele erscheinen nur grau im Feld
+    /// (Platzhalter); bleibt ein Feld leer, gilt der Standardwert (Themengebiet ist Pflicht).
+    /// </summary>
+    public const int StandardAnzahl = 20;
+    public const string StandardVorderseite = "Deutsch";
+    public const string StandardRueckseite = "Englisch";
+    public const string BeispielThema = "Tiere im Zoo";
+    public const int MaxZeichenFeld = 200;
 
-    /// <summary>Vorlage für einen bestehenden Stapel: Themengebiet = Name des Stapels.</summary>
-    public static string VorlageFuerStapel(string stapelName)
+    /// <summary>Werte der Vorlage-Felder (Formular → Anfrage an die KI).</summary>
+    public sealed class Felder
     {
-        var thema = (stapelName ?? "").ReplaceLineEndings(" ").Trim();
-        return thema.Length == 0
-            ? Vorlage
-            : Vorlage[..(Vorlage.LastIndexOf("Themengebiet:", StringComparison.Ordinal))] + "Themengebiet: " + thema;
+        public int? Anzahl { get; set; }
+        public string? Vorderseite { get; set; }
+        public string? Rueckseite { get; set; }
+        public string? Thema { get; set; }
+        public string? Wuensche { get; set; }
+    }
+
+    /// <summary>
+    /// Baut aus den Feldern die erste Nachricht an die KI („Anzahl Karteikarten: 20“ usw.).
+    /// Liefert null, wenn kein Themengebiet angegeben ist.
+    /// </summary>
+    public static string? AnfrageAusFeldern(Felder felder)
+    {
+        static string Zeile(string? wert, string standard)
+        {
+            var text = (wert ?? "").ReplaceLineEndings(" ").Trim();
+            if (text.Length > MaxZeichenFeld)
+                text = text[..MaxZeichenFeld];
+            return text.Length == 0 ? standard : text;
+        }
+
+        var thema = Zeile(felder.Thema, "");
+        if (thema.Length == 0)
+            return null;
+
+        var anzahl = Math.Clamp(felder.Anzahl ?? StandardAnzahl, 1, MaxKarten);
+        var anfrage =
+            $"Anzahl Karteikarten: {anzahl}\n" +
+            $"Vorderseite (Sprache): {Zeile(felder.Vorderseite, StandardVorderseite)}\n" +
+            $"Rückseite (Sprache): {Zeile(felder.Rueckseite, StandardRueckseite)}\n" +
+            $"Themengebiet: {thema}";
+
+        var wuensche = (felder.Wuensche ?? "").Trim();
+        if (wuensche.Length > 0)
+            anfrage += "\nWeitere Wünsche: " + (wuensche.Length > 1000 ? wuensche[..1000] : wuensche);
+        return anfrage;
     }
 
     public static readonly string Anweisung =
@@ -83,7 +128,7 @@ public static partial class KartenKi
     /// </summary>
     public static List<Nachricht> VerlaufLesen(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json) || json.Length > MaxNachrichten * (MaxZeichenNachricht + 200) * 2)
+        if (string.IsNullOrWhiteSpace(json) || json.Length > MaxNachrichten * (MaxZeichenAntwort + 200) * 2)
             return new List<Nachricht>();
         try
         {
@@ -93,7 +138,7 @@ public static partial class KartenKi
                     && !string.IsNullOrWhiteSpace(n.Inhalt))
                 .Select(n => n with
                 {
-                    Inhalt = n.Inhalt.Length > MaxZeichenNachricht * 4 ? n.Inhalt[..(MaxZeichenNachricht * 4)] : n.Inhalt
+                    Inhalt = n.Inhalt.Length > MaxZeichenAntwort ? n.Inhalt[..MaxZeichenAntwort] : n.Inhalt
                 })
                 .TakeLast(MaxNachrichten)
                 .ToList();
@@ -114,7 +159,11 @@ public static partial class KartenKi
     private static string Kuerzen(string text)
         => text.Length > MaxZeichenSeite ? text[..MaxZeichenSeite] : text;
 
-    private static readonly JsonSerializerOptions JsonOptionen = new(JsonSerializerDefaults.Web);
+    // Umlaute nicht als \\u00fc maskieren: hält den Verlauf im Formular klein (Razor maskiert das Attribut ohnehin).
+    private static readonly JsonSerializerOptions JsonOptionen = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     // „- “, „* “, „• “, „12. “, „12) “ am Zeilenanfang.
     [GeneratedRegex(@"^(?:[-*•]\s+|\d{1,3}[.)]\s+)")]

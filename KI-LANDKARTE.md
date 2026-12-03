@@ -90,7 +90,9 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | Datei | Aufgabe |
 |---|---|
 | `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
-| `KartenKi.cs` | KI-Karteikarten: Vorlage, Anweisung an Qwen, Auslesen der Zeilen „Vorderseite :: Rückseite“. |
+| `KartenKi.cs` | KI-Karteikarten: Vorlage-Felder (`AnfrageAusFeldern`), Anweisung an Qwen, Token-Grenze pro Kartenzahl, Auslesen der Zeilen „Vorderseite :: Rückseite“ (max. 300). |
+| `KartenKiAuftraege.cs` | KI-Karteikarten laufen als Hintergrund-Auftrag (Cloudflare bricht Anfragen nach 100 s ab); die Seite fragt per `kartenki.js` alle 5 s nach. |
+| `Pages/Shared/_KartenKiFelder.cshtml` | Vorlage-Felder mit fester Beschriftung, Beispiele nur als Platzhalter. |
 | `KartenImport.cs`, `KartenCsv.cs`, `QuizletPdf.cs` | Karten importieren (CSV, Quizlet-PDF). CSV-Import für neue und bestehende Stapel: `KartenImport.CsvHinzufuegenAsync`. |
 | `InhaltPflege.cs`, `BildSpeicher.cs` | Bilder/Inhalte speichern und aufräumen. |
 | `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |

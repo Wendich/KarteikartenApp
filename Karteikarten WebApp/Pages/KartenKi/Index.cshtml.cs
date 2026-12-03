@@ -17,17 +17,25 @@ public class IndexModel : PageModel
 {
     private readonly AppDbContext _db;
     private readonly LokaleKi _lokal;
-    private readonly ILogger<IndexModel> _protokoll;
+    private readonly KartenKiAuftraege _auftraege;
 
-    public IndexModel(AppDbContext db, LokaleKi lokal, ILogger<IndexModel> protokoll)
+    public IndexModel(AppDbContext db, LokaleKi lokal, KartenKiAuftraege auftraege)
     {
         _db = db;
         _lokal = lokal;
-        _protokoll = protokoll;
+        _auftraege = auftraege;
     }
+
+    /// <summary>Laufender Hintergrund-Auftrag; gesetzt, solange Qwen arbeitet.</summary>
+    [BindProperty]
+    public string? Auftrag { get; set; }
 
     [BindProperty]
     public string Eingabe { get; set; } = "";
+
+    /// <summary>Felder der ersten Anfrage (Anzahl, Sprachen, Themengebiet, Wünsche).</summary>
+    [BindProperty]
+    public Services.KartenKi.Felder KiFelder { get; set; } = new();
 
     [BindProperty]
     public string VerlaufJson { get; set; } = "[]";
@@ -55,9 +63,8 @@ public class IndexModel : PageModel
         Gesperrt = !_lokal.DarfNutzen(Benutzer);
         if (!await ZielStapelLadenAsync())
             return NotFound();
-        Eingabe = ZielStapel is null
-            ? Services.KartenKi.Vorlage
-            : Services.KartenKi.VorlageFuerStapel(ZielStapel.Name);
+        // Bei einem bestehenden Stapel ist sein Name das naheliegende Themengebiet.
+        KiFelder = new Services.KartenKi.Felder { Thema = ZielStapel?.Name };
         return Page();
     }
 
@@ -68,10 +75,15 @@ public class IndexModel : PageModel
         if (!Vorbereiten())
             return Page();
 
-        var text = (Eingabe ?? "").Trim();
+        // Erste Anfrage aus den Vorlage-Feldern, danach freie Änderungswünsche.
+        var text = Verlauf.Count == 0
+            ? Services.KartenKi.AnfrageAusFeldern(KiFelder) ?? ""
+            : (Eingabe ?? "").Trim();
         if (text.Length == 0)
         {
-            Fehler = "Bitte schreibe, welche Karteikarten erstellt werden sollen.";
+            Fehler = Verlauf.Count == 0
+                ? "Bitte gib ein Themengebiet ein."
+                : "Bitte schreibe, was geändert werden soll.";
             return Page();
         }
         if (text.Length > Services.KartenKi.MaxZeichenNachricht)
@@ -81,39 +93,85 @@ public class IndexModel : PageModel
         }
 
         var neu = Verlauf.Append(new Services.KartenKi.Nachricht("user", text)).ToList();
-        string antwort;
-        try
+        var (baseUrl, apiKey) = (_lokal.BaseUrl, _lokal.ApiKey);
+        // Erste Anfrage: gewünschte Anzahl. Änderungswunsch: bisherige Karten plus Luft für Ergänzungen.
+        var tokens = Services.KartenKi.TokenGrenze(Verlauf.Count == 0
+            ? Math.Clamp(KiFelder.Anzahl ?? Services.KartenKi.StandardAnzahl, 1, Services.KartenKi.MaxKarten)
+            : Karten.Count + 100);
+        var auftrag = _auftraege.Starten(Benutzer, async () =>
         {
-            var ergebnis = await AiClient.SendeAsync(LokaleKi.Kennung, _lokal.BaseUrl, _lokal.ApiKey,
+            var ergebnis = await AiClient.SendeAsync(LokaleKi.Kennung, baseUrl, apiKey,
                 Services.KartenKi.Modell,
                 neu.Select(n => (n.Rolle, n.Inhalt)),
                 Services.KartenKi.Anweisung,
-                new AiParameter { MaxTokens = 8192, Temperatur = 0.4 });
-            antwort = ergebnis.Text.Trim();
-        }
-        catch (ModellwechselException ex)
+                new AiParameter { MaxTokens = tokens, Temperatur = 0.4 });
+            return ergebnis.Text.Trim();
+        });
+        if (auftrag is null)
         {
-            Fehler = ex.Message;
-            return Page();
-        }
-        catch (Exception ex)
-        {
-            _protokoll.LogWarning(ex, "KI-Karteikarten: Anfrage an das eigene Modell fehlgeschlagen.");
-            Fehler = "Qwen ist gerade nicht erreichbar oder beschäftigt. Bitte gleich noch einmal versuchen.";
+            Fehler = "Qwen arbeitet gerade schon an einem Auftrag von dir. Bitte warte, bis er fertig ist.";
             return Page();
         }
 
-        if (Services.KartenKi.PaareLesen(antwort).Count == 0)
-        {
-            Fehler = "Qwen hat keine Karteikarten im erwarteten Format geliefert. Bitte die Anfrage etwas genauer stellen und erneut senden.";
-            return Page();
-        }
-
-        neu.Add(new Services.KartenKi.Nachricht("assistant", antwort));
+        // Die Seite wartet nicht auf Qwen (Cloudflare bricht nach 100 Sekunden ab), sondern fragt nach.
+        Auftrag = auftrag;
         Verlauf = neu;
-        Karten = Services.KartenKi.AktuelleKarten(Verlauf);
         VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
         Eingabe = "";
+        return Page();
+    }
+
+    /// <summary>Stand eines Auftrags für die Abfrage per Skript: „laeuft“, „fertig“ oder „fehler“.</summary>
+    public IActionResult OnGetStand(string? auftrag)
+    {
+        var a = _auftraege.Holen(auftrag, Benutzer);
+        return new JsonResult(new { stand = a is null ? "unbekannt" : a.Status.ToString().ToLowerInvariant() });
+    }
+
+    /// <summary>Holt das Ergebnis eines fertigen Auftrags in den Chat.</summary>
+    public async Task<IActionResult> OnPostAbholenAsync()
+    {
+        if (!await ZielStapelLadenAsync())
+            return NotFound();
+        if (!Vorbereiten())
+            return Page();
+
+        var kennung = Auftrag;
+        var a = _auftraege.Holen(kennung, Benutzer);
+        if (a is not null && a.Status == KartenKiAuftraege.Stand.Laeuft)
+            return Page();   // noch nicht fertig: weiter warten
+
+        // Die letzte Nachricht ist die noch unbeantwortete Anfrage.
+        var offen = Verlauf.Count > 0 && Verlauf[^1].Rolle == "user" ? Verlauf[^1].Inhalt : null;
+        if (offen is not null)
+            Verlauf.RemoveAt(Verlauf.Count - 1);
+        Auftrag = null;
+
+        string? antwort = null;
+        if (a is null)
+            Fehler = "Der Auftrag ist nicht mehr vorhanden (z. B. nach einem Neustart der Website). Bitte noch einmal senden.";
+        else if (a.Status == KartenKiAuftraege.Stand.Fehler)
+            Fehler = a.Fehler;
+        else if (Services.KartenKi.PaareLesen(a.Antwort).Count == 0)
+            Fehler = "Qwen hat keine Karteikarten im erwarteten Format geliefert. Bitte die Anfrage etwas genauer stellen und erneut senden.";
+        else
+            antwort = a.Antwort;
+
+        if (a is not null)
+            _auftraege.Entfernen(kennung!);
+
+        if (antwort is not null && offen is not null)
+        {
+            Verlauf.Add(new Services.KartenKi.Nachricht("user", offen));
+            Verlauf.Add(new Services.KartenKi.Nachricht("assistant", antwort));
+        }
+        else if (offen is not null && Verlauf.Count > 0)
+        {
+            // Änderungswunsch wieder ins Feld, damit man ihn erneut senden kann.
+            Eingabe = offen;
+        }
+        Karten = Services.KartenKi.AktuelleKarten(Verlauf);
+        VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
         return Page();
     }
 

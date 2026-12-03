@@ -1242,3 +1242,30 @@ html[data-bs-theme] .editor-area[class*="notiz-farbe-"]:empty::before { color: i
   display: block;
   overflow: hidden;
 }
+
+/* KI-Karteikarten: feste Beschriftung links, graue Beispiele verschwinden beim Anklicken. */
+.kk-felder .kk-feld-titel {
+    min-width: 13rem;
+    font-weight: 600;
+}
+.kk-felder .form-control::placeholder {
+    color: #9aa0a6;
+    opacity: 1;
+}
+.kk-felder .form-control:focus::placeholder {
+    color: transparent;
+}
+@media (max-width: 575.98px) {
+    .kk-felder .kk-feld-titel {
+        min-width: 100%;
+        border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0 !important;
+    }
+    .kk-felder .input-group > .form-control {
+        border-radius: 0 0 var(--bs-border-radius) var(--bs-border-radius) !important;
+        margin-left: 0 !important;
+    }
+    .kk-felder .input-group {
+        flex-wrap: wrap;
+    }
+}
+

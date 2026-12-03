@@ -116,6 +116,7 @@ AiClient.PrivateZieleErlaubt = builder.Configuration.GetValue<bool>("Sicherheit:
 // Selbst gehostetes Sprachmodell („Zuhause gehostet“). Adresse, Schlüssel und
 // Freigabeliste stehen in der Konfiguration, nie in der Datenbank.
 builder.Services.AddSingleton<LokaleKi>();
+builder.Services.AddSingleton<KartenKiAuftraege>();
 
 // Login über Cookies (ohne E-Mail-Bestätigung)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

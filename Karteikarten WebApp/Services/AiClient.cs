@@ -74,7 +74,8 @@ public static class AiClient
     /// und nicht für Basis-URLs, die Benutzer selbst eintragen können.
     /// Das Ziel gibt ausschließlich <see cref="LokaleKi"/> aus der Serverkonfiguration vor.
     /// </summary>
-    private static readonly HttpClient HttpIntern = new() { Timeout = TimeSpan.FromMinutes(10) };
+    // Lange Wartezeit: Das eigene Modell braucht für große Aufträge (z. B. 300 Karteikarten) viele Minuten.
+    private static readonly HttpClient HttpIntern = new() { Timeout = TimeSpan.FromMinutes(30) };
 
     private static bool IstInternAdresse(System.Net.IPAddress ip)
     {

@@ -1,0 +1,36 @@
+@model Karteikarten_WebApp.Services.KartenKi.Felder
+@using KartenKiDienst = Karteikarten_WebApp.Services.KartenKi
+@* Vorlage für die erste KI-Anfrage: der Text vor dem Doppelpunkt steht fest links,
+   die grauen Beispiele sind nur Platzhalter und verschwinden beim Anklicken. *@
+
+<div class="kk-felder mb-2">
+    <div class="input-group mb-2">
+        <label class="input-group-text kk-feld-titel" for="KiAnzahl">Anzahl Karteikarten:</label>
+        <input type="number" class="form-control" id="KiAnzahl" name="KiFelder.Anzahl" value="@Model.Anzahl"
+               min="1" max="@KartenKiDienst.MaxKarten" inputmode="numeric" placeholder="@KartenKiDienst.StandardAnzahl" />
+    </div>
+    <div class="input-group mb-2">
+        <label class="input-group-text kk-feld-titel" for="KiVorderseite">Vorderseite (Sprache):</label>
+        <input type="text" class="form-control" id="KiVorderseite" name="KiFelder.Vorderseite" value="@Model.Vorderseite"
+               maxlength="@KartenKiDienst.MaxZeichenFeld" placeholder="@KartenKiDienst.StandardVorderseite" />
+    </div>
+    <div class="input-group mb-2">
+        <label class="input-group-text kk-feld-titel" for="KiRueckseite">Rückseite (Sprache):</label>
+        <input type="text" class="form-control" id="KiRueckseite" name="KiFelder.Rueckseite" value="@Model.Rueckseite"
+               maxlength="@KartenKiDienst.MaxZeichenFeld" placeholder="@KartenKiDienst.StandardRueckseite" />
+    </div>
+    <div class="input-group mb-2">
+        <label class="input-group-text kk-feld-titel" for="KiThema">Themengebiet:</label>
+        <input type="text" class="form-control" id="KiThema" name="KiFelder.Thema" value="@Model.Thema"
+               maxlength="@KartenKiDienst.MaxZeichenFeld" placeholder="z. B. @KartenKiDienst.BeispielThema" required />
+    </div>
+    <div class="input-group mb-1">
+        <label class="input-group-text kk-feld-titel" for="KiWuensche">Weitere Wünsche:</label>
+        <input type="text" class="form-control" id="KiWuensche" name="KiFelder.Wuensche" value="@Model.Wuensche"
+               maxlength="1000" placeholder="optional, z. B. mit Artikel (der/die/das)" />
+    </div>
+    <div class="form-text">
+        Leer gelassene Felder: @KartenKiDienst.StandardAnzahl Karten, @KartenKiDienst.StandardVorderseite → @KartenKiDienst.StandardRueckseite.
+        Nur das Themengebiet muss ausgefüllt werden. Höchstens @KartenKiDienst.MaxKarten Karteikarten pro Anfrage.
+    </div>
+</div>

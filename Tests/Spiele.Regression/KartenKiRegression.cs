@@ -13,10 +13,11 @@ internal static class KartenKiRegression
             ("KI-Karteikarten: Zeilen mit :: werden zu Karten", ZeilenWerdenKarten),
             ("KI-Karteikarten: Nummern, Aufzaehlungen und Fettdruck werden entfernt", ZeichenWerdenEntfernt),
             ("KI-Karteikarten: Doppelte und unvollstaendige Zeilen werden uebersprungen", DoppelteWeg),
-            ("KI-Karteikarten: Hoechstens 100 Karten und begrenzte Laenge", Grenzen),
+            ("KI-Karteikarten: Hoechstens 300 Karten und begrenzte Laenge", Grenzen),
             ("KI-Karteikarten: Verlauf aus dem Formular nur mit erlaubten Rollen", VerlaufGefiltert),
             ("KI-Karteikarten: Kaputter Verlauf wird leer statt Fehler", KaputterVerlauf),
             ("KI-Karteikarten: Vorlage enthaelt Anzahl, beide Sprachen und Thema", VorlageVollstaendig),
+            ("KI-Karteikarten: 300 Karten passen vollstaendig in den Verlauf", GrosserVerlauf),
         };
         foreach (var (name, test) in tests)
         {
@@ -53,8 +54,8 @@ internal static class KartenKiRegression
 
     private static void Grenzen()
     {
-        var viele = string.Join("\n", Enumerable.Range(1, 150).Select(i => $"Wort {i} :: word {i}"));
-        Pruefe(KartenKi.PaareLesen(viele).Count == KartenKi.MaxKarten, "Mehr als 100 Karten angenommen.");
+        var viele = string.Join("\n", Enumerable.Range(1, KartenKi.MaxKarten + 50).Select(i => $"Wort {i} :: word {i}"));
+        Pruefe(KartenKi.PaareLesen(viele).Count == KartenKi.MaxKarten, "Mehr als " + KartenKi.MaxKarten + " Karten angenommen.");
         var lang = KartenKi.PaareLesen(new string('a', 2000) + " :: b");
         Pruefe(lang[0].Vorderseite.Length == KartenKi.MaxZeichenSeite, "Zu lange Seite nicht gekürzt.");
     }
@@ -78,8 +79,36 @@ internal static class KartenKiRegression
 
     private static void VorlageVollstaendig()
     {
-        foreach (var teil in new[] { "Anzahl", "Vorderseite", "Rückseite", "Themengebiet" })
-            Pruefe(KartenKi.Vorlage.Contains(teil), "Vorlage ohne " + teil);
+        // Leere Felder -> Standardwerte; Themengebiet ist Pflicht.
+        var anfrage = KartenKi.AnfrageAusFeldern(new KartenKi.Felder { Thema = "Obst" });
+        Pruefe(anfrage == "Anzahl Karteikarten: 20\nVorderseite (Sprache): Deutsch\nRückseite (Sprache): Englisch\nThemengebiet: Obst",
+            "Anfrage mit Standardwerten falsch: " + anfrage);
+        Pruefe(KartenKi.AnfrageAusFeldern(new KartenKi.Felder { Anzahl = 5, Thema = "  " }) is null, "Ohne Thema muss die Anfrage fehlen.");
+
+        var eigene = KartenKi.AnfrageAusFeldern(new KartenKi.Felder
+        {
+            Anzahl = 999, Vorderseite = "Spanisch", Rueckseite = "Deutsch", Thema = "Farben\nZeile 2", Wuensche = "mit Artikel"
+        })!;
+        Pruefe(eigene.StartsWith("Anzahl Karteikarten: " + KartenKi.MaxKarten + "\n"), "Anzahl nicht auf das Maximum begrenzt: " + eigene);
+        Pruefe(eigene.Contains("Vorderseite (Sprache): Spanisch\nRückseite (Sprache): Deutsch\nThemengebiet: Farben Zeile 2"),
+            "Eigene Werte fehlen oder Zeilenumbruch im Feld: " + eigene);
+        Pruefe(eigene.EndsWith("\nWeitere Wünsche: mit Artikel"), "Wünsche fehlen: " + eigene);
+        Pruefe(KartenKi.AnfrageAusFeldern(new KartenKi.Felder { Anzahl = 0, Thema = "x" })!.StartsWith("Anzahl Karteikarten: 1\n"),
+            "Anzahl unter 1 nicht korrigiert.");
         Pruefe(KartenKi.Modell.Contains("Qwen"), "Nicht das Qwen-Modell.");
+    }
+
+    private static void GrosserVerlauf()
+    {
+        var antwort = string.Join("\n", Enumerable.Range(1, KartenKi.MaxKarten)
+            .Select(i => $"Ein ziemlich langer deutscher Begriff Nummer {i} mit Umlauten äöü :: A rather long English translation number {i}"));
+        var verlauf = new List<KartenKi.Nachricht>
+        {
+            new("user", "Anzahl Karteikarten: 300"),
+            new("assistant", antwort)
+        };
+        var zurueck = KartenKi.VerlaufLesen(KartenKi.VerlaufSchreiben(verlauf));
+        Pruefe(KartenKi.AktuelleKarten(zurueck).Count == KartenKi.MaxKarten,
+            "Nach dem Speichern im Formular fehlen Karten: " + KartenKi.AktuelleKarten(zurueck).Count);
     }
 }
