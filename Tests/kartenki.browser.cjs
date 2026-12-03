@@ -120,12 +120,14 @@ const crypto = require('node:crypto');
         await p.locator('#kk-speichern').waitFor({ state: 'visible', timeout: 600000 });
         const zeilen = await p.locator('table tbody tr').count();
         assert(zeilen >= 6 && zeilen <= 8, 'Unerwartete Kartenzahl: ' + zeilen);
-        console.log(`OK: Qwen hat ${zeilen} Karteikarten erstellt.`);
+        console.log(`OK: Die KI hat ${zeilen} Karteikarten erstellt.`);
 
         // Nachbessern im Chat.
         await p.locator('#Eingabe').fill('Füge noch 2 Karten hinzu.');
         await p.locator('#kk-senden').click();
-        await p.waitForFunction(n => document.querySelectorAll('table tbody tr').length > n
+        await p.waitForFunction(n => !document.getElementById('kk-abholen')
+            && document.getElementById('kk-speichern')
+            && document.querySelectorAll('table tbody tr').length > n
             && document.querySelectorAll('#kk-verlauf .bg-primary').length === 2, zeilen, { timeout: 600000 });
         const danach = await p.locator('table tbody tr').count();
         const vorne = (await p.locator('table tbody tr td:nth-child(2)').allInnerTexts()).map(t => t.trim());

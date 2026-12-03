@@ -73,13 +73,13 @@ public static partial class KartenQuellen
     public const string WikidataPlanAnweisung =
         "Du hilfst, passende Daten in Wikidata zu finden. Antworte NUR mit einem JSON-Objekt, ohne weiteren Text: " +
         "{\"klasse\": \"<deutscher Name einer Wikidata-Klasse oder null>\", \"eigenschaft\": \"<deutscher Name einer Wikidata-Eigenschaft oder null>\"}. " +
-        "Die Elemente oder Unterklassen der Klasse sollen die Karteikarten liefern, die Eigenschaft (optional) die Rückseite. " +
+        "Nutze das NUR, wenn das Thema Fakten-Paare abfragt: ein Ding und eine bestimmte Eigenschaft davon " +
+        "(Land → Hauptstadt, Element → Symbol, Buch → Autor, Erfindung → Erfinder). " +
+        "Für Vokabeln, Wortlisten (z. B. Tiere, Obst, Farben), Grammatik oder allgemeines Wissen antworte mit null. " +
         "Schreibe NAMEN in normaler Sprache, niemals Kennungen wie Q123 oder P45. Bist du unsicher, antworte mit null. " +
         "Beispiele: Hauptstädte Europas → {\"klasse\":\"souveräner Staat\",\"eigenschaft\":\"Hauptstadt\"}; " +
         "chemische Elemente mit Symbol → {\"klasse\":\"chemisches Element\",\"eigenschaft\":\"Elementsymbol\"}; " +
-        "Musikinstrumente → {\"klasse\":\"Musikinstrument\",\"eigenschaft\":null}; " +
-        "Planeten → {\"klasse\":\"Planet\",\"eigenschaft\":null}; " +
-        "Tiere im Zoo, Redewendungen, Grammatik oder Gefühle → {\"klasse\":null,\"eigenschaft\":null}.";
+        "Tiere auf dem Bauernhof, Tiere im Zoo, Farben, Gefühle → {\"klasse\":null,\"eigenschaft\":null}.";
 
     public sealed record WikidataPlan(string? Klasse, string? Eigenschaft);
 
@@ -97,7 +97,8 @@ public static partial class KartenQuellen
             // Kennungen wie „Q207448“ oder „P146“ sind meist erfunden: nur echte Namen akzeptieren.
             static string? OhneKennung(string? wert) => wert is not null && Regex.IsMatch(wert, @"^[PQ]\d+$") ? null : wert;
             var plan = new WikidataPlan(OhneKennung(Feld("klasse")), OhneKennung(Feld("eigenschaft")));
-            return plan.Klasse is null ? null : plan;
+            // Nur Fakten-Paare: reine Listen (ohne Eigenschaft) lieferten im Test eher unpassende Begriffe.
+            return plan.Klasse is null || plan.Eigenschaft is null ? null : plan;
         }
         catch (JsonException)
         {
@@ -172,7 +173,7 @@ public static partial class KartenQuellen
             var iH = Text(zeile, "iH");
             if (iV.Length == 0 && iH.Length == 0)
                 continue;
-            var eintrag = v == h || iH.Length == 0 ? iV : iV.Length == 0 ? iH : $"{iV} ({iH})";
+            var eintrag = iV.Length > 0 ? iV : iH;
             if (eigenschaft is not null)
             {
                 var w = Text(zeile, "wL");
@@ -180,7 +181,7 @@ public static partial class KartenQuellen
                 {
                     var wV = Text(zeile, "wV");
                     var wH = Text(zeile, "wH");
-                    w = v == h || wH.Length == 0 ? wV : wV.Length == 0 ? wH : $"{wV} ({wH})";
+                    w = wH.Length > 0 ? wH : wV;   // Wert in der Sprache der Rückseite
                 }
                 if (w.Length == 0)
                     continue;
@@ -195,7 +196,7 @@ public static partial class KartenQuellen
             return null;
 
         var kopf = $"Fakten aus Wikidata (Klasse „{plan.Klasse}“" + (eigenschaft is null ? "" : $", Eigenschaft „{plan.Eigenschaft}“") +
-                   $"; Bezeichnung in der Sprache der Vorderseite, in Klammern in der Sprache der Rückseite). " +
+                   $"; links in der Sprache der Vorderseite, rechts in der Sprache der Rückseite). " +
                    "Nutze diese geprüften Daten bevorzugt, wähle die zum Thema passenden aus und ergänze aus eigenem Wissen nur, was fehlt. " +
                    "Passen sie nicht zum Thema, ignoriere sie. Halte dich an die gewünschte Anzahl und schreibe die Karten " +
                    "trotzdem NUR im Format „Vorderseite :: Rückseite“ (die Pfeile und Klammern unten sind nur die Darstellung der Daten):";
@@ -338,6 +339,10 @@ public static partial class KartenQuellen
             return new WiktionaryErgebnis(Pruefung.Unbekannt, Array.Empty<string>());
 
         var antwort = (r.Umgekehrt ? karte.Vorderseite : karte.Rueckseite);
+        // Tatoeba-Beispielsatz gehört nicht zur Übersetzung.
+        var beispiel = antwort.IndexOf(" — Beispiel:", StringComparison.Ordinal);
+        if (beispiel >= 0)
+            antwort = antwort[..beispiel];
         var bekannt = uebersetzungen.Select(Grundform).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var passt = Varianten(antwort).Any(bekannt.Contains);
         return new WiktionaryErgebnis(passt ? Pruefung.Bestaetigt : Pruefung.Abweichend, uebersetzungen.Take(3).ToList());

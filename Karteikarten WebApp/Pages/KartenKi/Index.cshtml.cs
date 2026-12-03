@@ -393,6 +393,12 @@ public class IndexModel : PageModel
             return;
         var (vorne, hinten) = KartenQuellen.SprachenAusAnfrage(Verlauf[0].Inhalt);
         Pruefungen = Karten.Select(k => KartenQuellen.WiktionaryStand(k, vorne, hinten)).ToList();
+        // Weicht die große Mehrheit ab, sind es keine Übersetzungskarten (z. B. Land → Hauptstadt):
+        // dann passt die Wörterbuch-Prüfung nicht und wird nicht angezeigt.
+        var abweichend = Pruefungen.Count(p => p?.Stand == KartenQuellen.Pruefung.Abweichend);
+        var bestaetigt = Pruefungen.Count(p => p?.Stand == KartenQuellen.Pruefung.Bestaetigt);
+        if (abweichend >= 3 && abweichend > bestaetigt * 2)
+            Pruefungen = new();
     }
 
     /// <summary>Quellenangabe für die Stapelbeschreibung (Lizenzen verlangen Namensnennung).</summary>

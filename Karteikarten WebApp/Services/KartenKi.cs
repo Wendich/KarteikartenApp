@@ -10,8 +10,11 @@ namespace Karteikarten_WebApp.Services;
 /// </summary>
 public static partial class KartenKi
 {
-    /// <summary>Einziges Modell für diese Funktion (Kennung wie in deploy/server/modellwechsel.py).</summary>
-    public const string Modell = "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K";
+    /// <summary>
+    /// Modell für die KI-Karteikarten (Kennung wie in deploy/server/modellwechsel.py): Gemma 4 26B-A4B
+    /// liegt ganz auf der Grafikkarte und schreibt deutlich schneller als Qwen.
+    /// </summary>
+    public const string Modell = "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL";
 
     public const int MaxKarten = 300;
     public const int MaxZeichenSeite = 500;
@@ -102,6 +105,7 @@ public static partial class KartenKi
         "Sind beide Sprachen gleich, ist die Vorderseite eine Frage oder ein Begriff und die Rückseite die kurze Antwort. " +
         "Keine doppelten Karten. Jede Seite höchstens " + MaxZeichenSeite / 2 + " Zeichen. " +
         "Höchstens " + MaxKarten + " Karten, auch wenn mehr gewünscht werden. " +
+        "Schreibe ALLE gewünschten Karten in einer einzigen Antwort, teile nicht in Blöcke auf und frage nicht nach. " +
         "Fachlich korrekt bleiben; im Zweifel weniger, aber richtige Karten.";
 
     public sealed record Nachricht(string Rolle, string Inhalt);

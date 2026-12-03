@@ -99,7 +99,7 @@ internal static class KartenKiRegression
         Pruefe(eigene.EndsWith("\nWeitere Wünsche: mit Artikel"), "Wünsche fehlen: " + eigene);
         Pruefe(KartenKi.AnfrageAusFeldern(new KartenKi.Felder { Anzahl = 0, Thema = "x" })!.StartsWith("Anzahl Karteikarten: 1\n"),
             "Anzahl unter 1 nicht korrigiert.");
-        Pruefe(KartenKi.Modell.Contains("Qwen"), "Nicht das Qwen-Modell.");
+        Pruefe(KartenKi.Modell.Contains("gemma-4"), "Nicht das Gemma-Modell.");
     }
 
     private static void TokenGrenze()
@@ -116,7 +116,7 @@ internal static class KartenKiRegression
         Pruefe(KartenQuellen.PlanLesen("{\"klasse\": null, \"eigenschaft\": null}") is null, "Ohne Klasse kein Plan erwartet.");
         Pruefe(KartenQuellen.PlanLesen("kein json") is null, "Kaputte Antwort muss null ergeben.");
         Pruefe(KartenQuellen.PlanLesen("{\"klasse\": \"Q207448\", \"eigenschaft\": \"P146\"}") is null, "Erfundene Kennungen statt Namen müssen verworfen werden.");
-        Pruefe(KartenQuellen.PlanLesen("{\"klasse\": \"Planet\"}") is { Klasse: "Planet", Eigenschaft: null }, "Plan ohne Eigenschaft nicht gelesen.");
+        Pruefe(KartenQuellen.PlanLesen("{\"klasse\": \"Planet\"}") is null, "Reine Listen ohne Eigenschaft werden nicht genutzt.");
     }
 
     private static void SprachenUndGrundform()
