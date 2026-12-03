@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Uebernimmt die LibreChat-Auswahl der drei lokalen Modelle (Qwen 3.5 35B Standard, Devstral Small 2, gpt-oss-120b).
 
-Aufruf:  python3 drei_modelle_aktivieren.py --pruefen   (nur Schema pruefen, nichts aendern)
-         python3 drei_modelle_aktivieren.py             (Laufzeitkopie ersetzen und LibreChat-API neu starten)
+Aufruf:  python3 drei_modelle_aktivieren.py --pruefen   (nur pruefen, nichts aendern)
+         python3 drei_modelle_aktivieren.py             (Laufzeitkopie ersetzen, Freigaben setzen, LibreChat-API neu starten)
 Vorher muessen alle drei Modelle mit modellwechsel.py erfolgreich geladen worden sein.
+
+Die Vorgaben "*-entwicklung" (Website-Entwicklung mit PC-Bruecke) stehen in librechat.yaml, gelangen aber
+NICHT in die Laufzeitkopie fuer alle. Nur die LibreChat-Konten in ENTWICKLER bekommen sie, ueber eine
+benutzerbezogene Konfiguration in der LibreChat-Datenbank (Sammlung "configs", principalType "user"),
+die die komplette Vorgabenliste aus librechat.yaml enthaelt.
 """
 import argparse
 import json
+from pathlib import Path
+import re
 import subprocess
 import time
 
@@ -17,12 +24,15 @@ MODELLE = [
     "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M",
     "ggml-org/gpt-oss-120b-GGUF:MXFP4",
 ]
+# LibreChat-Benutzernamen (wie von der Website-Anmeldung uebernommen), die die Entwicklungs-Vorgaben sehen.
+ENTWICKLER = ["test", "adm"]
+CONTAINER = "blueprinthub-librechat-api-1"
 
 PRUEFUNG = r"""
 const fs=require("fs"),yaml=require("js-yaml"),dp=require("librechat-data-provider");
-const [text,modelle,arbeitsprompt]=JSON.parse(fs.readFileSync(0,"utf8"));
-const c=dp.configSchema.parse(yaml.load(text));
+const [quelle,laufzeit,modelle,arbeitsprompt]=JSON.parse(fs.readFileSync(0,"utf8"));
 const istEntw=s=>s.name.endsWith("-entwicklung");
+const c=dp.configSchema.parse(yaml.load(quelle));
 const entw=c.modelSpecs.list.filter(istEntw);
 if(JSON.stringify(entw.map(s=>s.preset.model))!==JSON.stringify(modelle)
    ||entw.some(s=>s.preset.promptPrefix!==arbeitsprompt||JSON.stringify(s.mcpServers)!==JSON.stringify(["pc-bruecke"])))
@@ -33,44 +43,147 @@ const standard=c.modelSpecs.list.filter(s=>s.default);
 if(standard.length!==1||standard[0].preset.model!==modelle[0]) throw new Error("Standardmodell muss "+modelle[0]+" sein.");
 const ep=c.endpoints.custom.find(e=>e.name==="Qwen Zuhause");
 if(!ep||JSON.stringify(ep.models.default)!==JSON.stringify(modelle)) throw new Error("Endpunkt-Modellliste passt nicht.");
-console.log("LibreChat-Konfiguration gueltig: drei Modelle, Standard "+modelle[0]+", Vorgaben Website-Entwicklung fuer alle drei Modelle.");
+const l=dp.configSchema.parse(yaml.load(laufzeit));
+if(JSON.stringify(l.modelSpecs.list.map(s=>s.preset.model))!==JSON.stringify(modelle)||l.modelSpecs.list.some(istEntw))
+  throw new Error("Laufzeitkopie darf nur die drei normalen Vorgaben enthalten.");
+console.log(JSON.stringify(yaml.load(quelle).modelSpecs));
+"""
+
+# Setzt bzw. entfernt die benutzerbezogenen Vorgabenlisten. Eigene Eintraege erkennt es daran, dass
+# overrides genau den Schluessel modelSpecs enthaelt. Gibt die vorherigen eigenen Eintraege als JSON aus.
+FREIGABE = r"""
+const fs=require("fs"),m=require("mongoose");
+const {benutzer,modelSpecs,wiederherstellen}=JSON.parse(fs.readFileSync(0,"utf8"));
+(async()=>{
+  await m.connect(process.env.MONGO_URI);
+  const db=m.connection.db, configs=db.collection("configs");
+  const eigen={principalType:"user",tenantId:{$exists:false},
+    $expr:{$eq:[{$objectToArray:{$ifNull:["$overrides",{}]}},[{k:"modelSpecs",v:"$overrides.modelSpecs"}]]}};
+  const vorher=await configs.find(eigen).toArray();
+  if(wiederherstellen){
+    await configs.deleteMany(eigen);
+    for(const d of wiederherstellen){d._id=new m.Types.ObjectId(d._id);d.createdAt=new Date(d.createdAt);d.updatedAt=new Date();await configs.insertOne(d);}
+  }else{
+    const ids=[];
+    for(const name of benutzer){
+      const u=await db.collection("users").findOne({username:name});
+      if(!u) throw new Error("LibreChat-Konto fehlt: "+name+" (einmal ueber die Website bei LibreChat anmelden)");
+      ids.push(u._id.toString());
+      const jetzt=new Date();
+      await configs.updateOne({principalType:"user",principalId:u._id.toString(),tenantId:{$exists:false}},
+        {$set:{principalModel:"User",overrides:{modelSpecs},tombstones:[],priority:10,isActive:true,updatedAt:jetzt},
+         $setOnInsert:{createdAt:jetzt,configVersion:0}},{upsert:true});
+    }
+    await configs.deleteMany({...eigen,principalId:{$nin:ids}});
+  }
+  console.log("ERGEBNIS "+JSON.stringify(vorher));
+  await m.disconnect();
+})().catch(e=>{console.error(e.message);process.exit(1)});
+"""
+
+# Fragt die tatsaechlich wirksame Vorgabenliste je LibreChat-Konto ab (so wie /api/config sie ausliefert).
+WIRKSAM = r"""
+require("module-alias").addAlias("~","/app/api"); require("/app/api/config/credentials");
+(async()=>{
+  const {connectDb}=require("~/db"); await connectDb();
+  const m=require("mongoose");
+  const {getAppConfig}=require("~/server/services/Config/app");
+  const {getAppConfigOptionsFromUser}=require("@librechat/api");
+  const out={};
+  for(const u of await m.connection.db.collection("users").find({}).toArray()){
+    const c=await getAppConfig(getAppConfigOptionsFromUser({id:u._id.toString(),role:u.role}));
+    out[u.username]=(c.modelSpecs?.list??[]).map(s=>s.name);
+  }
+  console.log("ERGEBNIS "+JSON.stringify(out));
+  process.exit(0);
+})().catch(e=>{console.error(e.message);process.exit(1)});
 """
 
 
-ARBEITSPROMPT = QUELLE.parent / "arbeitsprompt-website-entwicklung.txt"
+def node(skript, eingabe, arbeitsordner=None):
+    befehl = ["docker", "exec", "-i"] + (["-w", arbeitsordner] if arbeitsordner else []) + [CONTAINER, "node", "-e", skript]
+    lauf = subprocess.run(befehl, input=eingabe, text=True, capture_output=True)
+    if lauf.returncode != 0:
+        raise RuntimeError("LibreChat-Pruefung fehlgeschlagen: " + lauf.stderr.strip().splitlines()[-1][:300]
+                           if lauf.stderr.strip() else "LibreChat-Pruefung fehlgeschlagen.")
+    return lauf.stdout
 
 
-def pruefen(text):
-    prompt = ARBEITSPROMPT.read_text(encoding="utf-8").rstrip("\n")
-    subprocess.run(["docker", "exec", "-i", "blueprinthub-librechat-api-1", "node", "-e", PRUEFUNG],
-                   input=json.dumps([text, MODELLE, prompt]), text=True, check=True)
+def ohne_entwicklung(text):
+    """Entfernt die Listeneintraege '- name: "*-entwicklung"' samt ihrer eingerueckten Zeilen."""
+    zeilen = text.splitlines(keepends=True)
+    ergebnis, weg = [], False
+    for zeile in zeilen:
+        if re.match(r'^    - name: ', zeile):
+            weg = re.match(r'^    - name: "[a-z0-9]+-entwicklung"\s*$', zeile) is not None
+        elif not zeile.startswith("     ") and zeile.strip():
+            weg = False
+        if not weg:
+            ergebnis.append(zeile)
+    return "".join(ergebnis)
+
+
+def pruefen(quelle, arbeitsprompt):
+    laufzeit = ohne_entwicklung(quelle)
+    prompt = arbeitsprompt.read_text(encoding="utf-8").rstrip("\n")
+    ausgabe = node(PRUEFUNG, json.dumps([quelle, laufzeit, MODELLE, prompt]))
+    return laufzeit, json.loads(ausgabe.strip().splitlines()[-1])
+
+
+def ergebnis(ausgabe):
+    zeile = [z for z in ausgabe.splitlines() if z.startswith("ERGEBNIS ")]
+    return json.loads(zeile[-1][len("ERGEBNIS "):])
+
+
+def freigeben(model_specs=None, wiederherstellen=None):
+    eingabe = json.dumps({"benutzer": ENTWICKLER, "modelSpecs": model_specs, "wiederherstellen": wiederherstellen},
+                         default=str)
+    return ergebnis(node(FREIGABE, eingabe, "/app/api"))
+
+
+def wirksam_pruefen():
+    sicht = ergebnis(node(WIRKSAM, "", "/app/api"))
+    for name, specs in sicht.items():
+        entw = [s for s in specs if s.endswith("-entwicklung")]
+        soll = 3 if name in ENTWICKLER else 0
+        if len(entw) != soll or len(specs) - len(entw) != 3:
+            raise RuntimeError(f"Konto {name} sieht {specs}, erwartet {soll} Entwicklungs-Vorgaben.")
+    return sicht
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pruefen", action="store_true")
+    parser.add_argument("--quelle", type=Path, default=QUELLE,
+                        help="librechat.yaml (Vorgabe: Produktionsordner)")
     args = parser.parse_args()
-    neu = QUELLE.read_bytes()
-    pruefen(neu.decode())
+    quelle = args.quelle.read_text(encoding="utf-8")
+    laufzeit, model_specs = pruefen(quelle, args.quelle.parent / "arbeitsprompt-website-entwicklung.txt")
+    print("LibreChat-Konfiguration gueltig: drei Modelle, Standard " + MODELLE[0]
+          + "; Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
     if args.pruefen:
         return
     ziel = RUNTIME / "librechat.yaml"
     vorher = ziel.read_bytes()
-    if vorher == neu:
-        print("Laufzeitkopie ist bereits aktuell.")
-        return
     sicherung = HOME / ".config/blueprinthub" / f"drei-modelle-vorher-{time.time_ns()}"
     sicherung.mkdir(mode=0o700)
     (sicherung / "librechat.yaml").write_bytes(vorher)
     (sicherung / "librechat.yaml").chmod(0o600)
+    alte_freigaben = freigeben(model_specs)
+    (sicherung / "freigaben.json").write_text(json.dumps(alte_freigaben, default=str))
+    (sicherung / "freigaben.json").chmod(0o600)
     try:
-        speichern(ziel, neu)
+        speichern(ziel, laufzeit.encode())
         neustart()
+        sicht = wirksam_pruefen()
     except (OSError, RuntimeError, subprocess.SubprocessError):
         speichern(ziel, vorher)
+        freigeben(wiederherstellen=alte_freigaben)
         neustart()
         raise
-    print(f"Drei Modelle in LibreChat aktiv; Sicherung der alten Datei: {sicherung}")
+    for name, specs in sicht.items():
+        print(f"  {name}: {', '.join(specs)}")
+    print(f"Drei Modelle in LibreChat aktiv; Sicherung der alten Einstellungen: {sicherung}")
 
 
 if __name__ == "__main__":

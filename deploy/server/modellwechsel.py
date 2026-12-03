@@ -23,8 +23,7 @@ PROXY = "blueprinthub-modellzugang.service"
 # Freigegebene Modelle. Es laeuft immer genau eines; STANDARD ist die Vorgabe.
 # ngl/ncmoe: GPU-Schichten bzw. MoE-Experten-Schichten auf der CPU (Radeon VII, 16 GB VRAM).
 # ctx: Kontextgroesse in Tokens (pro Modell; Vorgabe 16384).
-# mems: RAM-Knoten. NUMA 0 gehoert der Website; Modelle laufen strikt auf NUMA 1 (29,5 GB).
-# Einzige Ausnahme ist gpt-oss-120b (~50 GB CPU-Anteil), das nur bei ausdruecklicher Wahl NUMA 0 mitnutzt.
+# mems: RAM-Knoten. NUMA 0 gehoert der Website; alle Modelle laufen strikt auf NUMA 1 (seit 2026-12 92 GB).
 MODELS = {
     "qwen35b": {
         "name": "Qwen 3.5 35B-A3B (Q6_K)",
@@ -57,7 +56,14 @@ MODELS = {
         "files": [("gpt-oss-120b-MXFP4.gguf", 63387346208)],
         "manifest": ("ggml-org/gpt-oss-120b-GGUF", "f59990363fbbb67f01bce03e5e7bf0929e3e320b", "MXFP4",
                      ["582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d"]),
-        "ngl": "99", "ncmoe": "30", "mems": "0,1", "params": (116829156672, 116829156672),
+        # Seit NUMA 1 92 GB hat: Experten strikt dort (mems 1, ~58 GB), volles Modell-Kontextfenster 128k.
+        # ncmoe 35: VRAM-Puffer fuer lange Eingaben. Mit ncmoe 34 stieg der VRAM beim Einlesen von 35k Tokens
+        # kurz auf 17,14 von 17,16 GB (-fa off). ncmoe 33 war nicht schneller als 34 (~16 tok/s).
+        "ngl": "99", "ncmoe": "35", "mems": "1", "ctx": "131072",
+        "frueher": [{"ngl": "99", "ctx": "16384", "ncmoe": "30", "mems": "0,1"},
+                    {"ngl": "99", "ctx": "131072", "ncmoe": "33", "mems": "1"},
+                    {"ngl": "99", "ctx": "131072", "ncmoe": "34", "mems": "1"}],
+        "params": (116829156672, 116829156672),
         # Denkt immer (Harmony); fuer den Kurztest knapp halten und genug Tokens lassen.
         "test_kwargs": {"reasoning_effort": "low"}, "test_tokens": 400,
     },
@@ -183,11 +189,13 @@ def ctx(name):
 
 
 def varianten(name, laufend):
-    """Erlaubte (ngl, ctx)-Paare: neue Container nur die aktuelle Vorgabe, laufende auch fruehere."""
+    """Erlaubte (ngl, ctx, ncmoe, mems): neue Container nur die aktuelle Vorgabe, laufende auch fruehere.
+    Fehlen ncmoe/mems in einem frueheren Eintrag, gelten die aktuellen Werte."""
     model = ALL[name]
-    erlaubt = [(model["ngl"], ctx(name))]
+    erlaubt = [(model["ngl"], ctx(name), model["ncmoe"], model["mems"])]
     if laufend:
-        erlaubt += [(v["ngl"], v["ctx"]) for v in model.get("frueher", [])]
+        erlaubt += [(v["ngl"], v["ctx"], v.get("ncmoe", model["ncmoe"]), v.get("mems", model["mems"]))
+                    for v in model.get("frueher", [])]
     return erlaubt
 
 
@@ -221,9 +229,10 @@ def validate(container, legacy=False, laufend=False):
                 "ShmSize": 8589934592, "Privileged": False, "Memory": 0}
     if any(host.get(key) != value for key, value in required.items()):
         raise Refused("Host-, Speicher- oder CPU-Konfiguration wurde veraendert.")
-    if host.get("CpusetMems") != ALL[name]["mems"] and not (
-        legacy and name == "35b" and host.get("CpusetMems") == ""
-    ):
+    mems = host.get("CpusetMems")
+    if legacy and name == "35b" and mems == "":
+        mems = ALL[name]["mems"]
+    if mems not in {v[3] for v in varianten(name, laufend or legacy)}:
         raise Refused("RAM-Knotenbindung entspricht nicht der Freigabe fuer dieses Modell.")
     if container["Image"] != IMAGE or container["Path"] != "llama-server":
         raise Refused("Unbekanntes Modellimage oder Entrypoint.")
@@ -243,14 +252,15 @@ def validate(container, legacy=False, laufend=False):
         raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
     args = container["Args"]
     checks = {"--api-key-file": "/secrets/api-key", "-c": "", "-ngl": "",
-              "-ncmoe": ALL[name]["ncmoe"], "-t": "24", "-fa": "off",
+              "-ncmoe": "", "-t": "24", "-fa": "off",
               "--load-mode": "none", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
     if not legacy or name == "122b":
         checks.update({"-np": "1", "-b": "512", "-ub": "128"})
-    fest = {k: v for k, v in checks.items() if k not in ("-c", "-ngl")}
+    fest = {k: v for k, v in checks.items() if k not in ("-c", "-ngl", "-ncmoe")}
     if any(option(args, k) != v for k, v in fest.items()) or (
-            (option(args, "-ngl"), option(args, "-c")) not in varianten(name, laufend or legacy)):
+            (option(args, "-ngl"), option(args, "-c"), option(args, "-ncmoe"), mems)
+            not in varianten(name, laufend or legacy)):
         raise Refused("Kontext-, Slot-, Offload- oder API-Konfiguration wurde veraendert.")
     if not all(flag in args for flag in ["--jinja", "--no-mmproj"]):
         raise Refused("Erforderliche Modellargumente fehlen.")
@@ -308,7 +318,7 @@ def verify_models(name, port=8081, laufend=False):
         raise Refused("Tatsaechliche API-Modellkennung passt nicht zum geladenen GGUF.")
     meta = data[0].get("meta", {})
     low, high = ALL[name]["params"]
-    kontexte = {int(c) for _, c in varianten(name, laufend)}
+    kontexte = {int(v[1]) for v in varianten(name, laufend)}
     if not low <= meta.get("n_params", 0) <= high or meta.get("n_ctx") not in kontexte:
         raise Refused("Tatsaechliche Parameterzahl oder Kontext passt nicht zum Modell.")
     return meta

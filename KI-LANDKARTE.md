@@ -182,7 +182,10 @@ Regeln daraus:
 - Werkzeuge: kein `<script>`, kein `onclick` im HTML, alles in `wwwroot/js/werkzeuge.js`.
 - Nutzer-HTML immer über `HtmlBereinigung` säubern. In Razor `@Html.Raw(...)` nur für bereits
   gesäuberten Inhalt.
-- Keine Schlüssel, Passwörter oder Tokens in Code, URLs, Logs oder Fehlermeldungen.
+- Keine Schlüssel, Passwörter oder Tokens in Code, URLs, Logs oder Fehlermeldungen (auch nicht in
+  Fehlertexten, die Besucher sehen).
+- Anmeldung, Zugriffsrechte, Besitz von Daten je Nutzer und API-Schlüssel sind sicherheitskritisch:
+  dort besonders vorsichtig ändern und nichts lockern.
 - Ein JavaScript-Syntaxfehler legt die ganze Seite lahm. `bash entwicklung.sh bauen` prüft das.
 
 ## 8. Bauen und testen (Kurzfassung, Einzelheiten im Arbeitsprompt)
@@ -200,6 +203,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 
 1. Aufgabe in eigenen Worten wiederholen. Unklar? Nachfragen.
 2. Mit `datei_suchen` die betroffenen Dateien finden (Tabelle in Abschnitt 5 hilft).
-3. Ein Vorbild in der Nähe lesen und genauso aufbauen. Nichts erfinden.
-4. Kleine Änderung mit `datei_ersetzen`. Danach bauen, testen, bei Grün committen.
-5. Kurz berichten: welche Dateien, welche Tests, Commit-Hash.
+   Zuerst die zuständige Seite, das Model und den Service lesen, dann Nachbardateien als Vorbild.
+3. Eine konkrete Vermutung aufschreiben („Der Fehler entsteht in X, weil Y“) und eine gezielte
+   Prüfung dafür wählen (Test, Build, bestimmte Seite), statt wild zu ändern.
+4. Kleinste vollständige Änderung mit `datei_ersetzen`. Danach bauen, testen, bei Grün committen.
+5. Kurz berichten: welche Dateien, welche Tests, Commit-Hash und was noch nicht geht oder offen ist.
+
+## 10. Grundsätze (aus der ersten Projektanleitung .github/agents/karteikarten-app.agent.md)
+
+- Nur das ändern, was die Aufgabe verlangt. Kein „Aufräumen“ oder Umbauen nebenbei.
+- Fremde Änderungen nie überschreiben: Zeigt `git status` Änderungen, die nicht von dir sind,
+  den Nutzer fragen, bevor du diese Dateien anfasst.
+- Vorhandene Muster beibehalten (Razor Pages, Services, Models, Datenzugriff wie im Nachbarcode).
+- Tests: passende vorhandene Tests ergänzen oder anpassen (Ordner `Tests/`). Kein neues
+  Test-Framework einführen.
+- Schemaänderungen erhalten immer die vorhandenen Nutzerdaten (Abschnitt 6).

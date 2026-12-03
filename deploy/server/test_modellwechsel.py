@@ -214,14 +214,27 @@ class ManagerTests(unittest.TestCase):
         with self.assertRaises(manager.Refused):
             manager.validate(fremd, laufend=True)
 
-    def test_numa0_belongs_to_website_except_gptoss(self):
-        self.assertEqual(manager.MODELS[manager.STANDARD]["mems"], "1")
-        self.assertEqual(manager.MODELS["devstral24b"]["mems"], "1")
-        self.assertEqual(manager.MODELS["gptoss120b"]["mems"], "0,1")
-        falsch = container("qwen35b")
-        falsch["HostConfig"]["CpusetMems"] = "0,1"
+    def test_numa0_belongs_to_website(self):
+        for name in manager.MODELS:
+            self.assertEqual(manager.MODELS[name]["mems"], "1")
+        for name in ("qwen35b", "gptoss120b"):
+            falsch = container(name)
+            falsch["HostConfig"]["CpusetMems"] = "0,1"
+            with self.assertRaises(manager.Refused):
+                manager.validate(falsch)
+
+    def test_gptoss_frueherer_lauf_nur_fuer_neustart_erlaubt(self):
+        alt = container("gptoss120b")
+        alt["Args"][alt["Args"].index("-c") + 1] = "16384"
+        alt["Args"][alt["Args"].index("-ncmoe") + 1] = "30"
+        alt["HostConfig"]["CpusetMems"] = "0,1"
+        self.assertEqual(manager.validate(alt, laufend=True), "gptoss120b")
         with self.assertRaises(manager.Refused):
-            manager.validate(falsch)
+            manager.validate(alt)
+        gemischt = container("gptoss120b")
+        gemischt["Args"][gemischt["Args"].index("-ncmoe") + 1] = "30"
+        with self.assertRaises(manager.Refused):
+            manager.validate(gemischt, laufend=True)
 
     def test_proxy_readiness_waits_until_socket_is_bound(self):
         with patch.object(manager, "api", side_effect=[

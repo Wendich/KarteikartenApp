@@ -68,7 +68,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, Qwen 65.000, gpt-oss 16.000 Tokens; bei gpt-oss besonders sparsam lesen). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -139,7 +139,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, Qwen 65.000, gpt-oss 16.000 Tokens; bei gpt-oss besonders sparsam lesen). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -179,7 +179,7 @@ modelSpecs:
           Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.
     - name: "gptoss-entwicklung"
       label: "Website-Entwicklung (gpt-oss)"
-      description: "gpt-oss-120b mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. Nur 16k Kontext und langsamer; fuer kleine, schwierige Aufgaben. Pro Aufgabe einen neuen Chat beginnen."
+      description: "gpt-oss-120b mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 128k Kontext, groesstes Modell, etwas langsamer; fuer schwierige Aufgaben. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -210,7 +210,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, Qwen 65.000, gpt-oss 16.000 Tokens; bei gpt-oss besonders sparsam lesen). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -291,7 +291,7 @@ endpoints:
         "ggml-org/gpt-oss-120b-GGUF:MXFP4":
           prompt: 0
           completion: 0
-          context: 16384
+          context: 131072
 webSearch:
   searchProvider: tavily
   scraperProvider: tavily
