@@ -3,6 +3,7 @@ using Karteikarten_WebApp.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace Karteikarten_WebApp.Pages.KartenKi;
 
@@ -34,6 +35,14 @@ public class IndexModel : PageModel
     [BindProperty]
     public string StapelName { get; set; } = "";
 
+    /// <summary>Gesetzt, wenn die Karten zu einem bestehenden Stapel hinzugefügt werden sollen.</summary>
+    [BindProperty(SupportsGet = true)]
+    public int? StapelId { get; set; }
+
+    /// <summary>Der bestehende Stapel (nur eigene), zu dem die Karten hinzukommen.</summary>
+    public Models.Stapel? ZielStapel { get; set; }
+    public int ZielKartenAnzahl { get; set; }
+
     public List<Services.KartenKi.Nachricht> Verlauf { get; set; } = new();
     public List<Services.KartenKi.Paar> Karten { get; set; } = new();
     public string? Fehler { get; set; }
@@ -41,14 +50,21 @@ public class IndexModel : PageModel
 
     private string Benutzer => User.Identity!.Name!;
 
-    public void OnGet()
+    public async Task<IActionResult> OnGetAsync()
     {
         Gesperrt = !_lokal.DarfNutzen(Benutzer);
-        Eingabe = Services.KartenKi.Vorlage;
+        if (!await ZielStapelLadenAsync())
+            return NotFound();
+        Eingabe = ZielStapel is null
+            ? Services.KartenKi.Vorlage
+            : Services.KartenKi.VorlageFuerStapel(ZielStapel.Name);
+        return Page();
     }
 
     public async Task<IActionResult> OnPostSendenAsync()
     {
+        if (!await ZielStapelLadenAsync())
+            return NotFound();
         if (!Vorbereiten())
             return Page();
 
@@ -103,6 +119,8 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostSpeichernAsync()
     {
+        if (!await ZielStapelLadenAsync())
+            return NotFound();
         if (!Vorbereiten())
             return Page();
 
@@ -110,6 +128,21 @@ public class IndexModel : PageModel
         {
             Fehler = "Es gibt noch keine Karteikarten zum Speichern. Bitte zuerst welche erstellen lassen.";
             return Page();
+        }
+
+        if (ZielStapel is not null)
+        {
+            if (ZielKartenAnzahl + Karten.Count > Models.Stapel.MaxKartenProStapel)
+            {
+                Fehler = $"Der Stapel hat schon {ZielKartenAnzahl:N0} Karten. Zusammen wären es mehr als {Models.Stapel.MaxKartenProStapel:N0} Karten pro Stapel. Bitte als neuen Stapel speichern.";
+                return Page();
+            }
+
+            var hinzu = await KartenImport.KartenHinzufuegenAsync(_db, ZielStapel.Id,
+                Karten.Select(k => (k.Vorderseite, k.Rueckseite)));
+            TempData["Meldung"] = $"✅ {hinzu.Importiert} {KartenImport.KartenText(hinzu.Importiert)} mit der KI erstellt und zum Stapel hinzugefügt."
+                + KartenImport.DuplikateSatz(hinzu.DuplikateUebersprungen);
+            return RedirectToPage("/Stapel/Detail", new { id = ZielStapel.Id });
         }
 
         var name = (StapelName ?? "").Trim();
@@ -136,6 +169,18 @@ public class IndexModel : PageModel
 
         TempData["Meldung"] = $"✅ {ergebnis.Importiert} {KartenImport.KartenText(ergebnis.Importiert)} mit der KI erstellt.";
         return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
+    }
+
+    /// <summary>Lädt den Zielstapel, falls StapelId gesetzt ist. false = fremder oder unbekannter Stapel.</summary>
+    private async Task<bool> ZielStapelLadenAsync()
+    {
+        if (StapelId is null)
+            return true;
+        ZielStapel = await _db.Stapel.FirstOrDefaultAsync(s => s.Id == StapelId && s.UserId == Benutzer);
+        if (ZielStapel is null)
+            return false;
+        ZielKartenAnzahl = await _db.Karten.CountAsync(k => k.StapelId == ZielStapel.Id);
+        return true;
     }
 
     /// <summary>Prüft die Freigabe und stellt Verlauf und Karten aus dem Formular wieder her.</summary>

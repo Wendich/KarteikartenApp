@@ -2,6 +2,15 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
+// Gäste teilen sich die Anfragegrenze pro IP (30/Minute). Alle Tests kommen von 127.0.0.1:
+// Bei 429 bis zum nächsten Zeitfenster warten und die Anfrage einmal wiederholen.
+async function ohneBremse(anfrage) {
+    const antwort = await anfrage();
+    if (antwort.status() !== 429) return antwort;
+    await new Promise(resolve => setTimeout(resolve, 61000));
+    return anfrage();
+}
+
 (async () => {
     const base = process.env.TEST_URL || 'http://127.0.0.1:5186';
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true });
@@ -11,7 +20,7 @@ const assert = require('node:assert/strict');
         const page = await owner.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
-        assert.equal((await owner.request.get(base + '/notizen/index')).status(), 200);
+        assert.equal((await ohneBremse(() => owner.request.get(base + '/notizen/index'))).status(), 200);
         assert.equal((await page.goto(base + '/notizen/neu')).status(), 200);
         assert.equal(await page.locator('#editor').count(), 1);
         assert.equal((await page.goto(base + '/notizen/bearbeiten')).status(), 200);
@@ -69,8 +78,8 @@ const assert = require('node:assert/strict');
         await page.getByRole('link', { name: /Archiv/ }).click();
         assert.match(await page.locator('.alert-warning').filter({ hasText: 'Archiv ist leer' }).innerText(), /Archiv ist leer/);
         await page.goto(base + '/notizen/bearbeiten/' + id);
-        assert.equal((await stranger.request.get(base + '/notizen/bearbeiten/' + id)).status(), 404);
-        assert.equal((await stranger.request.get(base + '/notizen/bearbeiten/' + id + '?handler=Exportieren')).status(), 404);
+        assert.equal((await ohneBremse(() => stranger.request.get(base + '/notizen/bearbeiten/' + id))).status(), 404);
+        assert.equal((await ohneBremse(() => stranger.request.get(base + '/notizen/bearbeiten/' + id + '?handler=Exportieren'))).status(), 404);
         console.log('OK: Checklisten-Autosave, Aktiv-/Archiv-Reiter und fremde ID/Export gesperrt.');
 
         await page.locator('#teilenLink').click();

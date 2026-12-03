@@ -798,9 +798,11 @@ if (libreChat.Aktiv)
 }
 
 app.UseRouting();
-app.UseRateLimiter();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.UseAuthentication();
+// Nach der Anmeldung, damit die Grenzen pro Konto zählen (User.Identity.Name) und nicht
+// alle Nutzer hinter einer IP-Adresse (z. B. Schulnetz) gemeinsam bremsen.
+app.UseRateLimiter();
 
 // Upload-Bilder liegen aus Kompatibilitätsgründen unter wwwroot. Den direkten
 // statischen Zugriff darauf ersetzen wir durch eine Besitzer-/Freigabeprüfung.

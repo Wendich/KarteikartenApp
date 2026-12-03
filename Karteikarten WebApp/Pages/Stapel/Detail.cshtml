@@ -1,7 +1,9 @@
 @page "{id:int}"
 @model Karteikarten_WebApp.Pages.Stapel.DetailModel
 @using Karteikarten_WebApp.Models
+@inject Karteikarten_WebApp.Services.LokaleKi LokaleKiDienst
 @{
+    var kiSichtbar = LokaleKiDienst.DarfNutzen(User.Identity?.Name);
     ViewData["Title"] = Model.Stapel?.Name ?? "Stapel";
 }
 
@@ -148,13 +150,20 @@ Katze,cat,,https://example.com/katze.png</pre>
 
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <h2 class="h4 mb-0">Karten</h2>
-            <a asp-page="/Karten/Neu" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-primary btn-lg">➕ Neue Karte</a>
+            <div class="d-flex flex-wrap gap-2" id="karten-hinzufuegen">
+                <a asp-page="/Karten/Neu" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-primary btn-lg">➕ Neue Karte</a>
+                @if (kiSichtbar)
+                {
+                    <a asp-page="/KartenKi/Index" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-success btn-lg" id="ki-karten-knopf"
+                       title="Die KI erstellt passende Karteikarten und fügt sie zu diesem Stapel hinzu">🤖 KI-Karteikarten</a>
+                }
+            </div>
         </div>
 
         @if (Model.Karten.Count == 0)
         {
             <div class="alert alert-info fs-5 text-center py-4">
-                Noch keine Karten.<br />Lege mit „Neue Karte“ die erste an oder importiere eine CSV-Datei.
+                Noch keine Karten.<br />Lege mit „Neue Karte“ die erste an@(kiSichtbar ? ", lass sie mit „KI-Karteikarten“ erstellen" : "") oder importiere eine CSV-Datei.
             </div>
         }
         else

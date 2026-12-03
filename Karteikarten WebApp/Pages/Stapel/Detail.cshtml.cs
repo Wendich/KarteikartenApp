@@ -154,11 +154,7 @@ public class DetailModel : PageModel
             return RedirectToPage(new { id });
         }
 
-        string text;
-        using (var reader = new StreamReader(CsvDatei.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
-        {
-            text = await reader.ReadToEndAsync();
-        }
+        var text = await KartenImport.CsvTextLesenAsync(CsvDatei);
 
         var zeilen = KartenCsv.Parsen(text);
         if (zeilen.Count == 0)
@@ -174,57 +170,11 @@ public class DetailModel : PageModel
             return RedirectToPage(new { id });
         }
 
-        var bekannteKarten = await KartenImport.BekannteKartenLadenAsync(_db, id);
-        var importiert = 0;
-        var duplikateUebersprungen = 0;
-        var bilderGeladen = 0;
-        var bilderFehler = 0;
+        var ergebnis = await KartenImport.CsvHinzufuegenAsync(_db, id, zeilen,
+            BilderLaden ? adresse => BildSpeicher.LadeVonUrlAsync(adresse, _umgebung) : null);
 
-        foreach (var zeile in zeilen)
-        {
-            var schluessel = (Vorderseite: KartenImport.Normalisieren(zeile.Vorderseite), Rueckseite: KartenImport.Normalisieren(zeile.Rueckseite));
-            if (!bekannteKarten.Add(schluessel))
-            {
-                duplikateUebersprungen++;
-                continue;
-            }
-
-            var bildVorne = "";
-            var bildHinten = "";
-
-            if (BilderLaden)
-            {
-                (bildVorne, var okVorne) = await BildHolenAsync(zeile.BildVorderseite);
-                (bildHinten, var okHinten) = await BildHolenAsync(zeile.BildRueckseite);
-
-                if (okVorne) bilderGeladen++;
-                else if (!string.IsNullOrWhiteSpace(zeile.BildVorderseite)) bilderFehler++;
-
-                if (okHinten) bilderGeladen++;
-                else if (!string.IsNullOrWhiteSpace(zeile.BildRueckseite)) bilderFehler++;
-            }
-
-            _db.Karten.Add(new Karte
-            {
-                StapelId = id,
-                Vorderseite = zeile.Vorderseite,
-                Rueckseite = zeile.Rueckseite,
-                BildVorderseite = bildVorne,
-                BildRueckseite = bildHinten,
-                Box = 1,
-                NaechsteFaelligkeit = DateTime.Now,
-                Erstellt = DateTime.Now
-            });
-            importiert++;
-        }
-        await _db.SaveChangesAsync();
-
-        Meldung = $"✅ {importiert} neue {KartenImport.KartenText(importiert)} importiert.";
-        Meldung += KartenImport.DuplikateSatz(duplikateUebersprungen);
-        if (bilderGeladen > 0)
-            Meldung += $" 🖼️ {bilderGeladen} Bilder übernommen.";
-        if (bilderFehler > 0)
-            Meldung += $" ⚠️ {bilderFehler} Bilder konnten nicht geladen werden (Adresse nicht erreichbar oder kein unterstütztes Format) – die Karten wurden trotzdem angelegt.";
+        Meldung = $"✅ {ergebnis.Importiert} neue {KartenImport.KartenText(ergebnis.Importiert)} importiert.";
+        Meldung += KartenImport.CsvZusatz(ergebnis);
 
         return RedirectToPage(new { id });
     }
@@ -282,15 +232,5 @@ public class DetailModel : PageModel
         Meldung = $"✅ {importErgebnis.Importiert} neue {KartenImport.KartenText(importErgebnis.Importiert)} aus der Quizlet-PDF importiert.";
         Meldung += KartenImport.DuplikateSatz(importErgebnis.DuplikateUebersprungen);
         return RedirectToPage(new { id });
-    }
-
-    /// <summary>Lädt ein Bild aus einer CSV-Spalte herunter. Liefert Pfad und ob es geklappt hat.</summary>
-    private async Task<(string Pfad, bool Erfolg)> BildHolenAsync(string? adresse)
-    {
-        if (string.IsNullOrWhiteSpace(adresse))
-            return ("", false);
-
-        var pfad = await BildSpeicher.LadeVonUrlAsync(adresse, _umgebung);
-        return (pfad ?? "", pfad is not null);
     }
 }

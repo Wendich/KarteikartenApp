@@ -41,6 +41,7 @@ In Befehlen immer in Anführungszeichen setzen: `"Karteikarten WebApp/Pages/Inde
 | `Pages/` | Alle Seiten. Jede Seite = 2 Dateien: `Name.cshtml` (HTML) + `Name.cshtml.cs` (C#-Logik). |
 | `Pages/Shared/_Layout.cshtml` | Rahmen jeder Seite: Kopf, Navigationsleiste, Fußzeile, eingebundene CSS/JS. |
 | `Pages/Shared/_*.cshtml` | Wiederverwendbare Teilstücke (Partials), z. B. `_StapelAnlegen.cshtml`. |
+| `Pages/Shared/_StapelAnlegenTabs.cshtml` | Reiter beim Anlegen eines Stapels (Startseite und /stapel/neu): Manuell, Quizlet-PDF, CSV, KI-Karteikarten (KI nur mit Freigabe). |
 | `Models/` | Datenklassen = Datenbanktabellen (Stapel, Karte, Notiz, Benutzer, Chat, Artikel …). |
 | `Data/AppDbContext.cs` | Liste aller Tabellen (`DbSet<…>`). |
 | `Data/DatenbankSchema.cs` | Ergänzt fehlende Spalten beim Start (siehe Abschnitt 6). |
@@ -67,7 +68,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Index.cshtml` | Startseite `/` = Reiter „Karteikarten“ (Stapel anlegen, öffentliche und eigene Stapel). |
 | `Pages/Stapel/` | Stapel: Neu, Bearbeiten, Detail, Loeschen, Drucken, Gruppen, Pruefung. |
 | `Pages/Karten/` | Einzelne Karteikarten: Neu, Bearbeiten, Loeschen. |
-| `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als Stapel speichern. |
+| `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als neuen Stapel speichern; mit `?stapelId=…` zu einem bestehenden Stapel hinzufügen (Knopf auf der Stapel-Seite). |
 | `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>` + `Lernplan`. |
@@ -90,7 +91,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 |---|---|
 | `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
 | `KartenKi.cs` | KI-Karteikarten: Vorlage, Anweisung an Qwen, Auslesen der Zeilen „Vorderseite :: Rückseite“. |
-| `KartenImport.cs`, `KartenCsv.cs`, `QuizletPdf.cs` | Karten importieren (CSV, Quizlet-PDF). |
+| `KartenImport.cs`, `KartenCsv.cs`, `QuizletPdf.cs` | Karten importieren (CSV, Quizlet-PDF). CSV-Import für neue und bestehende Stapel: `KartenImport.CsvHinzufuegenAsync`. |
 | `InhaltPflege.cs`, `BildSpeicher.cs` | Bilder/Inhalte speichern und aufräumen. |
 | `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |
 | `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste), Versionen, Text. |
@@ -110,7 +111,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
-| `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet. |
+| `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
 | `oeffentlich-lernen.js` | Lernen öffentlicher Stapel. |
 | `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
 | `demo.js`, `vorlesen.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `openttd-lobby.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |

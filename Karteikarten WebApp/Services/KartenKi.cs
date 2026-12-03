@@ -25,6 +25,15 @@ public static partial class KartenKi
         "Rückseite (Sprache): Englisch\n" +
         "Themengebiet: Tiere im Zoo";
 
+    /// <summary>Vorlage für einen bestehenden Stapel: Themengebiet = Name des Stapels.</summary>
+    public static string VorlageFuerStapel(string stapelName)
+    {
+        var thema = (stapelName ?? "").ReplaceLineEndings(" ").Trim();
+        return thema.Length == 0
+            ? Vorlage
+            : Vorlage[..(Vorlage.LastIndexOf("Themengebiet:", StringComparison.Ordinal))] + "Themengebiet: " + thema;
+    }
+
     public static readonly string Anweisung =
         "Du erstellst Karteikarten zum Lernen. Der Nutzer nennt Anzahl, Sprache der Vorderseite, " +
         "Sprache der Rückseite und ein Themengebiet; später kann er Änderungen wünschen.\n" +

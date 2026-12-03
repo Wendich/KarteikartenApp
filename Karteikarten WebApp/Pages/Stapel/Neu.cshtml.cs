@@ -21,7 +21,7 @@ public class NeuModel : PageModel
     [TempData]
     public string? Meldung { get; set; }
 
-    /// <summary>Welcher Reiter beim Rendern geöffnet ist („manuell“ oder „pdf“).</summary>
+    /// <summary>Welcher Reiter beim Rendern geöffnet ist („manuell“, „pdf“ oder „csv“).</summary>
     public string AktiverTab { get; set; } = "manuell";
 
     /// <summary>Die hochgeladene Quizlet-PDF für den direkten Stapel-Import.</summary>
@@ -29,6 +29,20 @@ public class NeuModel : PageModel
     public IFormFile? PdfDatei { get; set; }
 
     private const long MaxPdfBytes = 20 * 1024 * 1024;
+
+    /// <summary>Die hochgeladene CSV-Datei für den direkten Stapel-Import.</summary>
+    [BindProperty]
+    public IFormFile? CsvDatei { get; set; }
+
+    /// <summary>Name des Stapels beim CSV-Import; leer = Dateiname.</summary>
+    [BindProperty]
+    public string? CsvName { get; set; }
+
+    /// <summary>Beim CSV-Import die Bilder aus Spalte 3 und 4 herunterladen.</summary>
+    [BindProperty]
+    public bool BilderLaden { get; set; }
+
+    private const long MaxCsvBytes = 5 * 1024 * 1024;
 
     public IActionResult OnGet()
     {
@@ -120,6 +134,66 @@ public class NeuModel : PageModel
 
         Meldung = $"✅ Stapel „{name}“ mit {importErgebnis.Importiert} {KartenImport.KartenText(importErgebnis.Importiert)} aus der Quizlet-PDF angelegt.";
         Meldung += KartenImport.DuplikateSatz(importErgebnis.DuplikateUebersprungen);
+
+        return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
+    }
+
+    /// <summary>Legt einen neuen Stapel direkt aus einer CSV-Datei an (gleiches Format wie der Import im Stapel).</summary>
+    public async Task<IActionResult> OnPostCsvImportAsync([FromServices] IWebHostEnvironment umgebung)
+    {
+        AktiverTab = "csv";
+
+        if (User.Identity?.IsAuthenticated != true)
+            return Challenge();
+
+        // Der Reiter „Manuell“ prüft den Stapelnamen; beim CSV-Import gilt nur CsvName.
+        ModelState.Clear();
+
+        if (CsvDatei is null || CsvDatei.Length == 0)
+        {
+            Meldung = "⚠️ Bitte zuerst eine CSV-Datei auswählen.";
+            return Page();
+        }
+        if (CsvDatei.Length > MaxCsvBytes)
+        {
+            Meldung = "⚠️ Die CSV-Datei darf höchstens 5 MB groß sein. Teile größere Dateien in mehrere kleinere Dateien auf.";
+            return Page();
+        }
+
+        var zeilen = KartenCsv.Parsen(await KartenImport.CsvTextLesenAsync(CsvDatei));
+        if (zeilen.Count == 0)
+        {
+            Meldung = "⚠️ In der Datei wurden keine Karten gefunden. Erwartet wird: eine Karte pro Zeile – Vorder- und Rückseite getrennt durch Komma, Semikolon oder Tabulator.";
+            return Page();
+        }
+        if (zeilen.Count > Models.Stapel.MaxKartenProStapel)
+        {
+            Meldung = $"⚠️ Import abgelehnt: Die Datei enthält {zeilen.Count:N0} Karten, erlaubt sind höchstens {Models.Stapel.MaxKartenProStapel:N0} Karten pro Stapel. Bitte auf mehrere Dateien aufteilen.";
+            return Page();
+        }
+
+        var name = (CsvName ?? "").Trim();
+        if (name.Length == 0)
+            name = Path.GetFileNameWithoutExtension(CsvDatei.FileName).Trim();
+        if (name.Length == 0)
+            name = "CSV-Import";
+        if (name.Length > 200)
+            name = name[..200];
+
+        var stapel = new Models.Stapel
+        {
+            Name = name,
+            UserId = User.Identity!.Name!
+        };
+        stapel.OrganisationBereinigen();
+        _db.Stapel.Add(stapel);
+        await _db.SaveChangesAsync();
+
+        var ergebnis = await KartenImport.CsvHinzufuegenAsync(_db, stapel.Id, zeilen,
+            BilderLaden ? adresse => BildSpeicher.LadeVonUrlAsync(adresse, umgebung) : null);
+
+        Meldung = $"✅ Stapel „{name}“ mit {ergebnis.Importiert} {KartenImport.KartenText(ergebnis.Importiert)} aus der CSV-Datei angelegt.";
+        Meldung += KartenImport.CsvZusatz(ergebnis);
 
         return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
     }

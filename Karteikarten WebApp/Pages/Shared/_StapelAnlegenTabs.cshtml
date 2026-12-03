@@ -1,32 +1,41 @@
 @model Karteikarten_WebApp.Pages.Stapel.NeuModel
+@inject Karteikarten_WebApp.Services.LokaleKi LokaleKiDienst
 
 @{
-    var manuellAktiv = Model.AktiverTab != "pdf";
+    var aktiv = Model.AktiverTab is "pdf" or "csv" ? Model.AktiverTab : "manuell";
+    var kiSichtbar = LokaleKiDienst.DarfNutzen(User.Identity?.Name);
+    var reiter = new List<(string Kennung, string Titel)>
+    {
+        ("manuell", "✏️ Manuell anlegen"),
+        ("pdf", "📄 Quizlet-PDF importieren"),
+        ("csv", "📊 CSV importieren")
+    };
+    if (kiSichtbar)
+    {
+        reiter.Add(("ki", "🤖 KI-Karteikarten"));
+    }
 }
 
 <ul class="nav nav-tabs stapel-tabs" role="tablist">
-    <li class="nav-item" role="presentation">
-        <button type="button" class="nav-link @(manuellAktiv ? "active" : "")" id="tab-manuell"
-                data-bs-toggle="tab" data-bs-target="#bereich-manuell" role="tab"
-                aria-controls="bereich-manuell" aria-selected="@(manuellAktiv ? "true" : "false")">
-            ✏️ Manuell anlegen
-        </button>
-    </li>
-    <li class="nav-item" role="presentation">
-        <button type="button" class="nav-link @(manuellAktiv ? "" : "active")" id="tab-pdf"
-                data-bs-toggle="tab" data-bs-target="#bereich-pdf" role="tab"
-                aria-controls="bereich-pdf" aria-selected="@(manuellAktiv ? "false" : "true")">
-            📄 Quizlet-PDF importieren
-        </button>
-    </li>
+    @foreach (var (kennung, titel) in reiter)
+    {
+        var istAktiv = kennung == aktiv;
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link @(istAktiv ? "active" : "")" id="tab-@kennung"
+                    data-bs-toggle="tab" data-bs-target="#bereich-@kennung" role="tab"
+                    aria-controls="bereich-@kennung" aria-selected="@(istAktiv ? "true" : "false")">
+                @titel
+            </button>
+        </li>
+    }
 </ul>
 
 <div class="tab-content pt-3">
-    <div class="tab-pane fade @(manuellAktiv ? "show active" : "")" id="bereich-manuell" role="tabpanel" aria-labelledby="tab-manuell">
+    <div class="tab-pane fade @(aktiv == "manuell" ? "show active" : "")" id="bereich-manuell" role="tabpanel" aria-labelledby="tab-manuell">
         <partial name="_StapelAnlegen" model="Model" />
     </div>
 
-    <div class="tab-pane fade @(manuellAktiv ? "" : "show active")" id="bereich-pdf" role="tabpanel" aria-labelledby="tab-pdf">
+    <div class="tab-pane fade @(aktiv == "pdf" ? "show active" : "")" id="bereich-pdf" role="tabpanel" aria-labelledby="tab-pdf">
         <form method="post" asp-page="/Stapel/Neu" asp-page-handler="PdfImport" enctype="multipart/form-data" id="pdf-import-form">
             <div class="mb-3">
                 <label for="pdf-neu-datei" class="form-label fw-semibold fs-5">Quizlet-PDF-Datei</label>
@@ -45,4 +54,62 @@
             </div>
         </form>
     </div>
+
+    <div class="tab-pane fade @(aktiv == "csv" ? "show active" : "")" id="bereich-csv" role="tabpanel" aria-labelledby="tab-csv">
+        <form method="post" asp-page="/Stapel/Neu" asp-page-handler="CsvImport" enctype="multipart/form-data" id="csv-import-form">
+            <div class="mb-3">
+                <label for="csv-neu-datei" class="form-label fw-semibold fs-5">CSV-Datei</label>
+                <input id="csv-neu-datei" type="file" name="CsvDatei" accept=".csv,.txt,.tsv,text/csv,text/plain" class="form-control form-control-lg" required />
+            </div>
+
+            <div class="mb-3">
+                <label for="csv-neu-name" class="form-label fw-semibold">Name des Stapels</label>
+                <input id="csv-neu-name" type="text" name="CsvName" value="@Model.CsvName" maxlength="200" class="form-control"
+                       placeholder="Leer lassen = Name der Datei" />
+            </div>
+
+            <div class="form-check mb-3" title="Bild-Adressen aus Spalte 3 und 4 herunterladen und lokal speichern">
+                <input type="hidden" name="BilderLaden" value="false" />
+                <input class="form-check-input" type="checkbox" name="BilderLaden" value="true" id="csv-neu-bilder" />
+                <label class="form-check-label" for="csv-neu-bilder">🖼️ Bilder mitladen (langsamer)</label>
+            </div>
+
+            <p class="text-muted small">
+                Eine Karte pro Zeile: erst die Vorderseite, dann die Rückseite – getrennt durch Komma, Semikolon oder Tabulator
+                (wird automatisch erkannt). Eine Überschriftszeile wird übersprungen. Optional in Spalte 3 und 4 Bild-Adressen
+                (<code>https://…</code>). Funktioniert auch mit Exporten aus Quizlet und Anki. Maximal 5&nbsp;MB und
+                @Karteikarten_WebApp.Models.Stapel.MaxKartenProStapel.ToString("N0") Karten pro Stapel.
+                <a href="/beispiele/karteikarten-vorlage.csv" download>Beispiel-CSV herunterladen</a>.
+            </p>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary btn-lg btn-gross">📥 Stapel aus CSV erstellen</button>
+                <a asp-page="/Index" asp-route-ansicht="stapel" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+
+    @if (kiSichtbar)
+    {
+        <div class="tab-pane fade" id="bereich-ki" role="tabpanel" aria-labelledby="tab-ki">
+            <form method="post" asp-page="/KartenKi/Index" asp-page-handler="Senden" class="kk-chat-form" id="ki-neu-form">
+                <input type="hidden" name="VerlaufJson" value="[]" />
+                <label for="ki-neu-eingabe" class="form-label fw-semibold fs-5">Was soll die KI erstellen? (Vorlage einfach überschreiben)</label>
+                <textarea id="ki-neu-eingabe" name="Eingabe" class="form-control mb-2" rows="5"
+                          maxlength="@Karteikarten_WebApp.Services.KartenKi.MaxZeichenNachricht">@Karteikarten_WebApp.Services.KartenKi.Vorlage</textarea>
+                <p class="text-muted small">
+                    Die KI (Qwen, auf unserem eigenen Server) erstellt die Karteikarten. Danach siehst du eine Vorschau,
+                    kannst im Chat nachbessern und speicherst sie mit einem Namen als neuen Stapel.
+                </p>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <button type="submit" class="btn btn-primary btn-lg btn-gross" data-kk-knopf>✨ Karteikarten erstellen</button>
+                    <span class="text-muted d-none" data-kk-warten>
+                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                        Qwen erstellt die Karteikarten … das kann eine Minute dauern.
+                    </span>
+                </div>
+            </form>
+        </div>
+        <script src="~/js/kartenki.js" asp-append-version="true"></script>
+    }
 </div>

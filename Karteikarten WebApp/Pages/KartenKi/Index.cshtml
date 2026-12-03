@@ -7,9 +7,17 @@
 
 <div class="container my-4" style="max-width: 900px;">
     <h1 class="fw-bold mb-2">🤖 KI-Karteikarten</h1>
+    @if (Model.ZielStapel is not null)
+    {
+        <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>Die Karteikarten werden zum Stapel <strong>„@Model.ZielStapel.Name“</strong> hinzugefügt (er hat bisher @Model.ZielKartenAnzahl Karten).</span>
+            <a asp-page="/Stapel/Detail" asp-route-id="@Model.ZielStapel.Id" class="btn btn-sm btn-outline-secondary">← Zurück zum Stapel</a>
+        </div>
+    }
     <p class="text-muted">
         Beschreibe, welche Karteikarten du brauchst. Die KI (Qwen, auf unserem eigenen Server) erstellt sie,
-        du kannst im Chat nachbessern und speicherst sie dann mit einem Namen als neuen Stapel.
+        du kannst im Chat nachbessern und
+        @(Model.ZielStapel is null ? "speicherst sie dann mit einem Namen als neuen Stapel." : "fügst sie dann mit einem Klick zum Stapel hinzu.")
     </p>
 
     @if (Model.Gesperrt)
@@ -45,16 +53,17 @@
             </div>
         }
 
-        <form method="post" asp-page-handler="Senden" id="kk-chat" class="mb-4">
+        <form method="post" asp-page-handler="Senden" id="kk-chat" class="mb-4 kk-chat-form">
             <input type="hidden" asp-for="VerlaufJson" />
+            <input type="hidden" asp-for="StapelId" />
             <label for="Eingabe" class="form-label fw-semibold">
                 @(Model.Verlauf.Count == 0 ? "Was soll erstellt werden? (Vorlage einfach überschreiben)" : "Änderungswunsch (z. B. „5 Karten mehr“ oder „Rückseite auf Spanisch“)")
             </label>
             <textarea asp-for="Eingabe" class="form-control mb-2" rows="5" maxlength="@KartenKiDienst.MaxZeichenNachricht"
                       placeholder="@KartenKiDienst.Vorlage"></textarea>
             <div class="d-flex align-items-center gap-3">
-                <button type="submit" class="btn btn-primary btn-lg" id="kk-senden">✨ Karteikarten erstellen</button>
-                <span id="kk-warten" class="text-muted d-none">
+                <button type="submit" class="btn btn-primary btn-lg" id="kk-senden" data-kk-knopf>✨ Karteikarten erstellen</button>
+                <span id="kk-warten" class="text-muted d-none" data-kk-warten>
                     <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
                     Qwen erstellt die Karteikarten … das kann eine Minute dauern.
                 </span>
@@ -90,13 +99,22 @@
             <form method="post" asp-page-handler="Speichern" class="card border-success" id="kk-speichern">
                 <div class="card-body">
                     <input type="hidden" asp-for="VerlaufJson" />
-                    <label for="StapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
-                    <div class="d-flex flex-wrap gap-2">
-                        <input asp-for="StapelName" class="form-control form-control-lg flex-grow-1" style="min-width: 220px;"
-                               maxlength="100" required placeholder="z. B. Englisch – Tiere im Zoo" />
-                        <button type="submit" class="btn btn-success btn-lg">📚 Stapel ansehen</button>
-                    </div>
-                    <div class="form-text">Speichert die Karteikarten als neuen Stapel und öffnet ihn.</div>
+                    <input type="hidden" asp-for="StapelId" />
+                    @if (Model.ZielStapel is null)
+                    {
+                        <label for="StapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <input asp-for="StapelName" class="form-control form-control-lg flex-grow-1" style="min-width: 220px;"
+                                   maxlength="100" required placeholder="z. B. Englisch – Tiere im Zoo" />
+                            <button type="submit" class="btn btn-success btn-lg">📚 Stapel ansehen</button>
+                        </div>
+                        <div class="form-text">Speichert die Karteikarten als neuen Stapel und öffnet ihn.</div>
+                    }
+                    else
+                    {
+                        <button type="submit" class="btn btn-success btn-lg">➕ Zum Stapel „@Model.ZielStapel.Name“ hinzufügen</button>
+                        <div class="form-text">Fügt die Karteikarten zum Stapel hinzu und öffnet ihn. Karten, die es dort schon gibt, werden übersprungen.</div>
+                    }
                 </div>
             </form>
         }

@@ -31,6 +31,41 @@ const crypto = require('node:crypto');
         await p.locator('#PasswortWiederholung').fill(passwort);
         await p.getByRole('button', { name: 'Registrieren', exact: true }).click();
         await p.waitForURL('**/konto/wiederherstellungscode');
+
+        // Neuer Stapel: Reiter Manuell, Quizlet-PDF, CSV (+ KI nur mit Freigabe).
+        await p.goto(base + '/stapel/neu');
+        const anlegeReiter = (await p.locator('.stapel-tabs .nav-link').allInnerTexts()).map(t => t.trim());
+        const erwartet = ['✏️ Manuell anlegen', '📄 Quizlet-PDF importieren', '📊 CSV importieren'];
+        assert.deepEqual(anlegeReiter.slice(0, 3), erwartet, 'Reiter beim Anlegen: ' + anlegeReiter.join(' | '));
+        assert.equal(anlegeReiter.length, echt ? 4 : 3, 'KI-Reiter nur mit Freigabe: ' + anlegeReiter.join(' | '));
+
+        // CSV-Import als neuer Stapel (Name leer -> Dateiname, Duplikat wird übersprungen).
+        await p.locator('#tab-csv').click();
+        await p.locator('#csv-neu-datei').setInputFiles({
+            name: 'Vokabeln Obst.csv', mimeType: 'text/csv',
+            buffer: Buffer.from('Vorderseite;Rueckseite\nApfel;apple\nBirne;pear\n"Kirsche, rot";cherry\nApfel;apple\n', 'utf8')
+        });
+        await p.getByRole('button', { name: /Stapel aus CSV erstellen/ }).click();
+        await p.waitForURL(/\/stapel\/detail\/\d+$/i);
+        assert.match(await p.locator('h1').first().innerText(), /Vokabeln Obst/);
+        assert.match(await p.locator('.alert-info').first().innerText(), /mit 3 Karten aus der CSV-Datei angelegt\. 1 identische Karte übersprungen/);
+        const csvText = await p.locator('body').innerText();
+        for (const v of ['Apfel', 'Birne', 'Kirsche, rot', 'cherry'])
+            assert(csvText.includes(v), 'CSV-Karte fehlt: ' + v);
+        const csvStapelUrl = p.url();
+        assert.equal(await p.locator('#ki-karten-knopf').count(), echt ? 1 : 0, 'KI-Knopf im Stapel nur mit Freigabe.');
+        console.log('OK: Reiter beim Anlegen stimmen, CSV-Import legt einen neuen Stapel an.');
+
+        // Fehlerfall: leere Datei bleibt im CSV-Reiter mit Hinweis.
+        await p.goto(base + '/stapel/neu');
+        await p.locator('#tab-csv').click();
+        await p.locator('#csv-neu-datei').setInputFiles({ name: 'leer.csv', mimeType: 'text/csv', buffer: Buffer.from('\n', 'utf8') });
+        await p.getByRole('button', { name: /Stapel aus CSV erstellen/ }).click();
+        await p.waitForLoadState();
+        assert.match(await p.locator('.alert-warning').first().innerText(), /CSV-Datei auswählen|keine Karten gefunden/);
+        assert.equal(await p.locator('#tab-csv').getAttribute('aria-selected'), 'true', 'Nach Fehler muss der CSV-Reiter offen sein.');
+        console.log('OK: Fehlerhafte CSV wird mit Hinweis im CSV-Reiter abgelehnt.');
+
         await p.goto(base + '/');
 
         if (!echt) {
@@ -39,6 +74,10 @@ const crypto = require('node:crypto');
             assert.equal((await p.goto(base + '/kartenki')).status(), 200);
             assert.match(await p.locator('.alert-warning').innerText(), /nicht freigeschaltet/);
             assert.equal(await p.locator('#kk-chat').count(), 0);
+            // Auch für einen bestehenden Stapel gesperrt; fremde/unbekannte Stapel gibt es nicht.
+            assert.equal((await p.goto(base + '/kartenki?stapelId=' + csvStapelUrl.split('/').pop())).status(), 200);
+            assert.match(await p.locator('.alert-warning').innerText(), /nicht freigeschaltet/);
+            assert.equal((await p.goto(base + '/kartenki?stapelId=999999999')).status(), 404);
             assert.deepEqual(fehler, []);
             console.log('OK: Konto ohne Freigabe sieht keinen Reiter und bekommt einen Hinweis.');
             return;
@@ -80,6 +119,36 @@ const crypto = require('node:crypto');
             assert(body.includes(v), 'Karte fehlt auf der Stapel-Seite: ' + v);
         assert.deepEqual(fehler, []);
         console.log(`OK: Stapel „${name}“ mit ${vorne.length} Karteikarten gespeichert und angezeigt.`);
+
+        // KI-Reiter beim Anlegen eines neuen Stapels führt in den KI-Chat.
+        await p.goto(base + '/stapel/neu');
+        await p.locator('#tab-ki').click();
+        assert.match(await p.locator('#ki-neu-eingabe').inputValue(), /Themengebiet/);
+        await p.locator('#ki-neu-eingabe').fill('Anzahl Karteikarten: 3\nVorderseite (Sprache): Deutsch\nRückseite (Sprache): Englisch\nThemengebiet: Farben');
+        await p.locator('#ki-neu-form [data-kk-knopf]').click();
+        await p.waitForURL(/\/kartenki/i, { timeout: 600000 });
+        await p.locator('#kk-speichern').waitFor({ state: 'visible', timeout: 600000 });
+        assert.match(await p.locator('#kk-speichern').innerText(), /Name des neuen Stapels/);
+        console.log(`OK: KI-Reiter beim Anlegen erstellt ${await p.locator('table tbody tr').count()} Karteikarten.`);
+
+        // Bestehender Stapel: KI-Knopf fügt Karten zum CSV-Stapel hinzu.
+        await p.goto(csvStapelUrl);
+        await p.locator('#ki-karten-knopf').click();
+        await p.waitForURL(/\/kartenki\?stapelId=\d+$/i);
+        assert.match(await p.locator('.alert-info').innerText(), /Vokabeln Obst.*bisher 3 Karten/s);
+        assert.match(await p.locator('#Eingabe').inputValue(), /Themengebiet: Vokabeln Obst$/);
+        await p.locator('#Eingabe').fill('Anzahl Karteikarten: 4\nVorderseite (Sprache): Deutsch\nRückseite (Sprache): Englisch\nThemengebiet: Gemüse');
+        await p.locator('#kk-senden').click();
+        await p.locator('#kk-speichern').waitFor({ state: 'visible', timeout: 600000 });
+        const neuVorne = (await p.locator('table tbody tr td:nth-child(2)').allInnerTexts()).map(t => t.trim());
+        await p.getByRole('button', { name: /Zum Stapel „Vokabeln Obst“ hinzufügen/ }).click();
+        await p.waitForURL(csvStapelUrl);
+        assert.match(await p.locator('.alert-info').first().innerText(), /zum Stapel hinzugefügt/);
+        const stapelText = await p.locator('body').innerText();
+        for (const v of ['Apfel', ...neuVorne])
+            assert(stapelText.includes(v), 'Karte fehlt im bestehenden Stapel: ' + v);
+        assert.deepEqual(fehler, []);
+        console.log(`OK: KI hat ${neuVorne.length} Karteikarten zum bestehenden Stapel hinzugefügt.`);
     } finally {
         await gast.close();
         await konto.close();
