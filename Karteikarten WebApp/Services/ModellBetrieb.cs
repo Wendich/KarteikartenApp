@@ -26,6 +26,7 @@ public static class ModellBetrieb
             "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K" => "qwen35b",
             "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M" => "devstral24b",
             "ggml-org/gpt-oss-120b-GGUF:MXFP4" => "gptoss120b",
+            "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL" => "gemma26b",
             _ => null
         };
         if (!Automatisch || ziel is null)

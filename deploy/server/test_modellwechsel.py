@@ -167,7 +167,7 @@ class ManagerTests(unittest.TestCase):
             manager.completion("gptoss120b")
 
     def test_three_models_one_standard_and_retired_not_selectable(self):
-        self.assertEqual(set(manager.MODELS), {"qwen35b", "devstral24b", "gptoss120b"})
+        self.assertEqual(set(manager.MODELS), {"qwen35b", "devstral24b", "gptoss120b", "gemma26b"})
         self.assertIn(manager.STANDARD, manager.MODELS)
         self.assertFalse(set(manager.RETIRED) & set(manager.MODELS))
         for name in manager.ALL:

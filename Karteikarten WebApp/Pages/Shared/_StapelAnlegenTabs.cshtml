@@ -69,8 +69,8 @@
             </div>
 
             <div class="form-check mb-3" title="Bild-Adressen aus Spalte 3 und 4 herunterladen und lokal speichern">
-                <input type="hidden" name="BilderLaden" value="false" />
                 <input class="form-check-input" type="checkbox" name="BilderLaden" value="true" id="csv-neu-bilder" />
+                <input type="hidden" name="BilderLaden" value="false" />
                 <label class="form-check-label" for="csv-neu-bilder">🖼️ Bilder mitladen (langsamer)</label>
             </div>
 
@@ -97,7 +97,7 @@
                 <p class="form-label fw-semibold fs-5 mb-2">Was soll die KI erstellen?</p>
                 <partial name="_KartenKiFelder" model="new Karteikarten_WebApp.Services.KartenKi.Felder()" />
                 <p class="text-muted small">
-                    Die KI (Qwen, auf unserem eigenen Server) erstellt die Karteikarten. Danach siehst du eine Vorschau,
+                    Die KI (auf unserem eigenen Server) erstellt die Karteikarten, sie erscheinen live. Danach siehst du eine Vorschau,
                     kannst im Chat nachbessern und speicherst sie mit einem Namen als neuen Stapel.
                 </p>
                 <div class="d-flex flex-wrap align-items-center gap-3">

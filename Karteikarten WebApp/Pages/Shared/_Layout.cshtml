@@ -1,5 +1,6 @@
 @inject Microsoft.Extensions.Options.IOptionsMonitor<Karteikarten_WebApp.Services.UmamiOptionen> Umami
 @inject Karteikarten_WebApp.Services.LokaleKi LokaleKiDienst
+@inject Karteikarten_WebApp.Services.KartenKiAuftraege KartenKiAuftraegeDienst
 @using Karteikarten_WebApp.Services
 <!DOCTYPE html>
 <html lang="de" data-bs-theme="dark">
@@ -80,7 +81,7 @@
                         @if (kartenKiSichtbar)
                         {
                             <li class="nav-item">
-                                <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten</a>
+                                <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten@(KartenKiAuftraegeDienst.Laeuft(User.Identity?.Name) ? " ⏳" : "")</a>
                             </li>
                         }
                         <li class="nav-item">

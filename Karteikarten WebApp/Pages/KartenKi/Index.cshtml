@@ -15,7 +15,7 @@
         </div>
     }
     <p class="text-muted">
-        Beschreibe, welche Karteikarten du brauchst. Die KI (Qwen, auf unserem eigenen Server) erstellt sie,
+        Beschreibe, welche Karteikarten du brauchst. Die KI (auf unserem eigenen Server) erstellt sie,
         du kannst im Chat nachbessern und
         @(Model.ZielStapel is null ? "speicherst sie dann mit einem Namen als neuen Stapel." : "fügst sie dann mit einem Klick zum Stapel hinzu.")
     </p>
@@ -56,17 +56,33 @@
         @if (Model.Auftrag is not null)
         {
             <form method="post" asp-page-handler="Abholen" id="kk-abholen" class="card border-primary mb-4"
-                  data-stand-url="@Url.Page("/KartenKi/Index", "Stand", new { auftrag = Model.Auftrag })">
+                  data-stand-url="/kartenki/stand?auftrag=@Uri.EscapeDataString(Model.Auftrag)"
+                  data-abbrechen-url="@Url.Page("/KartenKi/Index", "Abbrechen")">
                 <input type="hidden" asp-for="Auftrag" />
                 <input type="hidden" asp-for="VerlaufJson" />
                 <input type="hidden" asp-for="StapelId" />
-                <div class="card-body d-flex flex-wrap align-items-center gap-3">
-                    <span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
-                    <div class="flex-grow-1">
-                        <div class="fw-semibold fs-5">Qwen erstellt die Karteikarten … <span id="kk-zeit" class="text-muted fw-normal"></span></div>
-                        <div class="text-muted small">Bei vielen Karten kann das mehrere Minuten dauern. Lass die Seite einfach offen, die Karten erscheinen von selbst.</div>
+                <input type="hidden" asp-for="Quellen" />
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <span class="spinner-border text-primary" role="status" aria-hidden="true"></span>
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold fs-5">
+                                <span id="kk-schritt">Die KI erstellt die Karteikarten …</span>
+                                <span id="kk-live-anzahl" class="badge bg-primary">0</span>
+                                <span id="kk-zeit" class="text-muted fw-normal"></span>
+                            </div>
+                            <div class="text-muted small">Die Karten erscheinen unten, sobald sie fertig sind. Du kannst die Seite auch verlassen und später wiederkommen.</div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger" id="kk-abbrechen">⏹ Abbrechen</button>
+                        <button type="submit" class="btn btn-outline-primary">Nachsehen, ob fertig</button>
                     </div>
-                    <button type="submit" class="btn btn-outline-primary">Nachsehen, ob fertig</button>
+                    <div class="table-responsive mt-3" style="max-height: 420px;">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th>#</th><th>Vorderseite</th><th>Rückseite</th></tr></thead>
+                            <tbody id="kk-live"></tbody>
+                        </table>
+                    </div>
+                    <div class="form-text">„Abbrechen“ stoppt die KI. Die bis dahin erstellten Karten bleiben erhalten und können gespeichert werden.</div>
                 </div>
             </form>
         }
@@ -75,6 +91,7 @@
         <form method="post" asp-page-handler="Senden" id="kk-chat" class="mb-4 kk-chat-form">
             <input type="hidden" asp-for="VerlaufJson" />
             <input type="hidden" asp-for="StapelId" />
+                <input type="hidden" asp-for="Quellen" />
             @if (Model.Verlauf.Count == 0)
             {
                 <p class="form-label fw-semibold mb-2">Was soll erstellt werden?</p>
@@ -98,26 +115,71 @@
 
         @if (Model.Karten.Count > 0 && Model.Auftrag is null)
         {
+            var geprueft = Model.Pruefungen.Any(p => p is not null);
+            var abweichend = Model.Pruefungen.Count(p => p?.Stand == Karteikarten_WebApp.Services.KartenQuellen.Pruefung.Abweichend);
             <div class="card mb-3">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Vorschau: @Model.Karten.Count @(Model.Karten.Count == 1 ? "Karteikarte" : "Karteikarten")</h2>
+                    @if (geprueft)
+                    {
+                        <p class="small mb-2" id="kk-pruefung">
+                            📖 Mit Wiktionary geprüft:
+                            <span class="text-success">✓ @Model.Pruefungen.Count(p => p?.Stand == Karteikarten_WebApp.Services.KartenQuellen.Pruefung.Bestaetigt) bestätigt</span>,
+                            <span class="text-warning-emphasis">⚠ @abweichend abweichend</span>,
+                            <span class="text-muted">– @Model.Pruefungen.Count(p => p is null || p.Stand == Karteikarten_WebApp.Services.KartenQuellen.Pruefung.Unbekannt) nicht im Wörterbuch</span>.
+                            „Abweichend“ heißt nicht falsch: oft ist nur ein anderes passendes Wort gewählt.
+                        </p>
+                    }
                     <div class="table-responsive" style="max-height: 420px;">
                         <table class="table table-sm align-middle mb-0">
                             <thead>
-                                <tr><th>#</th><th>Vorderseite</th><th>Rückseite</th></tr>
+                                <tr><th>#</th><th>Vorderseite</th><th>Rückseite</th>@if (geprueft) { <th>Wiktionary</th> }</tr>
                             </thead>
                             <tbody>
                                 @for (var i = 0; i < Model.Karten.Count; i++)
                                 {
+                                    var pr = i < Model.Pruefungen.Count ? Model.Pruefungen[i] : null;
                                     <tr>
                                         <td class="text-muted">@(i + 1)</td>
                                         <td>@Model.Karten[i].Vorderseite</td>
                                         <td>@Model.Karten[i].Rueckseite</td>
+                                        @if (geprueft)
+                                        {
+                                            <td class="small">
+                                                @switch (pr?.Stand)
+                                                {
+                                                    case Karteikarten_WebApp.Services.KartenQuellen.Pruefung.Bestaetigt:
+                                                        <span class="text-success" title="Wiktionary: @string.Join(", ", pr.Vorschlaege)">✓</span>
+                                                        break;
+                                                    case Karteikarten_WebApp.Services.KartenQuellen.Pruefung.Abweichend:
+                                                        <span class="text-warning-emphasis">⚠ @string.Join(", ", pr.Vorschlaege)</span>
+                                                        break;
+                                                    default:
+                                                        <span class="text-muted">–</span>
+                                                        break;
+                                                }
+                                            </td>
+                                        }
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
+                    @if (abweichend > 0)
+                    {
+                        <form method="post" asp-page-handler="WiktionaryUebernehmen" class="mt-2">
+                            <input type="hidden" asp-for="VerlaufJson" />
+                            <input type="hidden" asp-for="StapelId" />
+                            <input type="hidden" asp-for="Quellen" />
+                            <button type="submit" class="btn btn-outline-warning btn-sm" id="kk-wiktionary-uebernehmen">
+                                ⚠ Bei @abweichend @(abweichend == 1 ? "Karte" : "Karten") die Wiktionary-Übersetzung übernehmen
+                            </button>
+                        </form>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.Quellen))
+                    {
+                        <div class="form-text mt-2">@Karteikarten_WebApp.Services.KartenQuellen.QuellenHinweis</div>
+                    }
                 </div>
             </div>
 
@@ -125,6 +187,7 @@
                 <div class="card-body">
                     <input type="hidden" asp-for="VerlaufJson" />
                     <input type="hidden" asp-for="StapelId" />
+                <input type="hidden" asp-for="Quellen" />
                     @if (Model.ZielStapel is null)
                     {
                         <label for="StapelName" class="form-label fw-semibold">Name des neuen Stapels</label>

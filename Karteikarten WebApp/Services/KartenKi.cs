@@ -46,7 +46,20 @@ public static partial class KartenKi
         public string? Rueckseite { get; set; }
         public string? Thema { get; set; }
         public string? Wuensche { get; set; }
+        public bool QuelleWikidata { get; set; } = true;
+        public bool QuelleWiktionary { get; set; } = true;
+        public bool QuelleTatoeba { get; set; }
+
+        /// <summary>Gewählte Quellen als kurze Liste für versteckte Formularfelder („wikidata,wiktionary“).</summary>
+        public string QuellenText() => string.Join(",", new[]
+        {
+            QuelleWikidata ? "wikidata" : null, QuelleWiktionary ? "wiktionary" : null, QuelleTatoeba ? "tatoeba" : null
+        }.Where(q => q is not null));
     }
+
+    /// <summary>Ist eine Quelle in der Liste aus <see cref="Felder.QuellenText"/> gewählt?</summary>
+    public static bool HatQuelle(string? quellen, string name)
+        => (quellen ?? "").Split(',', StringSplitOptions.TrimEntries).Contains(name);
 
     /// <summary>
     /// Baut aus den Feldern die erste Nachricht an die KI („Anzahl Karteikarten: 20“ usw.).

@@ -26,7 +26,14 @@ public class IndexModel : PageModel
         _auftraege = auftraege;
     }
 
-    /// <summary>Laufender Hintergrund-Auftrag; gesetzt, solange Qwen arbeitet.</summary>
+    /// <summary>Gewählte Online-Quellen („wikidata,wiktionary,tatoeba“), über alle Schritte im Formular mitgeführt.</summary>
+    [BindProperty]
+    public string Quellen { get; set; } = "";
+
+    /// <summary>Wiktionary-Prüfung je Karte (gleiche Reihenfolge wie <see cref="Karten"/>; null = nicht geprüft).</summary>
+    public List<KartenQuellen.WiktionaryErgebnis?> Pruefungen { get; set; } = new();
+
+    /// <summary>Laufender Hintergrund-Auftrag; gesetzt, solange die KI arbeitet.</summary>
     [BindProperty]
     public string? Auftrag { get; set; }
 
@@ -61,6 +68,22 @@ public class IndexModel : PageModel
     public async Task<IActionResult> OnGetAsync()
     {
         Gesperrt = !_lokal.DarfNutzen(Benutzer);
+
+        // Ein Auftrag läuft noch (oder wartet aufs Abholen), z. B. nach dem Verlassen der Seite:
+        // Warte-Anzeige mit seinem Verlauf und Zielstapel wiederherstellen.
+        var offen = Gesperrt ? null : _auftraege.Offen(Benutzer);
+        if (offen is { } o)
+        {
+            Auftrag = o.Kennung;
+            StapelId = o.Auftrag.StapelId;
+            Quellen = o.Auftrag.Quellen;
+            if (!await ZielStapelLadenAsync())
+                StapelId = null;
+            Verlauf = Services.KartenKi.VerlaufLesen(o.Auftrag.VerlaufJson);
+            VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
+            return Page();
+        }
+
         if (!await ZielStapelLadenAsync())
             return NotFound();
         // Bei einem bestehenden Stapel ist sein Name das naheliegende Themengebiet.
@@ -98,18 +121,69 @@ public class IndexModel : PageModel
         var tokens = Services.KartenKi.TokenGrenze(Verlauf.Count == 0
             ? Math.Clamp(KiFelder.Anzahl ?? Services.KartenKi.StandardAnzahl, 1, Services.KartenKi.MaxKarten)
             : Karten.Count + 100);
-        var auftrag = _auftraege.Starten(Benutzer, async () =>
+        var erste = Verlauf.Count == 0;
+        if (erste)
+            Quellen = KiFelder.QuellenText();
+        var quellen = Quellen;
+        var (vorne, hinten) = KartenQuellen.SprachenAusAnfrage(erste ? text : Verlauf[0].Inhalt);
+        var thema = KiFelder.Thema;
+        var anzahl = Math.Clamp(KiFelder.Anzahl ?? Services.KartenKi.StandardAnzahl, 1, Services.KartenKi.MaxKarten);
+        var wuensche = KiFelder.Wuensche;
+
+        var auftrag = _auftraege.Starten(Benutzer, Services.KartenKi.VerlaufSchreiben(neu), StapelId, quellen,
+            async (beiText, schritt, abbruch) =>
         {
-            var ergebnis = await AiClient.SendeAsync(LokaleKi.Kennung, baseUrl, apiKey,
+            var anweisung = Services.KartenKi.Anweisung;
+
+            // 1. Wikidata: passende Fakten als Grundlage (nur bei der ersten Anfrage).
+            if (erste && Services.KartenKi.HatQuelle(quellen, "wikidata"))
+            {
+                schritt("🌍 Sucht passende Fakten bei Wikidata …");
+                var fakten = await WikidataFaktenAsync(baseUrl, apiKey, thema, wuensche, vorne, hinten, anzahl, abbruch);
+                if (fakten is not null)
+                    anweisung += "\n\n" + fakten;
+            }
+
+            // 2. Karten schreiben (live sichtbar).
+            schritt("✍️ Schreibt die Karteikarten …");
+            var (antwort, abgebrochen) = await AiClient.StreameLokalAsync(baseUrl, apiKey,
                 Services.KartenKi.Modell,
                 neu.Select(n => (n.Rolle, n.Inhalt)),
-                Services.KartenKi.Anweisung,
-                new AiParameter { MaxTokens = tokens, Temperatur = 0.4 });
-            return ergebnis.Text.Trim();
+                anweisung,
+                tokens, 0.4, beiText, abbruch);
+            antwort = antwort.Trim();
+            if (abgebrochen)
+                return antwort;
+
+            try
+            {
+                // 3. Wiktionary: Übersetzungen prüfen (Ergebnis landet im Zwischenspeicher).
+                if (Services.KartenKi.HatQuelle(quellen, "wiktionary"))
+                {
+                    schritt("📖 Prüft die Vokabeln mit Wiktionary …");
+                    await KartenQuellen.WiktionaryPruefenAsync(Services.KartenKi.PaareLesen(antwort), vorne, hinten, abbruch);
+                }
+
+                // 4. Tatoeba: Beispielsätze auf die Rückseite.
+                if (Services.KartenKi.HatQuelle(quellen, "tatoeba"))
+                {
+                    schritt("💬 Holt Beispielsätze von Tatoeba …");
+                    antwort = await BeispieleEinfuegenAsync(antwort, vorne, hinten, abbruch);
+                }
+            }
+            catch (OperationCanceledException) when (abbruch.IsCancellationRequested)
+            {
+                // Abgebrochen: die bereits geschriebenen Karten bleiben erhalten.
+            }
+            catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            {
+                // Online-Quelle nicht erreichbar: Karten ohne Prüfung bzw. Beispiele behalten.
+            }
+            return antwort;
         });
         if (auftrag is null)
         {
-            Fehler = "Qwen arbeitet gerade schon an einem Auftrag von dir. Bitte warte, bis er fertig ist.";
+            Fehler = "Die KI arbeitet gerade schon an einem Auftrag von dir. Bitte warte, bis er fertig ist, oder brich ihn ab.";
             return Page();
         }
 
@@ -121,12 +195,9 @@ public class IndexModel : PageModel
         return Page();
     }
 
-    /// <summary>Stand eines Auftrags für die Abfrage per Skript: „laeuft“, „fertig“ oder „fehler“.</summary>
-    public IActionResult OnGetStand(string? auftrag)
-    {
-        var a = _auftraege.Holen(auftrag, Benutzer);
-        return new JsonResult(new { stand = a is null ? "unbekannt" : a.Status.ToString().ToLowerInvariant() });
-    }
+    /// <summary>Bricht den laufenden Auftrag ab (per Skript); bisherige Karten bleiben erhalten.</summary>
+    public IActionResult OnPostAbbrechen()
+        => new JsonResult(new { ok = _auftraege.Abbrechen(Auftrag, Benutzer) });
 
     /// <summary>Holt das Ergebnis eines fertigen Auftrags in den Chat.</summary>
     public async Task<IActionResult> OnPostAbholenAsync()
@@ -152,8 +223,10 @@ public class IndexModel : PageModel
             Fehler = "Der Auftrag ist nicht mehr vorhanden (z. B. nach einem Neustart der Website). Bitte noch einmal senden.";
         else if (a.Status == KartenKiAuftraege.Stand.Fehler)
             Fehler = a.Fehler;
+        else if (Services.KartenKi.PaareLesen(a.Antwort).Count == 0 && a.Abgebrochen)
+            Fehler = "Abgebrochen, bevor die erste Karteikarte fertig war.";
         else if (Services.KartenKi.PaareLesen(a.Antwort).Count == 0)
-            Fehler = "Qwen hat keine Karteikarten im erwarteten Format geliefert. Bitte die Anfrage etwas genauer stellen und erneut senden.";
+            Fehler = "Die KI hat keine Karteikarten im erwarteten Format geliefert. Bitte die Anfrage etwas genauer stellen und erneut senden.";
         else
             antwort = a.Antwort;
 
@@ -171,6 +244,7 @@ public class IndexModel : PageModel
             Eingabe = offen;
         }
         Karten = Services.KartenKi.AktuelleKarten(Verlauf);
+        PruefungenBerechnen();
         VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
         return Page();
     }
@@ -215,7 +289,7 @@ public class IndexModel : PageModel
         var stapel = new Models.Stapel
         {
             Name = name,
-            Beschreibung = "Mit der KI (Qwen) erstellt.",
+            Beschreibung = "Mit der KI erstellt." + (string.IsNullOrEmpty(Quellen) ? "" : " " + QuellenBeschreibung()),
             Tags = "KI",
             UserId = Benutzer
         };
@@ -227,6 +301,108 @@ public class IndexModel : PageModel
 
         TempData["Meldung"] = $"✅ {ergebnis.Importiert} {KartenImport.KartenText(ergebnis.Importiert)} mit der KI erstellt.";
         return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
+    }
+
+    /// <summary>
+    /// Kurzer Planungsschritt: Die KI nennt eine passende Wikidata-Klasse (und Eigenschaft), die Website
+    /// holt die Daten. Liefert null, wenn nichts passt oder Wikidata nicht erreichbar ist.
+    /// </summary>
+    private static async Task<string?> WikidataFaktenAsync(string baseUrl, string apiKey, string? thema, string? wuensche,
+        string? vorne, string? hinten, int anzahl, CancellationToken abbruch)
+    {
+        if (string.IsNullOrWhiteSpace(thema))
+            return null;
+        try
+        {
+            var (planText, _) = await AiClient.StreameLokalAsync(baseUrl, apiKey, Services.KartenKi.Modell,
+                new[] { ("user", $"Thema: {thema}" + (string.IsNullOrWhiteSpace(wuensche) ? "" : $"\nWünsche: {wuensche}")) },
+                KartenQuellen.WikidataPlanAnweisung, 256, 0, _ => { }, abbruch);
+            var plan = KartenQuellen.PlanLesen(planText);
+            if (plan is null)
+                return null;
+            using var zeit = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
+            zeit.CancelAfter(TimeSpan.FromSeconds(30));
+            // Doppelt so viele Einträge wie Karten: genug Auswahl, aber wenig Text zum Einlesen.
+            return await KartenQuellen.WikidataFaktenAsync(plan, vorne ?? "Deutsch", hinten ?? "Englisch", anzahl * 2, zeit.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException
+                                       or OperationCanceledException && !abbruch.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Hängt an jede Rückseite einen Tatoeba-Beispielsatz mit Übersetzung an (6 Abfragen gleichzeitig).</summary>
+    private static async Task<string> BeispieleEinfuegenAsync(string antwort, string? vorne, string? hinten, CancellationToken abbruch)
+    {
+        var zeilen = antwort.Split('\n');
+        await Parallel.ForEachAsync(Enumerable.Range(0, zeilen.Length),
+            new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = abbruch },
+            async (i, token) =>
+            {
+                var paare = Services.KartenKi.PaareLesen(zeilen[i]);
+                if (paare.Count != 1)
+                    return;
+                var beispiel = await KartenQuellen.TatoebaBeispielAsync(paare[0].Vorderseite, paare[0].Rueckseite, vorne, hinten, token);
+                if (beispiel is not null)
+                    zeilen[i] = $"{paare[0].Vorderseite} :: {paare[0].Rueckseite} — Beispiel: {beispiel}";
+            });
+        return string.Join("\n", zeilen);
+    }
+
+    /// <summary>Ersetzt bei abweichenden Karten die Rückseite durch die Wiktionary-Übersetzung (ohne KI-Anfrage).</summary>
+    public async Task<IActionResult> OnPostWiktionaryUebernehmenAsync()
+    {
+        if (!await ZielStapelLadenAsync())
+            return NotFound();
+        if (!Vorbereiten())
+            return Page();
+        if (Karten.Count == 0)
+            return Page();
+
+        var geaendert = 0;
+        var zeilen = new List<string>();
+        for (var i = 0; i < Karten.Count; i++)
+        {
+            var karte = Karten[i];
+            var pr = i < Pruefungen.Count ? Pruefungen[i] : null;
+            var rueck = karte.Rueckseite;
+            if (pr is { Stand: KartenQuellen.Pruefung.Abweichend, Vorschlaege.Count: > 0 })
+            {
+                // Beispielsatz von Tatoeba behalten, nur die Übersetzung tauschen.
+                var beispiel = rueck.IndexOf(" — Beispiel:", StringComparison.Ordinal);
+                rueck = string.Join(", ", pr.Vorschlaege.Take(2)) + (beispiel >= 0 ? rueck[beispiel..] : "");
+                geaendert++;
+            }
+            zeilen.Add($"{karte.Vorderseite} :: {rueck}");
+        }
+
+        Verlauf.Add(new Services.KartenKi.Nachricht("user", "Wiktionary-Übersetzungen übernehmen"));
+        Verlauf.Add(new Services.KartenKi.Nachricht("assistant", string.Join("\n", zeilen)));
+        Karten = Services.KartenKi.AktuelleKarten(Verlauf);
+        VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
+        PruefungenBerechnen();
+        return Page();
+    }
+
+    /// <summary>Wiktionary-Ergebnisse je Karte aus dem Zwischenspeicher (nur wenn gewählt).</summary>
+    private void PruefungenBerechnen()
+    {
+        Pruefungen = new();
+        if (!Services.KartenKi.HatQuelle(Quellen, "wiktionary") || Verlauf.Count == 0)
+            return;
+        var (vorne, hinten) = KartenQuellen.SprachenAusAnfrage(Verlauf[0].Inhalt);
+        Pruefungen = Karten.Select(k => KartenQuellen.WiktionaryStand(k, vorne, hinten)).ToList();
+    }
+
+    /// <summary>Quellenangabe für die Stapelbeschreibung (Lizenzen verlangen Namensnennung).</summary>
+    private string QuellenBeschreibung()
+    {
+        var namen = new List<string>();
+        if (Services.KartenKi.HatQuelle(Quellen, "wikidata")) namen.Add("Wikidata (CC0)");
+        if (Services.KartenKi.HatQuelle(Quellen, "wiktionary")) namen.Add("Wiktionary (CC BY-SA 4.0)");
+        if (Services.KartenKi.HatQuelle(Quellen, "tatoeba")) namen.Add("Tatoeba (CC BY 2.0 FR)");
+        return namen.Count == 0 ? "" : "Quellen: " + string.Join(", ", namen) + ".";
     }
 
     /// <summary>Lädt den Zielstapel, falls StapelId gesetzt ist. false = fremder oder unbekannter Stapel.</summary>
@@ -248,6 +424,7 @@ public class IndexModel : PageModel
         ModelState.Clear();
         Verlauf = Services.KartenKi.VerlaufLesen(VerlaufJson);
         Karten = Services.KartenKi.AktuelleKarten(Verlauf);
+        PruefungenBerechnen();
         VerlaufJson = Services.KartenKi.VerlaufSchreiben(Verlauf);
         if (_lokal.DarfNutzen(Benutzer))
             return true;

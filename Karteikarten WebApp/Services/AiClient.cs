@@ -149,6 +149,78 @@ public static class AiClient
     private static bool IstGpt5(string model)
         => (model ?? "").Trim().StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Fragt das eigene Modell mit Streaming an und meldet den bisherigen Text laufend über
+    /// <paramref name="beiText"/>. Bei Abbruch wird der bis dahin erzeugte Text zurückgegeben
+    /// (die Verbindung wird geschlossen, llama.cpp hört dann auf zu rechnen).
+    /// </summary>
+    public static async Task<(string Text, bool Abgebrochen)> StreameLokalAsync(
+        string baseUrl, string apiKey, string model,
+        IEnumerable<(string Rolle, string Inhalt)> verlauf, string? systemPrompt,
+        int maxTokens, double temperatur, Action<string> beiText, CancellationToken abbruch)
+    {
+        var basis = (baseUrl ?? "").Trim().TrimEnd('/');
+        var nachrichten = new List<object>();
+        if (!string.IsNullOrWhiteSpace(systemPrompt))
+            nachrichten.Add(new { role = "system", content = systemPrompt });
+        foreach (var m in verlauf.Where(m => !string.IsNullOrWhiteSpace(m.Inhalt)))
+            nachrichten.Add(new { role = m.Rolle, content = m.Inhalt });
+
+        var body = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["messages"] = nachrichten,
+            ["stream"] = true,
+            ["max_tokens"] = Math.Clamp(maxTokens, 256, 64000),
+            ["temperature"] = Math.Clamp(temperatur, 0, 2),
+            ["chat_template_kwargs"] = new Dictionary<string, object?> { ["enable_thinking"] = false }
+        };
+
+        await ModellBetrieb.AnfordernAsync(HttpIntern, basis, apiKey, model);
+        using var freigabe = await ModellBetrieb.FreigabeAsync(abbruch);
+        if (!await ModellBetrieb.IstGeladenAsync(HttpIntern, basis, apiKey, model))
+            throw new InvalidOperationException("Das ausgewaehlte Modell ist nicht geladen.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, basis + "/chat/completions");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        request.Content = new StringContent(JsonSerializer.Serialize(body, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            Encoding.UTF8, "application/json");
+
+        var text = new StringBuilder();
+        try
+        {
+            using var response = await HttpIntern.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, abbruch);
+            if (!response.IsSuccessStatusCode)
+                throw new Exception($"Fehler {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(abbruch)}");
+
+            using var strom = await response.Content.ReadAsStreamAsync(abbruch);
+            using var leser = new StreamReader(strom, Encoding.UTF8);
+            while (await leser.ReadLineAsync(abbruch) is { } zeile)
+            {
+                if (!zeile.StartsWith("data:", StringComparison.Ordinal))
+                    continue;
+                var daten = zeile[5..].Trim();
+                if (daten == "[DONE]")
+                    break;
+                using var json = JsonDocument.Parse(daten);
+                var auswahl = json.RootElement.GetProperty("choices");
+                if (auswahl.GetArrayLength() == 0)
+                    continue;
+                if (auswahl[0].TryGetProperty("delta", out var delta)
+                    && delta.TryGetProperty("content", out var inhalt) && inhalt.ValueKind == JsonValueKind.String)
+                {
+                    text.Append(inhalt.GetString());
+                    beiText(text.ToString());
+                }
+            }
+        }
+        catch (OperationCanceledException) when (abbruch.IsCancellationRequested)
+        {
+            return (text.ToString(), true);
+        }
+        return (text.ToString(), false);
+    }
+
     private static async Task<AiAntwort> SendeOpenAiAsync(
         string anbieter, string baseUrl, string apiKey, string model,
         IEnumerable<(string Rolle, string Inhalt)> verlauf,

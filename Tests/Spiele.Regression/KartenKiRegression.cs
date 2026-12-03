@@ -18,6 +18,10 @@ internal static class KartenKiRegression
             ("KI-Karteikarten: Kaputter Verlauf wird leer statt Fehler", KaputterVerlauf),
             ("KI-Karteikarten: Vorlage enthaelt Anzahl, beide Sprachen und Thema", VorlageVollstaendig),
             ("KI-Karteikarten: 300 Karten passen vollstaendig in den Verlauf", GrosserVerlauf),
+            ("KI-Karteikarten: Token-Grenze waechst mit der Kartenzahl", TokenGrenze),
+            ("Quellen: Wikidata-Plan aus der KI-Antwort lesen", WikidataPlan),
+            ("Quellen: Sprachen aus der Anfrage, Grundform ohne Artikel", SprachenUndGrundform),
+            ("Quellen: Auswahl der Quellen im Formular", QuellenAuswahl),
         };
         foreach (var (name, test) in tests)
         {
@@ -96,6 +100,45 @@ internal static class KartenKiRegression
         Pruefe(KartenKi.AnfrageAusFeldern(new KartenKi.Felder { Anzahl = 0, Thema = "x" })!.StartsWith("Anzahl Karteikarten: 1\n"),
             "Anzahl unter 1 nicht korrigiert.");
         Pruefe(KartenKi.Modell.Contains("Qwen"), "Nicht das Qwen-Modell.");
+    }
+
+    private static void TokenGrenze()
+    {
+        Pruefe(KartenKi.TokenGrenze(20) < KartenKi.TokenGrenze(300), "Grenze muss mit der Kartenzahl wachsen.");
+        Pruefe(KartenKi.TokenGrenze(300) >= 300 * 11, "300 Karten brauchen gemessen ~11 Tokens pro Karte.");
+        Pruefe(KartenKi.TokenGrenze(5000) == KartenKi.TokenGrenze(KartenKi.MaxKarten), "Grenze nicht auf MaxKarten gedeckelt.");
+    }
+
+    private static void WikidataPlan()
+    {
+        var plan = KartenQuellen.PlanLesen("Klar! {\"klasse\": \"souveräner Staat\", \"eigenschaft\": \"Hauptstadt\"}");
+        Pruefe(plan is { Klasse: "souveräner Staat", Eigenschaft: "Hauptstadt" }, "Plan nicht gelesen.");
+        Pruefe(KartenQuellen.PlanLesen("{\"klasse\": null, \"eigenschaft\": null}") is null, "Ohne Klasse kein Plan erwartet.");
+        Pruefe(KartenQuellen.PlanLesen("kein json") is null, "Kaputte Antwort muss null ergeben.");
+        Pruefe(KartenQuellen.PlanLesen("{\"klasse\": \"Q207448\", \"eigenschaft\": \"P146\"}") is null, "Erfundene Kennungen statt Namen müssen verworfen werden.");
+        Pruefe(KartenQuellen.PlanLesen("{\"klasse\": \"Planet\"}") is { Klasse: "Planet", Eigenschaft: null }, "Plan ohne Eigenschaft nicht gelesen.");
+    }
+
+    private static void SprachenUndGrundform()
+    {
+        var (v, h) = KartenQuellen.SprachenAusAnfrage(KartenKi.AnfrageAusFeldern(new KartenKi.Felder
+        { Vorderseite = "Spanisch", Rueckseite = "Deutsch", Thema = "Farben" }));
+        Pruefe(v == "Spanisch" && h == "Deutsch", $"Sprachen falsch gelesen: {v} / {h}");
+        Pruefe(KartenQuellen.Sprache("Englisch") == ("en", "eng"), "Englisch nicht erkannt.");
+        Pruefe(KartenQuellen.Sprache("Klingonisch") is null, "Unbekannte Sprache muss null sein.");
+        Pruefe(KartenQuellen.Grundform("der Hund") == "Hund", "Artikel nicht entfernt.");
+        Pruefe(KartenQuellen.Grundform("to run (fast)") == "run", "to/Klammer nicht entfernt.");
+        Pruefe(KartenQuellen.Grundform("dog, hound") == "dog", "Nur erste Variante erwartet.");
+    }
+
+    private static void QuellenAuswahl()
+    {
+        var f = new KartenKi.Felder { QuelleWikidata = true, QuelleWiktionary = false, QuelleTatoeba = true };
+        Pruefe(f.QuellenText() == "wikidata,tatoeba", "Quellenliste falsch: " + f.QuellenText());
+        Pruefe(KartenKi.HatQuelle(f.QuellenText(), "tatoeba") && !KartenKi.HatQuelle(f.QuellenText(), "wiktionary"),
+            "HatQuelle falsch.");
+        Pruefe(!KartenKi.HatQuelle(null, "wikidata"), "Ohne Liste keine Quelle.");
+        Pruefe(new KartenKi.Felder().QuellenText() == "wikidata,wiktionary", "Vorgabe muss Wikidata und Wiktionary sein.");
     }
 
     private static void GrosserVerlauf()

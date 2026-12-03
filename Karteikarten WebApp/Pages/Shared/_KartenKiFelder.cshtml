@@ -29,6 +29,22 @@
         <input type="text" class="form-control" id="KiWuensche" name="KiFelder.Wuensche" value="@Model.Wuensche"
                maxlength="1000" placeholder="optional, z. B. mit Artikel (der/die/das)" />
     </div>
+    <fieldset class="kk-quellen mt-2 mb-1">
+        <legend class="fs-6 fw-semibold mb-1">Zusätzlich zum Wissen der KI:</legend>
+        @foreach (var (name, wert, titel, hilfe) in new[]
+        {
+            ("QuelleWikidata", Model.QuelleWikidata, "🌍 Fakten aus Wikidata", "z. B. Hauptstädte, Elemente, Planeten – geprüfte Daten als Grundlage"),
+            ("QuelleWiktionary", Model.QuelleWiktionary, "📖 Vokabeln mit Wiktionary prüfen", "markiert abweichende Übersetzungen (Deutsch oder Englisch auf einer Seite)"),
+            ("QuelleTatoeba", Model.QuelleTatoeba, "💬 Beispielsätze von Tatoeba", "echter Satz mit Übersetzung auf der Rückseite, dauert etwas länger")
+        })
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="KiFelder.@name" value="true" id="@("Ki" + name)" checked="@wert" />
+                <input type="hidden" name="KiFelder.@name" value="false" />
+                <label class="form-check-label" for="@("Ki" + name)">@titel <span class="text-muted small">– @hilfe</span></label>
+            </div>
+        }
+    </fieldset>
     <div class="form-text">
         Leer gelassene Felder: @KartenKiDienst.StandardAnzahl Karten, @KartenKiDienst.StandardVorderseite → @KartenKiDienst.StandardRueckseite.
         Nur das Themengebiet muss ausgefüllt werden. Höchstens @KartenKiDienst.MaxKarten Karteikarten pro Anfrage.

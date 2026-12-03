@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 hier="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 case "${1:-neustart}" in
-    qwen35b|devstral24b|gptoss120b) exec /usr/bin/python3 "$hier/modellwechsel.py" wechsel "$1" ;;
+    qwen35b|devstral24b|gptoss120b|gemma26b) exec /usr/bin/python3 "$hier/modellwechsel.py" wechsel "$1" ;;
     status|neustart|standard|dialog) exec /usr/bin/python3 "$hier/modellwechsel.py" "${1:-neustart}" ;;
-    *) echo "Aufruf: sprachmodell.sh [qwen35b|devstral24b|gptoss120b|standard|status|neustart|dialog]" >&2; exit 2 ;;
+    *) echo "Aufruf: sprachmodell.sh [qwen35b|devstral24b|gptoss120b|gemma26b|standard|status|neustart|dialog]" >&2; exit 2 ;;
 esac

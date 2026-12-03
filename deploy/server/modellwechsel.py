@@ -72,6 +72,20 @@ MODELS = {
         # Denkt immer (Harmony); fuer den Kurztest knapp halten und genug Tokens lassen.
         "test_kwargs": {"reasoning_effort": "low"}, "test_tokens": 400,
     },
+    # Nur für die KI-Karteikarten der Website: MoE mit 4B aktiven Parametern, passt komplett in die
+    # 16 GB der Radeon VII (keine Experten auf der CPU) und ist dadurch viel schneller als Qwen.
+    # Nur 5 von 30 Schichten haben globale Attention (2 KV-Koepfe), der Rest Sliding Window 1024.
+    "gemma26b": {
+        "name": "Gemma 4 26B-A4B (UD-Q3_K_XL, Karteikarten)",
+        "id": "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL",
+        "path": "/models/gemma4-26b-a4b-q3-k-xl/gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf",
+        "files": [("gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf", 12907280096)],
+        "manifest": ("unsloth/gemma-4-26B-A4B-it-GGUF", "c099eb48e663fd284577b04978a94ffccb261841", "UD-Q3_K_XL",
+                     ["90a918830420e6a36e01c0d219e563f1d0ca7f223dffd90ad4e02ef4f3253fde"]),
+        "ngl": "99", "ncmoe": "0", "mems": "1", "ctx": "65536",
+        "frueher": [],
+        "params": (25233142046, 25233142046),
+    },
 }
 STANDARD = "qwen35b"
 # Fruehere Modelle: nur noch als laufender Ausgangszustand eines Wechsels erkannt, nicht mehr waehlbar.

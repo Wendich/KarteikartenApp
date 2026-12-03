@@ -933,6 +933,32 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     }
 }).RequireRateLimiting("api");
 
+// KI-Karteikarten: Stand eines Hintergrund-Auftrags und die bisher fertigen Karten (ab Position „ab“).
+// Eigene leichte Adresse ohne Seiten-Anfragegrenze, weil die Seite alle paar Sekunden nachfragt.
+app.MapGet("/kartenki/stand", (string? auftrag, int? ab, HttpContext c, KartenKiAuftraege auftraege) =>
+{
+    var a = auftraege.Holen(auftrag, c.User.Identity?.Name ?? "");
+    if (a is null)
+        return Results.Json(new { stand = "unbekannt", anzahl = 0, karten = Array.Empty<object>() });
+    var text = a.Antwort;
+    var laeuft = a.Status == KartenKiAuftraege.Stand.Laeuft;
+    // Während des Schreibens ist die letzte Zeile meist noch unvollständig.
+    if (laeuft)
+    {
+        var ende = text.LastIndexOf('\n');
+        text = ende < 0 ? "" : text[..ende];
+    }
+    var karten = KartenKi.PaareLesen(text);
+    var start = Math.Clamp(ab ?? 0, 0, karten.Count);
+    return Results.Json(new
+    {
+        stand = a.Status.ToString().ToLowerInvariant(),
+        schritt = a.Schritt,
+        anzahl = karten.Count,
+        karten = karten.Skip(start).Select(k => new { v = k.Vorderseite, r = k.Rueckseite })
+    });
+}).RequireAuthorization();
+
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
     "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +

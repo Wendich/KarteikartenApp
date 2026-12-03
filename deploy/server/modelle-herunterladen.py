@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Revisionsgebundener, fortsetzbarer Download der freigegebenen GGUF-Modelle mit SHA256-Pruefung.
 
-Aufruf:  python3 modelle-herunterladen.py [devstral24b] [gptoss120b] [qwen35b]   (ohne Argument: alle)
+Aufruf:  python3 modelle-herunterladen.py [devstral24b] [gptoss120b] [qwen35b] [gemma26b]   (ohne Argument: alle)
 Jeder Zielordner unter /srv/models muss existieren und dem Serverbenutzer gehoeren:
   sudo install -d -o "$USER" -g "$USER" /srv/models/<ordner>
 Nach erfolgreicher Pruefung entsteht im Ordner manifest.json, das modellwechsel.py verlangt.
@@ -30,6 +30,15 @@ MODELLE = {
         "ordner": "gpt-oss-120b-mxfp4",
         "dateien": [("gpt-oss-120b-MXFP4.gguf", 63387346208,
                      "582bd40f6886200101f4c4ed9f25f3fe80cc14c86e9e2b37746cd8904a0c622d")],
+    },
+    # Nur für die KI-Karteikarten: passt ganz auf die Radeon VII (16 GB) und ist dadurch sehr schnell.
+    "gemma26b": {
+        "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "revision": "c099eb48e663fd284577b04978a94ffccb261841",
+        "quantisierung": "UD-Q3_K_XL",
+        "ordner": "gemma4-26b-a4b-q3-k-xl",
+        "dateien": [("gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf", 12907280096,
+                     "90a918830420e6a36e01c0d219e563f1d0ca7f223dffd90ad4e02ef4f3253fde")],
     },
     "qwen35b": {
         "repo": "unsloth/Qwen3.5-35B-A3B-GGUF",

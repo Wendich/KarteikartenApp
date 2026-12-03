@@ -105,6 +105,18 @@ const crypto = require('node:crypto');
         await p.locator('#kk-senden').click();
         await p.locator('#kk-abholen').waitFor({ state: 'visible', timeout: 30000 });
         console.log('OK: Auftrag läuft im Hintergrund, die Seite wartet mit Hinweis.');
+
+        // Seite verlassen und zurückkommen: Reiter zeigt ⏳, Warte-Anzeige erscheint wieder.
+        await p.goto(base + '/');
+        if (await p.locator('#kk-abholen').count() === 0) {
+            const nav = await p.getByRole('link', { name: /KI-Karteikarten/ }).innerText();
+            const zurueck = await p.goto(base + '/kartenki');
+            assert.equal(zurueck.status(), 200);
+            assert((await p.locator('#kk-abholen').count()) === 1 || (await p.locator('#kk-speichern').count()) === 1,
+                'Nach dem Zurückkommen fehlt der laufende Auftrag.');
+            assert.match(await p.locator('#kk-verlauf').innerText(), /Themengebiet: Obst/);
+            console.log('OK: Nach dem Verlassen der Seite ist der Auftrag wieder da (Reiter: ' + nav.trim() + ').');
+        }
         await p.locator('#kk-speichern').waitFor({ state: 'visible', timeout: 600000 });
         const zeilen = await p.locator('table tbody tr').count();
         assert(zeilen >= 6 && zeilen <= 8, 'Unerwartete Kartenzahl: ' + zeilen);
@@ -161,6 +173,24 @@ const crypto = require('node:crypto');
             assert(stapelText.includes(v), 'Karte fehlt im bestehenden Stapel: ' + v);
         assert.deepEqual(fehler, []);
         console.log(`OK: KI hat ${neuVorne.length} Karteikarten zum bestehenden Stapel hinzugefügt.`);
+
+        // Live-Anzeige und Abbrechen: 300 Karten starten, nach den ersten Karten abbrechen.
+        await p.goto(base + '/kartenki');
+        await p.locator('#KiAnzahl').fill('300');
+        await p.locator('#KiThema').fill('Alltagswortschatz');
+        await p.locator('#KiQuelleWikidata').uncheck();
+        await p.locator('#KiQuelleWiktionary').uncheck();
+        await p.locator('#kk-senden').click();
+        await p.waitForFunction(() => document.querySelectorAll('#kk-live tr').length >= 5, null, { timeout: 600000 });
+        const live = await p.locator('#kk-live tr').count();
+        assert.match(await p.locator('#kk-live-anzahl').innerText(), /^\d+$/);
+        await p.locator('#kk-abbrechen').click();
+        await p.locator('#kk-speichern').waitFor({ state: 'visible', timeout: 60000 });
+        const behalten = await p.locator('table tbody tr').count();
+        assert(behalten >= live && behalten < 300, `Nach Abbruch ${behalten} Karten (live waren ${live}).`);
+        assert.equal(await p.locator('#kk-pruefung').count(), 0, 'Ohne Wiktionary keine Prüfzeile.');
+        assert.deepEqual(fehler, []);
+        console.log(`OK: Karten erscheinen live (${live}), Abbrechen behält ${behalten} Karten.`);
     } finally {
         await gast.close();
         await konto.close();
