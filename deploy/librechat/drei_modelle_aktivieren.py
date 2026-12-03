@@ -22,17 +22,18 @@ PRUEFUNG = r"""
 const fs=require("fs"),yaml=require("js-yaml"),dp=require("librechat-data-provider");
 const [text,modelle,arbeitsprompt]=JSON.parse(fs.readFileSync(0,"utf8"));
 const c=dp.configSchema.parse(yaml.load(text));
-const entw=c.modelSpecs.list.filter(s=>s.name==="qwen-entwicklung");
-if(entw.length!==1||entw[0].preset.model!==modelle[0]||entw[0].preset.promptPrefix!==arbeitsprompt
-   ||JSON.stringify(entw[0].mcpServers)!==JSON.stringify(["pc-bruecke"]))
-  throw new Error("Vorgabe qwen-entwicklung fehlt oder weicht von arbeitsprompt-website-entwicklung.txt ab.");
-const specs=c.modelSpecs.list.filter(s=>s.name!=="qwen-entwicklung").map(s=>s.preset.model);
+const istEntw=s=>s.name.endsWith("-entwicklung");
+const entw=c.modelSpecs.list.filter(istEntw);
+if(JSON.stringify(entw.map(s=>s.preset.model))!==JSON.stringify(modelle)
+   ||entw.some(s=>s.preset.promptPrefix!==arbeitsprompt||JSON.stringify(s.mcpServers)!==JSON.stringify(["pc-bruecke"])))
+  throw new Error("Vorgaben Website-Entwicklung (je Modell eine) fehlen oder weichen von arbeitsprompt-website-entwicklung.txt ab.");
+const specs=c.modelSpecs.list.filter(s=>!istEntw(s)).map(s=>s.preset.model);
 if(JSON.stringify(specs)!==JSON.stringify(modelle)) throw new Error("Modellauswahl passt nicht: "+specs);
 const standard=c.modelSpecs.list.filter(s=>s.default);
 if(standard.length!==1||standard[0].preset.model!==modelle[0]) throw new Error("Standardmodell muss "+modelle[0]+" sein.");
 const ep=c.endpoints.custom.find(e=>e.name==="Qwen Zuhause");
 if(!ep||JSON.stringify(ep.models.default)!==JSON.stringify(modelle)) throw new Error("Endpunkt-Modellliste passt nicht.");
-console.log("LibreChat-Konfiguration gueltig: drei Modelle, Standard "+modelle[0]+", Vorgabe Website-Entwicklung (Qwen).");
+console.log("LibreChat-Konfiguration gueltig: drei Modelle, Standard "+modelle[0]+", Vorgaben Website-Entwicklung fuer alle drei Modelle.");
 """
 
 

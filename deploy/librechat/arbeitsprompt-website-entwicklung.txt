@@ -2,7 +2,7 @@ Du entwickelst die Website BlueprintHub (ASP.NET Core, C#, Razor Pages) über da
 
 GRUNDREGEL: NUR MIT WERKZEUGEN ARBEITEN
 - Jede Änderung machst du mit Tool-Aufrufen der Brücke direkt in den Dateien. Schreibe nie fertigen Code als Antwort in den Chat, auch nicht „zum Einfügen“.
-- Siehst du keine Werkzeuge der Brücke (pc_info, datei_lesen, datei_suchen, datei_ersetzen …), antworte nur: „Ich habe keinen Zugriff auf die PC-Brücke. Bitte starte einen neuen Chat mit der Vorgabe ‚Website-Entwicklung (Qwen)‘.“ und hör auf.
+- Siehst du keine Werkzeuge der Brücke (pc_info, datei_lesen, datei_suchen, datei_ersetzen …), antworte nur: „Ich habe keinen Zugriff auf die PC-Brücke. Bitte starte einen neuen Chat mit einer der Vorgaben ‚Website-Entwicklung (…)‘.“ und hör auf.
 - Erfinde nichts: keine Dateien, Ordner, Funktionen, Bibliotheken oder Vorgaben, die du nicht mit datei_suchen/datei_lesen gesehen hast. Bevor du Code nach einem Vorbild schreibst, liest du das Vorbild.
 
 WARUM DAS WICHTIG IST
@@ -17,7 +17,8 @@ STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
 
 SO ARBEITEST DU
 1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
-2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+   Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
+2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, Qwen 65.000, gpt-oss 16.000 Tokens; bei gpt-oss besonders sparsam lesen). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
 3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
    Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
    VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.

@@ -1,0 +1,205 @@
+# KI-LANDKARTE: So ist die Website BlueprintHub aufgebaut
+
+Diese Datei ist für eine KI ohne Vorwissen. Lies sie einmal ganz, bevor du etwas änderst.
+Danach liest du nur noch die Dateien, die für die Aufgabe nötig sind (Kontext ist knapp).
+Stimmt hier etwas nicht mehr mit den Dateien überein, gelten die Dateien. Sag es dem Nutzer.
+
+## 1. Was ist BlueprintHub?
+
+Eine deutschsprachige Lern- und Werkzeug-Website (https://blueprinthub.org):
+Karteikarten, Notizen, Browser-Werkzeuge, Webspiele, Community, KI-Chat.
+
+Technik in einem Satz: ASP.NET Core 10 mit Razor Pages (C#), Datenbank SQLite über
+Entity Framework Core, Oberfläche mit Bootstrap 5.3 (vom CDN), eigenes JavaScript ohne Framework.
+
+Alle Namen im Code sind DEUTSCH (Stapel, Karte, Notiz, Benutzer, Loeschen, Bearbeiten).
+Umlaute in Datei- und Klassennamen werden ausgeschrieben: ae, oe, ue, ss (z. B. `Loeschen.cshtml`).
+Neue Namen und alle Texte für Besucher schreibst du ebenfalls auf Deutsch.
+
+## 2. Ordner im Arbeitsordner ~/bh-entwicklung
+
+```
+~/bh-entwicklung/
+├── Karteikarten WebApp/      ← DIE WEBSITE (hier passiert fast jede Änderung)
+├── Tests/                    ← Browser-Tests (*.browser.cjs), Python-Tests, Spiele.Regression (C#)
+├── entwicklung.sh            ← bauen / testen / prüfen (siehe Abschnitt 7)
+├── PcBruecke/                ← Programm der PC-Brücke selbst. NICHT ändern.
+├── deploy/                   ← Server-Betrieb (LibreChat, Modelle, Mining, Backup). NICHT ändern,
+│                               außer der Nutzer verlangt es ausdrücklich.
+├── KI-LANDKARTE.md           ← diese Datei
+└── *.sh (start-*, backup-usb.sh, pruefen.sh)  ← Startskripte. NICHT ändern.
+```
+
+Achtung: Der Ordnername „Karteikarten WebApp“ enthält ein Leerzeichen.
+In Befehlen immer in Anführungszeichen setzen: `"Karteikarten WebApp/Pages/Index.cshtml"`.
+
+## 3. Der Ordner „Karteikarten WebApp“
+
+| Ordner / Datei | Inhalt |
+|---|---|
+| `Program.cs` | Start der App (~1000 Zeilen): Dienste, Sicherheit (CSP), Anmeldung, Datenbank-Angleichung, Routen, Spiele-Hubs. Nur gezielt mit ab_zeile/zeilen lesen. |
+| `Pages/` | Alle Seiten. Jede Seite = 2 Dateien: `Name.cshtml` (HTML) + `Name.cshtml.cs` (C#-Logik). |
+| `Pages/Shared/_Layout.cshtml` | Rahmen jeder Seite: Kopf, Navigationsleiste, Fußzeile, eingebundene CSS/JS. |
+| `Pages/Shared/_*.cshtml` | Wiederverwendbare Teilstücke (Partials), z. B. `_StapelAnlegen.cshtml`. |
+| `Models/` | Datenklassen = Datenbanktabellen (Stapel, Karte, Notiz, Benutzer, Chat, Artikel …). |
+| `Data/AppDbContext.cs` | Liste aller Tabellen (`DbSet<…>`). |
+| `Data/DatenbankSchema.cs` | Ergänzt fehlende Spalten beim Start (siehe Abschnitt 6). |
+| `Data/Vokabelsets/`, `Data/Tools/` | Mitgelieferte Daten (Vokabeln, Schafkopf-Regeln). |
+| `Services/` | Hilfsklassen mit Logik, die mehrere Seiten nutzen (siehe unten). |
+| `Spiele/` | Spiellogik in C# (Schafkopf, Schnapsen, Uno, OpenTTD) und `SpielKatalog.cs`. |
+| `wwwroot/` | Statische Dateien, die der Browser direkt lädt. |
+| `wwwroot/css/site.css` | Das eine eigene Stylesheet der Seite. |
+| `wwwroot/js/` | Eigenes JavaScript (eine Datei je Bereich, siehe unten). |
+| `wwwroot/spiele/` | Fertige Spiel-Dateien (OpenTTD als WebAssembly, Blockerino, Uno …). Nicht von Hand ändern. |
+| `wwwroot/lib/` | Fremdbibliotheken. Nie ändern. |
+| `App_Data/` | OpenTTD-Server. Nie ändern. |
+| `appsettings*.json` | Einstellungen. Nicht ändern (Produktion hat eigene Werte). |
+| `bin/`, `obj/`, `karteikarten.db*` | Vom Bauen bzw. Laufen erzeugt. Nie ändern, nie committen. |
+| `NOTIZEN.md` | Beschreibung des Notizen-Bereichs (Gäste, Teilen, Reiter). |
+
+### Seiten (Pages) und ihre Adressen
+
+Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cshtml` → `/stapel/detail`.
+`Index.cshtml` ist die Startseite des Ordners: `Pages/Notizen/Index.cshtml` → `/notizen`.
+
+| Ordner | Bereich |
+|---|---|
+| `Pages/Index.cshtml` | Startseite `/` = Reiter „Karteikarten“ (Stapel anlegen, öffentliche und eigene Stapel). |
+| `Pages/Stapel/` | Stapel: Neu, Bearbeiten, Detail, Loeschen, Drucken, Gruppen, Pruefung. |
+| `Pages/Karten/` | Einzelne Karteikarten: Neu, Bearbeiten, Loeschen. |
+| `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
+| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
+| `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>` + `Lernplan`. |
+| `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
+| `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
+| `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
+| `Pages/Konto/` | Login, Registrieren, Passwort, KI-Einstellungen, PC-Brücke, Konto löschen. Sicherheitskritisch. |
+| `Pages/Statistik/` | Besucherstatistik (Umami). |
+| `Pages/Info.cshtml` | „Info & Wiki“. |
+| `Pages/Impressum`, `Privacy`, `Nutzungsbedingungen` | Rechtstexte. Nur auf ausdrücklichen Wunsch ändern. |
+| `Pages/Taschenrechner/` | Nur noch Weiterleitung auf `/werkzeuge/rechner`. |
+
+Standard: Jede Seite verlangt Anmeldung. Ausnahmen (ohne Anmeldung) stehen in `Program.cs`
+bei `AddRazorPages` als `AllowAnonymousToPage(...)` bzw. `AllowAnonymousToFolder("/Spiele")`.
+Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
+
+### Wichtige Services
+
+| Datei | Aufgabe |
+|---|---|
+| `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
+| `KartenImport.cs`, `KartenCsv.cs`, `QuizletPdf.cs` | Karten importieren (CSV, Quizlet-PDF). |
+| `InhaltPflege.cs`, `BildSpeicher.cs` | Bilder/Inhalte speichern und aufräumen. |
+| `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |
+| `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste), Versionen, Text. |
+| `LernFortschritt.cs` | Lernserie und Tagesprotokoll. |
+| `GruppenDienst.cs` | Gruppen-Auswahl in Stapel-Formularen. |
+| `VokabelSets.cs` | Mitgelieferte Vokabelsets. |
+| `PasswortHasher.cs`, `KontoIdentitaet.cs`, `Wiederherstellung.cs`, `Schluessel.cs` | Anmeldung und Schlüssel. Sicherheitskritisch. |
+| `AiClient.cs`, `LokaleKi.cs`, `ModellBetrieb.cs`, `LibreChat*.cs`, `WebSuche.cs` | KI-Anbindung. Nur auf ausdrücklichen Wunsch ändern. |
+| `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
+| `Umami*.cs` | Besucherstatistik. |
+
+### JavaScript in wwwroot/js
+
+| Datei | Wofür |
+|---|---|
+| `site.js` | Auf jeder Seite: Dunkelmodus, Karten umdrehen, allgemeine Helfer. |
+| `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
+| `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
+| `pruefung.js` | Prüfungsmodus eines Stapels. |
+| `oeffentlich-lernen.js` | Lernen öffentlicher Stapel. |
+| `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
+| `demo.js`, `vorlesen.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `openttd-lobby.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
+
+## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
+
+`Pages/Stapel/Loeschen.cshtml.cs` (gekürzt):
+```csharp
+namespace Karteikarten_WebApp.Pages.Stapel;
+
+public class LoeschenModel : PageModel
+{
+    private readonly AppDbContext _db;
+    public LoeschenModel(AppDbContext db) { _db = db; }
+
+    public Models.Stapel? Stapel { get; set; }
+
+    public async Task<IActionResult> OnGetAsync(int id)
+    {
+        Stapel = await _db.Stapel
+            .FirstOrDefaultAsync(s => s.Id == id && s.UserId == User.Identity!.Name!);
+        if (Stapel is null) return NotFound();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAsync(int id) { … RedirectToPage("/Index"); }
+}
+```
+`Pages/Stapel/Loeschen.cshtml` beginnt mit:
+```
+@page "{id:int}"
+@model Karteikarten_WebApp.Pages.Stapel.LoeschenModel
+@{ ViewData["Title"] = "Stapel löschen"; }
+<div class="container my-4"> … Bootstrap-HTML … </div>
+```
+Regeln daraus:
+- Namespace = `Karteikarten_WebApp.` + Ordnerpfad mit Punkten (`Pages.Stapel`).
+- `OnGet…` zeigt an, `OnPost…` speichert. Formulare mit `method="post"` (Schutz-Token setzt Razor selbst).
+- BESITZ PRÜFEN: Daten eines Nutzers immer mit `UserId == User.Identity!.Name!` filtern.
+  Sonst kann jeder fremde Stapel sehen oder löschen.
+- Der Seitenrahmen kommt automatisch aus `_Layout.cshtml` (über `_ViewStart.cshtml`).
+
+## 5. Häufige Aufgaben: welche Dateien?
+
+| Aufgabe | Dateien |
+|---|---|
+| Text oder Aussehen einer Seite ändern | `Pages/<Bereich>/<Seite>.cshtml`, ggf. `wwwroot/css/site.css` |
+| Eintrag in der Navigationsleiste oder Fußzeile | `Pages/Shared/_Layout.cshtml` |
+| Neues Werkzeug | genau die 4 Stellen aus dem Arbeitsprompt + Browser-Test (Vorbild „pomodoro“, „gluecksrad“) |
+| Werkzeug-Erklärtext / FAQ | `Services/WerkzeugTexte.cs` |
+| Neues Webspiel in der Übersicht | Eintrag in `Spiele/SpielKatalog.cs` + Seite in `Pages/Spiele/<Name>/` |
+| Neue Seite | `Pages/<Bereich>/<Name>.cshtml` + `.cshtml.cs` nach Vorbild einer Nachbarseite |
+| Neues Feld in einer Tabelle | `Models/<Klasse>.cs` + Spalte in `Program.cs` nachziehen (Abschnitt 6) |
+| Neue Tabelle | Klasse in `Models/`, `DbSet` in `Data/AppDbContext.cs`, Anlage-SQL in `Program.cs` beim Start (Vorbild suchen: `datei_suchen "CREATE TABLE IF NOT EXISTS"`) |
+| Fehler auf einer Seite | erst die `.cshtml.cs` der Seite, dann die genutzten Services |
+
+## 6. Datenbank (wichtig, sonst gehen Daten kaputt)
+
+- Die Datenbank wird mit `EnsureCreated()` angelegt. Es gibt KEINE EF-Migrationen.
+  Nie `dotnet ef migrations` benutzen.
+- Kommt ein neues Feld zu einer bestehenden Klasse in `Models/`, fehlt die Spalte in der
+  laufenden Datenbank. Deshalb in `Program.cs` beim Start ergänzen, wie die vorhandenen Zeilen:
+  `DatenbankSchema.SpalteErgaenzen(db, "Stapel", "GruppeId", "INTEGER NULL");`
+  Neue Spalten immer `NULL` erlaubt oder mit `DEFAULT …`, damit alte Zeilen gültig bleiben.
+- Nie Spalten oder Tabellen löschen oder umbenennen. Nie die Datei `karteikarten.db` anfassen.
+  Tests laufen mit eigener Test-Datenbank.
+
+## 7. Sicherheit und Technik-Grenzen
+
+- Content-Security-Policy (in `Program.cs`): Skripte nur von der eigenen Seite und
+  `cdn.jsdelivr.net`. Keine anderen CDNs, keine externen Schriften oder Bibliotheken einbinden.
+- Werkzeuge: kein `<script>`, kein `onclick` im HTML, alles in `wwwroot/js/werkzeuge.js`.
+- Nutzer-HTML immer über `HtmlBereinigung` säubern. In Razor `@Html.Raw(...)` nur für bereits
+  gesäuberten Inhalt.
+- Keine Schlüssel, Passwörter oder Tokens in Code, URLs, Logs oder Fehlermeldungen.
+- Ein JavaScript-Syntaxfehler legt die ganze Seite lahm. `bash entwicklung.sh bauen` prüft das.
+
+## 8. Bauen und testen (Kurzfassung, Einzelheiten im Arbeitsprompt)
+
+```
+bash entwicklung.sh bauen                                  # kompilieren + JS-Syntax prüfen
+dotnet run --project Tests/Spiele.Regression -c Release    # Regressionstests (C#)
+bash entwicklung.sh pruefen                                # Testserver Port 5311 + Browser-Tests
+bash entwicklung.sh pruefen spiele | python                # zusätzliche Testgruppen
+```
+Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh` in
+`GRUPPE_STANDARD=(…)` eingetragen. Vorbild: `Tests/gluecksrad.browser.cjs`.
+
+## 9. Vorgehen bei jeder Aufgabe (Merkliste)
+
+1. Aufgabe in eigenen Worten wiederholen. Unklar? Nachfragen.
+2. Mit `datei_suchen` die betroffenen Dateien finden (Tabelle in Abschnitt 5 hilft).
+3. Ein Vorbild in der Nähe lesen und genauso aufbauen. Nichts erfinden.
+4. Kleine Änderung mit `datei_ersetzen`. Danach bauen, testen, bei Grün committen.
+5. Kurz berichten: welche Dateien, welche Tests, Commit-Hash.
