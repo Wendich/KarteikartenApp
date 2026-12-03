@@ -32,9 +32,12 @@ MODELS = {
         "files": [("Qwen3.5-35B-A3B-Q6_K.gguf", 28852861568)],
         "manifest": ("unsloth/Qwen3.5-35B-A3B-GGUF", "bc014a17be43adabd7066b7a86075ff935c6a4e2", "Q6_K",
                      ["56ddab06cc049b66fee8cff294c0b0e5e848f3381ed0da1a3a16a7bd80e8280a"]),
-        # Hybrides Modell: nur jede 4. Schicht hat volle Attention, KV-Cache ~20 KiB/Token (64k ~1,3 GB VRAM).
-        "ngl": "99", "ncmoe": "24", "mems": "1", "ctx": "65536",
-        "frueher": [{"ngl": "99", "ctx": "16384"}], "params": (34660610688, 34660610688),
+        # Hybrides Modell: nur jede 4. Schicht hat volle Attention, KV-Cache ~20 KiB/Token (256k ~5 GB VRAM).
+        # ncmoe 32: VRAM ~15,4 GB beim Start, ~27 tok/s; 38k-Token-Test: 101 tok/s Einlesen, 17 tok/s Antwort.
+        # Seit NUMA 1 92 GB hat: volles Kontextfenster 256k (n_ctx_train), dafuer mehr Experten im RAM.
+        "ngl": "99", "ncmoe": "32", "mems": "1", "ctx": "262144",
+        "frueher": [{"ngl": "99", "ctx": "16384", "ncmoe": "24"}, {"ngl": "99", "ctx": "65536", "ncmoe": "24"}],
+        "params": (34660610688, 34660610688),
     },
     "devstral24b": {
         "name": "Devstral Small 2 24B (Q4_K_M)",
@@ -43,11 +46,13 @@ MODELS = {
         "files": [("Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf", 14334446752)],
         "manifest": ("unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF", "6e458b8add42681bfd023de5eab93637694aaf82",
                      "Q4_K_M", ["d14ba9edee1bb4c4996a726deb81e49ae81800a3216f0774634238c380aee496"]),
-        # Dichtes Modell, Kontext bis ~95 % von NUMA 1 ausgereizt: KV-Cache ~160 KiB/Token (~24 GiB bei 152k).
-        # 13 der 40 Schichten auf der GPU (VRAM ~16,0 GB), der Rest auf NUMA 1 (gemessen ~28,5 von 30,2 GB).
-        "ngl": "13", "ncmoe": "0", "mems": "1", "ctx": "155648",
-        # Frueher ausgelieferte Einstellung: als laufender Ausgangszustand eines Wechsels weiter erlaubt.
-        "frueher": [{"ngl": "32", "ctx": "16384"}], "params": (23572403200, 23572403200),
+        # Dichtes Modell, KV-Cache ~160 KiB/Token (~40 GiB bei 256k = offizielles Maximum laut Mistral;
+        # die GGUF nennt 393216 per YaRN). Nur 6 der 40 Schichten auf der GPU (VRAM ~13,6 GB beim Start;
+        # ngl 8 waren schon 16,5 GB), Rest auf NUMA 1 (~50 GB). Dadurch nur ~3 tok/s.
+        "ngl": "6", "ncmoe": "0", "mems": "1", "ctx": "262144",
+        # Frueher ausgelieferte Einstellungen: als laufender Ausgangszustand eines Wechsels weiter erlaubt.
+        "frueher": [{"ngl": "32", "ctx": "16384"}, {"ngl": "13", "ctx": "155648"}, {"ngl": "8", "ctx": "262144"}],
+        "params": (23572403200, 23572403200),
     },
     "gptoss120b": {
         "name": "gpt-oss-120b (MXFP4)",

@@ -37,7 +37,7 @@ modelSpecs:
         model: "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
     - name: "qwen-entwicklung"
       label: "Website-Entwicklung (Qwen)"
-      description: "Qwen 3.5 35B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 64k Kontext, schnell. Pro Aufgabe einen neuen Chat beginnen."
+      description: "Qwen 3.5 35B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 256k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -68,7 +68,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -108,7 +108,7 @@ modelSpecs:
           Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.
     - name: "devstral-entwicklung"
       label: "Website-Entwicklung (Devstral)"
-      description: "Devstral Small 2 24B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 152k Kontext, auf Programmieren spezialisiert. Pro Aufgabe einen neuen Chat beginnen."
+      description: "Devstral Small 2 24B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 256k Kontext, auf Programmieren spezialisiert, langsam. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -139,7 +139,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -210,7 +210,7 @@ modelSpecs:
           SO ARBEITEST DU
           1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
              Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Devstral 152.000, gpt-oss 131.000, Qwen 65.000 Tokens). Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
+          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
           3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
              Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
              VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
@@ -283,11 +283,11 @@ endpoints:
         "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K":
           prompt: 0
           completion: 0
-          context: 65536
+          context: 262144
         "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M":
           prompt: 0
           completion: 0
-          context: 155648
+          context: 262144
         "ggml-org/gpt-oss-120b-GGUF:MXFP4":
           prompt: 0
           completion: 0

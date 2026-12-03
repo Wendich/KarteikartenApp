@@ -179,12 +179,12 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(manager.validate(container("devstral24b")), "devstral24b")
 
     def test_context_size_per_model(self):
-        self.assertEqual(manager.ctx("devstral24b"), "155648")
-        self.assertEqual(manager.ctx("qwen35b"), "65536")
+        self.assertEqual(manager.ctx("devstral24b"), "262144")
+        self.assertEqual(manager.ctx("qwen35b"), "262144")
         with patch.object(manager, "command") as run:
             manager.create("devstral24b")
         args = run.call_args.args
-        self.assertEqual(args[args.index("-c") + 1], "155648")
+        self.assertEqual(args[args.index("-c") + 1], "262144")
         falsch = container("devstral24b")
         falsch["Args"][falsch["Args"].index("-c") + 1] = "16384"
         with self.assertRaises(manager.Refused):
@@ -193,9 +193,9 @@ class ManagerTests(unittest.TestCase):
                           "meta": {"n_params": 23572403200, "n_ctx": 16384}}]}
         with patch.object(manager, "api", return_value=meta), self.assertRaises(manager.Refused):
             manager.verify_models("devstral24b")
-        meta["data"][0]["meta"]["n_ctx"] = 155648
+        meta["data"][0]["meta"]["n_ctx"] = 262144
         with patch.object(manager, "api", return_value=meta):
-            self.assertEqual(manager.verify_models("devstral24b")["n_ctx"], 155648)
+            self.assertEqual(manager.verify_models("devstral24b")["n_ctx"], 262144)
 
     def test_running_model_with_previous_settings_is_accepted_only_as_source(self):
         alt = container("devstral24b")
