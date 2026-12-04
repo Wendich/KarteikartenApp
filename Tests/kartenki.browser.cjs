@@ -69,6 +69,50 @@ const crypto = require('node:crypto');
         assert.equal(await p.locator('#tab-csv').getAttribute('aria-selected'), 'true', 'Nach Fehler muss der CSV-Reiter offen sein.');
         console.log('OK: Fehlerhafte CSV wird mit Hinweis im CSV-Reiter abgelehnt.');
 
+        // Karteikarten aus Notiz: alle Kategorien mit Stapeln sichtbar, Karten bearbeitbar, Duplikat übersprungen.
+        await p.goto(base + '/notizen/neu');
+        await p.locator('#Notiz_Titel').fill('Obst Vokabeln Notiz');
+        await p.locator('#editor').evaluate(el => {
+            el.innerHTML = '<p>Überschrift ohne Trenner</p><p>Apfel = apple</p><p>Pflaume = plum</p><p>Traube = grap</p><p>Zitrone = lemon</p>';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await p.locator('#speichernWeiter').click();
+        await p.waitForURL(/\/notizen\/bearbeiten\/\d+$/i);
+        const notizId = p.url().match(/(\d+)$/)[1];
+        await p.goto(base + '/notizen/kartenerstellen/' + notizId);
+        assert.match(await p.locator('#Trenner option:checked').innerText(), /Automatisch.*Frage = Antwort/);
+        assert.match(await p.locator('#erkannt-anzahl').innerText(), /^4 Karten/);
+        const gruppenLabels = await p.locator('#Ziel optgroup').evaluateAll(gs => gs.map(g => g.label));
+        assert(gruppenLabels.some(l => l.includes('Deutsch - Englisch ' + kennung)), 'Eigene Kategorie fehlt: ' + gruppenLabels.join(' | '));
+        assert(gruppenLabels.length >= 3, 'Auch leere/Standard-Kategorien müssen erscheinen: ' + gruppenLabels.join(' | '));
+        const csvId = csvStapelUrl.match(/(\d+)$/)[1];
+        await p.locator('#Ziel').selectOption('s:' + csvId);
+        assert(await p.locator('#neuer-stapel-block').isHidden(), 'Bei vorhandenem Stapel kein Namensfeld.');
+        await p.locator('textarea[name="Hinten"]').nth(2).fill('grape');      // Tippfehler korrigieren
+        await p.locator('.paar-auswahl').nth(3).uncheck();                    // Zitrone weglassen
+        assert.match(await p.locator('#karten-zaehler').innerText(), /3 von 4/);
+        assert.match(await p.locator('#erstellen').innerText(), /3 Karten zum Stapel hinzufügen/);
+        await p.locator('#erstellen').click();
+        await p.waitForURL(new RegExp('/stapel/detail/' + csvId + '$', 'i'));
+        assert.match(await p.locator('.alert-info').first().innerText(), /2 Karten aus der Notiz .* 1 waren schon im Stapel/);
+        const nachNotiz = await p.locator('body').innerText();
+        assert(nachNotiz.includes('grape') && nachNotiz.includes('plum') && !nachNotiz.includes('lemon'));
+
+        // Neuer Stapel in neuer Kategorie
+        await p.goto(base + '/notizen/kartenerstellen/' + notizId);
+        await p.locator('#Ziel').selectOption('neu');
+        assert(await p.locator('#neue-kategorie-block').isVisible());
+        await p.locator('#NeuerGruppenName').fill('Obst ' + kennung);
+        await p.locator('#NeuerStapelName').fill('Obst aus Notiz');
+        await p.locator('#erstellen').click();
+        await p.waitForURL(/\/stapel\/detail\/\d+$/i);
+        assert.match(await p.locator('h1').first().innerText(), /Obst aus Notiz/);
+        assert.match(await p.locator('.alert-info').first().innerText(), /4 Karten aus der Notiz/);
+        await p.goto(base + '/notizen/kartenerstellen/' + notizId);
+        const neueLabels = await p.locator('#Ziel optgroup').evaluateAll(gs => gs.map(g => g.label));
+        assert(neueLabels.some(l => l.includes('Obst ' + kennung) && l.includes('1 Stapel')), 'Neue Kategorie fehlt: ' + neueLabels.join(' | '));
+        console.log('OK: Karten aus Notiz – alle Kategorien sichtbar, bearbeiten, vorhandener und neuer Stapel.');
+
         await p.goto(base + '/');
 
         if (!echt) {

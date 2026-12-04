@@ -231,7 +231,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Standard-Kategorien „Deutsch - Englisch/Französisch/Spanisch“ (`GruppenDienst.StandardNamen`) stehen immer in der Auswahl (Wert `std:<Name>`) und werden beim Speichern für den Benutzer angelegt.
   Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
   (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
-  Kopien öffentlicher Stapel und Karten aus Notizen übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+  Kopien öffentlicher Stapel übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+- **Karteikarten aus Notiz** (`Pages/Notizen/KartenErstellen`): Trennzeichen automatisch (`NotizText.TrennerErkennen`),
+  Ziel-Auswahl zeigt ALLE Kategorien (auch leere und Standard-Kategorien) mit ihren Stapeln; Werte `s:Id` (Stapel),
+  `g:Id`/`std:Name` (neuer Stapel in Kategorie), `neu` (neue Kategorie). Karten sind vor dem Speichern bearbeitbar;
+  gespeichert wird über `KartenImport.KartenHinzufuegenAsync` (Duplikate werden übersprungen). Test: `kartenki`.
 - **Meine Stapel** (Startseite) sind nach Kategorie gruppiert, Filter `?Kategorie=<Id>`.
 - **Öffentliche Karteikarten** haben einen eigenen Reiter: `Pages/Karten/Oeffentlich` (nutzt `Notizen.OeffentlichModel`,
   Suche auch nach Kategorienamen). `/?OeffentlichQ=` leitet dorthin um.

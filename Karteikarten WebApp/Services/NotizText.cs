@@ -43,6 +43,23 @@ public static class NotizText
         ("tab", "\t", "Frage [Tab] Antwort"),
     };
 
+    /// <summary>Wählt das Trennzeichen, mit dem die meisten Karten erkannt werden (bei Gleichstand das weiter oben stehende).</summary>
+    public static string TrennerErkennen(string? html)
+    {
+        var bester = Trenner[0].Schluessel;
+        var meiste = 0;
+        foreach (var t in Trenner)
+        {
+            var anzahl = KartenErkennen(html, t.Schluessel).Count;
+            if (anzahl > meiste)
+            {
+                meiste = anzahl;
+                bester = t.Schluessel;
+            }
+        }
+        return bester;
+    }
+
     /// <summary>Sucht in jeder Zeile nach dem gewählten Trennzeichen (erstes Vorkommen).</summary>
     public static List<KartenPaar> KartenErkennen(string? html, string? trennerSchluessel)
     {

@@ -1,125 +1,192 @@
 @page "{id:int}"
 @model Karteikarten_WebApp.Pages.Notizen.KartenErstellenModel
+@using Karteikarten_WebApp.Models
+@using Karteikarten_WebApp.Pages.Notizen
 @using Karteikarten_WebApp.Services
 @{
     ViewData["Title"] = "Karteikarten aus Notiz";
+    var erkannt = NotizText.Trenner.First(t => t.Schluessel == Model.GenutzterTrenner);
+    var stapelAnzahl = Model.Kategorien.Sum(k => k.Stapel.Count);
 }
 
-<div class="container my-4" style="max-width: 900px;">
+<div class="container my-4" style="max-width: 1000px;">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h1 class="fw-bold mb-0">🃏 Karteikarten aus Notiz</h1>
         <a asp-page="/Notizen/Bearbeiten" asp-route-id="@Model.Notiz!.Id" class="btn btn-outline-secondary btn-lg">⬅️ Zur Notiz</a>
     </div>
-    <p class="text-muted fs-5">Notiz: <strong>@Model.Notiz.Titel</strong></p>
+    <p class="text-muted fs-5 mb-3">Notiz: <strong>@Model.Notiz.Titel</strong></p>
 
-    <div class="alert alert-info">
-        Jede Zeile der Notiz, die das gewählte Trennzeichen enthält, wird zu einer Karte –
-        links davon die <strong>Vorderseite</strong>, rechts die <strong>Rückseite</strong>.
-        Beispiel: <code>Hauptstadt von Frankreich :: Paris</code>
-    </div>
-
-    <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-4">
-        <div>
-            <label for="Trenner" class="form-label fw-semibold mb-1">Trennzeichen</label>
-            <select id="Trenner" name="Trenner" class="form-select" onchange="this.form.submit()">
-                @foreach (var t in NotizText.Trenner)
-                {
-                    <option value="@t.Schluessel" selected="@(t.Schluessel == Model.Trenner)">@t.Name</option>
-                }
-            </select>
+    @* Schritt 1: Trennzeichen *@
+    <form method="get" class="card mb-3" id="schritt-trenner">
+        <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+            <div class="flex-grow-1">
+                <label for="Trenner" class="form-label fw-semibold mb-1">1️⃣ Wie sind Frage und Antwort in der Notiz getrennt?</label>
+                <select id="Trenner" name="Trenner" class="form-select form-select-lg" onchange="this.form.submit()">
+                    <option value="@KartenErstellenModel.Automatisch" selected="@(Model.Trenner == KartenErstellenModel.Automatisch)">✨ Automatisch erkennen (gefunden: @erkannt.Name)</option>
+                    @foreach (var t in NotizText.Trenner)
+                    {
+                        <option value="@t.Schluessel" selected="@(t.Schluessel == Model.Trenner)">@t.Name – @Model.AnzahlJeTrenner[t.Schluessel] Karten</option>
+                    }
+                </select>
+                <div class="form-text">Jede Zeile mit dem Trennzeichen wird zu einer Karte: links die Vorderseite, rechts die Rückseite. Beispiel: <code>Hauptstadt von Frankreich :: Paris</code></div>
+            </div>
+            <noscript><button type="submit" class="btn btn-outline-primary">Neu erkennen</button></noscript>
+            <span class="badge bg-primary fs-6" id="erkannt-anzahl">@Model.Paare.Count Karten erkannt</span>
         </div>
-        <noscript><button type="submit" class="btn btn-outline-primary">Neu erkennen</button></noscript>
-        <span class="badge bg-primary fs-6 ms-auto">@Model.Paare.Count Karten erkannt</span>
     </form>
 
     @if (!string.IsNullOrWhiteSpace(Model.Fehler))
     {
-        <div class="alert alert-danger">@Model.Fehler</div>
+        <div class="alert alert-danger" role="alert" id="kartenerstellen-fehler">@Model.Fehler</div>
     }
 
     @if (Model.Paare.Count == 0)
     {
         <div class="alert alert-warning fs-5">
-            Mit diesem Trennzeichen wurden keine Karten gefunden. Wähle oben ein anderes Trennzeichen
-            oder schreibe in der Notiz Zeilen wie <code>Frage :: Antwort</code>
-            (Tipp: Der Knopf „🃏 ::“ in der Editor-Leiste fügt eine solche Zeile ein).
+            In dieser Notiz wurden keine Karten gefunden. Schreibe in der Notiz Zeilen wie
+            <code>Frage :: Antwort</code> (der Knopf „🃏 ::“ in der Editor-Leiste fügt eine solche Zeile ein)
+            oder wähle oben ein anderes Trennzeichen.
         </div>
     }
     else
     {
-        <form method="post" asp-route-id="@Model.Notiz.Id">
+        <form method="post" asp-route-id="@Model.Notiz.Id" id="karten-formular">
             <input type="hidden" name="Trenner" value="@Model.Trenner" />
 
+            @* Schritt 2: Ziel – alle Kategorien mit ihren Stapeln *@
             <div class="card mb-3">
-                <div class="card-body row g-3">
-                    <div class="col-md-6">
-                        <label for="ZielStapelId" class="form-label fw-semibold">Ziel-Stapel</label>
-                        <select id="ZielStapelId" name="ZielStapelId" class="form-select form-select-lg">
-                            <option value="0">➕ Neuen Stapel anlegen</option>
-                            @foreach (var s in Model.MeineStapel)
-                            {
-                                <option value="@s.Id" selected="@(s.Id == Model.ZielStapelId)">@s.Name</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-6" id="neuer-stapel-block">
-                        <label for="NeuerStapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
-                        <input id="NeuerStapelName" name="NeuerStapelName" class="form-control form-control-lg" value="@(Model.NeuerStapelName ?? Model.Notiz.Titel)" maxlength="100" />
-                    </div>
-                    <div class="col-12">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="AuchUmgekehrt" name="AuchUmgekehrt" value="true" />
-                            <label class="form-check-label" for="AuchUmgekehrt">🔄 Zusätzlich umgekehrte Karten anlegen (Rückseite → Vorderseite)</label>
+                <div class="card-body">
+                    <label for="Ziel" class="form-label fw-semibold">2️⃣ Wohin sollen die Karten?</label>
+                    <select id="Ziel" name="Ziel" class="form-select form-select-lg" required>
+                        @foreach (var k in Model.Kategorien)
+                        {
+                            <optgroup label="📁 @k.Name · @k.Stapel.Count Stapel">
+                                @if (k.Wert.Length > 0)
+                                {
+                                    <option value="@k.Wert" selected="@(Model.Ziel == k.Wert)">➕ Neuer Stapel in „@k.Name“</option>
+                                }
+                                @foreach (var s in k.Stapel)
+                                {
+                                    <option value="s:@s.Id" selected="@(Model.Ziel == "s:" + s.Id)">📚 @s.Name · @s.Karten Karten</option>
+                                }
+                            </optgroup>
+                        }
+                        <optgroup label="Neue Kategorie">
+                            <option value="@GruppenDienst.NeuWert" selected="@(Model.Ziel == GruppenDienst.NeuWert)">➕ Neuer Stapel in einer neuen Kategorie …</option>
+                        </optgroup>
+                    </select>
+                    <div class="form-text">@Model.Kategorien.Count(k => k.Wert.Length > 0) Kategorien, @stapelAnzahl Stapel. Kategorien verwaltest du unter <a asp-page="/Stapel/Gruppen">📁 Kategorien</a>.</div>
+
+                    <div class="row g-3 mt-1" id="neuer-stapel-block">
+                        <div class="col-md-6" id="neue-kategorie-block">
+                            <label for="NeuerGruppenName" class="form-label fw-semibold">Name der neuen Kategorie</label>
+                            <input id="NeuerGruppenName" name="NeuerGruppenName" value="@Model.NeuerGruppenName" class="form-control"
+                                   maxlength="@Gruppe.NameMaxLaenge" placeholder="z. B. Biologie" />
+                        </div>
+                        <div class="col-md-6">
+                            <label for="NeuerStapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
+                            <input id="NeuerStapelName" name="NeuerStapelName" class="form-control" value="@(Model.NeuerStapelName ?? Model.Notiz.Titel)" maxlength="100" />
                         </div>
                     </div>
+
+                    <div class="form-check form-switch mt-3">
+                        <input class="form-check-input" type="checkbox" id="AuchUmgekehrt" name="AuchUmgekehrt" value="true" checked="@Model.AuchUmgekehrt" />
+                        <label class="form-check-label" for="AuchUmgekehrt">🔄 Zusätzlich umgekehrte Karten anlegen (Rückseite → Vorderseite)</label>
+                    </div>
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="h5 mb-0">Vorschau</h2>
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="alle-waehlen" checked />
-                    <label class="form-check-label" for="alle-waehlen">Alle auswählen</label>
+            @* Schritt 3: Karten prüfen und bearbeiten *@
+            <div class="card mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h2 class="h5 mb-0">3️⃣ Karten prüfen <span class="text-muted fw-normal small">– Text lässt sich hier noch ändern</span></h2>
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="text-muted" id="karten-zaehler"></span>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="alle-waehlen" />
+                                <label class="form-check-label" for="alle-waehlen">Alle</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="karten-vorschau">
+                        @for (var i = 0; i < Model.Paare.Count; i++)
+                        {
+                            var p = Model.Paare[i];
+                            var an = Model.Angehakt?.Contains(i) ?? true;
+                            <div class="karten-zeile @(an ? "" : "aus")">
+                                <input class="form-check-input paar-auswahl" type="checkbox" name="Auswahl" value="@i" checked="@an" aria-label="Karte @(i + 1) übernehmen" />
+                                <textarea name="Vorne" class="form-control form-control-sm" rows="1" maxlength="@KartenErstellenModel.MaxVorne" aria-label="Vorderseite @(i + 1)">@p.Frage</textarea>
+                                <textarea name="Hinten" class="form-control form-control-sm" rows="1" maxlength="@KartenErstellenModel.MaxHinten" aria-label="Rückseite @(i + 1)">@p.Antwort</textarea>
+                            </div>
+                        }
+                    </div>
                 </div>
             </div>
 
-            <div class="list-group mb-4">
-                @for (var i = 0; i < Model.Paare.Count; i++)
-                {
-                    var p = Model.Paare[i];
-                    <label class="list-group-item d-flex gap-3 align-items-start">
-                        <input class="form-check-input mt-1 paar-auswahl" type="checkbox" name="Auswahl" value="@i" checked />
-                        <span class="flex-grow-1 row g-2">
-                            <span class="col-md-6"><span class="text-muted small d-block">Vorderseite</span><span class="fw-semibold">@p.Frage</span></span>
-                            <span class="col-md-6"><span class="text-muted small d-block">Rückseite</span>@p.Antwort</span>
-                        </span>
-                    </label>
-                }
-            </div>
-
-            <button type="submit" class="btn btn-success btn-lg btn-gross">🃏 Ausgewählte Karten erstellen</button>
+            <button type="submit" class="btn btn-success btn-lg btn-gross" id="erstellen">🃏 Karten erstellen</button>
         </form>
     }
 </div>
 
+<style>
+    .karten-vorschau { display: grid; gap: .4rem; max-height: 60vh; overflow-y: auto; padding-right: .25rem; }
+    .karten-zeile { display: grid; grid-template-columns: auto 1fr 1fr; gap: .5rem; align-items: start; }
+    .karten-zeile .form-check-input { margin-top: .55rem; }
+    .karten-zeile textarea { resize: vertical; min-height: 2.1rem; }
+    .karten-zeile.aus textarea { opacity: .45; }
+    @@media (max-width: 576px) { .karten-zeile { grid-template-columns: auto 1fr; } .karten-zeile textarea + textarea { grid-column: 2; } }
+</style>
+
 @section Scripts {
     <script>
         (function () {
+            var formular = document.getElementById('karten-formular');
+            if (!formular) return;
+            var kisten = Array.prototype.slice.call(document.querySelectorAll('.paar-auswahl'));
             var alle = document.getElementById('alle-waehlen');
-            if (alle) {
-                alle.addEventListener('change', function () {
-                    document.querySelectorAll('.paar-auswahl').forEach(function (c) { c.checked = alle.checked; });
-                });
+            var zaehler = document.getElementById('karten-zaehler');
+            var knopf = document.getElementById('erstellen');
+            var umgekehrt = document.getElementById('AuchUmgekehrt');
+            var ziel = document.getElementById('Ziel');
+            var stapelBlock = document.getElementById('neuer-stapel-block');
+            var katBlock = document.getElementById('neue-kategorie-block');
+            var katFeld = document.getElementById('NeuerGruppenName');
+
+            function aktualisieren() {
+                var n = kisten.filter(function (c) { return c.checked; }).length;
+                kisten.forEach(function (c) { c.closest('.karten-zeile').classList.toggle('aus', !c.checked); });
+                alle.checked = n === kisten.length;
+                alle.indeterminate = n > 0 && n < kisten.length;
+                zaehler.textContent = n + ' von ' + kisten.length + ' ausgewählt';
+                var gesamt = umgekehrt.checked ? n * 2 : n;
+                var wohin = ziel.value.indexOf('s:') === 0 ? ' zum Stapel hinzufügen' : ' als neuen Stapel speichern';
+                knopf.textContent = '🃏 ' + gesamt + (gesamt === 1 ? ' Karte' : ' Karten') + wohin;
+                knopf.disabled = n === 0;
+                var neuerStapel = ziel.value.indexOf('s:') !== 0;
+                var neueKat = ziel.value === '@GruppenDienst.NeuWert';
+                stapelBlock.classList.toggle('d-none', !neuerStapel);
+                katBlock.classList.toggle('d-none', !neueKat);
+                katFeld.required = neueKat;
             }
-            var ziel = document.getElementById('ZielStapelId');
-            var block = document.getElementById('neuer-stapel-block');
-            if (ziel && block) {
-                var umschalten = function () {
-                    block.style.display = ziel.value === '0' ? '' : 'none';
-                };
-                ziel.addEventListener('change', umschalten);
-                umschalten();
-            }
+            alle.addEventListener('change', function () {
+                kisten.forEach(function (c) { c.checked = alle.checked; });
+                aktualisieren();
+            });
+            kisten.forEach(function (c) { c.addEventListener('change', aktualisieren); });
+            umgekehrt.addEventListener('change', aktualisieren);
+            ziel.addEventListener('change', function () {
+                aktualisieren();
+                if (ziel.value === '@GruppenDienst.NeuWert') katFeld.focus();
+            });
+            // Textfelder wachsen mit dem Inhalt
+            document.querySelectorAll('.karten-zeile textarea').forEach(function (t) {
+                var anpassen = function () { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+                t.addEventListener('input', anpassen);
+                anpassen();
+            });
+            aktualisieren();
         })();
     </script>
 }
