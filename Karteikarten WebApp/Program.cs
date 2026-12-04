@@ -882,6 +882,21 @@ var openttdTypen = new FileExtensionContentTypeProvider();
 openttdTypen.Mappings[".data"] = "application/octet-stream";
 app.UseWhen(k => k.Request.Path.StartsWithSegments("/spiele/openttd/engine"), zweig =>
     zweig.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = openttdTypen }));
+// Börsenspiel-Seite mit Versionsnummern an app.js/markt.js/style.css (sonst zeigt Cloudflare nach
+// einem Deploy bis zu 4 Std. die alten Dateien), siehe Services/Boerse/BoersenSeite.cs.
+app.Use(async (kontext, next) =>
+{
+    if (!(HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
+        || !kontext.Request.Path.Equals(Karteikarten_WebApp.Services.Boerse.BoersenSeite.Pfad, StringComparison.OrdinalIgnoreCase))
+    {
+        await next();
+        return;
+    }
+    kontext.Response.ContentType = "text/html; charset=utf-8";
+    kontext.Response.Headers.CacheControl = "no-cache";
+    var html = Karteikarten_WebApp.Services.Boerse.BoersenSeite.Html(app.Environment.WebRootPath);
+    if (HttpMethods.IsGet(kontext.Request.Method)) await kontext.Response.WriteAsync(html);
+});
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen });
 // Doppelte Inhalte vermeiden: /Werkzeuge und /werkzeuge sind sonst dieselbe Seite.
 // Der Freigabe-Link enthält einen Schlüssel, bei dem die Schreibweise zählt, und bleibt unberührt.

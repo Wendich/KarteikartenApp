@@ -261,6 +261,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `BoersenMotor` prüft alle 20 s offene Orders aller Nutzer, `BoersenStand.cs` = JSON-Spielstand (Feldnamen wie in app.js).
 - Speicher: Tabelle `BoersenDepots` (UserId, Daten = JSON, Geaendert); Konto löschen entfernt sie (`VergessenAsync` + DELETE).
 - Schnittstelle `/boerse/api/*` in `Program.cs` (Ratenbegrenzung „boerse“, POST nur als JSON). Test: `Tests/boerse.browser.cjs`
+- `index.html` des Spiels wird über `BoersenSeite.cs` mit `?v=<hash>` an js/css ausgeliefert (Cloudflare-Zwischenspeicher).
 - Reiter Krypto / Stufe 1–3 / Tops & Flops: Oberfläche `wwwroot/boerse/spiel/markt.js`; Index-Mitglieder in `indizes.json`
   (erzeugt mit `python3 deploy/boerse/indizes_erzeugen.py [ids]` aus Wikipedia, alle paar Monate neu). Server `BoersenMarkt.cs`:
   holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
