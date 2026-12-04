@@ -95,7 +95,7 @@ const seenRej = new Set();
 function renderHeader() {
   $('#kpis').innerHTML = [
     ['Gesamtwert', money(S.total)],
-    ['Gewinn/Verlust', `<span class="${cls(S.pnl)}">${signed(S.pnl)}<small>${pct(S.pnlPct)}</small></span>`],
+    ['Gewinn/Verlust', `<span class="${cls(S.pnl)}" title="${esc(pnlErklaerung())}">${signed(S.pnl)}<small>${pct(S.pnlPct)}</small></span>`],
     ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`],
     ['Verfügbar', money(S.available)],
   ].map(([l, v]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('')
@@ -105,15 +105,64 @@ function renderHeader() {
   $('#unitAmtBtn').textContent = cs(base());
 }
 
+// Woraus sich Gewinn/Verlust zusammensetzt (Tooltip in der Kopfzeile)
+function pnlErklaerung() {
+  const rest = S.pnl - S.unrealized - S.realized;
+  return `Gesamtwert ${money(S.total)} − Einsatz ${money(S.netDeposits)} = ${signed(S.pnl)}\n`
+    + `davon offene Positionen ${signed(S.unrealized)} (inkl. Kaufgebühren)\n`
+    + `davon realisiert ${signed(S.realized)} (verkaufte Positionen)`
+    + (Math.abs(rest) >= 0.01 ? `\nRest ${signed(rest)}` : '')
+    + `\nGebühren insgesamt: ${money(S.fees)}`;
+}
+
 function setView(v) {
+  const wechsel = v !== view;
+  if (wechsel) scrollPos[view] = window.scrollY;
   view = v; localStorage.setItem('boerse-view', v);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (S?.initialized) renderView();
   if (v === 'trade' && T.symbol && !T.quote && S?.initialized) openSymbol(T.symbol);
   if (window.marktAnzeigen) window.marktAnzeigen(v);   // Reiter Krypto / Stufe 1–3 / Tops & Flops (markt.js)
+  if (wechsel) scrollWieder(scrollPos[v] || 0);
 }
-$$('#tabs button').forEach(b => b.onclick = () => setView(b.dataset.view));
+// Klick auf einen Reiter: dieser Reiter so, wie man ihn verlassen hat. Nochmal „Handeln“ bei offenem Wert → zur Suche.
+$$('#tabs button').forEach(b => b.onclick = () => {
+  NAV.length = 0;
+  if (b.dataset.view === 'trade' && view === 'trade' && T.symbol) handelStart();
+  else setView(b.dataset.view);
+});
+
+/* ───────── Zurück-Navigation ───────── */
+const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
+const scrollPos = {};    // Scrollposition je Reiter
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen',
+  krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
+// Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
+function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
+function zurueckText() {
+  const z = NAV[NAV.length - 1];
+  $('#btnBack').textContent = '← Zurück' + (!z ? ' zur Suche' : z.sym ? ' zu ' + (z.name || z.sym) : ' zu ' + VIEW_NAME[z.view]);
+}
+function handelStart() {
+  T.symbol = null; T.quote = null; localStorage.removeItem('boerse-sym');
+  $('#tradeMain').classList.add('hidden'); $('#backBar').classList.add('hidden'); $('#tradeEmpty').classList.remove('hidden');
+  if (view !== 'trade') setView('trade');
+  window.scrollTo(0, 0);
+}
+function zurueck() {
+  const z = NAV.pop();
+  if (!z) { handelStart(); return; }
+  if (z.sym) { openSymbol(z.sym, undefined, false); return; }
+  scrollPos[z.view] = z.scroll;
+  setView(z.view);
+}
+$('#btnBack').onclick = zurueck;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || view !== 'trade' || !T.symbol || !$('#modalBg').classList.contains('hidden')) return;
+  if (e.target.closest('input, select, textarea')) return;
+  zurueck();
+});
 
 function renderView() {
   if (view === 'overview') renderOverview();
@@ -284,12 +333,19 @@ $$('#quickPicks .chip').forEach(c => c.onclick = () => openSymbol(c.dataset.s));
 /* ───────── Handeln ───────── */
 // Bruchstücke: laut Einstellung – Kryptowährungen immer (wie beim Server, BoersenSpiel.OrderAsync).
 const bruch = () => !!S?.settings?.fractional || T.quote?.type === 'CRYPTOCURRENCY';
-async function openSymbol(sym, side) {
+async function openSymbol(sym, side, merken = true) {
+  if (merken) {
+    if (view !== 'trade') NAV.push({ view, scroll: window.scrollY });
+    else if (T.symbol && T.symbol !== sym) NAV.push({ sym: T.symbol, name: T.quote?.name });
+    if (NAV.length > 30) NAV.shift();
+  }
   T.symbol = sym; localStorage.setItem('boerse-sym', sym);
   if (side) setSide(side);
   if (view !== 'trade') setView('trade');
   $('#tradeEmpty').classList.add('hidden');
   $('#tradeMain').classList.remove('hidden');
+  $('#backBar').classList.remove('hidden'); zurueckText();
+  window.scrollTo(0, 0);
   $('#instHead').innerHTML = `<div class="muted">Lade ${esc(sym)} …</div>`;
   T.quote = null; T.chart = null;
   ['oLimit', 'oStop'].forEach(id => $('#' + id).value = '');
@@ -367,7 +423,7 @@ $$('#chartRange button').forEach(b => b.onclick = () => {
 
 function renderTradeSide() {
   if (!S?.initialized) return;
-  if (!T.symbol) { $('#tradeEmpty').classList.remove('hidden'); $('#tradeMain').classList.add('hidden'); return; }
+  if (!T.symbol) { $('#tradeEmpty').classList.remove('hidden'); $('#tradeMain').classList.add('hidden'); $('#backBar').classList.add('hidden'); return; }
   if (!T.quote) return;
   renderInst();
   const os = S.orders.filter(o => o.status === 'open' && o.symbol === T.symbol);
@@ -611,9 +667,22 @@ function orderRows(list, open, showName = true) {
         <td><div class="acts">${o.type !== 'market' ? `<button class="btn small ghost" data-edit="${o.id}">Ändern</button>` : ''}<button class="btn small danger" data-cancel="${o.id}">Streichen</button></div></td>`
       : `<td><span class="tag ${o.status}">${STATUS[o.status]}</span></td>
         <td class="r">${o.filledPrice != null ? px(o.filledPrice, o.currency) : '–'}<div class="sub">${o.closedAt ? dt(o.closedAt) : ''}</div></td>
-        <td class="muted">${esc(o.reason || '')}</td>`}
+        <td class="muted info">${orderInfo(o)}</td>`}
     </tr>`;
   }).join('');
+}
+// Info zur erledigten Order: Ausführung mit Betrag, Gebühr und Gewinn – sonst der Grund
+function orderInfo(o) {
+  if (o.status === 'filled') {
+    const t = S.transactions.find(x => x.orderId === o.id);
+    if (!t) return '';
+    const teile = [(t.side === 'buy' ? 'Bezahlt ' : 'Erlös ') + money(t.total)];
+    if (t.fee) teile.push('Gebühr ' + money(t.fee));
+    if (t.realized != null) teile.push(`<span class="${cls(t.realized)}">G/V ${signed(t.realized)}</span>`);
+    return teile.join(' · ');
+  }
+  if (o.reason) return esc(o.reason);
+  return { cancelled: 'Von dir gestrichen', expired: 'Gültigkeit abgelaufen', rejected: 'Abgelehnt' }[o.status] || '';
 }
 function bindOrderActs(sel) {
   $$(sel + ' [data-cancel]').forEach(b => b.onclick = async e => {

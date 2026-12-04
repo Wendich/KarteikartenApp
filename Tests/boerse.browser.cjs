@@ -95,6 +95,18 @@ const assert = require('node:assert/strict');
         await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s="SIE.DE"]').click();
         await s2.locator('#instHead h1').waitFor({ timeout: 30000 });
         console.log('OK: Stufe 1 aufklappbar, Klick öffnet Wert zum Handeln.');
+        // Zurück-Knopf: zurück in Stufe 1, DAX weiterhin aufgeklappt
+        assert.match(await s2.locator('#btnBack').innerText(), /Zurück zu Stufe 1/);
+        await s2.locator('#btnBack').click();
+        await s2.locator('#v-stufe1.on details[data-id="dax"][open] tr[data-s="SIE.DE"]').waitFor();
+        // Nochmal „Handeln“ bei offenem Wert → zur Suche
+        await s2.locator('#tabs button[data-view="trade"]').click();
+        await s2.locator('#instHead h1').waitFor({ timeout: 30000 });
+        await s2.locator('#tabs button[data-view="trade"]').click();
+        await s2.locator('#tradeEmpty:not(.hidden)').waitFor();
+        console.log('OK: Zurück-Knopf und erneuter Reiter-Klick.');
+        await s2.locator('#tabs button[data-view="orders"]').click();
+        assert.match(await s2.locator('#pastOrders').innerText(), /Bezahlt .*€/, 'Info-Spalte bei ausgeführten Orders.');
         for (const [stufe, name] of [['stufe2', 'MDAX 50'], ['stufe3', 'Russell 2000']]) {
             await s2.locator(`#tabs button[data-view="${stufe}"]`).click();
             await s2.locator(`#v-${stufe} summary`, { hasText: name }).waitFor();

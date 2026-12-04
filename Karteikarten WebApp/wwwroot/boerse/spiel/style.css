@@ -211,3 +211,6 @@ main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 .tbl.eng th { font-size: 10.5px; letter-spacing: 0; }
 .tbl.eng td.name, .tbl.eng th.nm { width: auto; }
 .tbl.eng .sub { font-size: 11px; }
+/* Zurück-Knopf über einem geöffneten Wertpapier */
+.zurueck-leiste { margin-bottom: 12px; }
+.tbl td.info { white-space: normal; min-width: 180px; font-size: 12.5px; }
