@@ -237,7 +237,9 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **KI-Karteikarten speichern**: Name startet leer, muss neu sein (kein vorhandener eigener Stapelname), Kategorie Pflicht.
 
 ## Werkzeuge (Stand Dezember 2026)
-- Liste in `Pages/Werkzeuge/Index.cshtml.cs` (`Alle`), Oberfläche je `case` in `Index.cshtml`, Logik je Funktion in `wwwroot/js/werkzeuge.js`.
-- `EigeneReiter` (rechner, qr, gluecksrad) stehen als eigene Reiter oben und nicht im Werkzeuge-Menü (`ImMenue`); URLs bleiben `/werkzeuge/<slug>`.
-- Neu: `datum` (Datumsrechner & Prüfungs-Countdown), `stoppuhr` (Stoppuhr & Timer), `textvergleich`, `gruppen` (Gruppen einteilen).
-- Browser-Test `Tests/werkzeuge.browser.cjs` (in der Standardgruppe) lädt jedes Werkzeug und prüft die neuen.
+- Nur noch drei Werkzeuge: `rechner`, `qr`, `gluecksrad` – jedes als eigener Reiter oben (`IndexModel.EigeneReiter`),
+  URLs `/werkzeuge/<slug>`. Kein Werkzeuge-Menü mehr; alle anderen Werkzeuge wurden gelöscht (Code, Texte, Tests).
+- Lernplan (`/Werkzeuge/Lernplan`) ist über „🗓️ Lernplan“ bei „Meine Stapel“ erreichbar.
+- Konto-Knöpfe (Passwort ändern … Konto löschen) und ganz unten „Info & Wiki“ liegen im Menü „⚙️ Einstellungen“
+  (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.
+- Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.

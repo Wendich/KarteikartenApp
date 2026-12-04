@@ -51,16 +51,17 @@
     // Taschenrechner, QR-Code und Glücksrad haben eigene Reiter; dann ist „Werkzeuge“ nicht aktiv.
     var werkzeugSlug = aktuelleSeite.Equals("/Werkzeuge/Index", StringComparison.OrdinalIgnoreCase) ? ViewContext.RouteData.Values["tool"] as string : null;
     var eigenerWerkzeugReiter = Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter.Any(r => r.Slug == werkzeugSlug);
-    var werkzeugeAktiv = aktuelleSeite.StartsWith("/Werkzeuge", StringComparison.OrdinalIgnoreCase) && !eigenerWerkzeugReiter;
+
     var communityAktiv = aktuelleSeite.StartsWith("/Community", StringComparison.OrdinalIgnoreCase);
     var infoAktiv = aktuelleSeite.Equals("/Info", StringComparison.OrdinalIgnoreCase);
+    var einstellungenAktiv = infoAktiv || aktuelleSeite.StartsWith("/Konto/", StringComparison.OrdinalIgnoreCase);
     var spieleAktiv = aktuelleSeite.StartsWith("/Spiele", StringComparison.OrdinalIgnoreCase);
     var statistikAktiv = aktuelleSeite.StartsWith("/Statistik", StringComparison.OrdinalIgnoreCase);
     var kartenKiAktiv = aktuelleSeite.StartsWith("/KartenKi", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -95,24 +96,6 @@
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
                         </li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link nav-tab dropdown-toggle @(werkzeugeAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🧰 Werkzeuge</a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="">Alle Werkzeuge</a></li>
-                                @foreach (var gruppe in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.ImMenue.GroupBy(w => w.Gruppe))
-                                {
-                                    <li><h6 class="dropdown-header">@gruppe.Key</h6></li>
-                                    @foreach (var w in gruppe)
-                                    {
-                                        <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="@w.Slug">@w.Symbol @w.Name</a></li>
-                                    }
-                                }
-                                @if (angemeldet)
-                                {
-                                    <li><a class="dropdown-item" asp-page="/Werkzeuge/Lernplan">🗓️ Lernplan</a></li>
-                                }
-                            </ul>
-                        </li>
                         @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
                         {
                             <li class="nav-item">
@@ -139,9 +122,6 @@
                             <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
                         </li>
                         }
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(infoAktiv ? "active" : "")" asp-page="/Info">ℹ️ Info &amp; Wiki</a>
-                        </li>
                     </ul>
                     <div class="nav-account-actions d-flex flex-column gap-2 py-2 py-xl-0">
                         @if (StatistikZugriff.IstAdm(User))
@@ -153,16 +133,24 @@
                             <div class="nav-account-row">
                                 <span class="text-white small">👤 @User.Identity.Name</span>
                                 <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
-                                <a asp-page="/Konto/PasswortAendern" class="btn btn-outline-light btn-sm">🔒 Passwort ändern</a>
-                                <a asp-page="/Konto/Ki" class="btn btn-outline-light btn-sm">KI &amp; API-Schlüssel</a>
-                                <a asp-page="/Konto/PcBruecke" class="btn btn-outline-light btn-sm" title="KI auf dem eigenen PC programmieren lassen">🖥️ PC-Brücke</a>
-                            </div>
-                            <div class="nav-account-row">
-                                <a asp-page="/Konto/Wiederherstellungscode" class="btn btn-outline-light btn-sm" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a>
-                                <form method="post" asp-page="/Konto/Abmelden" class="m-0">
-                                    <button type="submit" class="btn btn-outline-light btn-sm">Abmelden</button>
-                                </form>
-                                <a asp-page="/Konto/Loeschen" class="btn btn-konto-loeschen btn-sm" title="Konto und alle Daten löschen">Konto löschen</a>
+                                <div class="dropdown">
+                                    <button type="button" id="einstellungen-knopf" class="btn btn-outline-light btn-sm dropdown-toggle @(einstellungenAktiv ? "active" : "")"
+                                            data-bs-toggle="dropdown" aria-expanded="false">⚙️ Einstellungen</button>
+                                    <ul class="dropdown-menu dropdown-menu-end" id="einstellungen-menue">
+                                        <li><a class="dropdown-item" asp-page="/Konto/PasswortAendern">🔒 Passwort ändern</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Konto/Ki">🤖 KI &amp; API-Schlüssel</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Konto/PcBruecke" title="KI auf dem eigenen PC programmieren lassen">🖥️ PC-Brücke</a></li>
+                                        <li><a class="dropdown-item" asp-page="/Konto/Wiederherstellungscode" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a></li>
+                                        <li>
+                                            <form method="post" asp-page="/Konto/Abmelden" class="m-0">
+                                                <button type="submit" class="dropdown-item">🚪 Abmelden</button>
+                                            </form>
+                                        </li>
+                                        <li><a class="dropdown-item text-danger" asp-page="/Konto/Loeschen" title="Konto und alle Daten löschen">🗑️ Konto löschen</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item @(infoAktiv ? "active" : "")" asp-page="/Info">ℹ️ Info &amp; Wiki</a></li>
+                                    </ul>
+                                </div>
                             </div>
                         }
                         else
@@ -171,6 +159,7 @@
                                 <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
                                 <a asp-page="/Konto/Login" class="btn btn-outline-light btn-sm">Anmelden</a>
                                 <a asp-page="/Konto/Registrieren" class="btn btn-light btn-sm">Registrieren</a>
+                                <a asp-page="/Info" class="btn btn-outline-light btn-sm @(infoAktiv ? "active" : "")" title="Info &amp; Wiki">ℹ️ Info</a>
                             </div>
                         }
                     </div>
@@ -188,7 +177,6 @@
         <div class="container py-2">
             &copy; @DateTime.Now.Year - BlueprintHub: Karteikarten, Notizen &amp; AI Chat
             <span class="mx-1">·</span><a asp-page="/Info" class="text-muted">Info &amp; Wiki</a>
-            <span class="mx-1">·</span><a asp-page="/Werkzeuge/Index" asp-route-tool="" class="text-muted">Werkzeuge</a>
             <span class="mx-1">·</span><a asp-page="/Community/Index" class="text-muted">Community</a>
             <span class="mx-1">·</span><a asp-page="/Privacy" class="text-muted">Datenschutz</a>
             <span class="mx-1">·</span><a asp-page="/Impressum" class="text-muted">Impressum</a>

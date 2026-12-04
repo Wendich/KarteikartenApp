@@ -15,15 +15,16 @@ const assert = require('node:assert/strict');
         assert.equal(r.status(), 200, url);
     };
     try {
-        // Übersicht: Werkzeuge mit eigenem Reiter stehen nicht im Menü.
+        // Nur noch drei Werkzeuge, jedes mit eigenem Reiter; kein Werkzeuge-Menü und kein Info-Reiter links.
         await laden('/werkzeuge');
-        const menue = (await p.locator('header .dropdown-menu').first().innerText());
-        for (const name of ['Taschenrechner', 'QR-Code-Generator', 'Glücksrad']) assert(!menue.includes(name), 'Noch im Menü: ' + name);
-        for (const name of ['Datumsrechner', 'Stoppuhr', 'Texte vergleichen', 'Gruppen einteilen']) assert(menue.includes(name), 'Fehlt im Menü: ' + name);
-        const slugs = await p.locator('main a[href^="/werkzeuge/"], .container a[href^="/werkzeuge/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))]);
-        assert(slugs.length >= 20, 'Zu wenige Werkzeuge: ' + slugs.length);
+        const kopf = p.locator('header');
+        assert.equal(await kopf.getByRole('button', { name: /Werkzeuge/ }).count() + await kopf.getByRole('link', { name: /🧰 Werkzeuge/ }).count(), 0, 'Werkzeuge-Menü muss weg sein.');
+        assert.equal(await kopf.locator('.navbar-nav').getByRole('link', { name: /Info/ }).count(), 0, 'Info & Wiki darf nicht mehr links stehen.');
+        const slugs = await p.locator('main a[href^="/werkzeuge/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))]);
+        assert.deepEqual(slugs.sort(), ['/werkzeuge/gluecksrad', '/werkzeuge/lernplan', '/werkzeuge/qr', '/werkzeuge/rechner']);
+        for (const weg of ['passwort', 'pomodoro', 'subnetz', 'datum'])
+            assert.equal((await p.goto(base + '/werkzeuge/' + weg)).status(), 404, weg + ' muss gelöscht sein.');
 
-        // Eigene Reiter: genau einer aktiv, „Werkzeuge“ nicht.
         for (const [slug, reiter] of [['rechner', 'Taschenrechner'], ['qr', 'QR-Code'], ['gluecksrad', 'Glücksrad']]) {
             await laden('/');
             await p.locator('#nav-' + slug).click();
@@ -31,65 +32,43 @@ const assert = require('node:assert/strict');
             const aktiv = await p.locator('header .nav-tab.active').allInnerTexts();
             assert.equal(aktiv.length, 1, slug + ': ' + aktiv.join('|'));
             assert.match(aktiv[0], new RegExp(reiter));
-        }
-        console.log('OK: Taschenrechner, QR-Code und Glücksrad haben eigene Reiter, das Menü enthält die neuen Werkzeuge.');
-
-        // Jedes Werkzeug lädt ohne JS-Fehler.
-        for (const url of slugs) {
-            await laden(url);
             await p.waitForTimeout(150);
         }
         assert.deepEqual(fehler, []);
-        console.log(`OK: ${slugs.length} Werkzeuge laden ohne JS-Fehler.`);
+        console.log('OK: Nur Taschenrechner, QR-Code und Glücksrad, jeweils als eigener Reiter ohne JS-Fehler.');
 
-        // Datumsrechner
-        await laden('/werkzeuge/datum');
-        await p.locator('#dt-von').fill('2026-12-01');
-        await p.locator('#dt-bis').fill('2026-12-15');
-        assert.equal(await p.locator('#dt-tage').innerText(), 'noch 14 Tage');
-        assert.match(await p.locator('#dt-details').innerText(), /2 Wochen und 0 Tage · 10 Werktage/);
-        await p.locator('#dt-start').fill('2026-12-04');
-        await p.locator('#dt-plus').fill('1');
-        await p.locator('#dt-werktage').check();
-        assert.match(await p.locator('#dt-ergebnis').innerText(), /Montag, 7\. Dezember 2026/);
-        console.log('OK: Datumsrechner (Tage, Werktage, Datum plus Werktage).');
+        // Gäste: Info als kleiner Knopf rechts.
+        await laden('/');
+        await kopf.getByRole('link', { name: 'ℹ️ Info', exact: true }).click();
+        await p.waitForURL(/\/info$/i);
 
-        // Stoppuhr & Timer
-        await laden('/werkzeuge/stoppuhr');
-        await p.locator('#su-start').click();
-        await p.waitForTimeout(1200);
-        await p.locator('#su-runde').click();
-        await p.locator('#su-start').click();
-        assert.match(await p.locator('#su-anzeige').innerText(), /^00:01,\d\d$/);
-        assert.equal(await p.locator('#su-runden li').count(), 1);
-        await p.locator('#ti-min').fill('0');
-        await p.locator('#ti-sek').fill('1');
-        await p.locator('#ti-start').click();
-        await p.locator('#ti-anzeige').filter({ hasText: 'Zeit ist um!' }).waitFor({ timeout: 5000 });
-        console.log('OK: Stoppuhr mit Runde, Timer läuft ab.');
-
-        // Texte vergleichen
-        await laden('/werkzeuge/textvergleich');
-        await p.locator('#tv-a').fill('eins\nzwei\ndrei');
-        await p.locator('#tv-b').fill('eins\nZwei\ndrei\nvier');
-        assert.match(await p.locator('#tv-zusammenfassung').innerText(), /2 Zeilen hinzugefügt · 🟥 1 Zeilen entfernt/);
-        await p.locator('#tv-gross').check();
-        assert.match(await p.locator('#tv-zusammenfassung').innerText(), /1 Zeilen hinzugefügt · 🟥 0 Zeilen entfernt/);
-        console.log('OK: Texte vergleichen.');
-
-        // Gruppen einteilen: 8 Namen in 3 Gruppen -> 3/3/2, jeder genau einmal.
-        await laden('/werkzeuge/gruppen');
-        await p.locator('#gr-zahl').fill('3');
-        await p.locator('#gr-los').click();
-        const gruppen = await p.locator('.gruppe-ergebnis').allInnerTexts();
-        assert.equal(gruppen.length, 3);
-        const namen = (await p.locator('.gruppe-ergebnis li').allInnerTexts()).sort();
-        assert.deepEqual(namen, ['Anna', 'Ben', 'Clara', 'David', 'Emma', 'Felix', 'Greta', 'Hannes']);
-        await p.locator('label[for="gr-art-groesse"]').click();
-        await p.locator('#gr-zahl').fill('4');
-        await p.locator('#gr-los').click();
-        assert.equal(await p.locator('.gruppe-ergebnis').count(), 2);
-        console.log('OK: Gruppen einteilen (Anzahl und Gruppengröße).');
+        // Angemeldet: Konto-Sachen und Info & Wiki im ausklappbaren Menü „Einstellungen“.
+        await laden('/konto/registrieren');
+        const passwort = require('node:crypto').randomBytes(24).toString('hex');
+        await p.locator('#Benutzername').fill('werkzeuge-' + Date.now().toString(36));
+        await p.locator('#Passwort').fill(passwort);
+        await p.locator('#PasswortWiederholung').fill(passwort);
+        await p.getByRole('button', { name: 'Registrieren', exact: true }).click();
+        await p.waitForURL('**/konto/wiederherstellungscode');
+        await laden('/');
+        const menue = p.locator('#einstellungen-menue');
+        assert(!(await menue.isVisible()), 'Einstellungen müssen eingeklappt starten.');
+        await p.locator('#einstellungen-knopf').click();
+        await menue.waitFor({ state: 'visible' });
+        await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/einstellungen.png', clip: { x: 0, y: 0, width: 1440, height: 420 } });
+        const eintraege = (await menue.locator('.dropdown-item').allInnerTexts()).map(t => t.trim());
+        assert.deepEqual(eintraege, ['🔒 Passwort ändern', '🤖 KI & API-Schlüssel', '🖥️ PC-Brücke', '🔑 Wiederherstellungscode',
+            '🚪 Abmelden', '🗑️ Konto löschen', 'ℹ️ Info & Wiki']);
+        await menue.getByRole('link', { name: 'ℹ️ Info & Wiki' }).click();
+        await p.waitForURL(/\/info$/i);
+        await p.locator('#einstellungen-knopf').click();
+        await menue.getByRole('link', { name: '🔒 Passwort ändern' }).click();
+        await p.waitForURL(/\/konto\/passwortaendern$/i);
+        await p.locator('#einstellungen-knopf').click();
+        await menue.getByRole('button', { name: '🚪 Abmelden' }).click();
+        await p.waitForURL(/\/konto\/login/i);
+        assert.equal(await p.locator('#einstellungen-knopf').count(), 0, 'Nach dem Abmelden kein Einstellungsmenü.');
+        console.log('OK: Einstellungen ausklappbar (Passwort … Konto löschen, Info & Wiki ganz unten), Abmelden funktioniert.');
 
         // Navigation passt auf breite Bildschirme in eine Zeile, mobil ohne Überlauf.
         await laden('/');

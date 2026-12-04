@@ -5,7 +5,7 @@
 @{
     ViewData["Title"] = Model.Aktuell is null ? "Werkzeuge" : Model.Aktuell.Name + " – kostenlos online";
     ViewData["Description"] = Model.Aktuell is null
-        ? "Kostenlose Lern- und IT-Werkzeuge im Browser: Notenrechner, Pomodoro, Subnetzrechner, QR-Code, PDF und mehr – ohne Konto, ohne Upload."
+        ? "Kostenlose Werkzeuge im Browser: wissenschaftlicher Taschenrechner, QR-Code-Generator und Glücksrad – ohne Konto, ohne Upload."
         : Model.Aktuell.Text + " Kostenlos, ohne Konto, läuft komplett im Browser.";
 }
 
@@ -14,29 +14,19 @@
 {
     <h1 class="fw-bold mb-1">🧰 Werkzeuge</h1>
     <p class="text-muted">Alles läuft direkt in deinem Browser – kein Konto, kein Upload, keine Daten an den Server.</p>
-    <p class="small">Eigene Reiter oben:
-        @foreach (var (slug, reiter) in IndexModel.EigeneReiter)
+    <div class="row g-3">
+        @foreach (var w in IndexModel.Alle)
         {
-            <a asp-page="/Werkzeuge/Index" asp-route-tool="@slug" class="btn btn-sm btn-outline-primary me-1 mb-1">@reiter</a>
+            <div class="col-md-6 col-lg-4">
+                <a asp-page="/Werkzeuge/Index" asp-route-tool="@w.Slug" class="card h-100 text-decoration-none">
+                    <div class="card-body">
+                        <div class="fw-semibold">@w.Symbol @w.Name</div>
+                        <div class="text-muted small">@w.Text</div>
+                    </div>
+                </a>
+            </div>
         }
-    </p>
-    @foreach (var gruppe in IndexModel.ImMenue.GroupBy(w => w.Gruppe))
-    {
-        <h2 class="h5 mt-4">@gruppe.Key</h2>
-        <div class="row g-3">
-            @foreach (var w in gruppe)
-            {
-                <div class="col-md-6 col-lg-4">
-                    <a asp-page="/Werkzeuge/Index" asp-route-tool="@w.Slug" class="card h-100 text-decoration-none">
-                        <div class="card-body">
-                            <div class="fw-semibold">@w.Symbol @w.Name</div>
-                            <div class="text-muted small">@w.Text</div>
-                        </div>
-                    </a>
-                </div>
-            }
-        </div>
-    }
+    </div>
     <h2 class="h5 mt-4">Weitere</h2>
     <div class="row g-3">
         <div class="col-md-6 col-lg-4">
@@ -54,104 +44,6 @@ else
     <div id="werkzeug" data-tool="@Model.Aktuell.Slug">
     @switch (Model.Aktuell.Slug)
     {
-        case "notenschnitt":
-            <p class="text-muted">Note und Gewichtung eintragen – leere Zeilen werden ignoriert.</p>
-            <div id="noten-zeilen" class="mb-2"></div>
-            <button type="button" id="noten-neu" class="btn btn-outline-secondary btn-sm mb-3">➕ Zeile</button>
-            <div class="fs-4">Durchschnitt: <strong id="noten-ergebnis">–</strong></div>
-            break;
-        case "schulnoten":
-            <div class="alert alert-info">
-                Die Schulart-Profile sind anpassbare, bundeslandübergreifende Startwerte – keine amtlichen Berechnungsregeln.
-                Passe die Gewichtungen an die Vorgaben deiner Schule an. Profileinstellungen werden lokal gespeichert; Noten und Punkte verlassen den Browser nicht.
-            </div>
-            <div class="row g-2 align-items-end mb-3">
-                <div class="col-md-4">
-                    <label class="form-label" for="sn-profil">Schulart / Profil</label>
-                    <select id="sn-profil" class="form-select">
-                        <option value="grundschule">Grundschule</option>
-                        <option value="hauptschule">Hauptschule</option>
-                        <option value="realschule">Realschule</option>
-                        <option value="gymnasium">Gymnasium</option>
-                        <option value="fos">FOS</option>
-                        <option value="custom" selected>Eigene Regeln</option>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="sn-skala">Notenskala</label>
-                    <select id="sn-skala" class="form-select">
-                        <option value="noten">Schulnoten (1–6, 1 ist am besten)</option>
-                        <option value="punkte">Oberstufenpunkte (0–15, 15 ist am besten)</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="sn-haupt">Hauptfach-Faktor</label>
-                    <input id="sn-haupt" type="number" min="0.01" step="0.1" value="2" class="form-control" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="sn-neben">Nebenfach-Faktor</label>
-                    <input id="sn-neben" type="number" min="0.01" step="0.1" value="1" class="form-control" />
-                </div>
-            </div>
-            <div id="sn-speicherstatus" class="small text-muted mb-2" role="status"></div>
-            <section id="sn-formel-bereich" class="card card-body mb-3">
-                <label class="form-label fw-semibold" for="sn-formel">Formel für die Endnote</label>
-                <input id="sn-formel" class="form-control font-monospace" maxlength="240" value="gesamt" autocomplete="off" spellcheck="false" aria-describedby="sn-formel-hilfe sn-formel-variablen" />
-                <div id="sn-formel-hilfe" class="form-text">
-                    Erlaubt sind Zahlen, Klammern und +, −, ×, ÷. Beispiel: <code>(hauptfach * 2 + nebenfach) / 3</code>.
-                    <code>gesamt</code> ist der eingebaute nach den Haupt-/Nebenfach-Faktoren gewichtete Schnitt.
-                </div>
-                <div id="sn-formel-variablen" class="small text-muted mt-2">Fachvariablen erscheinen hier, sobald Noten eingetragen sind.</div>
-            </section>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle">
-                    <thead><tr><th>Fach</th><th>Fachart</th><th>Note / Punkte</th><th>Gewicht der Einzelnote</th><th>Formelvariable</th><th></th></tr></thead>
-                    <tbody id="sn-zeilen"></tbody>
-                </table>
-            </div>
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                <button type="button" id="sn-neu" class="btn btn-outline-secondary">➕ Fach / Einzelnote</button>
-                <button type="button" id="sn-reset" class="btn btn-outline-danger">Eingaben zurücksetzen</button>
-            </div>
-            <div id="sn-fehler" class="text-danger mb-2" role="alert"></div>
-            <div class="fs-4"><span id="sn-ergebnis-label">Gewichteter Schnitt:</span> <strong id="sn-ergebnis">–</strong></div>
-            <div id="sn-fach-ergebnisse" class="mt-3"></div>
-            <p class="form-text mt-3 mb-0">Mehrere Einzelleistungen desselben Fachs werden zuerst mit ihrem Einzelgewicht zu einer Fachnote verrechnet. Danach zählen Haupt- und Nebenfach mit den Faktoren oben in den Gesamtschnitt.</p>
-            break;
-        case "pomodoro":
-            <div class="text-center">
-                <div id="pomo-modus" class="text-muted mb-1">Lernen</div>
-                <div id="pomo-zeit" class="display-1 fw-bold">25:00</div>
-                <div class="d-flex gap-2 justify-content-center my-3">
-                    <button type="button" id="pomo-start" class="btn btn-primary btn-lg">Start</button>
-                    <button type="button" id="pomo-reset" class="btn btn-outline-secondary btn-lg">Zurücksetzen</button>
-                </div>
-                <div class="d-flex gap-3 justify-content-center align-items-center">
-                    <label>Lernen (Min) <input id="pomo-lern" type="number" min="1" max="120" value="25" class="form-control d-inline-block" style="width:5rem" /></label>
-                    <label>Pause (Min) <input id="pomo-pause" type="number" min="1" max="60" value="5" class="form-control d-inline-block" style="width:5rem" /></label>
-                </div>
-                <p class="mt-3 text-muted">Abgeschlossene Runden heute: <strong id="pomo-runden">0</strong></p>
-            </div>
-            break;
-        case "rechnen":
-            <div class="row g-3">
-                <div class="col-md-6"><div class="card card-body">
-                    <h2 class="h5">Prozentrechner</h2>
-                    <div class="input-group mb-2"><input id="p-a" type="number" step="any" class="form-control" /><span class="input-group-text">% von</span><input id="p-b" type="number" step="any" class="form-control" /></div>
-                    <div>= <strong id="p-wert">–</strong></div>
-                    <hr />
-                    <div class="input-group mb-2"><input id="p-c" type="number" step="any" class="form-control" /><span class="input-group-text">von</span><input id="p-d" type="number" step="any" class="form-control" /><span class="input-group-text">in %</span></div>
-                    <div>= <strong id="p-satz">–</strong></div>
-                </div></div>
-                <div class="col-md-6"><div class="card card-body">
-                    <h2 class="h5">Dreisatz</h2>
-                    <p class="small text-muted mb-2">Wenn A → B, dann C → ?</p>
-                    <div class="input-group mb-2"><input id="d-a" type="number" step="any" class="form-control" placeholder="A" /><span class="input-group-text">→</span><input id="d-b" type="number" step="any" class="form-control" placeholder="B" /></div>
-                    <div class="input-group mb-2"><input id="d-c" type="number" step="any" class="form-control" placeholder="C" /><span class="input-group-text">→</span><output id="d-x" class="form-control">–</output></div>
-                    <div class="form-check"><input class="form-check-input" type="checkbox" id="d-anti" /><label class="form-check-label" for="d-anti">Umgekehrt proportional</label></div>
-                </div></div>
-            </div>
-            break;
         case "gluecksrad":
             <div class="row g-4">
                 <div class="col-lg-7 text-center">
@@ -192,204 +84,14 @@ Felix</textarea>
                 </div>
             </div>
             break;
-        case "datum":
-            <div class="row g-3">
-                <div class="col-md-6"><div class="card card-body h-100">
-                    <h2 class="h6 fw-bold">Zeitraum zwischen zwei Daten</h2>
-                    <label class="form-label" for="dt-von">Von</label>
-                    <input id="dt-von" type="date" class="form-control mb-2" />
-                    <label class="form-label" for="dt-bis">Bis (z. B. Prüfungstermin)</label>
-                    <input id="dt-bis" type="date" class="form-control mb-3" />
-                    <div class="fs-4 fw-bold" id="dt-tage" aria-live="polite">–</div>
-                    <div class="text-muted" id="dt-details"></div>
-                </div></div>
-                <div class="col-md-6"><div class="card card-body h-100">
-                    <h2 class="h6 fw-bold">Datum plus/minus Tage</h2>
-                    <label class="form-label" for="dt-start">Ausgangsdatum</label>
-                    <input id="dt-start" type="date" class="form-control mb-2" />
-                    <label class="form-label" for="dt-plus">Tage (negativ = zurück)</label>
-                    <input id="dt-plus" type="number" step="1" value="30" class="form-control mb-2" />
-                    <div class="form-check mb-3"><input id="dt-werktage" type="checkbox" class="form-check-input" /><label class="form-check-label" for="dt-werktage">Nur Werktage (Mo–Fr) zählen</label></div>
-                    <div class="fs-4 fw-bold" id="dt-ergebnis" aria-live="polite">–</div>
-                </div></div>
-            </div>
-            break;
-        case "stoppuhr":
-            <div class="row g-3">
-                <div class="col-md-6"><div class="card card-body h-100 text-center">
-                    <h2 class="h6 fw-bold">⏱️ Stoppuhr</h2>
-                    <div class="display-4 fw-bold font-monospace" id="su-anzeige">00:00,00</div>
-                    <div class="d-flex justify-content-center gap-2 my-3">
-                        <button type="button" id="su-start" class="btn btn-primary">Start</button>
-                        <button type="button" id="su-runde" class="btn btn-outline-secondary" disabled>Runde</button>
-                        <button type="button" id="su-reset" class="btn btn-outline-danger">Zurücksetzen</button>
-                    </div>
-                    <ol id="su-runden" class="text-start small mb-0"></ol>
-                </div></div>
-                <div class="col-md-6"><div class="card card-body h-100 text-center">
-                    <h2 class="h6 fw-bold">⏳ Timer</h2>
-                    <div class="input-group mb-3 mx-auto" style="max-width: 260px;">
-                        <input id="ti-min" type="number" min="0" max="999" value="10" class="form-control" aria-label="Minuten" />
-                        <span class="input-group-text">min</span>
-                        <input id="ti-sek" type="number" min="0" max="59" value="0" class="form-control" aria-label="Sekunden" />
-                        <span class="input-group-text">s</span>
-                    </div>
-                    <div class="display-4 fw-bold font-monospace" id="ti-anzeige" aria-live="polite">10:00</div>
-                    <div class="d-flex justify-content-center gap-2 mt-3">
-                        <button type="button" id="ti-start" class="btn btn-primary">Start</button>
-                        <button type="button" id="ti-reset" class="btn btn-outline-danger">Zurücksetzen</button>
-                    </div>
-                </div></div>
-            </div>
-            break;
-        case "textvergleich":
-            <div class="row g-2 mb-2">
-                <div class="col-md-6"><label class="form-label" for="tv-a">Text A (alt)</label><textarea id="tv-a" class="form-control font-monospace" rows="8"></textarea></div>
-                <div class="col-md-6"><label class="form-label" for="tv-b">Text B (neu)</label><textarea id="tv-b" class="form-control font-monospace" rows="8"></textarea></div>
-            </div>
-            <div class="form-check mb-2"><input id="tv-gross" type="checkbox" class="form-check-input" /><label class="form-check-label" for="tv-gross">Groß-/Kleinschreibung und Leerzeichen am Rand ignorieren</label></div>
-            <div id="tv-zusammenfassung" class="mb-2 fw-semibold" aria-live="polite"></div>
-            <pre id="tv-ergebnis" class="border rounded p-2 bg-light small mb-0" style="white-space: pre-wrap; max-height: 60vh; overflow: auto;"></pre>
-            break;
-        case "gruppen":
-            <div class="row g-3">
-                <div class="col-md-5">
-                    <label class="form-label" for="gr-namen">Namen, einer pro Zeile</label>
-                    <textarea id="gr-namen" class="form-control mb-2" rows="10">Anna
-Ben
-Clara
-David
-Emma
-Felix
-Greta
-Hannes</textarea>
-                    <div class="btn-group w-100 mb-2" role="group" aria-label="Einteilung">
-                        <input type="radio" class="btn-check" name="gr-art" id="gr-art-anzahl" value="anzahl" checked />
-                        <label class="btn btn-outline-primary" for="gr-art-anzahl">Anzahl Gruppen</label>
-                        <input type="radio" class="btn-check" name="gr-art" id="gr-art-groesse" value="groesse" />
-                        <label class="btn btn-outline-primary" for="gr-art-groesse">Personen pro Gruppe</label>
-                    </div>
-                    <input id="gr-zahl" type="number" min="1" max="100" value="2" class="form-control mb-2" aria-label="Anzahl" />
-                    <button type="button" id="gr-los" class="btn btn-primary w-100">🎲 Einteilen</button>
-                    <button type="button" id="gr-kopieren" class="btn btn-outline-secondary w-100 mt-2" disabled>📋 Als Text kopieren</button>
-                </div>
-                <div class="col-md-7"><div id="gr-ergebnis" class="row g-2" aria-live="polite"></div></div>
-            </div>
-            break;
-        case "einheiten":
-            <div class="row g-2 align-items-end">
-                <div class="col-md-3"><label class="form-label" for="e-art">Größe</label><select id="e-art" class="form-select"></select></div>
-                <div class="col-md-3"><label class="form-label" for="e-wert">Wert</label><input id="e-wert" type="number" step="any" value="1" class="form-control" /></div>
-                <div class="col-md-3"><label class="form-label" for="e-von">Von</label><select id="e-von" class="form-select"></select></div>
-                <div class="col-md-3"><label class="form-label" for="e-nach">Nach</label><select id="e-nach" class="form-select"></select></div>
-            </div>
-            <div class="fs-4 mt-3">= <strong id="e-ergebnis">–</strong></div>
-            break;
-        case "zaehler":
-            <textarea id="z-text" class="form-control mb-3" rows="10" placeholder="Text hier einfügen …"></textarea>
-            <div class="row text-center g-2">
-                <div class="col"><div class="card card-body"><div class="fs-3 fw-bold" id="z-zeichen">0</div>Zeichen</div></div>
-                <div class="col"><div class="card card-body"><div class="fs-3 fw-bold" id="z-ohne">0</div>ohne Leerzeichen</div></div>
-                <div class="col"><div class="card card-body"><div class="fs-3 fw-bold" id="z-woerter">0</div>Wörter</div></div>
-                <div class="col"><div class="card card-body"><div class="fs-3 fw-bold" id="z-saetze">0</div>Sätze</div></div>
-                <div class="col"><div class="card card-body"><div class="fs-3 fw-bold" id="z-lesezeit">0</div>Lesezeit</div></div>
-            </div>
-            break;
         case "qr":
             <textarea id="qr-text" class="form-control mb-3" rows="3" placeholder="Text oder Link"></textarea>
             <div id="qr-bild" class="mb-3"></div>
             <button type="button" id="qr-speichern" class="btn btn-primary">PNG speichern</button>
             break;
-        case "bildkonverter":
-            <div class="row g-2 align-items-end mb-3">
-                <div class="col-md-6"><label class="form-label" for="b-datei">Bild</label><input id="b-datei" type="file" accept="image/*" class="form-control" /></div>
-                <div class="col-md-3"><label class="form-label" for="b-format">Zielformat</label><select id="b-format" class="form-select"><option value="image/png">PNG</option><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option></select></div>
-                <div class="col-md-3"><label class="form-label" for="b-qualitaet">Qualität</label><input id="b-qualitaet" type="range" min="0.1" max="1" step="0.05" value="0.9" class="form-range" /></div>
-            </div>
-            <button type="button" id="b-los" class="btn btn-primary mb-3">Umwandeln &amp; speichern</button>
-            <div id="b-status" class="text-muted"></div>
-            break;
-        case "pdf":
-            <script src="~/lib/pdf-lib/pdf-lib.min.js"></script>
-            <div class="card card-body mb-3">
-                <h2 class="h5">Zusammenfügen</h2>
-                <input id="pdf-merge-dateien" type="file" accept="application/pdf" multiple class="form-control mb-2" />
-                <div><button type="button" id="pdf-merge" class="btn btn-primary">Zusammenfügen</button></div>
-            </div>
-            <div class="card card-body mb-3">
-                <h2 class="h5">Seiten extrahieren</h2>
-                <input id="pdf-split-datei" type="file" accept="application/pdf" class="form-control mb-2" />
-                <input id="pdf-split-seiten" class="form-control mb-2" placeholder="Seiten, z. B. 1-3, 5, 8-10" />
-                <div><button type="button" id="pdf-split" class="btn btn-primary">Extrahieren</button></div>
-            </div>
-            <div id="pdf-status" class="text-muted"></div>
-            break;
         case "rechner":
             <p class="text-muted">Ausdruck eintippen – das Ergebnis erscheint sofort. Verlauf, Funktionsplot, Matrizen, Statistik, Gleichungslöser, Einheiten und Zahlensysteme stecken im selben Fenster.</p>
             <iframe id="rechner-rahmen" class="rechner-rahmen" src="~/werkzeuge/rechner/index.html" title="Wissenschaftlicher Taschenrechner"></iframe>
-            break;
-        case "subnetz":
-            <div class="input-group mb-3"><input id="s-eingabe" class="form-control" value="192.168.1.10/24" placeholder="192.168.1.10/24 oder 2001:db8::/32" /><button type="button" id="s-los" class="btn btn-primary">Berechnen</button></div>
-            <div id="s-fehler" class="text-danger mb-2"></div>
-            <table class="table table-sm" id="s-tabelle"><tbody></tbody></table>
-            break;
-        case "zahlensysteme":
-            <div class="row g-2">
-                <div class="col-md-6"><label class="form-label" for="n-dez">Dezimal</label><input id="n-dez" class="form-control" inputmode="numeric" /></div>
-                <div class="col-md-6"><label class="form-label" for="n-bin">Dual (binär)</label><input id="n-bin" class="form-control" /></div>
-                <div class="col-md-6"><label class="form-label" for="n-okt">Oktal</label><input id="n-okt" class="form-control" /></div>
-                <div class="col-md-6"><label class="form-label" for="n-hex">Hexadezimal</label><input id="n-hex" class="form-control" /></div>
-            </div>
-            <div id="n-fehler" class="text-danger mt-2"></div>
-            break;
-        case "base64":
-            <textarea id="x-eingabe" class="form-control mb-2" rows="6" placeholder="Text oder Base64"></textarea>
-            <div class="d-flex gap-2 mb-2"><button type="button" id="x-kodieren" class="btn btn-primary">Kodieren</button><button type="button" id="x-dekodieren" class="btn btn-outline-primary">Dekodieren</button></div>
-            <textarea id="x-ausgabe" class="form-control" rows="6" readonly></textarea>
-            <div id="x-fehler" class="text-danger mt-2"></div>
-            break;
-        case "json":
-            <textarea id="j-eingabe" class="form-control mb-2" rows="10" placeholder="JSON einfügen"></textarea>
-            <div class="d-flex gap-2 mb-2"><button type="button" id="j-format" class="btn btn-primary">Formatieren</button><button type="button" id="j-mini" class="btn btn-outline-primary">Verdichten</button></div>
-            <div id="j-status" class="mb-2"></div>
-            <textarea id="j-ausgabe" class="form-control" rows="10" readonly></textarea>
-            break;
-        case "hash":
-            <textarea id="h-eingabe" class="form-control mb-3" rows="4" placeholder="Text"></textarea>
-            <div id="h-ausgabe"></div>
-            break;
-        case "passwort":
-            <div class="mb-3">
-                <label for="pw-ausgabe" class="form-label">Passwort</label>
-                <div class="input-group">
-                    <input id="pw-ausgabe" class="form-control font-monospace" readonly spellcheck="false" autocomplete="off" />
-                    <button type="button" id="pw-kopieren" class="btn btn-outline-secondary">Kopieren</button>
-                    <button type="button" id="pw-neu" class="btn btn-primary">Neu erzeugen</button>
-                </div>
-                <div class="d-flex justify-content-between flex-wrap small mt-1">
-                    <span id="pw-staerke" class="text-muted"></span>
-                    <span id="pw-meldung" class="text-success" aria-live="polite"></span>
-                </div>
-            </div>
-            <div class="row g-2 align-items-center mb-3">
-                <div class="col-auto"><label for="pw-laenge" class="col-form-label">Länge (8–64)</label></div>
-                <div class="col-auto"><input id="pw-laenge" type="number" min="8" max="64" value="16" class="form-control" style="width:6rem" /></div>
-                <div class="col"><input id="pw-regler" type="range" min="8" max="64" value="16" class="form-range" aria-label="Länge" /></div>
-            </div>
-            <div class="mb-2">
-                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-gross" checked /><label class="form-check-label" for="pw-gross">Großbuchstaben (A–Z)</label></div>
-                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-klein" checked /><label class="form-check-label" for="pw-klein">Kleinbuchstaben (a–z)</label></div>
-                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-ziffern" checked /><label class="form-check-label" for="pw-ziffern">Ziffern (0–9)</label></div>
-                <div class="form-check"><input class="form-check-input" type="checkbox" id="pw-sonder" checked /><label class="form-check-label" for="pw-sonder">Sonderzeichen (! # $ % &amp; * + - = ? …)</label></div>
-                <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="pw-eindeutig" /><label class="form-check-label" for="pw-eindeutig">Verwechselbare Zeichen weglassen (0 O l 1 I)</label></div>
-            </div>
-            <div id="pw-hinweis" class="text-danger"></div>
-            break;
-        case "regex":
-            <div class="input-group mb-2"><span class="input-group-text">/</span><input id="r-muster" class="form-control" placeholder="Muster, z. B. \d+" /><span class="input-group-text">/</span><input id="r-flags" class="form-control" value="g" style="max-width:5rem" /></div>
-            <textarea id="r-text" class="form-control mb-2" rows="6" placeholder="Testtext"></textarea>
-            <div id="r-fehler" class="text-danger"></div>
-            <div id="r-treffer"></div>
             break;
     }
     </div>

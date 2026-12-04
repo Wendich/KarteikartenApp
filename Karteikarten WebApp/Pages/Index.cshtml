@@ -88,7 +88,8 @@
         }
         <button type="submit" class="btn btn-sm btn-primary">Anwenden</button>
         <a asp-page="/Index" asp-route-ansicht="stapel" asp-fragment="meine-stapel" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>
-        <a asp-page="/Stapel/Gruppen" class="btn btn-sm btn-outline-primary ms-auto" id="kategorien-verwalten">📁 Kategorien verwalten</a>
+        <a asp-page="/Werkzeuge/Lernplan" class="btn btn-sm btn-outline-primary ms-auto">🗓️ Lernplan</a>
+        <a asp-page="/Stapel/Gruppen" class="btn btn-sm btn-outline-primary" id="kategorien-verwalten">📁 Kategorien verwalten</a>
     </form>
 
     @if (Model.Stapel.Count == 0 && (Model.NurFavoriten || Model.Kategorie is not null || !string.IsNullOrWhiteSpace(Model.Q)))
