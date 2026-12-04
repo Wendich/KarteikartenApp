@@ -35,6 +35,8 @@ const assert = require('node:assert/strict');
             const knoepfe = [...document.querySelectorAll('main .btn[class*="btn-outline-"]:not(:disabled)')]
                 .filter(b => b.offsetParent && !b.closest('.card, .alert, .modal'));
             const knopfMin = knoepfe.length ? Math.min(...knoepfe.map(kontrastVon)) : null;
+            const minVon = sel => { const els = [...document.querySelectorAll(sel)].filter(e => e.offsetParent && e.textContent.trim());
+                return els.length ? Math.min(...els.map(kontrastVon)) : null; };
             const kontrast = sel => {
                 const el = document.querySelector(sel);
                 if (!el) return null;
@@ -43,8 +45,8 @@ const assert = require('node:assert/strict');
             };
             return {
                 design: document.getElementById('theme-toggle').getAttribute('data-design'),
-                h1: kontrast('main h1'), text: kontrast('main p'), nav: kontrast('header .nav-tab'),
-                fuss: kontrast('.footer a'), kopfKnopf: kontrast('header .btn-outline-light'),
+                h1: kontrast('main h1'), text: kontrast('main p'), nav: minVon('header .nav-tab'),
+                fuss: minVon('.footer a'), kopfKnopf: minVon('header .btn'),
                 knopf: knopfMin, knopfAnzahl: knoepfe.length,
             };
         });
@@ -53,8 +55,7 @@ const assert = require('node:assert/strict');
         for (let i = 0; i < 12; i++) {
             const m = await messen();
             gesehen.push(m.design);
-            // Dunkel/Hell sind die bisherigen Designs (blaue Leiste); streng geprüft werden die neuen Farben.
-            if (!['dark', 'light'].includes(m.design))
+            // Alle Designs (auch Dunkel/Hell) streng: Leiste, Kopfknöpfe und Umriss-Knöpfe eingeschlossen.
                 for (const [teil, wert] of Object.entries(m))
                     if (typeof wert === 'number' && teil !== 'knopfAnzahl') assert(wert >= 4.5, `Design ${m.design}: ${teil} hat nur Kontrast ${wert}:1`);
             console.log(`  ${m.design.padEnd(7)} Überschrift ${m.h1}  Text ${m.text}  Leiste ${m.nav}  Kopfknöpfe ${m.kopfKnopf}  Knöpfe ${m.knopf} (${m.knopfAnzahl})  Fußzeile ${m.fuss}`);
@@ -66,15 +67,15 @@ const assert = require('node:assert/strict');
             await p.evaluate(() => document.activeElement && document.activeElement.blur());
             await p.waitForTimeout(300);
         }
-        assert.deepEqual(gesehen, ['dark', 'light', '7b2e2c', '476fcc', 'bd8c61', '008793', 'a77f00', 'ac2020', '123a12', '1483cd', '00d5ff', '27329b']);
+        assert.deepEqual(gesehen, ['dark', 'light', '7b2e2c', 'ac2020', 'bd8c61', 'a77f00', '123a12', '008793', '00d5ff', '1483cd', '476fcc', '27329b']);
         assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), 'dark', 'Nach der letzten Farbe wieder dunkel.');
-        console.log('OK: 12 Designs durchgeklickt, alle neuen Farben mit Kontrast ≥ 4,5:1, danach wieder dunkel.');
+        console.log('OK: 12 Designs durchgeklickt, überall Kontrast ≥ 4,5:1, danach wieder dunkel.');
 
         // Auswahl bleibt nach dem Neuladen erhalten.
         for (let i = 0; i < 3; i++) await p.locator('#theme-toggle').click();
         await p.reload();
-        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), '476fcc');
-        assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(71, 111, 204)');
+        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), 'ac2020');
+        assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(172, 32, 32)');
         console.log('OK: Farbe bleibt nach dem Neuladen erhalten.');
         assert.deepEqual(fehler, []);
     } finally {

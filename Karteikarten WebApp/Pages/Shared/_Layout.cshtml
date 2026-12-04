@@ -11,9 +11,10 @@
         // Designs zum Durchklicken (Knopf neben dem Namen): dunkel, hell und Hintergrundfarben.
         // Die Schriftfarbe wird je Farbe nach dem besseren Kontrast (WCAG) gewählt, siehe site.js.
         window.BH_FARBEN = [
-            { id: "7b2e2c", name: "Weinrot" }, { id: "476fcc", name: "Blau" }, { id: "bd8c61", name: "Karamell" },
-            { id: "008793", name: "Petrol" }, { id: "a77f00", name: "Senfgelb" }, { id: "ac2020", name: "Rot" },
-            { id: "123a12", name: "Waldgrün" }, { id: "1483cd", name: "Himmelblau" }, { id: "00d5ff", name: "Cyan" },
+            // Nach Farbton sortiert: Rottöne → Braun/Gelb → Grün → Türkis → Blautöne.
+            { id: "7b2e2c", name: "Weinrot" }, { id: "ac2020", name: "Rot" }, { id: "bd8c61", name: "Karamell" },
+            { id: "a77f00", name: "Senfgelb" }, { id: "123a12", name: "Waldgrün" }, { id: "008793", name: "Petrol" },
+            { id: "00d5ff", name: "Cyan" }, { id: "1483cd", name: "Himmelblau" }, { id: "476fcc", name: "Blau" },
             { id: "27329b", name: "Indigo" }
         ];
         window.BH_FARBE_ANWENDEN = function (farbe) {
