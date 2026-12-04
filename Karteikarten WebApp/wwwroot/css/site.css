@@ -1269,3 +1269,82 @@ html[data-bs-theme] .editor-area[class*="notiz-farbe-"]:empty::before { color: i
     }
 }
 
+
+
+/* ===== Farbige Hintergründe (Design-Knopf) =====
+   data-farbe="hell": helle Farbe -> schwarze Schrift, helles Bootstrap-Thema.
+   data-farbe="dunkel": dunkle Farbe -> weiße Schrift, dunkles Bootstrap-Thema.
+   Karten, Eingabefelder usw. behalten ihre eigene Fläche; Text direkt auf der Farbe bleibt lesbar. */
+html[data-farbe] body {
+  background-color: var(--seiten-farbe) !important;
+}
+
+html[data-farbe="dunkel"] {
+  --bs-body-color: #ffffff;
+  --bs-secondary-color: rgba(255, 255, 255, 0.8);
+  --bs-emphasis-color: #ffffff;
+}
+
+html[data-farbe="hell"] {
+  --bs-body-color: #000000;
+  --bs-secondary-color: rgba(0, 0, 0, 0.72);
+  --bs-emphasis-color: #000000;
+}
+
+html[data-farbe="dunkel"] body { color: #ffffff; }
+html[data-farbe="hell"] body { color: #000000; }
+
+/* Text, der direkt auf der Farbfläche steht (nicht in Karten/Listen), in Schriftfarbe statt Grau oder Blau. */
+html[data-farbe] main > .container > h1,
+html[data-farbe] main > .container > h2,
+html[data-farbe] main > .container > p,
+html[data-farbe] main > .container > section > p,
+html[data-farbe] main .container > .text-muted,
+html[data-farbe] main section > h1,
+html[data-farbe] main section > h2,
+html[data-farbe] main section > p,
+html[data-farbe] main section > .d-flex > h2,
+html[data-farbe] main .kategorie-titel,
+html[data-farbe] main form > div > .form-label,
+html[data-farbe] .footer,
+html[data-farbe] .footer a {
+  color: var(--bs-body-color) !important;
+}
+
+/* Links direkt auf der Farbfläche: Schriftfarbe mit Unterstrich (Blau wäre auf Blau unsichtbar). */
+html[data-farbe] main > .container > p a:not(.btn),
+html[data-farbe] main > .container > a:not(.btn),
+html[data-farbe] main section > p a:not(.btn) {
+  color: var(--bs-body-color);
+  text-decoration: underline;
+}
+
+/* Kopfleiste und Fußzeile setzen sich leicht von der Farbe ab. */
+html[data-farbe] header .navbar {
+  background-color: rgba(0, 0, 0, 0.35) !important;
+}
+html[data-farbe="hell"] header .navbar {
+  background-color: rgba(0, 0, 0, 0.55) !important;
+}
+html[data-farbe] .footer {
+  border-color: transparent !important;
+}
+/* Dunkle Farbe + weiße Schrift: dunkler abtönen; helle Farbe + schwarze Schrift: heller abtönen. */
+html[data-farbe="dunkel"] .footer { background-color: rgba(0, 0, 0, 0.15); }
+html[data-farbe="hell"] .footer { background-color: rgba(255, 255, 255, 0.25); }
+
+/* Umriss-Knöpfe (blau, grau, rot …) wären auf farbigen Flächen kaum lesbar:
+   in den Farb-Designs in Schriftfarbe mit leicht abgesetzter Fläche. */
+html[data-farbe] main .btn[class*="btn-outline-"] {
+  --bs-btn-color: var(--bs-body-color);
+  --bs-btn-border-color: var(--bs-body-color);
+  --bs-btn-hover-color: var(--seiten-farbe);
+  --bs-btn-hover-bg: var(--bs-body-color);
+  --bs-btn-hover-border-color: var(--bs-body-color);
+  --bs-btn-active-color: var(--seiten-farbe);
+  --bs-btn-active-bg: var(--bs-body-color);
+  --bs-btn-disabled-color: var(--bs-body-color);
+  --bs-btn-disabled-border-color: var(--bs-body-color);
+}
+html[data-farbe="dunkel"] main .btn[class*="btn-outline-"] { --bs-btn-bg: rgba(0, 0, 0, 0.2); }
+html[data-farbe="hell"] main .btn[class*="btn-outline-"] { --bs-btn-bg: rgba(255, 255, 255, 0.35); }

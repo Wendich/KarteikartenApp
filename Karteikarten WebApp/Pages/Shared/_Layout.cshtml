@@ -8,9 +8,31 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
+        // Designs zum Durchklicken (Knopf neben dem Namen): dunkel, hell und Hintergrundfarben.
+        // Die Schriftfarbe wird je Farbe nach dem besseren Kontrast (WCAG) gewählt, siehe site.js.
+        window.BH_FARBEN = [
+            { id: "7b2e2c", name: "Weinrot" }, { id: "476fcc", name: "Blau" }, { id: "bd8c61", name: "Karamell" },
+            { id: "008793", name: "Petrol" }, { id: "a77f00", name: "Senfgelb" }, { id: "ac2020", name: "Rot" },
+            { id: "123a12", name: "Waldgrün" }, { id: "1483cd", name: "Himmelblau" }, { id: "00d5ff", name: "Cyan" },
+            { id: "27329b", name: "Indigo" }
+        ];
+        window.BH_FARBE_ANWENDEN = function (farbe) {
+            const w = document.documentElement;
+            const f = (window.BH_FARBEN || []).find(x => x.id === farbe);
+            if (!f) { w.removeAttribute("data-farbe"); w.style.removeProperty("--seiten-farbe"); return null; }
+            const kanal = i => { const c = parseInt(f.id.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+            const l = 0.2126 * kanal(0) + 0.7152 * kanal(2) + 0.0722 * kanal(4);
+            // Kontrast zu Weiß (1.05 / (l + 0.05)) gegen Kontrast zu Schwarz ((l + 0.05) / 0.05).
+            const hell = (l + 0.05) / 0.05 > 1.05 / (l + 0.05);
+            w.setAttribute("data-farbe", hell ? "hell" : "dunkel");
+            w.style.setProperty("--seiten-farbe", "#" + f.id);
+            w.setAttribute("data-bs-theme", hell ? "light" : "dark");
+            return hell ? "light" : "dark";
+        };
         try {
             const gespeichertesThema = localStorage.getItem("karteikarten-theme");
             document.documentElement.setAttribute("data-bs-theme", gespeichertesThema === "light" ? "light" : "dark");
+            window.BH_FARBE_ANWENDEN(localStorage.getItem("karteikarten-farbe"));
         } catch { }
     </script>
     <title>@(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? ViewData["Title"] : $"{ViewData["Title"]} - BlueprintHub")</title>

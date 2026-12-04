@@ -3,25 +3,50 @@
 // nachlesen.
 console.log('Karteikarten-App: Ausbaustand 2026-10-24-A geladen');
 
-// Dark Mode: standardmäßig aktiv, Auswahl browserweit merken.
+// Design-Knopf: jeder Klick wechselt zum nächsten Design – dunkel, hell, dann die Hintergrundfarben
+// aus BH_FARBEN (_Layout.cshtml). Auswahl browserweit merken. „karteikarten-theme“ bleibt hell/dunkel,
+// damit eingebettete Seiten (Taschenrechner) passend mitwechseln.
 (function () {
     var knopf = document.getElementById('theme-toggle');
     if (!knopf) return;
 
     var wurzel = document.documentElement;
+    var farben = window.BH_FARBEN || [];
+    var designs = [{ id: 'dark', name: 'Dunkel', symbol: '🌙' }, { id: 'light', name: 'Hell', symbol: '☀️' }]
+        .concat(farben.map(function (f) { return { id: f.id, name: f.name, symbol: '🎨' }; }));
+
+    function aktuell() {
+        var farbe = null;
+        try { farbe = localStorage.getItem('karteikarten-farbe'); } catch (e) { }
+        if (farbe && farben.some(function (f) { return f.id === farbe; })) return farbe;
+        return wurzel.getAttribute('data-bs-theme') === 'light' ? 'light' : 'dark';
+    }
 
     function aktualisiereKnopf() {
-        var dunkel = wurzel.getAttribute('data-bs-theme') !== 'light';
-        knopf.textContent = dunkel ? '☀️' : '🌙';
-        knopf.setAttribute('aria-label', dunkel ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren');
-        knopf.title = dunkel ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren';
+        var i = designs.findIndex(function (d) { return d.id === aktuell(); });
+        var jetzt = designs[Math.max(0, i)];
+        var naechstes = designs[(Math.max(0, i) + 1) % designs.length];
+        knopf.textContent = jetzt.symbol;
+        knopf.setAttribute('data-design', jetzt.id);
+        knopf.title = 'Design: ' + jetzt.name + ' – klicken für ' + naechstes.name;
+        knopf.setAttribute('aria-label', knopf.title);
     }
 
     knopf.addEventListener('click', function () {
-        var thema = wurzel.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-        wurzel.setAttribute('data-bs-theme', thema);
+        var i = designs.findIndex(function (d) { return d.id === aktuell(); });
+        var neu = designs[(Math.max(0, i) + 1) % designs.length];
+        var thema;
+        if (neu.id === 'dark' || neu.id === 'light') {
+            window.BH_FARBE_ANWENDEN && window.BH_FARBE_ANWENDEN(null);
+            thema = neu.id;
+            wurzel.setAttribute('data-bs-theme', thema);
+        } else {
+            thema = window.BH_FARBE_ANWENDEN(neu.id);
+        }
         try {
             localStorage.setItem('karteikarten-theme', thema);
+            if (neu.id === 'dark' || neu.id === 'light') localStorage.removeItem('karteikarten-farbe');
+            else localStorage.setItem('karteikarten-farbe', neu.id);
         } catch (e) { /* Die Umschaltung bleibt auch ohne Speicher verfügbar. */ }
         aktualisiereKnopf();
     });
