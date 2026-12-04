@@ -30,40 +30,20 @@ def aktualisieren(text):
         if lines[index] != "  defaultPinnedTools:":
             raise RuntimeError("Vorhandene Pin-Liste muss manuell zusammengefuehrt werden.")
         lines.insert(index + 1, "    - web_search")
-    if rest.count('    - name: "qwen-zuhause"\n') != 1:
-        raise RuntimeError("Erwartetes Qwen-Preset fehlt oder ist mehrfach vorhanden.")
-    before, spec = rest.split('    - name: "qwen-zuhause"\n', 1)
-    if "    - name:" in spec:
-        spec, following = spec.split("    - name:", 1)
-        following = "    - name:" + following
-    elif "\nendpoints:" in spec:
-        spec, following = spec.split("\nendpoints:", 1)
-        following = "\nendpoints:" + following
-    else:
-        raise RuntimeError("Qwen-Preset hat kein erkennbares Ende.")
-    if "      hideBadgeRow:" in spec:
-        spec = "\n".join("      hideBadgeRow: false" if line.startswith("      hideBadgeRow:") else line
-                         for line in spec.split("\n"))
-    else:
-        if spec.count("      default: true\n") != 1:
-            raise RuntimeError("Erwartetes Qwen-Standardpreset fehlt.")
-        spec = spec.replace("      default: true\n", "      default: true\n      hideBadgeRow: false\n")
-    return (start + "\ninterface:\n" + "\n".join(lines) + "\nmodelSpecs:\n"
-            + before + '    - name: "qwen-zuhause"\n' + spec + following)
-
+    # Die Modell-Vorgaben bleiben unberuehrt: Eine feste Standard-Vorgabe wuerde LibreChat jeden neuen
+    # Chat auf ihre Einstellungen zuruecksetzen lassen (siehe drei_modelle_aktivieren.py).
+    return start + "\ninterface:\n" + "\n".join(lines) + "\nmodelSpecs:\n" + rest
 
 def validieren(text):
     code = r"""
 const fs = require("fs"), yaml = require("js-yaml"), dp = require("librechat-data-provider");
 const c = dp.configSchema.parse(yaml.load(fs.readFileSync(0, "utf8")));
-const q = c.modelSpecs.list.find(s => s.name === "qwen-zuhause");
-if (c.interface.webSearch !== true ||
-    !c.interface.defaultPinnedTools.includes("web_search") || q.hideBadgeRow !== false ||
-    q.default !== true || q.preset.endpoint !== "Qwen Zuhause" ||
+if (c.interface.webSearch !== true || !c.interface.defaultPinnedTools.includes("web_search") ||
+    c.modelSpecs.list.some(s => s.default) ||
     c.webSearch.searchProvider !== "tavily" || c.webSearch.scraperProvider !== "tavily") {
   throw new Error("Websuche-Konfiguration nicht korrekt.");
 }
-console.log("Websuche, Pin, Qwen-Vorauswahl und Tavily-Konfiguration validiert.");
+console.log("Websuche, Pin und Tavily-Konfiguration validiert (keine zuruecksetzende Standard-Vorgabe).");
 """
     subprocess.run(["docker", "exec", "-i", "blueprinthub-librechat-api-1",
                     "node", "-e", code], input=text, text=True, check=True)

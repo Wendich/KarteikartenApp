@@ -37,15 +37,16 @@ const entw=c.modelSpecs.list.filter(istEntw);
 if(JSON.stringify(entw.map(s=>s.preset.model))!==JSON.stringify(modelle)
    ||entw.some(s=>s.preset.promptPrefix!==arbeitsprompt||JSON.stringify(s.mcpServers)!==JSON.stringify(["pc-bruecke"])))
   throw new Error("Vorgaben Website-Entwicklung (je Modell eine) fehlen oder weichen von arbeitsprompt-website-entwicklung.txt ab.");
-const specs=c.modelSpecs.list.filter(s=>!istEntw(s)).map(s=>s.preset.model);
-if(JSON.stringify(specs)!==JSON.stringify(modelle)) throw new Error("Modellauswahl passt nicht: "+specs);
-const standard=c.modelSpecs.list.filter(s=>s.default);
-if(standard.length!==1||standard[0].preset.model!==modelle[0]) throw new Error("Standardmodell muss "+modelle[0]+" sein.");
+// Normale Chats ohne Vorgabe (sonst setzt LibreChat Einstellungen bei jedem neuen Chat zurueck)
+const normal=c.modelSpecs.list.filter(s=>!istEntw(s)).map(s=>s.name);
+if(normal.length) throw new Error("Nur Entwicklungs-Vorgaben erlaubt, gefunden: "+normal);
+if(c.modelSpecs.list.some(s=>s.default||s.softDefault)||c.modelSpecs.prioritize!==false||c.modelSpecs.enforce!==false)
+  throw new Error("modelSpecs: kein default/softDefault, prioritize und enforce muessen false sein.");
+if(!(c.modelSpecs.addedEndpoints||[]).includes("Qwen Zuhause")) throw new Error("addedEndpoints muss \"Qwen Zuhause\" enthalten.");
 const ep=c.endpoints.custom.find(e=>e.name==="Qwen Zuhause");
 if(!ep||JSON.stringify(ep.models.default)!==JSON.stringify(modelle)) throw new Error("Endpunkt-Modellliste passt nicht.");
 const l=dp.configSchema.parse(yaml.load(laufzeit));
-if(JSON.stringify(l.modelSpecs.list.map(s=>s.preset.model))!==JSON.stringify(modelle)||l.modelSpecs.list.some(istEntw))
-  throw new Error("Laufzeitkopie darf nur die drei normalen Vorgaben enthalten.");
+if(l.modelSpecs.list.length!==0) throw new Error("Laufzeitkopie darf keine Vorgaben enthalten.");
 console.log(JSON.stringify(yaml.load(quelle).modelSpecs));
 """
 
@@ -120,7 +121,8 @@ def ohne_entwicklung(text):
             weg = False
         if not weg:
             ergebnis.append(zeile)
-    return "".join(ergebnis)
+    # Bleibt keine Vorgabe übrig, muss die Liste ausdrücklich leer sein (sonst liest YAML „null“).
+    return re.sub(r'^(  list:)[ \t]*\n(?!    - )', r'\1 []\n', "".join(ergebnis), flags=re.M)
 
 
 def pruefen(quelle, arbeitsprompt):
@@ -146,7 +148,7 @@ def wirksam_pruefen():
     for name, specs in sicht.items():
         entw = [s for s in specs if s.endswith("-entwicklung")]
         soll = 3 if name in ENTWICKLER else 0
-        if len(entw) != soll or len(specs) - len(entw) != 3:
+        if len(entw) != soll or len(specs) != len(entw):
             raise RuntimeError(f"Konto {name} sieht {specs}, erwartet {soll} Entwicklungs-Vorgaben.")
     return sicht
 
@@ -159,8 +161,8 @@ def main():
     args = parser.parse_args()
     quelle = args.quelle.read_text(encoding="utf-8")
     laufzeit, model_specs = pruefen(quelle, args.quelle.parent / "arbeitsprompt-website-entwicklung.txt")
-    print("LibreChat-Konfiguration gueltig: drei Modelle, Standard " + MODELLE[0]
-          + "; Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
+    print("LibreChat-Konfiguration gueltig: drei Modelle ueber den Endpunkt \"Qwen Zuhause\" (Einstellungen bleiben"
+          " von Chat zu Chat erhalten); Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
     if args.pruefen:
         return
     ziel = RUNTIME / "librechat.yaml"

@@ -1,5 +1,7 @@
 from pathlib import Path
 import unittest
+
+import yaml
 import websuche_aktivieren as websuche
 
 
@@ -11,25 +13,20 @@ class WebsucheTests(unittest.TestCase):
         self.assertEqual(websuche.aktualisieren(self.config), self.config)
 
     def test_alte_konfiguration_bekommt_sichtbare_websuche(self):
-        alt = self.config.replace("  webSearch: true\n", "").replace(
-            "  defaultPinnedTools:\n    - web_search\n", "").replace("      hideBadgeRow: false\n", "")
-        self.assertEqual(websuche.aktualisieren(alt), self.config)
+        alt = self.config.replace("  webSearch: true\n", "").replace("  defaultPinnedTools:\n    - web_search\n", "")
+        # Reihenfolge der Zeilen ist egal, der Inhalt muss stimmen
+        self.assertEqual(yaml.safe_load(websuche.aktualisieren(alt)), yaml.safe_load(self.config))
 
     def test_anderer_pin_wird_erhalten(self):
         alt = self.config.replace("    - web_search\n", "    - artifacts\n")
         neu = websuche.aktualisieren(alt)
         self.assertIn("    - web_search\n    - artifacts\n", neu)
 
-    def test_weiteres_modell_bleibt_unveraendert(self):
-        zweites = '    - name: "anderes-modell"\n      label: "Andere KI"\n'
-        alt = self.config.replace("\nendpoints:", "\n" + zweites + "\nendpoints:")
-        self.assertEqual(websuche.aktualisieren(alt), alt)
-
-    def test_fehlendes_preset_wird_nicht_stillschweigend_ersetzt(self):
-        alt = self.config.replace('name: "qwen-zuhause"', 'name: "anderes-modell"')
-        with self.assertRaisesRegex(RuntimeError, "Qwen-Preset"):
-            websuche.aktualisieren(alt)
-
+    def test_modell_vorgaben_bleiben_unveraendert(self):
+        # Keine feste Standard-Vorgabe einfuegen: die setzt sonst jeden neuen Chat zurueck
+        neu = websuche.aktualisieren(self.config)
+        self.assertNotIn("default: true", neu)
+        self.assertEqual(neu.split("\nmodelSpecs:\n", 1)[1], self.config.split("\nmodelSpecs:\n", 1)[1])
 
 if __name__ == "__main__":
     unittest.main()
