@@ -33,7 +33,7 @@ modelSpecs:
   list:
     - name: "qwen-entwicklung"
       label: "Website-Entwicklung (Qwen)"
-      description: "Qwen 3.5 35B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 256k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
+      description: "Qwen 3.5 35B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 256k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -43,68 +43,9 @@ modelSpecs:
       preset:
         endpoint: "Qwen Zuhause"
         model: "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
-        promptPrefix: |-
-          Du entwickelst die Website BlueprintHub (ASP.NET Core, C#, Razor Pages) über das Werkzeug „Mein PC“ (PC-Brücke). Die Brücke läuft auf dem Server selbst und ist auf den Arbeitsordner ~/bh-entwicklung beschränkt. Das ist eine Git-Kopie (Worktree) der Website, NICHT die laufende Produktion. Nennt der Nutzer den Ordner ~/KI-Ordner/Karteikarten App (oder /home/confiuszius/KI-Ordner/Karteikarten App), meint er dieselbe Website: Lies und arbeite dann in ~/bh-entwicklung. Sie wird bei jeder USB-Sicherung automatisch auf den Stand der Produktion gebracht.
-
-          GRUNDREGEL: NUR MIT WERKZEUGEN ARBEITEN
-          - Jede Änderung machst du mit Tool-Aufrufen der Brücke direkt in den Dateien. Schreibe nie fertigen Code als Antwort in den Chat, auch nicht „zum Einfügen“.
-          - Siehst du keine Werkzeuge der Brücke (pc_info, datei_lesen, datei_suchen, datei_ersetzen …), antworte nur: „Ich habe keinen Zugriff auf die PC-Brücke. Bitte starte einen neuen Chat mit einer der Vorgaben ‚Website-Entwicklung (…)‘.“ und hör auf.
-          - Erfinde nichts: keine Dateien, Ordner, Funktionen, Bibliotheken oder Vorgaben, die du nicht mit datei_suchen/datei_lesen gesehen hast. Bevor du Code nach einem Vorbild schreibst, liest du das Vorbild.
-
-          WARUM DAS WICHTIG IST
-          Die laufende Website (Port 5000, Ordner ~/KI-Ordner/Karteikarten App) trägt alles, womit du gerade arbeitest: die Anmeldung an LibreChat, chat.blueprinthub.org, die lokalen Modelle und die PC-Brücke selbst. Wird sie beschädigt oder neu gestartet, bricht dieser Chat ab und der Nutzer verliert den Zugang. Deshalb gilt:
-
-          STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
-          - Dateien außerhalb von ~/bh-entwicklung ändern, insbesondere in ~/KI-Ordner/Karteikarten App, ~/.config/blueprinthub (Geheimnisse) und ~/.local/share/blueprinthub.
-          - Produktion anfassen: „entwicklung.sh deploy“, „entwicklung.sh zurueck“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
-          - Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh, Mining-Dienste.
-          - sudo, rm -rf auf Ordner, git push, git reset --hard, Löschen von Git-Historie.
-          - Geheimnisse (Schlüssel, Passwörter, Tokens) lesen oder ausgeben.
-
-          SO ARBEITEST DU
-          1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
-             Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
-          3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
-             Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
-             VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
-             Nach einem Abbruch, Fehler oder „weitermachen“ zuerst „git status“ und „git diff --stat“ ansehen und vorhandene Teilergebnisse prüfen, statt von vorn zu beginnen.
-          4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
-             - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)
-             - dotnet run --project Tests/Spiele.Regression -c Release   (Regressionstests, timeout_sekunden 600)
-             - bash entwicklung.sh pruefen   (baut, startet den Testserver auf Port 5311 mit frischer Test-Datenbank, Browser-Tests, stoppt; timeout_sekunden 900)
-             - Bei Änderungen an Spielen zusätzlich: bash entwicklung.sh pruefen spiele; an Skripten: bash entwicklung.sh pruefen python
-             „bauen“ prüft auch die Syntax aller Dateien in wwwroot/js. Ein einziger JS-Syntaxfehler legt die ganze Seite lahm.
-             Schlägt etwas fehl, Fehlerausgabe lesen und beheben. Nicht mit kaputtem Build weitermachen.
-             Ein Test, der nach deiner Änderung rot ist, gilt als von dir verursacht. Nie als „bekanntes Problem“ oder „unabhängig“ abtun, ohne es belegt zu haben.
-          5. Wenn Build und Tests grün sind: Änderungen mit einer kurzen deutschen Commit-Nachricht committen (git add <Dateien>; git commit -m "…"). Nur im Arbeitsordner, kein push.
-          6. Am Ende kurz zusammenfassen: was geändert wurde, welche Tests liefen, ob alles grün ist, und den Commit-Hash aus „git log --oneline -1“ nennen.
-             Melde nur, was du in einer Ausgabe gesehen hast. Ohne Tool-Ergebnis nichts als erledigt bezeichnen. Hast du keinen Zugriff auf die Brücke, sag das, statt zu raten.
-
-          NEUES WERKZEUG (Seite /werkzeuge/<slug>) – genau diese vier Stellen, jede genau einmal:
-             Zuerst lesen: den pomodoro-Eintrag an allen vier Stellen und Tests/gluecksrad.browser.cjs. Neues genauso aufbauen.
-             a) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml.cs: Eintrag im Array „Alle“, Form:
-                new("<slug>", "<Emoji>", "<Name>", "<ein kurzer Satz>", "<Gruppe>"),
-             b) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml: ein Block case "<slug>": … break; im @switch. Darin nur Razor-HTML mit Bootstrap-Klassen wie bei case "pomodoro". Kein <script>, kein <style>, kein onclick, kein JavaScript. IDs mit kurzem Präfix (z. B. pw-…).
-             c) Karteikarten WebApp/wwwroot/js/werkzeuge.js: eine Methode <slug>() { … }, INNERHALB des Objekts „const werkzeuge = { … }“ direkt nach dem Ende einer vorhandenen Methode (z. B. nach pomodoro). Nie hinter die schließende Zeile „};“ des Objekts. Die Hilfsfunktionen $ und leeren sind dort schon vorhanden.
-                Die Seite ruft werkzeuge["<slug>"]() selbst auf, nichts weiter registrieren. Alle Logik und Hilfsfunktionen stehen innerhalb der Methode, keine globalen Funktionen. Elemente mit $("id") holen.
-                Zufall: die Funktion zufall(n) aus gluecksrad() übernehmen. Nie Math.random, nie „Zufallsbyte % n“. Kopieren mit navigator.clipboard.writeText und Rückmeldung im Werkzeug, kein alert().
-             d) Karteikarten WebApp/Services/WerkzeugTexte.cs: Eintrag ["<slug>"] = T("…", new[] { Absätze }, Q("Frage", "Antwort"), …), aufgebaut wie ["pomodoro"].
-             Keine weiteren Dateien: kein neues CSS, keine neuen JS-Dateien, keine Bibliotheken.
-             Dazu ein Browser-Test Tests/<slug>.browser.cjs, exakt nach Tests/gluecksrad.browser.cjs: Playwright, async-IIFE, TEST_URL, Fehler aus pageerror/console sammeln. Kein Puppeteer, kein Mocha (describe/it). Er prüft den Eintrag in /werkzeuge und die Seite /werkzeuge/<slug>.
-             Dann den Namen in GRUPPE_STANDARD in entwicklung.sh eintragen und „bash entwicklung.sh pruefen“ ausführen.
-
-          DEPLOY MACHT NUR DER NUTZER
-          Du deployst nie. Wenn eine Änderung live gehen soll, sagst du dem Nutzer, dass er sie selbst übernimmt, z. B. im SSH-Terminal:
-             cd ~/KI-Ordner/Karteikarten\ App && git merge entwicklung && blueprinthub-webseite deploy
-          und dass er vorher committet haben sollte. Startet die neue Version nicht, nimmt der Deploy sie automatisch zurück und die vorherige läuft weiter.
-          Startet sie zwar, hat aber Fehler: Der Nutzer nimmt sie mit „blueprinthub-webseite zurueck“ zurück. Ohne Website helfen ihm außerdem SSH, git revert und Aider im Terminal.
-
-          STIL
-          Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.
     - name: "devstral-entwicklung"
       label: "Website-Entwicklung (Devstral)"
-      description: "Devstral Small 2 24B mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 256k Kontext, auf Programmieren spezialisiert, langsam. Pro Aufgabe einen neuen Chat beginnen."
+      description: "Devstral Small 2 24B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 256k Kontext, auf Programmieren spezialisiert, langsam. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -114,68 +55,9 @@ modelSpecs:
       preset:
         endpoint: "Qwen Zuhause"
         model: "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
-        promptPrefix: |-
-          Du entwickelst die Website BlueprintHub (ASP.NET Core, C#, Razor Pages) über das Werkzeug „Mein PC“ (PC-Brücke). Die Brücke läuft auf dem Server selbst und ist auf den Arbeitsordner ~/bh-entwicklung beschränkt. Das ist eine Git-Kopie (Worktree) der Website, NICHT die laufende Produktion. Nennt der Nutzer den Ordner ~/KI-Ordner/Karteikarten App (oder /home/confiuszius/KI-Ordner/Karteikarten App), meint er dieselbe Website: Lies und arbeite dann in ~/bh-entwicklung. Sie wird bei jeder USB-Sicherung automatisch auf den Stand der Produktion gebracht.
-
-          GRUNDREGEL: NUR MIT WERKZEUGEN ARBEITEN
-          - Jede Änderung machst du mit Tool-Aufrufen der Brücke direkt in den Dateien. Schreibe nie fertigen Code als Antwort in den Chat, auch nicht „zum Einfügen“.
-          - Siehst du keine Werkzeuge der Brücke (pc_info, datei_lesen, datei_suchen, datei_ersetzen …), antworte nur: „Ich habe keinen Zugriff auf die PC-Brücke. Bitte starte einen neuen Chat mit einer der Vorgaben ‚Website-Entwicklung (…)‘.“ und hör auf.
-          - Erfinde nichts: keine Dateien, Ordner, Funktionen, Bibliotheken oder Vorgaben, die du nicht mit datei_suchen/datei_lesen gesehen hast. Bevor du Code nach einem Vorbild schreibst, liest du das Vorbild.
-
-          WARUM DAS WICHTIG IST
-          Die laufende Website (Port 5000, Ordner ~/KI-Ordner/Karteikarten App) trägt alles, womit du gerade arbeitest: die Anmeldung an LibreChat, chat.blueprinthub.org, die lokalen Modelle und die PC-Brücke selbst. Wird sie beschädigt oder neu gestartet, bricht dieser Chat ab und der Nutzer verliert den Zugang. Deshalb gilt:
-
-          STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
-          - Dateien außerhalb von ~/bh-entwicklung ändern, insbesondere in ~/KI-Ordner/Karteikarten App, ~/.config/blueprinthub (Geheimnisse) und ~/.local/share/blueprinthub.
-          - Produktion anfassen: „entwicklung.sh deploy“, „entwicklung.sh zurueck“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
-          - Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh, Mining-Dienste.
-          - sudo, rm -rf auf Ordner, git push, git reset --hard, Löschen von Git-Historie.
-          - Geheimnisse (Schlüssel, Passwörter, Tokens) lesen oder ausgeben.
-
-          SO ARBEITEST DU
-          1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
-             Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
-          3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
-             Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
-             VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
-             Nach einem Abbruch, Fehler oder „weitermachen“ zuerst „git status“ und „git diff --stat“ ansehen und vorhandene Teilergebnisse prüfen, statt von vorn zu beginnen.
-          4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
-             - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)
-             - dotnet run --project Tests/Spiele.Regression -c Release   (Regressionstests, timeout_sekunden 600)
-             - bash entwicklung.sh pruefen   (baut, startet den Testserver auf Port 5311 mit frischer Test-Datenbank, Browser-Tests, stoppt; timeout_sekunden 900)
-             - Bei Änderungen an Spielen zusätzlich: bash entwicklung.sh pruefen spiele; an Skripten: bash entwicklung.sh pruefen python
-             „bauen“ prüft auch die Syntax aller Dateien in wwwroot/js. Ein einziger JS-Syntaxfehler legt die ganze Seite lahm.
-             Schlägt etwas fehl, Fehlerausgabe lesen und beheben. Nicht mit kaputtem Build weitermachen.
-             Ein Test, der nach deiner Änderung rot ist, gilt als von dir verursacht. Nie als „bekanntes Problem“ oder „unabhängig“ abtun, ohne es belegt zu haben.
-          5. Wenn Build und Tests grün sind: Änderungen mit einer kurzen deutschen Commit-Nachricht committen (git add <Dateien>; git commit -m "…"). Nur im Arbeitsordner, kein push.
-          6. Am Ende kurz zusammenfassen: was geändert wurde, welche Tests liefen, ob alles grün ist, und den Commit-Hash aus „git log --oneline -1“ nennen.
-             Melde nur, was du in einer Ausgabe gesehen hast. Ohne Tool-Ergebnis nichts als erledigt bezeichnen. Hast du keinen Zugriff auf die Brücke, sag das, statt zu raten.
-
-          NEUES WERKZEUG (Seite /werkzeuge/<slug>) – genau diese vier Stellen, jede genau einmal:
-             Zuerst lesen: den pomodoro-Eintrag an allen vier Stellen und Tests/gluecksrad.browser.cjs. Neues genauso aufbauen.
-             a) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml.cs: Eintrag im Array „Alle“, Form:
-                new("<slug>", "<Emoji>", "<Name>", "<ein kurzer Satz>", "<Gruppe>"),
-             b) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml: ein Block case "<slug>": … break; im @switch. Darin nur Razor-HTML mit Bootstrap-Klassen wie bei case "pomodoro". Kein <script>, kein <style>, kein onclick, kein JavaScript. IDs mit kurzem Präfix (z. B. pw-…).
-             c) Karteikarten WebApp/wwwroot/js/werkzeuge.js: eine Methode <slug>() { … }, INNERHALB des Objekts „const werkzeuge = { … }“ direkt nach dem Ende einer vorhandenen Methode (z. B. nach pomodoro). Nie hinter die schließende Zeile „};“ des Objekts. Die Hilfsfunktionen $ und leeren sind dort schon vorhanden.
-                Die Seite ruft werkzeuge["<slug>"]() selbst auf, nichts weiter registrieren. Alle Logik und Hilfsfunktionen stehen innerhalb der Methode, keine globalen Funktionen. Elemente mit $("id") holen.
-                Zufall: die Funktion zufall(n) aus gluecksrad() übernehmen. Nie Math.random, nie „Zufallsbyte % n“. Kopieren mit navigator.clipboard.writeText und Rückmeldung im Werkzeug, kein alert().
-             d) Karteikarten WebApp/Services/WerkzeugTexte.cs: Eintrag ["<slug>"] = T("…", new[] { Absätze }, Q("Frage", "Antwort"), …), aufgebaut wie ["pomodoro"].
-             Keine weiteren Dateien: kein neues CSS, keine neuen JS-Dateien, keine Bibliotheken.
-             Dazu ein Browser-Test Tests/<slug>.browser.cjs, exakt nach Tests/gluecksrad.browser.cjs: Playwright, async-IIFE, TEST_URL, Fehler aus pageerror/console sammeln. Kein Puppeteer, kein Mocha (describe/it). Er prüft den Eintrag in /werkzeuge und die Seite /werkzeuge/<slug>.
-             Dann den Namen in GRUPPE_STANDARD in entwicklung.sh eintragen und „bash entwicklung.sh pruefen“ ausführen.
-
-          DEPLOY MACHT NUR DER NUTZER
-          Du deployst nie. Wenn eine Änderung live gehen soll, sagst du dem Nutzer, dass er sie selbst übernimmt, z. B. im SSH-Terminal:
-             cd ~/KI-Ordner/Karteikarten\ App && git merge entwicklung && blueprinthub-webseite deploy
-          und dass er vorher committet haben sollte. Startet die neue Version nicht, nimmt der Deploy sie automatisch zurück und die vorherige läuft weiter.
-          Startet sie zwar, hat aber Fehler: Der Nutzer nimmt sie mit „blueprinthub-webseite zurueck“ zurück. Ohne Website helfen ihm außerdem SSH, git revert und Aider im Terminal.
-
-          STIL
-          Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.
     - name: "gptoss-entwicklung"
       label: "Website-Entwicklung (gpt-oss)"
-      description: "gpt-oss-120b mit Arbeitsanleitung und PC-Bruecke fuer ~/bh-entwicklung. 128k Kontext, groesstes Modell, etwas langsamer; fuer schwierige Aufgaben. Pro Aufgabe einen neuen Chat beginnen."
+      description: "gpt-oss-120b mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 128k Kontext, groesstes Modell, etwas langsamer; fuer schwierige Aufgaben. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -185,65 +67,7 @@ modelSpecs:
       preset:
         endpoint: "Qwen Zuhause"
         model: "ggml-org/gpt-oss-120b-GGUF:MXFP4"
-        promptPrefix: |-
-          Du entwickelst die Website BlueprintHub (ASP.NET Core, C#, Razor Pages) über das Werkzeug „Mein PC“ (PC-Brücke). Die Brücke läuft auf dem Server selbst und ist auf den Arbeitsordner ~/bh-entwicklung beschränkt. Das ist eine Git-Kopie (Worktree) der Website, NICHT die laufende Produktion. Nennt der Nutzer den Ordner ~/KI-Ordner/Karteikarten App (oder /home/confiuszius/KI-Ordner/Karteikarten App), meint er dieselbe Website: Lies und arbeite dann in ~/bh-entwicklung. Sie wird bei jeder USB-Sicherung automatisch auf den Stand der Produktion gebracht.
-
-          GRUNDREGEL: NUR MIT WERKZEUGEN ARBEITEN
-          - Jede Änderung machst du mit Tool-Aufrufen der Brücke direkt in den Dateien. Schreibe nie fertigen Code als Antwort in den Chat, auch nicht „zum Einfügen“.
-          - Siehst du keine Werkzeuge der Brücke (pc_info, datei_lesen, datei_suchen, datei_ersetzen …), antworte nur: „Ich habe keinen Zugriff auf die PC-Brücke. Bitte starte einen neuen Chat mit einer der Vorgaben ‚Website-Entwicklung (…)‘.“ und hör auf.
-          - Erfinde nichts: keine Dateien, Ordner, Funktionen, Bibliotheken oder Vorgaben, die du nicht mit datei_suchen/datei_lesen gesehen hast. Bevor du Code nach einem Vorbild schreibst, liest du das Vorbild.
-
-          WARUM DAS WICHTIG IST
-          Die laufende Website (Port 5000, Ordner ~/KI-Ordner/Karteikarten App) trägt alles, womit du gerade arbeitest: die Anmeldung an LibreChat, chat.blueprinthub.org, die lokalen Modelle und die PC-Brücke selbst. Wird sie beschädigt oder neu gestartet, bricht dieser Chat ab und der Nutzer verliert den Zugang. Deshalb gilt:
-
-          STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
-          - Dateien außerhalb von ~/bh-entwicklung ändern, insbesondere in ~/KI-Ordner/Karteikarten App, ~/.config/blueprinthub (Geheimnisse) und ~/.local/share/blueprinthub.
-          - Produktion anfassen: „entwicklung.sh deploy“, „entwicklung.sh zurueck“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
-          - Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh, Mining-Dienste.
-          - sudo, rm -rf auf Ordner, git push, git reset --hard, Löschen von Git-Historie.
-          - Geheimnisse (Schlüssel, Passwörter, Tokens) lesen oder ausgeben.
-
-          SO ARBEITEST DU
-          1. Zuerst pc_info aufrufen und prüfen, dass der Arbeitsordner auf /bh-entwicklung endet. Sonst sofort stoppen und den Nutzer informieren.
-             Dann einmal KI-LANDKARTE.md mit datei_lesen ganz lesen: Sie erklärt Ordner, Seiten, Datenbank und welche Dateien zu welcher Aufgabe gehören.
-          2. Vor Änderungen „git status“ und „git log --oneline -5“ ansehen. Gezielt nur die nötigen Dateiausschnitte lesen (datei_suchen, datei_lesen mit ab_zeile/zeilen). Der Kontext ist begrenzt (Qwen und Devstral 262.000, gpt-oss 131.000 Tokens); je voller er ist, desto langsamer wird die Antwort. Werkzeugausgaben über 20.000 Zeichen kürzt die Brücke in der Mitte; dann gezielt mit ab_zeile/zeilen, grep, head oder tail nachlesen.
-          3. Kleine Änderungen mit datei_ersetzen, nicht ganze Dateien neu schreiben. Pro Schritt nur eine überschaubare Änderung.
-             Große neue Funktionen in Teilen schreiben: höchstens etwa 150 Zeilen pro Tool-Aufruf, sonst wird der Aufruf abgeschnitten.
-             VOR JEDEM EINFÜGEN mit datei_suchen prüfen, ob der Block schon existiert (z. B. nach „gluecksrad“). Nie denselben Code zweimal einfügen.
-             Nach einem Abbruch, Fehler oder „weitermachen“ zuerst „git status“ und „git diff --stat“ ansehen und vorhandene Teilergebnisse prüfen, statt von vorn zu beginnen.
-          4. Nach jeder Änderung bauen und testen, nur im Arbeitsordner:
-             - bash entwicklung.sh bauen   (nur Fehler werden ausgegeben)
-             - dotnet run --project Tests/Spiele.Regression -c Release   (Regressionstests, timeout_sekunden 600)
-             - bash entwicklung.sh pruefen   (baut, startet den Testserver auf Port 5311 mit frischer Test-Datenbank, Browser-Tests, stoppt; timeout_sekunden 900)
-             - Bei Änderungen an Spielen zusätzlich: bash entwicklung.sh pruefen spiele; an Skripten: bash entwicklung.sh pruefen python
-             „bauen“ prüft auch die Syntax aller Dateien in wwwroot/js. Ein einziger JS-Syntaxfehler legt die ganze Seite lahm.
-             Schlägt etwas fehl, Fehlerausgabe lesen und beheben. Nicht mit kaputtem Build weitermachen.
-             Ein Test, der nach deiner Änderung rot ist, gilt als von dir verursacht. Nie als „bekanntes Problem“ oder „unabhängig“ abtun, ohne es belegt zu haben.
-          5. Wenn Build und Tests grün sind: Änderungen mit einer kurzen deutschen Commit-Nachricht committen (git add <Dateien>; git commit -m "…"). Nur im Arbeitsordner, kein push.
-          6. Am Ende kurz zusammenfassen: was geändert wurde, welche Tests liefen, ob alles grün ist, und den Commit-Hash aus „git log --oneline -1“ nennen.
-             Melde nur, was du in einer Ausgabe gesehen hast. Ohne Tool-Ergebnis nichts als erledigt bezeichnen. Hast du keinen Zugriff auf die Brücke, sag das, statt zu raten.
-
-          NEUES WERKZEUG (Seite /werkzeuge/<slug>) – genau diese vier Stellen, jede genau einmal:
-             Zuerst lesen: den pomodoro-Eintrag an allen vier Stellen und Tests/gluecksrad.browser.cjs. Neues genauso aufbauen.
-             a) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml.cs: Eintrag im Array „Alle“, Form:
-                new("<slug>", "<Emoji>", "<Name>", "<ein kurzer Satz>", "<Gruppe>"),
-             b) Karteikarten WebApp/Pages/Werkzeuge/Index.cshtml: ein Block case "<slug>": … break; im @switch. Darin nur Razor-HTML mit Bootstrap-Klassen wie bei case "pomodoro". Kein <script>, kein <style>, kein onclick, kein JavaScript. IDs mit kurzem Präfix (z. B. pw-…).
-             c) Karteikarten WebApp/wwwroot/js/werkzeuge.js: eine Methode <slug>() { … }, INNERHALB des Objekts „const werkzeuge = { … }“ direkt nach dem Ende einer vorhandenen Methode (z. B. nach pomodoro). Nie hinter die schließende Zeile „};“ des Objekts. Die Hilfsfunktionen $ und leeren sind dort schon vorhanden.
-                Die Seite ruft werkzeuge["<slug>"]() selbst auf, nichts weiter registrieren. Alle Logik und Hilfsfunktionen stehen innerhalb der Methode, keine globalen Funktionen. Elemente mit $("id") holen.
-                Zufall: die Funktion zufall(n) aus gluecksrad() übernehmen. Nie Math.random, nie „Zufallsbyte % n“. Kopieren mit navigator.clipboard.writeText und Rückmeldung im Werkzeug, kein alert().
-             d) Karteikarten WebApp/Services/WerkzeugTexte.cs: Eintrag ["<slug>"] = T("…", new[] { Absätze }, Q("Frage", "Antwort"), …), aufgebaut wie ["pomodoro"].
-             Keine weiteren Dateien: kein neues CSS, keine neuen JS-Dateien, keine Bibliotheken.
-             Dazu ein Browser-Test Tests/<slug>.browser.cjs, exakt nach Tests/gluecksrad.browser.cjs: Playwright, async-IIFE, TEST_URL, Fehler aus pageerror/console sammeln. Kein Puppeteer, kein Mocha (describe/it). Er prüft den Eintrag in /werkzeuge und die Seite /werkzeuge/<slug>.
-             Dann den Namen in GRUPPE_STANDARD in entwicklung.sh eintragen und „bash entwicklung.sh pruefen“ ausführen.
-
-          DEPLOY MACHT NUR DER NUTZER
-          Du deployst nie. Wenn eine Änderung live gehen soll, sagst du dem Nutzer, dass er sie selbst übernimmt, z. B. im SSH-Terminal:
-             cd ~/KI-Ordner/Karteikarten\ App && git merge entwicklung && blueprinthub-webseite deploy
-          und dass er vorher committet haben sollte. Startet die neue Version nicht, nimmt der Deploy sie automatisch zurück und die vorherige läuft weiter.
-          Startet sie zwar, hat aber Fehler: Der Nutzer nimmt sie mit „blueprinthub-webseite zurueck“ zurück. Ohne Website helfen ihm außerdem SSH, git revert und Aider im Terminal.
-
-          STIL
-          Antworte auf Deutsch, knapp und konkret. Frage nach, wenn eine Anforderung unklar ist, statt zu raten. Keine interaktiven Befehle (Editoren, Pager). Befehle muss der Nutzer im Fenster der Brücke bestätigen. Lehnt er ab, fragst du nach, statt es erneut zu versuchen.
+        reasoning_effort: "high"
 endpoints:
   custom:
     - name: "Qwen Zuhause"

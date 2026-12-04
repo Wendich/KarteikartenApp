@@ -17,13 +17,9 @@ public sealed class PcBrueckeModel(AppDbContext db, PcBrueckeVermittlung vermitt
     public string VerbindungsInfo { get; private set; } = "";
     public Dictionary<string, (long Groesse, string Sha256)> Dateien { get; } = new();
 
-    /// <summary>Konten, die auf diesem Server die Website entwickeln (wie ENTWICKLER in
-    /// deploy/librechat/drei_modelle_aktivieren.py). Sie sehen die Befehle für den Ordner ~/bh-entwicklung.</summary>
-    public static readonly string[] Entwickler = ["test", "adm"];
+    public const string EntwicklungsOrdner = LibreChatEntwicklung.Ordner;
 
-    public const string EntwicklungsOrdner = "~/bh-entwicklung";
-
-    public bool IstEntwickler => Entwickler.Contains(User.Identity?.Name ?? "", StringComparer.OrdinalIgnoreCase);
+    public bool IstEntwickler => LibreChatEntwicklung.IstEntwickler(User.Identity?.Name);
 
     private int? BenutzerId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 

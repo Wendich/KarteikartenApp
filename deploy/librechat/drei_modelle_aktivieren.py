@@ -35,8 +35,11 @@ const istEntw=s=>s.name.endsWith("-entwicklung");
 const c=dp.configSchema.parse(yaml.load(quelle));
 const entw=c.modelSpecs.list.filter(istEntw);
 if(JSON.stringify(entw.map(s=>s.preset.model))!==JSON.stringify(modelle)
-   ||entw.some(s=>s.preset.promptPrefix!==arbeitsprompt||JSON.stringify(s.mcpServers)!==JSON.stringify(["pc-bruecke"])))
-  throw new Error("Vorgaben Website-Entwicklung (je Modell eine) fehlen oder weichen von arbeitsprompt-website-entwicklung.txt ab.");
+   ||entw.some(s=>s.preset.promptPrefix||JSON.stringify(s.mcpServers)!==JSON.stringify(["pc-bruecke"])))
+  throw new Error("Vorgaben Website-Entwicklung (je Modell eine, mit pc-bruecke, OHNE promptPrefix) fehlen oder weichen ab. "
+    +"Die Arbeitsanweisung haengt die Website selbst an (LibreChatEntwicklung.cs), sonst erscheint sie in jedem neuen Chat.");
+if(!arbeitsprompt.startsWith("Du entwickelst die Website BlueprintHub")) throw new Error("arbeitsprompt-website-entwicklung.txt unerwartet.");
+if(entw.find(s=>s.preset.model.includes("gpt-oss"))?.preset.reasoning_effort!=="high") throw new Error("gpt-oss-Vorgabe braucht reasoning_effort high.");
 // Normale Chats ohne Vorgabe (sonst setzt LibreChat Einstellungen bei jedem neuen Chat zurueck)
 const normal=c.modelSpecs.list.filter(s=>!istEntw(s)).map(s=>s.name);
 if(normal.length) throw new Error("Nur Entwicklungs-Vorgaben erlaubt, gefunden: "+normal);

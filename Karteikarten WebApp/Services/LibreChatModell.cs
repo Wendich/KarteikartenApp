@@ -83,6 +83,23 @@ public static class LibreChatModell
         return true;
     }
 
+    /// <summary>
+    /// gpt-oss denkt ohne Angabe nur „medium“, und LibreChat schickt den Denkaufwand bei neuen Chats oft nicht mit.
+    /// Darum gilt für gpt-oss immer die höchste Stufe „high“ – außer der Nutzer wählt ausdrücklich low oder medium.
+    /// Höhere Werte aus LibreChat (xhigh, max) kennt gpt-oss nicht und werden ebenfalls zu „high“.
+    /// </summary>
+    public static bool DenkaufwandSetzen(JsonObject anfrage)
+    {
+        if (anfrage["model"] is not JsonValue m || !m.TryGetValue<string>(out var modell)
+            || !modell.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var jetzt = anfrage["reasoning_effort"] is JsonValue r && r.TryGetValue<string>(out var w) ? w : null;
+        if (jetzt is "low" or "medium" or "high")
+            return false;
+        anfrage["reasoning_effort"] = "high";
+        return true;
+    }
+
     private static JsonNode? InhaltVerbinden(JsonNode? a, JsonNode? b)
     {
         if (a is null) return b?.DeepClone();
@@ -176,7 +193,8 @@ public static class LibreChatModell
                 }
                 if (pfad == "chat/completions")
                 {
-                    await KoerperOrdnenAsync(kontext);
+                    await KoerperOrdnenAsync(kontext, LibreChatEntwicklung.IstEntwickler(benutzer.Benutzername)
+                        ? LibreChatEntwicklung.Arbeitsanweisung : null);
                 }
                 var fehler = await proxy.SendAsync(kontext, lokal.BaseUrl.TrimEnd('/') + "/",
                     transport.Client, new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
@@ -193,7 +211,7 @@ public static class LibreChatModell
 
     /// <summary>Ersetzt den (gepufferten) Anfragekörper, falls die Chatrollen umgeordnet werden müssen.
     /// YARP erlaubt das nur über HttpContext.Request, nicht im Transformer.</summary>
-    public static async Task KoerperOrdnenAsync(HttpContext kontext)
+    public static async Task KoerperOrdnenAsync(HttpContext kontext, string? arbeitsanweisung = null)
     {
         var koerper = kontext.Request.Body;
         if (!koerper.CanSeek)
@@ -202,7 +220,9 @@ public static class LibreChatModell
         try
         {
             if (await JsonNode.ParseAsync(koerper, cancellationToken: kontext.RequestAborted) is JsonObject daten
-                && NachrichtenOrdnen(daten))
+                && (DenkaufwandSetzen(daten)
+                    | (arbeitsanweisung is not null && LibreChatEntwicklung.AnweisungEinfuegen(daten, arbeitsanweisung))
+                    | NachrichtenOrdnen(daten)))
             {
                 var bytes = Encoding.UTF8.GetBytes(daten.ToJsonString());
                 kontext.Request.Body = new MemoryStream(bytes, writable: false);

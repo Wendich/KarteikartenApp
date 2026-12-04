@@ -20,4 +20,9 @@
     <Content Include="Data\Tools\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Arbeitsanweisung der Website-Entwicklung (LibreChatEntwicklung.cs); einzige Quelle bleibt deploy/librechat -->
+    <EmbeddedResource Include="..\deploy\librechat\arbeitsprompt-website-entwicklung.txt" LogicalName="arbeitsprompt-website-entwicklung.txt" />
+  </ItemGroup>
+
 </Project>

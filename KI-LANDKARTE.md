@@ -103,6 +103,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `VokabelSets.cs` | Mitgelieferte Vokabelsets. |
 | `PasswortHasher.cs`, `KontoIdentitaet.cs`, `Wiederherstellung.cs`, `Schluessel.cs` | Anmeldung und Schlüssel. Sicherheitskritisch. |
 | `AiClient.cs`, `LokaleKi.cs`, `ModellBetrieb.cs`, `LibreChat*.cs`, `WebSuche.cs` | KI-Anbindung. Nur auf ausdrücklichen Wunsch ändern. |
+| `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
 | `Umami*.cs` | Besucherstatistik. |
 

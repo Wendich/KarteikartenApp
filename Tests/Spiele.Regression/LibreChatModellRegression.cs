@@ -44,6 +44,31 @@ internal static class LibreChatModellRegression
         // Unbekannte Formen werden nicht angefasst.
         Pruefe(!LibreChatModell.NachrichtenOrdnen(new JsonObject { ["prompt"] = "x" }), "ohne messages unverändert");
 
+        // Denkaufwand: gpt-oss ohne Angabe oder mit unbekannter Stufe → high; ausdrücklich low/medium bleibt.
+        JsonObject Mit(string modell, string? stufe) { var o = new JsonObject { ["model"] = modell }; if (stufe is not null) o["reasoning_effort"] = stufe; return o; }
+        var oss = Mit("ggml-org/gpt-oss-120b-GGUF:MXFP4", null);
+        Pruefe(LibreChatModell.DenkaufwandSetzen(oss) && oss["reasoning_effort"]!.GetValue<string>() == "high", "gpt-oss ohne Angabe → high");
+        var max = Mit("ggml-org/gpt-oss-120b-GGUF:MXFP4", "max");
+        Pruefe(LibreChatModell.DenkaufwandSetzen(max) && max["reasoning_effort"]!.GetValue<string>() == "high", "gpt-oss max → high");
+        Pruefe(!LibreChatModell.DenkaufwandSetzen(Mit("ggml-org/gpt-oss-120b-GGUF:MXFP4", "low")), "gpt-oss low bleibt");
+        var qwen = Mit("unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K", null);
+        Pruefe(!LibreChatModell.DenkaufwandSetzen(qwen) && qwen["reasoning_effort"] is null, "Qwen unverändert");
+
+        // Arbeitsanweisung: nur mit Brücken-Werkzeugen, nie doppelt.
+        var anweisung = LibreChatEntwicklung.Arbeitsanweisung;
+        Pruefe(anweisung.StartsWith("Du entwickelst die Website BlueprintHub", StringComparison.Ordinal), "Arbeitsanweisung eingebettet");
+        JsonObject Chat(string werkzeug, string? system) => JsonNode.Parse(
+            "{\"messages\":[" + (system is null ? "" : "{\"role\":\"system\",\"content\":" + System.Text.Json.JsonSerializer.Serialize(system) + "},")
+            + "{\"role\":\"user\",\"content\":\"Hallo\"}],\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"" + werkzeug + "\"}}]}")!.AsObject();
+        var mitBruecke = Chat("pc_info_mcp_pc-bruecke", "MCP-Hinweis");
+        Pruefe(LibreChatEntwicklung.AnweisungEinfuegen(mitBruecke, anweisung) && LibreChatModell.NachrichtenOrdnen(mitBruecke),
+            "Anweisung eingefügt und mit Systemtext zusammengeführt");
+        var sys = mitBruecke["messages"]![0]!["content"]!.GetValue<string>();
+        Pruefe(sys.StartsWith(anweisung, StringComparison.Ordinal) && sys.EndsWith("MCP-Hinweis", StringComparison.Ordinal), "Anweisung steht vorn");
+        Pruefe(!LibreChatEntwicklung.AnweisungEinfuegen(mitBruecke, anweisung), "nicht doppelt");
+        Pruefe(!LibreChatEntwicklung.AnweisungEinfuegen(Chat("pc_info_mcp_pc-bruecke", anweisung), anweisung), "alte Chats mit Anweisung: nicht doppelt");
+        Pruefe(!LibreChatEntwicklung.AnweisungEinfuegen(Chat("suche_mcp_websuche", null), anweisung), "ohne Brücke keine Anweisung");
+
         WeiterleitungPruefenAsync().GetAwaiter().GetResult();
         Console.WriteLine("LibreChat-Modell: OK");
     }
