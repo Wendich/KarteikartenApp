@@ -232,6 +232,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
   (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
   Kopien öffentlicher Stapel übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+- **Börse Zusatzfunktionen** (`wwwroot/boerse/spiel/extras.js`): Aufteilung (Kreisdiagramm), Dividenden-Tabelle,
+  Reiter „Sparpläne“ und „Rangliste & Gruppen“. Server: Sparpläne/Dividenden in `BoersenSpiel` (Motor, alle 20 s bzw.
+  Dividenden stündlich, Yahoo `events=div`, Gutschrift am Ex-Tag), Rangliste/Gruppen in `BoersenGemeinschaft`
+  (Tabelle `BoersenGruppen`, JSON). Rangliste nur mit Einwilligung (`settings.ranking`); Gruppenwertung „seit Beitritt“.
 - **Börse „Heute“** (`BoersenSpiel.TagesAenderung`): seit Sitzungsbeginn; heute gekaufte Stücke ab Kaufpreis, verkaufte bis Verkaufspreis.
 - **Karteikarten aus Notiz** (`Pages/Notizen/KartenErstellen`): Trennzeichen automatisch (`NotizText.TrennerErkennen`),
   Ziel-Auswahl zeigt ALLE Kategorien (auch leere und Standard-Kategorien) mit ihren Stapeln; Werte `s:Id` (Stapel),

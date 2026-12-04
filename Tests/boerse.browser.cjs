@@ -122,6 +122,105 @@ const assert = require('node:assert/strict');
         assert.ok(Array.isArray(tops.tops) && Array.isArray(tops.flops));
         console.log('OK: Tops & Flops antwortet (' + tops.anzahl + ' Aktien bisher geladen).');
 
+        // Aufteilung im Depot (Kreisdiagramm)
+        await s2.locator('#tabs button[data-view="overview"]').click();
+        await s2.locator('#alloc svg.donut').waitFor();
+        const legende = await s2.locator('#alloc .legende').innerText();
+        assert.match(legende, /Aktien/); assert.match(legende, /Krypto/); assert.match(legende, /Bargeld/);
+        await s2.locator('#allocMode button[data-m="region"]').click();
+        assert.match(await s2.locator('#alloc .legende').innerText(), /Deutschland/);
+        await s2.locator('#allocMode button[data-m="wert"]').click();
+        assert.match(await s2.locator('#alloc .legende').innerText(), /SAP/);
+        assert.match(await s2.locator('#cards').innerText(), /Dividenden/);
+        console.log('OK: Aufteilung nach Art, Börsenland und Einzelwerten; Dividenden-Karte.');
+
+        // Sparplan über den Knopf am Wertpapier anlegen, sofort ausführen, pausieren
+        await s2.locator('#tabs button[data-view="trade"]').click();
+        await s2.locator('#quickPicks .chip', { hasText: 'SAP' }).click();
+        await s2.locator('#planBtn').click();
+        await s2.locator('#plBetrag').fill('500');
+        await s2.locator('#plTag').selectOption('15');
+        await s2.locator('#plSpeichern').click();
+        await s2.locator('.toast', { hasText: 'Sparplan angelegt' }).waitFor();
+        await s2.locator('#v-plans.on #planTable tr[data-id]').waitFor();
+        assert.match(await s2.locator('#planTable').innerText(), /SAP[\s\S]*500,00[\s\S]*monatlich am 15\./);
+        await s2.locator('#planTable [data-act="jetzt"]').click();
+        await s2.locator('.toast', { hasText: 'Sparplan ausgeführt' }).waitFor({ timeout: 30000 });
+        const nachPlan = await (await p.request.get(base + '/boerse/api/state')).json();
+        const planOrder = nachPlan.orders.find(o => o.plan);
+        assert.ok(planOrder && planOrder.status === 'filled', 'Sparplan-Order muss ausgeführt sein: ' + JSON.stringify(planOrder));
+        const planTx = nachPlan.transactions.find(t => t.orderId === planOrder.id);
+        // Bruchstücke sind in diesem Test aus → nur ganze Stücke, Betrag inkl. Gebühr höchstens 500 €
+        assert.ok(planTx.total <= 500.01 && planTx.total > 0 && Number.isInteger(planTx.qty), 'Sparrate: ' + planTx.total + ' / ' + planTx.qty);
+        assert.equal(nachPlan.plans[0].runs, 1);
+        await s2.locator('#planTable [data-act="toggle"]').click();
+        await s2.locator('#planTable', { hasText: 'pausiert' }).waitFor();
+        console.log('OK: Sparplan angelegt, sofort für ' + planTx.total.toFixed(2) + ' € ausgeführt, pausiert.');
+
+        // Rangliste: freiwillig mitmachen
+        await s2.locator('#tabs button[data-view="rank"]').click();
+        await s2.locator('#rankJoin').click();
+        await s2.locator('#rankTable tr.ich').waitFor({ timeout: 15000 });
+        assert.match(await s2.locator('#rankTable tr.ich').innerText(), new RegExp('boerse-' + kennung));
+        assert.match(await s2.locator('#rankInfo').innerText(), /Platz \d+ von \d+/);
+        await s2.locator('#rankRange button[data-z="woche"]').click();
+        await s2.locator('#rankTable tr.ich').waitFor();
+        console.log('OK: Rangliste mit eigenem Platz.');
+
+        // Gruppe gründen, zweiter Spieler tritt nachträglich per Code bei
+        await s2.locator('#newGroupBtn').click();
+        await s2.locator('#grName').fill('Stammtisch ' + kennung);
+        await s2.locator('#grAuffindbar').check();
+        await s2.locator('#grSpeichern').click();
+        await s2.locator('.toast', { hasText: 'Gruppe gegründet' }).waitFor();
+        const gruppe = s2.locator('#myGroups details.gruppe', { hasText: 'Stammtisch ' + kennung });
+        await gruppe.waitFor();
+        const code = (await gruppe.locator('code.code').innerText()).trim();
+        assert.match(code, /^[A-Z2-9]{8}$/);
+
+        const k2 = await browser.newContext();
+        const p2 = await k2.newPage();
+        const name2 = 'boerse2-' + kennung;
+        await p2.goto(base + '/konto/registrieren');
+        await p2.locator('#Benutzername').fill(name2);
+        await p2.locator('#Passwort').fill(passwort);
+        await p2.locator('#PasswortWiederholung').fill(passwort);
+        await p2.getByRole('button', { name: 'Registrieren', exact: true }).click();
+        await p2.waitForLoadState();
+        const post = (pfad, daten) => p2.request.post(base + '/boerse/api' + pfad, { data: daten });
+        assert.equal((await post('/gruppe/beitreten', { code })).status(), 400, 'Ohne Spiel kein Beitritt.');
+        assert.ok((await post('/new', { startCapital: 5000 })).ok());
+        const offen = await (await p2.request.get(base + '/boerse/api/gruppen')).json();
+        assert.ok(offen.offen.some(g => g.name === 'Stammtisch ' + kennung), 'Auffindbare Gruppe muss in „Offene Gruppen“ stehen.');
+        const bei = await post('/gruppe/beitreten', { code: code.toLowerCase() });
+        assert.ok(bei.ok(), 'Beitritt mit Code: ' + await bei.text());
+        assert.equal((await post('/gruppe/beitreten', { code })).status(), 400, 'Doppelter Beitritt abgelehnt.');
+        const fremd = await post('/gruppe/einstellungen', { id: (await bei.json()).id, name: 'Gekapert' });
+        assert.equal(fremd.status(), 400, 'Nur der Gründer darf die Gruppe ändern.');
+
+        await p.reload();   // Gruppenliste neu laden
+        const s3 = p.frameLocator('#boerse-rahmen');
+        const g3 = s3.locator('#myGroups details.gruppe', { hasText: 'Stammtisch ' + kennung });
+        await g3.locator('tr', { hasText: name2 }).waitFor({ timeout: 15000 });
+        assert.equal(await g3.locator('tr:has(td)').count(), 2);
+        // Gründer entfernt das Mitglied
+        p.on('dialog', d => d.accept());
+        await g3.locator('[data-act="entfernen"]').click();
+        await s3.locator('.toast', { hasText: 'Mitglied entfernt' }).waitFor();
+        assert.equal(await g3.locator('tr:has(td)').count(), 1);
+        // Wieder beitreten und Konto löschen → verschwindet aus der Gruppe
+        assert.ok((await post('/gruppe/beitreten', { code })).ok(), 'Nach dem Entfernen erneut beitreten.');
+        await p2.goto(base + '/konto/loeschen');
+        await p2.locator('#Passwort').fill(passwort);
+        await p2.locator('#Bestaetigung').fill('LÖSCHEN');
+        await p2.getByRole('button', { name: 'Konto endgültig löschen' }).click();
+        await p2.waitForLoadState();
+        const nachLoeschen = await (await p.request.get(base + '/boerse/api/gruppen')).json();
+        const meine = nachLoeschen.meine.find(g => g.name === 'Stammtisch ' + kennung);
+        assert.equal(meine.mitglieder.length, 1, 'Gelöschtes Konto muss aus der Gruppe verschwinden.');
+        await k2.close();
+        console.log('OK: Gruppe gegründet, zweiter Spieler nachträglich per Code beigetreten, Rechte geprüft, entfernt.');
+
         // Ungültiges Kürzel wird abgelehnt.
         const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));
         assert.equal(falsch.status(), 400);

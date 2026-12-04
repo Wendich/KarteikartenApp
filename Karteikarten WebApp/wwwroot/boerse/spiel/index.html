@@ -23,6 +23,8 @@
   <button data-view="orders">Orders <span class="badge" id="openCount"></span></button>
   <button data-view="watch">Watchlist</button>
   <button data-view="tx">Transaktionen</button>
+  <button data-view="plans">Sparpläne</button>
+  <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
   <button data-view="stufe1">Stufe 1</button>
   <button data-view="stufe2">Stufe 2</button>
@@ -42,6 +44,15 @@
         </div>
       </div>
       <div class="chart" id="histChart"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Aufteilung</h2>
+        <div class="seg small" id="allocMode">
+          <button data-m="art" class="on">Art</button><button data-m="region">Börsenland</button><button data-m="wert">Einzelwerte</button>
+        </div>
+      </div>
+      <div class="aufteilung" id="alloc"></div>
     </div>
     <div class="panel">
       <div class="panel-head"><h2>Positionen</h2><span class="muted" id="posInfo"></span></div>
@@ -192,8 +203,47 @@
       <div class="table-wrap"><table class="tbl" id="txTable"></table></div>
     </div>
     <div class="panel">
+      <div class="panel-head"><h2>Dividenden</h2><span class="muted" id="divInfo"></span></div>
+      <div class="table-wrap"><table class="tbl" id="divTable"></table></div>
+    </div>
+    <div class="panel">
       <div class="panel-head"><h2>Ein- und Auszahlungen</h2></div>
       <div class="table-wrap"><table class="tbl" id="depTable"></table></div>
+    </div>
+  </section>
+
+  <!-- SPARPLÄNE -->
+  <section class="view" id="v-plans">
+    <div class="panel">
+      <div class="panel-head"><h2>Sparpläne</h2><button class="btn small" id="newPlanBtn">+ Neuer Sparplan</button></div>
+      <p class="muted hinweis">Ein Sparplan kauft automatisch jeden Monat (oder jede Woche) für einen festen Betrag – die Gebühr ist darin enthalten.
+        Ausgeführt wird um 10 Uhr am gewählten Tag; ist die Börse zu, zur nächsten Öffnung.</p>
+      <div class="table-wrap"><table class="tbl" id="planTable"></table></div>
+    </div>
+  </section>
+
+  <!-- RANGLISTE & GRUPPEN -->
+  <section class="view" id="v-rank">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Rangliste</h2>
+        <div class="seg small" id="rankRange"><button data-z="woche">Woche</button><button data-z="monat">Monat</button><button data-z="gesamt" class="on">Gesamt</button></div>
+      </div>
+      <div class="muted hinweis" id="rankInfo"></div>
+      <div class="table-wrap"><table class="tbl" id="rankTable"></table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Meine Gruppen</h2><button class="btn small" id="newGroupBtn">+ Gruppe gründen</button></div>
+      <div id="myGroups"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Gruppe beitreten</h2><span class="muted">Auch nach dem Start möglich – gewertet wird ab deinem Beitritt.</span></div>
+      <div class="input-row beitritt">
+        <input id="joinCode" type="text" placeholder="Einladungscode, z. B. K7QM2XPA" maxlength="12" autocomplete="off">
+        <button class="btn" id="joinBtn">Beitreten</button>
+      </div>
+      <h3 class="unterkopf">Offene Gruppen</h3>
+      <div class="table-wrap"><table class="tbl" id="openGroups"></table></div>
     </div>
   </section>
 
@@ -224,5 +274,6 @@
 <div class="toasts" id="toasts"></div>
 <script src="app.js"></script>
 <script src="markt.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

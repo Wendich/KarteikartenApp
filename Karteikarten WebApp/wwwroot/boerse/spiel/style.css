@@ -214,3 +214,32 @@ main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 /* Zurück-Knopf über einem geöffneten Wertpapier */
 .zurueck-leiste { margin-bottom: 12px; }
 .tbl td.info { white-space: normal; min-width: 180px; font-size: 12.5px; }
+
+/* ───────── Aufteilung, Sparpläne, Rangliste & Gruppen (extras.js) ───────── */
+.aufteilung { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
+.donut { width: 190px; height: 190px; flex: none; }
+.donut path:hover { opacity: .8; }
+.donut .d1 { fill: var(--text); font-size: 22px; font-weight: 700; }
+.donut .d2 { fill: var(--muted); font-size: 11px; }
+.tbl.legende { width: auto; min-width: 300px; flex: 1; max-width: 560px; }
+.tbl.legende td { padding: 5px 10px; }
+.tbl.legende i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.hinweis { margin: 0 0 12px; font-size: 13px; }
+.unterkopf { margin: 18px 0 8px; font-size: 14px; }
+.input-row.beitritt { display: flex; gap: 8px; max-width: 520px; }
+.input-row.beitritt input { flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); text-transform: uppercase; letter-spacing: .08em; }
+.tbl tr.ich td { background: rgba(79,140,255,.10); }
+details.gruppe { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; background: var(--panel2); }
+details.gruppe > summary { cursor: pointer; padding: 11px 14px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+details.gruppe > summary::before { content: '▸'; color: var(--muted); }
+details.gruppe[open] > summary::before { content: '▾'; }
+details.gruppe > :not(summary) { margin-left: 14px; margin-right: 14px; }
+details.gruppe .platz { margin-left: auto; font-weight: 600; }
+.gruppe-info { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
+.btns.links { justify-content: flex-start; margin: 10px 14px 14px; }
+.tag.gruender { background: var(--border); border-radius: 6px; padding: 1px 6px; font-size: 11px; }
+#modal .search-box { position: relative; margin: 0; }
+#modal select, #modal input[type=date] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); }
+#planTable td:first-child, #openGroups td:first-child { white-space: normal; min-width: 180px; max-width: 280px; }
+#planTable .acts { flex-wrap: wrap; justify-content: flex-end; }

@@ -44,6 +44,7 @@ builder.Services.AddHostedService<DemoSpeicherBereinigung>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.OpenSchafkopfRunner>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.SchafkopfBotDienst>();
@@ -659,6 +660,11 @@ using (var scope = app.Services.CreateScope())
             ""Daten"" TEXT NOT NULL,
             ""Geaendert"" TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS ""BoersenGruppen"" (
+            ""Id"" TEXT NOT NULL CONSTRAINT ""PK_BoersenGruppen"" PRIMARY KEY,
+            ""Daten"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL
+        );
     ");
     db.Database.ExecuteSqlRaw(@"
         CREATE TABLE IF NOT EXISTS ""PcBrueckeSchluessel"" (
@@ -1023,6 +1029,36 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => { await s.EinstellungenAsync(n, await BoerseDaten(c)); return null; }));
     boerse.MapPost("/cash", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.GeldAsync(n, await BoerseDaten(c)); return null; }));
+    // Sparpläne
+    boerse.MapPost("/sparplan", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.SparplanAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/sparplan/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.SparplanLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
+    boerse.MapPost("/sparplan/jetzt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.SparplanJetztAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
+    // Rangliste und Gruppen (Services/Boerse/BoersenGemeinschaft.cs)
+    boerse.MapGet("/rangliste", (string? zeitraum, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.RanglisteAsync(n, zeitraum)));
+    boerse.MapGet("/gruppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.GruppenAsync(n)));
+    boerse.MapPost("/gruppe/neu", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.GruendenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/gruppe/beitreten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.BeitretenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/gruppe/verlassen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.VerlassenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
+    boerse.MapPost("/gruppe/einstellungen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.EinstellungenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/gruppe/code", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.NeuerCodeAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
+    boerse.MapPost("/gruppe/entfernen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            return await g.MitgliedEntfernenAsync(n, d["id"]?.GetValue<string>(), d["mitglied"]?.GetValue<string>());
+        }));
+    boerse.MapPost("/gruppe/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
+        BoerseAusfuehren(c, async n => await g.LoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
 }
 
 // KI-Karteikarten: Stand eines Hintergrund-Auftrags und die bisher fertigen Karten (ab Position „ab“).

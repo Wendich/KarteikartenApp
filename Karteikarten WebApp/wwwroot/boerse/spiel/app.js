@@ -107,10 +107,11 @@ function renderHeader() {
 
 // Woraus sich Gewinn/Verlust zusammensetzt (Tooltip in der Kopfzeile)
 function pnlErklaerung() {
-  const rest = S.pnl - S.unrealized - S.realized;
+  const rest = S.pnl - S.unrealized - S.realized - (S.dividendsTotal || 0);
   return `Gesamtwert ${money(S.total)} − Einsatz ${money(S.netDeposits)} = ${signed(S.pnl)}\n`
     + `davon offene Positionen ${signed(S.unrealized)} (inkl. Kaufgebühren)\n`
     + `davon realisiert ${signed(S.realized)} (verkaufte Positionen)`
+    + (S.dividendsTotal ? `\ndavon Dividenden ${signed(S.dividendsTotal)}` : '')
     + (Math.abs(rest) >= 0.01 ? `\nRest ${signed(rest)}` : '')
     + `\nGebühren insgesamt: ${money(S.fees)}`;
 }
@@ -136,7 +137,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -170,6 +171,7 @@ function renderView() {
   else if (view === 'orders') renderOrders();
   else if (view === 'watch') renderWatch();
   else if (view === 'tx') renderTx();
+  if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
 }
 
 /* ───────── Chart (SVG) ───────── */
@@ -258,6 +260,7 @@ function renderOverview() {
     ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`, `${pct(S.positionsValue ? S.dayChange / (S.positionsValue - S.dayChange) * 100 : 0)} auf das Depot`],
     ['Unrealisiert', `<span class="${cls(S.unrealized)}">${signed(S.unrealized)}</span>`, 'offene Positionen'],
     ['Realisiert', `<span class="${cls(S.realized)}">${signed(S.realized)}</span>`, `Gebühren bezahlt: ${money(S.fees)}`],
+    ['Dividenden', `<span class="${cls(S.dividendsTotal)}">${signed(S.dividendsTotal || 0)}</span>`, S.dividends?.length ? `${S.dividends.length} Ausschüttung${S.dividends.length > 1 ? 'en' : ''}, zuletzt ${dt(S.dividends[0].ts, false)}` : 'noch keine Ausschüttung'],
     ['Verfügbares Geld', money(S.available), S.reserved > 0.005 ? `${money(S.reserved)} für offene Kauforders reserviert` : 'nichts reserviert'],
   ];
   $('#cards').innerHTML = c.map(([l, v, s]) => `<div class="card"><div class="l">${l}</div><div class="v">${v}</div><div class="s muted">${s}</div></div>`).join('');
@@ -368,7 +371,8 @@ function renderInst() {
   const conv = q.currency !== base() ? `<div class="muted">≈ ${money(q.priceBase)}</div>` : '';
   $('#instHead').innerHTML = `
     <div>
-      <h1>${esc(q.name)} <button class="iconbtn ${inWatch ? 'on' : ''}" id="starBtn" title="${inWatch ? 'Von Watchlist entfernen' : 'Zur Watchlist'}">${inWatch ? '★' : '☆'}</button></h1>
+      <h1>${esc(q.name)} <button class="iconbtn ${inWatch ? 'on' : ''}" id="starBtn" title="${inWatch ? 'Von Watchlist entfernen' : 'Zur Watchlist'}">${inWatch ? '★' : '☆'}</button>
+        <button class="btn ghost small" id="planBtn" title="Regelmäßig automatisch kaufen">🔁 Sparplan</button></h1>
       <div class="meta">${esc(q.symbol)} · ${esc(q.exchange)} · ${esc(q.type)} · ${esc(q.currency)}</div>
       <div class="mkt ${q.open ? 'open' : ''}">${q.open ? 'Börse offen' : 'Börse geschlossen'}${q.time ? ' · Kurs von ' + dt(q.time) : ''}</div>
       ${pos ? `<div class="holding">Im Depot: <b>${qf(pos.qty)} Stk.</b> · Ø ${money(pos.avg)} · <span class="${cls(pos.pnl)}">${signed(pos.pnl)} (${pct(pos.pnlPct)})</span></div>` : ''}
@@ -383,6 +387,7 @@ function renderInst() {
     await api.post('/api/watchlist', { symbol: q.symbol, action: inWatch ? 'remove' : 'add' });
     await refresh(); renderInst();
   };
+  $('#planBtn').onclick = () => window.sparplanDialog?.({ symbol: q.symbol, name: q.name });
   $$('#ticket .cur').forEach(e => e.textContent = cs(q.currency));
 }
 
@@ -679,9 +684,10 @@ function orderInfo(o) {
     const teile = [(t.side === 'buy' ? 'Bezahlt ' : 'Erlös ') + money(t.total)];
     if (t.fee) teile.push('Gebühr ' + money(t.fee));
     if (t.realized != null) teile.push(`<span class="${cls(t.realized)}">G/V ${signed(t.realized)}</span>`);
-    return teile.join(' · ');
+    return (o.plan ? '🔁 Sparplan · ' : '') + teile.join(' · ');
   }
   if (o.reason) return esc(o.reason);
+  if (o.plan && o.status === 'open') return '🔁 Sparplan – wird zur Börsenöffnung ausgeführt';
   return { cancelled: 'Von dir gestrichen', expired: 'Gültigkeit abgelaufen', rejected: 'Abgelehnt' }[o.status] || '';
 }
 function bindOrderActs(sel) {
@@ -820,7 +826,11 @@ $('#btnSettings').onclick = () => {
     <h3>Handel</h3>
     <label class="check"><input type="checkbox" id="sFrac" ${s.fractional ? 'checked' : ''}> Bruchstücke erlauben</label><br>
     <label class="check"><input type="checkbox" id="sAfter" ${s.afterHours ? 'checked' : ''}> Handel außerhalb der Börsenzeiten erlauben (zum letzten Kurs – unrealistisch, aber praktisch abends)</label>
-    <h3>Ein- / Auszahlung</h3>
+    <h3>Rangliste &amp; Gruppen</h3>
+    <label class="field"><span>Spielername (leer = dein Benutzername)</span><input id="sName" type="text" maxlength="30" value="${esc(s.playerName || '')}" placeholder="${esc(S.playerName || '')}"></label>
+    <label class="check"><input type="checkbox" id="sRank" ${s.ranking ? 'checked' : ''}> In der öffentlichen Rangliste erscheinen (Spielername und Rendite)</label>
+    <p style="font-size:12px">In Gruppen sehen nur die Mitglieder deinen Spielernamen, deine Rendite und deinen Gewinn.</p>
+        <h3>Ein- / Auszahlung</h3>
     <div class="input-row"><input id="cashAmt" type="text" inputmode="decimal" placeholder="Betrag in ${cs(base())}" style="flex:1;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--panel2)">
       <button class="btn ghost" id="depBtn">Einzahlen</button><button class="btn ghost" id="wdBtn">Auszahlen</button></div>
     <p style="font-size:12px">Einzahlungen erhöhen dein Budget und zählen nicht als Gewinn.</p>
@@ -829,7 +839,7 @@ $('#btnSettings').onclick = () => {
   bindFeePresets();
   $('#saveSet').onclick = async () => {
     try {
-      await api.post('/api/settings', { feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#sFrac').checked, afterHours: $('#sAfter').checked });
+      await api.post('/api/settings', { feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#sFrac').checked, afterHours: $('#sAfter').checked, playerName: $('#sName').value, ranking: $('#sRank').checked });
       closeModal(); toast('Einstellungen gespeichert', '', 'ok'); refresh();
     } catch (e) { toast('Fehler', e.message, 'err'); }
   };

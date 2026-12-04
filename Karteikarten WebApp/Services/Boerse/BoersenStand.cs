@@ -12,6 +12,42 @@ public sealed class BoersenEinstellungen
     public double FeeMin { get; set; }
     public bool Fractional { get; set; } = true;
     public bool AfterHours { get; set; }
+    /// <summary>Name in Rangliste und Gruppen (leer = Benutzername).</summary>
+    public string? PlayerName { get; set; }
+    /// <summary>In der öffentlichen Rangliste erscheinen (freiwillig, Vorgabe aus).</summary>
+    public bool Ranking { get; set; }
+}
+
+/// <summary>Sparplan: kauft regelmäßig für einen festen Betrag (inkl. Gebühr) ein Wertpapier.</summary>
+public sealed class BoersenSparplan
+{
+    public string Id { get; set; } = "";
+    public string Symbol { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double Amount { get; set; }
+    /// <summary>„monthly“ oder „weekly“.</summary>
+    public string Interval { get; set; } = "monthly";
+    /// <summary>Monatlich: Tag 1–28; wöchentlich: 1 = Montag … 5 = Freitag.</summary>
+    public int Day { get; set; } = 1;
+    public bool Active { get; set; } = true;
+    public double Created { get; set; }
+    public double Next { get; set; }
+    public double? LastRun { get; set; }
+    public string? LastNote { get; set; }
+    public int Runs { get; set; }
+}
+
+/// <summary>Gutgeschriebene Dividende (am Ex-Tag, ohne Steuern).</summary>
+public sealed class BoersenDividende
+{
+    public double Ts { get; set; }
+    public string Symbol { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double Qty { get; set; }
+    public double PerShare { get; set; }
+    public string? Currency { get; set; }
+    public double Fx { get; set; } = 1;
+    public double Amount { get; set; }
 }
 
 public sealed class BoersenEinzahlung
@@ -65,6 +101,8 @@ public sealed class BoersenOrder
     public string? Reason { get; set; }
     public double? FilledPrice { get; set; }
     public double? ClosedAt { get; set; }
+    /// <summary>Von einem Sparplan erzeugt (Id des Plans).</summary>
+    public string? Plan { get; set; }
 }
 
 public sealed class BoersenTransaktion
@@ -99,4 +137,8 @@ public sealed class BoersenStand
     public List<string> Watchlist { get; set; } = [];
     /// <summary>Depotwert-Verlauf als [Zeit, Wert].</summary>
     public List<double[]> History { get; set; } = [];
+    public List<BoersenSparplan> Plans { get; set; } = [];
+    public List<BoersenDividende> Dividends { get; set; } = [];
+    /// <summary>Je Symbol: bis zu welchem Ex-Tag Dividenden schon geprüft sind.</summary>
+    public Dictionary<string, double> DivChecked { get; set; } = [];
 }

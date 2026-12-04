@@ -141,6 +141,30 @@ public static partial class BoersenKurse
         throw new ArgumentException($"Keine Kursdaten für {sym}");
     }
 
+    private static readonly ConcurrentDictionary<string, (double Ts, List<(double Ex, double Betrag)> Liste)> DivCache = new();
+
+    /// <summary>Dividenden des letzten Jahres je Aktie (Ex-Tag, Betrag in der Handelswährung). 6 Std. zwischengespeichert.</summary>
+    public static async Task<List<(double Ex, double Betrag)>> DividendenAsync(string sym)
+    {
+        var jetzt = Jetzt();
+        if (DivCache.TryGetValue(sym, out var c) && jetzt - c.Ts < 6 * 3600) return c.Liste;
+        var d = await HoleJsonAsync($"{Basis}/v8/finance/chart/{Uri.EscapeDataString(sym)}?interval=1d&range=1y&events=div");
+        var liste = new List<(double, double)>();
+        if (d.TryGetProperty("chart", out var chart) && chart.TryGetProperty("result", out var res)
+            && res.ValueKind == JsonValueKind.Array && res.GetArrayLength() > 0)
+        {
+            var r = res[0];
+            var (_, teiler) = Einheit(r.TryGetProperty("meta", out var m) ? Text(m, "currency") : null);
+            if (r.TryGetProperty("events", out var ev) && ev.TryGetProperty("dividends", out var divs) && divs.ValueKind == JsonValueKind.Object)
+                foreach (var e in divs.EnumerateObject())
+                    if (Zahl(e.Value, "date") is double ex && Zahl(e.Value, "amount") is double betrag && betrag > 0)
+                        liste.Add((ex, betrag / teiler));
+        }
+        liste.Sort();
+        DivCache[sym] = (jetzt, liste);
+        return liste;
+    }
+
     private static (string, double) Einheit(string? waehrung)
     {
         var w = string.IsNullOrEmpty(waehrung) ? "EUR" : waehrung;

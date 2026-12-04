@@ -119,6 +119,7 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
     {
         if (_cache.TryRemove(nutzer, out var e))
             lock (e) e.Geloescht = true;
+        Interlocked.Increment(ref RanglistenStand);
         await _schreibSperre.WaitAsync();
         _geschrieben.TryRemove(nutzer, out _);
         _schreibSperre.Release();
@@ -390,6 +391,12 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
     public async Task MotorDurchlaufAsync()
     {
         await AlleLadenAsync();
+        try { await SparplaeneAusfuehrenAsync(); }
+        catch (KursdienstPause) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Sparpläne fehlgeschlagen."); }
+        try { await DividendenPruefenAsync(); }
+        catch (KursdienstPause) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Dividenden fehlgeschlagen."); }
         var jetzt = BoersenKurse.Jetzt();
         // Je Symbol der früheste noch nicht geprüfte Zeitpunkt und die Spielwährungen
         var symbole = new Dictionary<string, double>();
@@ -516,6 +523,11 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
         einst.Fractional = Wahr(d, "fractional") ?? true;
         einst.AfterHours = Wahr(d, "afterHours") ?? false;
         var e = await EintragAsync(nutzer);
+        lock (e)
+        {
+            einst.PlayerName = e.Stand?.Settings.PlayerName;
+            einst.Ranking = e.Stand?.Settings.Ranking ?? false;
+        }
         (string, long) auftrag;
         lock (e)
         {
@@ -527,7 +539,11 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
                 Deposits = [new BoersenEinzahlung { Ts = jetzt, Amount = kapital, Note = "Startkapital" }],
                 Watchlist = e.Stand?.Watchlist ?? [.. StandardWatchlist],
                 History = [[jetzt, kapital]],
+                Plans = e.Stand?.Plans ?? [],
+                DivChecked = [],
             };
+            foreach (var plan in e.Stand.Plans) plan.Next = NaechsterTermin(plan, jetzt);
+            Interlocked.Increment(ref RanglistenStand);
             auftrag = Vormerken(e);
         }
         await SchreibenAsync(nutzer, e, auftrag);
@@ -763,9 +779,12 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
                 Currency = s.Settings.Currency, FeeFixed = s.Settings.FeeFixed, FeePct = s.Settings.FeePct, FeeMin = s.Settings.FeeMin,
                 Fractional = Wahr(d, "fractional") ?? s.Settings.Fractional,
                 AfterHours = Wahr(d, "afterHours") ?? s.Settings.AfterHours,
+                PlayerName = d.ContainsKey("playerName") ? SpielernamePruefen(Text(d, "playerName")) : s.Settings.PlayerName,
+                Ranking = Wahr(d, "ranking") ?? s.Settings.Ranking,
             });
             s.Settings = neu;
             auftrag = Vormerken(e);
+            Interlocked.Increment(ref RanglistenStand);
         }
         await SchreibenAsync(nutzer, e, auftrag);
     }
@@ -788,6 +807,294 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
         await SchreibenAsync(nutzer, e, auftrag);
         try { await SchnappschussAsync(nutzer, e, erzwingen: true); } catch (KursdienstPause) { }
     }
+
+    // ───────────────────────────── Spielername ─────────────────────────────
+
+    public const int MaxSpielername = 30;
+
+    private static string? SpielernamePruefen(string? name)
+    {
+        name = System.Text.RegularExpressions.Regex.Replace((name ?? "").Trim(), @"\s+", " ");
+        if (name.Length == 0) return null;
+        if (name.Length > MaxSpielername) throw new BoersenFehler($"Der Spielername darf höchstens {MaxSpielername} Zeichen haben");
+        if (name.Any(char.IsControl)) throw new BoersenFehler("Der Spielername enthält ungültige Zeichen");
+        return name;
+    }
+
+    internal static string AnzeigeName(string nutzer, BoersenStand s) => s.Settings.PlayerName ?? nutzer;
+
+    // ───────────────────────────── Sparpläne ─────────────────────────────
+
+    private const int MaxSparplaene = 30;
+    private static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+
+    /// <summary>Nächster Ausführungstermin nach <paramref name="nach"/>: 10:00 Uhr deutscher Zeit am gewählten Tag.</summary>
+    internal static double NaechsterTermin(BoersenSparplan p, double nach)
+    {
+        var lokal = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds((long)(nach * 1000)), Berlin).DateTime;
+        DateTime kandidat;
+        if (p.Interval == "weekly")
+        {
+            var ziel = (DayOfWeek)(p.Day % 7);
+            kandidat = lokal.Date.AddHours(10);
+            while (kandidat.DayOfWeek != ziel || kandidat <= lokal) kandidat = kandidat.AddDays(1);
+        }
+        else
+        {
+            kandidat = new DateTime(lokal.Year, lokal.Month, p.Day, 10, 0, 0);
+            if (kandidat <= lokal) kandidat = kandidat.AddMonths(1);
+        }
+        return new DateTimeOffset(kandidat, Berlin.GetUtcOffset(kandidat)).ToUnixTimeMilliseconds() / 1000.0;
+    }
+
+    public async Task<object> SparplanAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var id = Text(d, "id");
+        var betrag = Pflicht(d["amount"], "Sparrate");
+        if (betrag < 1) throw new BoersenFehler("Die Sparrate muss mindestens 1 betragen");
+        if (betrag > 1e9) throw new BoersenFehler("Sparrate ist zu groß");
+        var intervall = Text(d, "interval") == "weekly" ? "weekly" : "monthly";
+        var tag = (int)(Zahl(d["day"], "Tag", pflicht: false) ?? 1);
+        if (intervall == "monthly" && tag is < 1 or > 28) throw new BoersenFehler("Tag im Monat: 1 bis 28");
+        if (intervall == "weekly" && tag is < 1 or > 5) throw new BoersenFehler("Wochentag: Montag bis Freitag");
+        var aktiv = Wahr(d, "active") ?? true;
+        string? sym = null, name = null;
+        if (id is null)
+        {
+            sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
+            var meta = await BoersenKurse.MetaAsync(sym);
+            name = meta.Name;
+        }
+        (string, long) auftrag;
+        BoersenSparplan plan;
+        lock (e)
+        {
+            if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+            var jetzt = BoersenKurse.Jetzt();
+            if (id is null)
+            {
+                if (s.Plans.Count >= MaxSparplaene) throw new BoersenFehler($"Höchstens {MaxSparplaene} Sparpläne");
+                plan = new BoersenSparplan { Id = NeueId(), Symbol = sym!, Name = name!, Created = jetzt };
+                s.Plans.Add(plan);
+            }
+            else plan = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
+            (plan.Amount, plan.Interval, plan.Day, plan.Active) = (Math.Round(betrag, 2), intervall, tag, aktiv);
+            plan.Next = NaechsterTermin(plan, jetzt);
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return new { id = plan.Id, next = plan.Next };
+    }
+
+    public async Task SparplanLoeschenAsync(string nutzer, string? id)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (s.Plans.RemoveAll(p => p.Id == id) == 0) throw new BoersenFehler("Sparplan nicht gefunden");
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    /// <summary>Sparplan sofort einmal ausführen (der Motor führt ihn im nächsten Durchlauf aus, ≤ 20 s).</summary>
+    public async Task SparplanJetztAsync(string nutzer, string? id)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        lock (e)
+        {
+            var p = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
+            if (!p.Active) throw new BoersenFehler("Der Sparplan ist pausiert");
+            p.Next = BoersenKurse.Jetzt();
+        }
+        await SparplaeneAusfuehrenAsync();
+    }
+
+    /// <summary>Fällige Sparpläne aller Nutzer: legt je Plan eine Market-Kauforder an (die der Motor dann ausführt).</summary>
+    private async Task SparplaeneAusfuehrenAsync()
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        var faellig = new List<(string Nutzer, Eintrag E, string Plan, string Symbol, string Basis)>();
+        foreach (var (nutzer, e) in _cache)
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                foreach (var p in s.Plans.Where(p => p.Active && p.Next <= jetzt))
+                    faellig.Add((nutzer, e, p.Id, p.Symbol, s.Settings.Currency));
+            }
+        foreach (var (nutzer, e, planId, sym, basis) in faellig)
+        {
+            Kurs q;
+            try { q = await BoersenKurse.KursAsync(sym, basis); }
+            catch (KursdienstPause) { throw; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Börsenspiel: Kurs für Sparplan {Symbol} nicht verfügbar.", sym);
+                continue;   // beim nächsten Durchlauf erneut versuchen
+            }
+            if (q.Price is not double kurs || kurs <= 0) continue;
+            (string, long)? auftrag = null;
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                var p = s.Plans.FirstOrDefault(x => x.Id == planId);
+                if (p is null || !p.Active || p.Next > jetzt) continue;
+                p.LastRun = jetzt;
+                p.Next = NaechsterTermin(p, jetzt);
+                var gebuehr = Gebuehr(s, p.Amount);
+                var netto = p.Amount - gebuehr;
+                var bruch = s.Settings.Fractional || q.Type == "CRYPTOCURRENCY";
+                // kleiner Puffer (0,5 %) für die Kursbewegung bis zur Ausführung
+                var stueck = netto / (kurs * 1.005 * q.Fx);
+                stueck = bruch ? Math.Floor(stueck * 1e6) / 1e6 : Math.Floor(stueck);
+                var verfuegbar = s.Cash - ReserviertesGeld(s);
+                if (netto <= 0 || stueck <= 0)
+                    p.LastNote = bruch ? "Sparrate deckt die Gebühr nicht" : "Sparrate reicht nicht für 1 Stück (Bruchstücke in den Einstellungen erlauben)";
+                else if (p.Amount > verfuegbar + 0.005)
+                    p.LastNote = $"Nicht genug Guthaben ({Fmt(p.Amount)} {s.Settings.Currency} benötigt)";
+                else
+                {
+                    var o = NeueOrder(sym, p.Name, q.Currency, "buy", "market", stueck, reserviert: p.Amount);
+                    o.Plan = p.Id;
+                    s.Orders.Add(o);
+                    if (q.Open || s.Settings.AfterHours)
+                        OrderVerarbeiten(s, o, [new Kerze(BoersenKurse.Jetzt(), kurs, kurs, kurs, kurs, Pseudo: true)], q.Fx);
+                    p.Runs++;
+                    p.LastNote = o.Status == "filled"
+                        ? $"{Fmt(stueck, 6).TrimEnd('0').TrimEnd(',')} Stück gekauft"
+                        : o.Status == "open" ? "Kauforder angelegt – wird zur Börsenöffnung ausgeführt" : o.Reason;
+                }
+                Kuerzen(s);
+                auftrag = Vormerken(e);
+            }
+            if (auftrag is { } a) await SchreibenAsync(nutzer, e, a);
+        }
+    }
+
+    // ───────────────────────────── Dividenden ─────────────────────────────
+
+    private double _dividendenZuletzt;
+
+    /// <summary>Einmal pro Stunde: echte Dividenden der gehaltenen Aktien am Ex-Tag gutschreiben (Stückzahl am Ex-Tag).</summary>
+    private async Task DividendenPruefenAsync()
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        if (jetzt - _dividendenZuletzt < 3600) return;
+        _dividendenZuletzt = jetzt;
+        var grenze = jetzt - 14 * 86400;
+        var symbole = new Dictionary<string, HashSet<string>>();   // Symbol → Spielwährungen
+        foreach (var e in _cache.Values)
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                foreach (var sym in s.Positions.Keys.Concat(s.Transactions.Where(t => t.Ts >= grenze).Select(t => t.Symbol)))
+                    (symbole.TryGetValue(sym, out var w) ? w : symbole[sym] = []).Add(s.Settings.Currency);
+            }
+        var daten = new Dictionary<string, (List<(double Ex, double Betrag)> Liste, Dictionary<string, Kurs> Kurse)>();
+        foreach (var (sym, waehrungen) in symbole)
+        {
+            if (sym.EndsWith("-EUR") || sym.EndsWith("-USD")) continue;   // Krypto zahlt keine Dividende
+            try
+            {
+                var liste = await BoersenKurse.DividendenAsync(sym);
+                if (liste.Count == 0) continue;
+                var kurse = new Dictionary<string, Kurs>();
+                foreach (var w in waehrungen) kurse[w] = await BoersenKurse.KursAsync(sym, w);
+                daten[sym] = (liste, kurse);
+            }
+            catch (KursdienstPause) { _dividendenZuletzt = 0; throw; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Börsenspiel: Dividenden für {Symbol} nicht verfügbar.", sym);
+            }
+        }
+        if (daten.Count == 0) return;
+        foreach (var (nutzer, e) in _cache)
+        {
+            (string, long)? auftrag = null;
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                var geaendert = false;
+                foreach (var (sym, (liste, kurse)) in daten)
+                {
+                    if (!kurse.TryGetValue(s.Settings.Currency, out var q)) continue;
+                    var geprueft = s.DivChecked.GetValueOrDefault(sym, s.Created);
+                    foreach (var (ex, betrag) in liste.Where(x => x.Ex > geprueft && x.Ex <= jetzt))
+                    {
+                        // Stückzahl am Ex-Tag: alles, was vor dem Ex-Tag gekauft und danach nicht verkauft wurde
+                        var stueck = s.Positions.TryGetValue(sym, out var pos) ? pos.Qty : 0;
+                        foreach (var t in s.Transactions.Where(t => t.Symbol == sym && t.Ts >= ex))
+                            stueck += t.Side == "buy" ? -t.Qty : t.Qty;
+                        if (stueck > 1e-9)
+                        {
+                            var gutschrift = Math.Round(stueck * betrag * q.Fx, 2);
+                            s.Cash += gutschrift;
+                            s.Dividends.Add(new BoersenDividende
+                            {
+                                Ts = ex, Symbol = sym, Name = pos?.Name ?? q.Name ?? sym, Qty = stueck, PerShare = betrag,
+                                Currency = q.Currency, Fx = q.Fx, Amount = gutschrift,
+                            });
+                        }
+                        geprueft = ex;
+                        geaendert = true;
+                    }
+                    if (geaendert) s.DivChecked[sym] = geprueft;
+                }
+                if (geaendert) auftrag = Vormerken(e);
+            }
+            if (auftrag is { } a) await SchreibenAsync(nutzer, e, a);
+        }
+    }
+
+    // ───────────────────────────── Rangliste & Gruppen (Daten für BoersenGemeinschaft) ─────────────────────────────
+
+    /// <summary>Kopie der für Ranglisten nötigen Daten eines Spielers.</summary>
+    public sealed record SpielerDaten(string Nutzer, string Name, bool Rangliste, double Erstellt, double Wert,
+        List<double[]> Verlauf, List<BoersenEinzahlung> Einzahlungen)
+    {
+        /// <summary>Depotwert zum Zeitpunkt t (letzter Verlaufspunkt davor).</summary>
+        public double WertBei(double t)
+        {
+            if (t >= BoersenKurse.Jetzt()) return Wert;
+            double w = Verlauf.Count > 0 ? Verlauf[0][1] : Wert;
+            foreach (var p in Verlauf) { if (p[0] > t) break; w = p[1]; }
+            return w;
+        }
+        public double EinsatzBei(double t) => Einzahlungen.Where(d => d.Ts <= t).Sum(d => d.Amount);
+
+        /// <summary>Gewinn und Rendite (in %) zwischen <paramref name="von"/> und <paramref name="bis"/>, bereinigt um Ein-/Auszahlungen.</summary>
+        public (double Gewinn, double Prozent) Ergebnis(double von, double bis)
+        {
+            von = Math.Max(von, Erstellt);
+            var start = WertBei(von);
+            var gewinn = (WertBei(bis) - EinsatzBei(bis)) - (start - EinsatzBei(von));
+            // Bei Spielbeginn ist der Startwert das Startkapital
+            return (gewinn, start > 0 ? gewinn / start * 100 : 0);
+        }
+    }
+
+    internal async Task<List<SpielerDaten>> AlleSpielerAsync()
+    {
+        await AlleLadenAsync();
+        var liste = new List<SpielerDaten>();
+        foreach (var (nutzer, e) in _cache)
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                var wert = s.Positions.Count == 0 || s.History.Count == 0 ? s.Cash : s.History[^1][1];
+                liste.Add(new SpielerDaten(nutzer, AnzeigeName(nutzer, s), s.Settings.Ranking, s.Created, wert,
+                    [.. s.History], [.. s.Deposits]));
+            }
+        return liste;
+    }
+
+    /// <summary>Steigt bei jeder Änderung, die Ranglisten betrifft (Einstellungen, neues Spiel, Konto gelöscht).</summary>
+    internal long RanglistenStand;
+
+    internal async Task<bool> HatSpielAsync(string nutzer) => (await EintragAsync(nutzer)).Stand is not null;
 
     /// <summary>Gesamter Spielstand mit aktuellen Kursen für die Oberfläche.</summary>
     public async Task<object> ZustandAsync(string nutzer)
@@ -845,6 +1152,8 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
             transactions = s.Transactions.OrderByDescending(t => t.Ts),
             watchlist = s.Watchlist.Select(w => kurse.GetValueOrDefault(w) ?? new Kurs { Symbol = w, Error = "?" }),
             quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
+            plans = s.Plans, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
+            playerName = AnzeigeName(nutzer, s),
         };
     }
 

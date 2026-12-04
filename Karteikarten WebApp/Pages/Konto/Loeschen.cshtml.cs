@@ -14,12 +14,14 @@ public class LoeschenModel : PageModel
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _umgebung;
     private readonly Services.Boerse.BoersenSpiel _boerse;
+    private readonly Services.Boerse.BoersenGemeinschaft _boersenGruppen;
 
-    public LoeschenModel(AppDbContext db, IWebHostEnvironment umgebung, Services.Boerse.BoersenSpiel boerse)
+    public LoeschenModel(AppDbContext db, IWebHostEnvironment umgebung, Services.Boerse.BoersenSpiel boerse, Services.Boerse.BoersenGemeinschaft boersenGruppen)
     {
         _db = db;
         _umgebung = umgebung;
         _boerse = boerse;
+        _boersenGruppen = boersenGruppen;
     }
 
     [BindProperty]
@@ -59,6 +61,7 @@ public class LoeschenModel : PageModel
 
         // Börsenspiel-Depot zuerst aus dem Speicher nehmen, sonst schreibt der Order-Motor es wieder zurück.
         await _boerse.VergessenAsync(name);
+        await _boersenGruppen.NutzerEntfernenAsync(name);
 
         await using var tx = await _db.Database.BeginTransactionAsync();
         // Reihenfolge: abhängige Daten zuerst. Karten und Chat-Nachrichten gehen per Kaskade mit.
