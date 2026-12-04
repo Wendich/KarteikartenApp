@@ -232,6 +232,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
   (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
   Kopien öffentlicher Stapel übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+- **Git-Abgleich** (`deploy/git-abgleich.sh`, läuft am Ende von `backup-usb.sh`): spult `~/bh-entwicklung` auf main vor
+  (nur wenn sauber) und schiebt main + entwicklung zu GitHub (nie --force). Test: `py:git_abgleich_test`.
 - **Börse Zusatzfunktionen** (`wwwroot/boerse/spiel/extras.js`): Aufteilung (Kreisdiagramm), Dividenden-Tabelle,
   Reiter „Sparpläne“ und „Rangliste & Gruppen“. Server: Sparpläne/Dividenden in `BoersenSpiel` (Motor, alle 20 s bzw.
   Dividenden stündlich, Yahoo `events=div`, Gutschrift am Ex-Tag), Rangliste/Gruppen in `BoersenGemeinschaft`

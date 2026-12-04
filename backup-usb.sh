@@ -166,3 +166,11 @@ sync -f .
 echo "Verschlüsseltes App-Vollbackup OK: $ziel/$archiv ($(stat -c %s "$archiv") Bytes)"
 echo "Enthalten: kompletter Projektbestand, SQLite, Umami/PostgreSQL, private Konfiguration und Zugangsdaten."
 echo "Geprüft: Entschlüsselung, Archivinhalt, bytegleiche Wiederherstellung, SQLite-Integrität und Umami-Testwiederherstellung."
+
+# Danach: Entwicklungsordner und GitHub auf den gesicherten Stand bringen (deploy/git-abgleich.sh).
+# Ein Fehler hier macht die fertige USB-Sicherung nicht ungültig.
+if [ -f "$projekt/deploy/git-abgleich.sh" ]; then
+    echo
+    echo "Git-Abgleich (Entwicklungsordner und GitHub):"
+    bash "$projekt/deploy/git-abgleich.sh" || echo "Git-Abgleich unvollständig – die USB-Sicherung selbst ist trotzdem OK."
+fi
