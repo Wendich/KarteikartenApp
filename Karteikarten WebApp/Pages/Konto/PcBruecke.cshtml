@@ -4,6 +4,8 @@
     ViewData["Title"] = "PC-Brücke";
     ViewData["Robots"] = "noindex, nofollow";
     var basis = $"{Request.Scheme}://{Request.Host}";
+    // Entwickler-Konten arbeiten direkt im Entwicklungsordner der Website, alle anderen in einem eigenen Projektordner.
+    var ordner = Model.IstEntwickler ? Karteikarten_WebApp.Pages.Konto.PcBrueckeModel.EntwicklungsOrdner : "~/mein-projekt";
 }
 <h1>🖥️ PC-Brücke</h1>
 <p>Mit der PC-Brücke kann die KI in <strong>LibreChat</strong> auf deinem eigenen PC programmieren:
@@ -21,9 +23,31 @@
 <p id="pc-status" class="@(Model.Verbunden ? "text-success" : "text-secondary")" aria-live="polite">@(Model.Verbunden
     ? "● Verbunden – " + Model.VerbindungsInfo
     : "○ Keine Brücke verbunden. Starte das Programm auf deinem PC, diese Anzeige aktualisiert sich von selbst.")</p>
+@if (Model.IstEntwickler)
+{
+    <div class="card border-primary mb-3" id="pc-entwicklung">
+        <div class="card-body">
+            <h3 class="h5">🛠️ Website-Entwicklung auf diesem Server</h3>
+            <p class="mb-2">Für die LibreChat-Vorgaben „Website-Entwicklung (…)“ muss die Brücke im Ordner
+                <code>@ordner</code> laufen. Am einfachsten per Doppelklick auf dem Schreibtisch:
+                <strong>„PC-Brücke für Webseiten-Entwicklung“</strong>. Oder im Terminal:</p>
+            <pre class="small bg-body-tertiary p-2 rounded mb-2"><code>~/blueprinthub-pc-bruecke --ordner @ordner</code></pre>
+            <p class="small mb-0">Läuft schon eine Brücke mit einem anderen Ordner: Fenster schließen (oder <kbd>Strg</kbd>+<kbd>C</kbd>) und neu starten.</p>
+            <div id="pc-ordner-warnung" class="alert alert-danger small mt-2 mb-0 d-none" role="alert">
+                ⚠ Die verbundene Brücke arbeitet <strong>nicht</strong> in <code>@ordner</code> – die Entwicklungs-KI wird die Arbeit verweigern.
+                Brücke schließen und mit dem Befehl oben neu starten.
+            </div>
+        </div>
+    </div>
+}
 <script>
 (() => {
     const el = document.getElementById('pc-status');
+    const warnung = document.getElementById('pc-ordner-warnung');
+    const zeigeWarnung = (verbunden, info) => {
+        if (warnung) warnung.classList.toggle('d-none', !verbunden || /Arbeitsordner: [^;]*\/bh-entwicklung(;|$)/.test(info || ''));
+    };
+    zeigeWarnung(@(Model.Verbunden ? "true" : "false"), @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.VerbindungsInfo)));
     const pruefen = async () => {
         if (document.hidden) return;
         try {
@@ -31,6 +55,7 @@
             if (!r.ok) return;
             const d = await r.json();
             el.className = d.verbunden ? 'text-success' : 'text-secondary';
+            zeigeWarnung(d.verbunden, d.info);
             el.textContent = d.verbunden ? '● Verbunden – ' + d.info
                 : '○ Keine Brücke verbunden. Starte das Programm auf deinem PC, diese Anzeige aktualisiert sich von selbst.';
         } catch { }
@@ -72,11 +97,20 @@
             <p class="small mb-1">Im Terminal herunterladen und starten:</p>
             <pre class="small bg-body-tertiary p-2 rounded"><code>curl -fLo ~/blueprinthub-pc-bruecke @basis/pc-bruecke/download/linux
 chmod +x ~/blueprinthub-pc-bruecke
-mkdir -p ~/mein-projekt
-~/blueprinthub-pc-bruecke --ordner ~/mein-projekt</code></pre>
-            <p class="small mb-1"><code>~/mein-projekt</code> ist der <strong>Arbeitsordner</strong>: Nur darin darf die KI Dateien lesen und ändern.
-                Ersetze ihn durch deinen eigenen Projektordner oder lass ihn so. <code>mkdir -p</code> legt ihn an, falls es ihn noch nicht gibt.
-                Ohne <code>--ordner</code> fragt die Brücke beim Start nach.</p>
+@if (!Model.IstEntwickler)
+{
+@:mkdir -p @ordner
+}~/blueprinthub-pc-bruecke --ordner @ordner</code></pre>
+            @if (Model.IstEntwickler)
+            {
+                <p class="small mb-1"><code>@ordner</code> ist der <strong>Arbeitsordner</strong> der Website-Entwicklung: Nur darin darf die KI Dateien lesen und ändern.</p>
+            }
+            else
+            {
+                <p class="small mb-1"><code>@ordner</code> ist der <strong>Arbeitsordner</strong>: Nur darin darf die KI Dateien lesen und ändern.
+                    Ersetze ihn durch deinen eigenen Projektordner oder lass ihn so. <code>mkdir -p</code> legt ihn an, falls es ihn noch nicht gibt.
+                    Ohne <code>--ordner</code> fragt die Brücke beim Start nach.</p>
+            }
             @if (lin.Sha256.Length > 0) { <p class="small text-break mb-0">SHA-256: <code>@lin.Sha256</code></p> }
         </div></div>
     </div>
