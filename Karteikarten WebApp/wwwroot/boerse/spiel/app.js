@@ -96,7 +96,7 @@ function renderHeader() {
   $('#kpis').innerHTML = [
     ['Gesamtwert', money(S.total)],
     ['Gewinn/Verlust', `<span class="${cls(S.pnl)}" title="${esc(pnlErklaerung())}">${signed(S.pnl)}<small>${pct(S.pnlPct)}</small></span>`],
-    ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`],
+    ['Heute', `<span class="${cls(S.dayChange)}" title="Wertänderung seit Börsenbeginn heute. Heute gekaufte Stücke zählen ab dem Kaufpreis, heute verkaufte bis zum Verkaufspreis. Ohne Gebühren.">${signed(S.dayChange)}</span>`],
     ['Verfügbar', money(S.available)],
   ].map(([l, v]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('')
     + (S.rateLimit ? `<div class="kpi"><span class="l">Kursdienst</span><span class="v" style="color:var(--yellow);font-size:13px">⏸ Pause ${S.rateLimit} s – zeige letzte Kurse</span></div>` : '');

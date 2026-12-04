@@ -232,6 +232,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
   (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
   Kopien öffentlicher Stapel übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+- **Börse „Heute“** (`BoersenSpiel.TagesAenderung`): seit Sitzungsbeginn; heute gekaufte Stücke ab Kaufpreis, verkaufte bis Verkaufspreis.
 - **Karteikarten aus Notiz** (`Pages/Notizen/KartenErstellen`): Trennzeichen automatisch (`NotizText.TrennerErkennen`),
   Ziel-Auswahl zeigt ALLE Kategorien (auch leere und Standard-Kategorien) mit ihren Stapeln; Werte `s:Id` (Stapel),
   `g:Id`/`std:Name` (neuer Stapel in Kategorie), `neu` (neue Kategorie). Karten sind vor dem Speichern bearbeitbar;

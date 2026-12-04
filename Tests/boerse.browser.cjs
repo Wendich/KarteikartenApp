@@ -63,6 +63,10 @@ const assert = require('node:assert/strict');
         await spiel.locator('#posTable tr[data-sym="SAP.DE"]').waitFor();
         assert.match(await spiel.locator('#posTable tr[data-sym="SAP.DE"]').innerText(), /\b2\b/);
         console.log('OK: Kauf ausgeführt, Position im Depot.');
+        // „Heute“ zählt gerade gekaufte Stücke erst ab dem Kaufpreis (nicht ab dem Vortagesschluss)
+        const st = await (await p.request.get(base + '/boerse/api/state')).json();
+        assert.ok(Math.abs(st.dayChange) < 5, 'Heute direkt nach dem Kauf muss fast 0 sein, ist ' + st.dayChange);
+        console.log('OK: Heute nach frischem Kauf ≈ 0 (' + st.dayChange.toFixed(2) + ').');
 
         // Spielstand ist gespeichert: Nach Neuladen ist die Position noch da.
         await p.reload();

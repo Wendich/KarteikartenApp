@@ -801,18 +801,20 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
             s = JsonSerializer.Deserialize<BoersenStand>(JsonSerializer.Serialize(e.Stand, Json), Json)!;
         }
         var basis = s.Settings.Currency;
-        var symbole = s.Positions.Keys.Concat(s.Watchlist).Concat(s.Orders.Where(o => o.Status == "open").Select(o => o.Symbol));
+        var heuteGrenze = BoersenKurse.Jetzt() - 36 * 3600;
+        var symbole = s.Positions.Keys.Concat(s.Watchlist).Concat(s.Orders.Where(o => o.Status == "open").Select(o => o.Symbol))
+            .Concat(s.Transactions.Where(t => t.Ts >= heuteGrenze).Select(t => t.Symbol));
         var kurse = await BoersenKurse.KurseAsync(symbole, basis);
-        double posWert = 0, tagAenderung = 0;
+        double posWert = 0;
         var positionen = new List<(BoersenPosition P, Kurs Q, double Wert)>();
         foreach (var (sym, p) in s.Positions)
         {
             var q = kurse.GetValueOrDefault(sym) ?? new Kurs { Symbol = sym, Error = "Kurs nicht verfügbar" };
             var wert = q.PriceBase is double pb ? p.Qty * pb : p.Cost;
             posWert += wert;
-            if (q.PriceBase is not null && q.PrevClose is not null && q.Change is double ch) tagAenderung += p.Qty * ch * q.Fx;
             positionen.Add((p, q, wert));
         }
+        var tagAenderung = TagesAenderung(s, kurse);
         var gesamt = s.Cash + posWert;
         var einsatz = s.Deposits.Sum(d => d.Amount);
         var verlauf = s.History;
@@ -845,9 +847,43 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
             quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
         };
     }
+
+    /// <summary>
+    /// „Heute“: Wertänderung seit Beginn der Handelssitzung. Stücke, die schon vorher im Depot lagen, zählen ab dem
+    /// Vortagesschluss; heute gekaufte Stücke erst ab ihrem Kaufpreis; heute verkaufte Stücke bis zum Verkaufspreis.
+    /// Gebühren zählen nicht mit (die stehen unter „Realisiert“).
+    /// </summary>
+    internal static double TagesAenderung(BoersenStand s, IReadOnlyDictionary<string, Kurs> kurse)
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        double summe = 0;
+        var heuteGehandelt = s.Transactions.Where(t => t.Ts >= jetzt - 36 * 3600).Select(t => t.Symbol);
+        foreach (var sym in s.Positions.Keys.Concat(heuteGehandelt).Distinct())
+        {
+            if (kurse.GetValueOrDefault(sym) is not { PriceBase: double preis, PrevClose: double vortag } q) continue;
+            // Sitzungsbeginn; vor Börsenöffnung (Beginn liegt in der Zukunft) gilt Mitternacht deutscher Zeit
+            var beginn = q.Start is double st && st <= jetzt ? st : MitternachtBerlin(jetzt);
+            var heute = s.Transactions.Where(t => t.Symbol == sym && t.Ts >= beginn).ToList();
+            double gekauft = 0, verkauft = 0, kaufBetrag = 0, verkaufBetrag = 0;
+            foreach (var t in heute)
+                if (t.Side == "buy") { gekauft += t.Qty; kaufBetrag += t.Gross; }
+                else { verkauft += t.Qty; verkaufBetrag += t.Gross; }
+            var jetztStueck = s.Positions.TryGetValue(sym, out var p) ? p.Qty : 0;
+            var startStueck = Math.Max(0, jetztStueck - gekauft + verkauft);
+            summe += jetztStueck * preis + verkaufBetrag - startStueck * vortag * q.Fx - kaufBetrag;
+        }
+        return summe;
+    }
+
+    private static double MitternachtBerlin(double jetzt)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        var lokal = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds((long)jetzt), zone);
+        var mitternacht = new DateTimeOffset(lokal.Date, zone.GetUtcOffset(lokal.Date));
+        return mitternacht.ToUnixTimeSeconds();
+    }
 }
 
-/// <summary>Prüft alle 20 Sekunden die offenen Orders aller Spieler.</summary>
 public sealed class BoersenMotor(BoersenSpiel spiel, ILogger<BoersenMotor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -863,4 +899,5 @@ public sealed class BoersenMotor(BoersenSpiel spiel, ILogger<BoersenMotor> logge
             }
         } while (await takt.WaitForNextTickAsync(stoppingToken));
     }
+
 }
