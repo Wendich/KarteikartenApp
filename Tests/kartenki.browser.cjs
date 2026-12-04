@@ -45,6 +45,7 @@ const crypto = require('node:crypto');
             name: 'Vokabeln Obst.csv', mimeType: 'text/csv',
             buffer: Buffer.from('Vorderseite;Rueckseite\nApfel;apple\nBirne;pear\n"Kirsche, rot";cherry\nApfel;apple\n', 'utf8')
         });
+        await p.locator('#csv-GruppeWahl').selectOption('neu');
         await p.locator('#csv-NeueGruppe').fill('Deutsch - Englisch ' + kennung);
         await p.getByRole('button', { name: /Stapel aus CSV erstellen/ }).click();
         await p.waitForURL(/\/stapel\/detail\/\d+$/i);

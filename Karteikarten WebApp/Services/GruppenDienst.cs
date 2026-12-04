@@ -16,6 +16,23 @@ public static partial class GruppenDienst
 {
     public const string NeuWert = "neu";
 
+    /// <summary>Präfix für Standard-Kategorien, die der Benutzer noch nicht hat (Wert „std:Deutsch - Englisch“).</summary>
+    public const string StandardPraefix = "std:";
+
+    /// <summary>Kategorien, die immer zur Auswahl stehen, auch wenn der Benutzer sie noch nicht angelegt hat.</summary>
+    public static IReadOnlyList<string> StandardNamen { get; } =
+        VokabelSets.Alle.Select(s => s.GruppenName).Distinct().ToList();
+
+    /// <summary>Alle Einträge der Auswahl: eigene Kategorien plus fehlende Standard-Kategorien, nach Name sortiert.</summary>
+    public static List<(string Wert, string Name)> AuswahlEintraege(IEnumerable<Gruppe> gruppen)
+    {
+        var liste = gruppen.Select(g => (Wert: g.Id.ToString(), g.Name)).ToList();
+        foreach (var n in StandardNamen)
+            if (!liste.Any(e => Gleich(e.Name, n)))
+                liste.Add((StandardPraefix + n, n));
+        return liste.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
     [GeneratedRegex("\\s+")]
     private static partial Regex Leerraum();
 
@@ -39,6 +56,15 @@ public static partial class GruppenDienst
         AppDbContext db, string benutzer, string? wahl, string? neuerName)
     {
         var vorhandene = await LadenAsync(db, benutzer);
+
+        if (wahl is not null && wahl.StartsWith(StandardPraefix, StringComparison.Ordinal))
+        {
+            var std = StandardNamen.FirstOrDefault(n => Gleich(n, wahl[StandardPraefix.Length..]));
+            if (std is null)
+                return (null, "Bitte wähle eine Kategorie aus oder lege eine neue an.");
+            wahl = NeuWert;
+            neuerName = std;
+        }
 
         if (wahl == NeuWert || (string.IsNullOrEmpty(wahl) && vorhandene.Count == 0))
         {

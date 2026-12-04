@@ -3,7 +3,8 @@
 @using Karteikarten_WebApp.Services
 @* Kategorie-Auswahl (intern „Gruppe“): vorhandene wählen oder direkt eine neue anlegen. *@
 @{
-    var keine = Model.Gruppen.Count == 0;
+    var eintraege = GruppenDienst.AuswahlEintraege(Model.Gruppen);
+    var keine = eintraege.Count == 0;
     var neuGewaehlt = keine || Model.Wahl == GruppenDienst.NeuWert;
     var p = Model.Praefix;
 }
@@ -19,9 +20,9 @@
     {
         <select id="@(p)GruppeWahl" name="GruppeWahl" class="form-select" required data-gruppe-wahl="@(p)">
             <option value="">– Kategorie wählen –</option>
-            @foreach (var g in Model.Gruppen)
+            @foreach (var e in eintraege)
             {
-                <option value="@g.Id" selected="@(Model.Wahl == g.Id.ToString())">📁 @g.Name</option>
+                <option value="@e.Wert" selected="@(Model.Wahl == e.Wert)">📁 @e.Name</option>
             }
             <option value="@GruppenDienst.NeuWert" selected="@(Model.Wahl == GruppenDienst.NeuWert)">➕ Neue Kategorie anlegen …</option>
         </select>

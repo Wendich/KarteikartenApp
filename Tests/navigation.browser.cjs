@@ -95,6 +95,11 @@ async function navigation(page, aktiv) {
         // Ohne Kategorie kein Stapel: das Pflichtfeld verhindert das Absenden.
         await p.locator('#stapel-anlegen-form button[type=submit]').click();
         assert.equal(new URL(p.url()).pathname, '/', 'Stapel ohne Kategorie darf nicht angelegt werden.');
+        // Die drei Sprach-Kategorien stehen auch einem neuen Konto zur Auswahl.
+        const angeboten = await p.locator('#m-GruppeWahl option').allInnerTexts();
+        for (const k of ['Deutsch - Englisch', 'Deutsch - Französisch', 'Deutsch - Spanisch'])
+            assert(angeboten.some(t => t.includes(k)), 'Standard-Kategorie fehlt in der Auswahl: ' + k);
+        await p.locator('#m-GruppeWahl').selectOption('neu');
         await p.locator('#m-NeueGruppe').fill(kategorie);
         await p.locator('#stapel-anlegen-form button[type=submit]').click();
         await p.waitForURL(/\/stapel\/detail\/\d+$/i);

@@ -228,6 +228,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 
 ## Kategorien und öffentliche Karteikarten (Stand Dezember 2026)
 - **Kategorien** = Modell `Gruppe` (Tabelle Gruppen, Feld `Stapel.GruppeId`). In der Oberfläche heißen sie „Kategorie“.
+  Standard-Kategorien „Deutsch - Englisch/Französisch/Spanisch“ (`GruppenDienst.StandardNamen`) stehen immer in der Auswahl (Wert `std:<Name>`) und werden beim Speichern für den Benutzer angelegt.
   Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
   (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
   Kopien öffentlicher Stapel und Karten aus Notizen übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
