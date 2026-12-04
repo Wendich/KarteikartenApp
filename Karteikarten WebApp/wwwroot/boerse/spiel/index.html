@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Börsenspiel</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""><span>Börsenspiel</span></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnSettings" title="Einstellungen">⚙ Einstellungen</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="overview">Depot</button>
+  <button data-view="trade">Handeln</button>
+  <button data-view="orders">Orders <span class="badge" id="openCount"></span></button>
+  <button data-view="watch">Watchlist</button>
+  <button data-view="tx">Transaktionen</button>
+</nav>
+
+<main>
+  <!-- DEPOT -->
+  <section class="view" id="v-overview">
+    <div class="cards" id="cards"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Depotwert</h2>
+        <div class="seg small" id="histRange">
+          <button data-r="1">1T</button><button data-r="7">1W</button><button data-r="30">1M</button><button data-r="365">1J</button><button data-r="0" class="on">Alles</button>
+        </div>
+      </div>
+      <div class="chart" id="histChart"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Positionen</h2><span class="muted" id="posInfo"></span></div>
+      <div class="table-wrap"><table class="tbl" id="posTable"></table></div>
+    </div>
+  </section>
+
+  <!-- HANDELN -->
+  <section class="view" id="v-trade">
+    <div class="search-box">
+      <input id="search" type="search" placeholder="Aktie, ETF, Krypto suchen – Name, Kürzel oder ISIN (z. B. „MSCI World“, „SAP“, „IE00B4L5Y983“)" autocomplete="off">
+      <div class="search-results" id="searchResults"></div>
+    </div>
+
+    <div id="tradeEmpty" class="empty">
+      <h3>Wertpapier suchen</h3>
+      <p>Tipp: Für Xetra-Kurse in Euro Symbole mit <b>.DE</b> wählen (z. B. <code>EUNL.DE</code> für MSCI World, <code>SAP.DE</code>).<br>
+      US-Aktien (z. B. <code>AAPL</code>) werden in USD gehandelt und automatisch umgerechnet.</p>
+      <div class="chips" id="quickPicks"></div>
+    </div>
+
+    <div id="tradeMain" class="trade-grid hidden">
+      <div class="trade-left">
+        <div class="panel">
+          <div class="inst-head" id="instHead"></div>
+          <div class="seg small" id="chartRange">
+            <button data-r="1d" class="on">1T</button><button data-r="5d">5T</button><button data-r="1mo">1M</button><button data-r="6mo">6M</button><button data-r="ytd">YTD</button><button data-r="1y">1J</button><button data-r="5y">5J</button><button data-r="max">Max</button>
+          </div>
+          <div class="chart tall" id="priceChart"></div>
+          <div class="legend" id="chartLegend"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Offene Orders für dieses Wertpapier</h2></div>
+          <div class="table-wrap"><table class="tbl" id="symOrders"></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Meine Transaktionen</h2></div>
+          <div class="table-wrap"><table class="tbl" id="symTx"></table></div>
+        </div>
+      </div>
+
+      <form class="panel ticket" id="ticket" autocomplete="off" onsubmit="return false">
+        <div class="seg side" id="sideSeg">
+          <button type="button" data-side="buy" class="on buy">Kaufen</button>
+          <button type="button" data-side="sell" class="sell">Verkaufen</button>
+        </div>
+
+        <label class="field">
+          <span>Ordertyp</span>
+          <select id="oType"></select>
+          <small class="hint" id="typeHint"></small>
+        </label>
+
+        <div class="field">
+          <span>Menge</span>
+          <div class="input-row">
+            <input id="oQty" type="text" inputmode="decimal" placeholder="0">
+            <div class="seg small" id="unitSeg">
+              <button type="button" data-u="qty" class="on">Stück</button>
+              <button type="button" data-u="amt" id="unitAmtBtn">€</button>
+            </div>
+          </div>
+          <div class="quick" id="qtyQuick"></div>
+          <small class="hint" id="qtyHint"></small>
+        </div>
+
+        <label class="field" id="fStop">
+          <span id="lblStop">Stop-Kurs</span>
+          <div class="input-row"><input id="oStop" type="text" inputmode="decimal"><span class="unit cur"></span></div>
+          <div class="quick pct" data-target="oStop"></div>
+          <small class="hint" id="stopHint"></small>
+        </label>
+
+        <label class="field" id="fLimit">
+          <span id="lblLimit">Limit</span>
+          <div class="input-row"><input id="oLimit" type="text" inputmode="decimal"><span class="unit cur"></span></div>
+          <div class="quick pct" data-target="oLimit"></div>
+          <small class="hint" id="limitHint"></small>
+        </label>
+
+        <label class="field" id="fTrail">
+          <span>Trailing-Abstand</span>
+          <div class="input-row"><input id="oTrail" type="text" inputmode="decimal" value="5"><span class="unit">%</span></div>
+          <small class="hint" id="trailHint"></small>
+        </label>
+
+        <div class="attach" id="fAttach">
+          <div class="attach-title">Nach dem Kauf automatisch absichern</div>
+          <div class="attach-row">
+            <label class="check"><input type="checkbox" id="slOn"> Stop-Loss</label>
+            <select id="slMode"><option value="pct">% unter Kauf</option><option value="price">Kurs</option><option value="trail">Trailing %</option></select>
+            <input id="slVal" type="text" inputmode="decimal" value="10">
+          </div>
+          <div class="attach-row">
+            <label class="check"><input type="checkbox" id="tpOn"> Take-Profit</label>
+            <select id="tpMode"><option value="pct">% über Kauf</option><option value="price">Kurs</option></select>
+            <input id="tpVal" type="text" inputmode="decimal" value="20">
+          </div>
+          <small class="hint">Sind beide aktiv, wird eine OCO-Order angelegt: Wird eine ausgeführt, wird die andere gestrichen.</small>
+        </div>
+
+        <label class="field">
+          <span>Gültigkeit</span>
+          <div class="input-row">
+            <select id="oValid">
+              <option value="gtc">Bis auf Widerruf</option>
+              <option value="day">Nur heute</option>
+              <option value="date">Bis Datum …</option>
+            </select>
+            <input id="oValidDate" type="date" class="hidden">
+          </div>
+        </label>
+
+        <div class="summary" id="summary"></div>
+        <div class="warn hidden" id="warn"></div>
+        <button type="button" class="btn big buy" id="submitBtn">Kaufen</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ORDERS -->
+  <section class="view" id="v-orders">
+    <div class="panel">
+      <div class="panel-head"><h2>Offene Orders</h2><span class="muted">Orders werden alle 20 s anhand der 1-Minuten-Kurse geprüft – solange das Spiel läuft.</span></div>
+      <div class="table-wrap"><table class="tbl" id="openOrders"></table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Orderhistorie</h2></div>
+      <div class="table-wrap"><table class="tbl" id="pastOrders"></table></div>
+    </div>
+  </section>
+
+  <!-- WATCHLIST -->
+  <section class="view" id="v-watch">
+    <div class="panel">
+      <div class="panel-head"><h2>Watchlist</h2><span class="muted">Hinzufügen über ☆ im Bereich „Handeln“</span></div>
+      <div class="table-wrap"><table class="tbl" id="watchTable"></table></div>
+    </div>
+  </section>
+
+  <!-- TRANSAKTIONEN -->
+  <section class="view" id="v-tx">
+    <div class="panel">
+      <div class="panel-head"><h2>Transaktionen</h2><button class="btn ghost small" id="csvBtn">CSV exportieren</button></div>
+      <div class="table-wrap"><table class="tbl" id="txTable"></table></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Ein- und Auszahlungen</h2></div>
+      <div class="table-wrap"><table class="tbl" id="depTable"></table></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
+<div class="toasts" id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

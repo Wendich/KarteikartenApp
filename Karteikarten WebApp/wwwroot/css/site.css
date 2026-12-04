@@ -1394,3 +1394,14 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-danger {
 html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
   --bs-btn-color: #146c43; --bs-btn-border-color: #146c43;
 }
+
+/* Börsenspiel (/boerse): Das Spiel läuft in einem Rahmen und füllt den Platz unter der Leiste. */
+.boerse-rahmen {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 150px);
+    min-height: 600px;
+    border: 0;
+    border-radius: .5rem;
+    background: #0d1117;
+}

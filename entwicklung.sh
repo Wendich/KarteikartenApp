@@ -27,7 +27,7 @@ SERVER_LOG="$LAUF/testserver.log"
 
 # Testgruppen. "standard" läuft bei "pruefen" ohne weitere Angabe.
 GRUPPE_STANDARD=(navigation gastkarten notizen rechner gluecksrad kartenki werkzeuge farben)
-GRUPPE_SPIELE=(spiele-regression openttd openttd.lobby openttd.multiplayer)
+GRUPPE_SPIELE=(spiele-regression openttd openttd.lobby openttd.multiplayer boerse)
 GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test)
 
 rot=$'\e[31m'; gruen=$'\e[32m'; gelb=$'\e[33m'; normal=$'\e[0m'
@@ -85,7 +85,7 @@ chromium_pfad() {
 js_pruefen() {
     command -v node >/dev/null 2>&1 || { hinweis "Node.js fehlt, JS-Syntax nicht geprüft"; return 0; }
     local datei fehler=0
-    for datei in "$APP"/wwwroot/js/*.js; do
+    for datei in "$APP"/wwwroot/js/*.js "$APP"/wwwroot/boerse/spiel/*.js; do
         node --check "$datei" >"$LAUF/js-check.log" 2>&1 && continue
         schlecht "JavaScript-Syntaxfehler in ${datei#"$PROJEKT"/}"
         head -6 "$LAUF/js-check.log" | sed 's/^/  /'

@@ -13,11 +13,13 @@ public class LoeschenModel : PageModel
 {
     private readonly AppDbContext _db;
     private readonly IWebHostEnvironment _umgebung;
+    private readonly Services.Boerse.BoersenSpiel _boerse;
 
-    public LoeschenModel(AppDbContext db, IWebHostEnvironment umgebung)
+    public LoeschenModel(AppDbContext db, IWebHostEnvironment umgebung, Services.Boerse.BoersenSpiel boerse)
     {
         _db = db;
         _umgebung = umgebung;
+        _boerse = boerse;
     }
 
     [BindProperty]
@@ -55,6 +57,9 @@ public class LoeschenModel : PageModel
         var titelbilder = await _db.Artikel.Where(a => a.UserId == name && a.Titelbild != "")
             .Select(a => a.Titelbild).ToListAsync();
 
+        // Börsenspiel-Depot zuerst aus dem Speicher nehmen, sonst schreibt der Order-Motor es wieder zurück.
+        await _boerse.VergessenAsync(name);
+
         await using var tx = await _db.Database.BeginTransactionAsync();
         // Reihenfolge: abhängige Daten zuerst. Karten und Chat-Nachrichten gehen per Kaskade mit.
         string[] sql =
@@ -82,6 +87,7 @@ public class LoeschenModel : PageModel
             "DELETE FROM Gruppen WHERE UserId = {0}",
             "DELETE FROM StapelBerichte WHERE MelderId = {0} OR StapelId IN (SELECT Id FROM Stapel WHERE UserId = {0})",
             "DELETE FROM Lernprotokolle WHERE UserId = {0}",
+            "DELETE FROM BoersenDepots WHERE UserId = {0}",
             "DELETE FROM Benutzer WHERE Benutzername = {0}",
         };
         foreach (var befehl in sql)

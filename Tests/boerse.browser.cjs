@@ -1,0 +1,83 @@
+// Nur gegen einen eigens gestarteten Testserver mit separater SQLite-Datenbank ausführen.
+// Prüft den Reiter „Börsenspiel“: Gäste haben keinen Zugang, ein Nutzer startet ein Spiel und kauft eine Aktie.
+// Braucht Internet (Kurse von Yahoo Finance).
+const { chromium, firefox } = require('playwright');
+const assert = require('node:assert/strict');
+
+(async () => {
+    const base = process.env.TEST_URL || 'http://127.0.0.1:5311';
+    const browser = process.env.TEST_BROWSER === 'firefox'
+        ? await firefox.launch({ headless: true })
+        : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true });
+    const fehler = [];
+    try {
+        // Gäste: kein Reiter, Seite führt zum Login, Schnittstelle liefert keine Daten.
+        const gast = await (await browser.newContext()).newPage();
+        await gast.goto(base + '/');
+        assert.equal(await gast.locator('#nav-boerse').count(), 0, 'Gäste dürfen den Reiter nicht sehen.');
+        await gast.goto(base + '/boerse');
+        assert.match(new URL(gast.url()).pathname, /\/konto\/login/i, 'Ohne Anmeldung muss /boerse zum Login führen.');
+        const api = await gast.request.get(base + '/boerse/api/state', { maxRedirects: 0 });
+        assert.notEqual(api.status(), 200, 'Die Schnittstelle darf Gästen nichts liefern.');
+        console.log('OK: Gäste haben keinen Zugang.');
+
+        const kontext = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+        const p = await kontext.newPage();
+        p.on('pageerror', e => fehler.push('pageerror: ' + e.message));
+        p.on('console', m => { if (m.type() === 'error') fehler.push('console: ' + m.text()); });
+        const kennung = Date.now().toString(36);
+        const passwort = 'Test-Passwort-' + kennung + '!';
+        await p.goto(base + '/konto/registrieren');
+        await p.locator('#Benutzername').fill('boerse-' + kennung);
+        await p.locator('#Passwort').fill(passwort);
+        await p.locator('#PasswortWiederholung').fill(passwort);
+        await p.getByRole('button', { name: 'Registrieren', exact: true }).click();
+        await p.waitForLoadState();
+
+        await p.locator('#nav-boerse').click();
+        await p.waitForURL(/\/boerse$/i);
+        assert.match(await p.locator('header .nav-tab.active').innerText(), /Börsenspiel/);
+        const spiel = p.frameLocator('#boerse-rahmen');
+
+        // Erstes Öffnen: Willkommens-Fenster, Spiel mit 10.000 € starten.
+        await spiel.locator('#startGame').click();
+        await spiel.locator('#kpis').getByText('10.000,00 €').first().waitFor({ timeout: 20000 });
+        console.log('OK: Spiel gestartet.');
+
+        // Handel außerhalb der Börsenzeiten erlauben, damit der Kauf sofort ausgeführt wird.
+        await spiel.locator('#btnSettings').click();
+        await spiel.locator('#sAfter').check();
+        await spiel.locator('#saveSet').click();
+        await spiel.locator('.toast', { hasText: 'Einstellungen gespeichert' }).waitFor();
+
+        // SAP über die Schnellwahl öffnen und 2 Stück kaufen.
+        await spiel.locator('#tabs button[data-view="trade"]').click();
+        await spiel.locator('#quickPicks .chip', { hasText: 'SAP' }).click();
+        await spiel.locator('#instHead h1').waitFor({ timeout: 30000 });
+        await spiel.locator('#oQty').fill('2');
+        await spiel.locator('#submitBtn').click();
+        await spiel.locator('.toast', { hasText: 'Kauf ausgeführt' }).waitFor({ timeout: 30000 });
+
+        await spiel.locator('#tabs button[data-view="overview"]').click();
+        await spiel.locator('#posTable tr[data-sym="SAP.DE"]').waitFor();
+        assert.match(await spiel.locator('#posTable tr[data-sym="SAP.DE"]').innerText(), /\b2\b/);
+        console.log('OK: Kauf ausgeführt, Position im Depot.');
+
+        // Spielstand ist gespeichert: Nach Neuladen ist die Position noch da.
+        await p.reload();
+        await p.frameLocator('#boerse-rahmen').locator('#posTable tr[data-sym="SAP.DE"]').waitFor({ timeout: 20000 });
+
+        // Ungültiges Kürzel wird abgelehnt.
+        const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));
+        assert.equal(falsch.status(), 400);
+
+        assert.deepEqual(fehler, [], 'Keine JavaScript-Fehler erwartet.');
+        console.log('Börsenspiel: alle Prüfungen bestanden');
+    } catch (e) {
+        console.error(e);
+        if (fehler.length) console.error(fehler.join('\n'));
+        process.exitCode = 1;
+    } finally {
+        await browser.close();
+    }
+})();

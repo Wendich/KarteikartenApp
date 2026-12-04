@@ -1,0 +1,787 @@
+'use strict';
+/* Börsenspiel – Frontend */
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Die Schnittstelle liegt auf BlueprintHub unter /boerse/api (nur angemeldet, siehe Program.cs).
+async function antwortLesen(r) {
+  if (r.status === 429) throw new Error('Zu viele Anfragen – bitte kurz warten');
+  const typ = r.headers.get('Content-Type') || '';
+  if (r.redirected || !typ.includes('application/json')) throw new Error('Sitzung abgelaufen – bitte die Seite neu laden und anmelden');
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+const api = {
+  async get(p) { return antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); },
+  async post(p, b) {
+    return antwortLesen(await fetch('/boerse' + p, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }));
+  },
+};
+
+/* ───────── Formatierung ───────── */
+const NF = {};
+const nf = (a, b = a) => (NF[a + '_' + b] ||= new Intl.NumberFormat('de-DE', { minimumFractionDigits: a, maximumFractionDigits: b }));
+const base = () => S?.settings?.currency || 'EUR';
+const CURSYM = { EUR: '€', USD: '$', GBP: '£', CHF: 'CHF', JPY: '¥' };
+const cs = c => CURSYM[c] || c || '';
+function money(v, c = base(), d = 2) { if (v == null || isNaN(v)) return '–'; return nf(d, d).format(v) + ' ' + cs(c); }
+function pdig(v) { const a = Math.abs(v); return a < 1 ? 4 : a < 10 ? 3 : 2; }
+function px(v, c) { if (v == null || isNaN(v)) return '–'; const d = pdig(v); return nf(2, d).format(v) + (c ? ' ' + cs(c) : ''); }
+const signed = (v, f = money) => (v > 0 ? '+' : '') + f(v);
+const pct = v => v == null || isNaN(v) ? '–' : (v > 0 ? '+' : '') + nf(2, 2).format(v) + ' %';
+const cls = v => v > 0.00001 ? 'pos' : v < -0.00001 ? 'neg' : '';
+const qf = v => nf(0, 6).format(v);
+// Deutsche Schreibweise: „10.000“ und „1.234,5“ – Punkte als Tausendertrennzeichen.
+const parseNum = s => { if (s == null) return NaN; s = String(s).trim().replace(/\s/g, ''); if (!s) return NaN; if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); return Number(s); };
+const inNum = v => (v == null || isNaN(v)) ? '' : String(+v.toFixed(pdig(v) + 1)).replace('.', ',');
+function dt(ts, withTime = true) {
+  if (!ts) return '–';
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) + (withTime ? ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '');
+}
+const TYPE = { market: 'Market', limit: 'Limit', stop: 'Stop', stoplimit: 'Stop-Limit', trailing: 'Trailing-Stop', oco: 'OCO' };
+const STATUS = { open: 'Offen', filled: 'Ausgeführt', cancelled: 'Gestrichen', expired: 'Abgelaufen', rejected: 'Abgelehnt' };
+const typeName = o => {
+  if (o.parent) return o.type === 'limit' ? 'Take-Profit' : o.type === 'trailing' ? 'Trailing-Stop-Loss' : 'Stop-Loss';
+  if (o.side === 'buy' && o.type === 'stop') return 'Stop-Buy';
+  if (o.side === 'sell' && o.type === 'stop') return 'Stop-Loss';
+  return TYPE[o.type] + (o.oco ? ' (OCO)' : '');
+};
+
+/* ───────── Toasts ───────── */
+function toast(title, body = '', kind = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'err' ? 8000 : 6000);
+}
+
+/* ───────── Zustand ───────── */
+let S = null;
+let view = localStorage.getItem('boerse-view') || 'overview';
+let histDays = 0;
+const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
+let seenTx = null;
+
+async function refresh() {
+  try {
+    S = await api.get('/api/state');
+  } catch (e) { console.error(e); return; }
+  if (!S.initialized) { showNewGame(true); return; }
+  checkFills();
+  renderHeader();
+  renderView();
+}
+
+function checkFills() {
+  const ids = new Set(S.transactions.map(t => t.id));
+  if (seenTx) {
+    for (const t of S.transactions) {
+      if (!seenTx.has(t.id)) {
+        toast((t.side === 'buy' ? 'Kauf' : 'Verkauf') + ' ausgeführt',
+          `${t.name}: ${qf(t.qty)} Stk. zu ${px(t.price, t.currency)}` + (t.realized != null ? ` · G/V ${signed(t.realized)}` : ''), 'ok');
+      }
+    }
+    const rej = S.orders.filter(o => o.status === 'rejected' && o.closedAt > (S.now - 40));
+    for (const o of rej) if (!seenRej.has(o.id)) { seenRej.add(o.id); toast('Order abgelehnt', `${o.name}: ${o.reason}`, 'err'); }
+  }
+  seenTx = ids;
+}
+const seenRej = new Set();
+
+/* ───────── Kopfzeile & Navigation ───────── */
+function renderHeader() {
+  $('#kpis').innerHTML = [
+    ['Gesamtwert', money(S.total)],
+    ['Gewinn/Verlust', `<span class="${cls(S.pnl)}">${signed(S.pnl)}<small>${pct(S.pnlPct)}</small></span>`],
+    ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`],
+    ['Verfügbar', money(S.available)],
+  ].map(([l, v]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('')
+    + (S.rateLimit ? `<div class="kpi"><span class="l">Kursdienst</span><span class="v" style="color:var(--yellow);font-size:13px">⏸ Pause ${S.rateLimit} s – zeige letzte Kurse</span></div>` : '');
+  const n = S.orders.filter(o => o.status === 'open').length;
+  $('#openCount').textContent = n || '';
+  $('#unitAmtBtn').textContent = cs(base());
+}
+
+function setView(v) {
+  view = v; localStorage.setItem('boerse-view', v);
+  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (S?.initialized) renderView();
+  if (v === 'trade' && T.symbol && !T.quote && S?.initialized) openSymbol(T.symbol);
+}
+$$('#tabs button').forEach(b => b.onclick = () => setView(b.dataset.view));
+
+function renderView() {
+  if (view === 'overview') renderOverview();
+  else if (view === 'trade') renderTradeSide();
+  else if (view === 'orders') renderOrders();
+  else if (view === 'watch') renderWatch();
+  else if (view === 'tx') renderTx();
+}
+
+/* ───────── Chart (SVG) ───────── */
+function lineChart(el, pts, opt = {}) {
+  el.innerHTML = '';
+  if (!pts || pts.length < 2) { el.innerHTML = `<div class="nodata">${opt.empty || 'Noch keine Daten'}</div>`; return; }
+  const W = el.clientWidth || 600, H = el.clientHeight || 260;
+  const padL = 8, padT = 12, padB = 24;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  const span0 = (hi - lo) || Math.abs(hi) * 0.02 || 1;
+  const levels = (opt.levels || []).filter(l => l.value != null && !isNaN(l.value) && l.value > lo - span0 * 1.5 && l.value < hi + span0 * 1.5);
+  if (opt.ref != null) levels.push({ value: opt.ref, color: '#8b97a6', label: 'Vortag', dash: '2 4' });
+  for (const l of levels) { lo = Math.min(lo, l.value); hi = Math.max(hi, l.value); }
+  const span = (hi - lo) || span0; lo -= span * 0.06; hi += span * 0.06;
+  const yd = Math.max(0, Math.min(4, Math.ceil(-Math.log10((hi - lo) / 4)) + 1));
+  const fy = v => opt.fmtY ? opt.fmtY(v, yd) : nf(yd, yd).format(v);
+  const padR = Math.max(58, Math.max(fy(lo).length, fy(hi).length) * 6.6 + 14);
+  const x0 = xs[0], x1 = xs[xs.length - 1];
+  // gleichmäßige Abstände nach Index (vermeidet Lücken über Nacht/Wochenende)
+  const X = i => padL + (i / (pts.length - 1)) * (W - padL - padR);
+  const Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  const first = opt.ref ?? ys[0];
+  const up = ys[ys.length - 1] >= first;
+  const col = opt.color || (up ? 'var(--green)' : 'var(--red)');
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
+  const area = d + `L${X(pts.length - 1).toFixed(1)} ${H - padB}L${X(0).toFixed(1)} ${H - padB}Z`;
+  const gid = 'g' + Math.random().toString(36).slice(2);
+  // Achsen
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, y = Y(v);
+    grid += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="1"/>`;
+    grid += `<text x="${W - padR + 6}" y="${y + 4}" fill="var(--muted)" font-size="11">${fy(v)}</text>`;
+  }
+  const span_s = x1 - x0;
+  const fmtX = t => {
+    const d = new Date(t * 1000);
+    if (span_s < 2 * 86400) return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    if (span_s < 400 * 86400) return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+    return d.toLocaleDateString('de-DE', { month: '2-digit', year: '2-digit' });
+  };
+  const seen = new Set();
+  for (let i = 0; i < 5; i++) {
+    const idx = Math.round(i * (pts.length - 1) / 4);
+    if (seen.has(idx) || (pts.length < 5 && i > 0 && i < 4)) continue; seen.add(idx);
+    const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle';
+    grid += `<text x="${X(idx)}" y="${H - 6}" fill="var(--muted)" font-size="11" text-anchor="${anchor}">${fmtX(xs[idx])}</text>`;
+  }
+  let lv = '';
+  for (const l of levels) {
+    const y = Y(l.value);
+    lv += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-dasharray="${l.dash || '6 4'}" stroke-width="1.3"/>`;
+    if (l.label !== 'Vortag') lv += `<rect x="${W - padR + 2}" y="${y - 9}" width="${padR - 4}" height="18" rx="4" fill="${l.color}"/><text x="${W - padR + 6}" y="${y + 4}" fill="#0d1117" font-size="11" font-weight="700">${nf(2, pdig(l.value)).format(l.value)}</text>`;
+  }
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${area}" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>${lv}
+    <line class="cx" y1="${padT}" y2="${H - padB}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>
+    <circle class="cd" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2" visibility="hidden"/>
+  </svg><div class="chart-tip hidden"></div>`;
+  const svg = $('svg', el), tip = $('.chart-tip', el), cx = $('.cx', el), cd = $('.cd', el);
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect();
+    const mx = (e.clientX - r.left) * W / r.width;
+    let i = Math.round((mx - padL) / (W - padL - padR) * (pts.length - 1));
+    i = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[i];
+    cx.setAttribute('x1', X(i)); cx.setAttribute('x2', X(i)); cx.setAttribute('visibility', 'visible');
+    cd.setAttribute('cx', X(i)); cd.setAttribute('cy', Y(p[1])); cd.setAttribute('visibility', 'visible');
+    const ch = (p[1] - ys[0]) / ys[0] * 100;
+    tip.innerHTML = `${dt(p[0], span_s < 400 * 86400)}<br><b>${opt.fmtY ? opt.fmtY(p[1], 2) : nf(2, pdig(p[1])).format(p[1])}</b> <span class="${cls(ch)}">${pct(ch)}</span>`;
+    tip.classList.remove('hidden');
+    const tx = X(i) * r.width / W;
+    tip.style.left = Math.min(Math.max(tx - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
+    tip.style.top = '0px';
+  };
+  svg.onmouseleave = () => { tip.classList.add('hidden'); cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); };
+}
+
+/* ───────── Depot ───────── */
+function renderOverview() {
+  const c = [
+    ['Gesamtwert', money(S.total), `Depot ${money(S.positionsValue)} · Cash ${money(S.cash)}`],
+    ['Gewinn / Verlust gesamt', `<span class="${cls(S.pnl)}">${signed(S.pnl)}</span>`, `<span class="${cls(S.pnl)}">${pct(S.pnlPct)}</span> auf ${money(S.netDeposits)} Einsatz`],
+    ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`, `${pct(S.positionsValue ? S.dayChange / (S.positionsValue - S.dayChange) * 100 : 0)} auf das Depot`],
+    ['Unrealisiert', `<span class="${cls(S.unrealized)}">${signed(S.unrealized)}</span>`, 'offene Positionen'],
+    ['Realisiert', `<span class="${cls(S.realized)}">${signed(S.realized)}</span>`, `Gebühren bezahlt: ${money(S.fees)}`],
+    ['Verfügbares Geld', money(S.available), S.reserved > 0.005 ? `${money(S.reserved)} für offene Kauforders reserviert` : 'nichts reserviert'],
+  ];
+  $('#cards').innerHTML = c.map(([l, v, s]) => `<div class="card"><div class="l">${l}</div><div class="v">${v}</div><div class="s muted">${s}</div></div>`).join('');
+
+  let h = S.history;
+  if (histDays) { const from = S.now - histDays * 86400; h = h.filter(p => p[0] >= from); }
+  lineChart($('#histChart'), h, { fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(base()), color: S.pnl >= 0 ? 'var(--green)' : 'var(--red)', empty: 'Der Verlauf wird alle 5 Minuten aufgezeichnet' });
+
+  $('#posInfo').textContent = S.positions.length ? `${S.positions.length} Position${S.positions.length > 1 ? 'en' : ''}` : '';
+  const rows = S.positions.map(p => {
+    const q = p.quote || {};
+    return `<tr class="click" data-sym="${esc(p.symbol)}">
+      <td><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.symbol)} · ${esc(q.exchange || '')}</div></td>
+      <td class="r">${qf(p.qty)}</td>
+      <td class="r">${money(p.avg)}</td>
+      <td class="r">${px(q.price, q.currency)}<div class="sub ${cls(q.changePct)}">${pct(q.changePct)}</div></td>
+      <td class="r"><b>${money(p.value)}</b></td>
+      <td><span class="weight"><i style="width:${Math.min(100, p.weight).toFixed(1)}%"></i></span>${nf(1, 1).format(p.weight)} %</td>
+      <td class="r ${cls(p.pnl)}">${signed(p.pnl)}<div class="sub ${cls(p.pnl)}">${pct(p.pnlPct)}</div></td>
+      <td><div class="acts"><button class="btn small buy" data-act="buy">Kaufen</button><button class="btn small sell" data-act="sell">Verkaufen</button></div></td>
+    </tr>`;
+  }).join('');
+  $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>` +
+    (rows || `<tr class="empty-row"><td colspan="8">Noch keine Positionen – unter „Handeln“ das erste Wertpapier kaufen.</td></tr>`);
+  bindSymRows('#posTable');
+}
+function bindSymRows(sel) {
+  $$(sel + ' tr[data-sym]').forEach(tr => tr.onclick = e => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'rmwatch') { e.stopPropagation(); api.post('/api/watchlist', { symbol: tr.dataset.sym, action: 'remove' }).then(refresh); return; }
+    openSymbol(tr.dataset.sym, act === 'sell' ? 'sell' : act === 'buy' ? 'buy' : undefined);
+  });
+}
+$$('#histRange button').forEach(b => b.onclick = () => {
+  $$('#histRange button').forEach(x => x.classList.toggle('on', x === b));
+  histDays = +b.dataset.r; renderOverview();
+});
+
+/* ───────── Suche ───────── */
+let searchTimer = null, searchSel = -1, searchItems = [];
+$('#search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 1) { $('#searchResults').innerHTML = ''; return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      searchItems = await api.get('/api/search?q=' + encodeURIComponent(q));
+      searchSel = -1; renderSearch();
+    } catch (err) { $('#searchResults').innerHTML = `<div class="sr"><span class="neg">${esc(err.message)}</span></div>`; }
+  }, 280);
+});
+$('#search').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { searchSel = Math.min(searchItems.length - 1, searchSel + 1); renderSearch(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { searchSel = Math.max(0, searchSel - 1); renderSearch(); e.preventDefault(); }
+  else if (e.key === 'Enter') {
+    const it = searchItems[Math.max(0, searchSel)];
+    if (it) pick(it.symbol); else if (e.target.value.trim()) pick(e.target.value.trim().toUpperCase());
+  } else if (e.key === 'Escape') { $('#searchResults').innerHTML = ''; }
+});
+document.addEventListener('click', e => { if (!e.target.closest('.search-box')) $('#searchResults').innerHTML = ''; });
+function renderSearch() {
+  $('#searchResults').innerHTML = searchItems.length ? searchItems.map((r, i) =>
+    `<div class="sr ${i === searchSel ? 'sel' : ''}" data-s="${esc(r.symbol)}"><div><div class="n">${esc(r.name)}</div><div class="muted">${esc(r.symbol)}</div></div><div class="m">${esc(r.type)}<br>${esc(r.exchange)}</div></div>`).join('')
+    : '<div class="sr muted">Nichts gefunden</div>';
+  $$('#searchResults .sr[data-s]').forEach(el => el.onclick = () => pick(el.dataset.s));
+}
+function pick(sym) { $('#searchResults').innerHTML = ''; $('#search').value = ''; openSymbol(sym); }
+
+const QUICK = [['EUNL.DE', 'MSCI World'], ['VWCE.DE', 'FTSE All-World'], ['SXR8.DE', 'S&P 500'], ['SAP.DE', 'SAP'], ['SIE.DE', 'Siemens'], ['ALV.DE', 'Allianz'], ['RHM.DE', 'Rheinmetall'], ['AAPL', 'Apple'], ['NVDA', 'Nvidia'], ['MSFT', 'Microsoft'], ['TSLA', 'Tesla'], ['BTC-EUR', 'Bitcoin']];
+$('#quickPicks').innerHTML = QUICK.map(([s, n]) => `<button class="chip" data-s="${s}">${n}</button>`).join('');
+$$('#quickPicks .chip').forEach(c => c.onclick = () => openSymbol(c.dataset.s));
+
+/* ───────── Handeln ───────── */
+async function openSymbol(sym, side) {
+  T.symbol = sym; localStorage.setItem('boerse-sym', sym);
+  if (side) setSide(side);
+  if (view !== 'trade') setView('trade');
+  $('#tradeEmpty').classList.add('hidden');
+  $('#tradeMain').classList.remove('hidden');
+  $('#instHead').innerHTML = `<div class="muted">Lade ${esc(sym)} …</div>`;
+  T.quote = null; T.chart = null;
+  ['oLimit', 'oStop'].forEach(id => $('#' + id).value = '');
+  try {
+    T.quote = await api.get('/api/quote?s=' + encodeURIComponent(sym));
+  } catch (e) {
+    $('#instHead').innerHTML = `<div class="neg">${esc(e.message)}</div>`; return;
+  }
+  prefillPrices();
+  renderInst();
+  loadChart();
+  renderTradeSide();
+  updateTicket();
+}
+
+function renderInst() {
+  const q = T.quote; if (!q || !S?.initialized) return;
+  const inWatch = S?.watchlist?.some(w => w.symbol === q.symbol);
+  const pos = S?.positions?.find(p => p.symbol === q.symbol);
+  const conv = q.currency !== base() ? `<div class="muted">≈ ${money(q.priceBase)}</div>` : '';
+  $('#instHead').innerHTML = `
+    <div>
+      <h1>${esc(q.name)} <button class="iconbtn ${inWatch ? 'on' : ''}" id="starBtn" title="${inWatch ? 'Von Watchlist entfernen' : 'Zur Watchlist'}">${inWatch ? '★' : '☆'}</button></h1>
+      <div class="meta">${esc(q.symbol)} · ${esc(q.exchange)} · ${esc(q.type)} · ${esc(q.currency)}</div>
+      <div class="mkt ${q.open ? 'open' : ''}">${q.open ? 'Börse offen' : 'Börse geschlossen'}${q.time ? ' · Kurs von ' + dt(q.time) : ''}</div>
+      ${pos ? `<div class="holding">Im Depot: <b>${qf(pos.qty)} Stk.</b> · Ø ${money(pos.avg)} · <span class="${cls(pos.pnl)}">${signed(pos.pnl)} (${pct(pos.pnlPct)})</span></div>` : ''}
+    </div>
+    <div class="px">
+      <div class="big">${px(q.price, q.currency)}</div>
+      <div class="chg ${cls(q.change)}">${signed(q.change, v => px(v))} (${pct(q.changePct)})</div>
+      ${conv}
+      ${q.w52l ? `<div class="muted" style="font-size:12px">52W: ${px(q.w52l)} – ${px(q.w52h)}</div>` : ''}
+    </div>`;
+  $('#starBtn').onclick = async () => {
+    await api.post('/api/watchlist', { symbol: q.symbol, action: inWatch ? 'remove' : 'add' });
+    await refresh(); renderInst();
+  };
+  $$('#ticket .cur').forEach(e => e.textContent = cs(q.currency));
+}
+
+async function loadChart() {
+  if (!T.symbol) return;
+  const sym = T.symbol, rng = T.range;
+  try {
+    const c = await api.get(`/api/chart?s=${encodeURIComponent(sym)}&range=${rng}`);
+    if (sym !== T.symbol || rng !== T.range) return;
+    T.chart = c; drawPriceChart();
+  } catch (e) { $('#priceChart').innerHTML = `<div class="nodata">${esc(e.message)}</div>`; }
+}
+function drawPriceChart() {
+  if (!T.chart) return;
+  const q = T.quote, levels = [], legend = [];
+  const pos = S?.positions?.find(p => p.symbol === T.symbol);
+  if (pos && q) { levels.push({ value: pos.avg / q.fx, color: '#4f8cff' }); legend.push(['#4f8cff', 'Ø Einstand']); }
+  for (const o of (S?.orders || [])) {
+    if (o.status !== 'open' || o.symbol !== T.symbol) continue;
+    const col = o.side === 'buy' ? '#22c55e' : '#f05252';
+    if (o.stop != null) levels.push({ value: o.stop, color: col });
+    if (o.limit != null) levels.push({ value: o.limit, color: col, dash: '2 3' });
+  }
+  if (levels.length > (pos ? 1 : 0)) legend.push(['#22c55e', 'Kauforders'], ['#f05252', 'Verkaufsorders']);
+  const tk = ticketValues();
+  if (tk.stop) levels.push({ value: tk.stop, color: '#f5b942' });
+  if (tk.limit) levels.push({ value: tk.limit, color: '#f5b942', dash: '2 3' });
+  if (tk.stop || tk.limit) legend.push(['#f5b942', 'Neue Order']);
+  let pts = T.chart.points;
+  if (T.range === '1d' && q && pts.length && q.open) pts = pts.concat([[q.time || S.now, q.price]]);
+  lineChart($('#priceChart'), pts, { ref: T.chart.prevClose ?? undefined, levels, empty: 'Keine Kursdaten für diesen Zeitraum' });
+  $('#chartLegend').innerHTML = legend.map(([c, l]) => `<span><i style="border-color:${c}"></i>${l}</span>`).join('');
+}
+$$('#chartRange button').forEach(b => b.onclick = () => {
+  $$('#chartRange button').forEach(x => x.classList.toggle('on', x === b));
+  T.range = b.dataset.r; loadChart();
+});
+
+function renderTradeSide() {
+  if (!S?.initialized) return;
+  if (!T.symbol) { $('#tradeEmpty').classList.remove('hidden'); $('#tradeMain').classList.add('hidden'); return; }
+  if (!T.quote) return;
+  renderInst();
+  const os = S.orders.filter(o => o.status === 'open' && o.symbol === T.symbol);
+  $('#symOrders').innerHTML = orderRows(os, true, false);
+  bindOrderActs('#symOrders');
+  const tx = S.transactions.filter(t => t.symbol === T.symbol);
+  $('#symTx').innerHTML = txRows(tx, false);
+  drawPriceChart();
+  updateTicket();
+}
+
+/* Order-Ticket */
+const TYPES = {
+  buy: [
+    ['market', 'Market (billigst)', 'Sofort zum aktuellen Kurs kaufen. Bei geschlossener Börse zur nächsten Eröffnung.'],
+    ['limit', 'Limit', 'Kaufen, sobald der Kurs auf oder unter das Limit fällt – nie teurer als das Limit.'],
+    ['stop', 'Stop-Buy (Start-Kauf)', 'Kaufen, sobald der Kurs auf oder über den Stop steigt (z. B. bei Ausbruch nach oben). Ausführung zum nächsten Kurs.'],
+    ['stoplimit', 'Stop-Limit-Buy', 'Wird der Stop erreicht, entsteht eine Limit-Order – kauft nur bis zum Limit.'],
+    ['trailing', 'Trailing-Stop-Buy', 'Der Stop folgt dem Kurs nach unten im festen %-Abstand. Kauft, wenn der Kurs vom Tief um X % steigt.'],
+  ],
+  sell: [
+    ['market', 'Market (bestens)', 'Sofort zum aktuellen Kurs verkaufen. Bei geschlossener Börse zur nächsten Eröffnung.'],
+    ['limit', 'Limit / Take-Profit', 'Verkaufen, sobald der Kurs auf oder über das Limit steigt – nie billiger als das Limit.'],
+    ['stop', 'Stop-Loss', 'Verkaufen, sobald der Kurs auf oder unter den Stop fällt. Ausführung zum nächsten Kurs (auch darunter möglich).'],
+    ['stoplimit', 'Stop-Limit-Sell', 'Wird der Stop erreicht, entsteht eine Limit-Verkaufsorder – verkauft nur ab dem Limit.'],
+    ['trailing', 'Trailing-Stop-Loss', 'Der Stop zieht mit steigendem Kurs im %-Abstand nach oben und sichert so Gewinne.'],
+    ['oco', 'OCO: Stop-Loss + Take-Profit', 'Zwei Orders gleichzeitig. Wird eine ausgeführt, wird die andere automatisch gestrichen.'],
+  ],
+};
+function setSide(side) {
+  T.side = side;
+  $$('#sideSeg button').forEach(b => b.classList.toggle('on', b.dataset.side === side));
+  const prev = $('#oType').value;
+  $('#oType').innerHTML = TYPES[side].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('#oType').value = TYPES[side].some(t => t[0] === prev) ? prev : 'market';
+  prefillPrices();
+  updateTicket();
+}
+$$('#sideSeg button').forEach(b => b.onclick = () => setSide(b.dataset.side));
+$('#oType').onchange = () => { prefillPrices(true); updateTicket(); };
+$$('#unitSeg button').forEach(b => b.onclick = () => {
+  T.unit = b.dataset.u;
+  $$('#unitSeg button').forEach(x => x.classList.toggle('on', x === b));
+  $('#oQty').value = ''; updateTicket();
+});
+$('#oValid').onchange = () => { $('#oValidDate').classList.toggle('hidden', $('#oValid').value !== 'date'); };
+['oQty', 'oLimit', 'oStop', 'oTrail', 'slVal', 'tpVal', 'slOn', 'tpOn', 'slMode', 'tpMode'].forEach(id => $('#' + id).addEventListener('input', () => { updateTicket(); drawPriceChart(); }));
+
+function prefillPrices(force) {
+  const q = T.quote; if (!q) return;
+  const t = $('#oType').value, p = q.price, buy = T.side === 'buy';
+  const r = v => +v.toFixed(pdig(v));
+  const setIf = (id, v) => { if (force || !$('#' + id).value) $('#' + id).value = inNum(r(v)); };
+  if (t === 'limit') setIf('oLimit', buy ? p * 0.98 : p * 1.05);
+  if (t === 'stop') setIf('oStop', buy ? p * 1.02 : p * 0.92);
+  if (t === 'stoplimit') { setIf('oStop', buy ? p * 1.02 : p * 0.92); setIf('oLimit', buy ? p * 1.03 : p * 0.91); }
+  if (t === 'oco') { setIf('oStop', p * 0.92); setIf('oLimit', p * 1.15); }
+}
+
+function freeQty(sym) {
+  const pos = S.positions.find(p => p.symbol === sym);
+  if (!pos) return 0;
+  const groups = {};
+  for (const o of S.orders) if (o.status === 'open' && o.side === 'sell' && o.symbol === sym) { const g = o.oco || o.id; groups[g] = Math.max(groups[g] || 0, o.qty); }
+  return Math.max(0, pos.qty - Object.values(groups).reduce((a, b) => a + b, 0));
+}
+
+function ticketValues() {
+  const t = $('#oType').value;
+  const v = { type: t, stop: null, limit: null, trail: null };
+  if (['stop', 'stoplimit', 'oco'].includes(t)) v.stop = parseNum($('#oStop').value) || null;
+  if (['limit', 'stoplimit', 'oco'].includes(t)) v.limit = parseNum($('#oLimit').value) || null;
+  if (t === 'trailing') v.trail = parseNum($('#oTrail').value) || null;
+  return v;
+}
+
+function refPrice() {
+  const q = T.quote, v = ticketValues(), buy = T.side === 'buy';
+  if (!q) return null;
+  if (v.type === 'limit') return v.limit;
+  if (v.type === 'stop') return v.stop;
+  if (v.type === 'stoplimit') return buy ? Math.max(v.stop || 0, v.limit || 0) : v.limit;
+  if (v.type === 'trailing') return q.price * (1 + (buy ? 1 : -1) * (v.trail || 0) / 100);
+  if (v.type === 'oco') return v.limit;
+  return q.price;
+}
+
+function computeQty() {
+  const raw = parseNum($('#oQty').value);
+  if (isNaN(raw) || raw <= 0) return 0;
+  if (T.unit === 'qty') return raw;
+  const rp = refPrice(); if (!rp) return 0;
+  let q = raw / (rp * T.quote.fx);
+  q = S.settings.fractional ? Math.floor(q * 1e6) / 1e6 : Math.floor(q);
+  return q;
+}
+function fee(amount) { const s = S.settings; return Math.max(s.feeFixed + amount * s.feePct / 100, s.feeMin || 0); }
+
+function updateTicket() {
+  if (!S?.initialized || !T.quote) return;
+  const q = T.quote, t = $('#oType').value, buy = T.side === 'buy', v = ticketValues();
+  const info = TYPES[T.side].find(x => x[0] === t);
+  $('#typeHint').textContent = info ? info[2] : '';
+  $('#fStop').classList.toggle('hidden', !['stop', 'stoplimit', 'oco'].includes(t));
+  $('#fLimit').classList.toggle('hidden', !['limit', 'stoplimit', 'oco'].includes(t));
+  $('#fTrail').classList.toggle('hidden', t !== 'trailing');
+  $('#fAttach').classList.toggle('hidden', !buy);
+  $('#lblStop').textContent = t === 'oco' ? 'Stop-Loss bei' : buy ? 'Stop (kaufen ab)' : 'Stop (verkaufen bei)';
+  $('#lblLimit').textContent = t === 'oco' ? 'Take-Profit bei' : buy ? (t === 'stoplimit' ? 'Limit (maximal zahlen)' : 'Limit (maximal zahlen)') : 'Limit (mindestens erhalten)';
+  const rel = (val) => val ? `${pct((val - q.price) / q.price * 100)} zum aktuellen Kurs` : '';
+  $('#stopHint').textContent = rel(v.stop);
+  $('#limitHint').textContent = rel(v.limit);
+  $('#trailHint').textContent = v.trail ? `Start-Stop bei ${px(q.price * (1 + (buy ? 1 : -1) * v.trail / 100), q.currency)}` : '';
+  // %-Schnellwahl
+  $$('#ticket .quick.pct').forEach(el => {
+    const steps = [-10, -5, -2, -1, 1, 2, 5, 10];
+    el.innerHTML = steps.map(s => `<button type="button" data-p="${s}">${s > 0 ? '+' : ''}${s} %</button>`).join('');
+    $$('button', el).forEach(b => b.onclick = () => { const v2 = q.price * (1 + b.dataset.p / 100); $('#' + el.dataset.target).value = inNum(+v2.toFixed(pdig(v2))); updateTicket(); drawPriceChart(); });
+  });
+  // Mengen-Schnellwahl
+  const qq = $('#qtyQuick');
+  if (buy) {
+    const avail = S.available;
+    const opts = T.unit === 'amt' ? [100, 500, 1000, 5000].filter(x => x < avail).map(x => [nf(0, 0).format(x) + ' ' + cs(base()), x]) : [];
+    opts.push(['25 %', 'p25'], ['50 %', 'p50'], ['Max', 'p100']);
+    qq.innerHTML = opts.map(([l, val]) => `<button type="button" data-v="${val}">${l}</button>`).join('');
+  } else {
+    qq.innerHTML = ['25 %', '50 %', 'Alle'].map((l, i) => `<button type="button" data-v="s${[25, 50, 100][i]}">${l}</button>`).join('');
+  }
+  $$('button', qq).forEach(b => b.onclick = () => {
+    const val = b.dataset.v, rp = refPrice() || q.price;
+    if (val.startsWith('p')) {
+      const f = +val.slice(1) / 100;
+      let budget = S.available * f;
+      budget = Math.max(0, budget - fee(budget)) / (1 + S.settings.feePct / 100) * (T.side === 'buy' && t === 'market' ? 0.995 : 1);
+      if (T.unit === 'amt') $('#oQty').value = nf(2, 2).format(Math.floor(budget * 100) / 100).replace(/\./g, '');
+      else { let n = budget / (rp * q.fx); n = S.settings.fractional ? Math.floor(n * 1e4) / 1e4 : Math.floor(n); $('#oQty').value = String(n).replace('.', ','); }
+    } else if (val.startsWith('s')) {
+      const f = +val.slice(1) / 100, free = freeQty(q.symbol);
+      let n = free * f; n = S.settings.fractional ? Math.floor(n * 1e6) / 1e6 : Math.floor(n);
+      if (f === 1) n = free;
+      if (T.unit === 'amt') { T.unit = 'qty'; $$('#unitSeg button').forEach(x => x.classList.toggle('on', x.dataset.u === 'qty')); }
+      $('#oQty').value = String(+n.toFixed(6)).replace('.', ',');
+    } else {
+      $('#oQty').value = String(val);
+    }
+    updateTicket();
+  });
+
+  const qty = computeQty();
+  const rp = refPrice();
+  if (T.unit === 'amt') $('#qtyHint').textContent = qty ? `≈ ${qf(qty)} Stück` : (S.settings.fractional ? '' : 'Nur ganze Stücke – Betrag reicht ggf. nicht für 1 Stück');
+  else $('#qtyHint').textContent = !buy ? `Frei verfügbar: ${qf(freeQty(q.symbol))} Stk.` : '';
+  const gross = qty * (rp || 0) * q.fx;
+  const f = qty ? fee(gross) : 0;
+  const lines = [];
+  lines.push([t === 'market' ? 'Kurswert (ca.)' : 'Kurswert zum ' + (t === 'stop' ? 'Stop' : t === 'trailing' ? 'Start-Stop' : 'Limit'), money(gross)]);
+  lines.push(['Gebühr', money(f)]);
+  if (buy) {
+    lines.push(['Gesamt', money(gross + f), 'tot']);
+    lines.push(['Verfügbar', money(S.available)]);
+    lines.push(['Danach verfügbar', `<span class="${S.available - gross - f < 0 ? 'neg' : ''}">${money(S.available - gross - f)}</span>`]);
+  } else {
+    lines.push(['Erlös', money(gross - f), 'tot']);
+    const pos = S.positions.find(p => p.symbol === q.symbol);
+    if (pos && qty) { const r = gross - f - pos.avg * qty; lines.push(['Gewinn/Verlust (ca.)', `<span class="${cls(r)}">${signed(r)}</span>`]); }
+  }
+  $('#summary').innerHTML = lines.map(([l, v, c]) => `<div class="${c || ''}"><span>${l}</span><span>${v}</span></div>`).join('');
+
+  // Warnungen
+  const w = [];
+  if (!q.open && !S.settings.afterHours) w.push('Börse ist geschlossen – die Order wird ab der nächsten Öffnung geprüft.');
+  if (q.open === false && S.settings.afterHours) w.push('Börse geschlossen – Handel außerhalb der Handelszeiten ist aktiv: Ausführung zum letzten Kurs.');
+  if (t === 'stop' && v.stop && (buy ? v.stop <= q.price : v.stop >= q.price)) w.push(`Stop liegt ${buy ? 'unter' : 'über'} dem aktuellen Kurs – die Order wird sofort ausgelöst.`);
+  if (t === 'limit' && v.limit && (buy ? v.limit >= q.price : v.limit <= q.price)) w.push(`Limit ist sofort erreichbar – Ausführung zum aktuellen Kurs (${px(q.price, q.currency)}).`);
+  if (buy && $('#slOn').checked && $('#slMode').value === 'price' && parseNum($('#slVal').value) >= (rp || q.price)) w.push('Stop-Loss liegt über dem Kaufkurs.');
+  if (buy && $('#tpOn').checked && $('#tpMode').value === 'price' && parseNum($('#tpVal').value) <= (rp || q.price)) w.push('Take-Profit liegt unter dem Kaufkurs.');
+  if (!buy && freeQty(q.symbol) <= 0) w.push('Keine freien Stücke im Depot (evtl. durch offene Verkaufsorders gebunden).');
+  $('#warn').innerHTML = w.map(esc).join('<br>');
+  $('#warn').classList.toggle('hidden', !w.length);
+
+  const sb = $('#submitBtn');
+  sb.className = 'btn big ' + (buy ? 'buy' : 'sell');
+  sb.textContent = (buy ? 'Kaufen' : 'Verkaufen') + (qty ? ` · ${qf(qty)} Stk.` : '') + (t !== 'market' ? ' (' + (TYPES[T.side].find(x => x[0] === t)?.[1].split(' (')[0].split(':')[0]) + ')' : '');
+  sb.disabled = !qty;
+}
+
+$('#submitBtn').onclick = async () => {
+  const q = T.quote; if (!q) return;
+  const v = ticketValues(), buy = T.side === 'buy';
+  const body = { symbol: q.symbol, side: T.side, type: v.type, qty: computeQty() };
+  if (v.limit) body.limit = v.limit;
+  if (v.stop) body.stop = v.stop;
+  if (v.trail) body.trailPct = v.trail;
+  const val = $('#oValid').value;
+  if (val === 'day') { const d = new Date(); d.setHours(23, 59, 59, 0); body.validUntil = d.getTime() / 1000; }
+  if (val === 'date') {
+    const s = $('#oValidDate').value; if (!s) { toast('Bitte Datum wählen', '', 'err'); return; }
+    const d = new Date(s + 'T23:59:59'); body.validUntil = d.getTime() / 1000;
+  }
+  if (buy) {
+    if ($('#slOn').checked) { body.sl = parseNum($('#slVal').value); body.slMode = $('#slMode').value; }
+    if ($('#tpOn').checked) { body.tp = parseNum($('#tpVal').value); body.tpMode = $('#tpMode').value; }
+  }
+  const sb = $('#submitBtn'); sb.disabled = true;
+  try {
+    const r = await api.post('/api/order', body);
+    const st = r.orders.map(o => o.status);
+    if (st.includes('filled')) { /* Toast kommt über checkFills */ }
+    else if (st.includes('rejected')) toast('Order abgelehnt', r.orders.find(o => o.reason)?.reason || '', 'err');
+    else toast('Order angelegt', `${typeName({ ...body, oco: v.type === 'oco' })} für ${q.name}` + (r.marketOpen ? '' : ' – Börse geschlossen, Prüfung ab Öffnung'), '');
+    $('#oQty').value = '';
+    await refresh();
+    T.quote = await api.get('/api/quote?s=' + encodeURIComponent(q.symbol)).catch(() => T.quote);
+    renderTradeSide();
+  } catch (e) { toast('Fehler', e.message, 'err'); }
+  finally { sb.disabled = false; updateTicket(); }
+};
+
+/* ───────── Orders ───────── */
+function orderRows(list, open, showName = true) {
+  if (!list.length) return `<tr class="empty-row"><td colspan="10">${open ? 'Keine offenen Orders' : 'Noch keine Orders'}</td></tr>`;
+  const head = `<tr><th>Erstellt</th>${showName ? '<th>Wertpapier</th>' : ''}<th>Art</th><th>Typ</th><th class="r">Stück</th><th class="r">Stop / Limit</th>${open ? '<th class="r">Aktuell</th><th class="r">Abstand</th><th>Gültig bis</th><th></th>' : '<th>Status</th><th class="r">Ausgeführt</th><th>Info</th>'}</tr>`;
+  return head + list.map(o => {
+    const q = S.quotes[o.symbol] || {};
+    const lv = [o.stop != null ? 'S ' + px(o.stop, o.currency) : '', o.limit != null ? 'L ' + px(o.limit, o.currency) : ''].filter(Boolean).join('<br>') || (o.type === 'market' ? 'Market' : '–');
+    const trig = o.type === 'limit' ? o.limit : o.type === 'stoplimit' && o.triggered ? o.limit : o.stop;
+    const dist = trig && q.price ? (trig - q.price) / q.price * 100 : null;
+    const trail = o.type === 'trailing' ? `<div class="sub">${nf(0, 2).format(o.trailPct)} % Abstand</div>` : '';
+    const trg = (o.type === 'stoplimit' && o.triggered ? '<div class="sub">Stop ausgelöst</div>' : '') + (open && o.type === 'market' && !q.open ? '<div class="sub">wartet auf Börsenöffnung</div>' : '');
+    return `<tr>
+      <td>${dt(o.created)}</td>
+      ${showName ? `<td class="click-sym" data-s="${esc(o.symbol)}" style="cursor:pointer"><div class="name">${esc(o.name)}</div><div class="sub">${esc(o.symbol)}</div></td>` : ''}
+      <td><span class="tag ${o.side}">${o.side === 'buy' ? 'Kauf' : 'Verkauf'}</span></td>
+      <td>${typeName(o)}${trail}${trg}</td>
+      <td class="r">${qf(o.qty)}</td>
+      <td class="r">${lv}</td>
+      ${open ? `<td class="r">${px(q.price, q.currency)}</td>
+        <td class="r">${dist == null ? '–' : pct(dist)}</td>
+        <td>${o.validUntil ? dt(o.validUntil) : 'Widerruf'}</td>
+        <td><div class="acts">${o.type !== 'market' ? `<button class="btn small ghost" data-edit="${o.id}">Ändern</button>` : ''}<button class="btn small danger" data-cancel="${o.id}">Streichen</button></div></td>`
+      : `<td><span class="tag ${o.status}">${STATUS[o.status]}</span></td>
+        <td class="r">${o.filledPrice != null ? px(o.filledPrice, o.currency) : '–'}<div class="sub">${o.closedAt ? dt(o.closedAt) : ''}</div></td>
+        <td class="muted">${esc(o.reason || '')}</td>`}
+    </tr>`;
+  }).join('');
+}
+function bindOrderActs(sel) {
+  $$(sel + ' [data-cancel]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    try { await api.post('/api/order/cancel', { id: b.dataset.cancel }); toast('Order gestrichen'); await refresh(); } catch (err) { toast('Fehler', err.message, 'err'); }
+  });
+  $$(sel + ' [data-edit]').forEach(b => b.onclick = e => { e.stopPropagation(); editOrder(S.orders.find(o => o.id === b.dataset.edit)); });
+  $$(sel + ' .click-sym').forEach(td => td.onclick = () => openSymbol(td.dataset.s));
+}
+function renderOrders() {
+  const open = S.orders.filter(o => o.status === 'open');
+  const past = S.orders.filter(o => o.status !== 'open');
+  $('#openOrders').innerHTML = orderRows(open, true);
+  $('#pastOrders').innerHTML = orderRows(past.slice(0, 200), false);
+  bindOrderActs('#openOrders'); bindOrderActs('#pastOrders');
+}
+function editOrder(o) {
+  if (!o) return;
+  const f = [];
+  if (['stop', 'stoplimit'].includes(o.type)) f.push(['stop', 'Stop-Kurs', o.stop]);
+  if (['limit', 'stoplimit'].includes(o.type)) f.push(['limit', 'Limit', o.limit]);
+  if (o.type === 'trailing') f.push(['trailPct', 'Trailing-Abstand %', o.trailPct]);
+  modal(`<h2>Order ändern</h2><p>${esc(o.name)} · ${typeName(o)} · ${qf(o.qty)} Stk.</p>
+    ${f.map(([k, l, v]) => `<label class="field"><span>${l}</span><input data-k="${k}" type="text" inputmode="decimal" value="${inNum(v)}"></label>`).join('')}
+    <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="saveEdit">Speichern</button></div>`);
+  $('#saveEdit').onclick = async () => {
+    const body = { id: o.id };
+    $$('#modal input[data-k]').forEach(i => body[i.dataset.k] = parseNum(i.value));
+    try { await api.post('/api/order/modify', body); closeModal(); toast('Order geändert'); refresh(); } catch (e) { toast('Fehler', e.message, 'err'); }
+  };
+}
+
+/* ───────── Watchlist ───────── */
+function renderWatch() {
+  const rows = S.watchlist.map(q => {
+    if (q.error) return `<tr data-sym="${esc(q.symbol)}" class="click"><td><div class="name">${esc(q.symbol)}</div></td><td colspan="4" class="muted">${esc(q.error)}</td><td><div class="acts"><button class="btn small danger" data-act="rmwatch">Entfernen</button></div></td></tr>`;
+    const rng = q.w52h && q.w52l ? (q.price - q.w52l) / (q.w52h - q.w52l) * 100 : null;
+    return `<tr class="click" data-sym="${esc(q.symbol)}">
+      <td><div class="name">${esc(q.name)}</div><div class="sub">${esc(q.symbol)} · ${esc(q.exchange)}</div></td>
+      <td class="r"><b>${px(q.price, q.currency)}</b>${q.currency !== base() ? `<div class="sub">${money(q.priceBase)}</div>` : ''}</td>
+      <td class="r ${cls(q.changePct)}">${pct(q.changePct)}</td>
+      <td>${rng != null ? `<span class="weight" title="52-Wochen-Spanne"><i style="width:${Math.max(2, Math.min(100, rng)).toFixed(0)}%"></i></span><span class="sub">${px(q.w52l)} – ${px(q.w52h)}</span>` : '–'}</td>
+      <td><span class="mkt ${q.open ? 'open' : ''}">${q.open ? 'offen' : 'geschlossen'}</span></td>
+      <td><div class="acts"><button class="btn small buy" data-act="buy">Kaufen</button><button class="btn small danger" data-act="rmwatch">Entfernen</button></div></td>
+    </tr>`;
+  }).join('');
+  $('#watchTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Kurs</th><th class="r">Heute</th><th>52 Wochen</th><th>Börse</th><th></th></tr>` +
+    (rows || '<tr class="empty-row"><td colspan="6">Watchlist ist leer</td></tr>');
+  bindSymRows('#watchTable');
+}
+
+/* ───────── Transaktionen ───────── */
+function txRows(list, showName = true) {
+  if (!list.length) return '<tr class="empty-row"><td colspan="9">Noch keine Transaktionen</td></tr>';
+  return `<tr><th>Datum</th>${showName ? '<th>Wertpapier</th>' : ''}<th>Art</th><th>Order</th><th class="r">Stück</th><th class="r">Kurs</th><th class="r">Gebühr</th><th class="r">Betrag</th><th class="r">Realisiert</th></tr>` +
+    list.map(t => `<tr>
+      <td>${dt(t.ts)}</td>
+      ${showName ? `<td class="click-sym" data-s="${esc(t.symbol)}" style="cursor:pointer"><div class="name">${esc(t.name)}</div><div class="sub">${esc(t.symbol)}</div></td>` : ''}
+      <td><span class="tag ${t.side}">${t.side === 'buy' ? 'Kauf' : 'Verkauf'}</span></td>
+      <td>${TYPE[t.type] || t.type}</td>
+      <td class="r">${qf(t.qty)}</td>
+      <td class="r">${px(t.price, t.currency)}${t.fx !== 1 ? `<div class="sub">Devisenkurs ${nf(4, 4).format(t.fx)}</div>` : ''}</td>
+      <td class="r">${money(t.fee)}</td>
+      <td class="r ${t.side === 'buy' ? 'neg' : 'pos'}">${t.side === 'buy' ? '−' : '+'}${money(t.total)}</td>
+      <td class="r ${cls(t.realized)}">${t.realized != null ? signed(t.realized) : ''}</td>
+    </tr>`).join('');
+}
+function renderTx() {
+  $('#txTable').innerHTML = txRows(S.transactions);
+  bindOrderActs('#txTable');
+  $('#depTable').innerHTML = `<tr><th>Datum</th><th>Art</th><th class="r">Betrag</th></tr>` +
+    S.deposits.slice().reverse().map(d => `<tr><td>${dt(d.ts)}</td><td>${esc(d.note)}</td><td class="r ${cls(d.amount)}">${signed(d.amount)}</td></tr>`).join('');
+}
+$('#csvBtn').onclick = () => {
+  const head = ['Datum', 'Symbol', 'Name', 'Art', 'Ordertyp', 'Stueck', 'Kurs', 'Waehrung', 'Devisenkurs', 'Kurswert', 'Gebuehr', 'Betrag', 'Realisiert'];
+  const n = v => v == null ? '' : String(v).replace('.', ',');
+  const rows = S.transactions.slice().reverse().map(t => [new Date(t.ts * 1000).toLocaleString('de-DE'), t.symbol, t.name, t.side === 'buy' ? 'Kauf' : 'Verkauf', TYPE[t.type], n(t.qty), n(t.price), t.currency, n(t.fx), n(t.gross.toFixed(2)), n(t.fee.toFixed(2)), n(t.total.toFixed(2)), t.realized != null ? n(t.realized.toFixed(2)) : '']);
+  const csv = [head, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = 'boersenspiel-transaktionen.csv'; a.click();
+};
+
+/* ───────── Modals: Einstellungen & neues Spiel ───────── */
+function modal(html, locked = false) {
+  $('#modal').innerHTML = html;
+  $('#modalBg').classList.remove('hidden');
+  $('#modalBg').dataset.locked = locked ? '1' : '';
+  $$('#modal [data-close]').forEach(b => b.onclick = closeModal);
+}
+function closeModal() { $('#modalBg').classList.add('hidden'); }
+$('#modalBg').onclick = e => { if (e.target.id === 'modalBg' && !$('#modalBg').dataset.locked) closeModal(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalBg').dataset.locked) closeModal(); });
+
+const FEE_PRESETS = [['Neobroker', 1, 0, 0], ['Kostenlos', 0, 0, 0], ['Onlinebroker', 4.9, 0.25, 9.9], ['Filialbank', 0, 1, 25]];
+function feeFields(s) {
+  return `<div class="presets">${FEE_PRESETS.map(([n, a, b, c]) => `<button type="button" class="btn ghost small" data-fee="${a}|${b}|${c}">${n}</button>`).join('')}</div>
+    <div class="row2">
+      <label class="field"><span>Fix pro Order</span><input id="fFix" type="text" inputmode="decimal" value="${inNum(s.feeFixed) || '0'}"></label>
+      <label class="field"><span>Prozentual</span><input id="fPct" type="text" inputmode="decimal" value="${inNum(s.feePct) || '0'}"></label>
+      <label class="field"><span>Mindestgebühr</span><input id="fMin" type="text" inputmode="decimal" value="${inNum(s.feeMin) || '0'}"></label>
+    </div>`;
+}
+function bindFeePresets() {
+  $$('#modal [data-fee]').forEach(b => b.onclick = () => { const [a, p, m] = b.dataset.fee.split('|'); $('#fFix').value = a.replace('.', ','); $('#fPct').value = p.replace('.', ','); $('#fMin').value = m.replace('.', ','); });
+}
+function showNewGame(first = false) {
+  const s = S?.settings || { feeFixed: 1, feePct: 0, feeMin: 0, fractional: true, afterHours: false, currency: 'EUR' };
+  modal(`<h2>${first ? 'Willkommen beim Börsenspiel' : 'Neues Spiel starten'}</h2>
+    ${first ? '<p>Handle echte Aktien, ETFs und Kryptos mit Live-Kursen – mit Spielgeld.</p>' : '<p class="neg">Achtung: Depot, Orders und Verlauf werden zurückgesetzt. Die Watchlist bleibt.</p>'}
+    <h3>Startkapital</h3>
+    <div class="presets">${[1000, 10000, 50000, 100000, 1000000].map(v => `<button type="button" class="btn ghost small" data-cap="${v}">${nf(0, 0).format(v)}</button>`).join('')}</div>
+    <div class="input-row"><input id="nCap" type="text" inputmode="decimal" value="10.000" style="flex:1;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--panel2)">
+      <select id="nCur" style="width:100px;padding:9px;border-radius:8px;border:1px solid var(--border);background:var(--panel2)">${['EUR', 'USD', 'CHF', 'GBP'].map(c => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+    <h3>Ordergebühren</h3>${feeFields(s)}
+    <h3>Optionen</h3>
+    <label class="check"><input type="checkbox" id="nFrac" ${s.fractional ? 'checked' : ''}> Bruchstücke erlauben (z. B. 0,25 Aktien)</label>
+    <div class="btns">${first ? '' : '<button class="btn ghost" data-close>Abbrechen</button>'}<button class="btn" id="startGame">Spiel starten</button></div>`, first);
+  bindFeePresets();
+  $$('#modal [data-cap]').forEach(b => b.onclick = () => $('#nCap').value = nf(0, 0).format(+b.dataset.cap));
+  $('#startGame').onclick = async () => {
+    try {
+      await api.post('/api/new', { startCapital: parseNum($('#nCap').value), currency: $('#nCur').value, feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#nFrac').checked, afterHours: S?.settings?.afterHours || false });
+      closeModal(); seenTx = null; T.quote = null; await refresh();
+      toast('Spiel gestartet', `Startkapital ${money(S.cash)}`, 'ok');
+      if (T.symbol && view === 'trade') openSymbol(T.symbol);
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  };
+}
+$('#btnSettings').onclick = () => {
+  if (!S?.initialized) return;
+  const s = S.settings;
+  modal(`<h2>Einstellungen</h2>
+    <h3>Ordergebühren</h3>${feeFields(s)}
+    <h3>Handel</h3>
+    <label class="check"><input type="checkbox" id="sFrac" ${s.fractional ? 'checked' : ''}> Bruchstücke erlauben</label><br>
+    <label class="check"><input type="checkbox" id="sAfter" ${s.afterHours ? 'checked' : ''}> Handel außerhalb der Börsenzeiten erlauben (zum letzten Kurs – unrealistisch, aber praktisch abends)</label>
+    <h3>Ein- / Auszahlung</h3>
+    <div class="input-row"><input id="cashAmt" type="text" inputmode="decimal" placeholder="Betrag in ${cs(base())}" style="flex:1;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--panel2)">
+      <button class="btn ghost" id="depBtn">Einzahlen</button><button class="btn ghost" id="wdBtn">Auszahlen</button></div>
+    <p style="font-size:12px">Einzahlungen erhöhen dein Budget und zählen nicht als Gewinn.</p>
+    <div class="btns" style="justify-content:space-between"><button class="btn danger" id="resetBtn">Neues Spiel …</button>
+      <span><button class="btn ghost" data-close>Schließen</button> <button class="btn" id="saveSet">Speichern</button></span></div>`);
+  bindFeePresets();
+  $('#saveSet').onclick = async () => {
+    try {
+      await api.post('/api/settings', { feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#sFrac').checked, afterHours: $('#sAfter').checked });
+      closeModal(); toast('Einstellungen gespeichert', '', 'ok'); refresh();
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  };
+  const cash = async sign => {
+    const a = parseNum($('#cashAmt').value);
+    if (!(a > 0)) { toast('Bitte Betrag eingeben', '', 'err'); return; }
+    try { await api.post('/api/cash', { amount: sign * a }); toast(sign > 0 ? 'Eingezahlt' : 'Ausgezahlt', money(a), 'ok'); $('#cashAmt').value = ''; refresh(); } catch (e) { toast('Fehler', e.message, 'err'); }
+  };
+  $('#depBtn').onclick = () => cash(1);
+  $('#wdBtn').onclick = () => cash(-1);
+  $('#resetBtn').onclick = () => showNewGame(false);
+};
+
+/* ───────── Start & Aktualisierung ───────── */
+setView(view);
+setSide('buy');
+refresh().then(() => { if (view === 'trade' && T.symbol) openSymbol(T.symbol); });
+setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+setInterval(async () => {
+  if (document.hidden || view !== 'trade' || !T.symbol || !T.quote) return;
+  try {
+    const q = await api.get('/api/quote?s=' + encodeURIComponent(T.symbol));
+    if (q.symbol === T.symbol) { T.quote = q; renderInst(); drawPriceChart(); updateTicket(); }
+  } catch { }
+}, 10000);
+setInterval(() => { if (!document.hidden && view === 'trade' && T.range === '1d') loadChart(); }, 60000);
+window.addEventListener('resize', () => { if (view === 'overview' && S) renderOverview(); if (view === 'trade') drawPriceChart(); });

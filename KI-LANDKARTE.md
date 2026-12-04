@@ -252,3 +252,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - `BH_FARBE_ANWENDEN` wählt per WCAG-Kontrast schwarze oder weiße Schrift (`data-farbe="hell|dunkel"`, passendes
   Bootstrap-Thema); CSS am Ende von `site.css`. Test `Tests/farben.browser.cjs` misst den Kontrast je Farbe (≥ 4,5:1).
 - Standard-Leiste #0a58ca (statt Bootstrap-Blau), Umriss-Knöpfe in Dunkel/Hell angepasst: alle Designs ≥ 4,5:1 (Test prüft streng).
+
+## Börsenspiel (Stand Dezember 2026)
+- Reiter „📈 Börsenspiel“ (`#nav-boerse`, nur angemeldet) → `Pages/Boerse/Index` bettet `wwwroot/boerse/spiel/index.html` als iframe ein
+  (eigenes JS/CSS: `app.js`, `style.css`; aus dem Python-Börsenspiel übernommen). Paper-Trading mit Kursen von Yahoo Finance.
+- Server: `Services/Boerse/` – `BoersenKurse.cs` (Yahoo-Abfragen, gemeinsamer Zwischenspeicher, Pause bei HTTP 429),
+  `BoersenSpiel.cs` (Depot je Nutzer, Orders: Market/Limit/Stop/Stop-Limit/Trailing/OCO, Stop-Loss/Take-Profit-Anhang),
+  `BoersenMotor` prüft alle 20 s offene Orders aller Nutzer, `BoersenStand.cs` = JSON-Spielstand (Feldnamen wie in app.js).
+- Speicher: Tabelle `BoersenDepots` (UserId, Daten = JSON, Geaendert); Konto löschen entfernt sie (`VergessenAsync` + DELETE).
+- Schnittstelle `/boerse/api/*` in `Program.cs` (Ratenbegrenzung „boerse“, POST nur als JSON). Test: `Tests/boerse.browser.cjs`
+  (Gruppe „spiele“, braucht Internet).

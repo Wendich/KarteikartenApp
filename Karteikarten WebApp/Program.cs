@@ -41,6 +41,8 @@ builder.Services.AddHttpClient<UmamiDienst>(client =>
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddHostedService<DemoSpeicherBereinigung>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.OpenSchafkopfRunner>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.SchafkopfBotDienst>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.BotHubFilter>();
@@ -171,6 +173,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("pc-bruecke", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Börsenspiel: Die Seite fragt alle 10 s Stand und Kurs ab, dazu Suche und Charts.
+    options.AddPolicy("boerse", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 150, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -646,6 +652,13 @@ using (var scope = app.Services.CreateScope())
         CREATE INDEX IF NOT EXISTS ""IX_DemoSpeicherungen_Ablauf"" ON ""DemoSpeicherungen"" (""Ablauf"");
     ");
     db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""BoersenDepots"" (
+            ""UserId"" TEXT NOT NULL CONSTRAINT ""PK_BoersenDepots"" PRIMARY KEY,
+            ""Daten"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL
+        );
+    ");
+    db.Database.ExecuteSqlRaw(@"
         CREATE TABLE IF NOT EXISTS ""PcBrueckeSchluessel"" (
             ""BenutzerId"" INTEGER NOT NULL CONSTRAINT ""PK_PcBrueckeSchluessel"" PRIMARY KEY,
             ""Hash"" TEXT NOT NULL,
@@ -746,6 +759,7 @@ app.Use(async (kontext, next) =>
     var brettspiele = kontext.Request.Path.StartsWithSegments("/spiele/brettspiele", StringComparison.OrdinalIgnoreCase);
     var einbettbar = openttdSpielfeld
         || kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.Equals("/boerse/spiel/index.html", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase)
         || scribbleSpiel || brettspiele;
     var socketQuelle = (openttdSpielfeld || scribbleSpiel || brettspiele)
@@ -932,6 +946,60 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         return Results.BadRequest(new { fehler = ex.Message });
     }
 }).RequireRateLimiting("api");
+
+// Börsenspiel (Seite /boerse): JSON-Schnittstelle für wwwroot/boerse/spiel/app.js, nur für angemeldete Nutzer.
+// POST nur mit Content-Type application/json (ReadFromJsonAsync), dadurch keine Formular-CSRF möglich.
+{
+    var boerse = app.MapGroup("/boerse/api").RequireAuthorization().RequireRateLimiting("boerse");
+    static async Task<IResult> BoerseAusfuehren(HttpContext c, Func<string, Task<object?>> aktion)
+    {
+        try
+        {
+            return Results.Json(await aktion(c.User.Identity!.Name!) ?? new { ok = true });
+        }
+        catch (Exception ex) when (ex is Karteikarten_WebApp.Services.Boerse.BoersenFehler or ArgumentException
+            or Karteikarten_WebApp.Services.Boerse.KursdienstPause or InvalidOperationException)
+        {
+            return Results.Json(new { error = ex.Message }, statusCode: 400);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            return Results.Json(new { error = "Kursdienst gerade nicht erreichbar" }, statusCode: 400);
+        }
+    }
+    static async Task<System.Text.Json.Nodes.JsonObject> BoerseDaten(HttpContext c) =>
+        await c.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>() ?? new();
+
+    boerse.MapGet("/state", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.ZustandAsync(n)));
+    boerse.MapGet("/quote", (string? s, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel spiel) =>
+        BoerseAusfuehren(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenKurse.KursAsync(
+            Karteikarten_WebApp.Services.Boerse.BoersenKurse.SymbolPruefen(s), await spiel.BasisWaehrungAsync(n))));
+    boerse.MapGet("/chart", (string? s, string? range, HttpContext c) =>
+        BoerseAusfuehren(c, async _ => await Karteikarten_WebApp.Services.Boerse.BoersenKurse.ChartAsync(
+            Karteikarten_WebApp.Services.Boerse.BoersenKurse.SymbolPruefen(s), range)));
+    boerse.MapGet("/search", (string? q, HttpContext c) =>
+        BoerseAusfuehren(c, async _ => await Karteikarten_WebApp.Services.Boerse.BoersenKurse.SucheAsync(q)));
+    boerse.MapPost("/new", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.NeuesSpielAsync(n, await BoerseDaten(c)); return null; }));
+    boerse.MapPost("/order", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.OrderAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/order/cancel", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            await s.StreichenAsync(n, d["id"]?.GetValue<string>());
+            return null;
+        }));
+    boerse.MapPost("/order/modify", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.AendernAsync(n, await BoerseDaten(c)); return null; }));
+    boerse.MapPost("/watchlist", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.WatchlistAsync(n, await BoerseDaten(c)); return null; }));
+    boerse.MapPost("/settings", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.EinstellungenAsync(n, await BoerseDaten(c)); return null; }));
+    boerse.MapPost("/cash", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.GeldAsync(n, await BoerseDaten(c)); return null; }));
+}
 
 // KI-Karteikarten: Stand eines Hintergrund-Auftrags und die bisher fertigen Karten (ab Position „ab“).
 // Eigene leichte Adresse ohne Seiten-Anfragegrenze, weil die Seite alle paar Sekunden nachfragt.

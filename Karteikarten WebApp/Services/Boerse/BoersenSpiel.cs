@@ -1,0 +1,864 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Karteikarten_WebApp.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Karteikarten_WebApp.Services.Boerse;
+
+/// <summary>Fehler, deren Text der Spieler sehen darf (z. B. „Nicht genug Guthaben“).</summary>
+public sealed class BoersenFehler(string nachricht) : Exception(nachricht);
+
+/// <summary>
+/// Börsenspiel (Paper-Trading mit echten Kursen): ein Depot je angemeldetem Nutzer.
+/// Portiert aus dem Python-Börsenspiel (server.py). Die Spielstände liegen im Speicher und werden
+/// nach jeder Änderung als JSON in der Tabelle „BoersenDepots“ gesichert. Der <see cref="BoersenMotor"/>
+/// prüft offene Orders aller Nutzer alle 20 Sekunden anhand der 1-Minuten-Kerzen.
+/// </summary>
+public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpiel> logger)
+{
+    private const double Eps = 1e-9;
+    private const double VerlaufAbstand = 300;    // Depotwert-Schnappschuss alle 5 Minuten
+    private const int MaxVerlauf = 6000;
+    private const int MaxOrders = 2000;
+    private const int MaxOffeneOrders = 200;
+    private const int MaxTransaktionen = 10000;
+    private const int MaxWatchlist = 60;
+    private static readonly string[] Waehrungen = ["EUR", "USD", "CHF", "GBP"];
+    private static readonly string[] StandardWatchlist = ["EUNL.DE", "SAP.DE", "AAPL", "NVDA"];
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private sealed class Eintrag
+    {
+        public BoersenStand? Stand;
+        public long Version;
+        public bool Geloescht;
+    }
+
+    private readonly ConcurrentDictionary<string, Eintrag> _cache = new();
+    private readonly ConcurrentDictionary<string, long> _geschrieben = new();
+    private readonly SemaphoreSlim _ladeSperre = new(1, 1);
+    private readonly SemaphoreSlim _schreibSperre = new(1, 1);
+    private bool _alleGeladen;
+
+    // ───────────────────────────── Speicher ─────────────────────────────
+
+    private async Task<Eintrag> EintragAsync(string nutzer)
+    {
+        if (_cache.TryGetValue(nutzer, out var e)) return e;
+        await _ladeSperre.WaitAsync();
+        try
+        {
+            if (_cache.TryGetValue(nutzer, out e)) return e;
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var zeile = await db.BoersenDepots.AsNoTracking().FirstOrDefaultAsync(d => d.UserId == nutzer);
+            e = new Eintrag { Stand = zeile is null ? null : JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json) };
+            _cache[nutzer] = e;
+            return e;
+        }
+        finally { _ladeSperre.Release(); }
+    }
+
+    /// <summary>Lädt beim Start alle Depots, damit der Motor auch Orders von Nutzern prüft, die gerade nicht online sind.</summary>
+    public async Task AlleLadenAsync()
+    {
+        if (_alleGeladen) return;
+        await _ladeSperre.WaitAsync();
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var zeile in await db.BoersenDepots.AsNoTracking().ToListAsync())
+            {
+                if (_cache.ContainsKey(zeile.UserId)) continue;
+                try
+                {
+                    _cache[zeile.UserId] = new Eintrag { Stand = JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json) };
+                }
+                catch (JsonException ex)
+                {
+                    logger.LogError(ex, "Börsenspiel: Depot eines Nutzers ist beschädigt und wird übersprungen.");
+                }
+            }
+            _alleGeladen = true;
+        }
+        finally { _ladeSperre.Release(); }
+    }
+
+    /// <summary>Nur innerhalb von lock(eintrag) aufrufen; gibt den Schreibauftrag zurück.</summary>
+    private (string Json, long Version) Vormerken(Eintrag e)
+    {
+        e.Version++;
+        return (JsonSerializer.Serialize(e.Stand, Json), e.Version);
+    }
+
+    private async Task SchreibenAsync(string nutzer, Eintrag e, (string Json, long Version) auftrag)
+    {
+        await _schreibSperre.WaitAsync();
+        try
+        {
+            if (e.Geloescht) return;
+            if (_geschrieben.TryGetValue(nutzer, out var zuletzt) && zuletzt >= auftrag.Version) return;
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var jetzt = DateTime.UtcNow;
+            await db.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO ""BoersenDepots"" (""UserId"", ""Daten"", ""Geaendert"") VALUES ({nutzer}, {auftrag.Json}, {jetzt})
+                ON CONFLICT(""UserId"") DO UPDATE SET ""Daten"" = excluded.""Daten"", ""Geaendert"" = excluded.""Geaendert""");
+            _geschrieben[nutzer] = auftrag.Version;
+        }
+        finally { _schreibSperre.Release(); }
+    }
+
+    /// <summary>Beim Löschen eines Kontos: Depot aus dem Speicher nehmen und laufende Schreibvorgänge abwarten.
+    /// Die Zeile in der Datenbank löscht danach die Konto-Löschung selbst.</summary>
+    public async Task VergessenAsync(string nutzer)
+    {
+        if (_cache.TryRemove(nutzer, out var e))
+            lock (e) e.Geloescht = true;
+        await _schreibSperre.WaitAsync();
+        _geschrieben.TryRemove(nutzer, out _);
+        _schreibSperre.Release();
+    }
+
+    // ───────────────────────────── Hilfen ─────────────────────────────
+
+    private static string NeueId(int laenge = 10) => Guid.NewGuid().ToString("N")[..laenge];
+
+    private static string Fmt(double x, int d = 2) => x.ToString("N" + d, CultureInfo.GetCultureInfo("de-DE"));
+
+    private static double Gebuehr(BoersenStand s, double betrag) =>
+        Math.Max(s.Settings.FeeFixed + betrag * s.Settings.FeePct / 100.0, s.Settings.FeeMin);
+
+    private static double ReserviertesGeld(BoersenStand s) =>
+        s.Orders.Where(o => o.Status == "open" && o.Side == "buy").Sum(o => o.Reserved);
+
+    private static double ReservierteStuecke(BoersenStand s, string sym)
+    {
+        var gruppen = new Dictionary<string, double>();
+        foreach (var o in s.Orders)
+        {
+            if (o.Status != "open" || o.Side != "sell" || o.Symbol != sym) continue;
+            var g = o.Oco ?? o.Id;
+            gruppen[g] = Math.Max(gruppen.GetValueOrDefault(g), o.Qty);
+        }
+        return gruppen.Values.Sum();
+    }
+
+    private static double? Zahl(JsonNode? v, string name, bool pflicht = true, bool positiv = true)
+    {
+        double x;
+        if (v is null || (v is JsonValue jv && jv.TryGetValue<string>(out var leer) && string.IsNullOrWhiteSpace(leer)))
+        {
+            if (pflicht) throw new BoersenFehler($"{name} fehlt");
+            return null;
+        }
+        if (v is JsonValue w && w.TryGetValue<double>(out var d)) x = d;
+        else if (v is JsonValue t && t.TryGetValue<string>(out var s)
+                 && double.TryParse(s.Trim().Replace(",", "."), NumberStyles.Float, CultureInfo.InvariantCulture, out var p)) x = p;
+        else throw new BoersenFehler($"{name} ist keine Zahl");
+        if (double.IsNaN(x) || double.IsInfinity(x)) throw new BoersenFehler($"{name} ist keine Zahl");
+        if (positiv && x <= 0) throw new BoersenFehler($"{name} muss größer 0 sein");
+        return x;
+    }
+
+    private static double Pflicht(JsonNode? v, string name) => Zahl(v, name)!.Value;
+
+    private static string? Text(JsonObject d, string name) =>
+        d[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    private static bool? Wahr(JsonObject d, string name) =>
+        d[name] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
+    private static BoersenOrder NeueOrder(string sym, string name, string? waehrung, string seite, string typ, double stueck,
+        double? limit = null, double? stop = null, double? trailPct = null, double? trailRef = null, double? gueltigBis = null,
+        BoersenAnhang? anhang = null, string? oco = null, string? eltern = null, double reserviert = 0)
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        return new BoersenOrder
+        {
+            Id = NeueId(), Created = jetzt, Symbol = sym, Name = name, Currency = waehrung, Side = seite, Type = typ, Qty = stueck,
+            Limit = limit, Stop = stop, TrailPct = trailPct, TrailRef = trailRef, ValidUntil = gueltigBis, Attach = anhang,
+            Oco = oco, Parent = eltern, Reserved = reserviert, LastChecked = jetzt,
+        };
+    }
+
+    // ───────────────────────────── Order-Ausführung ─────────────────────────────
+
+    /// <summary>Führt eine Order zum Preis (Handelswährung) aus. Rückgabe true bei Erfolg.</summary>
+    private static bool Ausfuehren(BoersenStand s, BoersenOrder o, double preis, double ts, double fx)
+    {
+        var basis = s.Settings.Currency;
+        var stueck = o.Qty;
+        var brutto = stueck * preis * fx;
+        var gebuehr = Gebuehr(s, brutto);
+        var sym = o.Symbol;
+        s.Positions.TryGetValue(sym, out var pos);
+        double gesamt;
+        double? realisiert = null;
+        if (o.Side == "buy")
+        {
+            gesamt = brutto + gebuehr;
+            var verfuegbar = s.Cash - (ReserviertesGeld(s) - o.Reserved);
+            if (gesamt > verfuegbar + 0.005)
+            {
+                o.Status = "rejected";
+                o.Reason = $"Nicht genug Guthaben ({Fmt(gesamt)} {basis} benötigt)";
+                o.ClosedAt = ts;
+                o.Reserved = 0;
+                return false;
+            }
+            s.Cash -= gesamt;
+            if (pos is null)
+                s.Positions[sym] = pos = new BoersenPosition { Symbol = sym, Name = o.Name, Currency = o.Currency, Opened = ts };
+            pos.Qty += stueck;
+            pos.Cost += gesamt;
+        }
+        else
+        {
+            if (pos is null || pos.Qty + Eps < stueck)
+            {
+                o.Status = "rejected";
+                o.Reason = "Nicht genug Stücke im Depot";
+                o.ClosedAt = ts;
+                return false;
+            }
+            var schnitt = pos.Cost / pos.Qty;
+            var erloes = brutto - gebuehr;
+            realisiert = erloes - schnitt * stueck;
+            s.Cash += erloes;
+            pos.Qty -= stueck;
+            pos.Cost -= schnitt * stueck;
+            if (pos.Qty < 1e-7) s.Positions.Remove(sym);
+            gesamt = erloes;
+        }
+        o.Status = "filled";
+        o.FilledPrice = preis;
+        o.ClosedAt = ts;
+        o.Reserved = 0;
+        s.Transactions.Add(new BoersenTransaktion
+        {
+            Id = NeueId(), Ts = ts, OrderId = o.Id, Symbol = sym, Name = o.Name, Side = o.Side, Type = o.Type, Qty = stueck,
+            Price = preis, Currency = o.Currency, Fx = fx, Gross = brutto, Fee = gebuehr, Total = gesamt, Realized = realisiert,
+        });
+        // OCO: Partner-Orders streichen
+        if (o.Oco is not null)
+            foreach (var andere in s.Orders)
+                if (andere != o && andere.Oco == o.Oco && andere.Status == "open")
+                {
+                    andere.Status = "cancelled";
+                    andere.Reason = "OCO – Gegenorder ausgeführt";
+                    andere.ClosedAt = ts;
+                }
+        // Angehängte Stop-Loss / Take-Profit erzeugen
+        if (o.Side == "buy" && o.Attach is { } a)
+        {
+            var gruppe = a.Sl is not null && a.Tp is not null ? NeueId(8) : null;
+            if (a.Sl is double sl)
+            {
+                BoersenOrder kind;
+                if (a.SlMode == "trail")
+                {
+                    kind = NeueOrder(sym, o.Name, o.Currency, "sell", "trailing", stueck, trailPct: sl, trailRef: preis, eltern: o.Id, oco: gruppe);
+                    kind.Stop = preis * (1 - sl / 100);
+                }
+                else
+                {
+                    var stop = a.SlMode == "pct" ? preis * (1 - sl / 100) : sl;
+                    kind = NeueOrder(sym, o.Name, o.Currency, "sell", "stop", stueck, stop: Math.Round(stop, 6), eltern: o.Id, oco: gruppe);
+                }
+                s.Orders.Add(kind);
+            }
+            if (a.Tp is double tp)
+            {
+                var limit = a.TpMode == "pct" ? preis * (1 + tp / 100) : tp;
+                s.Orders.Add(NeueOrder(sym, o.Name, o.Currency, "sell", "limit", stueck, limit: Math.Round(limit, 6), eltern: o.Id, oco: gruppe));
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Prüft eine Kerze gegen die Order. Gibt den Ausführungspreis zurück oder null.</summary>
+    private static double? KerzePruefen(BoersenOrder o, Kerze c)
+    {
+        var kauf = o.Side == "buy";
+        switch (o.Type)
+        {
+            case "market":
+                return c.Open;
+            case "limit":
+            {
+                var l = o.Limit!.Value;
+                if (kauf && c.Low <= l) return Math.Min(c.Open, l);
+                if (!kauf && c.High >= l) return Math.Max(c.Open, l);
+                return null;
+            }
+            case "stop":
+            {
+                var st = o.Stop!.Value;
+                if (kauf && c.High >= st) return Math.Max(c.Open, st);
+                if (!kauf && c.Low <= st) return Math.Min(c.Open, st);
+                return null;
+            }
+            case "stoplimit":
+            {
+                double st = o.Stop!.Value, l = o.Limit!.Value, bezug = c.Open;
+                if (!o.Triggered)
+                {
+                    if ((kauf && c.High >= st) || (!kauf && c.Low <= st))
+                    {
+                        o.Triggered = true;
+                        o.TriggeredAt = c.Ts;
+                        bezug = kauf ? Math.Max(c.Open, st) : Math.Min(c.Open, st);
+                    }
+                    else return null;
+                }
+                if (kauf && c.Low <= l) return Math.Min(bezug, l);
+                if (!kauf && c.High >= l) return Math.Max(bezug, l);
+                return null;
+            }
+            case "trailing":
+            {
+                var p = o.TrailPct!.Value / 100.0;
+                var bezug = o.TrailRef ?? c.Open;
+                if (!kauf)
+                {
+                    bezug = Math.Max(bezug, c.Open);
+                    var ausloeser = bezug * (1 - p);
+                    if (c.Low <= ausloeser) return Math.Min(c.Open, ausloeser);
+                    bezug = Math.Max(bezug, c.High);
+                    o.TrailRef = bezug;
+                    o.Stop = bezug * (1 - p);
+                }
+                else
+                {
+                    bezug = Math.Min(bezug, c.Open);
+                    var ausloeser = bezug * (1 + p);
+                    if (c.High >= ausloeser) return Math.Max(c.Open, ausloeser);
+                    bezug = Math.Min(bezug, c.Low);
+                    o.TrailRef = bezug;
+                    o.Stop = bezug * (1 + p);
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static void OrderVerarbeiten(BoersenStand s, BoersenOrder o, IEnumerable<Kerze> kerzen, double fx)
+    {
+        var gueltig = o.ValidUntil;
+        var zuletzt = o.LastChecked;
+        foreach (var c in kerzen)
+        {
+            if (c.Ts < zuletzt) continue;
+            if (gueltig is double g && c.Ts > g) break;
+            if (o.Status != "open") return;
+            var preis = KerzePruefen(o, c);
+            if (c.Ts > o.LastChecked && !c.Pseudo) o.LastChecked = c.Ts;
+            if (preis is double px)
+            {
+                Ausfuehren(s, o, px, Math.Max(c.Ts, o.Created), fx);
+                return;
+            }
+        }
+    }
+
+    private static void Kuerzen(BoersenStand s)
+    {
+        if (s.Orders.Count > MaxOrders)
+        {
+            var zuViel = s.Orders.Count - MaxOrders;
+            var alt = s.Orders.Where(o => o.Status != "open").OrderBy(o => o.Created).Take(zuViel).ToHashSet();
+            s.Orders.RemoveAll(alt.Contains);
+        }
+        if (s.Transactions.Count > MaxTransaktionen)
+            s.Transactions.RemoveRange(0, s.Transactions.Count - MaxTransaktionen);
+        if (s.History.Count > MaxVerlauf)
+        {
+            var haelfte = s.History.Count / 2;
+            s.History = s.History.Take(haelfte).Where((_, i) => i % 2 == 0).Concat(s.History.Skip(haelfte)).ToList();
+        }
+    }
+
+    // ───────────────────────────── Motor (vom BoersenMotor aufgerufen) ─────────────────────────────
+
+    /// <summary>Prüft alle offenen Orders aller Nutzer einmal.</summary>
+    public async Task MotorDurchlaufAsync()
+    {
+        await AlleLadenAsync();
+        var jetzt = BoersenKurse.Jetzt();
+        // Je Symbol der früheste noch nicht geprüfte Zeitpunkt und die Spielwährungen
+        var symbole = new Dictionary<string, double>();
+        var waehrungen = new Dictionary<string, HashSet<string>>();
+        foreach (var e in _cache.Values)
+            lock (e)
+            {
+                if (e.Stand is null) continue;
+                foreach (var o in e.Stand.Orders.Where(o => o.Status == "open"))
+                {
+                    symbole[o.Symbol] = Math.Min(symbole.GetValueOrDefault(o.Symbol, jetzt), o.LastChecked);
+                    (waehrungen.TryGetValue(o.Symbol, out var w) ? w : waehrungen[o.Symbol] = []).Add(e.Stand.Settings.Currency);
+                }
+            }
+
+        var daten = new Dictionary<string, (List<Kerze> Kerzen, Dictionary<string, Kurs> Kurse)>();
+        foreach (var (sym, seit) in symbole)
+        {
+            try
+            {
+                var kerzen = await BoersenKurse.KerzenAsync(sym, seit);
+                var kurse = new Dictionary<string, Kurs>();
+                foreach (var w in waehrungen[sym])
+                    kurse[w] = await BoersenKurse.KursAsync(sym, w);
+                daten[sym] = (kerzen, kurse);
+            }
+            catch (KursdienstPause) { break; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Börsenspiel: Kurse für {Symbol} nicht verfügbar.", sym);
+            }
+        }
+
+        foreach (var (nutzer, e) in _cache)
+        {
+            (string, long)? auftrag = null;
+            lock (e)
+            {
+                if (e.Stand is not { } s || e.Geloescht) continue;
+                var geaendert = false;
+                foreach (var o in s.Orders.ToList())
+                {
+                    if (o.Status != "open") continue;
+                    if (daten.TryGetValue(o.Symbol, out var d) && d.Kurse.TryGetValue(s.Settings.Currency, out var q) && q.Price is double preis)
+                    {
+                        var live = new List<Kerze>(d.Kerzen);
+                        if (q.Open || s.Settings.AfterHours)
+                            live.Add(new Kerze(jetzt, preis, preis, preis, preis, Pseudo: true));
+                        var vorher = (o.Status, o.TrailRef, o.Triggered);
+                        OrderVerarbeiten(s, o, live, q.Fx);
+                        if ((o.Status, o.TrailRef, o.Triggered) != vorher) geaendert = true;
+                    }
+                    if (o.Status == "open" && o.ValidUntil is double g && jetzt > g)
+                    {
+                        o.Status = "expired";
+                        o.Reason = "Gültigkeit abgelaufen";
+                        o.ClosedAt = jetzt;
+                        o.Reserved = 0;
+                        geaendert = true;
+                    }
+                }
+                if (geaendert)
+                {
+                    Kuerzen(s);
+                    auftrag = Vormerken(e);
+                }
+            }
+            if (auftrag is { } a) await SchreibenAsync(nutzer, e, a);
+        }
+
+        foreach (var (nutzer, e) in _cache)
+        {
+            try { await SchnappschussAsync(nutzer, e, erzwingen: false); }
+            catch (KursdienstPause) { break; }
+        }
+    }
+
+    private async Task SchnappschussAsync(string nutzer, Eintrag e, bool erzwingen)
+    {
+        List<string> symbole;
+        string basis;
+        lock (e)
+        {
+            if (e.Stand is not { } s || e.Geloescht) return;
+            if (!erzwingen && (s.Positions.Count == 0 || (s.History.Count > 0 && BoersenKurse.Jetzt() - s.History[^1][0] < VerlaufAbstand)))
+                return;
+            symbole = s.Positions.Keys.ToList();
+            basis = s.Settings.Currency;
+        }
+        var kurse = await BoersenKurse.KurseAsync(symbole, basis);
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (e.Stand is not { } s || e.Geloescht) return;
+            var wert = s.Cash;
+            foreach (var (sym, p) in s.Positions)
+                wert += kurse.TryGetValue(sym, out var q) && q.PriceBase is double pb ? p.Qty * pb : p.Cost;
+            s.History.Add([BoersenKurse.Jetzt(), Math.Round(wert, 2)]);
+            Kuerzen(s);
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    // ───────────────────────────── API ─────────────────────────────
+
+    private async Task<(Eintrag E, BoersenStand S)> SpielAsync(string nutzer)
+    {
+        var e = await EintragAsync(nutzer);
+        var s = e.Stand ?? throw new BoersenFehler("Noch kein Spiel gestartet");
+        return (e, s);
+    }
+
+    public async Task<string> BasisWaehrungAsync(string nutzer) => (await EintragAsync(nutzer)).Stand?.Settings.Currency ?? "EUR";
+
+    public async Task NeuesSpielAsync(string nutzer, JsonObject d)
+    {
+        var kapital = Zahl(d["startCapital"], "Startkapital", pflicht: false, positiv: false) ?? 10000;
+        if (kapital <= 0) throw new BoersenFehler("Startkapital muss größer 0 sein");
+        if (kapital > 1e12) throw new BoersenFehler("Startkapital ist zu groß");
+        var waehrung = (Text(d, "currency") ?? "EUR").ToUpperInvariant();
+        if (!Waehrungen.Contains(waehrung)) throw new BoersenFehler("Unbekannte Währung");
+        var einst = GebuehrenLesen(d, new BoersenEinstellungen { Currency = waehrung, FeeFixed = 1 });
+        einst.Fractional = Wahr(d, "fractional") ?? true;
+        einst.AfterHours = Wahr(d, "afterHours") ?? false;
+        var e = await EintragAsync(nutzer);
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (e.Geloescht) throw new BoersenFehler("Konto wurde gelöscht");
+            var jetzt = BoersenKurse.Jetzt();
+            e.Stand = new BoersenStand
+            {
+                Created = jetzt, Settings = einst, Cash = kapital,
+                Deposits = [new BoersenEinzahlung { Ts = jetzt, Amount = kapital, Note = "Startkapital" }],
+                Watchlist = e.Stand?.Watchlist ?? [.. StandardWatchlist],
+                History = [[jetzt, kapital]],
+            };
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    private static BoersenEinstellungen GebuehrenLesen(JsonObject d, BoersenEinstellungen st)
+    {
+        foreach (var (feld, setzen) in new (string, Action<double>)[]
+                 { ("feeFixed", v => st.FeeFixed = v), ("feePct", v => st.FeePct = v), ("feeMin", v => st.FeeMin = v) })
+        {
+            if (!d.ContainsKey(feld)) continue;
+            var v = Zahl(d[feld], "Gebühr", pflicht: false, positiv: false) ?? 0;
+            if (v < 0) throw new BoersenFehler("Gebühren dürfen nicht negativ sein");
+            if (v > 1e6) throw new BoersenFehler("Gebühr ist zu hoch");
+            setzen(v);
+        }
+        return st;
+    }
+
+    public async Task<object> OrderAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
+        var seite = Text(d, "side");
+        var typ = Text(d, "type");
+        if (seite is not ("buy" or "sell")) throw new BoersenFehler("Ungültige Richtung");
+        if (typ is not ("market" or "limit" or "stop" or "stoplimit" or "trailing" or "oco")) throw new BoersenFehler("Ungültiger Ordertyp");
+        string basis;
+        bool bruchstuecke;
+        lock (e) { basis = s.Settings.Currency; bruchstuecke = s.Settings.Fractional; }
+        var q = await BoersenKurse.KursAsync(sym, basis);
+        var kurs = q.Price!.Value;
+        var stueck = Pflicht(d["qty"], "Stückzahl");
+        if (!bruchstuecke && Math.Abs(stueck - Math.Round(stueck)) > 1e-9)
+            throw new BoersenFehler("Nur ganze Stücke erlaubt (Bruchstücke in den Einstellungen aktivierbar)");
+        stueck = Math.Round(stueck, 6);
+        if (stueck <= 0 || stueck > 1e9) throw new BoersenFehler("Ungültige Stückzahl");
+        double? limit = null, stop = null, trail = null;
+        if (typ is "limit" or "stoplimit" or "oco") limit = Pflicht(d["limit"], "Limit");
+        if (typ is "stop" or "stoplimit" or "oco") stop = Pflicht(d["stop"], "Stop-Kurs");
+        if (typ == "trailing")
+        {
+            trail = Pflicht(d["trailPct"], "Trailing-Abstand %");
+            if (trail >= 100) throw new BoersenFehler("Trailing-Abstand muss unter 100 % liegen");
+        }
+        if (typ == "oco")
+        {
+            if (seite != "sell") throw new BoersenFehler("OCO gibt es nur für Verkäufe (Stop-Loss + Take-Profit)");
+            if (!(stop < kurs && kurs < limit))
+                throw new BoersenFehler("OCO: Stop-Loss muss unter, Take-Profit über dem aktuellen Kurs liegen");
+        }
+        var gueltigBis = Zahl(d["validUntil"], "Gültigkeit", pflicht: false);
+        if (gueltigBis is double gb && gb < BoersenKurse.Jetzt()) throw new BoersenFehler("Gültigkeitsdatum liegt in der Vergangenheit");
+
+        BoersenAnhang? anhang = null;
+        if (seite == "buy" && (d["sl"] is not null || d["tp"] is not null))
+        {
+            anhang = new BoersenAnhang();
+            if (d["sl"] is not null)
+            {
+                anhang.Sl = Pflicht(d["sl"], "Stop-Loss");
+                anhang.SlMode = Text(d, "slMode") is "pct" or "trail" ? Text(d, "slMode")! : "price";
+                if (anhang.SlMode is "pct" or "trail" && anhang.Sl >= 100) throw new BoersenFehler("Stop-Loss-Prozent muss unter 100 liegen");
+            }
+            if (d["tp"] is not null)
+            {
+                anhang.Tp = Pflicht(d["tp"], "Take-Profit");
+                anhang.TpMode = Text(d, "tpMode") == "pct" ? "pct" : "price";
+            }
+        }
+
+        var ergebnis = new List<object>();
+        var ausgefuehrt = false;
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (e.Geloescht || e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+            if (s.Orders.Count(o => o.Status == "open") >= MaxOffeneOrders)
+                throw new BoersenFehler($"Höchstens {MaxOffeneOrders} offene Orders gleichzeitig");
+            double reserve = 0;
+            if (seite == "buy")
+            {
+                var bezug = typ switch
+                {
+                    "market" => kurs * 1.005, // kleiner Puffer für Kursbewegung
+                    "limit" => limit!.Value,
+                    "stop" => stop!.Value,
+                    "stoplimit" => Math.Max(stop ?? 0, limit ?? 0),
+                    _ => kurs * (1 + (trail ?? 0) / 100),
+                };
+                var schaetzung = stueck * bezug * q.Fx;
+                reserve = schaetzung + Gebuehr(s, schaetzung);
+                var verfuegbar = s.Cash - ReserviertesGeld(s);
+                if (reserve > verfuegbar + 0.005)
+                    throw new BoersenFehler($"Nicht genug verfügbares Guthaben: benötigt ca. {Fmt(reserve)} {basis}, verfügbar {Fmt(verfuegbar)} {basis}");
+            }
+            else
+            {
+                var vorhanden = s.Positions.TryGetValue(sym, out var pos) ? pos.Qty : 0;
+                var frei = vorhanden - ReservierteStuecke(s, sym);
+                if (stueck > frei + Eps)
+                    throw new BoersenFehler($"Nicht genug freie Stücke: im Depot {Fmt(vorhanden, 4)}, davon frei {Fmt(Math.Max(frei, 0), 4)} (Rest durch offene Verkaufsorders gebunden)");
+            }
+
+            var neue = new List<BoersenOrder>();
+            var name = q.Name ?? sym;
+            if (typ == "oco")
+            {
+                var gruppe = NeueId(8);
+                neue.Add(NeueOrder(sym, name, q.Currency, "sell", "stop", stueck, stop: stop, gueltigBis: gueltigBis, oco: gruppe));
+                neue.Add(NeueOrder(sym, name, q.Currency, "sell", "limit", stueck, limit: limit, gueltigBis: gueltigBis, oco: gruppe));
+            }
+            else
+            {
+                var o = NeueOrder(sym, name, q.Currency, seite, typ, stueck, limit, stop, trail,
+                    typ == "trailing" ? kurs : null, gueltigBis, anhang, reserviert: reserve);
+                if (typ == "trailing")
+                    o.Stop = seite == "sell" ? kurs * (1 - trail!.Value / 100) : kurs * (1 + trail!.Value / 100);
+                neue.Add(o);
+            }
+            s.Orders.AddRange(neue);
+            if (q.Open || s.Settings.AfterHours)
+            {
+                var pseudo = new Kerze(BoersenKurse.Jetzt(), kurs, kurs, kurs, kurs, Pseudo: true);
+                foreach (var o in neue)
+                    if (o.Status == "open") OrderVerarbeiten(s, o, [pseudo], q.Fx);
+            }
+            ausgefuehrt = neue.Any(o => o.Status == "filled");
+            foreach (var o in neue)
+                ergebnis.Add(new { id = o.Id, status = o.Status, reason = o.Reason, filledPrice = o.FilledPrice });
+            Kuerzen(s);
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        if (ausgefuehrt)
+        {
+            try { await SchnappschussAsync(nutzer, e, erzwingen: true); } catch (KursdienstPause) { }
+        }
+        return new { orders = ergebnis, marketOpen = q.Open };
+    }
+
+    public async Task StreichenAsync(string nutzer, string? id)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        (string, long) auftrag;
+        lock (e)
+        {
+            var o = s.Orders.FirstOrDefault(o => o.Id == id && o.Status == "open")
+                ?? throw new BoersenFehler("Order nicht gefunden oder nicht mehr offen");
+            o.Status = "cancelled";
+            o.Reason = "Vom Nutzer gestrichen";
+            o.ClosedAt = BoersenKurse.Jetzt();
+            o.Reserved = 0;
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    public async Task AendernAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var id = Text(d, "id");
+        string sym, basis;
+        bool kauf;
+        lock (e)
+        {
+            var o = s.Orders.FirstOrDefault(o => o.Id == id && o.Status == "open")
+                ?? throw new BoersenFehler("Order nicht gefunden oder nicht mehr offen");
+            (sym, kauf, basis) = (o.Symbol, o.Side == "buy", s.Settings.Currency);
+        }
+        var fx = kauf ? (await BoersenKurse.KursAsync(sym, basis)).Fx : 1;
+        (string, long) auftrag;
+        lock (e)
+        {
+            var o = s.Orders.FirstOrDefault(o => o.Id == id && o.Status == "open")
+                ?? throw new BoersenFehler("Order nicht gefunden oder nicht mehr offen");
+            double? limit = o.Limit, stop = o.Stop, trail = o.TrailPct;
+            if (d.ContainsKey("limit") && o.Type is "limit" or "stoplimit") limit = Pflicht(d["limit"], "Limit");
+            if (d.ContainsKey("stop") && o.Type is "stop" or "stoplimit") stop = Pflicht(d["stop"], "Stop-Kurs");
+            if (d.ContainsKey("trailPct") && o.Type == "trailing")
+            {
+                trail = Pflicht(d["trailPct"], "Trailing-Abstand");
+                if (trail >= 100) throw new BoersenFehler("Trailing-Abstand muss unter 100 % liegen");
+            }
+            var reserve = o.Reserved;
+            if (o.Side == "buy")
+            {
+                var bezug = Math.Max(limit ?? 0, stop ?? 0);
+                if (bezug > 0)
+                {
+                    var schaetzung = o.Qty * bezug * fx;
+                    reserve = schaetzung + Gebuehr(s, schaetzung);
+                    var verfuegbar = s.Cash - ReserviertesGeld(s) + o.Reserved;
+                    if (reserve > verfuegbar + 0.005) throw new BoersenFehler("Nicht genug Guthaben für das geänderte Limit");
+                }
+            }
+            (o.Limit, o.Stop, o.TrailPct, o.Reserved) = (limit, stop, trail, reserve);
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    public async Task WatchlistAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
+        var entfernen = Text(d, "action") == "remove";
+        if (!entfernen) await BoersenKurse.MetaAsync(sym); // prüft, ob es das Wertpapier gibt
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (entfernen) s.Watchlist.Remove(sym);
+            else if (!s.Watchlist.Contains(sym))
+            {
+                if (s.Watchlist.Count >= MaxWatchlist) throw new BoersenFehler($"Höchstens {MaxWatchlist} Einträge auf der Watchlist");
+                s.Watchlist.Add(sym);
+            }
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    public async Task EinstellungenAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        (string, long) auftrag;
+        lock (e)
+        {
+            var neu = GebuehrenLesen(d, new BoersenEinstellungen
+            {
+                Currency = s.Settings.Currency, FeeFixed = s.Settings.FeeFixed, FeePct = s.Settings.FeePct, FeeMin = s.Settings.FeeMin,
+                Fractional = Wahr(d, "fractional") ?? s.Settings.Fractional,
+                AfterHours = Wahr(d, "afterHours") ?? s.Settings.AfterHours,
+            });
+            s.Settings = neu;
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+    }
+
+    public async Task GeldAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var betrag = Zahl(d["amount"], "Betrag", positiv: false)!.Value;
+        if (betrag == 0) throw new BoersenFehler("Betrag fehlt");
+        if (Math.Abs(betrag) > 1e12) throw new BoersenFehler("Betrag ist zu groß");
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (betrag < 0 && -betrag > s.Cash - ReserviertesGeld(s) + 0.005)
+                throw new BoersenFehler("Auszahlung höher als verfügbares Guthaben");
+            s.Cash += betrag;
+            s.Deposits.Add(new BoersenEinzahlung { Ts = BoersenKurse.Jetzt(), Amount = betrag, Note = betrag > 0 ? "Einzahlung" : "Auszahlung" });
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        try { await SchnappschussAsync(nutzer, e, erzwingen: true); } catch (KursdienstPause) { }
+    }
+
+    /// <summary>Gesamter Spielstand mit aktuellen Kursen für die Oberfläche.</summary>
+    public async Task<object> ZustandAsync(string nutzer)
+    {
+        var e = await EintragAsync(nutzer);
+        BoersenStand s;
+        lock (e)
+        {
+            if (e.Stand is null) return new { initialized = false };
+            // Tiefe Kopie, damit die Berechnung ohne Sperre laufen kann
+            s = JsonSerializer.Deserialize<BoersenStand>(JsonSerializer.Serialize(e.Stand, Json), Json)!;
+        }
+        var basis = s.Settings.Currency;
+        var symbole = s.Positions.Keys.Concat(s.Watchlist).Concat(s.Orders.Where(o => o.Status == "open").Select(o => o.Symbol));
+        var kurse = await BoersenKurse.KurseAsync(symbole, basis);
+        double posWert = 0, tagAenderung = 0;
+        var positionen = new List<(BoersenPosition P, Kurs Q, double Wert)>();
+        foreach (var (sym, p) in s.Positions)
+        {
+            var q = kurse.GetValueOrDefault(sym) ?? new Kurs { Symbol = sym, Error = "Kurs nicht verfügbar" };
+            var wert = q.PriceBase is double pb ? p.Qty * pb : p.Cost;
+            posWert += wert;
+            if (q.PriceBase is not null && q.PrevClose is not null && q.Change is double ch) tagAenderung += p.Qty * ch * q.Fx;
+            positionen.Add((p, q, wert));
+        }
+        var gesamt = s.Cash + posWert;
+        var einsatz = s.Deposits.Sum(d => d.Amount);
+        var verlauf = s.History;
+        if (verlauf.Count > 1500)
+        {
+            var schritt = verlauf.Count / 1500.0;
+            verlauf = Enumerable.Range(0, 1500).Select(i => verlauf[(int)(i * schritt)]).Append(verlauf[^1]).ToList();
+        }
+        var jetzt = BoersenKurse.Jetzt();
+        verlauf = [.. verlauf, [jetzt, Math.Round(gesamt, 2)]];
+        var reserviert = ReserviertesGeld(s);
+        return new
+        {
+            initialized = true, settings = s.Settings, created = s.Created,
+            cash = s.Cash, reserved = reserviert, available = s.Cash - reserviert,
+            positionsValue = posWert, total = gesamt, deposits = s.Deposits, netDeposits = einsatz,
+            pnl = gesamt - einsatz, pnlPct = einsatz != 0 ? (gesamt - einsatz) / einsatz * 100 : 0,
+            realized = s.Transactions.Sum(t => t.Realized ?? 0), unrealized = positionen.Sum(x => x.Wert - x.P.Cost),
+            fees = s.Transactions.Sum(t => t.Fee), dayChange = tagAenderung,
+            positions = positionen.OrderByDescending(x => x.Wert).Select(x => new
+            {
+                symbol = x.P.Symbol, name = x.P.Name, currency = x.P.Currency, qty = x.P.Qty, cost = x.P.Cost, opened = x.P.Opened,
+                avg = x.P.Cost / x.P.Qty, value = x.Wert, pnl = x.Wert - x.P.Cost,
+                pnlPct = x.P.Cost != 0 ? (x.Wert - x.P.Cost) / x.P.Cost * 100 : 0, quote = x.Q,
+                weight = gesamt != 0 ? x.Wert / gesamt * 100 : 0,
+            }),
+            orders = s.Orders.OrderByDescending(o => o.Created).Take(400),
+            transactions = s.Transactions.OrderByDescending(t => t.Ts),
+            watchlist = s.Watchlist.Select(w => kurse.GetValueOrDefault(w) ?? new Kurs { Symbol = w, Error = "?" }),
+            quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
+        };
+    }
+}
+
+/// <summary>Prüft alle 20 Sekunden die offenen Orders aller Spieler.</summary>
+public sealed class BoersenMotor(BoersenSpiel spiel, ILogger<BoersenMotor> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var takt = new PeriodicTimer(TimeSpan.FromSeconds(20));
+        do
+        {
+            try { await spiel.MotorDurchlaufAsync(); }
+            catch (KursdienstPause) { }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Börsenspiel: Order-Prüfung fehlgeschlagen.");
+            }
+        } while (await takt.WaitForNextTickAsync(stoppingToken));
+    }
+}
