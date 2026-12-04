@@ -257,12 +257,12 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Reiter „📈 Börsenspiel“ (`#nav-boerse`, nur angemeldet) → `Pages/Boerse/Index` bettet `wwwroot/boerse/spiel/index.html` als iframe ein
   (eigenes JS/CSS: `app.js`, `style.css`; aus dem Python-Börsenspiel übernommen). Paper-Trading mit Kursen von Yahoo Finance.
 - Server: `Services/Boerse/` – `BoersenKurse.cs` (Yahoo-Abfragen, gemeinsamer Zwischenspeicher, Pause bei HTTP 429),
-  `BoersenSpiel.cs` (Depot je Nutzer, Orders: Market/Limit/Stop/Stop-Limit/Trailing/OCO, Stop-Loss/Take-Profit-Anhang),
+  `BoersenSpiel.cs` (Depot je Nutzer (Krypto immer in Bruchstücken), Orders: Market/Limit/Stop/Stop-Limit/Trailing/OCO, Stop-Loss/Take-Profit-Anhang),
   `BoersenMotor` prüft alle 20 s offene Orders aller Nutzer, `BoersenStand.cs` = JSON-Spielstand (Feldnamen wie in app.js).
 - Speicher: Tabelle `BoersenDepots` (UserId, Daten = JSON, Geaendert); Konto löschen entfernt sie (`VergessenAsync` + DELETE).
 - Schnittstelle `/boerse/api/*` in `Program.cs` (Ratenbegrenzung „boerse“, POST nur als JSON). Test: `Tests/boerse.browser.cjs`
 - Reiter Krypto / Stufe 1–3 / Tops & Flops: Oberfläche `wwwroot/boerse/spiel/markt.js`; Index-Mitglieder in `indizes.json`
   (erzeugt mit `python3 deploy/boerse/indizes_erzeugen.py [ids]` aus Wikipedia, alle paar Monate neu). Server `BoersenMarkt.cs`:
-  holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 5d, 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
+  holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).

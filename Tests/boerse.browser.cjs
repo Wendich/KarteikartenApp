@@ -47,6 +47,7 @@ const assert = require('node:assert/strict');
         // Handel außerhalb der Börsenzeiten erlauben, damit der Kauf sofort ausgeführt wird.
         await spiel.locator('#btnSettings').click();
         await spiel.locator('#sAfter').check();
+        await spiel.locator('#sFrac').uncheck();   // ganze Stücke – Krypto muss trotzdem in Bruchteilen gehen
         await spiel.locator('#saveSet').click();
         await spiel.locator('.toast', { hasText: 'Einstellungen gespeichert' }).waitFor();
 
@@ -72,6 +73,14 @@ const assert = require('node:assert/strict');
         await s2.locator('#tabs button[data-view="krypto"]').click();
         await s2.locator('#kryptoTable tr[data-s="BTC-EUR"]').waitFor({ timeout: 30000 });
         assert.match(await s2.locator('#kryptoTable tr[data-s]').first().innerText(), /Bitcoin/, 'Bitcoin muss oben stehen.');
+        assert.match(await s2.locator('#kryptoTable tr').first().innerText(), /Ø Monat[\s\S]*vor 9 M\./i);
+        await s2.locator('#kryptoTable tr[data-s="BTC-EUR"]').click();
+        await s2.locator('#instHead h1').waitFor({ timeout: 30000 });
+        await s2.locator('#oQty').fill('0,001');
+        await s2.locator('#submitBtn').click();
+        await s2.locator('.toast', { hasText: 'Kauf ausgeführt' }).last().waitFor({ timeout: 30000 });
+        console.log('OK: Bitcoin in Bruchteilen gekauft, obwohl Bruchstücke ausgeschaltet sind.');
+        await s2.locator('#tabs button[data-view="krypto"]').click();
         console.log('OK: Krypto-Reiter nach Marktkapitalisierung.');
 
         await s2.locator('#tabs button[data-view="stufe1"]').click();
@@ -79,6 +88,7 @@ const assert = require('node:assert/strict');
             await s2.locator('#v-stufe1 summary', { hasText: name }).waitFor();
         await s2.locator('#v-stufe1 details[data-id="dax"] summary').click();
         await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s="SAP.DE"]').waitFor();
+        assert.match(await s2.locator('#v-stufe1 details[data-id="dax"] tr').first().innerText(), /Ø Monat[\s\S]*Kurs[\s\S]*3 Tage[\s\S]*vor 3 M\.[\s\S]*vor 6 M\.[\s\S]*vor 9 M\./i);
         assert.equal(await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s]').count(), 40, 'DAX muss 40 Werte zeigen.');
         await s2.locator('#v-stufe1 details[data-id="dax"] .markt-filter').fill('siemens');
         assert.ok(await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s]').count() <= 3, 'Filter muss eingrenzen.');

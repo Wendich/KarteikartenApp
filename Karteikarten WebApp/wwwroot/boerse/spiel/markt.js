@@ -17,7 +17,7 @@ function waehrung(sym) {
   const i = sym.lastIndexOf('.');
   return i < 0 ? '$' : (ENDUNG[sym.slice(i + 1)] || '');
 }
-const kurs = (v, sym) => v == null ? '–' : nf(2, Math.abs(v) < 1 ? 4 : 2).format(v) + ' ' + waehrung(sym);
+const kurs = (v, sym) => v == null ? '–' : nf(2, Math.abs(v) < 1 ? 4 : 2).format(v) + '\u00a0' + waehrung(sym);
 const pz = v => `<span class="${cls(v)}">${pct(v)}</span>`;
 function standText(ts) {
   if (!ts) return '';
@@ -35,9 +35,17 @@ async function indizesLaden() {
   return M.indizes;
 }
 async function marktLaden() {
-  const d = await api.get('/api/markt');
-  M.kurse = d.kurse; M.info = d;
+  const d = await api.get('/api/markt' + (M.info?.stand ? '?stand=' + M.info.stand : ''));
+  if (d.kurse) M.kurse = d.kurse;   // null = unverändert seit dem letzten Abruf
+  M.info = d;
 }
+// Kurs von früher: grün, wenn der aktuelle Kurs darüber liegt (seitdem gestiegen), sonst rot; Prozent im Tooltip
+function frueher(alt, jetzt, sym) {
+  if (alt == null) return '<td class="r muted">–</td>';
+  const p = jetzt != null && alt > 0 ? (jetzt / alt - 1) * 100 : null;
+  return `<td class="r ${cls(p)}" title="${p == null ? '' : 'Seitdem ' + pct(p)}">${kurs(alt, sym)}</td>`;
+}
+const schnittTd = (v, sym) => `<td class="r muted" title="Durchschnitt der Schlusskurse der letzten 30 Tage">${kurs(v, sym)}</td>`;
 
 /* ───────── Stufe 1–3 ───────── */
 function stufeBauen(stufe) {
@@ -48,7 +56,7 @@ function stufeBauen(stufe) {
       <div class="inhalt">
         ${i.hinweis ? `<p class="hinweis muted">${esc(i.hinweis)}</p>` : ''}
         <input class="markt-filter" type="search" placeholder="In ${esc(i.name)} filtern – Name oder Kürzel" autocomplete="off">
-        <div class="table-wrap"><table class="tbl"></table></div>
+        <div class="table-wrap"><table class="tbl eng"></table></div>
       </div>
     </details>`).join('');
   $$('details', box).forEach(d => {
@@ -71,13 +79,15 @@ function stufeZeigen(stufe) {
     if (d.open) indexTabelle(d);
   });
 }
-const SPALTEN = [['name', 'Name'], ['preis', 'Kurs', 'r'], ['tag', 'Heute', 'r'], ['drei', '3 Tage', 'r']];
+const SPALTEN = [['name', 'Name'], ['schnitt', 'Ø Monat', 'r'], ['preis', 'Kurs', 'r'], ['tag', 'Heute', 'r'], ['drei', '3 Tage', 'r'],
+  ['m3', 'vor 3 M.', 'r'], ['m6', 'vor 6 M.', 'r'], ['m9', 'vor 9 M.', 'r']];
 function indexTabelle(d) {
   const id = d.dataset.id;
   const i = M.indizes.find(x => x.id === id);
   const s = M.sort[id] || { k: 'name', auf: true };
   const f = M.filter[id] || '';
-  let zeilen = i.werte.map(([sym, name]) => { const k = M.kurse[sym] || []; return { sym, name, preis: k[0], tag: k[1], drei: k[2] }; });
+  let zeilen = i.werte.map(([sym, name]) => { const k = M.kurse[sym] || [];
+    return { sym, name, preis: k[0], tag: k[1], drei: k[2], schnitt: k[3], m3: k[4], m6: k[5], m9: k[6] }; });
   if (f) zeilen = zeilen.filter(z => z.name.toLowerCase().includes(f) || z.sym.toLowerCase().includes(f));
   zeilen.sort((a, b) => {
     if (s.k === 'name') return (s.auf ? 1 : -1) * a.name.localeCompare(b.name, 'de');
@@ -86,11 +96,12 @@ function indexTabelle(d) {
     return s.auf ? x - y : y - x;
   });
   const tbl = $('table', d);
-  tbl.innerHTML = `<tr>${SPALTEN.map(([k, t, r]) => `<th class="sort ${r || ''} ${s.k === k ? 'on' + (s.auf ? ' auf' : '') : ''}" data-k="${k}">${t}</th>`).join('')}</tr>`
+  tbl.innerHTML = `<tr>${SPALTEN.map(([k, t, r]) => `<th class="sort ${r || ''} ${k === 'name' ? 'nm' : ''} ${s.k === k ? 'on' + (s.auf ? ' auf' : '') : ''}" data-k="${k}">${t}</th>`).join('')}</tr>`
     + (zeilen.length ? zeilen.map(z => `<tr class="click" data-s="${esc(z.sym)}">
         <td class="name">${esc(z.name)}<div class="sub">${esc(z.sym)}</div></td>
-        <td class="r">${kurs(z.preis, z.sym)}</td><td class="r">${pz(z.tag)}</td><td class="r">${pz(z.drei)}</td></tr>`).join('')
-      : '<tr class="empty-row"><td colspan="4">Nichts gefunden</td></tr>');
+        ${schnittTd(z.schnitt, z.sym)}<td class="r"><b>${kurs(z.preis, z.sym)}</b></td><td class="r">${pz(z.tag)}</td><td class="r">${pz(z.drei)}</td>
+        ${frueher(z.m3, z.preis, z.sym)}${frueher(z.m6, z.preis, z.sym)}${frueher(z.m9, z.preis, z.sym)}</tr>`).join('')
+      : '<tr class="empty-row"><td colspan="8">Nichts gefunden</td></tr>');
   $$('th.sort', tbl).forEach(th => th.onclick = () => {
     const k = th.dataset.k;
     M.sort[id] = { k, auf: s.k === k ? !s.auf : k === 'name' };
@@ -110,13 +121,17 @@ function kryptoZeigen() {
   $('#kryptoInfo').textContent = standText(d.stand) + ' · Quelle: CoinGecko';
   const f = ($('#kryptoFilter').value || '').trim().toLowerCase();
   const coins = d.coins.filter(c => !f || c.name.toLowerCase().includes(f) || c.kuerzel.toLowerCase().includes(f));
-  $('#kryptoTable').innerHTML = '<tr><th class="r">#</th><th>Name</th><th class="r">Kurs</th><th class="r">24 Std.</th><th class="r">3 Tage</th><th class="r">Marktkapitalisierung</th></tr>'
+  $('#kryptoTable').innerHTML = '<tr><th class="r">#</th><th class="nm">Name</th><th class="r">Ø Monat</th><th class="r">Kurs</th><th class="r">24 Std.</th><th class="r">3 Tage</th>'
+    + '<th class="r">vor 3 M.</th><th class="r">vor 6 M.</th><th class="r">vor 9 M.</th><th class="r">Marktwert</th></tr>'
     + (coins.length ? coins.map(c => `<tr class="${c.handelbar ? 'click' : 'aus'}" data-s="${esc(c.symbol)}" ${c.handelbar ? '' : 'title="Beim Kursdienst nicht handelbar"'}>
         <td class="r muted">${c.rang ?? ''}</td>
         <td class="name">${esc(c.name)}<div class="sub">${esc(c.kuerzel)}</div></td>
-        <td class="r">${c.preis == null ? '–' : nf(2, c.preis < 1 ? 6 : 2).format(c.preis) + ' €'}</td>
-        <td class="r">${pz(c.tag)}</td><td class="r">${pz(c.drei)}</td><td class="r">${mrd(c.marktwert)}</td></tr>`).join('')
-      : '<tr class="empty-row"><td colspan="6">Nichts gefunden</td></tr>');
+        ${schnittTd(c.schnitt, c.symbol)}
+        <td class="r"><b>${c.preis == null ? '–' : nf(2, c.preis < 1 ? 6 : 2).format(c.preis) + '\u00a0€'}</b></td>
+        <td class="r">${pz(c.tag)}</td><td class="r">${pz(c.drei)}</td>
+        ${frueher(c.m3, c.preis, c.symbol)}${frueher(c.m6, c.preis, c.symbol)}${frueher(c.m9, c.preis, c.symbol)}
+        <td class="r">${mrd(c.marktwert)}</td></tr>`).join('')
+      : '<tr class="empty-row"><td colspan="10">Nichts gefunden</td></tr>');
   $$('#kryptoTable tr.click').forEach(tr => tr.onclick = () => openSymbol(tr.dataset.s));
 }
 $('#kryptoFilter').addEventListener('input', kryptoZeigen);

@@ -17,7 +17,8 @@ public sealed class BoersenMarkt(IWebHostEnvironment umgebung, ILogger<BoersenMa
     private const double KryptoTtl = 10 * 60;
     private const int TopsAnzahl = 25;
 
-    private sealed record Wert(double Preis, double? Tag, double? Drei);
+    /// <summary>Preis, Änderung heute / 3 Tage in %, Monatsdurchschnitt (30 Tage), Kurs vor 3 / 6 / 9 Monaten.</summary>
+    private sealed record Wert(double Preis, double? Tag, double? Drei, double? Schnitt, double? M3, double? M6, double? M9);
 
     private readonly ConcurrentDictionary<string, Wert> _werte = new();
     private double _stand, _nachfrage;
@@ -66,15 +67,20 @@ public sealed class BoersenMarkt(IWebHostEnvironment umgebung, ILogger<BoersenMa
 
     // ───────── Für die Schnittstelle ─────────
 
-    /// <summary>Alle bekannten Kurse: Symbol → [Preis, Tag %, 3 Tage %].</summary>
-    public object Markt()
+    /// <summary>Alle bekannten Kurse: Symbol → [Preis, Tag %, 3 Tage %, Monatsschnitt, vor 3 / 6 / 9 Monaten].
+    /// Hat der Aufrufer schon diesen Stand („bekannt“), entfallen die Kurse – spart Datenmenge beim 30-s-Abruf.</summary>
+    public object Markt(double? bekannt = null)
     {
         Nachfrage();
+        if (bekannt is double b && b == _stand && !_laeuft)
+            return new { stand = _stand, laeuft = _laeuft, geladen = _geladen, gesamt = _gesamt, kurse = (object?)null };
         var kurse = new Dictionary<string, double?[]>(_werte.Count);
         foreach (var (s, w) in _werte)
-            kurse[s] = [Math.Round(w.Preis, 4), Runden(w.Tag), Runden(w.Drei)];
+            kurse[s] = [P(w.Preis), Runden(w.Tag), Runden(w.Drei), P(w.Schnitt), P(w.M3), P(w.M6), P(w.M9)];
         return new { stand = _stand, laeuft = _laeuft, geladen = _geladen, gesamt = _gesamt, kurse };
     }
+
+    private static double? P(double? v) => v is double d ? Math.Round(d, 6, MidpointRounding.AwayFromZero) : null;
 
     public object TopsFlops()
     {
@@ -109,6 +115,7 @@ public sealed class BoersenMarkt(IWebHostEnvironment umgebung, ILogger<BoersenMa
                 return new Dictionary<string, object?>(c)
                 {
                     ["drei"] = Runden(w?.Drei),
+                    ["schnitt"] = P(w?.Schnitt), ["m3"] = P(w?.M3), ["m6"] = P(w?.M6), ["m9"] = P(w?.M9),
                     ["handelbar"] = !geprueft || w is not null,
                 };
             }),
@@ -196,7 +203,7 @@ public sealed class BoersenMarkt(IWebHostEnvironment umgebung, ILogger<BoersenMa
                 try
                 {
                     var d = await BoersenKurse.HoleJsonAsync(
-                        "https://query1.finance.yahoo.com/v8/finance/spark?range=5d&interval=1d&symbols="
+                        "https://query1.finance.yahoo.com/v8/finance/spark?range=1y&interval=1d&symbols="
                         + string.Join(",", teil.Select(Uri.EscapeDataString)));
                     foreach (var s in teil)
                         if (Lesen(d, s) is { } w) _werte[s] = w;
@@ -220,17 +227,29 @@ public sealed class BoersenMarkt(IWebHostEnvironment umgebung, ILogger<BoersenMa
     private static Wert? Lesen(JsonElement d, string s)
     {
         if (d.ValueKind != JsonValueKind.Object || !d.TryGetProperty(s, out var v) || v.ValueKind != JsonValueKind.Object) return null;
-        var schluss = new List<double>();
-        if (v.TryGetProperty("close", out var cl) && cl.ValueKind == JsonValueKind.Array)
-            foreach (var x in cl.EnumerateArray())
-                if (x.ValueKind == JsonValueKind.Number) schluss.Add(x.GetDouble());
-        if (schluss.Count == 0) return null;
-        var preis = schluss[^1];
+        // Tagesschlusskurse eines Jahres mit Zeitstempel
+        var reihe = new List<(double Ts, double Kurs)>();
+        if (v.TryGetProperty("close", out var cl) && cl.ValueKind == JsonValueKind.Array
+            && v.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.Array)
+            for (var i = 0; i < cl.GetArrayLength() && i < ts.GetArrayLength(); i++)
+                if (cl[i].ValueKind == JsonValueKind.Number && ts[i].ValueKind == JsonValueKind.Number)
+                    reihe.Add((ts[i].GetDouble(), cl[i].GetDouble()));
+        if (reihe.Count == 0) return null;
+        var (letzt, preis) = reihe[^1];
         double? Aend(double alt) => alt > 0 ? (preis / alt - 1) * 100 : null;
-        double? tag = schluss.Count >= 2 ? Aend(schluss[^2])
+        double? tag = reihe.Count >= 2 ? Aend(reihe[^2].Kurs)
             : v.TryGetProperty("chartPreviousClose", out var pc) && pc.ValueKind == JsonValueKind.Number ? Aend(pc.GetDouble()) : null;
         // 3 Handelstage zurück (bei Krypto: 3 Kalendertage)
-        double? drei = schluss.Count >= 4 ? Aend(schluss[^4]) : null;
-        return new Wert(preis, tag, drei);
+        double? drei = reihe.Count >= 4 ? Aend(reihe[^4].Kurs) : null;
+        const double Tag = 86400;
+        var monat = reihe.Where(x => x.Ts > letzt - 30 * Tag).Select(x => x.Kurs).ToList();
+        // Letzter Schlusskurs am oder vor dem Stichtag; fehlt die Reihe so weit zurück → leer
+        double? Vor(int monate)
+        {
+            var stichtag = DateTimeOffset.FromUnixTimeSeconds((long)letzt).AddMonths(-monate).ToUnixTimeSeconds() + Tag / 2;
+            if (reihe[0].Ts > stichtag) return null;
+            return reihe.Last(x => x.Ts <= stichtag).Kurs;
+        }
+        return new Wert(preis, tag, drei, monat.Count > 0 ? monat.Average() : null, Vor(3), Vor(6), Vor(9));
     }
 }

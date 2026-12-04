@@ -983,8 +983,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapGet("/search", (string? q, HttpContext c) =>
         BoerseAusfuehren(c, async _ => await Karteikarten_WebApp.Services.Boerse.BoersenKurse.SucheAsync(q)));
     // Reiter Krypto / Stufe 1–3 / Tops & Flops: gemeinsame Marktübersicht (Services/Boerse/BoersenMarkt.cs)
-    boerse.MapGet("/markt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
-        BoerseAusfuehren(c, _ => Task.FromResult<object?>(m.Markt())));
+    boerse.MapGet("/markt", (double? stand, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
+        BoerseAusfuehren(c, _ => Task.FromResult<object?>(m.Markt(stand))));
     boerse.MapGet("/tops", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
         BoerseAusfuehren(c, _ => Task.FromResult<object?>(m.TopsFlops())));
     boerse.MapGet("/krypto", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>

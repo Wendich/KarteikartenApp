@@ -560,6 +560,8 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
         lock (e) { basis = s.Settings.Currency; bruchstuecke = s.Settings.Fractional; }
         var q = await BoersenKurse.KursAsync(sym, basis);
         var kurs = q.Price!.Value;
+        // Kryptowährungen gibt es immer in Bruchteilen (1 Bitcoin kostet oft mehr als das Startkapital).
+        if (q.Type == "CRYPTOCURRENCY") bruchstuecke = true;
         var stueck = Pflicht(d["qty"], "Stückzahl");
         if (!bruchstuecke && Math.Abs(stueck - Math.Round(stueck)) > 1e-9)
             throw new BoersenFehler("Nur ganze Stücke erlaubt (Bruchstücke in den Einstellungen aktivierbar)");

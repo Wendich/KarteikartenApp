@@ -205,3 +205,9 @@ main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 .sanduhr .hals { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; margin: 8px 0; }
 .sanduhr .hals::before, .sanduhr .hals::after { content: ""; width: 60px; border-top: 1px solid var(--border); }
 @media (max-width: 700px) { .sanduhr .zeile { width: 100% !important; min-width: 0; } .sanduhr .zeile .px { display: none; } }
+/* Schmale Spalten für die Markt-Tabellen: Zahlen eng, der Name nimmt den Rest */
+.tbl.eng { font-size: 13px; }
+.tbl.eng th, .tbl.eng td { padding: 6px 7px; width: 1%; }
+.tbl.eng th { font-size: 10.5px; letter-spacing: 0; }
+.tbl.eng td.name, .tbl.eng th.nm { width: auto; }
+.tbl.eng .sub { font-size: 11px; }

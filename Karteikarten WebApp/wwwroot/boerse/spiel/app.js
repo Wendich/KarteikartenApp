@@ -282,6 +282,8 @@ $('#quickPicks').innerHTML = QUICK.map(([s, n]) => `<button class="chip" data-s=
 $$('#quickPicks .chip').forEach(c => c.onclick = () => openSymbol(c.dataset.s));
 
 /* ───────── Handeln ───────── */
+// Bruchstücke: laut Einstellung – Kryptowährungen immer (wie beim Server, BoersenSpiel.OrderAsync).
+const bruch = () => !!S?.settings?.fractional || T.quote?.type === 'CRYPTOCURRENCY';
 async function openSymbol(sym, side) {
   T.symbol = sym; localStorage.setItem('boerse-sym', sym);
   if (side) setSide(side);
@@ -459,7 +461,7 @@ function computeQty() {
   if (T.unit === 'qty') return raw;
   const rp = refPrice(); if (!rp) return 0;
   let q = raw / (rp * T.quote.fx);
-  q = S.settings.fractional ? Math.floor(q * 1e6) / 1e6 : Math.floor(q);
+  q = bruch() ? Math.floor(q * 1e6) / 1e6 : Math.floor(q);
   return q;
 }
 function fee(amount) { const s = S.settings; return Math.max(s.feeFixed + amount * s.feePct / 100, s.feeMin || 0); }
@@ -502,10 +504,10 @@ function updateTicket() {
       let budget = S.available * f;
       budget = Math.max(0, budget - fee(budget)) / (1 + S.settings.feePct / 100) * (T.side === 'buy' && t === 'market' ? 0.995 : 1);
       if (T.unit === 'amt') $('#oQty').value = nf(2, 2).format(Math.floor(budget * 100) / 100).replace(/\./g, '');
-      else { let n = budget / (rp * q.fx); n = S.settings.fractional ? Math.floor(n * 1e4) / 1e4 : Math.floor(n); $('#oQty').value = String(n).replace('.', ','); }
+      else { let n = budget / (rp * q.fx); n = bruch() ? Math.floor(n * 1e4) / 1e4 : Math.floor(n); $('#oQty').value = String(n).replace('.', ','); }
     } else if (val.startsWith('s')) {
       const f = +val.slice(1) / 100, free = freeQty(q.symbol);
-      let n = free * f; n = S.settings.fractional ? Math.floor(n * 1e6) / 1e6 : Math.floor(n);
+      let n = free * f; n = bruch() ? Math.floor(n * 1e6) / 1e6 : Math.floor(n);
       if (f === 1) n = free;
       if (T.unit === 'amt') { T.unit = 'qty'; $$('#unitSeg button').forEach(x => x.classList.toggle('on', x.dataset.u === 'qty')); }
       $('#oQty').value = String(+n.toFixed(6)).replace('.', ',');
@@ -517,7 +519,7 @@ function updateTicket() {
 
   const qty = computeQty();
   const rp = refPrice();
-  if (T.unit === 'amt') $('#qtyHint').textContent = qty ? `≈ ${qf(qty)} Stück` : (S.settings.fractional ? '' : 'Nur ganze Stücke – Betrag reicht ggf. nicht für 1 Stück');
+  if (T.unit === 'amt') $('#qtyHint').textContent = qty ? `≈ ${qf(qty)} Stück` : (bruch() ? '' : 'Nur ganze Stücke – Betrag reicht ggf. nicht für 1 Stück');
   else $('#qtyHint').textContent = !buy ? `Frei verfügbar: ${qf(freeQty(q.symbol))} Stk.` : '';
   const gross = qty * (rp || 0) * q.fx;
   const f = qty ? fee(gross) : 0;
