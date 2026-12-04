@@ -25,16 +25,13 @@ async function rechnen(rahmen, ausdruck) {
         page.on('pageerror', e => fehler.push('pageerror: ' + e.message));
         page.on('console', m => { if (m.type() === 'error') fehler.push('console: ' + m.text()); });
 
-        // Der Rechner muss über den Werkzeuge-Reiter erreichbar sein.
+        // Der Rechner hat einen eigenen Reiter und steht nicht mehr im Werkzeuge-Menü.
         assert.equal((await page.goto(base + '/werkzeuge')).status(), 200);
-        const karte = page.getByRole('link', { name: /Wissenschaftlicher Taschenrechner/ });
-        assert.equal(await karte.count(), 1, 'Der Rechner muss in der Werkzeuge-Übersicht stehen.');
-        assert.equal(await page.locator('header').getByRole('link', { name: /🧮 Taschenrechner/ }).count(), 0,
-            'Der alte eigene Reiter darf nicht mehr in der Navigation stehen.');
-        await page.locator('header .nav-tab.dropdown-toggle', { hasText: 'Werkzeuge' }).click();
-        assert.equal(await page.locator('header .dropdown-menu').getByRole('link', { name: /Wissenschaftlicher Taschenrechner/ }).count(), 1,
-            'Der Rechner muss im Werkzeuge-Aufklappmenü stehen.');
-        await page.keyboard.press('Escape');
+        await page.locator('header').getByRole('link', { name: '🧮 Taschenrechner', exact: true }).click();
+        await page.waitForURL(/\/werkzeuge\/rechner$/);
+        assert.match(await page.locator('header .nav-tab.active').innerText(), /Taschenrechner/);
+        assert.equal(await page.locator('header .dropdown-menu').getByRole('link', { name: /Wissenschaftlicher Taschenrechner/ }).count(), 0,
+            'Der Rechner darf nicht zusätzlich im Werkzeuge-Menü stehen.');
 
         // Alte Links müssen dauerhaft auf das Werkzeug umleiten.
         const umleitung = await page.goto(base + '/taschenrechner');

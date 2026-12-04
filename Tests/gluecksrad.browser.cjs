@@ -17,9 +17,10 @@ const assert = require('node:assert/strict');
         page.on('console', m => { if (m.type() === 'error') fehler.push('console: ' + m.text()); });
 
         assert.equal((await page.goto(base + '/werkzeuge')).status(), 200);
-        assert.equal(await page.getByRole('link', { name: /Glücksrad & Zufallszahl/ }).count(), 1,
-            'Das Glücksrad muss in der Werkzeuge-Übersicht stehen.');
-        assert.equal((await page.goto(base + '/werkzeuge/gluecksrad')).status(), 200);
+        // Eigener Reiter in der oberen Leiste.
+        await page.locator('header').getByRole('link', { name: '🎡 Glücksrad', exact: true }).click();
+        await page.waitForURL(/\/werkzeuge\/gluecksrad$/);
+        assert.match(await page.locator('header .nav-tab.active').innerText(), /Glücksrad/);
         await page.locator('#rad-canvas').waitFor();
         assert.match(await page.locator('#rad-hinweis').innerText(), /10 Möglichkeiten/);
 

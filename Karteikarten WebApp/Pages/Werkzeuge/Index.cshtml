@@ -14,7 +14,13 @@
 {
     <h1 class="fw-bold mb-1">🧰 Werkzeuge</h1>
     <p class="text-muted">Alles läuft direkt in deinem Browser – kein Konto, kein Upload, keine Daten an den Server.</p>
-    @foreach (var gruppe in IndexModel.Alle.GroupBy(w => w.Gruppe))
+    <p class="small">Eigene Reiter oben:
+        @foreach (var (slug, reiter) in IndexModel.EigeneReiter)
+        {
+            <a asp-page="/Werkzeuge/Index" asp-route-tool="@slug" class="btn btn-sm btn-outline-primary me-1 mb-1">@reiter</a>
+        }
+    </p>
+    @foreach (var gruppe in IndexModel.ImMenue.GroupBy(w => w.Gruppe))
     {
         <h2 class="h5 mt-4">@gruppe.Key</h2>
         <div class="row g-3">
@@ -40,7 +46,10 @@
 }
 else
 {
-    <a asp-page="/Werkzeuge/Index" asp-route-tool="" class="text-decoration-none">← Alle Werkzeuge</a>
+    @if (!IndexModel.EigeneReiter.Any(r => r.Slug == Model.Aktuell.Slug))
+    {
+        <a asp-page="/Werkzeuge/Index" asp-route-tool="" class="text-decoration-none">← Alle Werkzeuge</a>
+    }
     <h1 class="fw-bold my-3">@Model.Aktuell.Symbol @Model.Aktuell.Name</h1>
     <div id="werkzeug" data-tool="@Model.Aktuell.Slug">
     @switch (Model.Aktuell.Slug)
@@ -181,6 +190,90 @@ Felix</textarea>
                     <ol id="rad-historie" class="small mb-2"></ol>
                     <button type="button" id="rad-zuruecksetzen" class="btn btn-sm btn-outline-secondary">Zurücksetzen</button>
                 </div>
+            </div>
+            break;
+        case "datum":
+            <div class="row g-3">
+                <div class="col-md-6"><div class="card card-body h-100">
+                    <h2 class="h6 fw-bold">Zeitraum zwischen zwei Daten</h2>
+                    <label class="form-label" for="dt-von">Von</label>
+                    <input id="dt-von" type="date" class="form-control mb-2" />
+                    <label class="form-label" for="dt-bis">Bis (z. B. Prüfungstermin)</label>
+                    <input id="dt-bis" type="date" class="form-control mb-3" />
+                    <div class="fs-4 fw-bold" id="dt-tage" aria-live="polite">–</div>
+                    <div class="text-muted" id="dt-details"></div>
+                </div></div>
+                <div class="col-md-6"><div class="card card-body h-100">
+                    <h2 class="h6 fw-bold">Datum plus/minus Tage</h2>
+                    <label class="form-label" for="dt-start">Ausgangsdatum</label>
+                    <input id="dt-start" type="date" class="form-control mb-2" />
+                    <label class="form-label" for="dt-plus">Tage (negativ = zurück)</label>
+                    <input id="dt-plus" type="number" step="1" value="30" class="form-control mb-2" />
+                    <div class="form-check mb-3"><input id="dt-werktage" type="checkbox" class="form-check-input" /><label class="form-check-label" for="dt-werktage">Nur Werktage (Mo–Fr) zählen</label></div>
+                    <div class="fs-4 fw-bold" id="dt-ergebnis" aria-live="polite">–</div>
+                </div></div>
+            </div>
+            break;
+        case "stoppuhr":
+            <div class="row g-3">
+                <div class="col-md-6"><div class="card card-body h-100 text-center">
+                    <h2 class="h6 fw-bold">⏱️ Stoppuhr</h2>
+                    <div class="display-4 fw-bold font-monospace" id="su-anzeige">00:00,00</div>
+                    <div class="d-flex justify-content-center gap-2 my-3">
+                        <button type="button" id="su-start" class="btn btn-primary">Start</button>
+                        <button type="button" id="su-runde" class="btn btn-outline-secondary" disabled>Runde</button>
+                        <button type="button" id="su-reset" class="btn btn-outline-danger">Zurücksetzen</button>
+                    </div>
+                    <ol id="su-runden" class="text-start small mb-0"></ol>
+                </div></div>
+                <div class="col-md-6"><div class="card card-body h-100 text-center">
+                    <h2 class="h6 fw-bold">⏳ Timer</h2>
+                    <div class="input-group mb-3 mx-auto" style="max-width: 260px;">
+                        <input id="ti-min" type="number" min="0" max="999" value="10" class="form-control" aria-label="Minuten" />
+                        <span class="input-group-text">min</span>
+                        <input id="ti-sek" type="number" min="0" max="59" value="0" class="form-control" aria-label="Sekunden" />
+                        <span class="input-group-text">s</span>
+                    </div>
+                    <div class="display-4 fw-bold font-monospace" id="ti-anzeige" aria-live="polite">10:00</div>
+                    <div class="d-flex justify-content-center gap-2 mt-3">
+                        <button type="button" id="ti-start" class="btn btn-primary">Start</button>
+                        <button type="button" id="ti-reset" class="btn btn-outline-danger">Zurücksetzen</button>
+                    </div>
+                </div></div>
+            </div>
+            break;
+        case "textvergleich":
+            <div class="row g-2 mb-2">
+                <div class="col-md-6"><label class="form-label" for="tv-a">Text A (alt)</label><textarea id="tv-a" class="form-control font-monospace" rows="8"></textarea></div>
+                <div class="col-md-6"><label class="form-label" for="tv-b">Text B (neu)</label><textarea id="tv-b" class="form-control font-monospace" rows="8"></textarea></div>
+            </div>
+            <div class="form-check mb-2"><input id="tv-gross" type="checkbox" class="form-check-input" /><label class="form-check-label" for="tv-gross">Groß-/Kleinschreibung und Leerzeichen am Rand ignorieren</label></div>
+            <div id="tv-zusammenfassung" class="mb-2 fw-semibold" aria-live="polite"></div>
+            <pre id="tv-ergebnis" class="border rounded p-2 bg-light small mb-0" style="white-space: pre-wrap; max-height: 60vh; overflow: auto;"></pre>
+            break;
+        case "gruppen":
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="gr-namen">Namen, einer pro Zeile</label>
+                    <textarea id="gr-namen" class="form-control mb-2" rows="10">Anna
+Ben
+Clara
+David
+Emma
+Felix
+Greta
+Hannes</textarea>
+                    <div class="btn-group w-100 mb-2" role="group" aria-label="Einteilung">
+                        <input type="radio" class="btn-check" name="gr-art" id="gr-art-anzahl" value="anzahl" checked />
+                        <label class="btn btn-outline-primary" for="gr-art-anzahl">Anzahl Gruppen</label>
+                        <input type="radio" class="btn-check" name="gr-art" id="gr-art-groesse" value="groesse" />
+                        <label class="btn btn-outline-primary" for="gr-art-groesse">Personen pro Gruppe</label>
+                    </div>
+                    <input id="gr-zahl" type="number" min="1" max="100" value="2" class="form-control mb-2" aria-label="Anzahl" />
+                    <button type="button" id="gr-los" class="btn btn-primary w-100">🎲 Einteilen</button>
+                    <button type="button" id="gr-kopieren" class="btn btn-outline-secondary w-100 mt-2" disabled>📋 Als Text kopieren</button>
+                </div>
+                <div class="col-md-7"><div id="gr-ergebnis" class="row g-2" aria-live="polite"></div></div>
             </div>
             break;
         case "einheiten":

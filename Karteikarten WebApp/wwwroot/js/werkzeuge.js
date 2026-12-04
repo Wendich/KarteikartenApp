@@ -967,6 +967,159 @@
                 if (e.data && e.data.typ === "rechner-hoehe") rahmen.style.height = Math.max(520, e.data.hoehe) + "px";
             });
         },
+
+        datum() {
+            const tag = 86400000;
+            const heute = new Date(); heute.setHours(0, 0, 0, 0);
+            const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+            const lesen = id => { const v = $(id).value; if (!v) return null; const [j, m, t] = v.split("-").map(Number); return new Date(j, m - 1, t); };
+            const deutsch = d => d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+            const werktage = (a, b) => { let n = 0; const d = new Date(a); while (d < b) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) n++; } return n; };
+            $("dt-von").value = iso(heute);
+            const pruefung = new Date(heute); pruefung.setDate(pruefung.getDate() + 30);
+            $("dt-bis").value = iso(pruefung);
+            $("dt-start").value = iso(heute);
+            function zeitraum() {
+                const a = lesen("dt-von"), b = lesen("dt-bis");
+                if (!a || !b) { $("dt-tage").textContent = "–"; $("dt-details").textContent = ""; return; }
+                // Math.round gleicht Sommer-/Winterzeit aus.
+                const tage = Math.round((b - a) / tag);
+                const betrag = Math.abs(tage);
+                $("dt-tage").textContent = (tage < 0 ? "vor " : tage === 0 ? "" : "noch ") + betrag + (betrag === 1 ? " Tag" : " Tage");
+                const [x, y] = tage < 0 ? [b, a] : [a, b];
+                $("dt-details").textContent = Math.floor(betrag / 7) + " Wochen und " + (betrag % 7) + " Tage · " +
+                    werktage(x, y) + " Werktage (Mo–Fr) · Ziel: " + deutsch(b);
+            }
+            function verschieben() {
+                const a = lesen("dt-start"), n = parseInt($("dt-plus").value, 10);
+                if (!a || !isFinite(n) || Math.abs(n) > 100000) { $("dt-ergebnis").textContent = "–"; return; }
+                const d = new Date(a);
+                if ($("dt-werktage").checked) {
+                    let rest = Math.abs(n); const schritt = n < 0 ? -1 : 1;
+                    while (rest > 0) { d.setDate(d.getDate() + schritt); if (d.getDay() !== 0 && d.getDay() !== 6) rest--; }
+                } else d.setDate(d.getDate() + n);
+                $("dt-ergebnis").textContent = deutsch(d);
+            }
+            ["dt-von", "dt-bis"].forEach(id => $(id).addEventListener("input", zeitraum));
+            ["dt-start", "dt-plus", "dt-werktage"].forEach(id => $(id).addEventListener("input", verschieben));
+            zeitraum(); verschieben();
+        },
+
+        stoppuhr() {
+            const zwei = n => String(n).padStart(2, "0");
+            const format = ms => { const s = Math.floor(ms / 1000); const h = Math.floor(s / 3600);
+                return (h ? h + ":" : "") + zwei(Math.floor(s / 60) % 60) + ":" + zwei(s % 60) + "," + zwei(Math.floor(ms / 10) % 100); };
+            // Stoppuhr: Zeit aus Date.now() statt gezählter Ticks, damit sie im Hintergrund-Tab nicht nachgeht.
+            let start = 0, bisher = 0, uhr = null, letzteRunde = 0;
+            const anzeigen = () => { $("su-anzeige").textContent = format(bisher + (uhr ? Date.now() - start : 0)); };
+            $("su-start").addEventListener("click", () => {
+                if (uhr) { bisher += Date.now() - start; clearInterval(uhr); uhr = null; $("su-start").textContent = "Weiter"; $("su-runde").disabled = true; anzeigen(); return; }
+                start = Date.now(); uhr = setInterval(anzeigen, 31); $("su-start").textContent = "Stopp"; $("su-runde").disabled = false;
+            });
+            $("su-runde").addEventListener("click", () => {
+                const jetzt = bisher + Date.now() - start;
+                const li = document.createElement("li");
+                li.textContent = format(jetzt - letzteRunde) + " (gesamt " + format(jetzt) + ")";
+                $("su-runden").appendChild(li); letzteRunde = jetzt;
+            });
+            $("su-reset").addEventListener("click", () => {
+                clearInterval(uhr); uhr = null; bisher = 0; letzteRunde = 0; leeren($("su-runden"));
+                $("su-start").textContent = "Start"; $("su-runde").disabled = true; anzeigen();
+            });
+
+            let ende = 0, rest = 0, timer = null;
+            const tiFormat = ms => { const s = Math.ceil(ms / 1000); return zwei(Math.floor(s / 60)) + ":" + zwei(s % 60); };
+            const eingabe = () => (Math.max(0, parseInt($("ti-min").value, 10) || 0) * 60 + Math.min(59, Math.max(0, parseInt($("ti-sek").value, 10) || 0))) * 1000;
+            const signal = () => {
+                try {
+                    const c = new (window.AudioContext || window.webkitAudioContext)();
+                    [0, 0.35, 0.7].forEach(t => { const o = c.createOscillator(); const g = c.createGain(); o.frequency.value = 880;
+                        o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, c.currentTime + t);
+                        o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.2); });
+                } catch (e) { /* kein Ton möglich */ }
+            };
+            const tick = () => {
+                rest = Math.max(0, ende - Date.now());
+                $("ti-anzeige").textContent = tiFormat(rest);
+                document.title = rest > 0 ? "⏳ " + tiFormat(rest) + " – Timer" : "⏰ Zeit ist um!";
+                if (rest === 0) { clearInterval(timer); timer = null; $("ti-start").textContent = "Start"; $("ti-anzeige").textContent = "Zeit ist um!"; signal(); }
+            };
+            ["ti-min", "ti-sek"].forEach(id => $(id).addEventListener("input", () => { if (!timer) { rest = 0; $("ti-anzeige").textContent = tiFormat(eingabe()); } }));
+            $("ti-start").addEventListener("click", () => {
+                if (timer) { clearInterval(timer); timer = null; rest = Math.max(0, ende - Date.now()); $("ti-start").textContent = "Weiter"; return; }
+                const dauer = rest > 0 ? rest : eingabe();
+                if (dauer <= 0) return;
+                ende = Date.now() + dauer; timer = setInterval(tick, 200); tick(); $("ti-start").textContent = "Pause";
+            });
+            $("ti-reset").addEventListener("click", () => {
+                clearInterval(timer); timer = null; rest = 0; $("ti-start").textContent = "Start";
+                $("ti-anzeige").textContent = tiFormat(eingabe()); document.title = "Stoppuhr & Timer";
+            });
+        },
+
+        textvergleich() {
+            const MAX = 3000;
+            function vergleichen() {
+                const roh = id => $(id).value.replace(/\r/g, "").split("\n");
+                let a = roh("tv-a"), b = roh("tv-b");
+                const aus = $("tv-ergebnis"); leeren(aus);
+                if (a.length > MAX || b.length > MAX) { $("tv-zusammenfassung").textContent = "Höchstens " + MAX + " Zeilen je Text."; return; }
+                const schluessel = $("tv-gross").checked ? z => z.trim().toLowerCase() : z => z;
+                const ka = a.map(schluessel), kb = b.map(schluessel);
+                // Längste gemeinsame Teilfolge (LCS) über die Zeilen.
+                const n = a.length, m = b.length, t = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+                for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+                    t[i][j] = ka[i] === kb[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+                let i = 0, j = 0, plus = 0, minus = 0;
+                const zeile = (text, art) => {
+                    const span = document.createElement("span");
+                    span.textContent = (art === "+" ? "+ " : art === "-" ? "− " : "  ") + text + "\n";
+                    if (art === "+") span.style.background = "rgba(25,135,84,.2)";
+                    if (art === "-") span.style.background = "rgba(220,53,69,.2)";
+                    aus.appendChild(span);
+                };
+                while (i < n || j < m) {
+                    if (i < n && j < m && ka[i] === kb[j]) { zeile(b[j], " "); i++; j++; }
+                    else if (j < m && (i >= n || t[i][j + 1] >= t[i + 1][j])) { zeile(b[j], "+"); j++; plus++; }
+                    else { zeile(a[i], "-"); i++; minus++; }
+                }
+                $("tv-zusammenfassung").textContent = plus + minus === 0 ? "✓ Die Texte sind gleich."
+                    : "🟩 " + plus + " Zeilen hinzugefügt · 🟥 " + minus + " Zeilen entfernt";
+            }
+            ["tv-a", "tv-b", "tv-gross"].forEach(id => $(id).addEventListener("input", vergleichen));
+            vergleichen();
+        },
+
+        gruppen() {
+            let letzte = [];
+            const zufall = n => { const x = new Uint32Array(1); crypto.getRandomValues(x); return x[0] % n; };
+            $("gr-los").addEventListener("click", () => {
+                const namen = $("gr-namen").value.split("\n").map(z => z.trim()).filter(Boolean);
+                const box = $("gr-ergebnis"); leeren(box);
+                const zahl = Math.max(1, parseInt($("gr-zahl").value, 10) || 1);
+                if (namen.length === 0) return;
+                for (let i = namen.length - 1; i > 0; i--) { const k = zufall(i + 1); [namen[i], namen[k]] = [namen[k], namen[i]]; }
+                const anzahl = document.getElementById("gr-art-groesse").checked
+                    ? Math.max(1, Math.ceil(namen.length / zahl)) : Math.min(zahl, namen.length);
+                letzte = Array.from({ length: anzahl }, () => []);
+                // Reihum verteilen: Gruppen unterscheiden sich höchstens um eine Person.
+                namen.forEach((name, k) => letzte[k % anzahl].push(name));
+                letzte.forEach((gruppe, k) => {
+                    const spalte = document.createElement("div"); spalte.className = "col-sm-6";
+                    const karte = document.createElement("div"); karte.className = "card card-body gruppe-ergebnis";
+                    const titel = document.createElement("div"); titel.className = "fw-bold mb-1";
+                    titel.textContent = "Gruppe " + (k + 1) + " (" + gruppe.length + ")";
+                    const liste = document.createElement("ul"); liste.className = "mb-0";
+                    gruppe.forEach(n => { const li = document.createElement("li"); li.textContent = n; liste.appendChild(li); });
+                    karte.append(titel, liste); spalte.appendChild(karte); box.appendChild(spalte);
+                });
+                $("gr-kopieren").disabled = false;
+            });
+            $("gr-kopieren").addEventListener("click", () => {
+                const text = letzte.map((g, k) => "Gruppe " + (k + 1) + ": " + g.join(", ")).join("\n");
+                navigator.clipboard?.writeText(text).then(() => { $("gr-kopieren").textContent = "✓ Kopiert"; });
+            });
+        },
     };
 
     const f = werkzeuge[wurzel.dataset.tool];

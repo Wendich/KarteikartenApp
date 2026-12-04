@@ -48,7 +48,10 @@
     var aktuelleSeite = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
     var notizenAktiv = aktuelleSeite.StartsWith("/Notizen", StringComparison.OrdinalIgnoreCase);
     var chatAktiv = aktuelleSeite.StartsWith("/ApiChat", StringComparison.OrdinalIgnoreCase);
-    var werkzeugeAktiv = aktuelleSeite.StartsWith("/Werkzeuge", StringComparison.OrdinalIgnoreCase);
+    // Taschenrechner, QR-Code und Glücksrad haben eigene Reiter; dann ist „Werkzeuge“ nicht aktiv.
+    var werkzeugSlug = aktuelleSeite.Equals("/Werkzeuge/Index", StringComparison.OrdinalIgnoreCase) ? ViewContext.RouteData.Values["tool"] as string : null;
+    var eigenerWerkzeugReiter = Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter.Any(r => r.Slug == werkzeugSlug);
+    var werkzeugeAktiv = aktuelleSeite.StartsWith("/Werkzeuge", StringComparison.OrdinalIgnoreCase) && !eigenerWerkzeugReiter;
     var communityAktiv = aktuelleSeite.StartsWith("/Community", StringComparison.OrdinalIgnoreCase);
     var infoAktiv = aktuelleSeite.Equals("/Info", StringComparison.OrdinalIgnoreCase);
     var spieleAktiv = aktuelleSeite.StartsWith("/Spiele", StringComparison.OrdinalIgnoreCase);
@@ -57,7 +60,7 @@
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -96,7 +99,7 @@
                             <a class="nav-link nav-tab dropdown-toggle @(werkzeugeAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🧰 Werkzeuge</a>
                             <ul class="dropdown-menu">
                                 <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="">Alle Werkzeuge</a></li>
-                                @foreach (var gruppe in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.GroupBy(w => w.Gruppe))
+                                @foreach (var gruppe in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.ImMenue.GroupBy(w => w.Gruppe))
                                 {
                                     <li><h6 class="dropdown-header">@gruppe.Key</h6></li>
                                     @foreach (var w in gruppe)
@@ -110,6 +113,12 @@
                                 }
                             </ul>
                         </li>
+                        @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
+                            </li>
+                        }
                         <li class="nav-item dropdown">
                             <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🎮 Webspiele</a>
                             <ul class="dropdown-menu">
