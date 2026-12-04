@@ -56,7 +56,8 @@ public class OeffentlichModel : PageModel
         {
             stapel = stapel.Where(s => EF.Functions.Like(s.Name, muster, "\\")
                 || (s.Beschreibung != null && EF.Functions.Like(s.Beschreibung, muster, "\\"))
-                || (s.Tags != null && EF.Functions.Like(s.Tags, muster, "\\")));
+                || (s.Tags != null && EF.Functions.Like(s.Tags, muster, "\\"))
+                || (s.Gruppe != null && EF.Functions.Like(s.Gruppe.Name, muster, "\\")));
             notizen = notizen.Where(n => EF.Functions.Like(n.Titel, muster, "\\")
                 || EF.Functions.Like(n.Beschreibung, muster, "\\")
                 || EF.Functions.Like(n.Tags, muster, "\\"));

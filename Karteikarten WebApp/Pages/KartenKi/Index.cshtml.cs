@@ -1,6 +1,7 @@
 using Karteikarten_WebApp.Data;
 using Karteikarten_WebApp.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,24 @@ public class IndexModel : PageModel
 
     [BindProperty]
     public string StapelName { get; set; } = "";
+
+    /// <summary>Kategorie des neuen Stapels (Id oder „neu“) – Pflicht.</summary>
+    [BindProperty]
+    public string? GruppeWahl { get; set; }
+
+    [BindProperty]
+    public string? NeuerGruppenName { get; set; }
+
+    public List<Models.Gruppe> Gruppen { get; set; } = new();
+    public string? GruppeFehler { get; set; }
+    public string? NameFehler { get; set; }
+
+    public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
+    {
+        if (User.Identity?.IsAuthenticated == true)
+            Gruppen = await GruppenDienst.LadenAsync(_db, Benutzer);
+        await next();
+    }
 
     /// <summary>Gesetzt, wenn die Karten zu einem bestehenden Stapel hinzugefügt werden sollen.</summary>
     [BindProperty(SupportsGet = true)]
@@ -277,21 +296,29 @@ public class IndexModel : PageModel
             return RedirectToPage("/Stapel/Detail", new { id = ZielStapel.Id });
         }
 
+        // Jeder KI-Stapel bekommt einen eigenen, neuen Namen (keine Verwechslung mit vorhandenen Stapeln).
         var name = (StapelName ?? "").Trim();
-        if (name.Length == 0)
-        {
-            Fehler = "Bitte gib dem Stapel einen Namen.";
-            return Page();
-        }
         if (name.Length > 100)
             name = name[..100];
+        if (name.Length == 0)
+            NameFehler = "Bitte gib dem neuen Stapel einen Namen.";
+        else if (await _db.Stapel.AnyAsync(s => s.UserId == Benutzer && s.Name.ToLower() == name.ToLower()))
+            NameFehler = $"Du hast schon einen Stapel „{name}“. Bitte gib einen neuen Namen ein.";
+        var (gruppe, gruppeFehler) = await GruppenDienst.AufloesenAsync(_db, Benutzer, GruppeWahl, NeuerGruppenName);
+        GruppeFehler = gruppeFehler;
+        if (NameFehler is not null || gruppe is null)
+        {
+            _db.ChangeTracker.Clear();
+            return Page();
+        }
 
         var stapel = new Models.Stapel
         {
             Name = name,
             Beschreibung = "Mit der KI erstellt." + (string.IsNullOrEmpty(Quellen) ? "" : " " + QuellenBeschreibung()),
             Tags = "KI",
-            UserId = Benutzer
+            UserId = Benutzer,
+            Gruppe = gruppe
         };
         _db.Stapel.Add(stapel);
         await _db.SaveChangesAsync();

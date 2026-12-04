@@ -190,13 +190,18 @@
                 <input type="hidden" asp-for="Quellen" />
                     @if (Model.ZielStapel is null)
                     {
-                        <label for="StapelName" class="form-label fw-semibold">Name des neuen Stapels</label>
-                        <div class="d-flex flex-wrap gap-2">
-                            <input asp-for="StapelName" class="form-control form-control-lg flex-grow-1" style="min-width: 220px;"
-                                   maxlength="100" required placeholder="z. B. Englisch – Tiere im Zoo" />
-                            <button type="submit" class="btn btn-success btn-lg">📚 Stapel ansehen</button>
+                        <label for="StapelName" class="form-label fw-semibold">Name des neuen Stapels <span class="text-danger" title="Pflichtfeld">*</span></label>
+                        <input id="StapelName" name="StapelName" value="@(Model.NameFehler is null ? "" : Model.StapelName)" class="form-control form-control-lg mb-1"
+                               maxlength="100" required autocomplete="off" placeholder="Neuer Name, z. B. Englisch – Tiere im Zoo" />
+                        @if (Model.NameFehler is not null)
+                        {
+                            <div class="text-danger small mb-2" role="alert" id="kk-name-fehler">@Model.NameFehler</div>
+                        }
+                        <div class="mt-3">
+                            <partial name="_GruppeAuswahl" model='new Karteikarten_WebApp.Services.GruppeAuswahlModel(Model.Gruppen, Model.GruppeWahl, Model.NeuerGruppenName, Model.GruppeFehler, "kk-")' />
                         </div>
-                        <div class="form-text">Speichert die Karteikarten als neuen Stapel und öffnet ihn.</div>
+                        <button type="submit" class="btn btn-success btn-lg">📚 Stapel speichern und ansehen</button>
+                        <div class="form-text">Speichert die Karteikarten als neuen Stapel in der gewählten Kategorie und öffnet ihn.</div>
                     }
                     else
                     {

@@ -45,6 +45,7 @@ const crypto = require('node:crypto');
             name: 'Vokabeln Obst.csv', mimeType: 'text/csv',
             buffer: Buffer.from('Vorderseite;Rueckseite\nApfel;apple\nBirne;pear\n"Kirsche, rot";cherry\nApfel;apple\n', 'utf8')
         });
+        await p.locator('#csv-NeueGruppe').fill('Deutsch - Englisch ' + kennung);
         await p.getByRole('button', { name: /Stapel aus CSV erstellen/ }).click();
         await p.waitForURL(/\/stapel\/detail\/\d+$/i);
         assert.match(await p.locator('h1').first().innerText(), /Vokabeln Obst/);
@@ -60,6 +61,7 @@ const crypto = require('node:crypto');
         await p.goto(base + '/stapel/neu');
         await p.locator('#tab-csv').click();
         await p.locator('#csv-neu-datei').setInputFiles({ name: 'leer.csv', mimeType: 'text/csv', buffer: Buffer.from('\n', 'utf8') });
+        await p.locator('#csv-GruppeWahl').selectOption({ index: 1 });
         await p.getByRole('button', { name: /Stapel aus CSV erstellen/ }).click();
         await p.waitForLoadState();
         assert.match(await p.locator('.alert-warning').first().innerText(), /CSV-Datei auswählen|keine Karten gefunden/);
@@ -133,11 +135,24 @@ const crypto = require('node:crypto');
         const vorne = (await p.locator('table tbody tr td:nth-child(2)').allInnerTexts()).map(t => t.trim());
         console.log(`OK: Nachbessern im Chat ergibt ${danach} Karteikarten.`);
 
+        // Name ist leer und muss neu sein: ein vorhandener Stapelname wird abgelehnt, die Karten bleiben.
+        assert.equal(await p.locator('#StapelName').inputValue(), '', 'Name muss leer starten.');
+        await p.locator('#kk-GruppeWahl').selectOption({ index: 1 });
+        await p.locator('#StapelName').fill('Vokabeln Obst');
+        await p.getByRole('button', { name: /Stapel speichern/ }).click();
+        await p.locator('#kk-name-fehler').waitFor();
+        assert.match(await p.locator('#kk-name-fehler').innerText(), /schon einen Stapel „Vokabeln Obst“/);
+        assert.equal(await p.locator('table tbody tr').count(), danach, 'Karten müssen nach dem Fehler erhalten bleiben.');
+        console.log('OK: Vorhandener Stapelname wird abgelehnt, ein neuer Name ist Pflicht.');
         const name = 'KI-Obst ' + kennung;
         await p.locator('#StapelName').fill(name);
-        await p.getByRole('button', { name: /Stapel ansehen/ }).click();
+        await p.locator('#kk-GruppeWahl').selectOption({ index: 1 });
+        await p.getByRole('button', { name: /Stapel speichern/ }).click();
         await p.waitForURL(/\/stapel\/detail\/\d+$/i);
         assert.match(await p.locator('h1').first().innerText(), new RegExp(name));
+        await p.goto(base + '/');
+        assert.match(await p.locator('#meine-stapel').innerText(), new RegExp('Deutsch - Englisch ' + kennung + '[\\s\\S]*' + name));
+        await p.goBack();
         const body = await p.locator('body').innerText();
         for (const v of vorne)
             assert(body.includes(v), 'Karte fehlt auf der Stapel-Seite: ' + v);

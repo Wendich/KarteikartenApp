@@ -78,7 +78,10 @@ public class KartenErstellenModel : PageModel
             {
                 Name = name,
                 Beschreibung = $"Erstellt aus der Notiz „{Notiz!.Titel}“",
-                UserId = Benutzer
+                UserId = Benutzer,
+                // Kategorie der Notiz übernehmen, sonst „Allgemein“.
+                Gruppe = await GruppenDienst.FindenOderAnlegenAsync(_db, Benutzer,
+                    await _db.Gruppen.Where(g => g.Id == Notiz.GruppeId).Select(g => g.Name).FirstOrDefaultAsync() ?? "")
             };
             _db.Stapel.Add(stapel);
             await _db.SaveChangesAsync();

@@ -1,0 +1,18 @@
+@page
+@model Karteikarten_WebApp.Pages.Karten.OeffentlichModel
+@{
+    ViewData["Title"] = "Öffentliche Karteikarten – BlueprintHub";
+    ViewData["Description"] = "Öffentliche Karteikarten-Stapel nach Kategorien sortiert: kostenlos lernen und in die eigenen Stapel kopieren.";
+}
+
+<div class="container my-4">
+    <h1 class="fw-bold mb-3">🌍 Öffentliche Karteikarten <span class="badge bg-secondary fs-6 align-middle">@Model.Liste.StapelAnzahl</span></h1>
+    <p class="text-muted">Stapel, die andere veröffentlicht haben – nach Kategorien sortiert. Zum Lernen anklicken, mit „Kopieren“ übernimmst du einen Stapel in deine eigenen.</p>
+    <form method="get" class="entdecken-suche mb-3" role="search">
+        <label for="Q" class="visually-hidden">Öffentliche Karteikarten suchen</label>
+        <input id="Q" name="Q" value="@Model.Q" class="form-control form-control-lg" type="search" maxlength="100"
+               placeholder="Öffentliche Stapel, Kategorien, Schlagwörter oder Begriffe in den Karten suchen …" />
+        <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
+    </form>
+    <partial name="_OeffentlicheKarten" model="Model.Liste" />
+</div>

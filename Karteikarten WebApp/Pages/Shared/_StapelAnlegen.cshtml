@@ -9,6 +9,8 @@
             <span asp-validation-for="Stapel.Name" class="text-danger"></span>
         </div>
 
+        <partial name="_GruppeAuswahl" model='Model.GruppeAuswahl("m-")' />
+
         <div class="mb-3">
             <label asp-for="Stapel.Beschreibung" class="form-label fw-semibold"></label>
             <textarea asp-for="Stapel.Beschreibung" class="form-control" rows="2" placeholder="Optional – wozu dient dieser Stapel?"></textarea>

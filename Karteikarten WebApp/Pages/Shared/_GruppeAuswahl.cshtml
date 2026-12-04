@@ -1,32 +1,34 @@
 @model Karteikarten_WebApp.Services.GruppeAuswahlModel
 @using Karteikarten_WebApp.Models
 @using Karteikarten_WebApp.Services
+@* Kategorie-Auswahl (intern „Gruppe“): vorhandene wählen oder direkt eine neue anlegen. *@
 @{
     var keine = Model.Gruppen.Count == 0;
     var neuGewaehlt = keine || Model.Wahl == GruppenDienst.NeuWert;
+    var p = Model.Praefix;
 }
 
-<div class="mb-3" id="gruppe-auswahl">
-    <label for="GruppeWahl" class="form-label fw-semibold fs-5">Gruppe <span class="text-danger" title="Pflichtfeld">*</span></label>
+<div class="mb-3 gruppe-auswahl" id="@(p)gruppe-auswahl">
+    <label for="@(keine ? p + "NeueGruppe" : p + "GruppeWahl")" class="form-label fw-semibold">📁 Kategorie <span class="text-danger" title="Pflichtfeld">*</span></label>
     @if (keine)
     {
         <input type="hidden" name="GruppeWahl" value="@GruppenDienst.NeuWert" />
-        <div class="form-text mb-1">Öffentlich geteilte Notizen werden nach Gruppen einsortiert. Lege hier deine erste Gruppe an, z. B. „Schule“ oder „Deutsch - Englisch“.</div>
+        <div class="form-text mb-1">Lege deine erste Kategorie an, z. B. „Deutsch - Spanisch“ oder „Allgemeinwissen Deutsch“.</div>
     }
     else
     {
-        <select id="GruppeWahl" name="GruppeWahl" class="form-select form-select-lg" required>
-            <option value="">– Gruppe wählen –</option>
+        <select id="@(p)GruppeWahl" name="GruppeWahl" class="form-select" required data-gruppe-wahl="@(p)">
+            <option value="">– Kategorie wählen –</option>
             @foreach (var g in Model.Gruppen)
             {
                 <option value="@g.Id" selected="@(Model.Wahl == g.Id.ToString())">📁 @g.Name</option>
             }
-            <option value="@GruppenDienst.NeuWert" selected="@(Model.Wahl == GruppenDienst.NeuWert)">➕ Neue Gruppe anlegen …</option>
+            <option value="@GruppenDienst.NeuWert" selected="@(Model.Wahl == GruppenDienst.NeuWert)">➕ Neue Kategorie anlegen …</option>
         </select>
     }
-    <div id="neue-gruppe-block" class="@(neuGewaehlt ? "" : "d-none") mt-2">
-        <input id="NeueGruppe" name="NeuerGruppenName" value="@Model.NeuerName" class="form-control form-control-lg"
-               maxlength="@Gruppe.NameMaxLaenge" placeholder="Name der neuen Gruppe" aria-label="Name der neuen Gruppe" required="@neuGewaehlt" />
+    <div id="@(p)neue-gruppe-block" class="@(neuGewaehlt ? "" : "d-none") mt-2">
+        <input id="@(p)NeueGruppe" name="NeuerGruppenName" value="@Model.NeuerName" class="form-control"
+               maxlength="@Gruppe.NameMaxLaenge" placeholder="Neue Kategorie, z. B. Deutsch - Spanisch" aria-label="Name der neuen Kategorie" required="@neuGewaehlt" disabled="@(!neuGewaehlt)" />
     </div>
     @if (!string.IsNullOrWhiteSpace(Model.Fehler))
     {
@@ -35,14 +37,17 @@
 </div>
 <script>
     (function () {
-        var auswahl = document.getElementById('GruppeWahl');
-        var block = document.getElementById('neue-gruppe-block');
-        var feld = document.getElementById('NeueGruppe');
-        if (!auswahl) return;
+        var p = '@(p)';
+        var auswahl = document.getElementById(p + 'GruppeWahl');
+        var block = document.getElementById(p + 'neue-gruppe-block');
+        var feld = document.getElementById(p + 'NeueGruppe');
+        if (!auswahl || auswahl.dataset.bereit) return;
+        auswahl.dataset.bereit = '1';
         function umschalten() {
             var neu = auswahl.value === '@GruppenDienst.NeuWert';
             block.classList.toggle('d-none', !neu);
             feld.required = neu;
+            feld.disabled = !neu;
             if (neu) feld.focus();
         }
         auswahl.addEventListener('change', umschalten);

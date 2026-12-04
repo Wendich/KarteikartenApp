@@ -3,6 +3,7 @@ using Karteikarten_WebApp.Models;
 using Karteikarten_WebApp.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Karteikarten_WebApp.Pages.Stapel;
@@ -44,6 +45,44 @@ public class NeuModel : PageModel
 
     private const long MaxCsvBytes = 5 * 1024 * 1024;
 
+    /// <summary>Gewählte Kategorie (Id oder „neu“) – jeder Stapel muss in einer Kategorie liegen.</summary>
+    [BindProperty]
+    public string? GruppeWahl { get; set; }
+
+    /// <summary>Name einer neuen Kategorie, wenn „neu“ gewählt ist.</summary>
+    [BindProperty]
+    public string? NeuerGruppenName { get; set; }
+
+    /// <summary>Die Kategorien des Benutzers für die Auswahl.</summary>
+    public List<Gruppe> Gruppen { get; set; } = new();
+
+    public string? GruppeFehler { get; set; }
+
+    /// <summary>Daten der Kategorie-Auswahl für ein Formular (Präfix macht die Ids eindeutig).</summary>
+    public GruppeAuswahlModel GruppeAuswahl(string praefix) =>
+        new(Gruppen, GruppeWahl, NeuerGruppenName, GruppeFehler, praefix);
+
+    /// <summary>Lädt die Kategorien (auch für die Startseite, die dieses Modell einbettet).</summary>
+    public async Task GruppenLadenAsync()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+            Gruppen = await GruppenDienst.LadenAsync(_db, User.Identity.Name!);
+    }
+
+    public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
+    {
+        await GruppenLadenAsync();
+        await next();
+    }
+
+    /// <summary>Ermittelt die gewählte Kategorie; bei Fehler steht der Hinweis in <see cref="GruppeFehler"/>.</summary>
+    private async Task<Gruppe?> KategorieAsync()
+    {
+        var (gruppe, fehler) = await GruppenDienst.AufloesenAsync(_db, User.Identity!.Name!, GruppeWahl, NeuerGruppenName);
+        GruppeFehler = fehler;
+        return gruppe;
+    }
+
     public IActionResult OnGet()
     {
         if (User.Identity?.IsAuthenticated != true)
@@ -62,8 +101,13 @@ public class NeuModel : PageModel
             return Page();
         }
 
+        var gruppe = await KategorieAsync();
+        if (gruppe is null)
+            return Page();
+
         Stapel.OrganisationBereinigen();
         Stapel.UserId = benutzer;
+        Stapel.Gruppe = gruppe;
         _db.Stapel.Add(Stapel);
         await _db.SaveChangesAsync();
 
@@ -77,6 +121,10 @@ public class NeuModel : PageModel
 
         if (User.Identity?.IsAuthenticated != true)
             return Challenge();
+        ModelState.Clear();
+        var gruppe = await KategorieAsync();
+        if (gruppe is null)
+            return Page();
 
         if (PdfDatei is null || PdfDatei.Length == 0)
         {
@@ -124,7 +172,8 @@ public class NeuModel : PageModel
         var stapel = new Models.Stapel
         {
             Name = name,
-            UserId = User.Identity!.Name!
+            UserId = User.Identity!.Name!,
+            Gruppe = gruppe
         };
         stapel.OrganisationBereinigen();
         _db.Stapel.Add(stapel);
@@ -148,6 +197,9 @@ public class NeuModel : PageModel
 
         // Der Reiter „Manuell“ prüft den Stapelnamen; beim CSV-Import gilt nur CsvName.
         ModelState.Clear();
+        var gruppe = await KategorieAsync();
+        if (gruppe is null)
+            return Page();
 
         if (CsvDatei is null || CsvDatei.Length == 0)
         {
@@ -183,7 +235,8 @@ public class NeuModel : PageModel
         var stapel = new Models.Stapel
         {
             Name = name,
-            UserId = User.Identity!.Name!
+            UserId = User.Identity!.Name!,
+            Gruppe = gruppe
         };
         stapel.OrganisationBereinigen();
         _db.Stapel.Add(stapel);

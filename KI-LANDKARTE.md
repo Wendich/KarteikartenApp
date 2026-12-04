@@ -225,3 +225,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Tests: passende vorhandene Tests ergänzen oder anpassen (Ordner `Tests/`). Kein neues
   Test-Framework einführen.
 - Schemaänderungen erhalten immer die vorhandenen Nutzerdaten (Abschnitt 6).
+
+## Kategorien und öffentliche Karteikarten (Stand Dezember 2026)
+- **Kategorien** = Modell `Gruppe` (Tabelle Gruppen, Feld `Stapel.GruppeId`). In der Oberfläche heißen sie „Kategorie“.
+  Jeder neue Stapel braucht eine (manuell, PDF, CSV, KI-Speichern, Bearbeiten). Auswahl über `_GruppeAuswahl`
+  (Präfix für eindeutige Ids: `m-`, `pdf-`, `csv-`, `kk-`). Verwaltung: `/Stapel/Gruppen` („Kategorien verwalten“).
+  Kopien öffentlicher Stapel und Karten aus Notizen übernehmen den Kategorienamen (`GruppenDienst.FindenOderAnlegenAsync`).
+- **Meine Stapel** (Startseite) sind nach Kategorie gruppiert, Filter `?Kategorie=<Id>`.
+- **Öffentliche Karteikarten** haben einen eigenen Reiter: `Pages/Karten/Oeffentlich` (nutzt `Notizen.OeffentlichModel`,
+  Suche auch nach Kategorienamen). `/?OeffentlichQ=` leitet dorthin um.
+- **KI-Karteikarten speichern**: Name startet leer, muss neu sein (kein vorhandener eigener Stapelname), Kategorie Pflicht.

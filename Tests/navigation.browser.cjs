@@ -3,14 +3,14 @@ const { chromium, firefox } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
-async function reihenfolge(page, anlegen, oeffentlich, eigene) {
-    const positionen = await Promise.all([anlegen, oeffentlich, eigene].map(selector =>
+async function reihenfolge(page, ...selektoren) {
+    const positionen = await Promise.all(selektoren.map(selector =>
         page.locator(selector).evaluate(element => {
             const rect = element.getBoundingClientRect();
             return { oben: rect.top, unten: rect.bottom };
         })));
-    assert(positionen[0].unten <= positionen[1].oben, 'Anlegen muss vollständig oberhalb der öffentlichen Suche stehen.');
-    assert(positionen[1].unten <= positionen[2].oben, 'Eigene Inhalte müssen unterhalb der öffentlichen Suche stehen.');
+    for (let i = 1; i < positionen.length; i++)
+        assert(positionen[i - 1].unten <= positionen[i].oben, `${selektoren[i - 1]} muss oberhalb von ${selektoren[i]} stehen.`);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
         'Die zusammengefasste Seite darf nicht horizontal überlaufen.');
 }
@@ -19,7 +19,8 @@ async function navigation(page, aktiv) {
     const header = page.locator('header');
     assert.equal(await header.getByRole('link', { name: '📇 Karteikarten', exact: true }).count(), 1);
     assert.equal(await header.getByRole('link', { name: '📝 Notizen', exact: true }).count(), 1);
-    assert.equal(await header.getByRole('link', { name: /Meine Stapel|Öffentliche/ }).count(), 0);
+    assert.equal(await header.getByRole('link', { name: '🌍 Öffentliche Karteikarten', exact: true }).count(), 1);
+    assert.equal(await header.getByRole('link', { name: /Meine Stapel/ }).count(), 0);
     assert.equal(await header.locator('.nav-tab.active').count(), 1);
     assert.match(await header.locator('.nav-tab.active').innerText(), aktiv);
 }
@@ -39,14 +40,19 @@ async function navigation(page, aktiv) {
         page.on('pageerror', error => fehler.push(error.message));
         assert.equal((await page.goto(base)).status(), 200);
         await navigation(page, /Karteikarten/);
-        await reihenfolge(page, '#karteikarten-anlegen', '#oeffentliche-karten', '#meine-karten');
+        await reihenfolge(page, '#karteikarten-anlegen', '#meine-karten');
+        assert.equal(await page.locator('#oeffentliche-karten-ergebnisse').count(), 0, 'Öffentliche Karten haben einen eigenen Reiter.');
         await page.locator('#gastkarten-frage').fill('Lokale Frage ' + kennung);
         await page.locator('#gastkarten-antwort').fill('Lokale Antwort');
         await page.getByRole('button', { name: 'Karte speichern', exact: true }).click();
         assert.equal(await page.locator('#gastkarten-anzahl').innerText(), '1');
-        await page.locator('#OeffentlichQ').fill('nicht-vorhanden-' + kennung);
-        await page.locator('#oeffentliche-karten button[type=submit]').click();
+        await page.locator('#nav-oeffentlich').click();
+        await page.waitForURL(/\/karten\/oeffentlich/i);
+        await navigation(page, /Öffentliche Karteikarten/);
+        await page.locator('#Q').fill('nicht-vorhanden-' + kennung);
+        await page.getByRole('button', { name: 'Suchen', exact: true }).click();
         assert.match(await page.locator('#oeffentliche-karten-ergebnisse').innerText(), /Keine Stapel/);
+        await page.goto(base);
         await page.locator('#gastkarten-status').filter({ hasText: 'Lokale Karten geladen' }).waitFor();
         assert.equal(await page.locator('#gastkarten-anzahl').innerText(), '1');
         assert.equal(await page.locator('#oeffentliche-notizen-ergebnisse').count(), 0);
@@ -82,9 +88,14 @@ async function navigation(page, aktiv) {
         await p.goto(base);
         assert.equal(new URL(p.url()).pathname, '/');
         await navigation(p, /Karteikarten/);
-        await reihenfolge(p, '#karteikarten-anlegen', '#oeffentliche-karten', '#meine-stapel');
+        await reihenfolge(p, '#karteikarten-anlegen', '#meine-stapel');
         const stapelName = 'Eigener Stapel ' + kennung;
+        const kategorie = 'Deutsch - Spanisch ' + kennung;
         await p.locator('#Stapel_Name').fill(stapelName);
+        // Ohne Kategorie kein Stapel: das Pflichtfeld verhindert das Absenden.
+        await p.locator('#stapel-anlegen-form button[type=submit]').click();
+        assert.equal(new URL(p.url()).pathname, '/', 'Stapel ohne Kategorie darf nicht angelegt werden.');
+        await p.locator('#m-NeueGruppe').fill(kategorie);
         await p.locator('#stapel-anlegen-form button[type=submit]').click();
         await p.waitForURL(/\/stapel\/detail\/\d+$/i);
         // Import und Export liegen in einem zusammengefassten Aufklappbereich.
@@ -97,18 +108,26 @@ async function navigation(page, aktiv) {
         await p.locator('.csv-import-form button[type=submit]').click();
         await p.getByRole('button', { name: /Ganzen Stapel veröffentlichen/ }).waitFor({ state: 'visible' });
         await p.getByRole('button', { name: /Ganzen Stapel veröffentlichen/ }).click();
+        // Öffentliche Karteikarten im eigenen Reiter, nach Kategorie einsortiert und nach Kategorie suchbar.
+        await p.goto(base + '/karten/oeffentlich?Q=' + encodeURIComponent(kategorie));
+        await navigation(p, /Öffentliche Karteikarten/);
+        const oeffentlich = await p.locator('#oeffentliche-karten-ergebnisse').innerText();
+        assert.match(oeffentlich, new RegExp(stapelName));
+        assert.match(oeffentlich, new RegExp(kategorie));
+        // Alte Links auf die öffentliche Suche der Startseite führen in den neuen Reiter.
         await p.goto(base + '/?OeffentlichQ=' + kennung);
-        assert.match(await p.locator('#oeffentliche-karten-ergebnisse').innerText(), new RegExp(stapelName));
+        assert.match(new URL(p.url()).pathname, /\/karten\/oeffentlich/i);
+        await p.goto(base);
+        assert.equal(await p.locator('#oeffentliche-karten-ergebnisse').count(), 0);
+        assert.match(await p.locator('#meine-stapel .kategorie-titel').first().innerText(), new RegExp(kategorie));
         assert.match(await p.locator('#meine-stapel').innerText(), new RegExp(stapelName));
         await p.locator('#Q').fill('keine-eigene-übereinstimmung');
         await p.getByRole('button', { name: 'Anwenden', exact: true }).click();
-        assert.equal(new URL(p.url()).searchParams.get('OeffentlichQ'), kennung);
         assert.match(await p.locator('#meine-stapel').innerText(), /Keine Stapel für diese Filter/);
-        assert.match(await p.locator('#oeffentliche-karten-ergebnisse').innerText(), new RegExp(stapelName));
         await p.setViewportSize({ width: 390, height: 844 });
-        await reihenfolge(p, '#karteikarten-anlegen', '#oeffentliche-karten', '#meine-stapel');
+        await reihenfolge(p, '#karteikarten-anlegen', '#meine-stapel');
         await p.setViewportSize({ width: 1440, height: 1000 });
-        console.log('OK: Angemeldete Startseite, eingebettetes Stapelanlegen, CSV-Karten, Veröffentlichung und unabhängige eigene Suche.');
+        console.log('OK: Stapel nur mit Kategorie, Meine Stapel nach Kategorien, öffentliche Karteikarten im eigenen Reiter.');
 
         await p.goto(base + '/notizen');
         const notizName = 'Öffentliche Notiz ' + kennung;
@@ -119,8 +138,8 @@ async function navigation(page, aktiv) {
         await p.locator('#teilenLink').click();
         await p.locator('#Beschreibung').fill('Öffentlicher Testinhalt für die zusammengefasste Notizensuche.');
         await p.locator('#fr2').check();
-        // Stapel haben keine Gruppen mehr; für die öffentliche Notiz wird die erste Gruppe hier angelegt.
-        await p.locator('#NeueGruppe').fill('Testgruppe ' + kennung);
+        // Öffentliche Notizen nutzen dieselben Kategorien wie die Stapel.
+        await p.locator('#GruppeWahl').selectOption({ label: '📁 ' + kategorie });
         await p.getByRole('button', { name: 'Speichern', exact: true }).click();
         await p.locator('#linkFeld').waitFor();
         await p.goto(base + '/notizen?OeffentlichQ=' + kennung);

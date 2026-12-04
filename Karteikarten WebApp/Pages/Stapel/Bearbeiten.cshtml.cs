@@ -16,6 +16,15 @@ public class BearbeitenModel : PageModel
     [BindProperty]
     public Models.Stapel Stapel { get; set; } = new();
 
+    [BindProperty]
+    public string? GruppeWahl { get; set; }
+
+    [BindProperty]
+    public string? NeuerGruppenName { get; set; }
+
+    public List<Gruppe> Gruppen { get; set; } = new();
+    public string? GruppeFehler { get; set; }
+
     public async Task<IActionResult> OnGetAsync(int id)
     {
         var stapel = await _db.Stapel.FirstOrDefaultAsync(s => s.Id == id && s.UserId == User.Identity!.Name!);
@@ -23,6 +32,8 @@ public class BearbeitenModel : PageModel
             return NotFound();
 
         Stapel = stapel;
+        GruppeWahl = stapel.GruppeId?.ToString();
+        Gruppen = await GruppenDienst.LadenAsync(_db, stapel.UserId);
         return Page();
     }
 
@@ -33,15 +44,19 @@ public class BearbeitenModel : PageModel
         if (stapel is null)
             return NotFound();
 
-        if (!ModelState.IsValid)
+        var (gruppe, fehler) = await GruppenDienst.AufloesenAsync(_db, benutzer, GruppeWahl, NeuerGruppenName);
+        if (!ModelState.IsValid || gruppe is null)
         {
+            GruppeFehler = fehler;
             _db.ChangeTracker.Clear();
+            Gruppen = await GruppenDienst.LadenAsync(_db, benutzer);
             return Page();
         }
 
         stapel.Name = Stapel.Name;
         stapel.Beschreibung = Stapel.Beschreibung;
         stapel.Favorit = Stapel.Favorit;
+        stapel.Gruppe = gruppe;
         stapel.OrganisationBereinigen();
         await _db.SaveChangesAsync();
 

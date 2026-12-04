@@ -28,19 +28,9 @@
         </section>
     }
 
-    <section id="oeffentliche-karten" class="mb-5" aria-labelledby="oeffentliche-karten-titel">
-        <h2 id="oeffentliche-karten-titel" class="h3 fw-bold">🌍 Öffentliche Karteikarten <span class="badge bg-secondary fs-6">@Model.Oeffentlich.StapelAnzahl</span></h2>
-        <form method="get" asp-page="/Index" asp-fragment="oeffentliche-karten" class="entdecken-suche mb-3" role="search">
-            <input type="hidden" name="Q" value="@Model.Q" />
-            <input type="hidden" name="Sortierung" value="@Model.Sortierung" />
-            <input type="hidden" name="NurFavoriten" value="@Model.NurFavoriten.ToString().ToLowerInvariant()" />
-            <label for="OeffentlichQ" class="visually-hidden">Öffentliche Karteikarten suchen</label>
-            <input id="OeffentlichQ" name="OeffentlichQ" value="@Model.OeffentlichQ" class="form-control form-control-lg" type="search" maxlength="100"
-                   placeholder="Öffentliche Stapel, Schlagwörter oder Begriffe in den Karten suchen …" />
-            <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
-        </form>
-        <partial name="_OeffentlicheKarten" model="Model.Oeffentlich" />
-    </section>
+    <p class="mb-4">
+        <a asp-page="/Karten/Oeffentlich" class="btn btn-outline-primary">🌍 Öffentliche Karteikarten anderer entdecken</a>
+    </p>
 
     @if (User.Identity?.IsAuthenticated != true)
     {
@@ -66,7 +56,6 @@
 
     <form method="get" asp-fragment="meine-stapel" class="d-flex flex-wrap gap-2 align-items-end mb-3" role="search">
         <input type="hidden" name="ansicht" value="stapel" />
-        <input type="hidden" name="OeffentlichQ" value="@Model.OeffentlichQ" />
         <div>
             <label for="Q" class="form-label small mb-0">Meine Stapel durchsuchen</label>
             <input id="Q" name="Q" value="@Model.Q" class="form-control form-control-sm" type="search" placeholder="Name oder Beschreibung …" />
@@ -84,11 +73,25 @@
             <input id="NurFavoriten" name="NurFavoriten" type="checkbox" value="true" class="form-check-input" checked="@Model.NurFavoriten" />
             <label for="NurFavoriten" class="form-check-label">⭐ Nur Favoriten</label>
         </div>
+        @if (Model.Kategorien.Count > 0)
+        {
+            <div>
+                <label for="Kategorie" class="form-label small mb-0">Kategorie</label>
+                <select id="Kategorie" name="Kategorie" class="form-select form-select-sm">
+                    <option value="">Alle Kategorien</option>
+                    @foreach (var k in Model.Kategorien)
+                    {
+                        <option value="@k.Id" selected="@(Model.Kategorie == k.Id)">📁 @k.Name</option>
+                    }
+                </select>
+            </div>
+        }
         <button type="submit" class="btn btn-sm btn-primary">Anwenden</button>
-        <a asp-page="/Index" asp-route-ansicht="stapel" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-fragment="meine-stapel" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>
+        <a asp-page="/Index" asp-route-ansicht="stapel" asp-fragment="meine-stapel" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>
+        <a asp-page="/Stapel/Gruppen" class="btn btn-sm btn-outline-primary ms-auto" id="kategorien-verwalten">📁 Kategorien verwalten</a>
     </form>
 
-    @if (Model.Stapel.Count == 0 && (Model.NurFavoriten || !string.IsNullOrWhiteSpace(Model.Q)))
+    @if (Model.Stapel.Count == 0 && (Model.NurFavoriten || Model.Kategorie is not null || !string.IsNullOrWhiteSpace(Model.Q)))
     {
         <div class="alert alert-info" role="alert">Keine Stapel für diese Filter gefunden.</div>
     }
@@ -102,8 +105,13 @@
     }
     else
     {
-        <div class="row g-3">
-            @foreach (var stapel in Model.Stapel)
+        @foreach (var kategorie in Model.Stapel
+            .GroupBy(s => s.Gruppe?.Name ?? "Allgemein", StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+        <h3 class="h4 fw-bold mt-3 mb-2 kategorie-titel">📁 @kategorie.Key <span class="badge bg-secondary fs-6 align-middle">@kategorie.Count()</span></h3>
+        <div class="row g-3 mb-4">
+            @foreach (var stapel in kategorie)
             {
                 var faellig = stapel.Karten.Count(k => k.NaechsteFaelligkeit <= DateTime.Now);
                 var heuteGelernt = Model.HeuteGelerntProStapel.GetValueOrDefault(stapel.Id);
@@ -144,10 +152,10 @@
                             <span class="badge @(stapel.Oeffentlich ? "bg-success" : "bg-secondary")">
                                 @(stapel.Oeffentlich ? "🌐 Öffentlich" : "🔒 Privat")
                             </span>
-                            <form method="post" asp-page-handler="Favorit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
+                            <form method="post" asp-page-handler="Favorit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-Kategorie="@Model.Kategorie" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
                                 <button type="submit" class="btn btn-sm btn-outline-warning" title="@(stapel.Favorit ? "Favorit entfernen" : "Als Favorit markieren")">@(stapel.Favorit ? "★" : "☆")</button>
                             </form>
-                            <form method="post" asp-page-handler="Sichtbarkeit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-OeffentlichQ="@Model.OeffentlichQ" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
+                            <form method="post" asp-page-handler="Sichtbarkeit" asp-route-id="@stapel.Id" asp-route-Q="@Model.Q" asp-route-Kategorie="@Model.Kategorie" asp-route-sortierung="@Model.Sortierung" asp-route-nurFavoriten="@Model.NurFavoriten" class="m-0">
                                 <button type="submit" class="btn btn-sm @(stapel.Oeffentlich ? "btn-outline-secondary" : "btn-outline-success")"
                                         disabled="@(!stapel.Oeffentlich && stapel.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen)"
                                         title="@(!stapel.Oeffentlich && stapel.Karten.Count < Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen ? $"Mindestens {Karteikarten_WebApp.Models.Stapel.MindestKartenZumVeroeffentlichen} Karteikarten erforderlich." : null)">
@@ -165,6 +173,7 @@
                 </div>
             }
         </div>
+        }
     }
     </section>
     }

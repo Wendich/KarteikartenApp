@@ -73,11 +73,11 @@ async function ohneBremse(anfrage) {
         assert.equal((await auto).status(), 200);
         await page.reload();
         assert.equal(await page.locator('#editor li.erledigt').count(), 1);
-        await page.goto(base + '/notizen');
+        await ohneBremse(() => page.goto(base + '/notizen'));
         assert.equal(await page.locator('.stretched-link-titel').count(), 1);
         await page.getByRole('link', { name: /Archiv/ }).click();
         assert.match(await page.locator('.alert-warning').filter({ hasText: 'Archiv ist leer' }).innerText(), /Archiv ist leer/);
-        await page.goto(base + '/notizen/bearbeiten/' + id);
+        await ohneBremse(() => page.goto(base + '/notizen/bearbeiten/' + id));
         assert.equal((await ohneBremse(() => stranger.request.get(base + '/notizen/bearbeiten/' + id))).status(), 404);
         assert.equal((await ohneBremse(() => stranger.request.get(base + '/notizen/bearbeiten/' + id + '?handler=Exportieren'))).status(), 404);
         console.log('OK: Checklisten-Autosave, Aktiv-/Archiv-Reiter und fremde ID/Export gesperrt.');
@@ -85,9 +85,9 @@ async function ohneBremse(anfrage) {
         await page.locator('#teilenLink').click();
         assert.equal(await page.locator('#fr2').count(), 0);
         const csrf = await page.locator('form').first().locator('input[name="__RequestVerificationToken"]').inputValue();
-        const ungueltig = await owner.request.post(base + '/notizen/teilen/' + id + '?handler=Speichern', {
+        const ungueltig = await ohneBremse(() => owner.request.post(base + '/notizen/teilen/' + id + '?handler=Speichern', {
             form: { __RequestVerificationToken: csrf, Freigabe: '1', Beschreibung: 'Test mit manipulierter Laufzeit', AblaufTage: '91' }
-        });
+        }));
         assert.match(await ungueltig.text(), /zwischen 1 und 90 Tagen/);
         assert.equal((await owner.request.post(base + '/notizen/bearbeiten/' + id + '?handler=Autospeichern', {
             form: { 'Notiz.Id': String(id), 'Notiz.Titel': 'CSRF-Angriff' }
@@ -104,7 +104,7 @@ async function ohneBremse(anfrage) {
         assert.match(await viewer.locator('.notiz-editor').innerText(), /von Gast/);
         assert.equal(await viewer.getByRole('link', { name: '✏️ Bearbeiten', exact: true }).count(), 0);
         const downloadPromise = page.waitForEvent('download');
-        await page.goto(base + '/notizen/bearbeiten/' + id);
+        await ohneBremse(() => page.goto(base + '/notizen/bearbeiten/' + id));
         await page.getByRole('link', { name: '⬇️ Als Text', exact: true }).click();
         assert.match((await downloadPromise).suggestedFilename(), /\.txt$/);
         assert.deepEqual(errors, []);

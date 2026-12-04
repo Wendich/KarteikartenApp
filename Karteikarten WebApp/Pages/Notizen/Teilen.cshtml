@@ -61,7 +61,7 @@
         </div>
         <div id="gruppe-block" class="@(Model.Freigabe == Notiz.Oeffentlich ? "" : "d-none")">
             <partial name="_GruppeAuswahl" model="new GruppeAuswahlModel(Model.Gruppen, Model.GruppeWahl, Model.NeuerGruppenName, Model.GruppeFehler)" />
-            <div class="form-text mb-3 mt-n2">Die Gruppe bestimmt, unter welchem Menüpunkt die Notiz unter „Öffentliche Notizen“ erscheint.</div>
+            <div class="form-text mb-3 mt-n2">Die Kategorie bestimmt, unter welchem Menüpunkt die Notiz unter „Öffentliche Notizen“ erscheint.</div>
         </div>
 
         @if (Model.Notiz.HatPdf)

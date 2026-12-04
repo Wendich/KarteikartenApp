@@ -45,7 +45,7 @@ public class GruppenModel : PageModel
         }
 
         await _db.SaveChangesAsync();
-        Meldung = $"Gruppe „{gruppe.Name}“ ist angelegt.";
+        Meldung = $"Kategorie „{gruppe.Name}“ ist angelegt.";
         return RedirectToPage();
     }
 
@@ -65,13 +65,13 @@ public class GruppenModel : PageModel
         var andere = await _db.Gruppen.Where(g => g.UserId == Benutzer && g.Id != id).ToListAsync();
         if (andere.Any(g => GruppenDienst.Gleich(g.Name, neu)))
         {
-            Fehler = $"Es gibt schon eine Gruppe „{neu}“.";
+            Fehler = $"Es gibt schon eine Kategorie „{neu}“.";
             return RedirectToPage();
         }
 
         gruppe.Name = neu;
         await _db.SaveChangesAsync();
-        Meldung = "Gruppe umbenannt.";
+        Meldung = "Kategorie umbenannt.";
         return RedirectToPage();
     }
 
@@ -83,13 +83,13 @@ public class GruppenModel : PageModel
 
         if (await _db.Stapel.AnyAsync(s => s.GruppeId == id) || await _db.Notizen.AnyAsync(n => n.GruppeId == id))
         {
-            Fehler = $"Die Gruppe „{gruppe.Name}“ enthält noch Stapel oder öffentliche Notizen. Verschiebe sie zuerst in eine andere Gruppe.";
+            Fehler = $"Die Kategorie „{gruppe.Name}“ enthält noch Stapel oder öffentliche Notizen. Verschiebe sie zuerst (Stapel → ✏️ Bearbeiten) in eine andere Kategorie.";
             return RedirectToPage();
         }
 
         _db.Gruppen.Remove(gruppe);
         await _db.SaveChangesAsync();
-        Meldung = $"Gruppe „{gruppe.Name}“ gelöscht.";
+        Meldung = $"Kategorie „{gruppe.Name}“ gelöscht.";
         return RedirectToPage();
     }
 }

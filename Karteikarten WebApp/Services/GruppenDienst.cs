@@ -5,8 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Karteikarten_WebApp.Services;
 
-/// <summary>Daten für die gemeinsame Gruppen-Auswahl in den Stapel-Formularen.</summary>
-public record GruppeAuswahlModel(List<Gruppe> Gruppen, string? Wahl, string? NeuerName, string? Fehler = null);
+/// <summary>
+/// Daten für die gemeinsame Kategorie-Auswahl (Stapel und öffentliche Notizen). <paramref name="Praefix"/> macht
+/// die HTML-Ids eindeutig, wenn mehrere Formulare auf einer Seite die Auswahl enthalten.
+/// </summary>
+public record GruppeAuswahlModel(List<Gruppe> Gruppen, string? Wahl, string? NeuerName, string? Fehler = null, string Praefix = "");
 
 /// <summary>Auswahl, Anlage und Pflege der Stapel-Gruppierungen eines Benutzers.</summary>
 public static partial class GruppenDienst
@@ -41,13 +44,13 @@ public static partial class GruppenDienst
         {
             var name = Bereinigen(neuerName);
             if (name.Length == 0)
-                return (null, "Bitte einen Namen für die neue Gruppe eingeben.");
+                return (null, "Bitte einen Namen für die neue Kategorie eingeben.");
 
             var gefunden = vorhandene.FirstOrDefault(g => Gleich(g.Name, name));
             if (gefunden is not null)
                 return (gefunden, null);
             if (vorhandene.Count >= Gruppe.MaxProBenutzer)
-                return (null, $"Du kannst höchstens {Gruppe.MaxProBenutzer} Gruppen anlegen.");
+                return (null, $"Du kannst höchstens {Gruppe.MaxProBenutzer} Kategorien anlegen.");
 
             var neu = new Gruppe { UserId = benutzer, Name = name };
             db.Gruppen.Add(neu);
@@ -57,7 +60,7 @@ public static partial class GruppenDienst
         if (int.TryParse(wahl, out var id) && vorhandene.FirstOrDefault(g => g.Id == id) is { } gewaehlt)
             return (gewaehlt, null);
 
-        return (null, "Bitte wähle eine Gruppe aus oder lege eine neue an.");
+        return (null, "Bitte wähle eine Kategorie aus oder lege eine neue an.");
     }
 
     /// <summary>Findet oder erzeugt eine Gruppe mit diesem Namen (für systemseitige Stapel und Kopien).</summary>

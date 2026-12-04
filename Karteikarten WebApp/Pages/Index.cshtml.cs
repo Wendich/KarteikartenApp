@@ -20,11 +20,9 @@ public class IndexModel : PageModel
     {
         _db = db;
         NeuerStapel = new(db);
-        Oeffentlich = new(db);
     }
 
     public Stapel.NeuModel NeuerStapel { get; }
-    public Notizen.OeffentlichModel Oeffentlich { get; }
 
     [BindProperty(SupportsGet = true)]
     public string? OeffentlichQ { get; set; }
@@ -45,6 +43,13 @@ public class IndexModel : PageModel
 
     [BindProperty(SupportsGet = true)]
     public string? Ansicht { get; set; }
+
+    /// <summary>Nur Stapel dieser Kategorie zeigen (null = alle).</summary>
+    [BindProperty(SupportsGet = true)]
+    public int? Kategorie { get; set; }
+
+    /// <summary>Kategorien des Benutzers für den Filter.</summary>
+    public List<Gruppe> Kategorien { get; set; } = new();
 
     public LernFortschritt.Stand? Lernstand { get; set; }
 
@@ -71,23 +76,26 @@ public class IndexModel : PageModel
 
         stapel.Favorit = !stapel.Favorit;
         await _db.SaveChangesAsync();
-        return RedirectToPage(new { ansicht = "stapel", Q, OeffentlichQ, Sortierung, NurFavoriten });
+        return RedirectToPage(new { ansicht = "stapel", Q, Kategorie, Sortierung, NurFavoriten });
     }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        Oeffentlich.Q = OeffentlichQ;
-        await Oeffentlich.LadenAsync(notizenLaden: false);
-        OeffentlichQ = Oeffentlich.Q;
+        // Alte Links auf die öffentliche Suche führen zum eigenen Reiter.
+        if (!string.IsNullOrWhiteSpace(OeffentlichQ))
+            return RedirectToPage("/Karten/Oeffentlich", new { Q = OeffentlichQ });
         if (User.Identity?.IsAuthenticated == true)
         {
             NeuerStapel.PageContext = PageContext;
             NeuerStapel.OnGet();
+            await NeuerStapel.GruppenLadenAsync();
+            Kategorien = NeuerStapel.Gruppen;
 
             var userId = User.Identity.Name!;
             var alle = await _db.Stapel
                 .Where(s => s.UserId == userId)
                 .Include(s => s.Karten)
+                .Include(s => s.Gruppe)
                 .ToListAsync();
 
             Lernstand = await LernFortschritt.LadenAsync(_db, userId);
@@ -104,6 +112,8 @@ public class IndexModel : PageModel
                     || (s.Beschreibung?.Contains(Q, StringComparison.OrdinalIgnoreCase) ?? false));
             if (NurFavoriten)
                 liste = liste.Where(s => s.Favorit);
+            if (Kategorie is not null)
+                liste = liste.Where(s => s.GruppeId == Kategorie);
 
             var jetzt = DateTime.Now;
             var sortiert = liste.OrderByDescending(s => s.Favorit);
@@ -135,12 +145,12 @@ public class IndexModel : PageModel
             && stapel.Karten.Count < Models.Stapel.MindestKartenZumVeroeffentlichen)
         {
             Meldung = $"Zum Veröffentlichen braucht ein Stapel mindestens {Models.Stapel.MindestKartenZumVeroeffentlichen} Karteikarten. Dieser Stapel hat {stapel.Karten.Count}.";
-            return RedirectToPage(new { ansicht = "stapel", Q, OeffentlichQ, Sortierung, NurFavoriten });
+            return RedirectToPage(new { ansicht = "stapel", Q, Kategorie, Sortierung, NurFavoriten });
         }
 
         stapel.Oeffentlich = !stapel.Oeffentlich;
         await _db.SaveChangesAsync();
 
-        return RedirectToPage(new { ansicht = "stapel", Q, OeffentlichQ, Sortierung, NurFavoriten });
+        return RedirectToPage(new { ansicht = "stapel", Q, Kategorie, Sortierung, NurFavoriten });
     }
 }

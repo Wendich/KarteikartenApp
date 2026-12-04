@@ -42,6 +42,8 @@
                 <input id="pdf-neu-datei" type="file" name="PdfDatei" accept=".pdf,application/pdf" class="form-control form-control-lg" required />
             </div>
 
+            <partial name="_GruppeAuswahl" model='Model.GruppeAuswahl("pdf-")' />
+
             <p class="text-muted small">
                 Der Stapel wird direkt aus der PDF erstellt – der Titel des Quizlet-Sets wird als Stapelname übernommen.
                 Titelseite, Überschriften und Fußzeilen werden automatisch übersprungen; es werden nur die Begriffspaare eingelesen.
@@ -67,6 +69,8 @@
                 <input id="csv-neu-name" type="text" name="CsvName" value="@Model.CsvName" maxlength="200" class="form-control"
                        placeholder="Leer lassen = Name der Datei" />
             </div>
+
+            <partial name="_GruppeAuswahl" model='Model.GruppeAuswahl("csv-")' />
 
             <div class="form-check mb-3" title="Bild-Adressen aus Spalte 3 und 4 herunterladen und lokal speichern">
                 <input class="form-check-input" type="checkbox" name="BilderLaden" value="true" id="csv-neu-bilder" />
@@ -98,7 +102,7 @@
                 <partial name="_KartenKiFelder" model="new Karteikarten_WebApp.Services.KartenKi.Felder()" />
                 <p class="text-muted small">
                     Die KI (auf unserem eigenen Server) erstellt die Karteikarten, sie erscheinen live. Danach siehst du eine Vorschau,
-                    kannst im Chat nachbessern und speicherst sie mit einem Namen als neuen Stapel.
+                    kannst im Chat nachbessern und speicherst sie mit einem neuen Namen und einer Kategorie als neuen Stapel.
                 </p>
                 <div class="d-flex flex-wrap align-items-center gap-3">
                     <button type="submit" class="btn btn-primary btn-lg btn-gross" data-kk-knopf>✨ Karteikarten erstellen</button>

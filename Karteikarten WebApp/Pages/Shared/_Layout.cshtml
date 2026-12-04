@@ -54,8 +54,10 @@
     var spieleAktiv = aktuelleSeite.StartsWith("/Spiele", StringComparison.OrdinalIgnoreCase);
     var statistikAktiv = aktuelleSeite.StartsWith("/Statistik", StringComparison.OrdinalIgnoreCase);
     var kartenKiAktiv = aktuelleSeite.StartsWith("/KartenKi", StringComparison.OrdinalIgnoreCase);
+    var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
+        || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !werkzeugeAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -84,6 +86,9 @@
                                 <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten@(KartenKiAuftraegeDienst.Laeuft(User.Identity?.Name) ? " ⏳" : "")</a>
                             </li>
                         }
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(oeffentlichAktiv ? "active" : "")" asp-page="/Karten/Oeffentlich" id="nav-oeffentlich">🌍 Öffentliche Karteikarten</a>
+                        </li>
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
                         </li>

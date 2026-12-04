@@ -23,6 +23,8 @@
             <span asp-validation-for="Stapel.Beschreibung" class="text-danger"></span>
         </div>
 
+        <partial name="_GruppeAuswahl" model="new Karteikarten_WebApp.Services.GruppeAuswahlModel(Model.Gruppen, Model.GruppeWahl, Model.NeuerGruppenName, Model.GruppeFehler)" />
+
         <div class="form-check mb-4">
             <input asp-for="Stapel.Favorit" class="form-check-input" />
             <label asp-for="Stapel.Favorit" class="form-check-label">⭐ Als Favorit markieren</label>

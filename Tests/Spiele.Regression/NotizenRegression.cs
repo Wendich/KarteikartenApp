@@ -164,15 +164,18 @@ internal static class NotizenRegression
         db.Stapel.AddRange(eigenerStapel, oeffentlicherStapel);
         await db.SaveChangesAsync();
 
-        var kartenSeite = Seite(new Karteikarten_WebApp.Pages.IndexModel(db)
-        {
-            OeffentlichQ = "Gemeinsamer Suchbegriff", Q = "Privater eigener"
-        }, konto);
+        var kartenSeite = Seite(new Karteikarten_WebApp.Pages.IndexModel(db) { Q = "Privater eigener" }, konto);
         Pruefe(await kartenSeite.OnGetAsync() is PageResult, "Die angemeldete Startseite leitet noch zum separaten Anlegen um.");
         Pruefe(kartenSeite.Stapel.Count == 1 && kartenSeite.Stapel[0].Id == eigenerStapel.Id,
             "Die eigene Stapelsuche verliert die Besitzgrenze.");
-        Pruefe(kartenSeite.Oeffentlich.StapelAnzahl == 1 && kartenSeite.Oeffentlich.NotizAnzahl == 0,
-            "Der Karteikartenreiter muss öffentliche Karten, aber keine öffentlichen Notizen laden.");
+        // Öffentliche Karteikarten haben einen eigenen Reiter; alte Suchlinks der Startseite führen dorthin.
+        Pruefe(await Seite(new Karteikarten_WebApp.Pages.IndexModel(db) { OeffentlichQ = "Gemeinsamer Suchbegriff" }, konto)
+                .OnGetAsync() is RedirectToPageResult { PageName: "/Karten/Oeffentlich" },
+            "Alte öffentliche Suche der Startseite leitet nicht zum eigenen Reiter.");
+        var oeffentlichSeite = Seite(new Karteikarten_WebApp.Pages.Karten.OeffentlichModel(db) { Q = "Gemeinsamer Suchbegriff" }, konto);
+        await oeffentlichSeite.OnGetAsync();
+        Pruefe(oeffentlichSeite.Liste.StapelAnzahl == 1 && oeffentlichSeite.Liste.NotizAnzahl == 0,
+            "Der Reiter „Öffentliche Karteikarten“ muss öffentliche Karten, aber keine öffentlichen Notizen laden.");
         Pruefe(kartenSeite.NeuerStapel.User == konto.User, "Das eingebettete Stapelformular verliert den Benutzerkontext.");
 
         var notizSeite = Seite(new IndexModel(db, env)

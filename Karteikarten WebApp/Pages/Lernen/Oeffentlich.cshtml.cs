@@ -102,7 +102,9 @@ public class OeffentlichModel : PageModel
         {
             Name = quelle.Name,
             Beschreibung = quelle.Beschreibung,
-            // Kopien bleiben ohne Gruppe; die Zuordnung wurde aus der Oberfläche entfernt.
+            // Kopien landen in einer gleichnamigen eigenen Kategorie (sonst „Allgemein“).
+            Gruppe = await GruppenDienst.FindenOderAnlegenAsync(_db, benutzer,
+                await _db.Gruppen.Where(g => g.Id == quelle.GruppeId).Select(g => g.Name).FirstOrDefaultAsync() ?? ""),
             Tags = quelle.Tags,
             UserId = benutzer,
             Oeffentlich = false
