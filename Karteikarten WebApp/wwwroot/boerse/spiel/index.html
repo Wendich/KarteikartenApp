@@ -23,6 +23,11 @@
   <button data-view="orders">Orders <span class="badge" id="openCount"></span></button>
   <button data-view="watch">Watchlist</button>
   <button data-view="tx">Transaktionen</button>
+  <button data-view="krypto">Krypto</button>
+  <button data-view="stufe1">Stufe 1</button>
+  <button data-view="stufe2">Stufe 2</button>
+  <button data-view="stufe3">Stufe 3</button>
+  <button data-view="tops">Tops &amp; Flops</button>
 </nav>
 
 <main>
@@ -188,10 +193,33 @@
       <div class="table-wrap"><table class="tbl" id="depTable"></table></div>
     </div>
   </section>
+
+  <!-- KRYPTO -->
+  <section class="view" id="v-krypto">
+    <div class="panel">
+      <div class="panel-head"><h2>Kryptowährungen nach Marktkapitalisierung</h2><span class="muted" id="kryptoInfo"></span></div>
+      <input class="markt-filter" id="kryptoFilter" type="search" placeholder="Filtern – Name oder Kürzel" autocomplete="off">
+      <div class="table-wrap"><table class="tbl" id="kryptoTable"></table></div>
+    </div>
+  </section>
+
+  <!-- STUFE 1–3: Indizes zum Aufklappen -->
+  <section class="view" id="v-stufe1"><div class="markt-kopf muted" data-info></div><div class="indizes" data-stufe="1"></div></section>
+  <section class="view" id="v-stufe2"><div class="markt-kopf muted" data-info></div><div class="indizes" data-stufe="2"></div></section>
+  <section class="view" id="v-stufe3"><div class="markt-kopf muted" data-info></div><div class="indizes" data-stufe="3"></div></section>
+
+  <!-- TOPS & FLOPS -->
+  <section class="view" id="v-tops">
+    <div class="panel">
+      <div class="panel-head"><h2>Tops &amp; Flops – die letzten 3 Handelstage</h2><span class="muted" id="topsInfo"></span></div>
+      <div class="sanduhr" id="sanduhr"></div>
+    </div>
+  </section>
 </main>
 
 <div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
 <div class="toasts" id="toasts"></div>
 <script src="app.js"></script>
+<script src="markt.js"></script>
 </body>
 </html>

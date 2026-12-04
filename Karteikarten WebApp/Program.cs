@@ -43,6 +43,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHostedService<DemoSpeicherBereinigung>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.OpenSchafkopfRunner>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.SchafkopfBotDienst>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.BotHubFilter>();
@@ -980,6 +982,13 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             Karteikarten_WebApp.Services.Boerse.BoersenKurse.SymbolPruefen(s), range)));
     boerse.MapGet("/search", (string? q, HttpContext c) =>
         BoerseAusfuehren(c, async _ => await Karteikarten_WebApp.Services.Boerse.BoersenKurse.SucheAsync(q)));
+    // Reiter Krypto / Stufe 1–3 / Tops & Flops: gemeinsame Marktübersicht (Services/Boerse/BoersenMarkt.cs)
+    boerse.MapGet("/markt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
+        BoerseAusfuehren(c, _ => Task.FromResult<object?>(m.Markt())));
+    boerse.MapGet("/tops", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
+        BoerseAusfuehren(c, _ => Task.FromResult<object?>(m.TopsFlops())));
+    boerse.MapGet("/krypto", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarkt m) =>
+        BoerseAusfuehren(c, async _ => await m.KryptoAsync()));
     boerse.MapPost("/new", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.NeuesSpielAsync(n, await BoerseDaten(c)); return null; }));
     boerse.MapPost("/order", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

@@ -99,7 +99,7 @@ public static partial class BoersenKurse
         return rest > 0 ? (int)rest : 0;
     }
 
-    private static async Task<JsonElement> HoleJsonAsync(string url)
+    internal static async Task<JsonElement> HoleJsonAsync(string url)
     {
         var rest = PauseSekunden();
         if (rest > 0)

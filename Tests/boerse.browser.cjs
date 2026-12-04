@@ -67,6 +67,35 @@ const assert = require('node:assert/strict');
         await p.reload();
         await p.frameLocator('#boerse-rahmen').locator('#posTable tr[data-sym="SAP.DE"]').waitFor({ timeout: 20000 });
 
+        // Neue Reiter: Krypto, Stufe 1–3, Tops & Flops.
+        const s2 = p.frameLocator('#boerse-rahmen');
+        await s2.locator('#tabs button[data-view="krypto"]').click();
+        await s2.locator('#kryptoTable tr[data-s="BTC-EUR"]').waitFor({ timeout: 30000 });
+        assert.match(await s2.locator('#kryptoTable tr[data-s]').first().innerText(), /Bitcoin/, 'Bitcoin muss oben stehen.');
+        console.log('OK: Krypto-Reiter nach Marktkapitalisierung.');
+
+        await s2.locator('#tabs button[data-view="stufe1"]').click();
+        for (const name of ['DAX 40', 'S&P 500', 'Nasdaq 100', 'Dow Jones 30', 'Euro Stoxx 50'])
+            await s2.locator('#v-stufe1 summary', { hasText: name }).waitFor();
+        await s2.locator('#v-stufe1 details[data-id="dax"] summary').click();
+        await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s="SAP.DE"]').waitFor();
+        assert.equal(await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s]').count(), 40, 'DAX muss 40 Werte zeigen.');
+        await s2.locator('#v-stufe1 details[data-id="dax"] .markt-filter').fill('siemens');
+        assert.ok(await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s]').count() <= 3, 'Filter muss eingrenzen.');
+        await s2.locator('#v-stufe1 details[data-id="dax"] tr[data-s="SIE.DE"]').click();
+        await s2.locator('#instHead h1').waitFor({ timeout: 30000 });
+        console.log('OK: Stufe 1 aufklappbar, Klick öffnet Wert zum Handeln.');
+        for (const [stufe, name] of [['stufe2', 'MDAX 50'], ['stufe3', 'Russell 2000']]) {
+            await s2.locator(`#tabs button[data-view="${stufe}"]`).click();
+            await s2.locator(`#v-${stufe} summary`, { hasText: name }).waitFor();
+        }
+
+        await s2.locator('#tabs button[data-view="tops"]').click();
+        await s2.locator('#topsInfo').filter({ hasText: /Aktien aus allen Indizes/ }).waitFor({ timeout: 30000 });
+        const tops = await (await p.request.get(base + '/boerse/api/tops')).json();
+        assert.ok(Array.isArray(tops.tops) && Array.isArray(tops.flops));
+        console.log('OK: Tops & Flops antwortet (' + tops.anzahl + ' Aktien bisher geladen).');
+
         // Ungültiges Kürzel wird abgelehnt.
         const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));
         assert.equal(falsch.status(), 400);

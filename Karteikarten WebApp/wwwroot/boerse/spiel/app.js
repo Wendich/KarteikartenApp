@@ -111,6 +111,7 @@ function setView(v) {
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (S?.initialized) renderView();
   if (v === 'trade' && T.symbol && !T.quote && S?.initialized) openSymbol(T.symbol);
+  if (window.marktAnzeigen) window.marktAnzeigen(v);   // Reiter Krypto / Stufe 1–3 / Tops & Flops (markt.js)
 }
 $$('#tabs button').forEach(b => b.onclick = () => setView(b.dataset.view));
 

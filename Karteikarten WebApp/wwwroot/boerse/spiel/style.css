@@ -169,3 +169,39 @@ main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 .toast.err { border-left-color: var(--red); }
 .toast b { display: block; margin-bottom: 2px; }
 @keyframes tin { from { transform: translateY(10px); opacity: 0; } }
+
+/* Marktübersicht: Krypto, Stufe 1–3, Tops & Flops (markt.js) */
+.tabs { overflow-x: auto; }
+.tabs button { white-space: nowrap; }
+.markt-kopf { margin: 0 2px 12px; font-size: 13px; }
+.markt-filter { width: 100%; max-width: 360px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; }
+.indizes details { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; }
+.indizes summary { display: flex; align-items: center; gap: 14px; padding: 13px 18px; cursor: pointer; list-style: none; font-variant-numeric: tabular-nums; }
+.indizes summary::-webkit-details-marker { display: none; }
+.indizes summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+.indizes details[open] summary::before { transform: rotate(90deg); }
+.indizes summary .n { font-weight: 650; font-size: 15px; min-width: 150px; }
+.indizes summary .stand { margin-left: auto; text-align: right; }
+.indizes .inhalt { padding: 0 18px 14px; }
+.indizes .hinweis { font-size: 13px; margin: 0 0 10px; }
+.tbl th.sort { cursor: pointer; }
+.tbl th.sort:hover { color: var(--text); }
+.tbl th.sort.on::after { content: " ▾"; }
+.tbl th.sort.on.auf::after { content: " ▴"; }
+.tbl tr.aus td { opacity: .5; cursor: default; }
+
+/* Sanduhr: oben die Gewinner (breit → schmal), unten die Verlierer (schmal → breit) */
+.sanduhr { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-variant-numeric: tabular-nums; }
+.sanduhr .zeile { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 5px 12px;
+  border-radius: 8px; cursor: pointer; min-width: 300px; border: 1px solid transparent; }
+.sanduhr .zeile:hover { border-color: var(--accent); }
+.sanduhr .zeile .rang { color: var(--muted); font-size: 12px; text-align: right; }
+.sanduhr .zeile .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sanduhr .zeile .nm small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.sanduhr .zeile .px { color: var(--muted); font-size: 12.5px; }
+.sanduhr .zeile .p { font-weight: 700; min-width: 76px; text-align: right; }
+.sanduhr .top { background: var(--green-bg); }
+.sanduhr .flop { background: var(--red-bg); }
+.sanduhr .hals { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; margin: 8px 0; }
+.sanduhr .hals::before, .sanduhr .hals::after { content: ""; width: 60px; border-top: 1px solid var(--border); }
+@media (max-width: 700px) { .sanduhr .zeile { width: 100% !important; min-width: 0; } .sanduhr .zeile .px { display: none; } }
