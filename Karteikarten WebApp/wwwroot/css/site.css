@@ -27,6 +27,62 @@ body, button, input, select, textarea, optgroup {
   font-family: var(--bh-schrift);
 }
 
+/* Kompakte Seite (2026-12-05): schmalere Inhaltsspalte und kleinere Abstände. */
+body.schmale-seite > .container {
+  max-width: 900px;
+}
+
+p, ul, ol, dl, pre, blockquote, figure, table {
+  margin-bottom: 0.5rem;
+}
+
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
+  margin-bottom: 0.3rem;
+}
+
+main {
+  padding-top: 0.5rem;
+}
+
+.card-body {
+  padding: 0.6rem 0.75rem;
+}
+
+.card-header, .card-footer {
+  padding: 0.4rem 0.75rem;
+}
+
+.btn {
+  --bs-btn-padding-y: 0.25rem;
+  --bs-btn-padding-x: 0.6rem;
+}
+
+.form-control, .form-select {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+.navbar {
+  --bs-navbar-padding-y: 0.25rem;
+}
+
+.list-group-item {
+  padding: 0.35rem 0.75rem;
+}
+
+.mb-4 { margin-bottom: 1rem !important; }
+.mb-5 { margin-bottom: 1.5rem !important; }
+.mt-4 { margin-top: 1rem !important; }
+.mt-5 { margin-top: 1.5rem !important; }
+.my-4 { margin-top: 1rem !important; margin-bottom: 1rem !important; }
+.my-5 { margin-top: 1.5rem !important; margin-bottom: 1.5rem !important; }
+.py-4 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+.py-5 { padding-top: 1.5rem !important; padding-bottom: 1.5rem !important; }
+.p-4 { padding: 1rem !important; }
+.p-5 { padding: 1.5rem !important; }
+.g-4, .gy-4 { --bs-gutter-y: 1rem; }
+.g-4, .gx-4 { --bs-gutter-x: 1rem; }
+
 h1, h2, h3, h4, h5, h6,
 .h1, .h2, .h3, .h4, .h5, .h6,
 .display-1, .display-2, .display-3, .display-4, .display-5, .display-6,

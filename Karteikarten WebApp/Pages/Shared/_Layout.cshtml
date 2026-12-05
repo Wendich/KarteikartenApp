@@ -90,8 +90,11 @@
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Community/Index", StringComparison.OrdinalIgnoreCase);
+    // Spiele und Chats brauchen die volle Breite, alle anderen Seiten bekommen die schmale Spalte.
+    var breiteSeite = festeChatSeite || aktuelleSeite.StartsWith("/Spiele/", StringComparison.OrdinalIgnoreCase);
+    var bodyKlassen = (festeChatSeite ? "chat-seite " : "") + (breiteSeite ? "breite-seite" : "schmale-seite");
 }
-<body class="@(festeChatSeite ? "chat-seite" : "")" data-user="@User.Identity?.Name">
+<body class="@bodyKlassen" data-user="@User.Identity?.Name">
     <header>
         <nav class="navbar navbar-expand-xl navbar-dark bg-primary shadow">
             <div class="container">
