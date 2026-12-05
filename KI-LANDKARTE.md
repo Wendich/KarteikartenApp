@@ -97,7 +97,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `KartenImport.cs`, `KartenCsv.cs`, `QuizletPdf.cs` | Karten importieren (CSV, Quizlet-PDF). CSV-Import für neue und bestehende Stapel: `KartenImport.CsvHinzufuegenAsync`. |
 | `InhaltPflege.cs`, `BildSpeicher.cs` | Bilder/Inhalte speichern und aufräumen. |
 | `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |
-| `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste), Versionen, Text. |
+| `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste, Übernahme ins Konto beim Anmelden), Versionen, Text. |
 | `LernFortschritt.cs` | Lernserie und Tagesprotokoll. |
 | `GruppenDienst.cs` | Gruppen-Auswahl in Stapel-Formularen. |
 | `VokabelSets.cs` | Mitgelieferte Vokabelsets. |

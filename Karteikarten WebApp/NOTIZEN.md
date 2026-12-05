@@ -46,8 +46,10 @@ erst durch erneutes Speichern der Freigabe wieder nutzbar.
 90 Tage nach seiner Erstellung ab. Löschen der Cookies, Browserwechsel oder das
 Schließen einer privaten Browsersitzung kann den Bearbeitungszugriff verlieren
 lassen. Der Warnhinweis erscheint in Übersicht, Editor und Freigabeformular.
-Wichtige Texte über die vorhandenen HTML-/Text-Exporte sichern. Anmelden übernimmt
-Gastnotizen nicht automatisch in ein Konto. Angemeldete Nutzer können eine aktive
+Wichtige Texte über die vorhandenen HTML-/Text-Exporte sichern. Registrieren, Anmelden und
+Passwort-Zurücksetzen übernehmen die Gastnotizen dieses Browsers automatisch ins Konto
+(`NotizZugriff.GastnotizenUebernehmenAsync`): UserId wird gesetzt, GastBesitzHash und
+OrdnerId geleert, das Gast-Cookie gelöscht und eine Meldung angezeigt. Angemeldete Nutzer können eine aktive
 geteilte Notiz mit der vorhandenen Kopierfunktion als eigene private Kopie sichern.
 Ein Leselink ersetzt niemals die Besitz-Capability. Heruntergeladene Kopien bleiben
 auch nach Widerruf/Ablauf beim Empfänger.

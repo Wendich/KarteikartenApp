@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Karteikarten_WebApp.Data;
 using Karteikarten_WebApp.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace Karteikarten_WebApp.Services;
 
@@ -57,6 +58,38 @@ public static class NotizZugriff
         var hash = GastHash(context);
         return hash != "" && notiz.UserId == "" && notiz.GastBesitzHash == hash;
     }
+
+    /// <summary>
+    /// Übernimmt nach Anmeldung oder Registrierung die Gastnotizen dieses Browsers ins Konto
+    /// und löscht danach das Gast-Cookie. Gibt die Anzahl übernommener Notizen zurück.
+    /// Der Besitznachweis ist derselbe wie beim Bearbeiten: das Cookie im Browser.
+    /// </summary>
+    public static async Task<int> GastnotizenUebernehmenAsync(AppDbContext db, HttpContext context, string benutzername)
+    {
+        var hash = GastHash(context);
+        if (hash == "" || string.IsNullOrWhiteSpace(benutzername))
+            return 0;
+
+        var notizen = await db.Notizen
+            .Where(n => n.UserId == "" && n.GastBesitzHash == hash)
+            .ToListAsync();
+        foreach (var notiz in notizen)
+        {
+            notiz.UserId = benutzername;
+            notiz.GastBesitzHash = "";
+            notiz.OrdnerId = null; // Gäste haben keine Ordner.
+        }
+        if (notizen.Count > 0)
+            await db.SaveChangesAsync();
+
+        context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
+        context.Items.Remove(ItemName);
+        return notizen.Count;
+    }
+
+    public static string UebernahmeMeldung(int anzahl) => anzahl == 1
+        ? "📝 1 Gastnotiz aus diesem Browser wurde in dein Konto übernommen."
+        : $"📝 {anzahl} Gastnotizen aus diesem Browser wurden in dein Konto übernommen.";
 
     public static void BesitzerSetzen(Notiz notiz, HttpContext context)
     {

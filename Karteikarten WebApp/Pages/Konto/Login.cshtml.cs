@@ -53,6 +53,10 @@ public class LoginModel : PageModel
         var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
 
+        var uebernommen = await NotizZugriff.GastnotizenUebernehmenAsync(_db, HttpContext, benutzer.Benutzername);
+        if (uebernommen > 0)
+            TempData["Meldung"] = NotizZugriff.UebernahmeMeldung(uebernommen);
+
         return Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl!) : RedirectToPage("/Index");
     }
 }

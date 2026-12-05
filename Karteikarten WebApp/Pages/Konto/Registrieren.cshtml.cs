@@ -88,6 +88,9 @@ public class RegistrierenModel : PageModel
         // Direkt nach der Registrierung anmelden.
         var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
+        var uebernommen = await NotizZugriff.GastnotizenUebernehmenAsync(_db, HttpContext, benutzer.Benutzername);
+        if (uebernommen > 0)
+            TempData["Meldung"] = NotizZugriff.UebernahmeMeldung(uebernommen);
 
         TempData["Wiederherstellungscode"] = code;
         return RedirectToPage("/Konto/Wiederherstellungscode");

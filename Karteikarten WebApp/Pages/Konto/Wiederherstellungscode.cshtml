@@ -5,6 +5,10 @@
 }
 <div class="container my-4" style="max-width:560px;">
     <h1 class="h3">Wiederherstellungscode</h1>
+    @if (TempData["Meldung"] is string meldung)
+    {
+        <div class="alert alert-info">@meldung</div>
+    }
     @if (Model.Code is not null)
     {
         <div class="alert alert-success">
