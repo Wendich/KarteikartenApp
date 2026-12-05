@@ -1,13 +1,37 @@
 /* ### AUSBAUSTAND 2026-10-24-A (Bilder, Umdreh-Animation, Scroll-Fix) ### */
 
+/* Schrift und Zeilenabstand für die ganze Seite (2026-12-05):
+   Times New Roman, etwas größer, Zeilenabstand = Schrifthöhe + 0,25 mm. */
+:root {
+  --bh-schrift: "Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif;
+  --bh-zeile: calc(1em + 0.25mm);
+  --bs-font-sans-serif: var(--bh-schrift);
+  --bs-body-font-family: var(--bh-schrift);
+}
+
 html {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 @media (min-width: 768px) {
   html {
-    font-size: 16px;
+    font-size: 17px;
   }
+}
+
+body, body * {
+  line-height: var(--bh-zeile);
+}
+
+body, button, input, select, textarea, optgroup {
+  font-family: var(--bh-schrift);
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6,
+.display-1, .display-2, .display-3, .display-4, .display-5, .display-6,
+.lead, p, li, td, th, label, small, .small {
+  line-height: var(--bh-zeile);
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
@@ -393,7 +417,7 @@ a:hover .kachel {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   outline: none;
   font-size: 1.15rem;
-  line-height: 1.6;
+  line-height: var(--bh-zeile);
 }
 
 .editor-area h1 { font-size: 2rem; }
@@ -974,7 +998,7 @@ a.gruppen-badge:hover {
 .editor-area pre { background: #f1f3f5; padding: 0.75rem; border-radius: 0.4rem; white-space: pre-wrap; }
 .editor-area ul.checkliste { list-style: none; padding-left: 0.25rem; }
 .editor-area ul.checkliste > li { position: relative; padding-left: 1.8rem; }
-.editor-area ul.checkliste > li::before { content: "☐"; position: absolute; left: 0; cursor: pointer; font-size: 1.2em; line-height: 1.3; }
+.editor-area ul.checkliste > li::before { content: "☐"; position: absolute; left: 0; cursor: pointer; font-size: 1.2em; line-height: var(--bh-zeile); }
 .editor-area ul.checkliste > li.erledigt { text-decoration: line-through; color: #868e96; }
 .editor-area ul.checkliste > li.erledigt::before { content: "☑"; color: #198754; }
 @media print {

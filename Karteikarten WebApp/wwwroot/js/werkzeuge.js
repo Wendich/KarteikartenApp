@@ -82,7 +82,7 @@
                     ctx.translate(mitte, mitte);
                     ctx.rotate(winkel + (i + 0.5) * schritt);
                     ctx.fillStyle = textFarbe;
-                    ctx.font = "600 " + schrift + "px system-ui, sans-serif";
+                    ctx.font = "600 " + schrift + "px \"Times New Roman\", Times, serif";
                     ctx.textAlign = "right";
                     ctx.textBaseline = "middle";
                     const text = f[i].length > 18 ? f[i].slice(0, 17) + "…" : f[i];

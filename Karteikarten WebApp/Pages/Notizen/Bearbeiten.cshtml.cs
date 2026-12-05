@@ -242,7 +242,7 @@ public class BearbeitenModel : PageModel
 
         var html = "<!DOCTYPE html>\n<html lang=\"de\"><head><meta charset=\"utf-8\" /><title>"
                    + WebUtility.HtmlEncode(notiz.Titel)
-                   + "</title><style>body{font-family:sans-serif;max-width:800px;margin:2rem auto;line-height:1.6}</style></head><body><h1>"
+                   + "</title><style>body{font-family:\"Times New Roman\",Times,serif;max-width:800px;margin:2rem auto;line-height:calc(1em + 0.25mm)}</style></head><body><h1>"
                    + WebUtility.HtmlEncode(notiz.Titel) + "</h1>\n"
                    + HtmlBereinigung.Bereinigen(notiz.Inhalt)
                    + "\n</body></html>";
