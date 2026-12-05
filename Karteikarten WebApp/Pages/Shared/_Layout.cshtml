@@ -95,105 +95,107 @@
     var bodyKlassen = (festeChatSeite ? "chat-seite " : "") + (breiteSeite ? "breite-seite" : "schmale-seite");
 }
 <body class="@bodyKlassen" data-user="@User.Identity?.Name">
-    <header>
-        <nav class="navbar navbar-expand-xl navbar-dark bg-primary shadow">
-            <div class="container">
-                <div class="d-flex flex-column align-items-start me-3">
-                    <a class="navbar-brand fw-bold mb-0" asp-page="/Index">BlueprintHub</a>
+    <header class="seitenleiste">
+        <nav class="navbar navbar-expand-xl navbar-dark bg-primary shadow seitenleiste-nav">
+            <div class="seitenleiste-kopf">
+                <div class="d-flex flex-column align-items-start">
+                    <a class="navbar-brand fw-bold mb-0 me-0" asp-page="/Index">blueprinthub.org</a>
                     <span class="badge rounded-pill bg-primary border border-light text-light">Beta</span>
                 </div>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#hauptnavigation"
                         aria-controls="hauptnavigation" aria-expanded="false" aria-label="Navigation öffnen oder schließen">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="collapse navbar-collapse" id="hauptnavigation">
-                    <ul class="navbar-nav flex-column flex-xl-row flex-wrap gap-1 me-auto">
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(karteikartenAktiv ? "active" : "")" asp-page="/Index">📇 Karteikarten</a>
-                        </li>
-                        @if (kartenKiSichtbar)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten@(KartenKiAuftraegeDienst.Laeuft(User.Identity?.Name) ? " ⏳" : "")</a>
-                            </li>
-                        }
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(oeffentlichAktiv ? "active" : "")" asp-page="/Karten/Oeffentlich" id="nav-oeffentlich">🌍 Öffentliche Karteikarten</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
-                        </li>
-                        @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
-                            </li>
-                        }
-                        <li class="nav-item dropdown">
-                            <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🎮 Webspiele</a>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-page="/Spiele/Index">Alle Webspiele</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                @foreach (var spiel in Karteikarten_WebApp.Spiele.SpielKatalog.Alle)
-                                {
-                                    <li><a class="dropdown-item @(aktuelleSeite.Equals(spiel.Seite, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="@spiel.Seite">@spiel.Titel</a></li>
-                                }
-                            </ul>
-                        </li>
-                        @if (angemeldet)
-                        {
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(boerseAktiv ? "active" : "")" asp-page="/Boerse/Index" id="nav-boerse">📈 Börsenspiel</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
-                        </li>
-                        }
-                    </ul>
-                    <div class="nav-account-actions d-flex flex-column gap-2 py-2 py-xl-0">
-                        @if (StatistikZugriff.IstAdm(User))
-                        {
-                            <a class="btn btn-sm btn-outline-light @(statistikAktiv ? "active" : "")" asp-page="/Statistik/Index">Statistiken</a>
-                        }
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <div class="nav-account-row">
-                                <span class="text-white small">👤 @User.Identity.Name</span>
-                                <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
-                                <div class="dropdown">
-                                    <button type="button" id="einstellungen-knopf" class="btn btn-outline-light btn-sm dropdown-toggle @(einstellungenAktiv ? "active" : "")"
-                                            data-bs-toggle="dropdown" aria-expanded="false">⚙️ Einstellungen</button>
-                                    <ul class="dropdown-menu dropdown-menu-end" id="einstellungen-menue">
-                                        <li><a class="dropdown-item" asp-page="/Konto/PasswortAendern">🔒 Passwort ändern</a></li>
-                                        <li><a class="dropdown-item" asp-page="/Konto/Ki">🤖 KI &amp; API-Schlüssel</a></li>
-                                        <li><a class="dropdown-item" asp-page="/Konto/PcBruecke" title="KI auf dem eigenen PC programmieren lassen">🖥️ PC-Brücke</a></li>
-                                        <li><a class="dropdown-item" asp-page="/Konto/Wiederherstellungscode" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a></li>
-                                        <li>
-                                            <form method="post" asp-page="/Konto/Abmelden" class="m-0">
-                                                <button type="submit" class="dropdown-item">🚪 Abmelden</button>
-                                            </form>
-                                        </li>
-                                        <li><a class="dropdown-item text-danger" asp-page="/Konto/Loeschen" title="Konto und alle Daten löschen">🗑️ Konto löschen</a></li>
-                                        <li><hr class="dropdown-divider"></li>
-                                        <li><a class="dropdown-item @(infoAktiv ? "active" : "")" asp-page="/Info">ℹ️ Info &amp; Wiki</a></li>
-                                    </ul>
+            </div>
+            <div class="collapse navbar-collapse" id="hauptnavigation">
+                <div class="nav-account-actions">
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <button type="button" id="einstellungen-knopf" class="btn btn-outline-light btn-sm w-100 text-start dropdown-toggle @(einstellungenAktiv ? "active" : "")"
+                                data-bs-toggle="collapse" data-bs-target="#einstellungen-menue" aria-controls="einstellungen-menue" aria-expanded="false">⚙️ Einstellungen</button>
+                        <div class="collapse" id="einstellungen-menue">
+                            <div class="einstellungen-inhalt">
+                                <div class="nav-account-row">
+                                    <span class="text-white small">👤 @User.Identity.Name</span>
+                                    <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
                                 </div>
+                                @if (StatistikZugriff.IstAdm(User))
+                                {
+                                    <a class="btn btn-sm btn-outline-light w-100 @(statistikAktiv ? "active" : "")" asp-page="/Statistik/Index">Statistiken</a>
+                                }
+                                <ul class="list-unstyled m-0">
+                                    <li><a class="dropdown-item" asp-page="/Konto/PasswortAendern">🔒 Passwort ändern</a></li>
+                                    <li><a class="dropdown-item" asp-page="/Konto/Ki">🤖 KI &amp; API-Schlüssel</a></li>
+                                    <li><a class="dropdown-item" asp-page="/Konto/PcBruecke" title="KI auf dem eigenen PC programmieren lassen">🖥️ PC-Brücke</a></li>
+                                    <li><a class="dropdown-item" asp-page="/Konto/Wiederherstellungscode" title="Wiederherstellungscode erzeugen">🔑 Wiederherstellungscode</a></li>
+                                    <li>
+                                        <form method="post" asp-page="/Konto/Abmelden" class="m-0">
+                                            <button type="submit" class="dropdown-item">🚪 Abmelden</button>
+                                        </form>
+                                    </li>
+                                    <li><a class="dropdown-item text-danger-emphasis" asp-page="/Konto/Loeschen" title="Konto und alle Daten löschen">🗑️ Konto löschen</a></li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item @(infoAktiv ? "active" : "")" asp-page="/Info">ℹ️ Info &amp; Wiki</a></li>
+                                </ul>
                             </div>
-                        }
-                        else
-                        {
-                            <div class="d-flex align-items-center justify-content-xl-end flex-wrap gap-2">
-                                <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
-                                <a asp-page="/Konto/Login" class="btn btn-outline-light btn-sm">Anmelden</a>
-                                <a asp-page="/Konto/Registrieren" class="btn btn-light btn-sm">Registrieren</a>
-                                <a asp-page="/Info" class="btn btn-outline-light btn-sm @(infoAktiv ? "active" : "")" title="Info &amp; Wiki">ℹ️ Info</a>
-                            </div>
-                        }
-                    </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
+                            <a asp-page="/Konto/Login" class="btn btn-outline-light btn-sm">Anmelden</a>
+                            <a asp-page="/Konto/Registrieren" class="btn btn-light btn-sm">Registrieren</a>
+                            <a asp-page="/Info" class="btn btn-outline-light btn-sm @(infoAktiv ? "active" : "")" title="Info &amp; Wiki">ℹ️ Info</a>
+                        </div>
+                    }
                 </div>
+                <ul class="navbar-nav flex-column gap-1">
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(karteikartenAktiv ? "active" : "")" asp-page="/Index">📇 Karteikarten</a>
+                    </li>
+                    @if (kartenKiSichtbar)
+                    {
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(kartenKiAktiv ? "active" : "")" asp-page="/KartenKi/Index">🤖 KI-Karteikarten@(KartenKiAuftraegeDienst.Laeuft(User.Identity?.Name) ? " ⏳" : "")</a>
+                        </li>
+                    }
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(oeffentlichAktiv ? "active" : "")" asp-page="/Karten/Oeffentlich" id="nav-oeffentlich">🌍 Öffentliche Karteikarten</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
+                    </li>
+                    @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
+                    {
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
+                        </li>
+                    }
+                    <li class="nav-item dropdown">
+                        <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">🎮 Webspiele</a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" asp-page="/Spiele/Index">Alle Webspiele</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            @foreach (var spiel in Karteikarten_WebApp.Spiele.SpielKatalog.Alle)
+                            {
+                                <li><a class="dropdown-item @(aktuelleSeite.Equals(spiel.Seite, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="@spiel.Seite">@spiel.Titel</a></li>
+                            }
+                        </ul>
+                    </li>
+                    @if (angemeldet)
+                    {
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(boerseAktiv ? "active" : "")" asp-page="/Boerse/Index" id="nav-boerse">📈 Börsenspiel</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
+                    </li>
+                    }
+                </ul>
             </div>
         </nav>
     </header>

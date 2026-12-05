@@ -13,9 +13,10 @@ html {
   font-size: 15px;
 }
 
+/* Ab Tablet-Breite wie mit 160 % Browser-Zoom geöffnet (17 px × 1,6). */
 @media (min-width: 768px) {
   html {
-    font-size: 17px;
+    font-size: 27.2px;
   }
 }
 
@@ -29,7 +30,7 @@ body, button, input, select, textarea, optgroup {
 
 /* Kompakte Seite (2026-12-05): schmalere Inhaltsspalte und kleinere Abstände. */
 body.schmale-seite > .container {
-  max-width: 900px;
+  max-width: 56rem; /* wächst mit der Schriftgröße mit, wie beim Browser-Zoom */
 }
 
 p, ul, ol, dl, pre, blockquote, figure, table {
@@ -354,25 +355,128 @@ a:hover .kachel {
   background-color: #fff;
 }
 
+/* ===== Seitenleiste links (2026-12-05) =====
+   Oben Name + Beta, darunter „Einstellungen“ zum Aufklappen, darunter die Reiter.
+   Auf schmalen Bildschirmen (< 1200 px) bleibt es eine Leiste oben mit Menü-Knopf. */
+.seitenleiste-nav {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0.4rem 0.75rem;
+}
+
+.seitenleiste-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.seitenleiste-nav .navbar-collapse {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .nav-account-actions {
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0;
+  margin-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.einstellungen-inhalt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+}
+
+.einstellungen-inhalt .dropdown-item {
+  color: #fff;
+  border-radius: 0.4rem;
+  padding: 0.2rem 0.5rem;
+  white-space: normal;
+}
+
+.einstellungen-inhalt .dropdown-item:hover,
+.einstellungen-inhalt .dropdown-item:focus,
+.einstellungen-inhalt .dropdown-item.active {
+  color: #0a58ca;
+  background-color: #fff;
+}
+
+.einstellungen-inhalt .dropdown-divider {
+  border-color: rgba(255, 255, 255, 0.35);
+  margin: 0.2rem 0;
 }
 
 .nav-account-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
+.seitenleiste .navbar-brand {
+  font-size: 0.95rem;
+  padding: 0;
+}
+
+.seitenleiste .nav-tab {
+  white-space: normal;
+  font-size: 0.8rem;
+}
+
+.seitenleiste .btn-sm,
+.einstellungen-inhalt .dropdown-item,
+.einstellungen-inhalt .small {
+  font-size: 0.75rem;
+}
+
+.seitenleiste .navbar-nav .dropdown-menu {
+  position: static;
+  margin-top: 0.2rem;
+}
+
 @media (min-width: 1200px) {
-  .nav-account-actions {
-    min-width: max-content;
+  :root {
+    --seitenleiste-breite: 11rem;
   }
 
-  .nav-account-row {
+  .seitenleiste {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--seitenleiste-breite);
+    z-index: 1030;
+  }
+
+  .seitenleiste-nav {
+    height: 100%;
+    overflow-y: auto;
     flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .seitenleiste-nav.navbar-expand-xl .navbar-collapse {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    flex-grow: 0;
+  }
+
+  .seitenleiste-nav.navbar-expand-xl .navbar-nav {
+    flex-direction: column;
+  }
+
+  .seitenleiste-nav.navbar-expand-xl .navbar-nav .dropdown-menu {
+    position: static;
+  }
+
+  body {
+    padding-left: var(--seitenleiste-breite);
   }
 }
 

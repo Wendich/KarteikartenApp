@@ -39,7 +39,7 @@ In Befehlen immer in Anführungszeichen setzen: `"Karteikarten WebApp/Pages/Inde
 |---|---|
 | `Program.cs` | Start der App (~1000 Zeilen): Dienste, Sicherheit (CSP), Anmeldung, Datenbank-Angleichung, Routen, Spiele-Hubs. Nur gezielt mit ab_zeile/zeilen lesen. |
 | `Pages/` | Alle Seiten. Jede Seite = 2 Dateien: `Name.cshtml` (HTML) + `Name.cshtml.cs` (C#-Logik). |
-| `Pages/Shared/_Layout.cshtml` | Rahmen jeder Seite: Kopf, Navigationsleiste, Fußzeile, eingebundene CSS/JS. |
+| `Pages/Shared/_Layout.cshtml` | Rahmen jeder Seite: Seitenleiste links (ab 1200 px fest; oben Name + Beta, darunter aufklappbare „Einstellungen“ `#einstellungen-menue`, darunter die Reiter; schmaler: Leiste oben mit Menü-Knopf), Fußzeile, eingebundene CSS/JS. Body-Klasse `schmale-seite` (Inhalt max. 56rem) bzw. `breite-seite` (Spiele, Chats). |
 | `Pages/Shared/_*.cshtml` | Wiederverwendbare Teilstücke (Partials), z. B. `_StapelAnlegen.cshtml`. |
 | `Pages/Shared/_StapelAnlegenTabs.cshtml` | Reiter beim Anlegen eines Stapels (Startseite und /stapel/neu): Manuell, Quizlet-PDF, CSV, KI-Karteikarten (KI nur mit Freigabe). |
 | `Models/` | Datenklassen = Datenbanktabellen (Stapel, Karte, Notiz, Benutzer, Chat, Artikel …). |
@@ -163,7 +163,7 @@ Regeln daraus:
 | Aufgabe | Dateien |
 |---|---|
 | Text oder Aussehen einer Seite ändern | `Pages/<Bereich>/<Seite>.cshtml`, ggf. `wwwroot/css/site.css` |
-| Eintrag in der Navigationsleiste oder Fußzeile | `Pages/Shared/_Layout.cshtml` |
+| Eintrag in der Seitenleiste (Navigation) oder Fußzeile | `Pages/Shared/_Layout.cshtml` |
 | Neues Werkzeug | genau die 4 Stellen aus dem Arbeitsprompt + Browser-Test (Vorbild „pomodoro“, „gluecksrad“) |
 | Werkzeug-Erklärtext / FAQ | `Services/WerkzeugTexte.cs` |
 | Neues Webspiel in der Übersicht | Eintrag in `Spiele/SpielKatalog.cs` + Seite in `Pages/Spiele/<Name>/` |
@@ -258,7 +258,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.
 
 ## Designs / Hintergrundfarben (Stand Dezember 2026)
-- Knopf `#theme-toggle` (neben dem Namen) wechselt reihum: dunkel → hell → 10 Farben nach Farbton sortiert (`window.BH_FARBEN` im Kopf von
+- Knopf `#theme-toggle` (neben dem Namen im Einstellungen-Bereich der Seitenleiste) wechselt reihum: dunkel → hell → 10 Farben nach Farbton sortiert (`window.BH_FARBEN` im Kopf von
   `_Layout.cshtml`) → wieder dunkel. Logik in `site.js`; gespeichert in localStorage `karteikarten-farbe`
   (`karteikarten-theme` bleibt light/dark, damit der Taschenrechner-Rahmen mitwechselt).
 - `BH_FARBE_ANWENDEN` wählt per WCAG-Kontrast schwarze oder weiße Schrift (`data-farbe="hell|dunkel"`, passendes
