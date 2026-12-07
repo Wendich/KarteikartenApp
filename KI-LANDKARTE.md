@@ -47,13 +47,13 @@ In Befehlen immer in Anführungszeichen setzen: `"Karteikarten WebApp/Pages/Inde
 | `Data/DatenbankSchema.cs` | Ergänzt fehlende Spalten beim Start (siehe Abschnitt 6). |
 | `Data/Vokabelsets/`, `Data/Tools/` | Mitgelieferte Daten (Vokabeln, Schafkopf-Regeln). |
 | `Services/` | Hilfsklassen mit Logik, die mehrere Seiten nutzen (siehe unten). |
-| `Spiele/` | Spiellogik in C# (Schafkopf, Schnapsen, Uno, OpenTTD) und `SpielKatalog.cs`. |
+| `Spiele/` | Spiellogik in C# (Schafkopf, Schnapsen, Uno) und `SpielKatalog.cs`. |
 | `wwwroot/` | Statische Dateien, die der Browser direkt lädt. |
 | `wwwroot/css/site.css` | Das eine eigene Stylesheet der Seite. |
 | `wwwroot/js/` | Eigenes JavaScript (eine Datei je Bereich, siehe unten). |
-| `wwwroot/spiele/` | Fertige Spiel-Dateien (OpenTTD als WebAssembly, Blockerino, Uno …). Nicht von Hand ändern. |
+| `wwwroot/spiele/` | Fertige Spiel-Dateien (Blockerino, Uno …). Nicht von Hand ändern. |
 | `wwwroot/lib/` | Fremdbibliotheken. Nie ändern. |
-| `App_Data/` | OpenTTD-Server. Nie ändern. |
+| `App_Data/` | Downloads der PC-Brücke (nicht in Git). Nie ändern. |
 | `appsettings*.json` | Einstellungen. Nicht ändern (Produktion hat eigene Werte). |
 | `bin/`, `obj/`, `karteikarten.db*` | Vom Bauen bzw. Laufen erzeugt. Nie ändern, nie committen. |
 | `NOTIZEN.md` | Beschreibung des Notizen-Bereichs (Gäste, Teilen, Reiter). |
@@ -118,7 +118,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
 | `oeffentlich-lernen.js` | Lernen öffentlicher Stapel. |
 | `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
-| `demo.js`, `vorlesen.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `openttd-lobby.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
+| `demo.js`, `vorlesen.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
 

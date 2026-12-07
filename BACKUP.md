@@ -43,7 +43,7 @@ Details: [Umami-Exporter](deploy/backup/README.md).
 ## Enthaltener Bestand
 
 - Gesamter Projektordner einschließlich Quellcode, Build-Ordner, `.env`-Dateien,
-  Uploads/Bilder/PDFs, Spiele, OpenTTD-Engine, Quellen/Lizenzen und nativem Server.
+  Uploads/Bilder/PDFs, Spiele, Quellen/Lizenzen.
 - Konsistenter SQLite-Online-Snapshot statt der ungeprüften laufenden DB/WAL/SHM.
 - Konsistenter PostgreSQL-Custom-Dump der Umami-Datenbank. Vor dem Export erfolgt
   eine echte Wiederherstellung in einer eigenen temporären Datenbank im
@@ -62,9 +62,8 @@ Dies ist eine vollständige Sicherung der dauerhaft gespeicherten **App**, kein
 Festplattenabbild und keine Sicherung fremder Benutzerprofile/Dienste. Auf einem
 anderen Rechner sind Linux, .NET 10, Docker/Compose und Caddy neu bereitzustellen.
 Docker-Images kommen aus den dokumentierten Versionsständen der Compose-Datei;
-Caddy kann Zertifikate erneut beziehen. Flüchtige OpenTTD-Räume sind bewusst
-temporär und müssen vor dem Verlassen als Spielstand exportiert werden.
-Gast-Karteikarten und OpenTTD-Spielstände **anderer Nutzerbrowser** sind nicht auf
+Caddy kann Zertifikate erneut beziehen.
+Gast-Karteikarten **anderer Nutzerbrowser** sind nicht auf
 dem Server verfügbar und können nicht automatisch auf dessen USB-Stick gesichert
 werden. Dafür die vorhandenen JSON-/Spielstand-Exporte verwenden.
 
@@ -119,7 +118,7 @@ vier Stellen:
 
 | Was | Wie |
 |---|---|
-| App, `dotnet build`, Sicherungsschleife, OpenTTD-Server | `start-server.sh` wechselt einmal per `taskset` und vererbt die Bindung an alle Kindprozesse |
+| App, `dotnet build`, Sicherungsschleife | `start-server.sh` wechselt einmal per `taskset` und vererbt die Bindung an alle Kindprozesse |
 | Umami und PostgreSQL | `cpuset` in `deploy/umami/compose.knoten0.yaml` |
 | `caddy`, `docker`, `containerd` | `CPUAffinity=` in `/etc/systemd/system/<dienst>.service.d/cpu-knoten0.conf` |
 | Einmalige Einrichtungsskripte | eigener `taskset`-Selbstaufruf |
@@ -476,7 +475,7 @@ alles Weitere: Jede KI-Änderung wird ein eigener Commit und lässt sich mit
 | `karteikarten.db`, `wwwroot/uploads/` | Daten der Benutzer |
 | `appsettings.Production.json` | maschinenspezifisch, enthält die Freigabeliste |
 | `bin/`, `obj/`, `.vs/` | Bauergebnisse |
-| `App_Data/openttd/server/`, `openschafkopf`, `spiele/openttd/engine/` | Fremdmaterial und kompilierte Programme (87 MB) |
+| `openschafkopf` | Fremdmaterial und kompilierte Programme |
 
 Dadurch bleibt das Repository bei rund 30 MB statt 264 MB. Der vollständige
 Bestand — inklusive Datenbank und Spieldateien — kommt weiterhin ausschließlich

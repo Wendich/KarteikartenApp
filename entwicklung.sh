@@ -27,7 +27,7 @@ SERVER_LOG="$LAUF/testserver.log"
 
 # Testgruppen. "standard" läuft bei "pruefen" ohne weitere Angabe.
 GRUPPE_STANDARD=(navigation gastkarten notizen rechner gluecksrad kartenki werkzeuge farben)
-GRUPPE_SPIELE=(spiele-regression openttd openttd.lobby openttd.multiplayer boerse)
+GRUPPE_SPIELE=(spiele-regression boerse)
 GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test py:git_abgleich_test)
 
 rot=$'\e[31m'; gruen=$'\e[32m'; gelb=$'\e[33m'; normal=$'\e[0m'
@@ -440,13 +440,6 @@ befehl_deploy() {
     cp -a "$APP/bin/Release/net10.0" "$neu.teil" && mv -T "$neu.teil" "$neu" \
         || { schlecht "Version konnte nicht abgelegt werden."; return 1; }
 
-    # Laufende OpenTTD-Mehrspielerräume gehen beim Neustart verloren.
-    local raeume
-    raeume="$(curl --noproxy '*' --silent --max-time 3 \
-              "http://127.0.0.1:$PROD_PORT/spiele/openttd/raeume" 2>/dev/null \
-              | grep -o '"id"' | wc -l)"
-    [ "${raeume:-0}" -gt 0 ] && hinweis "$raeume offene OpenTTD-Räume gehen beim Neustart verloren."
-
     if version_starten "$neu"; then
         gut "Ausgeliefert: $(basename "$neu")"
         versionen_aufraeumen
@@ -543,7 +536,7 @@ BlueprintHub – Werkzeugkiste
 
 Namen und Gruppen für test/pruefen:
   standard   navigation gastkarten notizen rechner gluecksrad   (Vorgabe)
-  spiele     spiele-regression openttd openttd.lobby openttd.multiplayer
+  spiele     spiele-regression boerse
   python     py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test py:git_abgleich_test
   alle       alle oben genannten
   Einzeln geht auch, z. B.:  bash entwicklung.sh pruefen notizen rechner

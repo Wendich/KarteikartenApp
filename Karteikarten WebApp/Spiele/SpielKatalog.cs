@@ -17,19 +17,6 @@ public static class SpielKatalog
     public static readonly IReadOnlyList<SpielInfo> Alle = new[]
     {
         new SpielInfo(
-            "openttd", "🚂 OpenTTD", "/Spiele/OpenTtd/Index",
-            "Baue ein Transportunternehmen mit Zügen, Bussen, Schiffen und Flugzeugen. Alleine oder mit Freunden in einer gemeinsamen Welt – mit lokalen Spielständen und Datei-Import und -Export.",
-            new[] { "Einzel- und Mehrspieler", "Spielstand-Export", "Ohne Anmeldung" },
-            new SpielAnleitung(new[]
-            {
-                "Erstelle eine neue Welt. Für den Einstieg genügt eine kleine Karte, etwa 256 × 256 Felder.",
-                "Verbinde Städte oder Betriebe mit zwei Haltestellen. Baue einen passenden Verkehrsweg und ein Depot.",
-                "Kaufe im Depot ein Fahrzeug und gib ihm beide Haltestellen als Fahrplan. Starte es, um mit Transporten Geld zu verdienen.",
-                "Speichere über das Diskettenmenü im Spiel. Danach kannst du den Spielstand unter dem Spielfeld als .sav-Datei exportieren. Importierte Dateien öffnest du über „Spiel laden“.",
-                "Mit Freunden: Mehrspieler wählen, Namen eingeben, Raum erstellen und den Einladungslink teilen. Im Spiel ein Unternehmen wählen oder gründen. Räume verschwinden nach 10 Minuten ohne Verbindung oder beim Serverneustart; vorher speichern und exportieren.",
-            }, "OpenTTD-Wiki: Tutorial", "https://wiki.openttd.org/de/Manual/Tutorial/")),
-
-        new SpielInfo(
             "schnapsen", "♠️ Schnapsen (66)", "/Spiele/Schnapsen/Index",
             "Das klassische Kartenspiel für zwei mit 20 Karten: Heirat ansagen, den Atout-Unter tauschen, den Talon zudrehen und als Erster 66 Augen sammeln. Gegen den Computer oder mit einem Freund.",
             new[] { "2 Spieler", "Bots in 3 Stufen", "Ohne Anmeldung" },

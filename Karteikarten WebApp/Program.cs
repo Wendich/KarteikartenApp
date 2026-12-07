@@ -1,7 +1,6 @@
 using Karteikarten_WebApp.Data;
 using Karteikarten_WebApp.Models;
 using Karteikarten_WebApp.Services;
-using Karteikarten_WebApp.Spiele.OpenTtd;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -55,9 +54,6 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.Uno.UnoDienst>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Spiele.Uno.UnoTicker>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenDienst>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenTicker>();
-builder.Services.Configure<OpenTtdOptionen>(builder.Configuration.GetSection(OpenTtdOptionen.Abschnitt));
-builder.Services.AddSingleton<OpenTtdRaumManager>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<OpenTtdRaumManager>());
 
 builder.Services.AddRazorPages(o =>
     {
@@ -165,9 +161,6 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("spiel", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-    options.AddPolicy("openttd-erstellen", kontext => RateLimitPartition.GetFixedWindowLimiter(
-        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Interne Aufrufe von LibreChat kommen alle von 127.0.0.1: pro Zugriffstoken begrenzen, nicht pro IP.
     options.AddPolicy("librechat-intern", kontext => RateLimitPartition.GetFixedWindowLimiter(
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -760,36 +753,28 @@ app.Use(async (kontext, next) =>
     }
     var h = kontext.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
-    var openttdSpielfeld = kontext.Request.Path.Equals("/spiele/openttd/spiel.html", StringComparison.OrdinalIgnoreCase);
-    var openttdSeite = kontext.Request.Path.Equals("/spiele/openttd", StringComparison.OrdinalIgnoreCase)
-        || kontext.Request.Path.Equals("/spiele/openttd/", StringComparison.OrdinalIgnoreCase);
     var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
     var brettspiele = kontext.Request.Path.StartsWithSegments("/spiele/brettspiele", StringComparison.OrdinalIgnoreCase);
-    var einbettbar = openttdSpielfeld
-        || kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
+    var einbettbar = kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.Equals("/boerse/spiel/index.html", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.StartsWithSegments("/spiele/schafkopf/spiel", StringComparison.OrdinalIgnoreCase)
         || scribbleSpiel || brettspiele;
-    var socketQuelle = (openttdSpielfeld || scribbleSpiel || brettspiele)
+    var socketQuelle = (scribbleSpiel || brettspiele)
         && Uri.CheckHostName(kontext.Request.Host.Host) != UriHostNameType.Unknown
         ? (kontext.Request.IsHttps ? "wss://" : "ws://") + kontext.Request.Host.ToUriComponent()
         : "";
-    if (openttdSpielfeld)
-        h["Cache-Control"] = "no-store";
     h["X-Frame-Options"] = einbettbar ? "SAMEORIGIN" : "DENY";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
     h["Content-Security-Policy"] =
         "default-src 'self'; " +
-        (openttdSpielfeld
-            ? "script-src 'self' 'wasm-unsafe-eval'; "
-            : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; ") +
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
         "img-src 'self' data: blob: https:; " +
         "font-src 'self' data: https://cdn.jsdelivr.net; " +
         "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
         // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
-        (openttdSeite || openttdSpielfeld || scribbleSpiel || brettspiele ? "frame-src 'self' blob:; " : "") +
+        (scribbleSpiel || brettspiele ? "frame-src 'self' blob:; " : "") +
         "object-src 'none'; base-uri 'self'; form-action 'self'" +
         (libreChat.Aktiv ? " " + new Uri(libreChat.ChatUrl).GetLeftPart(UriPartial.Authority) : "") +
         "; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
@@ -884,10 +869,6 @@ app.Use(async (kontext, next) =>
 // UseStaticFiles sie nicht aus und die Anfrage fällt in die Razor-Pages-Pipeline.
 var statischeTypen = new FileExtensionContentTypeProvider();
 statischeTypen.Mappings[".dic"] = "text/plain";
-var openttdTypen = new FileExtensionContentTypeProvider();
-openttdTypen.Mappings[".data"] = "application/octet-stream";
-app.UseWhen(k => k.Request.Path.StartsWithSegments("/spiele/openttd/engine"), zweig =>
-    zweig.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = openttdTypen }));
 // Börsenspiel-Seite mit Versionsnummern an app.js/markt.js/style.css (sonst zeigt Cloudflare nach
 // einem Deploy bis zu 4 Std. die alten Dateien), siehe Services/Boerse/BoersenSeite.cs.
 app.Use(async (kontext, next) =>
@@ -1099,7 +1080,7 @@ app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
     var seiten = new List<(string Pfad, DateTime? Geaendert)>
     {
         ("/", null), ("/demo", null), ("/info", null),
-        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null), ("/spiele/openttd", null),
+        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
         ("/privacy", null), ("/impressum", null), ("/nutzungsbedingungen", null)
     };
     seiten.AddRange(Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.Select(w => ("/werkzeuge/" + w.Slug, (DateTime?)null)));
@@ -1132,7 +1113,8 @@ if (libreChat.Aktiv)
     app.MapReverseProxy().AllowAnonymous();
 }
 app.MapUmamiErfassung();
-app.MapOpenTtdEndpunkte();
+// OpenTTD wurde entfernt: alte Links und Einladungen landen auf der Spieleübersicht.
+app.Map("/spiele/openttd/{**rest}", (HttpContext k) => Results.Redirect("/spiele", permanent: true)).AllowAnonymous();
 app.MapHub<global::Schafkopf.Hubs.SchafkopfHub>("/spiele/schafkopf/hub").AllowAnonymous().RequireRateLimiting("spiel");
 app.MapHub<Karteikarten_WebApp.Spiele.Uno.UnoHub>("/spiele/uno/hub").AllowAnonymous().RequireRateLimiting("spiel");
 app.MapHub<Karteikarten_WebApp.Spiele.Schnapsen.SchnapsenHub>("/spiele/schnapsen/hub").AllowAnonymous().RequireRateLimiting("spiel");

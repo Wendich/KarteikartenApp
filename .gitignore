@@ -15,7 +15,7 @@ wwwroot/uploads/
 # Enthaelt Pfade, Hostnamen und die Freigabeliste des eigenen Sprachmodells.
 appsettings.Production.json
 
-# OpenTTD-Engine, OpenTTD-Server und openschafkopf sind bewusst versioniert,
+# openschafkopf ist bewusst versioniert,
 # damit ein frischer Klon alle Spiele enthaelt.
 
 # ---- Sonstiges ----
