@@ -16,7 +16,8 @@ class EntwicklungsVorgabenTests(unittest.TestCase):
         erwartet["modelSpecs"]["list"] = [s for s in erwartet["modelSpecs"]["list"]
                                           if not s["name"].endswith("-entwicklung")]
         self.assertEqual(yaml.safe_load(laufzeit), erwartet)
-        self.assertEqual(erwartet["modelSpecs"]["list"], [])
+        self.assertEqual([s["name"] for s in erwartet["modelSpecs"]["list"]],
+                         ["qwen-zuhause", "devstral-zuhause", "gptoss-zuhause"])
 
     def test_keine_zuruecksetzende_standard_vorgabe(self):
         # default/prioritize lassen LibreChat jeden neuen Chat auf die Vorgabe zuruecksetzen
@@ -26,7 +27,8 @@ class EntwicklungsVorgabenTests(unittest.TestCase):
         self.assertFalse(c["enforce"])
         self.assertIn("Qwen Zuhause", c["addedEndpoints"])
         self.assertFalse(any(s.get("default") or s.get("softDefault") for s in c["list"]))
-        self.assertTrue(all(s["name"].endswith("-entwicklung") for s in c["list"]))
+        self.assertTrue(all(s["name"].endswith(("-entwicklung", "-zuhause")) for s in c["list"]))
+        self.assertFalse(any(s["preset"].get("promptPrefix") for s in c["list"]))
 
     def test_nur_freigegebene_konten(self):
         self.assertEqual(aktivieren.ENTWICKLER, ["test", "adm"])

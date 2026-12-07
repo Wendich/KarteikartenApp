@@ -40,16 +40,19 @@ if(JSON.stringify(entw.map(s=>s.preset.model))!==JSON.stringify(modelle)
     +"Die Arbeitsanweisung haengt die Website selbst an (LibreChatEntwicklung.cs), sonst erscheint sie in jedem neuen Chat.");
 if(!arbeitsprompt.startsWith("Du entwickelst die Website BlueprintHub")) throw new Error("arbeitsprompt-website-entwicklung.txt unerwartet.");
 if(entw.find(s=>s.preset.model.includes("gpt-oss"))?.preset.reasoning_effort!=="high") throw new Error("gpt-oss-Vorgabe braucht reasoning_effort high.");
-// Normale Chats ohne Vorgabe (sonst setzt LibreChat Einstellungen bei jedem neuen Chat zurueck)
-const normal=c.modelSpecs.list.filter(s=>!istEntw(s)).map(s=>s.name);
-if(normal.length) throw new Error("Nur Entwicklungs-Vorgaben erlaubt, gefunden: "+normal);
+// Normale Vorgaben "*-zuhause": je Modell eine, ohne Anweisungen und ohne Werkzeuge
+const normal=c.modelSpecs.list.filter(s=>!istEntw(s));
+if(JSON.stringify(normal.map(s=>s.preset.model))!==JSON.stringify(modelle)
+   ||normal.some(s=>!s.name.endsWith("-zuhause")||s.preset.endpoint!=="Qwen Zuhause"||s.preset.promptPrefix||(s.mcpServers||[]).length))
+  throw new Error("Normale Vorgaben (je Modell eine \"*-zuhause\", ohne promptPrefix und Werkzeuge) fehlen oder weichen ab.");
 if(c.modelSpecs.list.some(s=>s.default||s.softDefault)||c.modelSpecs.prioritize!==false||c.modelSpecs.enforce!==false)
   throw new Error("modelSpecs: kein default/softDefault, prioritize und enforce muessen false sein.");
 if(!(c.modelSpecs.addedEndpoints||[]).includes("Qwen Zuhause")) throw new Error("addedEndpoints muss \"Qwen Zuhause\" enthalten.");
 const ep=c.endpoints.custom.find(e=>e.name==="Qwen Zuhause");
 if(!ep||JSON.stringify(ep.models.default)!==JSON.stringify(modelle)) throw new Error("Endpunkt-Modellliste passt nicht.");
 const l=dp.configSchema.parse(yaml.load(laufzeit));
-if(l.modelSpecs.list.length!==0) throw new Error("Laufzeitkopie darf keine Vorgaben enthalten.");
+if(JSON.stringify(l.modelSpecs.list.map(s=>s.name))!==JSON.stringify(normal.map(s=>s.name)))
+  throw new Error("Laufzeitkopie darf nur die normalen Vorgaben enthalten.");
 console.log(JSON.stringify(yaml.load(quelle).modelSpecs));
 """
 
@@ -150,9 +153,10 @@ def wirksam_pruefen():
     sicht = ergebnis(node(WIRKSAM, "", "/app/api"))
     for name, specs in sicht.items():
         entw = [s for s in specs if s.endswith("-entwicklung")]
+        normal = [s for s in specs if s.endswith("-zuhause")]
         soll = 3 if name in ENTWICKLER else 0
-        if len(entw) != soll or len(specs) != len(entw):
-            raise RuntimeError(f"Konto {name} sieht {specs}, erwartet {soll} Entwicklungs-Vorgaben.")
+        if len(entw) != soll or len(normal) != 3 or len(specs) != len(entw) + len(normal):
+            raise RuntimeError(f"Konto {name} sieht {specs}, erwartet 3 normale und {soll} Entwicklungs-Vorgaben.")
     return sicht
 
 
@@ -164,8 +168,8 @@ def main():
     args = parser.parse_args()
     quelle = args.quelle.read_text(encoding="utf-8")
     laufzeit, model_specs = pruefen(quelle, args.quelle.parent / "arbeitsprompt-website-entwicklung.txt")
-    print("LibreChat-Konfiguration gueltig: drei Modelle ueber den Endpunkt \"Qwen Zuhause\" (Einstellungen bleiben"
-          " von Chat zu Chat erhalten); Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
+    print("LibreChat-Konfiguration gueltig: drei normale Vorgaben fuer alle, Endpunkt \"Qwen Zuhause\";"
+          " Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
     if args.pruefen:
         return
     ziel = RUNTIME / "librechat.yaml"
