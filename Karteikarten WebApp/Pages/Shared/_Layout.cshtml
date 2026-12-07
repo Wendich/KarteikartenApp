@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
-        // Designs zum Durchklicken (Knopf neben dem Namen): dunkel, hell und Hintergrundfarben.
+        // Designs zum Durchklicken (Knopf neben dem Namen): dunkel und Hintergrundfarben (Standard: Blau).
         // Die Schriftfarbe wird je Farbe nach dem besseren Kontrast (WCAG) gewählt, siehe site.js.
         window.BH_FARBEN = [
             // Nach Farbton sortiert: Rottöne → Braun/Gelb → Grün → Türkis → Blautöne.
@@ -30,11 +30,18 @@
             w.setAttribute("data-bs-theme", hell ? "light" : "dark");
             return hell ? "light" : "dark";
         };
-        try {
-            const gespeichertesThema = localStorage.getItem("karteikarten-theme");
-            document.documentElement.setAttribute("data-bs-theme", gespeichertesThema === "light" ? "light" : "dark");
-            window.BH_FARBE_ANWENDEN(localStorage.getItem("karteikarten-farbe"));
-        } catch { }
+        // Kein heller (weißer) Modus mehr. Standard ist der blaue Hintergrund ("Blau");
+        // nur wer ausdrücklich "Dunkel" gewählt hat, behält es.
+        window.BH_STANDARD_FARBE = "476fcc";
+        (function () {
+            let farbe = window.BH_STANDARD_FARBE;
+            try {
+                const gespeicherteFarbe = localStorage.getItem("karteikarten-farbe");
+                if (window.BH_FARBEN.some(x => x.id === gespeicherteFarbe)) farbe = gespeicherteFarbe;
+                else if (localStorage.getItem("karteikarten-theme") === "dark") farbe = null;
+            } catch { }
+            window.BH_FARBE_ANWENDEN(farbe);
+        })();
     </script>
     <title>@(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? ViewData["Title"] : $"{ViewData["Title"]} - BlueprintHub")</title>
     @if (ViewData["Description"] is string description)
@@ -117,7 +124,7 @@
                             <div class="einstellungen-inhalt">
                                 <div class="nav-account-row">
                                     <span class="text-white small">👤 @User.Identity.Name</span>
-                                    <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
+                                    <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Design wechseln" title="Design wechseln">🎨</button>
                                 </div>
                                 @if (StatistikZugriff.IstAdm(User))
                                 {
@@ -143,7 +150,7 @@
                     else
                     {
                         <div class="d-flex align-items-center flex-wrap gap-2">
-                            <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Helles Design aktivieren" title="Helles Design aktivieren">☀️</button>
+                            <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Design wechseln" title="Design wechseln">🎨</button>
                             <a asp-page="/Konto/Login" class="btn btn-outline-light btn-sm">Anmelden</a>
                             <a asp-page="/Konto/Registrieren" class="btn btn-light btn-sm">Registrieren</a>
                             <a asp-page="/Info" class="btn btn-outline-light btn-sm @(infoAktiv ? "active" : "")" title="Info &amp; Wiki">ℹ️ Info</a>

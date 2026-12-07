@@ -3,8 +3,9 @@
 // nachlesen.
 console.log('Karteikarten-App: Ausbaustand 2026-10-24-A geladen');
 
-// Design-Knopf: jeder Klick wechselt zum nächsten Design – dunkel, hell, dann die Hintergrundfarben
-// aus BH_FARBEN (_Layout.cshtml). Auswahl browserweit merken. „karteikarten-theme“ bleibt hell/dunkel,
+// Design-Knopf: jeder Klick wechselt zum nächsten Design – dunkel, dann die Hintergrundfarben
+// aus BH_FARBEN (_Layout.cshtml). Einen hellen (weißen) Modus gibt es nicht mehr; Standard ist „Blau“.
+// Auswahl browserweit merken. „karteikarten-theme“ bleibt light/dark (je nach Farbe),
 // damit eingebettete Seiten (Taschenrechner) passend mitwechseln.
 (function () {
     var knopf = document.getElementById('theme-toggle');
@@ -12,14 +13,14 @@ console.log('Karteikarten-App: Ausbaustand 2026-10-24-A geladen');
 
     var wurzel = document.documentElement;
     var farben = window.BH_FARBEN || [];
-    var designs = [{ id: 'dark', name: 'Dunkel', symbol: '🌙' }, { id: 'light', name: 'Hell', symbol: '☀️' }]
+    var designs = [{ id: 'dark', name: 'Dunkel', symbol: '🌙' }]
         .concat(farben.map(function (f) { return { id: f.id, name: f.name, symbol: '🎨' }; }));
 
     function aktuell() {
-        var farbe = null;
-        try { farbe = localStorage.getItem('karteikarten-farbe'); } catch (e) { }
+        // Die gerade angezeigte Farbe steht im Stil der Seite (gesetzt von BH_FARBE_ANWENDEN).
+        var farbe = wurzel.style.getPropertyValue('--seiten-farbe').replace('#', '').trim();
         if (farbe && farben.some(function (f) { return f.id === farbe; })) return farbe;
-        return wurzel.getAttribute('data-bs-theme') === 'light' ? 'light' : 'dark';
+        return 'dark';
     }
 
     function aktualisiereKnopf() {
@@ -36,16 +37,16 @@ console.log('Karteikarten-App: Ausbaustand 2026-10-24-A geladen');
         var i = designs.findIndex(function (d) { return d.id === aktuell(); });
         var neu = designs[(Math.max(0, i) + 1) % designs.length];
         var thema;
-        if (neu.id === 'dark' || neu.id === 'light') {
+        if (neu.id === 'dark') {
             window.BH_FARBE_ANWENDEN && window.BH_FARBE_ANWENDEN(null);
-            thema = neu.id;
+            thema = 'dark';
             wurzel.setAttribute('data-bs-theme', thema);
         } else {
             thema = window.BH_FARBE_ANWENDEN(neu.id);
         }
         try {
             localStorage.setItem('karteikarten-theme', thema);
-            if (neu.id === 'dark' || neu.id === 'light') localStorage.removeItem('karteikarten-farbe');
+            if (neu.id === 'dark') localStorage.removeItem('karteikarten-farbe');
             else localStorage.setItem('karteikarten-farbe', neu.id);
         } catch (e) { /* Die Umschaltung bleibt auch ohne Speicher verfügbar. */ }
         aktualisiereKnopf();

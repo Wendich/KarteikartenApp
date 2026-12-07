@@ -90,9 +90,13 @@ async function rechnen(rahmen, ausdruck) {
 
         // Das Thema der Hauptseite muss sich auf den Rechner übertragen.
         const themaVorher = await rahmen.locator(':root').getAttribute('data-theme');
-        await page.locator('#theme-toggle').first().click();
-        await page.waitForTimeout(400);
-        const themaNachher = await rahmen.locator(':root').getAttribute('data-theme');
+        // Standard ist Blau (dunkles Thema): so lange weiterklicken, bis eine helle Farbe kommt.
+        let themaNachher = themaVorher;
+        for (let i = 0; i < 11 && themaNachher === themaVorher; i++) {
+            await page.locator('#theme-toggle').first().click();
+            await page.waitForTimeout(400);
+            themaNachher = await rahmen.locator(':root').getAttribute('data-theme');
+        }
         assert.notEqual(themaVorher, themaNachher, 'Der Rechner muss das Thema der Seite übernehmen.');
 
         assert.deepEqual(fehler, [], 'Es darf keine Skriptfehler geben (auch keine CSP-Verstöße).');

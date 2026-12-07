@@ -52,10 +52,10 @@ const assert = require('node:assert/strict');
         });
 
         const gesehen = [];
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 11; i++) {
             const m = await messen();
             gesehen.push(m.design);
-            // Alle Designs (auch Dunkel/Hell) streng: Leiste, Kopfknöpfe und Umriss-Knöpfe eingeschlossen.
+            // Alle Designs (auch Dunkel) streng: Leiste, Kopfknöpfe und Umriss-Knöpfe eingeschlossen.
                 for (const [teil, wert] of Object.entries(m))
                     if (typeof wert === 'number' && teil !== 'knopfAnzahl') assert(wert >= 4.5, `Design ${m.design}: ${teil} hat nur Kontrast ${wert}:1`);
             console.log(`  ${m.design.padEnd(7)} Überschrift ${m.h1}  Text ${m.text}  Leiste ${m.nav}  Kopfknöpfe ${m.kopfKnopf}  Knöpfe ${m.knopf} (${m.knopfAnzahl})  Fußzeile ${m.fuss}`);
@@ -67,15 +67,16 @@ const assert = require('node:assert/strict');
             await p.evaluate(() => document.activeElement && document.activeElement.blur());
             await p.waitForTimeout(300);
         }
-        assert.deepEqual(gesehen, ['dark', 'light', '7b2e2c', 'ac2020', 'bd8c61', 'a77f00', '123a12', '008793', '00d5ff', '1483cd', '476fcc', '27329b']);
-        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), 'dark', 'Nach der letzten Farbe wieder dunkel.');
-        console.log('OK: 12 Designs durchgeklickt, überall Kontrast ≥ 4,5:1, danach wieder dunkel.');
+        // Standard ist Blau, einen hellen (weißen) Modus gibt es nicht mehr.
+        assert.deepEqual(gesehen, ['476fcc', '27329b', 'dark', '7b2e2c', 'ac2020', 'bd8c61', 'a77f00', '123a12', '008793', '00d5ff', '1483cd']);
+        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), '476fcc', 'Nach der letzten Farbe wieder Blau.');
+        console.log('OK: 11 Designs durchgeklickt (Start Blau, kein Hell), überall Kontrast ≥ 4,5:1.');
 
         // Auswahl bleibt nach dem Neuladen erhalten.
         for (let i = 0; i < 3; i++) await p.locator('#theme-toggle').click();
         await p.reload();
-        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), 'ac2020');
-        assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(172, 32, 32)');
+        assert.equal(await p.locator('#theme-toggle').getAttribute('data-design'), '7b2e2c');
+        assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(123, 46, 44)');
         console.log('OK: Farbe bleibt nach dem Neuladen erhalten.');
         assert.deepEqual(fehler, []);
     } finally {

@@ -258,8 +258,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.
 
 ## Designs / Hintergrundfarben (Stand Dezember 2026)
-- Knopf `#theme-toggle` (neben dem Namen im Einstellungen-Bereich der Seitenleiste) wechselt reihum: dunkel → hell → 10 Farben nach Farbton sortiert (`window.BH_FARBEN` im Kopf von
-  `_Layout.cshtml`) → wieder dunkel. Logik in `site.js`; gespeichert in localStorage `karteikarten-farbe`
+- Knopf `#theme-toggle` (neben dem Namen im Einstellungen-Bereich der Seitenleiste) wechselt reihum: dunkel → 10 Farben nach Farbton sortiert (`window.BH_FARBEN` im Kopf von
+  `_Layout.cshtml`) → wieder dunkel. KEIN heller/weißer Modus mehr; Standard ohne Auswahl = „Blau“ (`BH_STANDARD_FARBE` 476fcc). Logik in `site.js`; gespeichert in localStorage `karteikarten-farbe`
   (`karteikarten-theme` bleibt light/dark, damit der Taschenrechner-Rahmen mitwechselt).
 - `BH_FARBE_ANWENDEN` wählt per WCAG-Kontrast schwarze oder weiße Schrift (`data-farbe="hell|dunkel"`, passendes
   Bootstrap-Thema); CSS am Ende von `site.css`. Test `Tests/farben.browser.cjs` misst den Kontrast je Farbe (≥ 4,5:1).
