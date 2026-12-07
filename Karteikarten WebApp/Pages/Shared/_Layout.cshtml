@@ -173,12 +173,6 @@
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
                     </li>
-                    @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
-                    {
-                        <li class="nav-item">
-                            <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
-                        </li>
-                    }
                     <li class="nav-item dropdown">
                         <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">🎮 Webspiele</a>
                         <ul class="dropdown-menu">
@@ -201,6 +195,13 @@
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
                     </li>
+                    }
+                    @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (QR-Code als letzter) *@
+                    @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
+                    {
+                        <li class="nav-item">
+                            <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
+                        </li>
                     }
                 </ul>
             </div>

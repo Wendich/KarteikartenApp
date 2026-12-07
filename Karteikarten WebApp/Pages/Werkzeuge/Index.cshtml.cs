@@ -18,8 +18,8 @@ public class IndexModel : PageModel
     public static readonly (string Slug, string Reiter)[] EigeneReiter =
     {
         ("rechner", "🧮 Taschenrechner"),
-        ("qr", "▦ QR-Code"),
         ("gluecksrad", "🎡 Glücksrad"),
+        ("qr", "▦ QR-Code"),
     };
 
 
