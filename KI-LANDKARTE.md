@@ -73,7 +73,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>` + `Lernplan`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
-| `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten`: nur Links zu Livestreams und Nachrichtenseiten (Liste in `Index.cshtml.cs`). Ohne Anmeldung. |
+| `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -261,8 +261,16 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 
 ## Nachrichten und Himmelskalender (Stand Dezember 2026)
 - Zwei reine Link-Seiten, beide ohne Anmeldung (`AllowAnonymousToPage` in `Program.cs`) und in der Sitemap.
-- `Pages/Nachrichten/Index.cshtml.cs`: Listen `Streams` (tagesschau24, ZDFheute live, phoenix, Deutschlandfunk)
-  und `Seiten` (seriöse Nachrichtenseiten, kein Klatsch). Neue Quelle = eine Zeile `new("Symbol", "Name", "URL", "Text")`.
+- `Pages/Nachrichten/Index.cshtml.cs`: Array `Alle` = die Reiter über der Meldungsliste, Gruppe `Nachrichten`
+  (tagesschau, ZDFheute, Deutschlandfunk, DW, NZZ) oder `Wissenschaft` (Spektrum, wissenschaft.de, scinexx,
+  ingenieur.de, Trends der Zukunft, heise, Golem). Neue Quelle = eine Zeile
+  `new("slug", "Name", "Feed-URL", "Webseite", "Text", Gruppe)`; die erste Zeile ist die Voreinstellung.
+  Dazu `Streams` für die drei Livestreams (phoenix wurde entfernt).
+- **Kein iframe:** tagesschau, ZDF, DW, Deutschlandfunk und NZZ verbieten das Einbetten
+  (`X-Frame-Options`/`frame-ancestors`). Deshalb liest `Services/NachrichtenFeeds.cs` den offiziellen
+  RSS-/Atom-Feed (RSS 2.0 und Atom, Vergleich über `Name.LocalName`), räumt HTML aus den Texten und legt das
+  Ergebnis 10 Minuten in einen gemeinsamen `ConcurrentDictionary`-Zwischenspeicher. Antwortet ein Anbieter nicht,
+  bleibt der alte Stand stehen bzw. die Seite zeigt einen Hinweis – nie eine Fehlerseite.
 - `Pages/Himmel/Index.cshtml.cs`: `Finsternisse` (festes Datum, Quelle timeanddate.de) + `Stroeme` (Sternschnuppen,
   jedes Jahr gleiches Datum, Jahr wird in `OnGet` berechnet). `OnGet` blendet Vergangenes aus und zeigt die nächsten 10
   Termine. Darunter die Liste `Seiten` mit Astronomie-Webseiten.
