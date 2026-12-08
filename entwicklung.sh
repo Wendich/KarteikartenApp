@@ -309,8 +309,11 @@ prod_pid() {
 # Startet die Produktion neu (Benutzerdienst oder Desktop-Verknüpfung).
 produktion_neustarten() {
     local pid
+    # Auch ein eingerichteter, aber gerade gestoppter Dienst gehoert hierher:
+    # sonst endet der Deploy im Desktop-Zweig und meldet faelschlich "laeuft nicht".
     if systemctl --user is-active --quiet blueprinthub 2>/dev/null \
-       || systemctl --user is-failed --quiet blueprinthub 2>/dev/null; then
+       || systemctl --user is-failed --quiet blueprinthub 2>/dev/null \
+       || systemctl --user is-enabled --quiet blueprinthub 2>/dev/null; then
         # Dauerbetrieb über den Benutzerdienst (deploy/server/autostart.sh).
         systemctl --user restart blueprinthub \
             || { schlecht "Neustart von blueprinthub.service fehlgeschlagen."; return 1; }
