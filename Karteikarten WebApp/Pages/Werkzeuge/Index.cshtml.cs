@@ -12,6 +12,7 @@ public class IndexModel : PageModel
         new("rechner", "🧮", "Wissenschaftlicher Taschenrechner", "Rechnen, Funktionsplot, Matrizen, Statistik und Gleichungslöser.", "Rechnen"),
         new("qr", "▦", "QR-Code-Generator", "QR-Code aus Text oder Link, als PNG speichern.", "Dateien"),
         new("gluecksrad", "🎡", "Glücksrad & Zufallszahl", "Zufallszahl oder Eintrag per Drehrad auslosen.", "Zufall"),
+        new("sonne", "☀️", "Sonnenzeiten: Aufgang, Untergang, Taglänge", "Sonnenauf- und -untergang, Taglänge, Dämmerung für jeden Ort – dazu fertiger Code zum Mitnehmen.", "Astronomie"),
     };
 
     /// <summary>Diese Werkzeuge haben einen eigenen Reiter in der oberen Leiste (nicht im Werkzeuge-Menü).</summary>

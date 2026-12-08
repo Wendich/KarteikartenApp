@@ -1589,3 +1589,31 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
     border-radius: .5rem;
     background: #0d1117;
 }
+
+/* Werkzeug „Sonnenzeiten“: aufklappbare Kästen mit Anleitung und Code. */
+.sonne-kasten {
+    border: 1px solid rgba(127, 127, 127, .35);
+    border-radius: .5rem;
+    padding: .6rem .9rem;
+}
+
+.sonne-kasten > summary {
+    cursor: pointer;
+}
+
+.sonne-code {
+    max-height: 26rem;
+    overflow: auto;
+    margin: 0;
+    padding: .75rem;
+    border-radius: .4rem;
+    background: rgba(127, 127, 127, .18);
+    font-size: .85rem;
+    line-height: 1.45;
+    tab-size: 4;
+}
+
+.sonne-code code {
+    color: inherit;
+    white-space: pre;
+}

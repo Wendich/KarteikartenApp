@@ -93,6 +93,168 @@ Felix</textarea>
             <p class="text-muted">Ausdruck eintippen – das Ergebnis erscheint sofort. Verlauf, Funktionsplot, Matrizen, Statistik, Gleichungslöser, Einheiten und Zahlensysteme stecken im selben Fenster.</p>
             <iframe id="rechner-rahmen" class="rechner-rahmen" src="~/werkzeuge/rechner/index.html" title="Wissenschaftlicher Taschenrechner"></iframe>
             break;
+        case "sonne":
+            <p class="text-muted">
+                Zwei Zahlen genügen – Breitengrad und Längengrad. Du bekommst Sonnenaufgang, Sonnenuntergang,
+                die Taglänge, ob die Tage gerade länger oder kürzer werden, und die Dämmerungszeiten.
+                Gerechnet wird in deinem Browser: keine Koordinate geht an den Server.
+            </p>
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="sonne-breite">Breitengrad (Nord +)</label>
+                    <input id="sonne-breite" type="number" step="any" inputmode="decimal" class="form-control" value="48.1374" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="sonne-laenge">Längengrad (Ost +)</label>
+                    <input id="sonne-laenge" type="number" step="any" inputmode="decimal" class="form-control" value="11.5755" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="sonne-tag">Datum</label>
+                    <input id="sonne-tag" type="date" class="form-control" />
+                </div>
+                <div class="col-6 col-md-3 d-grid">
+                    <button type="button" id="sonne-standort" class="btn btn-primary">📍 Mein Standort</button>
+                </div>
+            </div>
+            <p class="small text-muted">
+                Koordinaten aus einer Karte übernehmen: in Google Maps mit der rechten Maustaste auf den Punkt klicken
+                und oben auf die Zahlen klicken – sie liegen dann in der Zwischenablage. Hier in ein Feld einfügen,
+                „48.137154, 11.576124“ wird automatisch auf beide Felder verteilt. Voreingestellt ist München.
+            </p>
+            <div id="sonne-fehler" class="alert alert-warning d-none" role="alert"></div>
+            <div class="card mb-3"><div class="card-body" id="sonne-ergebnis" aria-live="polite"></div></div>
+            <div class="card mb-4"><div class="card-body">
+                <h2 class="h6 mb-2">An diesem Ort im Lauf des Jahres</h2>
+                <div id="sonne-extreme" class="small"></div>
+            </div></div>
+
+            <h2 class="h5 fw-bold">Anleitung und Code</h2>
+            <p class="text-muted small">Vier Kästen zum Aufklappen: Bedienung, die Definitionsfrage, das fertige Skript und der Einbau in eine Automatik.</p>
+
+            <details class="sonne-kasten mb-2">
+                <summary class="fw-semibold">📖 Anleitung: Bedienung und was die Zeilen bedeuten</summary>
+                <div class="mt-2">
+                    <ol>
+                        <li><strong>Ort angeben.</strong> „📍 Mein Standort“ fragt den Browser (du musst es einmal erlauben), oder du tippst die beiden Zahlen ein, oder du fügst ein Koordinatenpaar aus einer Karte ein.</li>
+                        <li><strong>Datum wählen.</strong> Voreingestellt ist heute. Jedes andere Datum geht auch, auch Jahre in der Zukunft.</li>
+                        <li><strong>Link merken.</strong> Die Adresse oben im Browser enthält den Ort. Als Lesezeichen gespeichert oder verschickt, öffnet sie dieselbe Berechnung wieder.</li>
+                    </ol>
+                    <p class="mb-1"><strong>Die Zeilen im Ergebnis:</strong></p>
+                    <ul>
+                        <li><strong>Aufgang / Untergang</strong> – der amtliche Zeitpunkt (siehe nächster Kasten).</li>
+                        <li><strong>Taglänge</strong> – die Zeit dazwischen, in Stunden und in Minuten.</li>
+                        <li><strong>Gegenüber gestern</strong> – wie viele Sekunden der Tag länger (+) oder kürzer (−) ist. Rund um die Sonnenwende sind es nur wenige Sekunden; unter einer halben Minute Unterschied steht deshalb „gleich“.</li>
+                        <li><strong>Höchststand</strong> – wahrer Mittag, wenn die Sonne am höchsten steht. Das ist selten 12 Uhr: die Zeitzone ist breit und die Erde läuft ungleichmäßig um die Sonne.</li>
+                        <li><strong>Dämmerung</strong> – drei Stufen von „noch lesbar“ bis „ganz dunkel“.</li>
+                        <li><strong>Jetzt</strong> – wie hoch die Sonne in diesem Moment steht; negativ heißt unter dem Horizont.</li>
+                    </ul>
+                    <p class="mb-0 text-muted">Die Uhrzeiten gelten in der Zeitzone deines Geräts, Sommerzeit eingerechnet. Für einen Ort in einer anderen Zeitzone stimmen die Werte deshalb nicht – dann nutze das Skript unten direkt auf einem Rechner, der dort steht, oder rechne die Verschiebung dazu.</p>
+                </div>
+            </details>
+
+            <details class="sonne-kasten mb-2">
+                <summary class="fw-semibold">☀️ Wann ist „Untergang“? Die Winkel und warum es darauf ankommt</summary>
+                <div class="mt-2">
+                    <p>Der Untergang ist eine Vereinbarung, kein Naturereignis: Entscheidend ist, bei welcher Sonnenhöhe man die Grenze zieht.</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead><tr><th>Sonnenhöhe</th><th>Name</th><th>Woran man es merkt</th></tr></thead>
+                            <tbody>
+                                <tr><td><strong>−0,833°</strong></td><td>Sonnenauf- und -untergang</td><td>Der Oberrand der Sonne berührt den Horizont. Die Zahl setzt sich aus 16′ Sonnenradius und 34′ Lichtbrechung der Luft zusammen – die Sonne steht geometrisch schon unter dem Horizont, wir sehen sie noch.</td></tr>
+                                <tr><td>−6°</td><td>Bürgerliche Dämmerung</td><td>Draußen gerade noch lesbar, hellste Sterne zu sehen. Kameras brauchen etwa hier den Nachtmodus.</td></tr>
+                                <tr><td>−12°</td><td>Nautische Dämmerung</td><td>Horizont auf dem Meer noch zu erkennen, sonst dunkel.</td></tr>
+                                <tr><td>−18°</td><td>Astronomische Dämmerung</td><td>Völlig dunkel, kein Restlicht der Sonne mehr.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="mb-0">Praktische Folge: Wer eine Kamera oder eine Lampe auf „Sonnenuntergang“ schaltet, schaltet im Winter in Mitteleuropa gut eine halbe Stunde zu früh. Der brauchbare Umschaltpunkt ist die bürgerliche Dämmerung bei −6°; das Skript unten kennt dafür den Schalter <code>--winkel</code>.</p>
+                </div>
+            </details>
+
+            <details class="sonne-kasten mb-2">
+                <summary class="fw-semibold">🧮 Wie und woher die Rechnung kommt</summary>
+                <div class="mt-2">
+                    <p>
+                        Gerechnet wird nach dem Verfahren, das der US-Wetterdienst NOAA für seinen Sonnenstandsrechner
+                        veröffentlicht hat; es geht auf die Näherungsformeln im „Astronomical Almanac“ und auf
+                        Jean Meeus, <em>Astronomical Algorithms</em>, zurück. Es braucht nur Taschenrechner-Mathematik,
+                        keine Sternkataloge und keine Internetabfrage – darum läuft dasselbe Verfahren hier im Browser
+                        und unten im Skript. Beides rechnet identisch.
+                    </p>
+                    <p class="mb-1"><strong>Die fünf Schritte:</strong></p>
+                    <ol>
+                        <li><strong>Zeit zählen.</strong> Das Datum wird in den Julianischen Tag umgerechnet, eine durchlaufende Tagesnummer. Daraus wird <code>T</code>, die Zeit in Jahrhunderten seit dem 1. Januar 2000, 12 Uhr.</li>
+                        <li><strong>Wo die Erde gerade steht.</strong> Aus <code>T</code> ergeben sich mittlere Länge und mittlere Anomalie der Sonne. Weil die Erdbahn eine Ellipse ist, kommt eine Korrektur dazu (die „Mittelpunktsgleichung“, eine Sinusreihe) – daraus die wahre Länge der Sonne auf ihrer Jahresbahn.</li>
+                        <li><strong>Deklination.</strong> Die Erdachse ist um <code>ε ≈ 23,44°</code> gekippt. Damit wird aus der Bahnlänge <code>λ</code> die Höhe der Sonne über dem Himmelsäquator: <code>sin δ = sin ε · sin λ</code>. Diese Deklination <code>δ</code> ist der Grund für die Jahreszeiten.</li>
+                        <li><strong>Zeitgleichung.</strong> Eine echte Sonnenuhr geht gegenüber der Armbanduhr bis zu ±16 Minuten vor oder nach, weil die Erde ungleichmäßig läuft und die Achse gekippt ist. Dieser Betrag heißt Zeitgleichung und liefert den wahren Mittag: <code>Mittag = 12:00 − Längengrad/15° − Zeitgleichung</code>.</li>
+                        <li><strong>Stundenwinkel.</strong> Zuletzt die Frage, wie lange die Sonne vom Mittag bis zur gewünschten Höhe <code>h</code> braucht:<br />
+                            <code>cos H = (sin h − sin φ · sin δ) / (cos φ · cos δ)</code><br />
+                            mit dem Breitengrad <code>φ</code>. Aufgang ist <code>Mittag − H/15°</code> Stunden, Untergang <code>Mittag + H/15°</code>. Für den amtlichen Auf- und Untergang setzt man <code>h = −0,833°</code>, für die Dämmerung −6°, −12° oder −18°.</li>
+                    </ol>
+                    <p class="mb-1"><strong>Was dabei herauskommt und was nicht:</strong></p>
+                    <ul>
+                        <li>Genauigkeit etwa <strong>eine Minute</strong> – mehr als genug für Planung und Technik.</li>
+                        <li>Liegt <code>cos H</code> außerhalb von −1 bis 1, kreuzt die Sonne die Höhe an diesem Tag nicht: Polartag oder Polarnacht. Das wird abgefangen und ausgeschrieben statt als Fehler angezeigt.</li>
+                        <li>Der Rechenweg nimmt einen glatten, freien Horizont auf Meereshöhe an. Ein Berg im Westen kostet in der Praxis viel mehr Minuten als die Formel an Fehler hat; umgekehrt verschiebt ein hoher Standort den Untergang nach hinten.</li>
+                        <li>Die Lichtbrechung von 34′ ist ein Mittelwert. Bei außergewöhnlichen Luftschichtungen kann die Sonne eine Minute früher oder später erscheinen – messbar, aber nicht vorhersagbar.</li>
+                    </ul>
+                    <p class="mb-0">
+                        Nachlesen:
+                        <a href="https://gml.noaa.gov/grad/solcalc/calcdetails.html" target="_blank" rel="noopener noreferrer">NOAA: Solar Calculation Details</a> ·
+                        <a href="https://gml.noaa.gov/grad/solcalc/" target="_blank" rel="noopener noreferrer">NOAA Solar Calculator zum Gegenprüfen</a> ·
+                        <a href="https://www.timeanddate.de/astronomie/sonne/definition-sonnenaufgang" target="_blank" rel="noopener noreferrer">timeanddate: Definition von Sonnenaufgang</a>
+                    </p>
+                </div>
+            </details>
+
+            <details class="sonne-kasten mb-2">
+                <summary class="fw-semibold">🐍 Code zum Mitnehmen: sonne.py (ohne Fremdbibliotheken)</summary>
+                <div class="mt-2">
+                    <p>
+                        Dasselbe Verfahren als eigenständiges Python-Skript – nur die Standardbibliothek, läuft auf jedem
+                        Server mit Python 3, ohne Installation und ohne Internet. Es gibt einen lesbaren Bericht aus,
+                        auf Wunsch JSON, und mit <code>--nachtmodus</code> nur das Wort <code>nacht</code> oder <code>tag</code>
+                        (Rückgabewert 0 = nacht, 1 = tag) – genau das, was ein Skript zum Umschalten braucht.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary sonne-kopieren" data-ziel="sonne-code-python">Code kopieren</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary sonne-laden" data-ziel="sonne-code-python" data-name="sonne.py">Als sonne.py speichern</button>
+                    </div>
+                    <pre class="sonne-code"><code id="sonne-code-python">@Karteikarten_WebApp.Services.SonneCode.Python</code></pre>
+                </div>
+            </details>
+
+            <details class="sonne-kasten mb-2">
+                <summary class="fw-semibold">🔌 Einbindungsanleitung: Nachtmodus automatisch schalten</summary>
+                <div class="mt-2">
+                    <p>
+                        Eine Kamera oder Beleuchtung soll selbst umschalten. Empfehlung: <strong>alle zehn Minuten nachfragen</strong>
+                        statt einmal am Tag Umschaltzeiten auszurechnen – das übersteht einen Neustart, eine Zeitumstellung
+                        und einen Stromausfall, ohne dass irgendwo ein Zeitplan nachgezogen werden muss.
+                        Gerechnet wird lokal, also auch ohne Internet.
+                    </p>
+                    <p class="mb-1"><strong>1. Das Umschaltskript</strong> – ruft <code>sonne.py</code> auf und schaltet nur, wenn sich der Zustand wirklich geändert hat:</p>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary sonne-kopieren" data-ziel="sonne-code-schalter">Kopieren</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary sonne-laden" data-ziel="sonne-code-schalter" data-name="nachtmodus.sh">Als nachtmodus.sh speichern</button>
+                    </div>
+                    <pre class="sonne-code"><code id="sonne-code-schalter">@Karteikarten_WebApp.Services.SonneCode.Schalter</code></pre>
+                    <p class="mb-1 mt-3"><strong>2. Erst von Hand prüfen</strong>, bevor die Automatik läuft:</p>
+                    <pre class="sonne-code"><code id="sonne-code-pruefen">@Karteikarten_WebApp.Services.SonneCode.Pruefen</code></pre>
+                    <p class="mb-1 mt-3"><strong>3. Regelmäßig aufrufen</strong> – mit <code>crontab -e</code> eintragen:</p>
+                    <pre class="sonne-code"><code id="sonne-code-cron">@Karteikarten_WebApp.Services.SonneCode.Cron</code></pre>
+                    <p class="mt-3 mb-1"><strong>Hinweise aus der Praxis:</strong></p>
+                    <ul>
+                        <li>Die Zeitzone des Rechners muss stimmen (<code>timedatectl</code>), sonst sind die Berichtszeiten verschoben. Die Entscheidung „nacht oder tag“ ist davon unabhängig, die rechnet in UTC.</li>
+                        <li><code>--winkel</code> ist der Stellknopf: schaltet es zu früh, probiere −3, bei einer lichtstarken Kamera eher −8.</li>
+                        <li>Der Zustand liegt in einer Datei. So schaltet die Kamera höchstens zweimal am Tag und nicht alle zehn Minuten erneut.</li>
+                        <li>Wer kein cron mag: dieselbe Zeile als <code>systemd</code>-Timer mit <code>OnCalendar=*:0/10</code> und <code>Persistent=true</code>.</li>
+                        <li>Keine Zugangsdaten ins Skript schreiben, sondern in eine Datei daneben, die nur root lesen darf (<code>chmod 600</code>), und von dort einlesen.</li>
+                    </ul>
+                    <p class="mb-0 text-muted">Dieses Werkzeug bewusst <em>nicht</em> per Internetabfrage einbinden: eine Automatik, die an einer fremden Webseite hängt, fällt aus, sobald die Leitung wackelt. Die Rechnung gehört auf den Rechner, der schaltet.</p>
+                </div>
+            </details>
+            break;
     }
     </div>
 

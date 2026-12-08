@@ -252,8 +252,21 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **KI-Karteikarten speichern**: Name startet leer, muss neu sein (kein vorhandener eigener Stapelname), Kategorie Pflicht.
 
 ## Werkzeuge (Stand Dezember 2026)
-- Nur noch drei Werkzeuge: `rechner`, `qr`, `gluecksrad` – jedes als eigener Reiter oben (`IndexModel.EigeneReiter`),
-  URLs `/werkzeuge/<slug>`. Kein Werkzeuge-Menü mehr; alle anderen Werkzeuge wurden gelöscht (Code, Texte, Tests).
+- Vier Werkzeuge: `rechner`, `qr`, `gluecksrad`, `sonne` (alle in `IndexModel.Alle`), URLs `/werkzeuge/<slug>`.
+  Die ersten drei haben zusätzlich einen eigenen Reiter oben (`IndexModel.EigeneReiter`).
+- **Reiter „🧰 Werkzeuge“ ganz unten** in `_Layout.cshtml` (`#nav-werkzeuge`, Vorbild: Webspiele-Menü darüber):
+  Aufklappmenü mit „Alle Werkzeuge“, allen Einträgen aus `IndexModel.Alle` und (nur angemeldet) „🗓️ Lernplan“.
+  Aktiv ist es über `werkzeugeAktiv` = Werkzeugseite ohne eigenen Reiter; dieselbe Variable muss in
+  `karteikartenAktiv` ausgeschlossen bleiben, sonst leuchten zwei Reiter (der Browser-Test prüft genau einen).
+- **Werkzeug „Sonnenzeiten“** (`/werkzeuge/sonne`): Sonnenauf-/-untergang, Taglänge mit Trend (+/−/= mit Totbereich
+  30 s), drei Dämmerungsstufen, Sonnenhöhe jetzt, Jahresextreme. Ort per `navigator.geolocation`, Tippen oder
+  eingefügtem Koordinatenpaar; gemerkt in localStorage `sonne-ort` und in der Adresse (`?breite=&laenge=&tag=`).
+  Rechnung nach NOAA **doppelt vorhanden**: `werkzeuge.js` (Funktion `sonne`) für die Anzeige und
+  `Services/SonneCode.cs` (Python-Skript als Text zum Kopieren/Herunterladen) – **beide gleich halten**.
+  Auf der Seite fünf aufklappbare Kästen (`details.sonne-kasten`): Anleitung, Winkel-Definitionen, Rechenweg mit
+  Quellen, `sonne.py`, Einbindung per cron. CSS dafür am Ende von `site.css` (`.sonne-kasten`, `.sonne-code`).
+- **Ausnahme in der Sicherheitskopfzeile:** `Permissions-Policy` erlaubt `geolocation=(self)` nur auf
+  `/werkzeuge/sonne`, überall sonst bleibt alles gesperrt. Ohne diese Ausnahme blockt Chromium die Standortabfrage.
 - Lernplan (`/Werkzeuge/Lernplan`) ist über „🗓️ Lernplan“ bei „Meine Stapel“ erreichbar.
 - Konto-Knöpfe (Passwort ändern … Konto löschen) und ganz unten „Info & Wiki“ liegen im Menü „⚙️ Einstellungen“
   (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.

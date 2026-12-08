@@ -237,6 +237,266 @@
             });
         },
 
+        // Sonnenzeiten: Aufgang, Untergang, Taglänge, Dämmerung – Verfahren der NOAA.
+        // Dieselbe Rechnung steckt in Services/SonneCode.cs (Python) – beim Ändern beide anpassen.
+        sonne() {
+            const GRAD = Math.PI / 180;
+            const AUFGANG = -0.833;              // Oberrand der Sonne am Horizont, Lichtbrechung eingerechnet
+            const NACHT = -6;                    // bürgerliche Dämmerung: ab hier gilt es als dunkel
+            const TOTBEREICH = 30;               // Sekunden Unterschied, unter denen die Taglänge als gleich gilt
+            const DAEMMERUNG = [["Bürgerliche Dämmerung (−6°)", -6], ["Nautische Dämmerung (−12°)", -12], ["Astronomische Dämmerung (−18°)", -18]];
+            const SPEICHER = "sonne-ort";
+            const TAG_MS = 86400000;
+
+            // Julianischer Tag für 0 Uhr UTC eines Kalendertages.
+            const jultag = ms => ms / TAG_MS + 2440587.5;
+
+            // Deklination (Grad) und Zeitgleichung (Minuten) zum julianischen Tag.
+            function sonnenstand(jd) {
+                const t = (jd - 2451545) / 36525;
+                const l0 = (280.46646 + t * (36000.76983 + t * 0.0003032)) % 360;
+                const m = 357.52911 + t * (35999.05029 - 0.0001537 * t);
+                const e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+                const mr = m * GRAD;
+                const mitte = Math.sin(mr) * (1.914602 - t * (0.004817 + 0.000014 * t))
+                    + Math.sin(2 * mr) * (0.019993 - 0.000101 * t) + Math.sin(3 * mr) * 0.000289;
+                const omega = (125.04 - 1934.136 * t) * GRAD;
+                const laenge = (l0 + mitte - 0.00569 - 0.00478 * Math.sin(omega)) * GRAD;
+                const eps0 = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60;
+                const eps = (eps0 + 0.00256 * Math.cos(omega)) * GRAD;
+                const y = Math.tan(eps / 2) ** 2;
+                const l0r = l0 * GRAD;
+                return {
+                    dek: Math.asin(Math.sin(eps) * Math.sin(laenge)) / GRAD,
+                    zgl: 4 / GRAD * (y * Math.sin(2 * l0r) - 2 * e * Math.sin(mr)
+                        + 4 * e * y * Math.sin(mr) * Math.cos(2 * l0r)
+                        - 0.5 * y * y * Math.sin(4 * l0r) - 1.25 * e * e * Math.sin(2 * mr))
+                };
+            }
+
+            // Auf- und Untergang als Zeitpunkte; null, wenn die Sonne den Winkel an diesem Tag nicht kreuzt.
+            function ereignisse(tagMs, breite, laenge, winkel) {
+                const { dek, zgl } = sonnenstand(jultag(tagMs) + 0.5);
+                const mittag = 720 - 4 * laenge - zgl;
+                const br = breite * GRAD, dk = dek * GRAD;
+                const teiler = Math.cos(br) * Math.cos(dk);
+                const zeit = min => new Date(tagMs + min * 60000);
+                if (Math.abs(teiler) < 1e-12) return { auf: null, unter: null, mittag: zeit(mittag) };
+                const cosH = (Math.cos((90 - winkel) * GRAD) - Math.sin(br) * Math.sin(dk)) / teiler;
+                if (!isFinite(cosH) || cosH < -1 || cosH > 1) return { auf: null, unter: null, mittag: zeit(mittag) };
+                const h = 4 * Math.acos(cosH) / GRAD;
+                return { auf: zeit(mittag - h), unter: zeit(mittag + h), mittag: zeit(mittag) };
+            }
+
+            // Höhe der Sonnenmitte über dem Horizont in Grad (ohne Lichtbrechung).
+            function hoehe(zeitpunkt, breite, laenge) {
+                const ms = zeitpunkt.getTime();
+                const { dek, zgl } = sonnenstand(jultag(ms));
+                const minuten = (ms - Date.UTC(zeitpunkt.getUTCFullYear(), zeitpunkt.getUTCMonth(), zeitpunkt.getUTCDate())) / 60000;
+                const stundenwinkel = ((minuten + zgl + 4 * laenge) / 4 - 180) * GRAD;
+                const br = breite * GRAD, dk = dek * GRAD;
+                return Math.asin(Math.sin(br) * Math.sin(dk) + Math.cos(br) * Math.cos(dk) * Math.cos(stundenwinkel)) / GRAD;
+            }
+
+            // Taglänge in Sekunden; am Polartag 86400, in der Polarnacht 0.
+            function taglaenge(tagMs, breite, laenge) {
+                const e = ereignisse(tagMs, breite, laenge, AUFGANG);
+                if (e.auf && e.unter) return (e.unter - e.auf) / 1000;
+                return hoehe(e.mittag, breite, laenge) > AUFGANG ? 86400 : 0;
+            }
+
+            const uhr = d => d ? d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "—";
+            const datum = d => d.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+            const dauer = s => Math.floor(s / 3600) + " h " + String(Math.floor((s % 3600) / 60)).padStart(2, "0") + " min";
+            // Mitternacht UTC des eingegebenen Kalendertages (die Rechnung arbeitet in UTC).
+            const tagAusFeld = () => {
+                const teile = ($("sonne-tag").value || "").split("-").map(Number);
+                return teile.length === 3 && teile.every(isFinite) ? Date.UTC(teile[0], teile[1] - 1, teile[2]) : NaN;
+            };
+            const heuteIso = () => {
+                const j = new Date();
+                return [j.getFullYear(), String(j.getMonth() + 1).padStart(2, "0"), String(j.getDate()).padStart(2, "0")].join("-");
+            };
+
+            function reihe(ziel, name, wert, gross) {
+                const z = document.createElement("div");
+                z.className = "d-flex justify-content-between gap-3 py-1 border-bottom" + (gross ? " fs-5 fw-semibold" : "");
+                const a = document.createElement("span");
+                a.textContent = name;
+                const b = document.createElement("span");
+                b.className = "text-end";
+                b.textContent = wert;
+                z.append(a, b);
+                ziel.appendChild(z);
+            }
+
+            function fehlerZeigen(text) {
+                const box = $("sonne-fehler");
+                box.textContent = text || "";
+                box.classList.toggle("d-none", !text);
+            }
+
+            function rechnen() {
+                const breite = zahl("sonne-breite"), laenge = zahl("sonne-laenge"), tagMs = tagAusFeld();
+                const ziel = $("sonne-ergebnis"), extreme = $("sonne-extreme");
+                leeren(ziel);
+                leeren(extreme);
+                if (!isFinite(breite) || !isFinite(laenge) || breite < -90 || breite > 90 || laenge < -180 || laenge > 180) {
+                    fehlerZeigen("Bitte einen Breitengrad zwischen −90 und 90 und einen Längengrad zwischen −180 und 180 eingeben.");
+                    return;
+                }
+                if (!isFinite(tagMs)) { fehlerZeigen("Bitte ein Datum wählen."); return; }
+                fehlerZeigen("");
+
+                const e = ereignisse(tagMs, breite, laenge, AUFGANG);
+                const dauerHeute = taglaenge(tagMs, breite, laenge);
+                const unterschied = dauerHeute - taglaenge(tagMs - TAG_MS, breite, laenge);
+                const trend = unterschied > TOTBEREICH ? "zunehmend (+)" : unterschied < -TOTBEREICH ? "abnehmend (−)" : "gleich (=), Sonnenwende";
+
+                const kopf = document.createElement("div");
+                kopf.className = "text-muted small mb-2";
+                kopf.textContent = datum(new Date(tagMs)) + " · " + breite.toFixed(4) + " / " + laenge.toFixed(4)
+                    + " · Zeiten in " + (Intl.DateTimeFormat().resolvedOptions().timeZone || "Ortszeit deines Geräts");
+                ziel.appendChild(kopf);
+
+                if (e.auf && e.unter) {
+                    reihe(ziel, "Sonnenaufgang", uhr(e.auf), true);
+                    reihe(ziel, "Sonnenuntergang", uhr(e.unter), true);
+                } else {
+                    reihe(ziel, dauerHeute === 0 ? "Polarnacht" : "Mitternachtssonne",
+                        dauerHeute === 0 ? "Die Sonne geht heute nicht auf" : "Die Sonne geht heute nicht unter", true);
+                }
+                reihe(ziel, "Taglänge", dauer(dauerHeute) + " (" + Math.round(dauerHeute / 60) + " Minuten)");
+                reihe(ziel, "Gegenüber gestern", (unterschied >= 0 ? "+" : "−") + Math.abs(Math.round(unterschied)) + " Sekunden · " + trend);
+                reihe(ziel, "Höchststand (wahrer Mittag)", uhr(e.mittag) + " · " + hoehe(e.mittag, breite, laenge).toFixed(1).replace(".", ",") + "° hoch");
+                for (const [name, winkel] of DAEMMERUNG) {
+                    const d = ereignisse(tagMs, breite, laenge, winkel);
+                    reihe(ziel, name, d.auf && d.unter ? uhr(d.auf) + " bis " + uhr(d.unter) : "an diesem Tag nicht");
+                }
+                if ($("sonne-tag").value === heuteIso()) {
+                    const jetzt = new Date(), h = hoehe(jetzt, breite, laenge);
+                    reihe(ziel, "Jetzt (" + uhr(jetzt) + ")", h.toFixed(1).replace(".", ",") + "° hoch · "
+                        + (h < NACHT ? "dunkel, Nachtmodus" : h < AUFGANG ? "Dämmerung" : "Tag"));
+                }
+
+                // Jahresextreme: nach der Uhr am Ort, Sommerzeit also eingerechnet.
+                const jahr = new Date(tagMs).getUTCFullYear();
+                let fruehAuf = null, spaetAuf = null, fruehUnter = null, spaetUnter = null, kuerzester = null, laengster = null;
+                for (let t = Date.UTC(jahr, 0, 1); t < Date.UTC(jahr + 1, 0, 1); t += TAG_MS) {
+                    const tag = ereignisse(t, breite, laenge, AUFGANG);
+                    const laengeTag = taglaenge(t, breite, laenge);
+                    if (!kuerzester || laengeTag < kuerzester.wert) kuerzester = { wert: laengeTag, tag: t };
+                    if (!laengster || laengeTag > laengster.wert) laengster = { wert: laengeTag, tag: t };
+                    if (!tag.auf || !tag.unter) continue;
+                    // Auf die Sekunde vergleichen, sonst gewinnt bei gerundeten Minuten der erste von mehreren gleichen Tagen.
+                    const aufMin = tag.auf.getHours() * 3600 + tag.auf.getMinutes() * 60 + tag.auf.getSeconds();
+                    const unterMin = tag.unter.getHours() * 3600 + tag.unter.getMinutes() * 60 + tag.unter.getSeconds();
+                    if (!fruehAuf || aufMin < fruehAuf.min) fruehAuf = { min: aufMin, zeit: tag.auf };
+                    if (!spaetAuf || aufMin > spaetAuf.min) spaetAuf = { min: aufMin, zeit: tag.auf };
+                    if (!fruehUnter || unterMin < fruehUnter.min) fruehUnter = { min: unterMin, zeit: tag.unter };
+                    if (!spaetUnter || unterMin > spaetUnter.min) spaetUnter = { min: unterMin, zeit: tag.unter };
+                }
+                if (fruehAuf) {
+                    reihe(extreme, "Frühester Sonnenaufgang " + jahr, uhr(fruehAuf.zeit) + " am " + datum(fruehAuf.zeit));
+                    reihe(extreme, "Spätester Sonnenaufgang " + jahr, uhr(spaetAuf.zeit) + " am " + datum(spaetAuf.zeit));
+                    reihe(extreme, "Frühester Sonnenuntergang " + jahr, uhr(fruehUnter.zeit) + " am " + datum(fruehUnter.zeit));
+                    reihe(extreme, "Spätester Sonnenuntergang " + jahr, uhr(spaetUnter.zeit) + " am " + datum(spaetUnter.zeit));
+                }
+                reihe(extreme, "Längster Tag " + jahr, dauer(laengster.wert) + " am " + datum(new Date(laengster.tag)));
+                reihe(extreme, "Kürzester Tag " + jahr, dauer(kuerzester.wert) + " am " + datum(new Date(kuerzester.tag)));
+                const hinweis = document.createElement("p");
+                hinweis.className = "text-muted mt-2 mb-0";
+                hinweis.textContent = "Die Extreme stehen nach der Uhr, Sommerzeit also eingerechnet. "
+                    + "Deshalb liegt der früheste Sonnenuntergang vor der Wintersonnenwende, der späteste Sonnenaufgang erst danach.";
+                extreme.appendChild(hinweis);
+
+                try {
+                    localStorage.setItem(SPEICHER, JSON.stringify({ breite, laenge }));
+                    const url = new URL(location.href);
+                    url.searchParams.set("breite", breite);
+                    url.searchParams.set("laenge", laenge);
+                    history.replaceState(null, "", url);
+                } catch { /* privater Modus: dann eben ohne Merken */ }
+            }
+
+            // Ein eingefügtes Koordinatenpaar („48.137154, 11.576124“) auf beide Felder verteilen.
+            function paarEinfuegen(text) {
+                const zahlen = (text || "").match(/-?\d+(?:[.,]\d+)?/g);
+                if (!zahlen || zahlen.length < 2) return false;
+                $("sonne-breite").value = zahlen[0].replace(",", ".");
+                $("sonne-laenge").value = zahlen[1].replace(",", ".");
+                return true;
+            }
+
+            for (const id of ["sonne-breite", "sonne-laenge"]) {
+                $(id).addEventListener("input", rechnen);
+                $(id).addEventListener("paste", ev => {
+                    const text = ev.clipboardData && ev.clipboardData.getData("text");
+                    if (/[,;\s]/.test(text || "") && paarEinfuegen(text)) {
+                        ev.preventDefault();
+                        rechnen();
+                    }
+                });
+            }
+            $("sonne-tag").addEventListener("change", rechnen);
+            $("sonne-standort").addEventListener("click", () => {
+                if (!navigator.geolocation) { fehlerZeigen("Dieser Browser kennt keine Standortabfrage. Bitte die Zahlen eintippen."); return; }
+                const knopf = $("sonne-standort");
+                knopf.disabled = true;
+                fehlerZeigen("");
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        knopf.disabled = false;
+                        $("sonne-breite").value = pos.coords.latitude.toFixed(4);
+                        $("sonne-laenge").value = pos.coords.longitude.toFixed(4);
+                        rechnen();
+                    },
+                    () => {
+                        knopf.disabled = false;
+                        fehlerZeigen("Der Standort war nicht zu bekommen. Bitte im Browser erlauben oder die Zahlen eintippen.");
+                    },
+                    { timeout: 10000, maximumAge: 600000 });
+            });
+
+            // Code kopieren und als Datei speichern.
+            for (const knopf of wurzel.querySelectorAll(".sonne-kopieren")) {
+                knopf.addEventListener("click", async () => {
+                    const text = $(knopf.dataset.ziel).textContent;
+                    const ursprung = knopf.textContent;
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        knopf.textContent = "Kopiert ✓";
+                    } catch {
+                        knopf.textContent = "Kopieren ging nicht – bitte von Hand markieren";
+                    }
+                    setTimeout(() => { knopf.textContent = ursprung; }, 2500);
+                });
+            }
+            for (const knopf of wurzel.querySelectorAll(".sonne-laden")) {
+                knopf.addEventListener("click", () => {
+                    const text = $(knopf.dataset.ziel).textContent;
+                    speichern(new Blob([text], { type: "text/plain;charset=utf-8" }), knopf.dataset.name);
+                });
+            }
+
+            // Ort aus der Adresse, sonst der zuletzt benutzte, sonst die Voreinstellung aus dem HTML.
+            const adresse = new URLSearchParams(location.search);
+            if (adresse.has("breite") && adresse.has("laenge")) {
+                $("sonne-breite").value = adresse.get("breite");
+                $("sonne-laenge").value = adresse.get("laenge");
+            } else {
+                try {
+                    const gemerkt = JSON.parse(localStorage.getItem(SPEICHER) || "null");
+                    if (gemerkt && isFinite(gemerkt.breite) && isFinite(gemerkt.laenge)) {
+                        $("sonne-breite").value = gemerkt.breite;
+                        $("sonne-laenge").value = gemerkt.laenge;
+                    }
+                } catch { /* unlesbarer Speicher: Voreinstellung behalten */ }
+            }
+            $("sonne-tag").value = adresse.get("tag") || heuteIso();
+            rechnen();
+        },
+
     };
 
     const f = werkzeuge[wurzel.dataset.tool];

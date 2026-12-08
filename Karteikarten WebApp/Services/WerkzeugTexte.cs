@@ -46,5 +46,16 @@ public static class WerkzeugTexte
             Q("Ist das Glücksrad wirklich fair?", "Ja. Jeder Eintrag hat dieselbe Wahrscheinlichkeit, gezogen wird mit crypto.getRandomValues ohne Modulo-Verzerrung."),
             Q("Kann ich verhindern, dass ein Name doppelt gezogen wird?", "Ja. Setze den Haken bei „Gezogene Einträge entfernen“. Mit „Zurücksetzen“ kommen alle Einträge zurück."),
             Q("Wie viele Einträge sind möglich?", "Bis zu 200 Einträge oder 100.000 Zahlen. Ab 37 Werten zeigt das Rad keine Beschriftung mehr, das Ergebnis steht darunter.")),
+        ["sonne"] = T("UtilitiesApplication", new[]
+        {
+            "Die Sonnenzeiten sagen dir für jeden Ort auf der Erde, wann die Sonne aufgeht und untergeht, wie lang der Tag ist und ob die Tage gerade länger oder kürzer werden. Dazu kommen die drei Dämmerungsstufen und die Höhe der Sonne im Augenblick. Den Ort gibst du als Breiten- und Längengrad ein, holst ihn mit einem Klick vom Gerät oder fügst ein Koordinatenpaar aus einer Karte ein.",
+            "Gerechnet wird nach dem Verfahren des US-Wetterdienstes NOAA, direkt in deinem Browser und ohne Internetabfrage: aus dem Datum ergeben sich Deklination und Zeitgleichung der Sonne, daraus der wahre Mittag und über den Stundenwinkel die Zeitpunkte, an denen die Sonne eine bestimmte Höhe erreicht. Die Genauigkeit liegt bei etwa einer Minute. Deine Koordinaten werden nicht an den Server geschickt.",
+            "Wer die Zeiten in eigener Technik braucht - etwa um den Nachtmodus einer Kamera oder eine Beleuchtung automatisch umzuschalten - findet auf der Seite das gesamte Verfahren erklärt sowie ein fertiges Python-Skript ohne Fremdbibliotheken, ein Umschaltskript und die Schritte zum Einbinden per cron."
+        },
+            Q("Wann ist eigentlich Sonnenuntergang?", "Wenn der Oberrand der Sonne den Horizont berührt, das entspricht einer Sonnenhöhe von -0,833 Grad. Darin stecken der Sonnenradius von 16 Bogenminuten und 34 Bogenminuten Lichtbrechung der Luft - geometrisch steht die Sonne da schon unter dem Horizont."),
+            Q("Warum ist es nach Sonnenuntergang noch hell?", "Weil die Dämmerung folgt. Bis zu einer Sonnenhöhe von -6 Grad (bürgerliche Dämmerung) kann man draußen noch lesen, erst ab -18 Grad ist es völlig dunkel. In Mitteleuropa dauert die bürgerliche Dämmerung etwa 35 bis 40 Minuten."),
+            Q("Woher bekomme ich meine Koordinaten?", "Mit dem Knopf „Mein Standort“ direkt vom Gerät, oder aus einer Karte: in Google Maps rechts auf den Punkt klicken und oben auf die Zahlen klicken, dann hier in ein Feld einfügen."),
+            Q("Warum ist der früheste Sonnenuntergang nicht am kürzesten Tag?", "Weil die Erde ungleichmäßig um die Sonne läuft (Zeitgleichung). In Mitteleuropa liegt der früheste Untergang etwa am 11. Dezember, der späteste Aufgang erst um den 1. Januar, der kürzeste Tag dazwischen am 21. Dezember."),
+            Q("Kann ich die Berechnung selbst verwenden?", "Ja. Auf der Seite stehen das Verfahren mit allen Formeln und ein fertiges Python-Skript ohne Fremdbibliotheken zum Kopieren oder Herunterladen, dazu eine Anleitung, wie man damit den Nachtmodus einer Kamera per cron automatisch schaltet.")),
     };
 }

@@ -767,7 +767,10 @@ app.Use(async (kontext, next) =>
         : "";
     h["X-Frame-Options"] = einbettbar ? "SAMEORIGIN" : "DENY";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // Standortabfrage nur auf der einen Werkzeugseite, die sie anbietet (Sonnenzeiten); der Browser fragt
+    // den Besucher trotzdem jedes Mal. Überall sonst bleiben Kamera, Mikrofon und Standort gesperrt.
+    var ortErlaubt = kontext.Request.Path.StartsWithSegments("/werkzeuge/sonne", StringComparison.OrdinalIgnoreCase);
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=" + (ortErlaubt ? "(self)" : "()");
     h["Content-Security-Policy"] =
         "default-src 'self'; " +
         "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
