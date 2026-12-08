@@ -71,7 +71,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als neuen Stapel speichern; mit `?stapelId=…` zu einem bestehenden Stapel hinzufügen (Knopf auf der Stapel-Seite). |
 | `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
-| `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>` + `Lernplan`. |
+| `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
@@ -253,11 +253,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 
 ## Werkzeuge (Stand Dezember 2026)
 - Vier Werkzeuge: `rechner`, `qr`, `gluecksrad`, `sonne` (alle in `IndexModel.Alle`), URLs `/werkzeuge/<slug>`.
-  Die ersten drei haben zusätzlich einen eigenen Reiter oben (`IndexModel.EigeneReiter`).
-- **Reiter „🧰 Werkzeuge“ ganz unten** in `_Layout.cshtml` (`#nav-werkzeuge`, Vorbild: Webspiele-Menü darüber):
-  Aufklappmenü mit „Alle Werkzeuge“, allen Einträgen aus `IndexModel.Alle` und (nur angemeldet) „🗓️ Lernplan“.
-  Aktiv ist es über `werkzeugeAktiv` = Werkzeugseite ohne eigenen Reiter; dieselbe Variable muss in
-  `karteikartenAktiv` ausgeschlossen bleiben, sonst leuchten zwei Reiter (der Browser-Test prüft genau einen).
+  Jedes hat einen eigenen Reiter in der Leiste (`IndexModel.EigeneReiter`, „☀️ Sonnenaufgang“ als letzter).
+  KEIN Werkzeuge-Menü – es war kurz da und wurde auf Wunsch wieder entfernt; der Browser-Test prüft, dass es fehlt.
+  Die Übersicht `/werkzeuge` gibt es weiter (Sitemap, Suchmaschinen), sie ist nur nicht mehr verlinkt;
+  `werkzeugeAktiv` sorgt dort dafür, dass nicht ersatzweise „Karteikarten“ leuchtet.
+- **Lernplan gelöscht** (Seite, Verweise auf Startseite und Werkzeug-Übersicht). `LernFortschritt.cs` bleibt,
+  das ist die Lernserie und hat damit nichts zu tun. Der „Lernplan“ in `Pages/Notizen/KiErstellen` ist eine
+  KI-Notizart und bleibt ebenfalls.
 - **Werkzeug „Sonnenzeiten“** (`/werkzeuge/sonne`): Sonnenauf-/-untergang, Taglänge mit Trend (+/−/= mit Totbereich
   30 s), drei Dämmerungsstufen, Sonnenhöhe jetzt, Jahresextreme. Ort per `navigator.geolocation`, Tippen oder
   eingefügtem Koordinatenpaar; gemerkt in localStorage `sonne-ort` und in der Adresse (`?breite=&laenge=&tag=`).
@@ -267,7 +269,6 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Quellen, `sonne.py`, Einbindung per cron. CSS dafür am Ende von `site.css` (`.sonne-kasten`, `.sonne-code`).
 - **Ausnahme in der Sicherheitskopfzeile:** `Permissions-Policy` erlaubt `geolocation=(self)` nur auf
   `/werkzeuge/sonne`, überall sonst bleibt alles gesperrt. Ohne diese Ausnahme blockt Chromium die Standortabfrage.
-- Lernplan (`/Werkzeuge/Lernplan`) ist über „🗓️ Lernplan“ bei „Meine Stapel“ erreichbar.
 - Konto-Knöpfe (Passwort ändern … Konto löschen) und ganz unten „Info & Wiki“ liegen im Menü „⚙️ Einstellungen“
   (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.

@@ -81,7 +81,7 @@
     // Taschenrechner, QR-Code und Glücksrad haben eigene Reiter; dann ist „Werkzeuge“ nicht aktiv.
     var werkzeugSlug = aktuelleSeite.Equals("/Werkzeuge/Index", StringComparison.OrdinalIgnoreCase) ? ViewContext.RouteData.Values["tool"] as string : null;
     var eigenerWerkzeugReiter = Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter.Any(r => r.Slug == werkzeugSlug);
-    // Das Aufklappmenü „Werkzeuge“ ganz unten ist aktiv, solange kein Werkzeug mit eigenem Reiter offen ist.
+    // Übersicht /werkzeuge: dort hat kein Reiter einen eigenen Eintrag, dann leuchtet auch „Karteikarten“ nicht.
     var werkzeugeAktiv = aktuelleSeite.StartsWith("/Werkzeuge", StringComparison.OrdinalIgnoreCase) && !eigenerWerkzeugReiter;
 
     var communityAktiv = aktuelleSeite.StartsWith("/Community", StringComparison.OrdinalIgnoreCase);
@@ -206,31 +206,13 @@
                             }
                         </ul>
                     </li>
-                    @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (QR-Code als letzter) *@
+                    @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (Sonnenaufgang als letzter) *@
                     @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
                     {
                         <li class="nav-item">
                             <a class="nav-link nav-tab @(werkzeugSlug == slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@slug" id="nav-@slug">@reiter</a>
                         </li>
                     }
-                    @* Ganz unten das Aufklappmenü mit allen Werkzeugen (Vorbild: Webspiele-Menü darüber). *@
-                    <li class="nav-item dropdown">
-                        <a class="nav-link nav-tab dropdown-toggle @(werkzeugeAktiv ? "active" : "")" href="#" role="button" id="nav-werkzeuge"
-                           data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">🧰 Werkzeuge</a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" asp-page="/Werkzeuge/Index" asp-route-tool="">Alle Werkzeuge</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            @foreach (var w in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle)
-                            {
-                                <li><a class="dropdown-item @(werkzeugSlug == w.Slug ? "active" : "")" asp-page="/Werkzeuge/Index" asp-route-tool="@w.Slug">@w.Symbol @w.Name</a></li>
-                            }
-                            @if (angemeldet)
-                            {
-                                <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item @(aktuelleSeite.Equals("/Werkzeuge/Lernplan", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="/Werkzeuge/Lernplan">🗓️ Lernplan</a></li>
-                            }
-                        </ul>
-                    </li>
                 </ul>
             </div>
         </nav>

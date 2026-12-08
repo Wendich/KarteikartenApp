@@ -1,5 +1,5 @@
-// Werkzeuge: alle Seiten ohne JS-Fehler, eigene Reiter für Taschenrechner/QR-Code/Glücksrad,
-// das Aufklappmenü „Werkzeuge“ ganz unten und das Werkzeug „Sonnenzeiten“.
+// Werkzeuge: alle Seiten ohne JS-Fehler, eigener Reiter je Werkzeug (Sonnenaufgang als letzter),
+// kein Werkzeuge-Menü, kein Lernplan mehr.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -16,42 +16,36 @@ const assert = require('node:assert/strict');
         assert.equal(r.status(), 200, url);
     };
     try {
-        // Vier Werkzeuge; drei mit eigenem Reiter, dazu das Aufklappmenü „Werkzeuge“ ganz unten. Kein Info-Reiter links.
+        // Vier Werkzeuge, jedes mit eigenem Reiter; kein Werkzeuge-Menü, kein Info-Reiter links, kein Lernplan.
         await laden('/werkzeuge');
         const kopf = p.locator('header');
+        assert.equal(await kopf.getByRole('button', { name: /Werkzeuge/ }).count() + await kopf.getByRole('link', { name: /🧰 Werkzeuge/ }).count(), 0, 'Werkzeuge-Menü muss weg sein.');
         assert.equal(await kopf.locator('.navbar-nav').getByRole('link', { name: /Info/ }).count(), 0, 'Info & Wiki darf nicht mehr links stehen.');
         const slugs = await p.locator('main a[href^="/werkzeuge/"]').evaluateAll(a => [...new Set(a.map(x => x.getAttribute('href')))]);
-        assert.deepEqual(slugs.sort(), ['/werkzeuge/gluecksrad', '/werkzeuge/lernplan', '/werkzeuge/qr', '/werkzeuge/rechner', '/werkzeuge/sonne']);
-        for (const weg of ['passwort', 'pomodoro', 'subnetz', 'datum'])
+        assert.deepEqual(slugs.sort(), ['/werkzeuge/gluecksrad', '/werkzeuge/qr', '/werkzeuge/rechner', '/werkzeuge/sonne']);
+        for (const weg of ['passwort', 'pomodoro', 'subnetz', 'datum', 'lernplan'])
             assert.equal((await p.goto(base + '/werkzeuge/' + weg)).status(), 404, weg + ' muss gelöscht sein.');
 
-        // Das Menü „Werkzeuge“ steht als letzter Eintrag in der Leiste und listet alle Werkzeuge.
+        // Der Lernplan ist vollständig weg: keine Seite, kein Verweis auf der Startseite.
+        assert.equal((await p.goto(base + '/Werkzeuge/Lernplan')).status(), 404, 'Lernplan-Seite muss gelöscht sein.');
         await laden('/');
-        const reiterTexte = (await kopf.locator('.navbar-nav .nav-tab').allInnerTexts()).map(t => t.trim());
-        assert.equal(reiterTexte[reiterTexte.length - 1], '🧰 Werkzeuge', 'Werkzeuge-Menü muss ganz unten stehen: ' + reiterTexte.join('|'));
-        await p.locator('#nav-werkzeuge').click();
-        const menueWerkzeuge = kopf.locator('#nav-werkzeuge ~ .dropdown-menu');
-        await menueWerkzeuge.waitFor({ state: 'visible' });
-        const werkzeugEintraege = (await menueWerkzeuge.locator('.dropdown-item').allInnerTexts()).map(t => t.trim());
-        assert.deepEqual(werkzeugEintraege, ['Alle Werkzeuge', '🧮 Wissenschaftlicher Taschenrechner', '▦ QR-Code-Generator',
-            '🎡 Glücksrad & Zufallszahl', '☀️ Sonnenzeiten: Aufgang, Untergang, Taglänge'], werkzeugEintraege.join('|'));
-        await menueWerkzeuge.getByRole('link', { name: /Sonnenzeiten/ }).click();
-        await p.waitForURL(/\/werkzeuge\/sonne$/);
-        const aktivSonne = await p.locator('header .nav-tab.active').allInnerTexts();
-        assert.deepEqual(aktivSonne.map(t => t.trim()), ['🧰 Werkzeuge'], 'Auf /werkzeuge/sonne darf nur das Werkzeuge-Menü aktiv sein.');
-        console.log('OK: Aufklappmenü „Werkzeuge“ ganz unten mit allen vier Werkzeugen.');
+        assert.equal(await p.getByRole('link', { name: /Lernplan/ }).count(), 0, 'Kein Lernplan-Verweis mehr.');
 
-        for (const [slug, reiter] of [['rechner', 'Taschenrechner'], ['qr', 'QR-Code'], ['gluecksrad', 'Glücksrad']]) {
+        // Der Sonnen-Reiter steht als letzter in der Leiste.
+        const reiterTexte = (await kopf.locator('.navbar-nav .nav-tab').allInnerTexts()).map(t => t.trim());
+        assert.equal(reiterTexte[reiterTexte.length - 1], '☀️ Sonnenaufgang', 'Sonnenaufgang muss ganz unten stehen: ' + reiterTexte.join('|'));
+
+        for (const [slug, reiter] of [['rechner', 'Taschenrechner'], ['qr', 'QR-Code'], ['gluecksrad', 'Glücksrad'], ['sonne', 'Sonnenaufgang']]) {
             await laden('/');
             await p.locator('#nav-' + slug).click();
-            await p.waitForURL(new RegExp('/werkzeuge/' + slug + '$'));
+            await p.waitForURL(new RegExp('/werkzeuge/' + slug + '([?]|$)'));   // Sonnenseite hängt den Ort an
             const aktiv = await p.locator('header .nav-tab.active').allInnerTexts();
             assert.equal(aktiv.length, 1, slug + ': ' + aktiv.join('|'));
             assert.match(aktiv[0], new RegExp(reiter));
             await p.waitForTimeout(150);
         }
         assert.deepEqual(fehler, []);
-        console.log('OK: Taschenrechner, QR-Code und Glücksrad jeweils als eigener Reiter ohne JS-Fehler.');
+        console.log('OK: Taschenrechner, QR-Code, Glücksrad und Sonnenaufgang jeweils als eigener Reiter ohne JS-Fehler.');
 
         // Werkzeug „Sonnenzeiten“: feste Koordinaten und ein festes Datum müssen feste Zeiten ergeben.
         // Eigener Kontext mit fester Zeitzone, Standort und Zwischenablage, damit die Uhrzeiten vergleichbar sind.
@@ -135,6 +129,7 @@ const assert = require('node:assert/strict');
         await p.getByRole('button', { name: 'Registrieren', exact: true }).click();
         await p.waitForURL('**/konto/wiederherstellungscode');
         await laden('/');
+        assert.equal(await p.getByRole('link', { name: /Lernplan/ }).count(), 0, 'Auch angemeldet kein Lernplan bei „Meine Stapel“.');
         const menue = p.locator('#einstellungen-menue');
         assert(!(await menue.isVisible()), 'Einstellungen müssen eingeklappt starten.');
         await p.locator('#einstellungen-knopf').click();

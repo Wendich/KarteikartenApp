@@ -21,6 +21,7 @@ public class IndexModel : PageModel
         ("rechner", "🧮 Taschenrechner"),
         ("gluecksrad", "🎡 Glücksrad"),
         ("qr", "▦ QR-Code"),
+        ("sonne", "☀️ Sonnenaufgang"),
     };
 
 
