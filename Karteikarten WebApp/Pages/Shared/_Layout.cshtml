@@ -93,10 +93,12 @@
     var boerseAktiv = aktuelleSeite.StartsWith("/Boerse", StringComparison.OrdinalIgnoreCase);
     var nachrichtenAktiv = aktuelleSeite.StartsWith("/Nachrichten", StringComparison.OrdinalIgnoreCase);
     var himmelAktiv = aktuelleSeite.StartsWith("/Himmel", StringComparison.OrdinalIgnoreCase);
+    var heuteAktiv = aktuelleSeite.StartsWith("/Heute", StringComparison.OrdinalIgnoreCase);
+    var wetterAktiv = aktuelleSeite.StartsWith("/Wetter", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !heuteAktiv && !wetterAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -190,6 +192,9 @@
                     </li>
                     }
                     <li class="nav-item">
+                        <a class="nav-link nav-tab @(heuteAktiv ? "active" : "")" asp-page="/Heute/Index" id="nav-heute">📅 Heute</a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link nav-tab @(nachrichtenAktiv ? "active" : "")" asp-page="/Nachrichten/Index" id="nav-nachrichten">📰 Nachrichten</a>
                     </li>
                     <li class="nav-item">
@@ -205,6 +210,9 @@
                                 <li><a class="dropdown-item @(aktuelleSeite.Equals(spiel.Seite, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-page="@spiel.Seite">@spiel.Titel</a></li>
                             }
                         </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(wetterAktiv ? "active" : "")" asp-page="/Wetter/Index" id="nav-wetter">🌦️ Wetter</a>
                     </li>
                     @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (Sonnenaufgang als letzter) *@
                     @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)

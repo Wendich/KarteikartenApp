@@ -1617,3 +1617,46 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
     color: inherit;
     white-space: pre;
 }
+
+/* Wetterseiten (/wetter und /heute): Kennzahlen, Diagramm und Regenradar.
+   Die beiden Datenfarben sind gegen hellen und dunklen Untergrund geprüft
+   (Kontrast und Farbfehlsichtigkeit), deshalb je ein eigener Wert pro Modus. */
+:root { --viz-temp: #f47230; --viz-regen: #257de0; }
+[data-bs-theme="dark"] { --viz-temp: #e76624; --viz-regen: #338ced; }
+
+.wetter-symbol { font-size: 2.6rem; line-height: 1; }
+.wetter-feld { background: rgba(127, 127, 127, .14); }
+.wetter-tagname { min-width: 5.5rem; }
+.wetter-regenwert { min-width: 9rem; }
+
+.wetter-rahmen { position: relative; }
+.wetter-svg { display: block; width: 100%; height: auto; }
+.wetter-linie { fill: none; stroke: var(--viz-temp); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wetter-punkt { fill: var(--viz-temp); stroke: var(--bs-body-bg); stroke-width: 2; }
+.wetter-regen { fill: var(--viz-regen); }
+.wetter-gitter { stroke: currentColor; stroke-opacity: .18; }
+.wetter-nacht { fill: currentColor; opacity: .07; }
+.wetter-jetzt { stroke: currentColor; stroke-opacity: .5; stroke-dasharray: 3 3; }
+.wetter-kreuz { stroke: currentColor; stroke-opacity: .45; }
+.wetter-achsentext, .wetter-titel, .wetter-wert { fill: currentColor; font-size: 11px; }
+.wetter-achsentext, .wetter-titel { opacity: .7; }
+.wetter-wert { font-size: 12px; font-weight: 600; }
+
+.wetter-hinweis {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    max-width: 15rem;
+    padding: .4rem .6rem;
+    border: 1px solid rgba(127, 127, 127, .45);
+    border-radius: .4rem;
+    background: var(--bs-body-bg);
+    font-size: .8rem;
+    line-height: 1.3;
+    pointer-events: none;
+}
+
+.radar-band { display: flex; align-items: flex-end; gap: 1px; height: 28px; }
+.radar-balken { flex: 1 1 auto; min-width: 2px; border-radius: 2px 2px 0 0; background: var(--viz-regen); }
+.radar-leer { background: currentColor; opacity: .18; }
+.radar-achse { font-size: .75rem; }

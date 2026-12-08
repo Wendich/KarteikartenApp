@@ -1,0 +1,109 @@
+@page
+@model Karteikarten_WebApp.Pages.Wetter.IndexModel
+@{
+    ViewData["Title"] = "Wetterbericht: Stunde für Stunde, zehn Tage, Regenradar";
+    ViewData["Description"] = "Wetter mit den amtlichen Daten des Deutschen Wetterdienstes: Messwerte der nächsten Station, Regenradar für die nächsten zwei Stunden, Warnungen, Stunde für Stunde über zehn Tage und ein Trend bis Tag 16.";
+}
+
+<div class="container my-4" style="max-width: 980px;">
+    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-1">
+        <h1 class="fw-bold mb-0">🌦️ Wetter</h1>
+        <span id="w-datum" class="text-muted"></span>
+    </div>
+    <p class="text-muted">
+        Der ausführliche Bericht für einen Ort: gemessen an der nächsten Station des Deutschen Wetterdienstes,
+        vorhergesagt mit dessen Punktvorhersage MOSMIX. Kurzfassung für den Tag:
+        <a href="/heute">📅 Heute</a>.
+    </p>
+
+    <div class="row g-2 align-items-end mb-2">
+        <div class="col-6 col-md-3">
+            <label class="form-label" for="heute-breite">Breitengrad (Nord +)</label>
+            <input id="w-breite" type="number" step="any" inputmode="decimal" class="form-control" value="48.1374" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label" for="heute-laenge">Längengrad (Ost +)</label>
+            <input id="w-laenge" type="number" step="any" inputmode="decimal" class="form-control" value="11.5755" />
+        </div>
+        <div class="col-6 col-md-3 d-grid">
+            <button type="button" id="w-standort" class="btn btn-primary">📍 Mein Standort</button>
+        </div>
+        <div class="col-6 col-md-3 d-grid">
+            <button type="button" id="w-neu" class="btn btn-outline-secondary">Neu laden</button>
+        </div>
+    </div>
+    <p class="small text-muted" id="w-station">
+        Koordinaten lassen sich aus einer Karte einfügen: „48.137154, 11.576124“ wird auf beide Felder verteilt.
+    </p>
+
+    <div id="w-fehler" class="alert alert-warning d-none" role="alert"></div>
+    <div id="w-warnungen" aria-live="polite"></div>
+
+    <div class="card mb-3">
+        <div class="card-body" id="w-jetzt" aria-live="polite">
+            <span class="text-muted">Wetterdaten werden geholt …</span>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">🌧️ Regenradar: Niederschlag in der nächsten Zeit</h2>
+            <div id="w-radar" class="small text-muted">–</div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">Stunde für Stunde</h2>
+            <p class="small text-muted mb-2">Tag auswählen – das Diagramm zeigt die 24 Stunden dieses Tages.</p>
+            <div id="w-tagwahl" class="d-flex flex-wrap gap-1 mb-3" role="group" aria-label="Tag auswählen"></div>
+            <div id="w-diagramm" class="wetter-diagramm"></div>
+            <details class="mt-2">
+                <summary class="small">Dieselben Zahlen als Tabelle</summary>
+                <div id="w-tabelle" class="table-responsive mt-2"></div>
+            </details>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">Die nächsten Tage</h2>
+            <div id="w-tage" class="small">–</div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">Langfristiger Trend</h2>
+            <p class="small text-muted mb-2">
+                Die amtliche Vorhersage des DWD reicht zehn Tage. Was danach kommt, ist nur noch eine Tendenz –
+                und stammt aus einem anderen Modell (Open-Meteo). Mit jedem Tag weiter wird sie unsicherer.
+            </p>
+            <div id="w-trend" class="small">–</div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">☀️ Sonne</h2>
+            <div id="w-sonne" class="small">–</div>
+            <a asp-page="/Werkzeuge/Index" asp-route-tool="sonne" class="small">Mehr Sonnenzeiten, Dämmerung und der Rechenweg →</a>
+        </div>
+    </div>
+
+    <p class="small text-muted">
+        Quellen: Wetter, Messwerte, Regenradar und Warnungen vom
+        <a href="https://www.dwd.de" target="_blank" rel="noopener noreferrer">Deutschen Wetterdienst</a>
+        (offene Daten, abgerufen über <a href="https://brightsky.dev" target="_blank" rel="noopener noreferrer">Bright Sky</a>),
+        der Trend ab Tag 11 von <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a>.
+        Sonnenzeiten selbst gerechnet. <strong>Keine amtliche Warnung:</strong> im Ernstfall gilt
+        <a href="https://www.wettergefahren.de" target="_blank" rel="noopener noreferrer">wettergefahren.de</a>
+        beziehungsweise <a href="https://warnung.bund.de" target="_blank" rel="noopener noreferrer">warnung.bund.de</a>.
+    </p>
+    <noscript><p class="alert alert-warning">Diese Seite rechnet im Browser. Ohne JavaScript bleibt sie leer.</p></noscript>
+</div>
+
+@section Scripts {
+    <script src="~/js/sonne-rechnung.js" asp-append-version="true"></script>
+    <script src="~/js/wetter.js" asp-append-version="true"></script>
+}

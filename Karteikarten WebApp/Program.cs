@@ -86,6 +86,8 @@ builder.Services.AddRazorPages(o =>
         o.Conventions.AllowAnonymousToPage("/Werkzeuge/Index");
         o.Conventions.AllowAnonymousToPage("/Nachrichten/Index");
         o.Conventions.AllowAnonymousToPage("/Himmel/Index");
+        o.Conventions.AllowAnonymousToPage("/Heute/Index");
+        o.Conventions.AllowAnonymousToPage("/Wetter/Index");
         // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
         // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
         o.Conventions.AllowAnonymousToFolder("/Spiele");
@@ -178,6 +180,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
 // Standardmäßig alles geschützt, nur Login/Registrieren sind erlaubt.
@@ -769,7 +774,9 @@ app.Use(async (kontext, next) =>
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
     // Standortabfrage nur auf der einen Werkzeugseite, die sie anbietet (Sonnenzeiten); der Browser fragt
     // den Besucher trotzdem jedes Mal. Überall sonst bleiben Kamera, Mikrofon und Standort gesperrt.
-    var ortErlaubt = kontext.Request.Path.StartsWithSegments("/werkzeuge/sonne", StringComparison.OrdinalIgnoreCase);
+    var ortErlaubt = kontext.Request.Path.StartsWithSegments("/werkzeuge/sonne", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.StartsWithSegments("/heute", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.StartsWithSegments("/wetter", StringComparison.OrdinalIgnoreCase);
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=" + (ortErlaubt ? "(self)" : "()");
     h["Content-Security-Policy"] =
         "default-src 'self'; " +
@@ -1079,13 +1086,26 @@ app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     $"Sitemap: {c.Request.Scheme}://{c.Request.Host}/sitemap.xml\n", "text/plain")).AllowAnonymous();
 
 // Sitemap wird bei jeder Anfrage aus dem aktuellen Bestand gebaut (Werkzeuge, öffentliche Stapel und Notizen).
+// Wetterdaten für die Seiten „Wetter“ und „Heute“. Ohne Anmeldung, der Ort kommt als Koordinatenpaar.
+app.MapGet("/wetter/daten", async (double? breite, double? laenge, HttpContext c, CancellationToken ct) =>
+{
+    if (breite is not { } b || laenge is not { } l || double.IsNaN(b) || double.IsNaN(l)
+        || b < -90 || b > 90 || l < -180 || l > 180)
+        return Results.BadRequest(new { fehler = "Breite muss zwischen -90 und 90, Länge zwischen -180 und 180 liegen." });
+
+    var bericht = await Karteikarten_WebApp.Services.Wetter.HolenAsync(b, l, ct);
+    // Der Dienst speichert 10 Minuten zwischen; Browser und Cloudflare dürfen kürzer mitspeichern.
+    c.Response.Headers.CacheControl = "public, max-age=120";
+    return Results.Content(Karteikarten_WebApp.Services.Wetter.AlsJson(bericht), "application/json; charset=utf-8");
+}).AllowAnonymous().RequireRateLimiting("wetter");
+
 app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
 {
     var basis = $"{c.Request.Scheme}://{c.Request.Host}";
     var seiten = new List<(string Pfad, DateTime? Geaendert)>
     {
         ("/", null), ("/demo", null), ("/info", null),
-        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/nachrichten", null), ("/himmel", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
+        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/heute", null), ("/wetter", null), ("/nachrichten", null), ("/himmel", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
         ("/privacy", null), ("/impressum", null), ("/nutzungsbedingungen", null)
     };
     seiten.AddRange(Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.Select(w => ("/werkzeuge/" + w.Slug, (DateTime?)null)));

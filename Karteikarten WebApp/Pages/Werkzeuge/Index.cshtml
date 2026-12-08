@@ -312,6 +312,10 @@ Felix</textarea>
         {
             <script src="~/lib/qrcode/qrcode.js"></script>
         }
+        @if (Model.Aktuell.Slug == "sonne")
+        {
+            <script src="~/js/sonne-rechnung.js" asp-append-version="true"></script>
+        }
         <script src="~/js/werkzeuge.js" asp-append-version="true"></script>
     }
 }

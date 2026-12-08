@@ -74,6 +74,8 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
+| `Pages/Heute/` | Reiter „Heute“ `/heute`: kurzer Tagesüberblick (Datum, Wetter jetzt, Warnungen, Radar, Sonne). Ohne Anmeldung. |
+| `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: ausführlicher Bericht mit Stundendiagramm, zehn Tagen und Trend. Ohne Anmeldung. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -91,6 +93,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 
 | Datei | Aufgabe |
 |---|---|
+| `Wetter.cs` | Wetterdaten je Ort (siehe Abschnitt „Wetter und Heute“). |
 | `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
 | `KartenKi.cs` | KI-Karteikarten: Vorlage-Felder (`AnfrageAusFeldern`), Anweisung an Qwen, Token-Grenze pro Kartenzahl, Modell Gemma 4 26B (`gemma26b`, ganz auf der GPU), Auslesen der Zeilen „Vorderseite :: Rückseite“ (max. 300). |
 | `KartenQuellen.cs` | Online-Quellen der KI-Karteikarten: Wikidata (Fakten-Paare per SPARQL), Wiktionary (Vokabelprüfung, Zwischenspeicher), Tatoeba (Beispielsätze). |
@@ -115,6 +118,8 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 |---|---|
 | `site.js` | Auf jeder Seite: Dunkelmodus, Karten umdrehen, allgemeine Helfer. |
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
+| `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
+| `wetter.js` | Seiten `/wetter` und `/heute`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
@@ -272,6 +277,35 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Konto-Knöpfe (Passwort ändern … Konto löschen) und ganz unten „Info & Wiki“ liegen im Menü „⚙️ Einstellungen“
   (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.
+
+## Wetter und Heute (Stand Dezember 2026)
+- Zwei Reiter, beide ohne Anmeldung und in der Sitemap: **„📅 Heute“** `/heute` (Kurzfassung) und
+  **„🌦️ Wetter“** `/wetter` (ausführlich). Der Wetter-Reiter steht in `_Layout.cshtml` bewusst
+  **direkt über dem Taschenrechner**, „Heute“ über den Nachrichten.
+- **Eine Datenquelle für beide Seiten:** `Services/Wetter.cs` holt alles von
+  [Bright Sky](https://brightsky.dev), einer freien Schnittstelle auf die offenen Daten des DWD –
+  Punktvorhersage MOSMIX (stündlich, ~10 Tage), Messwerte der nächsten Station, amtliche DWD-Warnungen
+  und Regenradar (RADOLAN, 5-Minuten-Schritte). Kein Schlüssel nötig. Dazu Open-Meteo für den groben
+  Trend ab Tag 11 (anderes Modell, auf der Seite ausdrücklich so gekennzeichnet; deren kostenlose
+  Nutzung gilt nur für nicht-gewerbliche Zwecke).
+  **Nicht** die WarnWetter-App-Schnittstelle benutzen: die ist nicht offiziell freigegeben.
+- Zwischenspeicher wie bei den Nachrichten: 10 Minuten je Ort (auf drei Nachkommastellen gerundet),
+  bei Ausfall bleibt der letzte Stand mit Hinweis stehen. Die fünf Abfragen laufen parallel;
+  fehlt eine, fehlt nur ihr Teil.
+- Schnittstelle `/wetter/daten?breite=&laenge=` (anonym, Ratenbegrenzung „wetter“, 40/min je IP,
+  `Cache-Control: public, max-age=120`). Die Seiten holen sie per `fetch` – der Ort bleibt im Browser
+  (localStorage `sonne-ort`, gemeinsam mit dem Werkzeug „Sonnenaufgang“) und in der Adresse.
+- `wetter.js` bedient **beide** Seiten: gezeichnet wird nur, was an Containern da ist (`w-jetzt`,
+  `w-diagramm`, `w-tage`, `w-trend`, `w-radar`, `w-sonne`, …). Die Stunden werden nach **Ortszeit**
+  zu Tagen gebündelt, vergangene Tage fliegen raus.
+- **Diagramm:** zwei übereinanderliegende Flächen mit gemeinsamer Zeitachse (Temperaturlinie oben,
+  Niederschlagsbalken unten) – ausdrücklich KEINE zweite y-Achse im selben Bild. Farben
+  `--viz-temp`/`--viz-regen` in `site.css`, je ein Wert für hell und dunkel, geprüft auf Kontrast
+  und Farbfehlsichtigkeit. Dazu Fadenkreuz mit Hinweisfeld, Höchst-/Tiefstwert direkt beschriftet
+  und dieselben Zahlen als aufklappbare Tabelle.
+- Die Seiten brauchen Internet. `Tests/wetter.browser.cjs` prüft deshalb zweigleisig: mit Daten das
+  ganze Diagramm, ohne Daten nur, dass ein Hinweis statt eines Fehlers erscheint.
+- `Permissions-Policy` erlaubt `geolocation=(self)` zusätzlich auf `/heute` und `/wetter`.
 
 ## Nachrichten und Himmelskalender (Stand Dezember 2026)
 - Zwei reine Link-Seiten, beide ohne Anmeldung (`AllowAnonymousToPage` in `Program.cs`) und in der Sitemap.
