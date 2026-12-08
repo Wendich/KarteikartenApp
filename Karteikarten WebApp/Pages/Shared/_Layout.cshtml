@@ -89,10 +89,12 @@
     var statistikAktiv = aktuelleSeite.StartsWith("/Statistik", StringComparison.OrdinalIgnoreCase);
     var kartenKiAktiv = aktuelleSeite.StartsWith("/KartenKi", StringComparison.OrdinalIgnoreCase);
     var boerseAktiv = aktuelleSeite.StartsWith("/Boerse", StringComparison.OrdinalIgnoreCase);
+    var nachrichtenAktiv = aktuelleSeite.StartsWith("/Nachrichten", StringComparison.OrdinalIgnoreCase);
+    var himmelAktiv = aktuelleSeite.StartsWith("/Himmel", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !boerseAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -185,6 +187,12 @@
                         <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
                     </li>
                     }
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(nachrichtenAktiv ? "active" : "")" asp-page="/Nachrichten/Index" id="nav-nachrichten">📰 Nachrichten</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(himmelAktiv ? "active" : "")" asp-page="/Himmel/Index" id="nav-himmel">🔭 Himmelskalender</a>
+                    </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">🎮 Webspiele</a>
                         <ul class="dropdown-menu">

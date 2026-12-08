@@ -84,6 +84,8 @@ builder.Services.AddRazorPages(o =>
         o.Conventions.AllowAnonymousToPage("/Notizen/Oeffentlich");
         o.Conventions.AllowAnonymousToPage("/Taschenrechner/Index");
         o.Conventions.AllowAnonymousToPage("/Werkzeuge/Index");
+        o.Conventions.AllowAnonymousToPage("/Nachrichten/Index");
+        o.Conventions.AllowAnonymousToPage("/Himmel/Index");
         // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
         // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
         o.Conventions.AllowAnonymousToFolder("/Spiele");
@@ -1080,7 +1082,7 @@ app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
     var seiten = new List<(string Pfad, DateTime? Geaendert)>
     {
         ("/", null), ("/demo", null), ("/info", null),
-        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
+        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/nachrichten", null), ("/himmel", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
         ("/privacy", null), ("/impressum", null), ("/nutzungsbedingungen", null)
     };
     seiten.AddRange(Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.Select(w => ("/werkzeuge/" + w.Slug, (DateTime?)null)));

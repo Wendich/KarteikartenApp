@@ -1,0 +1,49 @@
+@page
+@model Karteikarten_WebApp.Pages.Nachrichten.IndexModel
+@{
+    ViewData["Title"] = "Nachrichten: Livestreams und seriöse Nachrichtenseiten";
+    ViewData["Description"] = "Live-Nachrichten von tagesschau24, ZDFheute, phoenix und Deutschlandfunk, dazu eine Auswahl seriöser Nachrichtenseiten – ein Klick, kein Konto.";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <h1 class="fw-bold mb-1">📰 Nachrichten</h1>
+    <p class="text-muted">
+        Alle Links öffnen sich in einem neuen Tab direkt beim Sender oder Verlag.
+        Hier liegen keine Inhalte und es wird nichts mitgeschnitten – nur der Weg dorthin.
+    </p>
+
+    <h2 class="h5 mt-4">Live sehen und hören</h2>
+    <div class="row g-3">
+        @foreach (var q in Karteikarten_WebApp.Pages.Nachrichten.IndexModel.Streams)
+        {
+            <div class="col-md-6">
+                <a href="@q.Url" target="_blank" rel="noopener noreferrer" class="card h-100 text-decoration-none">
+                    <div class="card-body">
+                        <div class="fw-semibold">@q.Symbol @q.Name <span class="badge text-bg-danger align-middle">live</span></div>
+                        <div class="text-muted small">@q.Text</div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+
+    <h2 class="h5 mt-4">Zum Lesen</h2>
+    <div class="row g-3">
+        @foreach (var q in Karteikarten_WebApp.Pages.Nachrichten.IndexModel.Seiten)
+        {
+            <div class="col-md-6 col-lg-4">
+                <a href="@q.Url" target="_blank" rel="noopener noreferrer" class="card h-100 text-decoration-none">
+                    <div class="card-body">
+                        <div class="fw-semibold">@q.Symbol @q.Name</div>
+                        <div class="text-muted small">@q.Text</div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+
+    <p class="text-muted small mt-4 mb-0">
+        Bewusst ohne Klatsch- und Promi-Seiten. Für die Inhalte und den Datenschutz der verlinkten
+        Angebote sind allein die jeweiligen Anbieter verantwortlich.
+    </p>
+</div>

@@ -73,6 +73,8 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>` + `Lernplan`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
+| `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten`: nur Links zu Livestreams und Nachrichtenseiten (Liste in `Index.cshtml.cs`). Ohne Anmeldung. |
+| `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
 | `Pages/Konto/` | Login, Registrieren, Passwort, KI-Einstellungen, PC-Brücke, Konto löschen. Sicherheitskritisch. |
@@ -256,6 +258,16 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Konto-Knöpfe (Passwort ändern … Konto löschen) und ganz unten „Info & Wiki“ liegen im Menü „⚙️ Einstellungen“
   (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.
+
+## Nachrichten und Himmelskalender (Stand Dezember 2026)
+- Zwei reine Link-Seiten, beide ohne Anmeldung (`AllowAnonymousToPage` in `Program.cs`) und in der Sitemap.
+- `Pages/Nachrichten/Index.cshtml.cs`: Listen `Streams` (tagesschau24, ZDFheute live, phoenix, Deutschlandfunk)
+  und `Seiten` (seriöse Nachrichtenseiten, kein Klatsch). Neue Quelle = eine Zeile `new("Symbol", "Name", "URL", "Text")`.
+- `Pages/Himmel/Index.cshtml.cs`: `Finsternisse` (festes Datum, Quelle timeanddate.de) + `Stroeme` (Sternschnuppen,
+  jedes Jahr gleiches Datum, Jahr wird in `OnGet` berechnet). `OnGet` blendet Vergangenes aus und zeigt die nächsten 10
+  Termine. Darunter die Liste `Seiten` mit Astronomie-Webseiten.
+- Alle externen Links mit `target="_blank" rel="noopener noreferrer"`; es werden keine fremden Inhalte eingebettet
+  (keine iframes, kein CSP-Problem).
 
 ## Designs / Hintergrundfarben (Stand Dezember 2026)
 - Knopf `#theme-toggle` (neben dem Namen im Einstellungen-Bereich der Seitenleiste) wechselt reihum: dunkel → 10 Farben nach Farbton sortiert (`window.BH_FARBEN` im Kopf von
