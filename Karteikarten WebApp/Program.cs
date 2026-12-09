@@ -122,6 +122,10 @@ AiClient.PrivateZieleErlaubt = builder.Configuration.GetValue<bool>("Sicherheit:
 // Freigabeliste stehen in der Konfiguration, nie in der Datenbank.
 builder.Services.AddSingleton<LokaleKi>();
 builder.Services.AddSingleton<KartenKiAuftraege>();
+// Spurtrennung (Reiter „Rhythmus-Separierung“): ein Auftrag nach dem anderen, eigener Prozess,
+// Arbeitsordner werden regelmäßig und beim Start geleert (Services/Stems/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Stems.StemAuftraege>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Services.Stems.StemAufraeumer>();
 
 // Login über Cookies (ohne E-Mail-Bestätigung)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

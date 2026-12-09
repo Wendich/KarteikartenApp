@@ -76,7 +76,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
-| `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Anleitung zum Trennen von Gesang/Instrumenten am eigenen Rechner (audio-separator). Nur angemeldet, rechnet nichts auf dem Server. |
+| `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -121,7 +121,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
 | `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
-| `stemtrennung.js` | Seite `/stemtrennung`: Modellauswahl – Spurenliste, Startbefehl und Schreibtisch-Symbol richten sich danach. |
+| `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen. |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
@@ -353,17 +353,36 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
 
-## Rhythmus-Separierung (Stand Dezember 2026)
+## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,
-  nur für angemeldete Nutzer, nicht in der Sitemap.
-- **Reine Anleitung**: der Server trennt nichts, es gibt keine Uploads. Beschrieben wird
-  `audio-separator` auf dem Rechner des Nutzers (CachyOS/Arch, fish), Ordner `Stems-rein`/`Stems-raus`
-  auf dem Schreibtisch, Startskript `~/bin/stems-trennen.sh` (nimmt den Modellnamen als ersten Wert).
-- Alle Befehlstexte stehen als Konstanten in `Pages/Stemtrennung/Index.cshtml.cs` – so muss im Razor
-  nichts umgeschrieben werden (`@`, `<`, `>`). `IndexModel.Modelle` ist die Auswahl: BS-Roformer
-  (2 Spuren) und die vier Demucs-Modelle `htdemucs_ft` / `htdemucs` / `htdemucs_6s` / `hdemucs_mmi`.
-- `wwwroot/js/stemtrennung.js` schaltet die Auswahl um: Spurenliste, Startbefehl und Schreibtisch-Symbol
-  entstehen aus `data-vorlage` (`{DATEI}`, `{KURZ}`, `{SLUG}`). Ohne JavaScript steht überall das erste Modell.
-- Kopier-Knöpfe sind allgemein: `[data-kopieren="#id"]` wird am Ende von `wwwroot/js/site.js` bedient
-  (kein Inline-Skript wegen CSP). CSS `.stem-*` am Ende von `site.css`.
-- Geprüft in `Tests/navigation.browser.cjs` (Reiterfolge, Befehlstexte, Modellwechsel).
+  **nur angemeldet**, nicht in der Sitemap. Der Server trennt wirklich: hochladen → prüfen → rechnen →
+  Spuren anhören und herunterladen. Links die Einspeisung, rechts Fortschritt und Ausgabe.
+- **Dienst** `Services/Stems/`:
+  - `StemModelle.cs` – die fünf wählbaren Modelle (BS-Roformer, htdemucs_ft, htdemucs, htdemucs_6s,
+    hdemucs_mmi), die deutschen Spurnamen (Vocals→Gesang …) und die drei Ausgabeformate.
+  - `StemPruefung.cs` – prüft den **Inhalt**, nicht die Endung: Kopfbytes (RIFF/fLaC/OggS/ftyp/ID3 …)
+    und danach `ffprobe` (Tonspur vorhanden? Länge?).
+  - `StemAuftraege.cs` – Warteschlange (`SemaphoreSlim(1)`, immer nur ein Lied gleichzeitig),
+    startet `audio-separator` als eigenen Prozess mit `nice -n 10` und `taskset`, leerer Umgebung,
+    `CUDA_VISIBLE_DEVICES=""` (die Grafikkarte gehört dem Sprachmodell), Zeitgrenze 45 min.
+    Der Fortschritt kommt aus den tqdm-Prozentzahlen der Programmausgabe; htdemucs_ft zählt vier Durchgänge.
+    `StemAufraeumer` (BackgroundService) räumt alle 15 min und beim Start auf.
+- **Grenzen** (Abschnitt `Stems` in appsettings, Standard im Code): 50 MB, 12 Minuten, 6 Stunden
+  Aufbewahrung, 20 Aufträge je Konto und Tag, je Konto nur ein Auftrag gleichzeitig, Abbruch unter 5 GB
+  freiem Plattenplatz. Kerne `32-47,128-143`, 16 Threads (Website = NUMA 0, Sprachmodell = CPUs 48–95).
+- **Handler statt Minimal-API** (`Pages/Stemtrennung/Index.cshtml.cs`): `OnPostStartenAsync` (Upload),
+  `OnGetStand`, `OnGetDatei`, `OnPostAbbrechen`. Grund: Razor Pages prüfen das CSRF-Token automatisch,
+  `app.UseAntiforgery()` gibt es hier nicht. Klassenattribut `[RequestSizeLimit]` hebt die 30-MB-Grenze an.
+  Dateien bekommt nur das Konto, dem der Auftrag gehört.
+- **Auf der Platte**: Arbeitsordner `~/.local/share/blueprinthub/stems-arbeit/<Zufall>/` (Eingabe heißt
+  immer `eingabe.<endung>`, nie der Name des Nutzers), Modelle in `stems-modelle`, Programm in
+  `stems-umgebung`. Entwicklung nutzt `/tmp/blueprinthub-dev/stems-arbeit` (appsettings.Development.json),
+  damit ein Testserver nie die Dateien der Produktion anfasst.
+- **Einrichtung**: `bash deploy/stems/einrichten.sh` (Umgebung + alle fünf Modelle vorladen).
+  Einmalig mit Root nötig: `sudo apt install -y ffmpeg`. Python **3.10**, weil `diffq` (über demucs)
+  nur dafür fertige Pakete hat und der Server keinen C-Compiler besitzt.
+- Ganz unten auf der Seite steht zugeklappt weiter die Anleitung für den eigenen Rechner;
+  ihre Befehlstexte sind Konstanten im PageModel, Kopier-Knöpfe über `[data-kopieren]` in `site.js`.
+- Test `Tests/stems.browser.cjs` (Gruppe „standard“): ohne Einrichtung nur der Hinweis, sonst
+  Upload-Prüfung (Textdatei mit .mp3 fliegt raus), echter Durchlauf mit einem selbst erzeugten
+  4-Sekunden-WAV, zwei Spuren, Download nur fürs eigene Konto.

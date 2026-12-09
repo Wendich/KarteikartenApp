@@ -1,55 +1,173 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Karteikarten_WebApp.Services.Stems;
 
 namespace Karteikarten_WebApp.Pages.Stemtrennung;
 
 /// <summary>
-/// Anleitung: einen Song am eigenen Rechner in einzelne Spuren (Stems) zerlegen – wahlweise mit
-/// BS-Roformer (Gesang/Instrumental) oder einem der vier Demucs-Modelle (bis zu sechs Spuren).
-/// Die Seite rechnet nichts; sie beschreibt audio-separator auf dem eigenen Linux-Rechner
-/// (CachyOS/Arch mit fish). Alle Befehle stehen als Text in diesem Model, damit im Razor-Markup
-/// kein Zeichen umgeschrieben werden muss. Die Modellauswahl bedient wwwroot/js/stemtrennung.js.
+/// Reiter „Rhythmus-Separierung“: der Nutzer lädt einen Song hoch, der Server zerlegt ihn in
+/// Spuren und liefert sie zum Anhören und Herunterladen zurück.
+///
+/// Links die Einspeisung (Datei, Modell, Format), rechts der Fortschritt und die Ergebnisse.
+/// Gerechnet wird in <see cref="StemAuftraege"/> als Hintergrundauftrag, weil Cloudflare jede
+/// Anfrage nach 100 Sekunden abbricht; die Seite fragt alle zwei Sekunden den Stand ab
+/// (wwwroot/js/stemtrennung.js).
+///
+/// Sicherheit: nur angemeldet, Dateiinhalt wird geprüft (nicht die Endung), Größen- und
+/// Längengrenze, je Konto ein Auftrag gleichzeitig und eine Tagesgrenze. Die Dateien eines
+/// Auftrags gehören nur seinem Konto.
+///
+/// Ganz unten steht zusätzlich die Anleitung für den eigenen Rechner; ihre Befehlstexte stehen
+/// als Konstanten hier, damit im Razor-Markup kein Zeichen umgeschrieben werden muss.
 /// </summary>
-public class IndexModel : PageModel
+[RequestSizeLimit(60 * 1024 * 1024)]
+public class IndexModel(StemAuftraege auftraege) : PageModel
 {
-    /// <summary>Ein wählbares Modell: Dateiname für --model_filename und die Spuren, die herauskommen.</summary>
-    /// <param name="Datei">Dateiname, wie audio-separator ihn erwartet.</param>
-    /// <param name="Slug">Kurzkennung für Dateinamen (Schreibtisch-Symbol).</param>
-    /// <param name="Kurz">Name in der Auswahl.</param>
-    /// <param name="Knapp">Kurzname für Dateinamen und das Schreibtisch-Symbol.</param>
-    /// <param name="Spuren">Spuren in der Ausgabe; in Klammern der englische Name im Dateinamen.</param>
-    /// <param name="Hinweis">Wofür das Modell taugt.</param>
-    /// <param name="Dauer">Grobe Rechenzeit je Song auf der CPU.</param>
-    public record Modell(string Datei, string Slug, string Kurz, string Knapp, string[] Spuren, string Hinweis, string Dauer);
+    public StemAuftraege Dienst { get; } = auftraege;
 
-    /// <summary>Die Auswahl auf der Seite. Das erste Modell ist voreingestellt.</summary>
-    public static readonly Modell[] Modelle =
-    [
-        new("model_bs_roformer_ep_317_sdr_12.9755.ckpt", "roformer", "BS-Roformer – Gesang + Instrumental",
-            "BS-Roformer",
-            ["Gesang (Vocals)", "Instrumental (Instrumental)"],
-            "Trennt nur Gesang und Rest, das aber sehr sauber. Richtig, wenn du ein Playback oder eine reine Gesangsspur brauchst.",
-            "einige Minuten je Song"),
-        new("htdemucs_ft.yaml", "htdemucs-ft", "Demucs 4 feingetunt – beste Qualität",
-            "Demucs 4 ft",
-            ["Gesang (Vocals)", "Schlagzeug (Drums)", "Bass (Bass)", "Rest (Other)"],
-            "Beste Qualität der vier Demucs-Modelle. Es sind vier Modelle hintereinander, deshalb rechnet es etwa viermal so lange wie das normale Demucs 4.",
-            "etwa viermal so lange wie Demucs 4"),
-        new("htdemucs.yaml", "htdemucs", "Demucs 4 Standard – schneller",
-            "Demucs 4",
-            ["Gesang (Vocals)", "Schlagzeug (Drums)", "Bass (Bass)", "Rest (Other)"],
-            "Dieselben vier Spuren wie das feingetunte Modell, nur schneller und etwas gröber. Gut zum Ausprobieren.",
-            "einige Minuten je Song"),
-        new("htdemucs_6s.yaml", "htdemucs-6s", "Demucs 4 mit sechs Spuren",
-            "Demucs 6 Spuren",
-            ["Gesang (Vocals)", "Schlagzeug (Drums)", "Bass (Bass)", "Gitarre (Guitar)", "Klavier (Piano)", "Rest (Other)"],
-            "Sechs Spuren statt vier. Gitarre und besonders Klavier gelingen deutlich weniger zuverlässig als die vier Hauptspuren – zum Mitüben reicht es meist, für eine Veröffentlichung oft nicht.",
-            "einige Minuten je Song"),
-        new("hdemucs_mmi.yaml", "hdemucs-mmi", "Demucs 3 (MMI) – älter",
-            "Demucs 3 MMI",
-            ["Gesang (Vocals)", "Schlagzeug (Drums)", "Bass (Bass)", "Rest (Other)"],
-            "Das ältere Hybrid-Demucs, auf einem größeren Datensatz trainiert. Beim Bass gelegentlich angenehmer als Demucs 4 – zum Vergleichen gedacht.",
-            "einige Minuten je Song")
-    ];
+    /// <summary>Höchstgröße in Megabyte, für die Anzeige.</summary>
+    public int HoechstMb => (int)(Dienst.HoechstBytes / 1024 / 1024);
+
+    /// <summary>Höchstlänge in Minuten, für die Anzeige.</summary>
+    public int HoechstMinuten => (int)(Dienst.HoechstSekunden / 60);
+
+    /// <summary>Stunden, die fertige Spuren liegen bleiben.</summary>
+    public int AufbewahrenStunden => (int)Dienst.Aufbewahren.TotalHours;
+
+    /// <summary>Ein laufender oder fertiger Auftrag, damit die Seite nach dem Neuladen weitermacht.</summary>
+    public StemAuftraege.Auftrag? Laufend { get; private set; }
+
+    public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name);
+
+    /// <summary>Nimmt die Datei entgegen, prüft sie und stellt den Auftrag in die Schlange.</summary>
+    public async Task<IActionResult> OnPostStartenAsync(IFormFile? datei, string? modell, string? format)
+    {
+        var benutzer = User.Identity!.Name!;
+
+        if (!Dienst.Verfuegbar)
+            return Fehler("Die Trennung ist auf diesem Server gerade nicht eingerichtet.");
+        if (Dienst.Offen(benutzer))
+            return Fehler("Für dein Konto läuft schon eine Trennung. Bitte warte, bis sie fertig ist.");
+        if (Dienst.TagesgrenzeErreicht(benutzer))
+            return Fehler("Du hast heute schon viele Lieder getrennt. Bitte versuche es morgen wieder.");
+        if (Dienst.FreieGb() < 5)
+            return Fehler("Auf dem Server ist gerade zu wenig Platz. Bitte später noch einmal versuchen.");
+
+        var gewaehlt = StemModelle.Finden(modell);
+        if (gewaehlt is null)
+            return Fehler("Bitte ein Modell auswählen.");
+        var dateiformat = format is not null && StemModelle.Formate.ContainsKey(format) ? format : "flac";
+
+        if (datei is null || datei.Length == 0)
+            return Fehler("Bitte eine Audiodatei auswählen.");
+        if (datei.Length > Dienst.HoechstBytes)
+            return Fehler($"Die Datei ist größer als {HoechstMb} MB.");
+
+        var endung = Path.GetExtension(datei.FileName).ToLowerInvariant();
+        if (!StemPruefung.Endungen.Contains(endung))
+            return Fehler("Dieses Dateiformat wird nicht angenommen. Erlaubt sind z. B. MP3, WAV, FLAC, M4A, MP4 und OGG.");
+
+        // Ab hier liegt die Datei auf der Platte – unter einem selbst erzeugten Namen in einem
+        // eigenen Ordner. Der Name des Nutzers wird nur angezeigt, nie im Dateisystem benutzt.
+        var ordner = Dienst.NeuerOrdner();
+        var ziel = Path.Combine(ordner, "eingabe" + endung);
+        try
+        {
+            await using (var strom = System.IO.File.Create(ziel))
+                await datei.CopyToAsync(strom, HttpContext.RequestAborted);
+
+            await using (var pruefen = System.IO.File.OpenRead(ziel))
+            {
+                var kopf = new byte[16];
+                var gelesen = await pruefen.ReadAtLeastAsync(kopf, kopf.Length, throwOnEndOfStream: false);
+                if (!StemPruefung.KopfPasst(kopf.AsSpan(0, gelesen)))
+                    return OrdnerVerwerfen(ordner, "Das ist keine Audiodatei, auch wenn die Endung danach aussieht.");
+            }
+
+            var geprueft = await StemPruefung.MitFfprobeAsync(ziel, Dienst.HoechstSekunden, HttpContext.RequestAborted);
+            if (!geprueft.Gut)
+                return OrdnerVerwerfen(ordner, geprueft.Fehler);
+
+            var auftrag = Dienst.Starten(benutzer, ordner, ziel, gewaehlt, dateiformat,
+                Dateiname(datei.FileName), geprueft.Sekunden);
+            return new JsonResult(Stand(auftrag));
+        }
+        catch (Exception)
+        {
+            return OrdnerVerwerfen(ordner, "Die Datei konnte nicht entgegengenommen werden.");
+        }
+    }
+
+    /// <summary>Stand eines Auftrags; die Seite fragt ihn alle zwei Sekunden ab.</summary>
+    public IActionResult OnGetStand(string? id)
+    {
+        var auftrag = Dienst.Holen(id, User.Identity!.Name!);
+        return auftrag is null
+            ? new JsonResult(new { fehler = "Diesen Auftrag gibt es nicht (mehr)." }) { StatusCode = 404 }
+            : new JsonResult(Stand(auftrag));
+    }
+
+    /// <summary>Bricht die eigene laufende Trennung ab.</summary>
+    public IActionResult OnPostAbbrechen(string? id)
+        => new JsonResult(new { abgebrochen = Dienst.Abbrechen(id, User.Identity!.Name!) });
+
+    /// <summary>Gibt eine fertige Spur heraus – nur dem Konto, dem der Auftrag gehört.</summary>
+    public IActionResult OnGetDatei(string? id, int nr)
+    {
+        var auftrag = Dienst.Holen(id, User.Identity!.Name!);
+        var spur = auftrag?.Spuren.FirstOrDefault(s => s.Nr == nr);
+        if (auftrag is null || spur is null || !System.IO.File.Exists(spur.Pfad))
+            return NotFound();
+
+        var typ = Path.GetExtension(spur.Pfad).ToLowerInvariant() switch
+        {
+            ".mp3" => "audio/mpeg",
+            ".wav" => "audio/wav",
+            _ => "audio/flac"
+        };
+        // enableRangeProcessing: der Abspieler im Browser springt sonst nicht in der Spur.
+        var ergebnis = PhysicalFile(spur.Pfad, typ, spur.Dateiname);
+        ergebnis.EnableRangeProcessing = true;
+        return ergebnis;
+    }
+
+    /// <summary>Der Stand eines Auftrags als einfaches Objekt für die Seite.</summary>
+    private object Stand(StemAuftraege.Auftrag auftrag) => new
+    {
+        id = auftrag.Kennung,
+        stand = auftrag.Status.ToString().ToLowerInvariant(),
+        schritt = auftrag.Status == StemAuftraege.Stand.Wartet && Dienst.Warteplatz(auftrag) > 0
+            ? $"Wartet in der Schlange – Platz {Dienst.Warteplatz(auftrag)}"
+            : auftrag.Schritt,
+        prozent = auftrag.Prozent,
+        fehler = auftrag.Fehler,
+        modell = auftrag.Modell.Kurz,
+        datei = auftrag.Anzeigename,
+        spuren = auftrag.Spuren.Select(s => new
+        {
+            nr = s.Nr,
+            name = s.Name,
+            dateiname = s.Dateiname,
+            mb = Math.Round(s.Bytes / 1024.0 / 1024, 1)
+        })
+    };
+
+    private IActionResult Fehler(string text) => new JsonResult(new { fehler = text }) { StatusCode = 400 };
+
+    private IActionResult OrdnerVerwerfen(string ordner, string text)
+    {
+        try { if (Directory.Exists(ordner)) Directory.Delete(ordner, recursive: true); } catch { /* egal */ }
+        return Fehler(text);
+    }
+
+    /// <summary>Macht aus dem Namen des Nutzers einen harmlosen Anzeigenamen (max. 80 Zeichen).</summary>
+    private static string Dateiname(string roh)
+    {
+        var name = Path.GetFileName(roh ?? "");
+        var sauber = new string(name.Where(z => !char.IsControl(z) && z != '"' && z != '\\' && z != '/').ToArray());
+        if (sauber.Length > 80) sauber = sauber[^80..];
+        return string.IsNullOrWhiteSpace(sauber) ? "Lied" : sauber;
+    }
 
     /// <summary>Schritt 1: die beiden Ordner auf dem Schreibtisch.</summary>
     public const string Ordner = """

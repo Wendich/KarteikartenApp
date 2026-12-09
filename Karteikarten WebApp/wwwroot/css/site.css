@@ -1700,3 +1700,20 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
 .stem-kasten > summary {
     cursor: pointer;
 }
+
+/* Ablagefläche für die Datei auf /stemtrennung und die Liste der fertigen Spuren. */
+.stem-ablage {
+    border: 1px dashed rgba(127, 127, 127, .55);
+    border-radius: .5rem;
+    padding: .75rem;
+    transition: border-color .15s, background-color .15s;
+}
+
+.stem-ablage-aktiv {
+    border-color: var(--bs-primary);
+    background: rgba(127, 127, 127, .12);
+}
+
+.stem-spur audio {
+    height: 2.2rem;
+}

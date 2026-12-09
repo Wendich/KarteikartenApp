@@ -105,28 +105,16 @@ async function navigation(page, aktiv) {
         assert(iBoerse < iWetter && iCommunity < iWetter, 'Börsenspiel und Community müssen über dem Wetter stehen: ' + reiter.join('|'));
         assert(!reiter.some(s => s.includes('Heute')), 'Der Reiter „Heute“ ist im Wetter aufgegangen: ' + reiter.join('|'));
 
-        // Die Anleitung zur Rhythmus-Separierung: Befehlskästen mit Kopier-Knopf.
+        // Der Reiter führt auf die Spurtrennung; die Einzelheiten prüft Tests/stems.browser.cjs.
         await p.locator('#nav-stemtrennung').click();
         await p.waitForURL(/\/stemtrennung/);
         await navigation(p, /Rhythmus-Separierung/);
-        assert(await p.locator('.stem-kopieren').count() >= 8, 'Zu wenige Kopier-Knöpfe auf der Anleitung.');
-        assert.match(await p.locator('#stem-skript').innerText(), /audio-separator "\$f" --model_filename "\$M" --output_dir/);
-        assert.match(await p.locator('#stem-install').innerText(), /uv venv --python 3\.12/);
-
-        // Modellauswahl: fünf Modelle, Ausgabe-Spuren und Befehle richten sich danach.
-        assert.equal(await p.locator('input[name=stem-modell]').count(), 5, 'Es sollen fünf Modelle wählbar sein.');
-        assert.equal(await p.locator('#stem-ausgabe li').count(), 2, 'BS-Roformer liefert zwei Spuren.');
-        assert.match(await p.locator('#stem-starten').innerText(), /stems-trennen\.sh model_bs_roformer/);
-        await p.locator('#stem-modell-htdemucs-6s').check();
-        assert.equal(await p.locator('#stem-ausgabe li').count(), 6, 'Das Sechs-Spuren-Modell liefert sechs Spuren.');
-        assert.match(await p.locator('#stem-ausgabe').innerText(), /Gitarre.*Klavier/s);
-        assert.match(await p.locator('#stem-starten').innerText(), /stems-trennen\.sh htdemucs_6s\.yaml$/m);
-        assert.match(await p.locator('#stem-symbol').innerText(), /stems-trennen\.sh htdemucs_6s\.yaml/);
-        assert.match(await p.locator('#stem-symbol').innerText(), /stems-trennen-htdemucs-6s\.desktop/);
-        await p.locator('#stem-modell-htdemucs-ft').check();
-        assert.equal(await p.locator('#stem-ausgabe li').count(), 4, 'Demucs 4 liefert vier Spuren.');
-        assert.match(await p.locator('#stem-hinweis').innerText(), /Beste Qualität/);
-        console.log('OK: Reiterfolge angemeldet und Anleitung „Rhythmus-Separierung vom Gesang“ mit Modellauswahl.');
+        assert.equal(await p.locator('#stem-formular').count(), 1, 'Das Trennformular fehlt.');
+        // Die Anleitung für den eigenen Rechner steht zugeklappt darunter.
+        await p.locator('details.stem-kasten').first().evaluate(d => d.setAttribute('open', ''));
+        assert.match(await p.locator('#stem-skript').innerText(), /audio-separator "\$f" --model_filename "\$M"/);
+        assert.ok(await p.locator('.stem-kopieren').count() >= 8, 'Zu wenige Kopier-Knöpfe in der Anleitung.');
+        console.log('OK: Reiterfolge angemeldet, Reiter „Rhythmus-Separierung“ und Anleitung darunter.');
         await p.goto(base);
         const stapelName = 'Eigener Stapel ' + kennung;
         const kategorie = 'Deutsch - Spanisch ' + kennung;

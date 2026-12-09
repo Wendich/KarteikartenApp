@@ -26,7 +26,7 @@ WERKZEUGE="$HOME/.local/share/blueprinthub"
 SERVER_LOG="$LAUF/testserver.log"
 
 # Testgruppen. "standard" läuft bei "pruefen" ohne weitere Angabe.
-GRUPPE_STANDARD=(navigation gastkarten notizen rechner gluecksrad kartenki werkzeuge wetter farben)
+GRUPPE_STANDARD=(navigation gastkarten notizen rechner gluecksrad kartenki werkzeuge wetter farben stems)
 GRUPPE_SPIELE=(spiele-regression boerse)
 GRUPPE_PYTHON=(py:startskripte_test py:backup_usb_test py:rechner_csp_hashes py:deploy_zurueck_test py:git_abgleich_test)
 
