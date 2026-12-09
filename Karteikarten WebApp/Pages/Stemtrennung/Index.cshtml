@@ -1,0 +1,223 @@
+@page
+@model Karteikarten_WebApp.Pages.Stemtrennung.IndexModel
+@using Karteikarten_WebApp.Pages.Stemtrennung
+@{
+    ViewData["Title"] = "Rhythmus vom Gesang trennen (Stems)";
+    ViewData["Description"] = "Anleitung: einen fertigen Song am eigenen Linux-Rechner in einzelne Spuren zerlegen – Gesang, Schlagzeug, Bass und mehr, mit BS-Roformer oder einem der vier Demucs-Modelle.";
+
+    // Ohne JavaScript steht überall das voreingestellte erste Modell.
+    var erst = IndexModel.Modelle[0];
+    string Fuellen(string vorlage) => vorlage
+        .Replace("{DATEI}", erst.Datei).Replace("{KURZ}", erst.Knapp).Replace("{SLUG}", erst.Slug);
+}
+
+@functions {
+    // Ein Befehlskasten mit Kopier-Knopf. Der Knopf wird von wwwroot/js/site.js bedient
+    // (data-kopieren = Auswahl des Code-Blocks), damit kein Inline-Skript nötig ist (CSP).
+    void Kasten(string id, string befehle, string? vorlage = null)
+    {
+        <div class="stem-block">
+            <button type="button" class="btn btn-sm btn-outline-secondary stem-kopieren" data-kopieren="#@id">📋 Kopieren</button>
+            <pre class="stem-code mb-0"><code id="@id" data-vorlage="@vorlage">@befehle</code></pre>
+        </div>
+    }
+}
+
+<div class="container my-4" style="max-width: 980px;">
+    <h1 class="fw-bold mb-1">🎚️ Rhythmus-Separierung vom Gesang</h1>
+    <p class="text-muted">
+        So zerlegst du einen fertigen Song in seine Spuren (Stems) – je nach Modell in Gesang und Instrumental
+        oder in Gesang, Schlagzeug, Bass und Rest. Das läuft auf <strong>deinem eigenen Rechner</strong>,
+        nicht hier auf der Website: diese Seite ist die Anleitung dazu, und jeder Befehl lässt sich kopieren.
+    </p>
+
+    @* 1. Modell wählen – alles darunter richtet sich danach. *@
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-2">1. Modell wählen</h2>
+            <div id="stem-wahl" class="d-flex flex-column gap-1">
+                @for (var i = 0; i < IndexModel.Modelle.Length; i++)
+                {
+                    var m = IndexModel.Modelle[i];
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="stem-modell" id="stem-modell-@m.Slug"
+                               value="@m.Datei" data-slug="@m.Slug" data-kurz="@m.Knapp" data-dauer="@m.Dauer"
+                               data-hinweis="@m.Hinweis" data-spuren="@string.Join(";", m.Spuren)"
+                               checked="@(i == 0)" />
+                        <label class="form-check-label" for="stem-modell-@m.Slug">
+                            <span class="fw-semibold">@m.Kurz</span>
+                            <span class="text-muted small">— @m.Spuren.Length Spuren · <code>@m.Datei</code></span>
+                        </label>
+                    </div>
+                }
+            </div>
+            <p class="small text-muted mt-2 mb-0" id="stem-hinweis">@erst.Hinweis</p>
+        </div>
+    </div>
+
+    @* 2. Einspeisung links, Ausgabe rechts – wird von stemtrennung.js zum gewählten Modell gefüllt. *@
+    <div class="row g-3 mb-3 align-items-stretch">
+        <div class="col-12 col-md-6">
+            <div class="card h-100 border-primary-subtle">
+                <div class="card-body">
+                    <h2 class="h6">⬅️ Einspeisung</h2>
+                    <p class="small mb-2">
+                        Songs in den Ordner <code>Stems-rein</code> auf dem Schreibtisch legen –
+                        beliebig viele, sie werden einer nach dem anderen abgearbeitet.
+                    </p>
+                    <ul class="small mb-2">
+                        <li>Formate: <code>wav</code>, <code>mp3</code>, <code>flac</code>, <code>m4a</code>, <code>ogg</code> – auch gemischt</li>
+                        <li>Groß- und Kleinschreibung der Endung ist egal, <code>.MP3</code> geht also auch</li>
+                        <li>Gerechnet wird auf der CPU: <span id="stem-dauer">@erst.Dauer</span></li>
+                    </ul>
+                    <p class="small text-muted mb-0">
+                        Auf einem deutschen System heißt der Schreibtisch <code>~/Schreibtisch</code>;
+                        <code>xdg-user-dir DESKTOP</code> findet den Pfad von selbst.
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6">
+            <div class="card h-100 border-success-subtle">
+                <div class="card-body">
+                    <h2 class="h6">Ausgabe ➡️</h2>
+                    <p class="small mb-2">
+                        Fertige Spuren landen in <code>Stems-raus</code>, eine Datei je Spur.
+                        Mit <span class="fw-semibold" id="stem-ausgabe-modell">@erst.Knapp</span> sind das:
+                    </p>
+                    <ol class="small mb-2" id="stem-ausgabe">
+                        @foreach (var spur in erst.Spuren)
+                        {
+                            <li>@spur</li>
+                        }
+                    </ol>
+                    <p class="small text-muted mb-0">
+                        Dateiname: <code>&lt;Songname&gt;_(Spur)_&lt;Modell&gt;.flac</code> – der englische Name in
+                        Klammern steht im Dateinamen. Standardformat ist FLAC (verlustfrei), siehe unten.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* 3. Der Befehl zum gewählten Modell. *@
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6">2. Dein Startbefehl</h2>
+            <p class="small text-muted mb-2">
+                Gilt, sobald die Einrichtung unten einmal gelaufen ist. Beim ersten Lauf mit einem neuen Modell
+                lädt es sich einmalig herunter (je Modell einige hundert Megabyte).
+            </p>
+            @{ Kasten("stem-starten", Fuellen(IndexModel.StartenVorlage), IndexModel.StartenVorlage); }
+        </div>
+    </div>
+
+    <h2 class="h5 mt-4">Einrichtung – Schritt 1: Ordner anlegen</h2>
+    @{ Kasten("stem-ordner", IndexModel.Ordner); }
+
+    <h2 class="h5 mt-4">Schritt 2 – Programm installieren</h2>
+    @{ Kasten("stem-install", IndexModel.Installieren); }
+    <p class="small">
+        Direkt im Anschluss das Modul <code>audioread</code> nachinstallieren. Es fehlt im Paket und
+        das Programm bricht ohne es sofort ab:
+    </p>
+    @{ Kasten("stem-audioread", IndexModel.Audioread); }
+    <ul class="small text-muted">
+        <li><code>uv</code> ist der Paketmanager; er legt eine eigene Python-Umgebung unter <code>~/stems</code> an.</li>
+        <li><code>ffmpeg</code> braucht das Programm zum Lesen von MP3 und M4A.</li>
+        <li>Die Umgebung musst du nie aktivieren – alle Aufrufe gehen über den vollen Pfad <code>~/stems/bin/audio-separator</code>.</li>
+        <li>Alle oben wählbaren Modelle sind damit schon nutzbar; nachinstallieren musst du nichts.</li>
+    </ul>
+
+    <h2 class="h5 mt-4">Schritt 3 – Startskript anlegen</h2>
+    <p class="small">
+        Das Skript ist in <code>bash</code> geschrieben, du startest es aber ganz normal aus fish.
+        Es nimmt den Modellnamen als ersten Wert; ohne Angabe nimmt es BS-Roformer.
+        Der folgende Block erzeugt es in einem Durchgang:
+    </p>
+    @{ Kasten("stem-skript", IndexModel.Skript); }
+    <div class="alert alert-warning small">
+        <strong>Wichtig:</strong> Der Aufruf von <code>audio-separator</code> muss auf <em>einer</em> Zeile stehen.
+        Verteilt man ihn auf mehrere Zeilen, landen die Fortsetzungszeichen als Text im Skript und es kommt
+        der Fehler <code>--output_dir: Kommando nicht gefunden</code>.
+    </div>
+
+    <h2 class="h5 mt-4">Schritt 4 – Symbol auf dem Schreibtisch</h2>
+    <p class="small">
+        Legt ein Symbol für das oben gewählte Modell an. Du kannst den Block für jedes Modell einmal ausführen,
+        dann hast du für jedes ein eigenes Symbol:
+    </p>
+    @{ Kasten("stem-symbol", Fuellen(IndexModel.SymbolVorlage), IndexModel.SymbolVorlage); }
+    <p class="small text-muted">
+        Startet das Symbol per Doppelklick nicht, klicke es mit der rechten Maustaste an und wähle
+        <em>Starten erlauben</em>. Das Terminal bleibt nach dem Durchlauf offen, bis du Enter drückst.
+    </p>
+
+    <h2 class="h5 mt-4">Feinschliff</h2>
+    <p class="small">Nur eine einzige Spur erzeugen – spart Zeit und Platz:</p>
+    @{ Kasten("stem-einzeln", IndexModel.EinzelneSpur); }
+    <p class="small">Ausgabeformat des Skripts von FLAC auf WAV umstellen (nur <strong>einmal</strong> ausführen, sonst steht die Option doppelt drin; für MP3 statt <code>WAV</code> einfach <code>MP3</code> einsetzen):</p>
+    @{ Kasten("stem-format", IndexModel.FormatWav); }
+    <p class="small">
+        Welche Modelle und welche Demucs-Schalter deine Fassung wirklich kennt, sagt sie selbst –
+        das ist zuverlässiger als jede Anleitung, denn die Namen ändern sich zwischen Versionen:
+    </p>
+    @{ Kasten("stem-liste", IndexModel.ModelleListen); }
+    @{ Kasten("stem-hilfe", IndexModel.DemucsHilfe); }
+    <p class="small text-muted">
+        In der Hilfe stehen auch die Demucs-Stellschrauben: mehr Verschiebungen und mehr Überlappung bringen
+        etwas mehr Qualität und kosten Rechenzeit, eine kleinere Stückgröße spart Arbeitsspeicher.
+    </p>
+
+    <h2 class="h5 mt-4">Fehlerbehebung</h2>
+    <details class="stem-kasten mb-2">
+        <summary><code>No module named 'audioread'</code></summary>
+        <p class="small mt-2 mb-2">Ein Python-Modul fehlt. Alle bekannten Nachzügler auf einmal:</p>
+        @{ Kasten("stem-fehler-module", IndexModel.FehlerModule); }
+    </details>
+    <details class="stem-kasten mb-2">
+        <summary><code>--output_dir: Kommando nicht gefunden</code></summary>
+        <p class="small mt-2 mb-0">
+            Die Zeilenumbrüche im Skript sind kaputt. Schritt 3 noch einmal ausführen und dabei den Aufruf
+            von <code>audio-separator</code> auf einer Zeile lassen.
+        </p>
+    </details>
+    <details class="stem-kasten mb-2">
+        <summary>Skript startet gar nicht</summary>
+        @{ Kasten("stem-fehler-recht", IndexModel.FehlerRecht); }
+        <p class="small text-muted mb-0">Läuft es so durch, war nur das Ausführungsrecht das Problem.</p>
+    </details>
+    <details class="stem-kasten mb-2">
+        <summary>Dateien werden nicht gefunden</summary>
+        <p class="small mt-2 mb-2">Prüfe, ob die Songs wirklich im richtigen Ordner liegen:</p>
+        @{ Kasten("stem-fehler-ordner", IndexModel.FehlerOrdner); }
+    </details>
+    <details class="stem-kasten mb-2">
+        <summary>Modellname wird nicht erkannt</summary>
+        <p class="small mt-2 mb-0">
+            Dann kennt deine Fassung den Namen anders. Die Liste oben
+            (<code>--list_models</code>) zeigt die gültigen Dateinamen – einen davon kopieren und als Wert
+            an <code>~/bin/stems-trennen.sh</code> übergeben.
+        </p>
+    </details>
+    <details class="stem-kasten mb-2">
+        <summary>Alte Versuche entfernen (nur bei einem Neuanlauf)</summary>
+        <p class="small mt-2 mb-2">Bei einer frischen Einrichtung überspringen.</p>
+        @{ Kasten("stem-aufraeumen", IndexModel.Aufraeumen); }
+        <p class="small mb-2">Reste des früher benutzten Demucs-Pakets:</p>
+        @{ Kasten("stem-aufraeumen-demucs", IndexModel.AufraeumenDemucs); }
+    </details>
+
+    <p class="small text-muted mt-4">
+        Werkzeug: <a href="https://github.com/nomadkaraoke/python-audio-separator" target="_blank" rel="noopener noreferrer">audio-separator</a>
+        mit den Modellen <a href="https://github.com/adefossez/demucs" target="_blank" rel="noopener noreferrer">Demucs</a> und BS-Roformer.
+        Die getrennten Spuren sind normale Audiodateien und lassen sich in jedem Schnittprogramm (z. B. Audacity)
+        wieder zusammenlegen. Hinweis zum Urheberrecht: Trenne nur Musik, die du besitzt oder benutzen darfst –
+        ein veröffentlichtes Playback bleibt urheberrechtlich geschützt.
+    </p>
+    <noscript><p class="alert alert-warning">Die Modellauswahl braucht JavaScript. Ohne JavaScript gilt überall BS-Roformer.</p></noscript>
+</div>
+
+@section Scripts {
+    <script src="~/js/stemtrennung.js" asp-append-version="true"></script>
+}

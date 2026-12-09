@@ -86,7 +86,7 @@ builder.Services.AddRazorPages(o =>
         o.Conventions.AllowAnonymousToPage("/Werkzeuge/Index");
         o.Conventions.AllowAnonymousToPage("/Nachrichten/Index");
         o.Conventions.AllowAnonymousToPage("/Himmel/Index");
-        o.Conventions.AllowAnonymousToPage("/Heute/Index");
+        o.Conventions.AllowAnonymousToPage("/Heute/Index");   // nur noch Weiterleitung auf /wetter
         o.Conventions.AllowAnonymousToPage("/Wetter/Index");
         // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
         // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
@@ -775,7 +775,6 @@ app.Use(async (kontext, next) =>
     // Standortabfrage nur auf der einen Werkzeugseite, die sie anbietet (Sonnenzeiten); der Browser fragt
     // den Besucher trotzdem jedes Mal. Überall sonst bleiben Kamera, Mikrofon und Standort gesperrt.
     var ortErlaubt = kontext.Request.Path.StartsWithSegments("/werkzeuge/sonne", StringComparison.OrdinalIgnoreCase)
-        || kontext.Request.Path.StartsWithSegments("/heute", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.StartsWithSegments("/wetter", StringComparison.OrdinalIgnoreCase);
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=" + (ortErlaubt ? "(self)" : "()");
     h["Content-Security-Policy"] =
@@ -1105,7 +1104,7 @@ app.MapGet("/sitemap.xml", async (HttpContext c, AppDbContext db) =>
     var seiten = new List<(string Pfad, DateTime? Geaendert)>
     {
         ("/", null), ("/demo", null), ("/info", null),
-        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/heute", null), ("/wetter", null), ("/nachrichten", null), ("/himmel", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
+        ("/werkzeuge", null), ("/notizen/oeffentlich", null), ("/wetter", null), ("/nachrichten", null), ("/himmel", null), ("/spiele", null), ("/spiele/uno", null), ("/spiele/schnapsen", null),
         ("/privacy", null), ("/impressum", null), ("/nutzungsbedingungen", null)
     };
     seiten.AddRange(Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.Alle.Select(w => ("/werkzeuge/" + w.Slug, (DateTime?)null)));

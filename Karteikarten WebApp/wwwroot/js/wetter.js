@@ -1,6 +1,6 @@
-// Wetterseiten: /wetter (ausführlich) und /heute (Kurzfassung).
+// Wetterseite /wetter (der frühere Reiter „Heute“ ist darin aufgegangen).
 // Die Daten kommen von /wetter/daten (Services/Wetter.cs, Quelle Deutscher Wetterdienst über Bright Sky).
-// Gezeichnet wird nur, was auf der jeweiligen Seite vorhanden ist – beide Seiten teilen sich diese Datei.
+// Gezeichnet wird nur, was auf der Seite vorhanden ist (Container-Ids w-jetzt, w-radar, w-diagramm …).
 (function () {
     const $ = id => document.getElementById(id);
     if (!$("w-jetzt")) return;

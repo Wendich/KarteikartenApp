@@ -422,3 +422,24 @@ function fallbackKopieren(text, btn) {
     });
     aktualisiere();
 })();
+
+// Kopier-Knöpfe über Befehlskästen (z. B. Seite „Rhythmus-Separierung vom Gesang“).
+// Der Knopf trägt data-kopieren="#id" und zeigt auf den Block mit dem Text.
+// Kein Inline-Skript, damit die Content-Security-Policy nichts blocken muss.
+document.addEventListener('click', function (ev) {
+    var knopf = ev.target.closest ? ev.target.closest('[data-kopieren]') : null;
+    if (!knopf) return;
+    var ziel = document.querySelector(knopf.getAttribute('data-kopieren'));
+    if (!ziel) return;
+    var text = ziel.textContent;
+    var zurueck = function () {
+        var alt = knopf.textContent;
+        knopf.textContent = '✓ Kopiert';
+        setTimeout(function () { knopf.textContent = alt; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(zurueck).catch(function () { fallbackKopieren(text, knopf); });
+    } else {
+        fallbackKopieren(text, knopf);
+    }
+});

@@ -1,8 +1,8 @@
 @page
 @model Karteikarten_WebApp.Pages.Wetter.IndexModel
 @{
-    ViewData["Title"] = "Wetterbericht: Stunde für Stunde, zehn Tage, Regenradar";
-    ViewData["Description"] = "Wetter mit den amtlichen Daten des Deutschen Wetterdienstes: Messwerte der nächsten Station, Regenradar für die nächsten zwei Stunden, Warnungen, Stunde für Stunde über zehn Tage und ein Trend bis Tag 16.";
+    ViewData["Title"] = "Wetter: jetzt, heute, zehn Tage";
+    ViewData["Description"] = "Das Wetter für deinen Ort mit den amtlichen Daten des Deutschen Wetterdienstes: Warnungen, Messwerte der nächsten Station, Regenradar, Sonnenzeiten, Stunde für Stunde über zehn Tage und ein Trend bis Tag 16.";
 }
 
 <div class="container my-4" style="max-width: 980px;">
@@ -10,48 +10,73 @@
         <h1 class="fw-bold mb-0">🌦️ Wetter</h1>
         <span id="w-datum" class="text-muted"></span>
     </div>
-    <p class="text-muted">
-        Der ausführliche Bericht für einen Ort: gemessen an der nächsten Station des Deutschen Wetterdienstes,
-        vorhergesagt mit dessen Punktvorhersage MOSMIX. Kurzfassung für den Tag:
-        <a href="/heute">📅 Heute</a>.
+    <p class="text-muted mb-3">
+        Oben steht, was jetzt und heute zählt. Weiter unten kommen Stundenverlauf, zehn Tage und der Trend.
     </p>
 
-    <div class="row g-2 align-items-end mb-2">
+    @* Ort: eine Zeile, direkt unter der Überschrift – alles darunter hängt daran. *@
+    <div class="row g-2 align-items-end mb-1">
         <div class="col-6 col-md-3">
-            <label class="form-label" for="heute-breite">Breitengrad (Nord +)</label>
-            <input id="w-breite" type="number" step="any" inputmode="decimal" class="form-control" value="48.1374" />
+            <label class="form-label small mb-1" for="w-breite">Breitengrad (Nord +)</label>
+            <input id="w-breite" type="number" step="any" inputmode="decimal" class="form-control form-control-sm" value="48.1374" />
         </div>
         <div class="col-6 col-md-3">
-            <label class="form-label" for="heute-laenge">Längengrad (Ost +)</label>
-            <input id="w-laenge" type="number" step="any" inputmode="decimal" class="form-control" value="11.5755" />
+            <label class="form-label small mb-1" for="w-laenge">Längengrad (Ost +)</label>
+            <input id="w-laenge" type="number" step="any" inputmode="decimal" class="form-control form-control-sm" value="11.5755" />
         </div>
         <div class="col-6 col-md-3 d-grid">
-            <button type="button" id="w-standort" class="btn btn-primary">📍 Mein Standort</button>
+            <button type="button" id="w-standort" class="btn btn-primary btn-sm">📍 Mein Standort</button>
         </div>
         <div class="col-6 col-md-3 d-grid">
-            <button type="button" id="w-neu" class="btn btn-outline-secondary">Neu laden</button>
+            <button type="button" id="w-neu" class="btn btn-outline-secondary btn-sm">Neu laden</button>
         </div>
     </div>
-    <p class="small text-muted" id="w-station">
+    <p class="small text-muted mb-3">
         Koordinaten lassen sich aus einer Karte einfügen: „48.137154, 11.576124“ wird auf beide Felder verteilt.
     </p>
 
+    @* 1. Amtliche Warnungen – das Wichtigste zuerst. *@
     <div id="w-fehler" class="alert alert-warning d-none" role="alert"></div>
     <div id="w-warnungen" aria-live="polite"></div>
 
-    <div class="card mb-3">
+    @* 2. Wie es jetzt ist. *@
+    <div class="card mb-2">
         <div class="card-body" id="w-jetzt" aria-live="polite">
             <span class="text-muted">Wetterdaten werden geholt …</span>
         </div>
     </div>
+    <p class="small text-muted mb-3" id="w-station"></p>
 
-    <div class="card mb-3">
-        <div class="card-body">
-            <h2 class="h6">🌧️ Regenradar: Niederschlag in der nächsten Zeit</h2>
-            <div id="w-radar" class="small text-muted">–</div>
+    @* 3. Regen in der nächsten Zeit und die Sonnenzeiten – der Rest des Tages auf einen Blick. *@
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-7">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">🌧️ Regen in der nächsten Zeit</h2>
+                    <div id="w-radar" class="small text-muted">–</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">☀️ Sonne heute</h2>
+                    <div id="w-sonne" class="small">–</div>
+                    <a asp-page="/Werkzeuge/Index" asp-route-tool="sonne" class="small">Mehr Sonnenzeiten, Dämmerung und der Rechenweg →</a>
+                </div>
+            </div>
         </div>
     </div>
 
+    @* 4. Die nächsten Tage als Liste – schneller zu lesen als das Diagramm. *@
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">Die nächsten Tage</h2>
+            <div id="w-tage" class="small">–</div>
+        </div>
+    </div>
+
+    @* 5. Erst jetzt die Einzelheiten: Stundenverlauf. *@
     <div class="card mb-3">
         <div class="card-body">
             <h2 class="h6">Stunde für Stunde</h2>
@@ -67,13 +92,6 @@
 
     <div class="card mb-3">
         <div class="card-body">
-            <h2 class="h6">Die nächsten Tage</h2>
-            <div id="w-tage" class="small">–</div>
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-body">
             <h2 class="h6">Langfristiger Trend</h2>
             <p class="small text-muted mb-2">
                 Die amtliche Vorhersage des DWD reicht zehn Tage. Was danach kommt, ist nur noch eine Tendenz –
@@ -83,11 +101,15 @@
         </div>
     </div>
 
+    @* Aus dem früheren Reiter „Heute“ übernommen. *@
     <div class="card mb-3">
         <div class="card-body">
-            <h2 class="h6">☀️ Sonne</h2>
-            <div id="w-sonne" class="small">–</div>
-            <a asp-page="/Werkzeuge/Index" asp-route-tool="sonne" class="small">Mehr Sonnenzeiten, Dämmerung und der Rechenweg →</a>
+            <h2 class="h6">Weiter im Tag</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-page="/Nachrichten/Index" class="btn btn-sm btn-outline-primary">📰 Nachrichten</a>
+                <a asp-page="/Himmel/Index" class="btn btn-sm btn-outline-primary">🔭 Himmelskalender</a>
+                <a asp-page="/Werkzeuge/Index" asp-route-tool="sonne" class="btn btn-sm btn-outline-primary">☀️ Sonnenzeiten</a>
+            </div>
         </div>
     </div>
 

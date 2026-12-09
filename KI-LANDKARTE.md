@@ -74,8 +74,9 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
-| `Pages/Heute/` | Reiter „Heute“ `/heute`: kurzer Tagesüberblick (Datum, Wetter jetzt, Warnungen, Radar, Sonne). Ohne Anmeldung. |
-| `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: ausführlicher Bericht mit Stundendiagramm, zehn Tagen und Trend. Ohne Anmeldung. |
+| `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
+| `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
+| `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Anleitung zum Trennen von Gesang/Instrumenten am eigenen Rechner (audio-separator). Nur angemeldet, rechnet nichts auf dem Server. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -93,7 +94,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 
 | Datei | Aufgabe |
 |---|---|
-| `Wetter.cs` | Wetterdaten je Ort (siehe Abschnitt „Wetter und Heute“). |
+| `Wetter.cs` | Wetterdaten je Ort (siehe Abschnitt „Wetter“). |
 | `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
 | `KartenKi.cs` | KI-Karteikarten: Vorlage-Felder (`AnfrageAusFeldern`), Anweisung an Qwen, Token-Grenze pro Kartenzahl, Modell Gemma 4 26B (`gemma26b`, ganz auf der GPU), Auslesen der Zeilen „Vorderseite :: Rückseite“ (max. 300). |
 | `KartenQuellen.cs` | Online-Quellen der KI-Karteikarten: Wikidata (Fakten-Paare per SPARQL), Wiktionary (Vokabelprüfung, Zwischenspeicher), Tatoeba (Beispielsätze). |
@@ -119,7 +120,8 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `site.js` | Auf jeder Seite: Dunkelmodus, Karten umdrehen, allgemeine Helfer. |
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
 | `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
-| `wetter.js` | Seiten `/wetter` und `/heute`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
+| `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
+| `stemtrennung.js` | Seite `/stemtrennung`: Modellauswahl – Spurenliste, Startbefehl und Schreibtisch-Symbol richten sich danach. |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
@@ -278,10 +280,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   (`#einstellungen-knopf`, `#einstellungen-menue`); Gäste haben rechts einen kleinen „ℹ️ Info“-Knopf.
 - Browser-Test `Tests/werkzeuge.browser.cjs` prüft Reiter, gelöschte Werkzeuge (404) und das Einstellungsmenü.
 
-## Wetter und Heute (Stand Dezember 2026)
-- Zwei Reiter, beide ohne Anmeldung und in der Sitemap: **„📅 Heute“** `/heute` (Kurzfassung) und
-  **„🌦️ Wetter“** `/wetter` (ausführlich). Der Wetter-Reiter steht in `_Layout.cshtml` bewusst
-  **direkt über dem Taschenrechner**, „Heute“ über den Nachrichten.
+## Wetter (Stand Dezember 2026)
+- **Ein** Reiter **„🌦️ Wetter“** `/wetter`, ohne Anmeldung und in der Sitemap. Er steht in
+  `_Layout.cshtml` bewusst **direkt unter den Nachrichten**. Der frühere Reiter „Heute“ ist darin
+  aufgegangen (Dezember 2026, auf Wunsch des Nutzers); `/heute` ist nur noch eine dauerhafte
+  Weiterleitung auf `/wetter` (Ort aus der Adresse bleibt erhalten) und steht nicht mehr in der Sitemap.
+- Reihenfolge auf der Seite = Wichtigkeit: Datum + KW, Ort, Warnungen, „jetzt“ mit Station,
+  Regenradar neben Sonne, Tagesliste, dann erst Stundendiagramm, Trend und Querverweise.
 - **Eine Datenquelle für beide Seiten:** `Services/Wetter.cs` holt alles von
   [Bright Sky](https://brightsky.dev), einer freien Schnittstelle auf die offenen Daten des DWD –
   Punktvorhersage MOSMIX (stündlich, ~10 Tage), Messwerte der nächsten Station, amtliche DWD-Warnungen
@@ -295,7 +300,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Schnittstelle `/wetter/daten?breite=&laenge=` (anonym, Ratenbegrenzung „wetter“, 40/min je IP,
   `Cache-Control: public, max-age=120`). Die Seiten holen sie per `fetch` – der Ort bleibt im Browser
   (localStorage `sonne-ort`, gemeinsam mit dem Werkzeug „Sonnenaufgang“) und in der Adresse.
-- `wetter.js` bedient **beide** Seiten: gezeichnet wird nur, was an Containern da ist (`w-jetzt`,
+- `wetter.js` zeichnet nur, was an Containern da ist (`w-jetzt`,
   `w-diagramm`, `w-tage`, `w-trend`, `w-radar`, `w-sonne`, …). Die Stunden werden nach **Ortszeit**
   zu Tagen gebündelt, vergangene Tage fliegen raus.
 - **Diagramm:** zwei übereinanderliegende Flächen mit gemeinsamer Zeitachse (Temperaturlinie oben,
@@ -305,7 +310,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   und dieselben Zahlen als aufklappbare Tabelle.
 - Die Seiten brauchen Internet. `Tests/wetter.browser.cjs` prüft deshalb zweigleisig: mit Daten das
   ganze Diagramm, ohne Daten nur, dass ein Hinweis statt eines Fehlers erscheint.
-- `Permissions-Policy` erlaubt `geolocation=(self)` zusätzlich auf `/heute` und `/wetter`.
+- `Permissions-Policy` erlaubt `geolocation=(self)` zusätzlich auf `/wetter`.
 
 ## Nachrichten und Himmelskalender (Stand Dezember 2026)
 - Zwei reine Link-Seiten, beide ohne Anmeldung (`AllowAnonymousToPage` in `Program.cs`) und in der Sitemap.
@@ -347,3 +352,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
+
+## Rhythmus-Separierung (Stand Dezember 2026)
+- Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,
+  nur für angemeldete Nutzer, nicht in der Sitemap.
+- **Reine Anleitung**: der Server trennt nichts, es gibt keine Uploads. Beschrieben wird
+  `audio-separator` auf dem Rechner des Nutzers (CachyOS/Arch, fish), Ordner `Stems-rein`/`Stems-raus`
+  auf dem Schreibtisch, Startskript `~/bin/stems-trennen.sh` (nimmt den Modellnamen als ersten Wert).
+- Alle Befehlstexte stehen als Konstanten in `Pages/Stemtrennung/Index.cshtml.cs` – so muss im Razor
+  nichts umgeschrieben werden (`@`, `<`, `>`). `IndexModel.Modelle` ist die Auswahl: BS-Roformer
+  (2 Spuren) und die vier Demucs-Modelle `htdemucs_ft` / `htdemucs` / `htdemucs_6s` / `hdemucs_mmi`.
+- `wwwroot/js/stemtrennung.js` schaltet die Auswahl um: Spurenliste, Startbefehl und Schreibtisch-Symbol
+  entstehen aus `data-vorlage` (`{DATEI}`, `{KURZ}`, `{SLUG}`). Ohne JavaScript steht überall das erste Modell.
+- Kopier-Knöpfe sind allgemein: `[data-kopieren="#id"]` wird am Ende von `wwwroot/js/site.js` bedient
+  (kein Inline-Skript wegen CSP). CSS `.stem-*` am Ende von `site.css`.
+- Geprüft in `Tests/navigation.browser.cjs` (Reiterfolge, Befehlstexte, Modellwechsel).
