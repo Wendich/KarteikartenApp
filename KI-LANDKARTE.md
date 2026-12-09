@@ -399,29 +399,64 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Antwort unter `/daw` die drei Kopfzeilen (`Services/OpenDawDienst.cs`):
   COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`. Fehlt eine, bleibt die Engine stumm.
   Der Test prüft direkt `window.crossOriginIsolated`.
+- **Eigene Sicherheitsrichtlinie für `/daw`**: die Hausregel der Website verbietet jedes Einbetten
+  (`frame-ancestors 'none'`) und erlaubt nur `default-src 'self'`. Damit bliebe der iframe leer und
+  die Anwendung stumm. Der Block für `/daw` in `Program.cs` setzt daher eigene Werte:
+  `frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`, dazu `blob:`, `'unsafe-eval'` und
+  `'wasm-unsafe-eval'` (WebAssembly und Plugins), `worker-src blob:` und
+  `Permissions-Policy` mit `microphone=(self)`, `midi=(self)`. Gilt **nur** unterhalb von `/daw`.
 - **Ausgeliefert** wird ein fertiger Build aus `~/.local/share/blueprinthub/opendaw/app`
   (nicht im Git, Einstellung `OpenDaw:Ordner`). Dazu: eigener `ContentTypeProvider` (`.wasm`,
   `.onnx`) und ein SPA-Rückfall auf `index.html`, weil es den Vite-Entwicklungsserver hier nicht gibt.
-- **Anmeldung**: alles unter `/daw` verlangt ein Konto – **außer** `/daw/app/models/…`, weil openDAW
-  die Modelle mit `credentials: "omit"` holt (COEP) und sie ohnehin frei im Netz stehen.
+- **Anmeldung**: alles unter `/daw` verlangt ein Konto – **außer** `/daw/app/models/…` und
+  `/daw/app/fonts/…`, weil openDAW beides mit `credentials: "omit"` holt (`ModelStore.ts`,
+  `lib/dom/src/fonts.ts`). Ohne diese zwei Ausnahmen antwortet die Anmeldeseite, und der Browser
+  meldet „Invalid font data“ bzw. lädt kein Modell. Beides steht ohnehin frei im Netz.
 - **AGPL-3.0**: Wer die Anwendung über das Netz benutzt, hat Anspruch auf den Quelltext samt
   unserer Änderungen. Deshalb liegt `quelltext.tar.gz` neben dem Build und die Leiste bietet ihn an
   (`OnGetQuelltext`). Dieses Angebot nicht entfernen.
-- **Bauen**: `bash deploy/opendaw/einrichten.sh`. Das Skript holt den Quelltext, macht drei
-  Änderungen (alle im Skript dokumentiert und im Quellpaket enthalten):
-  1. `vite.config.ts` nimmt `OPENDAW_BASE` (wir liefern unter `/daw/app/` aus, nicht unter `/`),
-  2. die drei Modelladressen in `packages/lib/inference/src/tasks/` zeigen auf `/daw/app/models/…`
-     (die SHA-256-Prüfung bleibt – es ist dieselbe Datei),
-  3. der zugehörige Test `registry.test.ts` prüft die neue Adresse.
-  Danach lädt es die ONNX-Modelle (~580 MB), baut und packt das Quellpaket.
-  `CI=true` darf beim Bauen **nicht** gesetzt sein, sonst setzt Vite einen falschen Pfad.
+- **Bauen**: `bash deploy/opendaw/einrichten.sh`. Das Skript holt den Quelltext und macht alle
+  Änderungen selbst – jede ist im Skript begründet und liegt im Quellpaket bei:
+  1. `vite.config.ts`: Auslieferungspfad `/daw/app/` statt `/`. **Achtung:** der Pfad steht fest
+     im Quelltext, weil turbo eigene Umgebungsvariablen nicht an die Aufgaben durchreicht
+     (strenger Umgebungsmodus, `globalEnv` in `turbo.json`) – `OPENDAW_BASE` allein genügt nicht.
+  2. Modelladressen in `packages/lib/inference/src/tasks/` → `/daw/app/models/…` (SHA-256-Prüfung
+     bleibt, es ist dieselbe Datei), dazu `registry.test.ts`.
+  3. Alle Adressen der Klangbibliothek → eigener Server: `OpenWclapAPI` (`/daw/app/wclaps`),
+     `OpenSoundfontAPI` (`/daw/app/soundfonts`), `OpenPresetAPI` + `CommunityAPI`
+     (`/daw/app/community`), `OpenSampleAPI` (`/daw/app/samples`). Besucherzähler abgeschaltet.
+  4. `build-info.json` und die Schriften holte openDAW von der **Wurzel** (`/build-info.json`,
+     `/fonts/…`). Beide Stellen nehmen jetzt `import.meta.env.BASE_URL`. Fehlt `build-info.json`,
+     bricht `boot.ts` ab und die Seite bleibt leer – das ist der erste Verdacht bei „leerer DAW“.
+  Danach lädt es die ONNX-Modelle (~580 MB), spiegelt Plugins und Bibliothek, baut und packt den
+  Quelltext. `CI=true` darf beim Bauen **nicht** gesetzt sein, sonst setzt Vite einen falschen Pfad.
 - **Voraussetzungen auf dem Server**: Node ≥ 23 (liegt unter `~/.local/share/blueprinthub/node`),
   Rust über rustup mit `wasm32-unknown-unknown` + nightly/rust-src, **und ein C-Compiler**
   (`build-essential`): die Build-Skripte von `libm`/`compiler_builtins` werden für den Host gebaut.
   Ohne Compiler bricht `@opendaw/studio-core-wasm` mit „linker `cc` not found“ ab.
-- Noch offen: Tempoerkennung (TempoCNN müsste erst mit TensorFlow nach ONNX gewandelt werden) und
-  der WebCLAP-Katalog (kommt sonst von assets.opendaw.studio und wird unter `require-corp` geblockt;
-  eigene Plugins lassen sich über „Import WebCLAP…“ laden).
+- **WebCLAP-Plugins** (`deploy/opendaw/plugins-spiegeln.py`): zwölf Plugins liegen bei uns, zu
+  sehen im WebCLAP-Gerät unter *Load Plugin → Cloud → Ordner → Name* (96 MB):
+  Basics (Signalsmith), ZL Inflator, Prism, Spectral Stretch, TapElectric, ZL Loudness Match,
+  Six Sines, Pro54, OB-Xf, Odin2, Surge XT, coopiano. Dateiform: `<uuid>.wclap` (gepackt, ohne
+  `.gz` im Namen) plus `index.json` daneben. **Die UUID nie ändern** – daran erkennt openDAW ein
+  Plugin in alten Projekten. Lizenz- und Quellenangaben stehen im Katalog und zeigt die Oberfläche
+  an (MIT, GPL-3.0, AGPL-3.0). `.wclap` braucht einen Eintrag im `ContentTypeProvider`.
+- **Klangbibliothek** (`deploy/opendaw/bibliothek-spiegeln.py`): gespiegelt sind 7 Soundfonts
+  (109 MB, CC0/GPLv3) und 98 Presets (CC-BY-SA-4.0 / CC0-1.0, darunter die Kategorie *Keys*).
+  **Nicht** gespiegelt sind die ~1756 Samples (~3 GB, **keine Lizenzangabe** im Katalog) sowie
+  Gemeinschafts-Skripte und -Plugins (fremder Programmcode); dafür liegen leere Kataloge, damit die
+  Oberfläche eine leere Liste zeigt statt einer Fehlermeldung. Eigene Dateien lassen sich jederzeit
+  von der Festplatte hineinziehen – genau dafür ist die Rhythmus-Separierung daneben.
+- **Warum gespiegelt und nicht durchgelassen**: `assets.opendaw.studio` schickt
+  `access-control-allow-origin` **nur** für `https://opendaw.studio`. Von unserer Adresse aus blockt
+  der Browser jede Anfrage dorthin, gleich welche Richtlinie wir setzen. Entweder liegt es bei uns,
+  oder es gibt es nicht. Deshalb auch: Soundfonts heißen nur nach ihrer UUID (**ohne Endung**) und
+  Presets enden auf `.odp` – die Auslieferung unter `/daw/app` braucht daher
+  `ServeUnknownFileTypes = true`, sonst fängt der SPA-Rückfall sie ab und liefert `index.html`.
+- Noch offen: Tempoerkennung (TempoCNN müsste erst mit TensorFlow nach ONNX gewandelt werden).
+  Die Online-Dienste von openDAW (Wettbewerbe, Musik teilen, gemeinsame Räume, SoundCloud) laufen
+  weiter gegen `api.opendaw.studio` und funktionieren hier nicht – lokales Arbeiten ist unberührt.
 - Test `Tests/opendaw.browser.cjs` (Gruppe „standard“): Anmeldepflicht, Reiterfolge, die drei
-  Kopfzeilen, `crossOriginIsolated`, SPA-Rückfall, Modell und Quellpaket vom eigenen Server;
-  ohne Build nur der Hinweis.
+  Kopfzeilen, `crossOriginIsolated`, SPA-Rückfall, `build-info.json`, Modell, Plugin-Katalog samt
+  einem echten `.wclap`, Soundfont ohne Endung, Presets, die leeren Kataloge und das Quellpaket –
+  alles vom eigenen Server; ohne Build nur der Hinweis.

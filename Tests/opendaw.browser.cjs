@@ -90,12 +90,65 @@ async function kontoSeite(seite, adresse) {
         const modell = await p.request.fetch(base + '/daw/app/models/htdemucs/v4/model.onnx', { method: 'HEAD' });
         assert.equal(modell.status(), 200, 'Das Stem-Modell wird nicht selbst ausgeliefert.');
 
+        // build-info.json muss unter dem Auslieferungspfad liegen: fehlt sie, bricht
+        // openDAW beim Start ab und zeigt nur eine leere Seite.
+        const bauinfo = await p.request.get(base + '/daw/app/build-info.json');
+        assert.equal(bauinfo.status(), 200, 'build-info.json fehlt – openDAW startet dann nicht.');
+
+        // Der Plugin-Katalog („Cloud“ im WebCLAP-Gerät) kommt vom eigenen Server.
+        const katalog = await p.request.get(base + '/daw/app/wclaps/index.json');
+        assert.equal(katalog.status(), 200, 'Der Plugin-Katalog fehlt.');
+        const inhalt = await katalog.json();
+        const plugins = (inhalt.folders || []).flatMap(o => o.wclaps || []);
+        assert.ok(plugins.length >= 12, 'Es sind weniger als zwölf Plugins im Katalog: ' + plugins.length);
+        for (const name of ['Basics', 'ZL Inflator', 'Prism', 'Six Sines', 'Pro54', 'OB-Xf',
+            'Odin2', 'Surge XT', 'coopiano']) {
+            assert.ok(plugins.some(w => w.name === name), 'Plugin fehlt im Katalog: ' + name);
+        }
+        assert.ok(plugins.every(w => String(w.url || '').startsWith('/daw/app/wclaps/')),
+            'Ein Plugin zeigt noch auf einen fremden Server.');
+        assert.ok(plugins.every(w => w.license), 'Bei einem Plugin fehlt die Lizenzangabe.');
+
+        // Und ein Plugin-Paket lässt sich wirklich laden (eigene Endung, eigener MIME-Typ).
+        const eines = plugins.find(w => w.name === 'Basics');
+        const paket = await p.request.fetch(base + '/daw/app/wclaps/' + eines.uuid + '.wclap',
+            { method: 'HEAD' });
+        assert.equal(paket.status(), 200, 'Das Plugin-Paket wird nicht ausgeliefert.');
+        assert.ok(Number(paket.headers()['content-length']) > 10000,
+            'Das Plugin-Paket ist zu klein.');
+
+        // Klangbibliothek vom eigenen Server: Soundfonts (ohne Dateiendung!) und Presets.
+        const sfKatalog = await p.request.get(base + '/daw/app/soundfonts/index.json');
+        assert.equal(sfKatalog.status(), 200, 'Der Soundfont-Katalog fehlt.');
+        const sfs = ((await sfKatalog.json()).folders || []).flatMap(o => o.soundfonts || []);
+        assert.ok(sfs.length >= 7, 'Zu wenige Soundfonts: ' + sfs.length);
+        const sfDatei = await p.request.fetch(base + '/daw/app/soundfonts/' + sfs[0].uuid,
+            { method: 'HEAD' });
+        assert.equal(sfDatei.status(), 200, 'Soundfonts ohne Endung werden nicht ausgeliefert.');
+        assert.ok(Number(sfDatei.headers()['content-length']) > 100000,
+            'Die Soundfont-Datei ist zu klein – vermutlich antwortet der SPA-Rückfall.');
+
+        const prKatalog = await p.request.get(base + '/daw/app/community/presets/index.json');
+        assert.equal(prKatalog.status(), 200, 'Der Preset-Katalog fehlt.');
+        const presets = (await prKatalog.json()).presets || [];
+        assert.ok(presets.length >= 90, 'Zu wenige Presets: ' + presets.length);
+        const prDatei = await p.request.fetch(base + '/daw/app/community/presets/' + presets[0].url,
+            { method: 'HEAD' });
+        assert.equal(prDatei.status(), 200, 'Die Preset-Datei fehlt.');
+
+        // Leere Kataloge statt Fehlermeldungen, wo wir nichts spiegeln dürfen.
+        for (const pfad of ['/daw/app/samples/index.json',
+            '/daw/app/community/scripts/index.json', '/daw/app/community/wclaps/index.json']) {
+            assert.equal((await p.request.get(base + pfad)).status(), 200,
+                'Leerer Katalog fehlt: ' + pfad);
+        }
+
         // Das Quellpaket der AGPL lässt sich wirklich herunterladen.
         const quelle = await p.request.fetch(base + '/daw?handler=Quelltext', { method: 'HEAD' });
         assert.equal(quelle.status(), 200, 'Das Quellpaket fehlt.');
 
         await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/opendaw.png', fullPage: false });
-        console.log('OK: openDAW isoliert ausgeliefert, Modelle und Quelltext vom eigenen Server.');
+        console.log('OK: openDAW isoliert ausgeliefert, Modelle, Plugins und Quelltext vom eigenen Server.');
     } finally {
         await browser.close();
     }

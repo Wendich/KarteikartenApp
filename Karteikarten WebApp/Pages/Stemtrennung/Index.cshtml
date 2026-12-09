@@ -149,15 +149,15 @@
             Geschrieben für CachyOS/Arch mit der fish-Shell.
         </p>
     <h3 class="h6 mt-4">Einrichtung – Schritt 1: Ordner anlegen</h3>
-    @{ Kasten("stem-ordner", IndexModel.Ordner); }
+    @{ Kasten("anl-ordner", IndexModel.Ordner); }
 
     <h3 class="h6 mt-4">Schritt 2 – Programm installieren</h3>
-    @{ Kasten("stem-install", IndexModel.Installieren); }
+    @{ Kasten("anl-install", IndexModel.Installieren); }
     <p class="small">
         Direkt im Anschluss das Modul <code>audioread</code> nachinstallieren. Es fehlt im Paket und
         das Programm bricht ohne es sofort ab:
     </p>
-    @{ Kasten("stem-audioread", IndexModel.Audioread); }
+    @{ Kasten("anl-audioread", IndexModel.Audioread); }
     <ul class="small text-muted">
         <li><code>uv</code> ist der Paketmanager; er legt eine eigene Python-Umgebung unter <code>~/stems</code> an.</li>
         <li><code>ffmpeg</code> braucht das Programm zum Lesen von MP3 und M4A.</li>
@@ -171,7 +171,7 @@
         Es nimmt den Modellnamen als ersten Wert; ohne Angabe nimmt es BS-Roformer.
         Der folgende Block erzeugt es in einem Durchgang:
     </p>
-    @{ Kasten("stem-skript", IndexModel.Skript); }
+    @{ Kasten("anl-skript", IndexModel.Skript); }
     <div class="alert alert-warning small">
         <strong>Wichtig:</strong> Der Aufruf von <code>audio-separator</code> muss auf <em>einer</em> Zeile stehen.
         Verteilt man ihn auf mehrere Zeilen, landen die Fortsetzungszeichen als Text im Skript und es kommt
@@ -183,7 +183,7 @@
         Legt ein Symbol für das oben gewählte Modell an. Du kannst den Block für jedes Modell einmal ausführen,
         dann hast du für jedes ein eigenes Symbol:
     </p>
-    @{ Kasten("stem-symbol", Fuellen(IndexModel.SymbolVorlage)); }
+    @{ Kasten("anl-symbol", Fuellen(IndexModel.SymbolVorlage)); }
     <p class="small text-muted">
         Startet das Symbol per Doppelklick nicht, klicke es mit der rechten Maustaste an und wähle
         <em>Starten erlauben</em>. Das Terminal bleibt nach dem Durchlauf offen, bis du Enter drückst.
@@ -191,15 +191,15 @@
 
     <h3 class="h6 mt-4">Feinschliff</h3>
     <p class="small">Nur eine einzige Spur erzeugen – spart Zeit und Platz:</p>
-    @{ Kasten("stem-einzeln", IndexModel.EinzelneSpur); }
+    @{ Kasten("anl-einzeln", IndexModel.EinzelneSpur); }
     <p class="small">Ausgabeformat des Skripts von FLAC auf WAV umstellen (nur <strong>einmal</strong> ausführen, sonst steht die Option doppelt drin; für MP3 statt <code>WAV</code> einfach <code>MP3</code> einsetzen):</p>
-    @{ Kasten("stem-format", IndexModel.FormatWav); }
+    @{ Kasten("anl-format", IndexModel.FormatWav); }
     <p class="small">
         Welche Modelle und welche Demucs-Schalter deine Fassung wirklich kennt, sagt sie selbst –
         das ist zuverlässiger als jede Anleitung, denn die Namen ändern sich zwischen Versionen:
     </p>
-    @{ Kasten("stem-liste", IndexModel.ModelleListen); }
-    @{ Kasten("stem-hilfe", IndexModel.DemucsHilfe); }
+    @{ Kasten("anl-liste", IndexModel.ModelleListen); }
+    @{ Kasten("anl-hilfe", IndexModel.DemucsHilfe); }
     <p class="small text-muted">
         In der Hilfe stehen auch die Demucs-Stellschrauben: mehr Verschiebungen und mehr Überlappung bringen
         etwas mehr Qualität und kosten Rechenzeit, eine kleinere Stückgröße spart Arbeitsspeicher.
@@ -209,7 +209,7 @@
     <details class="stem-kasten mb-2">
         <summary><code>No module named 'audioread'</code></summary>
         <p class="small mt-2 mb-2">Ein Python-Modul fehlt. Alle bekannten Nachzügler auf einmal:</p>
-        @{ Kasten("stem-fehler-module", IndexModel.FehlerModule); }
+        @{ Kasten("anl-fehler-module", IndexModel.FehlerModule); }
     </details>
     <details class="stem-kasten mb-2">
         <summary><code>--output_dir: Kommando nicht gefunden</code></summary>
@@ -220,13 +220,13 @@
     </details>
     <details class="stem-kasten mb-2">
         <summary>Skript startet gar nicht</summary>
-        @{ Kasten("stem-fehler-recht", IndexModel.FehlerRecht); }
+        @{ Kasten("anl-fehler-recht", IndexModel.FehlerRecht); }
         <p class="small text-muted mb-0">Läuft es so durch, war nur das Ausführungsrecht das Problem.</p>
     </details>
     <details class="stem-kasten mb-2">
         <summary>Dateien werden nicht gefunden</summary>
         <p class="small mt-2 mb-2">Prüfe, ob die Songs wirklich im richtigen Ordner liegen:</p>
-        @{ Kasten("stem-fehler-ordner", IndexModel.FehlerOrdner); }
+        @{ Kasten("anl-fehler-ordner", IndexModel.FehlerOrdner); }
     </details>
     <details class="stem-kasten mb-2">
         <summary>Modellname wird nicht erkannt</summary>
@@ -239,9 +239,9 @@
     <details class="stem-kasten mb-2">
         <summary>Alte Versuche entfernen (nur bei einem Neuanlauf)</summary>
         <p class="small mt-2 mb-2">Bei einer frischen Einrichtung überspringen.</p>
-        @{ Kasten("stem-aufraeumen", IndexModel.Aufraeumen); }
+        @{ Kasten("anl-aufraeumen", IndexModel.Aufraeumen); }
         <p class="small mb-2">Reste des früher benutzten Demucs-Pakets:</p>
-        @{ Kasten("stem-aufraeumen-demucs", IndexModel.AufraeumenDemucs); }
+        @{ Kasten("anl-aufraeumen-demucs", IndexModel.AufraeumenDemucs); }
     </details>
 
     </details>

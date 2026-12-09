@@ -764,6 +764,34 @@ app.Use(async (kontext, next) =>
     }
     var h = kontext.Response.Headers;
     h["X-Content-Type-Options"] = "nosniff";
+
+    // openDAW (/daw) braucht eigene Regeln: die Rahmenseite bettet die Anwendung in einen
+    // gleichherkünftigen iframe ein (unsere übliche Regel verbietet jedes Einbetten), und die
+    // Anwendung selbst führt WebAssembly aus, erzeugt Worker aus blob: und bringt Plugins mit.
+    // Deshalb hier eine eigene, bewusst weitere Richtlinie – sie gilt nur unterhalb von /daw.
+    if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.OpenDawDienst.Pfad,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        h["X-Frame-Options"] = "SAMEORIGIN";
+        h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        h["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self), midi=(self)";
+        h["Content-Security-Policy"] =
+            "default-src 'self' blob: data:; " +
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob:; " +
+            "font-src 'self' data:; " +
+            // Alles kommt vom eigenen Server: assets.opendaw.studio gibt seine CORS-Freigabe
+            // nur für opendaw.studio selbst, von hier aus wäre jede Anfrage dorthin blockiert.
+            "connect-src 'self' blob: data:; " +
+            "worker-src 'self' blob:; " +
+            "media-src 'self' blob: data:; " +
+            "frame-src 'self' blob:; " +
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+        await next();
+        return;
+    }
+
     var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
     var brettspiele = kontext.Request.Path.StartsWithSegments("/spiele/brettspiele", StringComparison.OrdinalIgnoreCase);
     var einbettbar = kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
@@ -911,11 +939,16 @@ app.Use(async (kontext, next) =>
         await next();
         return;
     }
-    // Die KI-Modelle holt openDAW bewusst ohne Anmeldedaten (credentials: "omit"), sonst
-    // ließe der Browser sie unter COEP nicht durch. Sie sind auch im Netz frei verfügbar.
-    var offenesModell = kontext.Request.Path.StartsWithSegments(
-        Karteikarten_WebApp.Services.OpenDawDienst.AppPfad + "/models", StringComparison.OrdinalIgnoreCase);
-    if (!offenesModell && kontext.User.Identity?.IsAuthenticated != true)
+    // Zwei Dinge holt openDAW bewusst ohne Anmeldedaten (credentials: "omit"): die KI-Modelle
+    // (ModelStore.ts) und die Schriften (lib/dom/src/fonts.ts). Ohne Ausnahme antwortet hier
+    // die Anmeldeseite, und der Browser meldet „Invalid font data“ bzw. lädt kein Modell.
+    // Beides ist frei verfügbar (Rubik und Open Sans stehen unter der SIL Open Font License).
+    var ohneAnmeldung =
+        kontext.Request.Path.StartsWithSegments(
+            Karteikarten_WebApp.Services.OpenDawDienst.AppPfad + "/models", StringComparison.OrdinalIgnoreCase)
+        || kontext.Request.Path.StartsWithSegments(
+            Karteikarten_WebApp.Services.OpenDawDienst.AppPfad + "/fonts", StringComparison.OrdinalIgnoreCase);
+    if (!ohneAnmeldung && kontext.User.Identity?.IsAuthenticated != true)
     {
         kontext.Response.Redirect("/Konto/Login?ReturnUrl=" +
             Uri.EscapeDataString(kontext.Request.Path + kontext.Request.QueryString));
@@ -931,6 +964,9 @@ if (Directory.Exists(dawApp))
     var dawTypen = new FileExtensionContentTypeProvider();
     dawTypen.Mappings[".wasm"] = "application/wasm";
     dawTypen.Mappings[".onnx"] = "application/octet-stream";
+    // WebCLAP-Plugins: gepackte Bündel, die openDAW selbst auspackt. Ohne Eintrag hier
+    // liefert UseStaticFiles sie gar nicht aus (unbekannte Endung).
+    dawTypen.Mappings[".wclap"] = "application/octet-stream";
     dawTypen.Mappings[".tar"] = "application/x-tar";
     dawTypen.Mappings[".gz"] = "application/gzip";
     app.UseStaticFiles(new StaticFileOptions
@@ -938,6 +974,10 @@ if (Directory.Exists(dawApp))
         FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(dawApp),
         RequestPath = Karteikarten_WebApp.Services.OpenDawDienst.AppPfad,
         ContentTypeProvider = dawTypen,
+        // Soundfonts heißen nur nach ihrer UUID, ohne Endung, und Presets enden auf .odp.
+        // Ohne diese beiden Zeilen würde der SPA-Rückfall darauf index.html ausliefern.
+        ServeUnknownFileTypes = true,
+        DefaultContentType = "application/octet-stream",
         OnPrepareResponse = ctx => Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(ctx.Context.Response)
     });
 

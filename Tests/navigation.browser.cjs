@@ -114,7 +114,7 @@ async function navigation(page, aktiv) {
         assert.equal(await p.locator('#stem-formular').count(), 1, 'Das Trennformular fehlt.');
         // Die Anleitung für den eigenen Rechner steht zugeklappt darunter.
         await p.locator('details.stem-kasten').first().evaluate(d => d.setAttribute('open', ''));
-        assert.match(await p.locator('#stem-skript').innerText(), /audio-separator "\$f" --model_filename "\$M"/);
+        assert.match(await p.locator('#anl-skript').innerText(), /audio-separator "\$f" --model_filename "\$M"/);
         assert.ok(await p.locator('.stem-kopieren').count() >= 8, 'Zu wenige Kopier-Knöpfe in der Anleitung.');
         console.log('OK: Reiterfolge angemeldet, Reiter „Rhythmus-Separierung“ und Anleitung darunter.');
         await p.goto(base);
