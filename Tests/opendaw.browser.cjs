@@ -143,6 +143,19 @@ async function kontoSeite(seite, adresse) {
                 'Leerer Katalog fehlt: ' + pfad);
         }
 
+        // Die Anwendung muss ihre Arbeitsfläche zeigen, nicht ihre eigene 404-Seite:
+        // openDAWs Router vergleicht seine Routen mit location.pathname (bei uns /daw/app/…).
+        const rahmen = p.frames().find(f => f.url().includes('/daw/app'));
+        assert.ok(rahmen, 'Der openDAW-Rahmen fehlt.');
+        await p.waitForTimeout(12000);
+        const sichtbar = await rahmen.evaluate(() => document.body.innerText || '');
+        assert.ok(!/^\s*404/m.test(sichtbar) && !sichtbar.includes('\n404\n'),
+            'openDAW zeigt seine 404-Seite – der Router kennt den Auslieferungspfad nicht.');
+        assert.match(sichtbar, /BPM/, 'Die Transportleiste von openDAW fehlt.');
+        const schriften = await rahmen.evaluate(() =>
+            Array.from(document.fonts).filter(f => f.status === 'loaded').length);
+        assert.ok(schriften >= 3, 'Die Schriften laden nicht (holt openDAW ohne Anmeldedaten).');
+
         // Das Quellpaket der AGPL lässt sich wirklich herunterladen.
         const quelle = await p.request.fetch(base + '/daw?handler=Quelltext', { method: 'HEAD' });
         assert.equal(quelle.status(), 200, 'Das Quellpaket fehlt.');

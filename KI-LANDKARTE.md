@@ -426,8 +426,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
      `OpenSoundfontAPI` (`/daw/app/soundfonts`), `OpenPresetAPI` + `CommunityAPI`
      (`/daw/app/community`), `OpenSampleAPI` (`/daw/app/samples`). Besucherzähler abgeschaltet.
   4. `build-info.json` und die Schriften holte openDAW von der **Wurzel** (`/build-info.json`,
-     `/fonts/…`). Beide Stellen nehmen jetzt `import.meta.env.BASE_URL`. Fehlt `build-info.json`,
-     bricht `boot.ts` ab und die Seite bleibt leer – das ist der erste Verdacht bei „leerer DAW“.
+     `/fonts/…`), ebenso Bilder (`/images/…`) und die Sponsorenliste. Alle nehmen jetzt den
+     Auslieferungspfad. Fehlt `build-info.json`, bricht `boot.ts` ab und die Seite bleibt leer –
+     das ist der erste Verdacht bei „leerer DAW“.
+  5. **Der Router**: `packages/lib/jsx/src/routes.ts` verglich seine Routen (`/`, `/preferences`,
+     …) direkt mit `location.pathname`. Bei uns steht dort `/daw/app/…`, also zeigte openDAW nur
+     seine eigene große **404**. `routeInnen`/`routeAussen` rechnen den Pfad an genau einer Stelle
+     um, `LocalLink` benutzt dieselbe Umrechnung für das `href`-Attribut.
   Danach lädt es die ONNX-Modelle (~580 MB), spiegelt Plugins und Bibliothek, baut und packt den
   Quelltext. `CI=true` darf beim Bauen **nicht** gesetzt sein, sonst setzt Vite einen falschen Pfad.
 - **Voraussetzungen auf dem Server**: Node ≥ 23 (liegt unter `~/.local/share/blueprinthub/node`),
@@ -453,10 +458,14 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   oder es gibt es nicht. Deshalb auch: Soundfonts heißen nur nach ihrer UUID (**ohne Endung**) und
   Presets enden auf `.odp` – die Auslieferung unter `/daw/app` braucht daher
   `ServeUnknownFileTypes = true`, sonst fängt der SPA-Rückfall sie ab und liefert `index.html`.
+- **Zwei fremde Adressen bleiben erlaubt**, beide auf der Infoseite und beide ohne Anmeldedaten:
+  `api.github.com` (Liste der Mitwirkenden) und `avatars.githubusercontent.com` (deren Bilder,
+  GitHub erlaubt sie ausdrücklich für fremde Seiten). Die Nennung der Urheber gehört zur AGPL.
 - Noch offen: Tempoerkennung (TempoCNN müsste erst mit TensorFlow nach ONNX gewandelt werden).
   Die Online-Dienste von openDAW (Wettbewerbe, Musik teilen, gemeinsame Räume, SoundCloud) laufen
   weiter gegen `api.opendaw.studio` und funktionieren hier nicht – lokales Arbeiten ist unberührt.
 - Test `Tests/opendaw.browser.cjs` (Gruppe „standard“): Anmeldepflicht, Reiterfolge, die drei
   Kopfzeilen, `crossOriginIsolated`, SPA-Rückfall, `build-info.json`, Modell, Plugin-Katalog samt
   einem echten `.wclap`, Soundfont ohne Endung, Presets, die leeren Kataloge und das Quellpaket –
-  alles vom eigenen Server; ohne Build nur der Hinweis.
+  alles vom eigenen Server. Dazu prüft er, dass die Arbeitsfläche erscheint (**nicht** die
+  404-Seite) und dass die drei Schriften geladen sind; ohne Build nur der Hinweis.

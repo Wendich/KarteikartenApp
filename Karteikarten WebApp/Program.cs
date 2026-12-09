@@ -779,11 +779,15 @@ app.Use(async (kontext, next) =>
             "default-src 'self' blob: data:; " +
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
             "style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data: blob:; " +
+            // Profilbilder zur Mitwirkendenliste (GitHub erlaubt sie ausdrücklich für fremde
+            // Seiten: access-control-allow-origin * und cross-origin-resource-policy).
+            "img-src 'self' data: blob: https://avatars.githubusercontent.com; " +
             "font-src 'self' data:; " +
             // Alles kommt vom eigenen Server: assets.opendaw.studio gibt seine CORS-Freigabe
             // nur für opendaw.studio selbst, von hier aus wäre jede Anfrage dorthin blockiert.
-            "connect-src 'self' blob: data:; " +
+            // Einzige Ausnahme: die öffentliche GitHub-Liste der Mitwirkenden auf der Infoseite –
+            // ohne Anmeldedaten, und die Nennung der Urheber gehört zur AGPL ohnehin dazu.
+            "connect-src 'self' blob: data: https://api.github.com; " +
             "worker-src 'self' blob:; " +
             "media-src 'self' blob: data:; " +
             "frame-src 'self' blob:; " +

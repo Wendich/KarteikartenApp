@@ -184,7 +184,62 @@ if "navigator.sendBeacon(API_URL)" in t:
 else:
     print("schon angepasst: VisitorReporter.ts")
 PYAPI
-gut "Quelltext angepasst (Auslieferungspfad, Modelle, Plugin-Katalog)"
+# d) Der Router vergleicht seine Routen ("/", "/preferences", …) mit location.pathname.
+#    Bei uns steht dort /daw/app/… – ohne diese Umrechnung zeigt openDAW nur seine 404-Seite.
+python3 - "$QUELLE/packages/lib/jsx/src" "$OPENDAW_BASE" <<'PYROUTE'
+import sys, pathlib
+src = pathlib.Path(sys.argv[1]); basis = sys.argv[2].rstrip("/")
+
+p = src / "routes.ts"
+t = p.read_text(encoding="utf-8")
+if "RouteBasis" not in t:
+    kopf = ('// BlueprintHub: openDAW wird unter %s/ ausgeliefert, die Routen im Programm beginnen\n'
+            '// aber bei "/". Hier ist die einzige Stelle, die beides ineinander umrechnet.\n'
+            'const RouteBasis = "%s"\n'
+            'export const routeInnen = (pfad: string): string => {\n'
+            '    const rest = RouteBasis.length > 0 && pfad.startsWith(RouteBasis) ? pfad.slice(RouteBasis.length) : pfad\n'
+            '    return rest.startsWith("/") ? rest : "/" + rest\n'
+            '}\n'
+            'export const routeAussen = (pfad: string): string => RouteBasis + pfad\n\n'
+            'export class RouteLocation {') % (basis, basis)
+    t = t.replace("export class RouteLocation {", kopf, 1)
+    t = t.replace('history.pushState(null, "", path)', 'history.pushState(null, "", routeAussen(path))')
+    t = t.replace('history.replaceState(null, "", path)', 'history.replaceState(null, "", routeAussen(path))')
+    t = t.replace("get path(): string {return location.pathname}",
+                  "get path(): string {return routeInnen(location.pathname)}")
+    p.write_text(t, encoding="utf-8")
+    print("angepasst: lib/jsx/src/routes.ts")
+else:
+    print("schon angepasst: lib/jsx/src/routes.ts")
+
+# Verweise im Seitenkopf müssen dieselbe Umrechnung benutzen, sonst führt ein Klick
+# mit der mittleren Maustaste aus openDAW heraus.
+p = src / "std/LocalLink.tsx"
+t = p.read_text(encoding="utf-8")
+if "routeAussen" not in t:
+    t = t.replace('import {RouteLocation, RouteMatcher} from "../routes"',
+                  'import {RouteLocation, RouteMatcher, routeAussen} from "../routes"')
+    t = t.replace("<a href={href}", "<a href={routeAussen(href)}")
+    p.write_text(t, encoding="utf-8")
+    print("angepasst: lib/jsx/src/std/LocalLink.tsx")
+else:
+    print("schon angepasst: lib/jsx/src/std/LocalLink.tsx")
+PYROUTE
+# e) Bilder und die Sponsorenliste holt openDAW ebenfalls von der Wurzel.
+python3 - "$QUELLE/packages/app/studio/src" "$OPENDAW_BASE" <<'PYBILD'
+import sys, pathlib
+src = pathlib.Path(sys.argv[1]); basis = sys.argv[2].rstrip("/")
+geaendert = 0
+for datei in sorted(src.rglob("*.ts")) + sorted(src.rglob("*.tsx")):
+    if datei.name.endswith(".test.ts"):
+        continue
+    t = datei.read_text(encoding="utf-8")
+    neu = t.replace('"/images/', '"%s/images/' % basis).replace("`/sponsors.json", "`%s/sponsors.json" % basis)
+    if neu != t:
+        datei.write_text(neu, encoding="utf-8"); geaendert += 1
+print("Bildadressen angepasst in", geaendert, "Dateien")
+PYBILD
+gut "Quelltext angepasst (Auslieferungspfad, Modelle, Plugin-Katalog, Router, Bilder)"
 
 # ---------------------------------------------------------------- 3. Modelle ----
 bash scripts/download-inference-models.sh || hinweis "Nicht alle Modelle konnten geholt werden."
@@ -205,6 +260,8 @@ gut "WebCLAP-Plugins bereit ($(du -sh "$WCLAPS" | cut -f1))"
 # Klangbibliothek: Soundfonts und Presets dürfen weitergegeben werden, Samples nicht
 # (keine Lizenzangabe). Begründung steht im Skript selbst.
 python3 "$HIER/bibliothek-spiegeln.py" "$STUDIO/public" || weg "Klangbibliothek ließ sich nicht spiegeln."
+# Die Sponsorenliste entsteht sonst auf openDAWs eigenem Server; leer statt 404.
+[ -f "$STUDIO/public/sponsors.json" ] || echo '{"sponsors":[],"total":0}' > "$STUDIO/public/sponsors.json"
 gut "Klangbibliothek bereit (Soundfonts $(du -sh "$STUDIO/public/soundfonts" 2>/dev/null | cut -f1), Presets $(du -sh "$STUDIO/public/community/presets" 2>/dev/null | cut -f1))"
 
 # ---------------------------------------------------------------- 4. Bauen ----
