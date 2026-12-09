@@ -899,6 +899,66 @@ app.Use(async (kontext, next) =>
     var html = Karteikarten_WebApp.Services.Boerse.BoersenSeite.Html(app.Environment.WebRootPath);
     if (HttpMethods.IsGet(kontext.Request.Method)) await kontext.Response.WriteAsync(html);
 });
+// openDAW (Reiter „openDAW“): fertig gebaute Dateien aus einem Ordner außerhalb des Projekts.
+// Alles unter /daw ist nur angemeldet erreichbar und trägt die drei Isolations-Kopfzeilen –
+// ohne sie gibt der Browser SharedArrayBuffer nicht frei und die Audio-Engine startet nicht.
+// Siehe Services/OpenDawDienst.cs und deploy/opendaw/einrichten.sh.
+app.Use(async (kontext, next) =>
+{
+    if (!kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.OpenDawDienst.Pfad,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        await next();
+        return;
+    }
+    // Die KI-Modelle holt openDAW bewusst ohne Anmeldedaten (credentials: "omit"), sonst
+    // ließe der Browser sie unter COEP nicht durch. Sie sind auch im Netz frei verfügbar.
+    var offenesModell = kontext.Request.Path.StartsWithSegments(
+        Karteikarten_WebApp.Services.OpenDawDienst.AppPfad + "/models", StringComparison.OrdinalIgnoreCase);
+    if (!offenesModell && kontext.User.Identity?.IsAuthenticated != true)
+    {
+        kontext.Response.Redirect("/Konto/Login?ReturnUrl=" +
+            Uri.EscapeDataString(kontext.Request.Path + kontext.Request.QueryString));
+        return;
+    }
+    Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(kontext.Response);
+    await next();
+});
+
+var dawApp = Karteikarten_WebApp.Services.OpenDawDienst.AppOrdner(app.Configuration);
+if (Directory.Exists(dawApp))
+{
+    var dawTypen = new FileExtensionContentTypeProvider();
+    dawTypen.Mappings[".wasm"] = "application/wasm";
+    dawTypen.Mappings[".onnx"] = "application/octet-stream";
+    dawTypen.Mappings[".tar"] = "application/x-tar";
+    dawTypen.Mappings[".gz"] = "application/gzip";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(dawApp),
+        RequestPath = Karteikarten_WebApp.Services.OpenDawDienst.AppPfad,
+        ContentTypeProvider = dawTypen,
+        OnPrepareResponse = ctx => Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(ctx.Context.Response)
+    });
+
+    // Rückfall für die Einzelseiten-Anwendung: was es als Datei nicht gibt, beantwortet index.html.
+    // Im Entwicklungsserver von openDAW macht das ein Vite-Plugin, im Betrieb müssen wir es tun.
+    app.Use(async (kontext, next) =>
+    {
+        var pfad = kontext.Request.Path;
+        if (!HttpMethods.IsGet(kontext.Request.Method)
+            || !pfad.StartsWithSegments(Karteikarten_WebApp.Services.OpenDawDienst.AppPfad, StringComparison.OrdinalIgnoreCase)
+            || Path.HasExtension(pfad.Value))
+        {
+            await next();
+            return;
+        }
+        kontext.Response.ContentType = "text/html; charset=utf-8";
+        Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(kontext.Response);
+        await kontext.Response.SendFileAsync(Path.Combine(dawApp, "index.html"));
+    });
+}
+
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen });
 // Doppelte Inhalte vermeiden: /Werkzeuge und /werkzeuge sind sonst dieselbe Seite.
 // Der Freigabe-Link enthält einen Schlüssel, bei dem die Schreibweise zählt, und bleibt unberührt.

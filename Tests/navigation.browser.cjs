@@ -99,8 +99,10 @@ async function navigation(page, aktiv) {
             return i;
         };
         const iBoerse = stelle('Börsenspiel'), iLibre = stelle('LibreChat'), iStem = stelle('Rhythmus-Separierung');
+        const iDaw = stelle('openDAW');
         const iCommunity = stelle('Community'), iNachrichten = stelle('Nachrichten'), iWetter = stelle('Wetter');
-        assert.equal(iStem, iLibre + 1, 'Rhythmus-Separierung muss direkt unter LibreChat stehen: ' + reiter.join('|'));
+        assert.equal(iDaw, iLibre + 1, 'openDAW muss direkt unter LibreChat stehen: ' + reiter.join('|'));
+        assert.equal(iStem, iDaw + 1, 'Rhythmus-Separierung muss direkt unter openDAW stehen: ' + reiter.join('|'));
         assert.equal(iWetter, iNachrichten + 1, 'Wetter muss direkt unter Nachrichten stehen: ' + reiter.join('|'));
         assert(iBoerse < iWetter && iCommunity < iWetter, 'Börsenspiel und Community müssen über dem Wetter stehen: ' + reiter.join('|'));
         assert(!reiter.some(s => s.includes('Heute')), 'Der Reiter „Heute“ ist im Wetter aufgegangen: ' + reiter.join('|'));

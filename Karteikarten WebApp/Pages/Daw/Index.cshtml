@@ -1,0 +1,66 @@
+@page
+@model Karteikarten_WebApp.Pages.Daw.IndexModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="de" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>openDAW – BlueprintHub</title>
+    @* Eigenes CSS, keine fremden Dateien: „require-corp“ würde sie blockieren. *@
+    <style>
+        :root { color-scheme: dark; }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; background: #121214; color: #e9e9ee;
+                     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        body { display: flex; flex-direction: column; }
+        .daw-leiste { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+                      padding: .35rem .75rem; background: #0a58ca; font-size: .9rem; }
+        .daw-leiste strong { font-size: 1rem; }
+        .daw-leiste a { color: #fff; text-decoration: none; opacity: .92; }
+        .daw-leiste a:hover, .daw-leiste a:focus { text-decoration: underline; opacity: 1; }
+        .daw-rechts { margin-left: auto; display: flex; gap: 1rem; flex-wrap: wrap; }
+        .daw-rahmen { flex: 1 1 auto; width: 100%; border: 0; display: block; }
+        .daw-hinweis { padding: 2rem; max-width: 46rem; line-height: 1.5; }
+        .daw-hinweis code { background: #2a2a31; padding: .1rem .3rem; border-radius: .2rem; }
+    </style>
+</head>
+<body>
+    <div class="daw-leiste">
+        <strong>🎛️ openDAW</strong>
+        <div class="daw-rechts">
+            <a href="/stemtrennung" target="_blank" rel="noopener">🎚️ Rhythmus-Separierung</a>
+            @if (Model.QuelltextDa)
+            {
+                <a asp-page-handler="Quelltext" title="openDAW steht unter AGPL-3.0: Quelltext dieser Fassung">Quelltext (AGPL‑3.0)</a>
+            }
+            else
+            {
+                <a href="https://github.com/andremichelle/opendaw" target="_blank" rel="noopener noreferrer">Quelltext (AGPL‑3.0)</a>
+            }
+            <a href="/">← BlueprintHub</a>
+        </div>
+    </div>
+
+    @if (Model.Verfuegbar)
+    {
+        @* Gleiche Herkunft: die Isolation der Rahmenseite gilt damit auch hier drin. *@
+        <iframe class="daw-rahmen" src="/daw/app/" title="openDAW"
+                allow="cross-origin-isolated; midi; microphone; autoplay"></iframe>
+    }
+    else
+    {
+        <div class="daw-hinweis">
+            <h1>openDAW ist noch nicht eingerichtet</h1>
+            <p>
+                Auf diesem Server liegt noch kein fertiger Build. Einrichten mit:
+                <code>bash deploy/opendaw/einrichten.sh</code>
+            </p>
+            <p><a href="/">← Zurück zu BlueprintHub</a></p>
+        </div>
+    }
+</body>
+</html>

@@ -77,6 +77,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
+| `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -386,3 +387,41 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Test `Tests/stems.browser.cjs` (Gruppe „standard“): ohne Einrichtung nur der Hinweis, sonst
   Upload-Prüfung (Textdatei mit .mp3 fliegt raus), echter Durchlauf mit einem selbst erzeugten
   4-Sekunden-WAV, zwei Spuren, Download nur fürs eigene Konto.
+
+## openDAW (Stand Dezember 2026)
+- Reiter **„🎛️ openDAW“** direkt **über** der Rhythmus-Separierung, nur angemeldet, öffnet mit
+  `target="_blank"` ein eigenes Fenster. Eine DAW braucht den ganzen Bildschirm.
+- `Pages/Daw/Index.cshtml` ist die Rahmenseite: **`Layout = null`** und nur eigenes CSS, dazu eine
+  schmale Leiste (Rhythmus-Separierung, Quelltext, zurück) und darunter `/daw/app/` im iframe.
+  Kein Bootstrap – das kommt von cdn.jsdelivr.net und würde unter `require-corp` blockiert.
+- **Cross-Origin-Isolation ist Pflicht**: openDAW braucht `SharedArrayBuffer`, den gibt der Browser
+  nur auf einer isolierten Seite frei. Deshalb setzt eine Middleware in `Program.cs` auf **jeder**
+  Antwort unter `/daw` die drei Kopfzeilen (`Services/OpenDawDienst.cs`):
+  COOP `same-origin`, COEP `require-corp`, CORP `cross-origin`. Fehlt eine, bleibt die Engine stumm.
+  Der Test prüft direkt `window.crossOriginIsolated`.
+- **Ausgeliefert** wird ein fertiger Build aus `~/.local/share/blueprinthub/opendaw/app`
+  (nicht im Git, Einstellung `OpenDaw:Ordner`). Dazu: eigener `ContentTypeProvider` (`.wasm`,
+  `.onnx`) und ein SPA-Rückfall auf `index.html`, weil es den Vite-Entwicklungsserver hier nicht gibt.
+- **Anmeldung**: alles unter `/daw` verlangt ein Konto – **außer** `/daw/app/models/…`, weil openDAW
+  die Modelle mit `credentials: "omit"` holt (COEP) und sie ohnehin frei im Netz stehen.
+- **AGPL-3.0**: Wer die Anwendung über das Netz benutzt, hat Anspruch auf den Quelltext samt
+  unserer Änderungen. Deshalb liegt `quelltext.tar.gz` neben dem Build und die Leiste bietet ihn an
+  (`OnGetQuelltext`). Dieses Angebot nicht entfernen.
+- **Bauen**: `bash deploy/opendaw/einrichten.sh`. Das Skript holt den Quelltext, macht drei
+  Änderungen (alle im Skript dokumentiert und im Quellpaket enthalten):
+  1. `vite.config.ts` nimmt `OPENDAW_BASE` (wir liefern unter `/daw/app/` aus, nicht unter `/`),
+  2. die drei Modelladressen in `packages/lib/inference/src/tasks/` zeigen auf `/daw/app/models/…`
+     (die SHA-256-Prüfung bleibt – es ist dieselbe Datei),
+  3. der zugehörige Test `registry.test.ts` prüft die neue Adresse.
+  Danach lädt es die ONNX-Modelle (~580 MB), baut und packt das Quellpaket.
+  `CI=true` darf beim Bauen **nicht** gesetzt sein, sonst setzt Vite einen falschen Pfad.
+- **Voraussetzungen auf dem Server**: Node ≥ 23 (liegt unter `~/.local/share/blueprinthub/node`),
+  Rust über rustup mit `wasm32-unknown-unknown` + nightly/rust-src, **und ein C-Compiler**
+  (`build-essential`): die Build-Skripte von `libm`/`compiler_builtins` werden für den Host gebaut.
+  Ohne Compiler bricht `@opendaw/studio-core-wasm` mit „linker `cc` not found“ ab.
+- Noch offen: Tempoerkennung (TempoCNN müsste erst mit TensorFlow nach ONNX gewandelt werden) und
+  der WebCLAP-Katalog (kommt sonst von assets.opendaw.studio und wird unter `require-corp` geblockt;
+  eigene Plugins lassen sich über „Import WebCLAP…“ laden).
+- Test `Tests/opendaw.browser.cjs` (Gruppe „standard“): Anmeldepflicht, Reiterfolge, die drei
+  Kopfzeilen, `crossOriginIsolated`, SPA-Rückfall, Modell und Quellpaket vom eigenen Server;
+  ohne Build nur der Hinweis.

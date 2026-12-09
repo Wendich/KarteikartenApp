@@ -94,11 +94,12 @@
     var nachrichtenAktiv = aktuelleSeite.StartsWith("/Nachrichten", StringComparison.OrdinalIgnoreCase);
     var himmelAktiv = aktuelleSeite.StartsWith("/Himmel", StringComparison.OrdinalIgnoreCase);
     var stemAktiv = aktuelleSeite.StartsWith("/Stemtrennung", StringComparison.OrdinalIgnoreCase);
+    var dawAktiv = aktuelleSeite.StartsWith("/Daw", StringComparison.OrdinalIgnoreCase);
     var wetterAktiv = aktuelleSeite.StartsWith("/Wetter", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !wetterAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !dawAktiv && !wetterAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -187,7 +188,11 @@
                     <li class="nav-item">
                         <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
                     </li>
-                    @* Direkt unter LibreChat: die Anleitung zum Trennen von Gesang und Instrumental. *@
+                    @* Musikwerkstatt: openDAW im eigenen Fenster, darunter die Spurtrennung. *@
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab" asp-page="/Daw/Index" target="_blank" rel="noopener" id="nav-daw"
+                           title="openDAW in eigenem Fenster öffnen">🎛️ openDAW</a>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
                     </li>
