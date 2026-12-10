@@ -53,6 +53,17 @@ public sealed partial class StemAuftraege : IDisposable
     public double HoechstSekunden { get; }
     public TimeSpan Aufbewahren { get; }
 
+    /// <summary>Nach so vielen Minuten wird eine Trennung abgebrochen.</summary>
+    public int ZeitgrenzeMinuten => _zeitgrenzeMinuten;
+
+    /// <summary>
+    /// Längstes Lied, das dieses Modell in der Zeitgrenze noch schafft – aus dem gemessenen
+    /// Zeitfaktor. Ein Fünftel Luft bleibt für das Laden des Modells und die Mitbenutzung des
+    /// Servers; ohne diesen Abstand liefen Lieder genau an der Grenze wieder in den Abbruch.
+    /// </summary>
+    public double HoechstSekundenFuer(StemModelle.Modell modell)
+        => Math.Min(HoechstSekunden, _zeitgrenzeMinuten * 60.0 * 0.8 / modell.Faktor);
+
     private readonly ConcurrentDictionary<string, Auftrag> _auftraege = new();
     private readonly ConcurrentDictionary<string, (DateTime Fenster, int Anzahl)> _proTag = new();
     private readonly SemaphoreSlim _einerNachDemAnderen = new(1, 1);
@@ -68,9 +79,17 @@ public sealed partial class StemAuftraege : IDisposable
         _programm = abschnitt["Programm"] ?? Path.Combine(basis, "stems-umgebung", "bin", "audio-separator");
         _modellOrdner = abschnitt["Modelle"] ?? Path.Combine(basis, "stems-modelle");
         _arbeitOrdner = abschnitt["Arbeit"] ?? Path.Combine(basis, "stems-arbeit");
-        _kerne = abschnitt["Kerne"] ?? "32-47,128-143";
+        // Die halbe Maschine: NUMA-Knoten 0 vollständig (48 Kerne samt ihren SMT-Geschwistern,
+        // also 96 der 192 Threads). Knoten 1 bleibt frei – dort hängt llama-server. Beides zu
+        // mischen wäre ein Fehlgriff: über beide Knoten verteilt braucht dieselbe Trennung
+        // ungefähr doppelt so lange, weil das Modell dauernd auf fremden Speicher zugreift.
+        _kerne = abschnitt["Kerne"] ?? "0-47,96-143";
+        // Bleibt bei 16, obwohl oben die halbe Maschine erlaubt ist: beide Modellfamilien sind
+        // bei etwa 16 Kernen am Anschlag. Gemessen mit dem feingetunten Demucs auf 30 s Audio –
+        // 16 Threads 72,0 s, 48 Threads 81,6 s. Mehr Threads kosten Zeit, statt sie zu sparen.
+        // Der weite Kernbereich hilft trotzdem: der Kern darf ausweichen, wenn etwas belegt ist.
         _threads = abschnitt.GetValue("Threads", 16);
-        _zeitgrenzeMinuten = abschnitt.GetValue("ZeitgrenzeMinuten", 45);
+        _zeitgrenzeMinuten = abschnitt.GetValue("ZeitgrenzeMinuten", 60);
         _hoechstProTag = abschnitt.GetValue("ProTag", 20);
         HoechstBytes = abschnitt.GetValue("HoechstMb", 50) * 1024L * 1024L;
         HoechstSekunden = abschnitt.GetValue("HoechstMinuten", 12.0) * 60;
@@ -300,11 +319,12 @@ public sealed partial class StemAuftraege : IDisposable
     /// <summary>
     /// Liest die Ausgabe des Programms mit und leitet daraus den Fortschritt ab.
     /// audio-separator zeigt einen Fortschrittsbalken (tqdm) mit Prozentzahlen; beim feingetunten
-    /// Demucs läuft er viermal durch, deshalb wird gezählt, wie oft er von vorn beginnt.
+    /// Demucs läuft er achtmal durch – vier Modelle mit je zwei Versätzen, gezählt in
+    /// Modell.Durchgaenge –, deshalb wird gezählt, wie oft er von vorn beginnt.
     /// </summary>
     private static async Task MitlesenAsync(StreamReader quelle, Auftrag auftrag, CancellationToken abbruch)
     {
-        var durchlaeufe = auftrag.Modell.Faktor >= 4 ? 4 : 1;
+        var durchlaeufe = auftrag.Modell.Durchgaenge;
         var durchlauf = 0;
         var letzter = -1;
         while (await quelle.ReadLineAsync(abbruch) is { } zeile)

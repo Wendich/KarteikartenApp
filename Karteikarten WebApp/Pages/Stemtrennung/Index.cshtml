@@ -84,12 +84,14 @@
                             @foreach (var m in StemModelle.Alle)
                             {
                                 <option value="@m.Slug" data-hinweis="@m.Hinweis" data-faktor="@m.Faktor.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-hoechst="@((int)Model.Dienst.HoechstSekundenFuer(m))"
                                         data-spuren="@string.Join(", ", m.Spuren)">
                                     @m.Kurz (@m.Spuren.Length Spuren)
                                 </option>
                             }
                         </select>
                         <p class="small text-muted mb-1" id="stem-modellhinweis"></p>
+                        <p class="small mb-1" id="stem-dauer"></p>
                         <p class="small mb-3">Spuren: <span id="stem-spuren" class="fw-semibold"></span></p>
 
                         <label class="form-label small mb-1" for="stem-format">3. Format der Ergebnisse</label>

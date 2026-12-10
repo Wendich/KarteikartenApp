@@ -119,6 +119,18 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
             if (!geprueft.Gut)
                 return OrdnerVerwerfen(ordner, geprueft.Fehler);
 
+            // Lieber hier absagen als nach einer Stunde abbrechen: BS-Roformer braucht das
+            // Zehnfache der Spielzeit, da reicht die Zeitgrenze nur für kurze Lieder. Vorher
+            // lief so ein Auftrag die volle Zeit und endete ohne eine einzige Spur.
+            var schafftbar = Dienst.HoechstSekundenFuer(gewaehlt);
+            if (geprueft.Sekunden > schafftbar)
+                return OrdnerVerwerfen(ordner,
+                    $"Für »{gewaehlt.Kurz}« ist dieses Lied zu lang: {MinutenText(geprueft.Sekunden)} bei "
+                    + $"höchstens {MinutenText(schafftbar)}. Dieses Modell braucht etwa das "
+                    + $"{gewaehlt.Faktor.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)}-fache "
+                    + $"der Spielzeit, und nach {Dienst.ZeitgrenzeMinuten} Minuten wird abgebrochen. "
+                    + "Nimm ein Demucs-Modell – die sind hier um ein Vielfaches schneller.");
+
             var auftrag = Dienst.Starten(benutzer, ordner, ziel, gewaehlt, dateiformat,
                 Dateiname(datei.FileName), geprueft.Sekunden);
             return new JsonResult(Stand(auftrag));
@@ -128,6 +140,10 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
             return OrdnerVerwerfen(ordner, "Die Datei konnte nicht entgegengenommen werden.");
         }
     }
+
+    /// <summary>Sekunden als „3:18 Minuten“ – für Meldungen an den Nutzer.</summary>
+    private static string MinutenText(double sekunden)
+        => $"{(int)(sekunden / 60)}:{(int)Math.Round(sekunden % 60):00} Minuten";
 
     /// <summary>Stand eines Auftrags; die Seite fragt ihn alle zwei Sekunden ab.</summary>
     public IActionResult OnGetStand(string? id)

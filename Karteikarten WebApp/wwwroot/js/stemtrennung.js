@@ -21,6 +21,7 @@
     var modellwahl = document.getElementById('stem-modell');
     var modellhinweis = document.getElementById('stem-modellhinweis');
     var spurvorschau = document.getElementById('stem-spuren');
+    var dauerfeld = document.getElementById('stem-dauer');
     var startknopf = document.getElementById('stem-start');
     var abbruchknopf = document.getElementById('stem-abbrechen');
 
@@ -41,6 +42,7 @@
     var auftrag = null;      // Kennung des laufenden Auftrags
     var angezeigt = null;    // Kennung des Auftrags, dessen Spuren rechts stehen (null = der laufende)
     var takt = null;         // Zeitgeber für die Standabfrage
+    var letzterStand = null; // zuletzt gesehener Stand des laufenden Auftrags (für den Verlauf links)
 
     function zeige(element, sichtbar) { element.classList.toggle('d-none', !sichtbar); }
 
@@ -181,11 +183,26 @@
 
     // ---- Modellauswahl: Hinweis und erwartete Spuren -------------------------------------
 
+    // Was das Modell kostet, steht jetzt vor dem Hochladen da – vorher erfuhr man erst nach
+    // einer Stunde, dass es nicht reicht. Beide Zahlen kommen gemessen vom Server.
+    function minuten(sekunden) {
+        var m = Math.floor(sekunden / 60), s = Math.round(sekunden % 60);
+        return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
     function modellZeigen() {
         var gewaehlt = modellwahl.options[modellwahl.selectedIndex];
         if (!gewaehlt) return;
         modellhinweis.textContent = gewaehlt.getAttribute('data-hinweis') || '';
         spurvorschau.textContent = gewaehlt.getAttribute('data-spuren') || '';
+
+        var faktor = parseFloat(gewaehlt.getAttribute('data-faktor'));
+        var hoechst = parseInt(gewaehlt.getAttribute('data-hoechst'), 10);
+        if (!dauerfeld || !isFinite(faktor) || !isFinite(hoechst)) return;
+        dauerfeld.textContent = 'Rechenzeit etwa das ' + faktor.toString().replace('.', ',')
+            + '-fache der Spielzeit – ein Lied von 3 Minuten also ungefähr '
+            + minuten(180 * faktor) + ' Minuten. Höchstens ' + minuten(hoechst) + ' Minuten Lied.';
+        dauerfeld.className = faktor >= 5 ? 'small mb-1 text-warning-emphasis fw-semibold' : 'small mb-1 text-muted';
     }
     modellwahl.addEventListener('change', modellZeigen);
     modellZeigen();
@@ -298,6 +315,7 @@
             takt = null;
             abschluss('Der Auftrag ist nicht mehr da. Bitte noch einmal starten.');
             auftrag = null;
+            letzterStand = null;
             verlaufLaden();
         });
     }
@@ -311,11 +329,19 @@
         var fertig = stand.stand === 'fertig';
         var erledigt = fertig || stand.stand === 'fehler' || stand.stand === 'abgebrochen';
 
+        // Der Verlauf links muss mitlaufen: einmal beim ersten Stand eines neuen Auftrags – sonst
+        // erschiene er dort erst, wenn er fertig ist – und dann bei jedem Wechsel
+        // (wartet → läuft → fertig), damit die Zeile darunter stimmt.
+        if (laufender && stand.stand !== letzterStand) {
+            letzterStand = stand.stand;
+            verlaufLaden();
+        }
+
         if (laufender && erledigt) {
             if (takt) { clearInterval(takt); takt = null; }
             auftrag = null;
+            letzterStand = null;
             startknopf.disabled = false;
-            verlaufLaden();
         }
         if (!zeigen) {
             verlaufMarkieren();
