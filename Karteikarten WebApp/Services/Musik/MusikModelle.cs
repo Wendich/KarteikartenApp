@@ -27,9 +27,12 @@ public static class MusikModelle
     /// </summary>
     public static readonly Modell[] Alle =
     [
+        // Obergrenze 8, nicht hoeher: ACE-Step kappt bei der Turbo-Fassung alles darueber
+        // selbst auf 8 ("infer_steps 10 exceeds maximum 8, clamping to 8"). Ein Schieber bis 20
+        // haette nur laengere Wartezeit ohne jeden Unterschied im Klang versprochen.
         new("xl-turbo", "XL-Turbo (4 Mrd.)",
-            "Die destillierte Fassung: 8 Rechenschritte reichen. Auf dieser Karte etwas schneller als Echtzeit.",
-            8, 1, 20, false),
+            "Die destillierte Fassung: 8 Rechenschritte sind das Beste, was sie kann. Auf dieser Karte etwas schneller als Echtzeit.",
+            8, 1, 8, false),
     ];
 
     /// <summary>Weitere Fassungen, die das Abbild kennt, aber noch nicht geladen sind.</summary>

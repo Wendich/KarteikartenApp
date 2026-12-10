@@ -94,13 +94,19 @@ async function kontoSeite(seite, adresse) {
             + await p.locator('#musik-schaetzung').innerText());
         assert.equal((await p.locator('#musik-dauer-text').innerText()).trim(), '2:00');
 
-        // Längeres Lied, mehr Schritte: 240 s und 12 Schritte = 60 + 12 × 20,15 = 301,8 s = 5:02.
+        // Der Schieber geht nur bis 8. Höher kappt ACE-Step für XL-Turbo selbst
+        // ("infer_steps 10 exceeds maximum 8, clamping to 8"), mehr wäre also nur
+        // längere Wartezeit ohne jeden Unterschied im Klang.
+        assert.equal(await p.locator('#musik-schritte').getAttribute('max'), '8',
+            'Die Obergrenze der Rechenschritte ist nicht 8.');
+
+        // Längeres Lied, weniger Schritte: 240 s und 4 Schritte = 60 + 4 × 20,15 = 140,6 s = 2:21.
         await p.locator('#musik-dauer').fill('240');
         await p.locator('#musik-dauer').dispatchEvent('input');
-        await p.locator('#musik-schritte').fill('12');
+        await p.locator('#musik-schritte').fill('4');
         await p.locator('#musik-schritte').dispatchEvent('input');
         assert.equal((await p.locator('#musik-dauer-text').innerText()).trim(), '4:00');
-        assert.match(await p.locator('#musik-schaetzung').innerText(), /5:0[12]/,
+        assert.match(await p.locator('#musik-schaetzung').innerText(), /2:2[01]/,
             'Die Schätzung führt die Schieber nicht nach: '
             + await p.locator('#musik-schaetzung').innerText());
 

@@ -118,6 +118,20 @@ def main():
         # Keine Quantisierung: 13,8 GB passen, und die INT8-Teile von torchao sind
         # fuer dieses PyTorch nicht gebaut (sie liefern NaN).
         quantization=None)
+
+    # Aufmerksamkeit von Hand auf "eager" stellen. ACE-Step macht das selbst, aber nur
+    # fuer NVIDIA-Karten vor Ampere: es fragt torch.cuda.get_device_capability() ab, und
+    # eine Radeon VII meldet dort 9.0, also "kann bfloat16". Kann sie aber nicht in
+    # Hardware - und das zusammengefasste SDPA-Verfahren laeuft beim Weichmachen
+    # (softmax) ueber, je laenger das Stueck, desto schlimmer. Bei 20 Sekunden fiel das
+    # nicht auf, bei zwei Minuten kam nur noch ein Brummen heraus, bei einem Lauf sogar
+    # lauter NaN-Werte. "eager" rechnet das softmax in float32 und ist damit sicher;
+    # ACE-Steps eigener Kommentar dazu steht in init_service_loader.py (Fehler #924/#927).
+    # Das Modell liest die Einstellung bei jedem Schritt neu, deshalb genuegt sie hier.
+    if getattr(dit, "model", None) is not None and getattr(dit.model, "config", None) is not None:
+        vorher = getattr(dit.model.config, "_attn_implementation", "?")
+        dit.model.config._attn_implementation = "eager"
+        print(f"# Aufmerksamkeit: {vorher} -> eager (bfloat16-Sicherheit auf gfx906)", flush=True)
     uhr["modell_laden"] = round(time.time() - t, 1)
 
     # Cover und Abschnitt haengen am Ausgangslied; ACE-Step ueberspringt dabei das

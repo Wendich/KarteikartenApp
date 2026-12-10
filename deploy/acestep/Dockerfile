@@ -36,6 +36,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
+# setuptools nur wegen pkg_resources: pytorch_wavelets importiert es, und ohne das Paket
+# scheitert der Import stillschweigend. Die Folge war schlimm und schwer zu finden - ACE-Step
+# schaltet fuer Turbo die Wavelet-Korrektur (DCW) ein, sieht pytorch_wavelets nicht, warnt
+# einmal und rechnet ohne. Bei kurzen Liedern faellt das kaum auf, bei zwei Minuten kam nur
+# noch ein Brummen heraus (94 % der Energie unter 100 Hz). Siehe ACE-Step-Fehler #1259.
+RUN pip install --no-cache-dir --break-system-packages --no-deps "setuptools==75.8.0" \
+ && python3 -I -c "from pytorch_wavelets import DWT1DForward, DWT1DInverse; print('DCW ist einsatzbereit')"
+
 COPY erzeugen.py /opt/erzeugen.py
 
 # bfloat16 ist Pflicht: mit float16 läuft die Radeon VII über und liefert reine NaN
