@@ -8,7 +8,8 @@ namespace Karteikarten_WebApp.Pages.Stemtrennung;
 /// Reiter „Rhythmus-Separierung“: der Nutzer lädt einen Song hoch, der Server zerlegt ihn in
 /// Spuren und liefert sie zum Anhören und Herunterladen zurück.
 ///
-/// Links die Einspeisung (Datei, Modell, Format), rechts der Fortschritt und die Ergebnisse.
+/// Links der Verlauf (alle noch vorhandenen Trennungen des Kontos mit Datum und Uhrzeit),
+/// daneben die Einspeisung (Datei, Modell, Format), rechts der Fortschritt und die Ergebnisse.
 /// Gerechnet wird in <see cref="StemAuftraege"/> als Hintergrundauftrag, weil Cloudflare jede
 /// Anfrage nach 100 Sekunden abbricht; die Seite fragt alle zwei Sekunden den Stand ab
 /// (wwwroot/js/stemtrennung.js).
@@ -38,6 +39,36 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
     public StemAuftraege.Auftrag? Laufend { get; private set; }
 
     public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name);
+
+    /// <summary>
+    /// Der Verlauf für die Spalte links: alle noch vorhandenen Trennungen dieses Kontos mit
+    /// Datum und Uhrzeit, die neueste oben. Die Seite holt ihn hiermit und nach jedem Auftrag
+    /// neu (wwwroot/js/stemtrennung.js).
+    /// </summary>
+    public IActionResult OnGetVerlauf()
+        => new JsonResult(new
+        {
+            eintraege = Dienst.Verlauf(User.Identity!.Name!).Select(VerlaufEintrag)
+        });
+
+    /// <summary>Ein Eintrag des Verlaufs. Die Zeit wird hier gesetzt, damit sie überall gleich aussieht.</summary>
+    private static object VerlaufEintrag(StemAuftraege.Auftrag auftrag) => new
+    {
+        id = auftrag.Kennung,
+        datum = Datum(auftrag.Erstellt),
+        uhrzeit = Uhrzeit(auftrag.Erstellt),
+        datei = auftrag.Anzeigename,
+        modell = auftrag.Modell.Kurz,
+        stand = auftrag.Status.ToString().ToLowerInvariant(),
+        spuren = auftrag.Spuren.Count,
+        offen = auftrag.Status is StemAuftraege.Stand.Wartet or StemAuftraege.Stand.Laeuft
+    };
+
+    /// <summary>Datum in der Zeit des Servers (Europe/Berlin), wie überall auf der Seite.</summary>
+    private static string Datum(DateTime utc) => utc.ToLocalTime().ToString("dd.MM.yyyy");
+
+    /// <summary>Uhrzeit in der Zeit des Servers.</summary>
+    private static string Uhrzeit(DateTime utc) => utc.ToLocalTime().ToString("HH:mm");
 
     /// <summary>Nimmt die Datei entgegen, prüft sie und stellt den Auftrag in die Schlange.</summary>
     public async Task<IActionResult> OnPostStartenAsync(IFormFile? datei, string? modell, string? format)
@@ -143,6 +174,8 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
         fehler = auftrag.Fehler,
         modell = auftrag.Modell.Kurz,
         datei = auftrag.Anzeigename,
+        datum = Datum(auftrag.Erstellt),
+        uhrzeit = Uhrzeit(auftrag.Erstellt),
         spuren = auftrag.Spuren.Select(s => new
         {
             nr = s.Nr,

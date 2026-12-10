@@ -3,6 +3,13 @@
 // Ablauf: Datei per XMLHttpRequest hochladen (damit es einen echten Hochlade-Fortschritt gibt),
 // danach alle zwei Sekunden den Stand abfragen. Gerechnet wird als Hintergrundauftrag, weil
 // Cloudflare jede Anfrage nach 100 Sekunden abbricht (Services/Stems/StemAuftraege.cs).
+//
+// Links steht der Verlauf: alle noch vorhandenen Trennungen des Kontos mit Datum und Uhrzeit.
+// Ein Klick darauf holt den Stand und zeigt die Spuren rechts wieder an.
+//
+// Wichtig beim Ton: ein <audio>, das man aus der Seite entfernt, spielt im Browser weiter
+// (es hängt dann nur noch im Speicher). Jede Stelle, die die Spurliste räumt oder die Seite
+// verlässt, muss die Abspieler deshalb vorher anhalten – siehe tonLoesen().
 (function () {
     var flaeche = document.getElementById('stem-arbeitsflaeche');
     if (!flaeche) return;
@@ -26,9 +33,13 @@
     var schrittliste = document.getElementById('stem-schrittliste');
     var ergebnis = document.getElementById('stem-ergebnis');
     var ergebnistitel = document.getElementById('stem-ergebnistitel');
+    var ergebniszeit = document.getElementById('stem-ergebniszeit');
     var spurliste = document.getElementById('stem-spurliste');
+    var verlaufFeld = document.getElementById('stem-verlauf');
+    var verlaufLeer = document.getElementById('stem-verlauf-leer');
 
     var auftrag = null;      // Kennung des laufenden Auftrags
+    var angezeigt = null;    // Kennung des Auftrags, dessen Spuren rechts stehen (null = der laufende)
     var takt = null;         // Zeitgeber für die Standabfrage
 
     function zeige(element, sichtbar) { element.classList.toggle('d-none', !sichtbar); }
@@ -39,6 +50,44 @@
     }
 
     function leeren(element) { while (element.firstChild) element.removeChild(element.firstChild); }
+
+    // ---- Ton: nur einer gleichzeitig, und Ruhe beim Verlassen der Seite -------------------
+
+    function abspieler() { return spurliste.querySelectorAll('audio'); }
+
+    // Hält alle Abspieler an, die Stelle im Lied bleibt erhalten.
+    function tonAnhalten() {
+        Array.prototype.forEach.call(abspieler(), function (ton) {
+            try { ton.pause(); } catch (e) { /* schon weg */ }
+        });
+    }
+
+    // Hält an und löst die Quelle. Nötig, bevor ein Abspieler aus der Seite entfernt wird:
+    // ein abgetrenntes <audio> spielt sonst weiter, und niemand kann es noch anhalten.
+    function tonLoesen() {
+        Array.prototype.forEach.call(abspieler(), function (ton) {
+            try {
+                ton.pause();
+                ton.removeAttribute('src');
+                ton.load();
+            } catch (e) { /* schon weg */ }
+        });
+    }
+
+    // Spurliste räumen – immer hierüber, nie mit leeren() allein.
+    function spurenRaeumen() {
+        tonLoesen();
+        leeren(spurliste);
+    }
+
+    // Beim Weggehen ist Schluss: Seitenwechsel, Fenster zu, oder nur noch im Hintergrund
+    // (Reiter gewechselt, Fenster verkleinert, Desktop-App verlassen).
+    window.addEventListener('pagehide', function (ev) {
+        if (ev && ev.persisted) tonAnhalten(); else tonLoesen();
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) tonAnhalten();
+    });
 
     function schrittMarkieren(name) {
         var reihenfolge = ['hochladen', 'pruefen', 'rechnen', 'fertig'];
@@ -54,6 +103,80 @@
         balken.textContent = prozent >= 0 ? prozent + ' %' : '';
         balken.classList.toggle('progress-bar-animated', unbestimmt || prozent < 100);
         balken.parentElement.setAttribute('aria-valuenow', prozent < 0 ? 0 : prozent);
+    }
+
+    // ---- Verlauf links: alle Trennungen des Kontos mit Datum und Uhrzeit ------------------
+
+    function standKurz(eintrag) {
+        if (eintrag.stand === 'fertig') return eintrag.spuren + (eintrag.spuren === 1 ? ' Spur' : ' Spuren');
+        if (eintrag.stand === 'laeuft') return 'läuft gerade …';
+        if (eintrag.stand === 'wartet') return 'wartet …';
+        if (eintrag.stand === 'abgebrochen') return 'abgebrochen';
+        return 'hat nicht geklappt';
+    }
+
+    function verlaufMarkieren() {
+        var dran = angezeigt || auftrag;
+        Array.prototype.forEach.call(verlaufFeld.children, function (knopf) {
+            knopf.classList.toggle('active', knopf.getAttribute('data-id') === dran);
+        });
+    }
+
+    function verlaufZeigen(eintraege) {
+        leeren(verlaufFeld);
+        zeige(verlaufLeer, eintraege.length === 0);
+        eintraege.forEach(function (eintrag) {
+            var knopf = document.createElement('button');
+            knopf.type = 'button';
+            knopf.className = 'stem-eintrag btn btn-sm btn-outline-secondary text-start w-100 mb-2';
+            knopf.setAttribute('data-id', eintrag.id);
+
+            var zeit = document.createElement('span');
+            zeit.className = 'd-block fw-semibold';
+            zeit.textContent = eintrag.datum + ' · ' + eintrag.uhrzeit + ' Uhr';
+            var name = document.createElement('span');
+            name.className = 'd-block text-truncate';
+            name.title = eintrag.datei;
+            name.textContent = eintrag.datei;
+            var unten = document.createElement('span');
+            // Nicht text-body-secondary: auf dem hellen, angeklickten Knopf wäre es unlesbar.
+            unten.className = 'd-block text-truncate opacity-75';
+            unten.textContent = standKurz(eintrag) + ' · ' + eintrag.modell;
+
+            knopf.append(zeit, name, unten);
+            knopf.addEventListener('click', function () { eintragZeigen(eintrag.id); });
+            verlaufFeld.appendChild(knopf);
+        });
+        verlaufMarkieren();
+    }
+
+    function verlaufLaden() {
+        return fetch(location.pathname + '?handler=Verlauf', {
+            headers: { 'Accept': 'application/json' }
+        }).then(function (antwort) {
+            if (!antwort.ok) throw new Error('weg');
+            return antwort.json();
+        }).then(function (antwort) {
+            verlaufZeigen(antwort.eintraege || []);
+        }).catch(function () { /* der Verlauf ist nur Beigabe, die Seite läuft ohne ihn */ });
+    }
+
+    // Ein Klick im Verlauf: Stand holen und rechts zeigen.
+    function eintragZeigen(id) {
+        fehler('');
+        fetch(location.pathname + '?handler=Stand&id=' + encodeURIComponent(id), {
+            headers: { 'Accept': 'application/json' }
+        }).then(function (antwort) {
+            if (!antwort.ok) throw new Error('weg');
+            return antwort.json();
+        }).then(function (stand) {
+            angezeigt = id;
+            standZeigen(stand);
+            verlaufMarkieren();
+        }).catch(function () {
+            fehler('Diesen Eintrag gibt es nicht mehr.');
+            verlaufLaden();
+        });
     }
 
     // ---- Modellauswahl: Hinweis und erwartete Spuren -------------------------------------
@@ -103,6 +226,8 @@
         if (!dateifeld.files || !dateifeld.files.length) { fehler('Bitte zuerst ein Lied auswählen.'); return; }
 
         startknopf.disabled = true;
+        angezeigt = null;      // ab jetzt zeigt die rechte Spalte wieder den laufenden Auftrag
+        spurenRaeumen();       // alte Spuren samt Abspielern weg, sonst spielen sie weiter
         zeige(leer, false);
         zeige(ergebnis, false);
         zeige(arbeit, true);
@@ -146,6 +271,14 @@
         if (text) fehler(text);
     }
 
+    // Der Fortschrittsbereich rechts.
+    function arbeitZeigen(stand) {
+        zeige(leer, false);
+        zeige(ergebnis, false);
+        zeige(arbeit, true);
+        if (stand && stand.datei) arbeitstitel.textContent = stand.datei;
+    }
+
     // ---- Stand abfragen -------------------------------------------------------------------
 
     function beobachten() {
@@ -162,41 +295,68 @@
             return antwort.json();
         }).then(standZeigen).catch(function () {
             clearInterval(takt);
+            takt = null;
             abschluss('Der Auftrag ist nicht mehr da. Bitte noch einmal starten.');
             auftrag = null;
+            verlaufLaden();
         });
     }
 
+    // Zeigt einen Stand rechts an. Er kommt entweder vom laufenden Auftrag (Abfrage alle zwei
+    // Sekunden) oder von einem Klick im Verlauf. Gezeigt wird nur, was gerade gemeint ist: wer
+    // links einen alten Eintrag angeklickt hat, behält ihn, während hinten weitergerechnet wird.
     function standZeigen(stand) {
+        var laufender = stand.id === auftrag;
+        var zeigen = angezeigt === null ? laufender : angezeigt === stand.id;
+        var fertig = stand.stand === 'fertig';
+        var erledigt = fertig || stand.stand === 'fehler' || stand.stand === 'abgebrochen';
+
+        if (laufender && erledigt) {
+            if (takt) { clearInterval(takt); takt = null; }
+            auftrag = null;
+            startknopf.disabled = false;
+            verlaufLaden();
+        }
+        if (!zeigen) {
+            verlaufMarkieren();
+            return;
+        }
+
         schrittfeld.textContent = stand.schritt || '';
         if (stand.stand === 'wartet') {
+            arbeitZeigen(stand);
             schrittMarkieren('pruefen');
             balkenSetzen(-1, true);
         } else if (stand.stand === 'laeuft') {
+            arbeitZeigen(stand);
             schrittMarkieren('rechnen');
             balkenSetzen(stand.prozent, stand.prozent < 0);
-        } else if (stand.stand === 'fertig') {
-            if (takt) clearInterval(takt);
+        } else if (fertig) {
             schrittMarkieren('fertig');
             balkenSetzen(100, false);
             spurenZeigen(stand);
-            auftrag = null;
-            startknopf.disabled = false;
         } else {
-            if (takt) clearInterval(takt);
-            auftrag = null;
-            abschluss(stand.fehler || stand.schritt || 'Abgebrochen.');
+            spurenRaeumen();
+            zeige(arbeit, false);
+            zeige(ergebnis, false);
+            zeige(leer, false);
+            fehler(stand.fehler || stand.schritt || 'Abgebrochen.');
         }
+        verlaufMarkieren();
     }
 
     // ---- Ergebnisse -----------------------------------------------------------------------
 
     function spurenZeigen(stand) {
+        angezeigt = stand.id;
         zeige(arbeit, false);
         zeige(leer, false);
         zeige(ergebnis, true);
         ergebnistitel.textContent = stand.datei + ' · ' + stand.modell;
-        leeren(spurliste);
+        ergebniszeit.textContent = stand.datum
+            ? 'Getrennt am ' + stand.datum + ' um ' + stand.uhrzeit + ' Uhr'
+            : '';
+        spurenRaeumen();
 
         (stand.spuren || []).forEach(function (spur) {
             var adresse = location.pathname + '?handler=Datei&id=' + encodeURIComponent(stand.id) + '&nr=' + spur.nr;
@@ -221,6 +381,14 @@
             ton.className = 'w-100';
             ton.src = adresse;
 
+            // Nur einer spielt: wer anfängt, hält die anderen an.
+            ton.addEventListener('play', function () {
+                Array.prototype.forEach.call(abspieler(), function (anderer) {
+                    if (anderer === ton) return;
+                    try { anderer.pause(); } catch (e) { /* schon weg */ }
+                });
+            });
+
             kasten.append(kopf, ton);
             spurliste.appendChild(kasten);
         });
@@ -238,6 +406,8 @@
     });
 
     // ---- Nach dem Neuladen an einen offenen Auftrag anknüpfen ------------------------------
+
+    verlaufLaden();
 
     var offen = flaeche.getAttribute('data-laufend');
     if (offen) {

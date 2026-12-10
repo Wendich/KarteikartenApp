@@ -3,6 +3,9 @@
 // Die Trennung braucht audio-separator und ffmpeg auf dem Rechner. Fehlt das, prüft der Test
 // nur, dass die Seite das sauber sagt statt zu zerbrechen (wie bei den Wetterdaten).
 // Der echte Durchlauf nimmt ein selbst erzeugtes Stück von wenigen Sekunden.
+//
+// Geprüft wird außerdem der Verlauf links (Datum und Uhrzeit) und dass der Ton wirklich
+// aufhört: ein aus der Seite entferntes <audio> spielt im Browser sonst weiter.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -78,6 +81,7 @@ async function kontoSeite(seite, adresse) {
         assert.equal(await p.locator('#stem-modell option').count(), 5, 'Es sollen fünf Modelle wählbar sein.');
         assert.equal(await p.locator('#stem-format option').count(), 3, 'Drei Ausgabeformate.');
         assert.match(await p.locator('#stem-spuren').innerText(), /Gesang/);
+        assert.equal(await p.locator('#stem-verlauf').count(), 1, 'Die Spalte „Verlauf“ fehlt.');
 
         const bereit = await p.locator('#stem-arbeitsflaeche').getAttribute('data-verfuegbar');
         if (bereit !== 'ja') {
@@ -129,9 +133,65 @@ async function kontoSeite(seite, adresse) {
         assert.ok(fremdAntwort.status() === 404 || fremdAntwort.status() === 302 || fremdAntwort.url().includes('login'),
             'Fremde dürfen die Spur nicht bekommen (Status ' + fremdAntwort.status() + ').');
 
+        // Verlauf links: ein Eintrag mit Datum, Uhrzeit und Liedname – und er steht wirklich
+        // links neben der Einspeisung.
+        await p.waitForSelector('#stem-verlauf .stem-eintrag', { timeout: 20000 });
+        const eintrag = p.locator('#stem-verlauf .stem-eintrag').first();
+        const eintragText = await eintrag.innerText();
+        assert.match(eintragText, /\d{2}\.\d{2}\.\d{4}/, 'Im Verlauf fehlt das Datum: ' + eintragText);
+        assert.match(eintragText, /\d{2}:\d{2}/, 'Im Verlauf fehlt die Uhrzeit: ' + eintragText);
+        assert.match(eintragText, /Testlied/, 'Im Verlauf fehlt der Name des Liedes: ' + eintragText);
+        assert.match(eintragText, /Spuren/, 'Im Verlauf fehlt die Zahl der Spuren: ' + eintragText);
+
+        const kastenVerlauf = await p.locator('#stem-verlauf').boundingBox();
+        const kastenEinspeisung = await p.locator('#stem-formular').boundingBox();
+        assert.ok(kastenVerlauf.x + kastenVerlauf.width <= kastenEinspeisung.x + 1,
+            'Der Verlauf muss links neben der Einspeisung stehen.');
+
+        // Ton: es darf immer nur eine Spur laufen.
+        await p.evaluate(async () => {
+            const alle = document.querySelectorAll('#stem-spurliste audio');
+            window.__alterAbspieler = alle[0];
+            for (const ton of alle) ton.muted = true;
+            await alle[0].play();
+            await alle[1].play();
+        });
+        const gleichzeitig = await p.evaluate(() => Array.prototype.filter.call(
+            document.querySelectorAll('#stem-spurliste audio'), a => !a.paused).length);
+        assert.equal(gleichzeitig, 1, 'Es dürfen nicht zwei Spuren gleichzeitig laufen: ' + gleichzeitig);
+
+        // Wird die Liste neu aufgebaut (Klick im Verlauf), muss der alte Abspieler schweigen.
+        // Ein aus der Seite entferntes <audio> spielt im Browser sonst unhörbar weiter.
+        await eintrag.click();
+        await p.waitForFunction(
+            () => document.querySelector('#stem-spurliste audio') !== window.__alterAbspieler,
+            null, { timeout: 15000 });
+        assert.equal(await p.evaluate(() => window.__alterAbspieler.paused), true,
+            'Der alte Abspieler läuft weiter, obwohl die Spurliste neu aufgebaut wurde.');
+        assert.match(await p.locator('#stem-ergebniszeit').innerText(), /\d{2}:\d{2}/,
+            'Im Ergebnis fehlt die Uhrzeit der Trennung.');
+
+        // Und wenn die Seite in den Hintergrund geht, ist ebenfalls Ruhe.
+        await p.evaluate(async () => {
+            const ton = document.querySelector('#stem-spurliste audio');
+            ton.muted = true;
+            await ton.play();
+        });
+        assert.equal(await p.evaluate(() => Array.prototype.some.call(
+            document.querySelectorAll('#stem-spurliste audio'), a => !a.paused)), true,
+            'Der Abspieler ließ sich nicht starten.');
+        await p.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        assert.equal(await p.evaluate(() => Array.prototype.every.call(
+            document.querySelectorAll('#stem-spurliste audio'), a => a.paused)), true,
+            'Beim Verlassen der Seite muss der Ton aufhören.');
+
         await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/stems.png', fullPage: false });
         assert.deepEqual(fehler, []);
-        console.log('OK: Upload geprüft, Trennung gerechnet, zwei Spuren geliefert, Zugriff nur fürs eigene Konto.');
+        console.log('OK: Upload geprüft, Trennung gerechnet, zwei Spuren geliefert, Verlauf mit Datum'
+            + ' und Uhrzeit, Ton hört auf, Zugriff nur fürs eigene Konto.');
     } finally {
         await browser.close();
     }

@@ -1717,3 +1717,24 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
 .stem-spur audio {
     height: 2.2rem;
 }
+
+/* Verlauf links auf /stemtrennung: ein Knopf je Trennung, mit Datum und Uhrzeit.
+   Höchstens so hoch wie der halbe Bildschirm, danach scrollt die Liste. */
+.stem-verlauf {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.stem-eintrag {
+    line-height: 1.25;
+    font-size: .8rem;
+}
+
+/* Die Spalte ist schmal: Hinweise darin eine Spur kleiner als sonst. */
+.stem-klein {
+    font-size: .75rem;
+}
+
+.stem-eintrag.active {
+    border-left-width: .25rem;
+}

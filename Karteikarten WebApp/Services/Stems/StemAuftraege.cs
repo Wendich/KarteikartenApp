@@ -103,6 +103,17 @@ public sealed partial class StemAuftraege : IDisposable
         => benutzer is null ? null
             : _auftraege.Values.Where(a => a.Benutzer == benutzer).MaxBy(a => a.Erstellt);
 
+    /// <summary>
+    /// Alle noch vorhandenen Aufträge eines Kontos, der neueste zuerst – das ist der Verlauf
+    /// links auf der Seite. Aufträge leben nur im Arbeitsspeicher und verschwinden samt ihren
+    /// Dateien nach <see cref="Aufbewahren"/>; weiter zurück kann der Verlauf nicht reichen.
+    /// </summary>
+    public IReadOnlyList<Auftrag> Verlauf(string? benutzer)
+        => benutzer is null
+            ? []
+            : _auftraege.Values.Where(a => a.Benutzer == benutzer)
+                .OrderByDescending(a => a.Erstellt).ToList();
+
     /// <summary>true, solange für das Konto gerechnet oder gewartet wird.</summary>
     public bool Offen(string? benutzer)
         => benutzer is not null && _auftraege.Values.Any(a =>

@@ -123,7 +123,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
 | `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
-| `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen. |
+| `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen, Verlauf links, Ton anhalten beim Verlassen. |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
@@ -358,7 +358,9 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,
   **nur angemeldet**, nicht in der Sitemap. Der Server trennt wirklich: hochladen → prüfen → rechnen →
-  Spuren anhören und herunterladen. Links die Einspeisung, rechts Fortschritt und Ausgabe.
+  Spuren anhören und herunterladen. **Drei Spalten**: ganz links der Verlauf (alle noch
+  vorhandenen Trennungen des Kontos mit Datum und Uhrzeit, `col-lg-3`), in der Mitte die
+  Einspeisung (`col-lg-4`), rechts Fortschritt und Ausgabe (`col-lg-5`).
 - **Dienst** `Services/Stems/`:
   - `StemModelle.cs` – die fünf wählbaren Modelle (BS-Roformer, htdemucs_ft, htdemucs, htdemucs_6s,
     hdemucs_mmi), die deutschen Spurnamen (Vocals→Gesang …) und die drei Ausgabeformate.
@@ -373,7 +375,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Aufbewahrung, 20 Aufträge je Konto und Tag, je Konto nur ein Auftrag gleichzeitig, Abbruch unter 5 GB
   freiem Plattenplatz. Kerne `32-47,128-143`, 16 Threads (Website = NUMA 0, Sprachmodell = CPUs 48–95).
 - **Handler statt Minimal-API** (`Pages/Stemtrennung/Index.cshtml.cs`): `OnPostStartenAsync` (Upload),
-  `OnGetStand`, `OnGetDatei`, `OnPostAbbrechen`. Grund: Razor Pages prüfen das CSRF-Token automatisch,
+  `OnGetStand`, `OnGetDatei`, `OnPostAbbrechen`, `OnGetVerlauf`. Grund: Razor Pages prüfen das CSRF-Token automatisch,
   `app.UseAntiforgery()` gibt es hier nicht. Klassenattribut `[RequestSizeLimit]` hebt die 30-MB-Grenze an.
   Dateien bekommt nur das Konto, dem der Auftrag gehört.
 - **Auf der Platte**: Arbeitsordner `~/.local/share/blueprinthub/stems-arbeit/<Zufall>/` (Eingabe heißt
@@ -383,11 +385,26 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Einrichtung**: `bash deploy/stems/einrichten.sh` (Umgebung + alle fünf Modelle vorladen).
   Einmalig mit Root nötig: `sudo apt install -y ffmpeg`. Python **3.10**, weil `diffq` (über demucs)
   nur dafür fertige Pakete hat und der Server keinen C-Compiler besitzt.
+- **Verlauf** (seit Dezember 2026): `StemAuftraege.Verlauf(benutzer)` liefert alle Aufträge des
+  Kontos, der neueste zuerst; `OnGetVerlauf` macht daraus JSON mit **Datum und Uhrzeit**
+  (`ToLocalTime()`, einmal im PageModel formatiert – nicht noch einmal im Browser). Die Seite holt
+  ihn beim Laden und nach jedem beendeten Auftrag. Ein Klick zeigt die Spuren rechts wieder an;
+  `angezeigt` merkt sich dabei, welcher Auftrag rechts steht, damit ein laufender Auftrag die
+  Anzeige nicht überschreibt. Weiter zurück als die 6 Stunden Aufbewahrung kann der Verlauf nicht
+  reichen – Aufträge leben nur im Arbeitsspeicher.
+- **Ton muss aufhören** (`stemtrennung.js`, `tonLoesen`/`tonAnhalten`): ein `<audio>`, das man aus
+  der Seite **entfernt, spielt im Browser weiter** – es hängt dann nur noch im Speicher und niemand
+  kann es anhalten. Die Spurliste wird deshalb nie mit `leeren()` geräumt, sondern mit
+  `spurenRaeumen()` (erst anhalten und `src` lösen, dann entfernen). Dazu `pagehide` und
+  `visibilitychange` (Reiter gewechselt, Fenster verkleinert, Desktop-App verlassen) und:
+  es spielt immer nur **eine** Spur, wer anfängt hält die anderen an.
 - Ganz unten auf der Seite steht zugeklappt weiter die Anleitung für den eigenen Rechner;
   ihre Befehlstexte sind Konstanten im PageModel, Kopier-Knöpfe über `[data-kopieren]` in `site.js`.
 - Test `Tests/stems.browser.cjs` (Gruppe „standard“): ohne Einrichtung nur der Hinweis, sonst
   Upload-Prüfung (Textdatei mit .mp3 fliegt raus), echter Durchlauf mit einem selbst erzeugten
-  4-Sekunden-WAV, zwei Spuren, Download nur fürs eigene Konto.
+  4-Sekunden-WAV, zwei Spuren, Download nur fürs eigene Konto. Dazu der Verlauf (Datum, Uhrzeit,
+  Liedname, und er steht wirklich links neben der Einspeisung) und der Ton: nur einer spielt, ein
+  entfernter Abspieler schweigt, und beim Verstecken der Seite hört alles auf.
 
 ## openDAW (Stand Dezember 2026)
 - Reiter **„🎛️ openDAW“** direkt **über** der Rhythmus-Separierung, nur angemeldet, öffnet mit

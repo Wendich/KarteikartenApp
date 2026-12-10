@@ -24,11 +24,12 @@
     }
 }
 
-<div class="container my-4" style="max-width: 1100px;">
+<div class="container my-4" style="max-width: 1600px;">
     <h1 class="fw-bold mb-1">🎚️ Rhythmus-Separierung vom Gesang</h1>
     <p class="text-muted">
         Lied hochladen, Modell wählen, fertig: der Server zerlegt das Stück in einzelne Spuren.
-        Links die Einspeisung, rechts der Fortschritt und die fertigen Spuren zum Anhören und Herunterladen.
+        Ganz links der Verlauf mit Datum und Uhrzeit, daneben die Einspeisung, rechts der Fortschritt
+        und die fertigen Spuren zum Anhören und Herunterladen.
     </p>
 
     @if (!Model.Dienst.Verfuegbar)
@@ -42,11 +43,28 @@
     <div class="row g-3 align-items-start" id="stem-arbeitsflaeche"
          data-laufend="@(Model.Laufend?.Kennung ?? "")" data-verfuegbar="@(Model.Dienst.Verfuegbar ? "ja" : "nein")">
 
-        @* ---------------- links: Einspeisung ---------------- *@
-        <div class="col-12 col-lg-6">
+        @* ---------------- ganz links: Verlauf ---------------- *@
+        <div class="col-12 col-lg-3">
+            <div class="card h-100 border-secondary-subtle">
+                <div class="card-body">
+                    <h2 class="h6">🕒 Verlauf</h2>
+                    <p class="stem-klein text-muted mb-2">
+                        Neueste oben. Ein Klick zeigt die Spuren rechts wieder an.
+                    </p>
+                    <div id="stem-verlauf" class="stem-verlauf"></div>
+                    <p class="stem-klein text-muted mb-0" id="stem-verlauf-leer">Noch nichts getrennt.</p>
+                    <p class="stem-klein text-muted mt-2 mb-0">
+                        Nach @Model.AufbewahrenStunden Stunden ist ein Eintrag samt Dateien weg.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        @* ---------------- Mitte: Einspeisung ---------------- *@
+        <div class="col-12 col-lg-4">
             <div class="card h-100 border-primary-subtle">
                 <div class="card-body">
-                    <h2 class="h6">⬅️ Einspeisung</h2>
+                    <h2 class="h6">🎵 Einspeisung</h2>
                     <form id="stem-formular" method="post" asp-page-handler="Starten" enctype="multipart/form-data">
                         @Html.AntiForgeryToken()
 
@@ -97,7 +115,7 @@
         </div>
 
         @* ---------------- rechts: Fortschritt und Ausgabe ---------------- *@
-        <div class="col-12 col-lg-6">
+        <div class="col-12 col-lg-5">
             <div class="card h-100 border-success-subtle">
                 <div class="card-body">
                     <h2 class="h6">Ausgabe ➡️</h2>
@@ -105,7 +123,7 @@
                     <div id="stem-fehler" class="alert alert-warning d-none" role="alert"></div>
 
                     <div id="stem-leer" class="text-muted small">
-                        Noch nichts in Arbeit. Wähle links ein Lied und drücke „Trennen“.
+                        Noch nichts in Arbeit. Wähle in der Mitte ein Lied und drücke „Trennen“.
                     </div>
 
                     <div id="stem-arbeit" class="d-none">
@@ -126,6 +144,7 @@
 
                     <div id="stem-ergebnis" class="d-none">
                         <p class="small mb-2" id="stem-ergebnistitel"></p>
+                        <p class="small text-muted mb-2" id="stem-ergebniszeit"></p>
                         <div id="stem-spurliste"></div>
                         <p class="small text-muted mt-2 mb-0">
                             Die Spuren liegen @Model.AufbewahrenStunden Stunden bereit – danach werden sie gelöscht.
