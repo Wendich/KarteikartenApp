@@ -1738,3 +1738,21 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
 .stem-eintrag.active {
     border-left-width: .25rem;
 }
+
+/* Warteschlange unter dem Verlauf: eine Zeile je wartendem Lied, Platznummer vorn.
+   Wie der Verlauf begrenzt, damit die Spalte bei zehn Liedern nicht davonläuft. */
+.stem-schlange {
+    max-height: 30vh;
+    overflow-y: auto;
+    font-size: .8rem;
+    line-height: 1.25;
+}
+
+/* Der Liedname in der Schlange ist ein Knopf, soll aber nicht wie ein Link schreien. */
+.stem-schlange .btn-link {
+    text-decoration: none;
+}
+
+.stem-schlange .btn-link:hover {
+    text-decoration: underline;
+}

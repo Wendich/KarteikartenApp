@@ -4,7 +4,8 @@
 // nur, dass die Seite das sauber sagt statt zu zerbrechen (wie bei den Wetterdaten).
 // Der echte Durchlauf nimmt ein selbst erzeugtes Stück von wenigen Sekunden.
 //
-// Geprüft wird außerdem der Verlauf links (Datum und Uhrzeit) und dass der Ton wirklich
+// Geprüft wird außerdem der Verlauf links (Datum und Uhrzeit), die Warteschlange darunter
+// (mehrere Lieder auf einmal aufgeben, Reihenfolge, Herausnehmen) und dass der Ton wirklich
 // aufhört: ein aus der Seite entferntes <audio> spielt im Browser sonst weiter.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -137,6 +138,10 @@ async function kontoSeite(seite, adresse) {
         // links neben der Einspeisung.
         await p.waitForSelector('#stem-verlauf .stem-eintrag', { timeout: 20000 });
         const eintrag = p.locator('#stem-verlauf .stem-eintrag').first();
+        // Der fertige Eintrag am Namen festgehalten: die Warteschlangen-Prüfung weiter unten
+        // legt weitere Einträge oben drauf, danach wäre .first() ein abgebrochenes Lied.
+        const fertigEintrag = p.locator('#stem-verlauf .stem-eintrag')
+            .filter({ hasText: 'Testlied' }).first();
         const eintragText = await eintrag.innerText();
         assert.match(eintragText, /\d{2}\.\d{2}\.\d{4}/, 'Im Verlauf fehlt das Datum: ' + eintragText);
         assert.match(eintragText, /\d{2}:\d{2}/, 'Im Verlauf fehlt die Uhrzeit: ' + eintragText);
@@ -147,6 +152,56 @@ async function kontoSeite(seite, adresse) {
         const kastenEinspeisung = await p.locator('#stem-formular').boundingBox();
         assert.ok(kastenVerlauf.x + kastenVerlauf.width <= kastenEinspeisung.x + 1,
             'Der Verlauf muss links neben der Einspeisung stehen.');
+
+        // Warteschlange: zwei Lieder auf einmal aufgeben. Gerechnet wird eines nach dem
+        // anderen, beide müssen aber sofort unter dem Verlauf stehen - mit Platznummer und
+        // einem Knopf zum Herausnehmen. Gewartet wird hier nicht aufs Rechnen: geprüft wird
+        // die Schlange selbst, danach werden beide wieder herausgenommen.
+        await p.locator('#stem-modell').selectOption('roformer');
+        await p.locator('#stem-datei').setInputFiles([
+            { name: 'Schlange A ' + kennung + '.wav', mimeType: 'audio/wav', buffer: wavErzeugen(2) },
+            { name: 'Schlange B ' + kennung + '.wav', mimeType: 'audio/wav', buffer: wavErzeugen(2) }
+        ]);
+        await p.locator('#stem-start').click();
+
+        await p.waitForSelector('#stem-schlange-karte:not(.d-none)', { timeout: 60000 });
+        await p.waitForFunction(() => document.querySelectorAll('#stem-schlange li').length === 2,
+            null, { timeout: 60000 });
+
+        const schlangeText = await p.locator('#stem-schlange').innerText();
+        assert.match(schlangeText, /Schlange A/, 'Das erste Lied fehlt in der Schlange: ' + schlangeText);
+        assert.match(schlangeText, /Schlange B/, 'Das zweite Lied fehlt in der Schlange: ' + schlangeText);
+        assert.equal(await p.locator('#stem-schlange-zahl').innerText(), '2',
+            'Die Schlange muss zwei Lieder zählen.');
+
+        // Die Reihenfolge ist die der Auswahl: A wird zuerst gerechnet, steht also oben.
+        const erstesInSchlange = await p.locator('#stem-schlange li').first().innerText();
+        assert.match(erstesInSchlange, /Schlange A/,
+            'Oben in der Schlange muss das Lied stehen, das als Nächstes fertig wird: ' + erstesInSchlange);
+
+        // Sie steht unter dem Verlauf, nicht daneben.
+        const kastenSchlange = await p.locator('#stem-schlange-karte').boundingBox();
+        assert.ok(kastenSchlange.y >= kastenVerlauf.y + kastenVerlauf.height - 1,
+            'Die Warteschlange muss unter dem Verlauf stehen.');
+        assert.ok(kastenSchlange.x + kastenSchlange.width <= kastenEinspeisung.x + 1,
+            'Die Warteschlange gehört in die linke Spalte.');
+
+        // Herausnehmen: das zweite Lied wieder aus der Schlange, dann das erste.
+        await p.locator('#stem-schlange li').last().locator('button.btn-outline-danger').click();
+        await p.waitForFunction(() => document.querySelectorAll('#stem-schlange li').length === 1,
+            null, { timeout: 20000 });
+        assert.match(await p.locator('#stem-schlange').innerText(), /Schlange A/,
+            'Herausgenommen wurde das falsche Lied.');
+
+        await p.locator('#stem-schlange li').first().locator('button.btn-outline-danger').click();
+        // Nicht waitForSelector('.d-none'): das wartet auf Sichtbarkeit, und genau die ist weg.
+        await p.waitForFunction(
+            () => document.getElementById('stem-schlange-karte').classList.contains('d-none'),
+            null, { timeout: 60000 });
+
+        // Danach steht wieder ein fertiges Ergebnis rechts, damit die Tonprüfung unten greift.
+        await fertigEintrag.click();
+        await p.waitForSelector('#stem-ergebnis:not(.d-none)', { timeout: 20000 });
 
         // Ton: es darf immer nur eine Spur laufen.
         await p.evaluate(async () => {
@@ -162,7 +217,7 @@ async function kontoSeite(seite, adresse) {
 
         // Wird die Liste neu aufgebaut (Klick im Verlauf), muss der alte Abspieler schweigen.
         // Ein aus der Seite entferntes <audio> spielt im Browser sonst unhörbar weiter.
-        await eintrag.click();
+        await fertigEintrag.click();
         await p.waitForFunction(
             () => document.querySelector('#stem-spurliste audio') !== window.__alterAbspieler,
             null, { timeout: 15000 });
@@ -191,7 +246,8 @@ async function kontoSeite(seite, adresse) {
         await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/stems.png', fullPage: false });
         assert.deepEqual(fehler, []);
         console.log('OK: Upload geprüft, Trennung gerechnet, zwei Spuren geliefert, Verlauf mit Datum'
-            + ' und Uhrzeit, Ton hört auf, Zugriff nur fürs eigene Konto.');
+            + ' und Uhrzeit, Warteschlange mit zwei Liedern unter dem Verlauf samt Herausnehmen,'
+            + ' Ton hört auf, Zugriff nur fürs eigene Konto.');
     } finally {
         await browser.close();
     }

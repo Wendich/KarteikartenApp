@@ -38,7 +38,9 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
     /// <summary>Ein laufender oder fertiger Auftrag, damit die Seite nach dem Neuladen weitermacht.</summary>
     public StemAuftraege.Auftrag? Laufend { get; private set; }
 
-    public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name);
+    public void OnGet()
+        => Laufend = Dienst.Offene(User.Identity?.Name).FirstOrDefault()
+            ?? Dienst.Neuester(User.Identity?.Name);
 
     /// <summary>
     /// Der Verlauf für die Spalte links: alle noch vorhandenen Trennungen dieses Kontos mit
@@ -48,11 +50,16 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
     public IActionResult OnGetVerlauf()
         => new JsonResult(new
         {
-            eintraege = Dienst.Verlauf(User.Identity!.Name!).Select(VerlaufEintrag)
+            eintraege = Dienst.Verlauf(User.Identity!.Name!).Select(VerlaufEintrag),
+            schlangePlaetze = Dienst.SchlangeJeKonto
         });
 
-    /// <summary>Ein Eintrag des Verlaufs. Die Zeit wird hier gesetzt, damit sie überall gleich aussieht.</summary>
-    private static object VerlaufEintrag(StemAuftraege.Auftrag auftrag) => new
+    /// <summary>
+    /// Ein Eintrag des Verlaufs. Die Zeit wird hier gesetzt, damit sie überall gleich aussieht.
+    /// <c>platz</c> ist die Stelle in der Warteschlange des Servers: 0 heißt „wird gerade
+    /// gerechnet“, 1 heißt „als Nächstes dran“. Bei erledigten Aufträgen ist es -1.
+    /// </summary>
+    private object VerlaufEintrag(StemAuftraege.Auftrag auftrag) => new
     {
         id = auftrag.Kennung,
         datum = Datum(auftrag.Erstellt),
@@ -61,7 +68,13 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
         modell = auftrag.Modell.Kurz,
         stand = auftrag.Status.ToString().ToLowerInvariant(),
         spuren = auftrag.Spuren.Count,
-        offen = auftrag.Status is StemAuftraege.Stand.Wartet or StemAuftraege.Stand.Laeuft
+        offen = auftrag.Status is StemAuftraege.Stand.Wartet or StemAuftraege.Stand.Laeuft,
+        platz = auftrag.Status switch
+        {
+            StemAuftraege.Stand.Laeuft => 0,
+            StemAuftraege.Stand.Wartet => Dienst.Warteplatz(auftrag) + 1,
+            _ => -1
+        }
     };
 
     /// <summary>Datum in der Zeit des Servers (Europe/Berlin), wie überall auf der Seite.</summary>
@@ -77,8 +90,9 @@ public class IndexModel(StemAuftraege auftraege) : PageModel
 
         if (!Dienst.Verfuegbar)
             return Fehler("Die Trennung ist auf diesem Server gerade nicht eingerichtet.");
-        if (Dienst.Offen(benutzer))
-            return Fehler("Für dein Konto läuft schon eine Trennung. Bitte warte, bis sie fertig ist.");
+        if (Dienst.SchlangeVoll(benutzer))
+            return Fehler($"In deiner Warteschlange stehen schon {Dienst.SchlangeJeKonto} Lieder. "
+                + "Warte, bis eines fertig ist, oder nimm eines aus der Schlange heraus.");
         if (Dienst.TagesgrenzeErreicht(benutzer))
             return Fehler("Du hast heute schon viele Lieder getrennt. Bitte versuche es morgen wieder.");
         if (Dienst.FreieGb() < 5)

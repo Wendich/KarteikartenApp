@@ -58,6 +58,18 @@
                     </p>
                 </div>
             </div>
+
+            @* Warteschlange: nur da, wenn etwas drinsteht. Gerechnet wird eines nach dem anderen. *@
+            <div class="card border-primary-subtle mt-3 d-none" id="stem-schlange-karte">
+                <div class="card-body">
+                    <h2 class="h6">⏳ Warteschlange <span class="badge text-bg-secondary" id="stem-schlange-zahl"></span></h2>
+                    <p class="stem-klein text-muted mb-2">
+                        Es wird eines nach dem anderen gerechnet. Höchstens
+                        @Model.Dienst.SchlangeJeKonto Lieder auf einmal.
+                    </p>
+                    <ol class="stem-schlange list-unstyled mb-0" id="stem-schlange"></ol>
+                </div>
+            </div>
         </div>
 
         @* ---------------- Mitte: Einspeisung ---------------- *@
@@ -68,13 +80,14 @@
                     <form id="stem-formular" method="post" asp-page-handler="Starten" enctype="multipart/form-data">
                         @Html.AntiForgeryToken()
 
-                        <label class="form-label small mb-1" for="stem-datei">1. Lied auswählen</label>
+                        <label class="form-label small mb-1" for="stem-datei">1. Lied oder mehrere auswählen</label>
                         <div id="stem-ablage" class="stem-ablage mb-1">
                             <input class="form-control" type="file" id="stem-datei" name="datei"
-                                   accept="@StemPruefung.Dateidialog" />
+                                   accept="@StemPruefung.Dateidialog" multiple />
                             <p class="small text-muted mb-0 mt-2">
-                                Oder die Datei einfach hierher ziehen. Erlaubt: MP3, WAV, FLAC, M4A, MP4, OGG, Opus –
-                                höchstens @Model.HoechstMb MB und @Model.HoechstMinuten Minuten.
+                                Oder die Dateien einfach hierher ziehen – auch mehrere auf einmal, sie
+                                werden dann hintereinander getrennt. Erlaubt: MP3, WAV, FLAC, M4A, MP4,
+                                OGG, Opus – je höchstens @Model.HoechstMb MB und @Model.HoechstMinuten Minuten.
                             </p>
                         </div>
                         <p class="small mb-3" id="stem-dateiname"></p>

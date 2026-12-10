@@ -48,7 +48,7 @@ public sealed partial class StemAuftraege : IDisposable
     // ---- Einstellungen (appsettings: Abschnitt "Stems") -----------------------------------
 
     private readonly string _programm, _modellOrdner, _arbeitOrdner, _kerne;
-    private readonly int _threads, _zeitgrenzeMinuten, _hoechstProTag;
+    private readonly int _threads, _zeitgrenzeMinuten, _hoechstProTag, _schlangeJeKonto;
     public long HoechstBytes { get; }
     public double HoechstSekunden { get; }
     public TimeSpan Aufbewahren { get; }
@@ -100,6 +100,7 @@ public sealed partial class StemAuftraege : IDisposable
         _threads = abschnitt.GetValue("Threads", 16);
         _zeitgrenzeMinuten = abschnitt.GetValue("ZeitgrenzeMinuten", 60);
         _hoechstProTag = abschnitt.GetValue("ProTag", 20);
+        _schlangeJeKonto = abschnitt.GetValue("SchlangeJeKonto", 10);
         HoechstBytes = abschnitt.GetValue("HoechstMb", 50) * 1024L * 1024L;
         HoechstSekunden = abschnitt.GetValue("HoechstMinuten", 12.0) * 60;
         Aufbewahren = TimeSpan.FromHours(abschnitt.GetValue("AufbewahrenStunden", 6.0));
@@ -142,10 +143,23 @@ public sealed partial class StemAuftraege : IDisposable
             : _auftraege.Values.Where(a => a.Benutzer == benutzer)
                 .OrderByDescending(a => a.Erstellt).ToList();
 
-    /// <summary>true, solange für das Konto gerechnet oder gewartet wird.</summary>
-    public bool Offen(string? benutzer)
-        => benutzer is not null && _auftraege.Values.Any(a =>
-            a.Benutzer == benutzer && a.Status is Stand.Wartet or Stand.Laeuft);
+    /// <summary>
+    /// Die noch offenen Aufträge eines Kontos, der älteste zuerst – das ist die Warteschlange
+    /// unter dem Verlauf. Gerechnet wird weiter einer nach dem anderen; mehrere einstellen heißt
+    /// nur, dass man nicht am Bildschirm warten muss, um das nächste Lied aufzugeben.
+    /// </summary>
+    public IReadOnlyList<Auftrag> Offene(string? benutzer)
+        => benutzer is null
+            ? []
+            : _auftraege.Values
+                .Where(a => a.Benutzer == benutzer && a.Status is Stand.Wartet or Stand.Laeuft)
+                .OrderBy(a => a.Erstellt).ToList();
+
+    /// <summary>Wie viele Lieder ein Konto gleichzeitig in der Schlange haben darf.</summary>
+    public int SchlangeJeKonto => _schlangeJeKonto;
+
+    /// <summary>true, wenn das Konto seine Schlange voll hat.</summary>
+    public bool SchlangeVoll(string benutzer) => Offene(benutzer).Count >= _schlangeJeKonto;
 
     /// <summary>Wie viele Aufträge vor diesem noch warten (0 = er ist als Nächstes dran).</summary>
     public int Warteplatz(Auftrag auftrag)
