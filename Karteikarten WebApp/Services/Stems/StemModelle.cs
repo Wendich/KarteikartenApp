@@ -39,18 +39,22 @@ public static class StemModelle
     /// Die Auswahl auf der Seite. Das erste Modell ist voreingestellt.
     ///
     /// Faktor und Durchgaenge sind am 10.12.2026 auf diesem Server gemessen, nicht geschätzt:
-    /// 30 Sekunden Testaudio, reine CPU, 16 Threads auf 16 Kernen eines NUMA-Knotens.
+    /// 30 Sekunden Testaudio, reine CPU, ruhige Maschine, und zwar auf genau dem Kernblock, auf
+    /// dem die Trennung läuft (16 Kerne auf NUMA-Knoten 1, siehe StemAuftraege).
     /// Gemessene Wanduhr – Demucs 3 MMI 18,1 s · Demucs 4 Standard 22,2 s · sechs Spuren 22,6 s ·
-    /// Demucs 4 feingetunt 72,0 s · BS-Roformer 251 s (auf 24 s Audio).
-    /// Mehr Kerne bringen nichts: dasselbe feingetunte Demucs braucht mit 48 Threads auf 48 Kernen
-    /// 81,6 s statt 72,0 s – dreifache CPU, 13 Prozent mehr Zeit.
+    /// Demucs 4 feingetunt 72,0 / 73,9 / 72,2 s · BS-Roformer 251 / 256 s (auf 24 s Audio).
+    ///
+    /// Der Kernblock gehört zu den Zahlen: dieselben Modelle brauchen auf Knoten 0 rund ein
+    /// Drittel länger (feingetunt 97,7 s, BS-Roformer 390 s). Wird Kerne in appsettings auf einen
+    /// anderen Knoten gelegt, stimmen diese Faktoren nicht mehr – dann stimmt auch die Dauer, die
+    /// die Seite ankündigt, und die Längenprüfung beim Hochladen nicht mehr.
     /// </summary>
     public static readonly Modell[] Alle =
     [
         new("model_bs_roformer_ep_317_sdr_12.9755.ckpt", "roformer", "BS-Roformer – Gesang + Instrumental",
             ["Gesang", "Instrumental"],
             "Trennt nur Gesang und Rest, das aber sehr sauber. Richtig, wenn du ein Playback oder eine reine Gesangsspur brauchst. Mit Abstand das langsamste Modell hier.",
-            10.5),
+            10.7),
         new("htdemucs_ft.yaml", "htdemucs-ft", "Demucs 4 feingetunt – beste Qualität",
             ["Gesang", "Schlagzeug", "Bass", "Rest"],
             "Beste Qualität der vier Demucs-Modelle. Es rechnet vier Modelle hintereinander und dauert deshalb ungefähr dreimal so lange wie das Standardmodell.",

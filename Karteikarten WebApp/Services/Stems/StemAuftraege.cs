@@ -79,15 +79,24 @@ public sealed partial class StemAuftraege : IDisposable
         _programm = abschnitt["Programm"] ?? Path.Combine(basis, "stems-umgebung", "bin", "audio-separator");
         _modellOrdner = abschnitt["Modelle"] ?? Path.Combine(basis, "stems-modelle");
         _arbeitOrdner = abschnitt["Arbeit"] ?? Path.Combine(basis, "stems-arbeit");
-        // Die halbe Maschine: NUMA-Knoten 0 vollständig (48 Kerne samt ihren SMT-Geschwistern,
-        // also 96 der 192 Threads). Knoten 1 bleibt frei – dort hängt llama-server. Beides zu
-        // mischen wäre ein Fehlgriff: über beide Knoten verteilt braucht dieselbe Trennung
-        // ungefähr doppelt so lange, weil das Modell dauernd auf fremden Speicher zugreift.
-        _kerne = abschnitt["Kerne"] ?? "0-47,96-143";
-        // Bleibt bei 16, obwohl oben die halbe Maschine erlaubt ist: beide Modellfamilien sind
-        // bei etwa 16 Kernen am Anschlag. Gemessen mit dem feingetunten Demucs auf 30 s Audio –
-        // 16 Threads 72,0 s, 48 Threads 81,6 s. Mehr Threads kosten Zeit, statt sie zu sparen.
-        // Der weite Kernbereich hilft trotzdem: der Kern darf ausweichen, wenn etwas belegt ist.
+        // Ein fester Block von 16 Kernen auf NUMA-Knoten 1. Die Wahl ist gemessen, nicht geraten,
+        // und zwar gegen zwei naheliegende Irrtümer:
+        //
+        // Wie breit die Maske ist, macht nichts aus – 16 Kerne und 96 Kerne liefern auf demselben
+        // Knoten dieselbe Zeit (Demucs feingetunt, 30 s Audio: 99,8 s gegen 97,7 s). Nur über
+        // beide Knoten verteilt wird es deutlich schlechter.
+        //
+        // Worauf es ankommt, ist der Knoten selbst: Knoten 1 rechnet dieselbe Trennung 26 bis
+        // 32 Prozent schneller als Knoten 0 (Demucs feingetunt 72,2 s gegen 97,7 s, BS-Roformer
+        // 256 s gegen 390 s). Knoten 0 trägt den Webdienst und den Tunnel, die systemd dort
+        // festnagelt; Knoten 1 gehört llama-server, das auf 48-95 beschränkt ist und im Mittel
+        // einen einzigen Kern braucht. Die Trennung nimmt davon 80-95, lässt dem Sprachmodell
+        // also 48-79 allein, und weicht ihm bei Gleichzeitigkeit durch nice 10 ohnehin aus.
+        _kerne = abschnitt["Kerne"] ?? "80-95";
+        // Passend zu den 16 Kernen oben, und mehr wäre auch nicht besser: beide Modellfamilien
+        // sind bei etwa 16 Kernen am Anschlag. Auf ruhiger Maschine und gleicher Kernmaske
+        // gemessen – Demucs feingetunt 97,7 s mit 16 Threads gegen 116,7 s mit 48, BS-Roformer
+        // 390 s gegen 414 s. Dreifache CPU kostet Zeit, statt sie zu sparen.
         _threads = abschnitt.GetValue("Threads", 16);
         _zeitgrenzeMinuten = abschnitt.GetValue("ZeitgrenzeMinuten", 60);
         _hoechstProTag = abschnitt.GetValue("ProTag", 20);
