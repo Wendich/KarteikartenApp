@@ -77,6 +77,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
 | `Pages/Musik/` | Reiter „Musik erzeugen“ `/musik`: Beschreibung und Liedtext eingeben, der Server erzeugt daraus ein Lied (ACE-Step 1.5 XL auf der Grafikkarte). Nur angemeldet. |
+| `Pages/Liedumbau/` | Reiter „Lied umbauen“ `/liedumbau`: eigenes Lied hochladen und daraus etwas Neues machen – Coverversion, einzelnen Abschnitt neu erzeugen oder ein neues Lied im selben Stil. Nur angemeldet. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
 | (kein Ordner) | `/manuals`: die Handbücher von openDAW, ausgeliefert aus `~/.local/share/blueprinthub/opendaw/manuals`. Nur angemeldet (außer `/manuals/fonts/…`). |
@@ -114,7 +115,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `AiClient.cs`, `LokaleKi.cs`, `ModellBetrieb.cs`, `LibreChat*.cs`, `WebSuche.cs` | KI-Anbindung. Nur auf ausdrücklichen Wunsch ändern. |
 | `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
-| `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung: Warteschlange (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
+| `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung **und** Umbau: eine Warteschlange für beide Reiter (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
 | `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
@@ -128,6 +129,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
 | `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen, Verlauf links, Ton anhalten beim Verlassen. |
 | `musik.js` | Seite `/musik`: Einstellungen abschicken, Stand alle 2 s abfragen, Zeitschätzung mitrechnen, Verlauf links, Lieder anhören und holen, Ton anhalten beim Verlassen. |
+| `liedumbau.js` | Seite `/liedumbau`: Datei per XHR hochladen (mit Fortschritt), Felder je Aufgabe umschalten, Länge der Datei im Browser lesen (nur für die Schätzung), sonst wie `musik.js`. |
 | `grafikkarte.js` | Das Band auf den KI-Reitern: holt `/grafikkarte/stand` alle 5 s nach (nur solange der Reiter sichtbar ist). |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
@@ -552,4 +554,38 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Browser-Test `Tests/musik.browser.cjs` (Gruppe `standard`) prüft alles bis zum Druck auf
   „Lied erzeugen“: Anmeldepflicht, Formular, Band samt Auskunft, die Zeitschätzung und die
   Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
+  jedes Mal von der Karte.
+
+## Lied umbauen (Stand 10. Dezember 2026)
+
+- Reiter **„🎹 Lied umbauen“** `/liedumbau`, in `_Layout.cshtml` zwischen „Musik erzeugen“
+  und der Rhythmus-Separierung (`umbauAktiv`, `#nav-liedumbau`). Nur angemeldet.
+- Drei Aufgaben, alle mit **XL-Turbo** (die Modell-Tabelle von ACE-Step 1.5 führt für Turbo
+  „Refer audio“, „Cover“ und „Repaint“ als möglich; **„Extract“, „Lego“ und „Complete“ nicht** –
+  die bräuchten die Basis-Fassung mit 32–64 Schritten):
+  - **Coverversion** (`cover`): Melodie und Aufbau bleiben, Stil und Stimme kommen aus der
+    Beschreibung. Länge und Liedtext steuern den Gesang; die Länge ist die des Ausgangsliedes
+    („duration is locked to the source audio“).
+  - **Abschnitt neu** (`repaint`, `repainting_start`/`_end`): nur der Bereich von–bis wird neu
+    erzeugt. Gemessen: außerhalb bleibt das Lied gleich (Unterschied 0,03–0,04), innerhalb ist
+    es komplett neu (0,27).
+  - **Neues Lied im selben Stil** (`text2music` + `reference_audio`, Stärke
+    `audio_cover_strength`, Vorgabe 0,2): das hochgeladene Lied ist nur Stilvorbild.
+- **Gemessene Rechenzeiten** (8 Schritte): Quelle 20 s → 21,0 s, 60 s → 37,2 s, 120 s → 61,5 s,
+  300 s → 142,7 s. Also je Rechenschritt 1,40 s + 0,0546 s je Sekunde Musik, dazu 25 s Laden.
+  Cover und Abschnitt sind damit **rund dreimal billiger** als ein neues Lied gleicher Länge:
+  ACE-Step überspringt für sie das Textmodell (`DIRECT_CONDITIONING_TASKS` in
+  `acestep/inference.py`), `erzeugen.py` lädt es deshalb gar nicht erst.
+- **Grafikspeicher:** das Einlesen des Ausgangsliedes kostet extra. Eine 120-Sekunden-Quelle
+  starb zuerst an „CUDA out of memory“ (2,4 GB wollten hinein, 2,0 GB waren frei, 2,4 GB lagen
+  in Bruchstücken). Seit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` im Dockerfile läuft
+  auch die vollen fünf Minuten (Spitze 14,79 GB von 16).
+- **Eine Warteschlange für beide Reiter** (`MusikAuftraege`), weil es nur eine Karte gibt; die
+  **Verläufe sind getrennt** (`Verlauf(benutzer, arten…)`, `Neuester(benutzer, arten…)`).
+- Hochgeladene Dateien werden am **Inhalt** geprüft, nicht an der Endung: `StemPruefung`
+  (geteilt mit der Rhythmus-Separierung) – Kopfbytes, dann ffprobe für Tonspur und Länge.
+  Grenzen: `Musik:HoechstMb` (50) und `Musik:HoechstMinuten` (5).
+- Browser-Test `Tests/liedumbau.browser.cjs` (Gruppe `standard`) prüft Anmeldepflicht,
+  Formular, das Umschalten der Felder je Aufgabe, die Dateiprüfung, die Abschnittsgrenzen und
+  die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.

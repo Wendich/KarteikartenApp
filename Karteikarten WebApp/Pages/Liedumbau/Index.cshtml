@@ -1,0 +1,264 @@
+@page
+@model Karteikarten_WebApp.Pages.Liedumbau.IndexModel
+@using Karteikarten_WebApp.Services.Musik
+@using Karteikarten_WebApp.Services.Stems
+@{
+    ViewData["Title"] = "Lied umbauen";
+    ViewData["Description"] = "Ein eigenes Lied hochladen und daraus etwas Neues machen: Coverversion, einzelnen Abschnitt neu erzeugen oder ein neues Lied im selben Stil – auf dem eigenen Server.";
+    var modell = MusikModelle.Alle[0];
+}
+
+<div class="container my-4" style="max-width: 1600px;">
+    <h1 class="fw-bold mb-1">🎹 Lied umbauen</h1>
+    <p class="text-muted">
+        Lade ein Lied hoch und mache daraus etwas Neues. Gerechnet wird auf dem eigenen Server –
+        die Datei verlässt ihn nicht und wird nach @Model.AufbewahrenStunden Stunden gelöscht.
+    </p>
+
+    @* Wofür wird die Grafikkarte gerade benutzt? Siehe Pages/Shared/_Grafikkarte.cshtml. *@
+    @await Html.PartialAsync("_Grafikkarte", Model.Karte)
+
+    @if (!Model.Dienst.Verfuegbar)
+    {
+        <div class="alert alert-warning" id="umbau-nicht-da">
+            <strong>Noch nicht eingerichtet.</strong>
+            Es fehlt: <code>@Model.Dienst.WasFehlt</code>.
+            Einrichten mit <code>bash deploy/acestep/einrichten.sh</code>.
+        </div>
+    }
+
+    @* data-verfuegbar sagt dem Browsertest, ob auf diesem Rechner wirklich gerechnet werden kann. *@
+    <div class="row g-3" id="umbau-arbeitsflaeche"
+         data-verfuegbar="@(Model.Dienst.Verfuegbar ? "ja" : "nein")">
+
+        @* ---- links: Verlauf ------------------------------------------------------------- *@
+        <div class="col-12 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold mb-2">🕘 Verlauf</h2>
+                    <p class="umbau-klein text-muted mb-2">
+                        Deine Umbauten, der neueste oben. Zum Ansehen anklicken.
+                    </p>
+                    <div id="umbau-verlauf" class="umbau-verlauf d-grid gap-1"></div>
+                    <p class="umbau-klein text-muted mb-0 d-none" id="umbau-verlauf-leer">
+                        Noch nichts umgebaut.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        @* ---- Mitte: Lied und Einstellungen --------------------------------------------- *@
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold mb-3">🎧 Lied und Einstellungen</h2>
+
+                    <form id="umbau-formular" method="post" asp-page-handler="Starten"
+                          enctype="multipart/form-data" novalidate
+                          data-auftrag="@(Model.Laufend?.Status is MusikAuftraege.Stand.Wartet or MusikAuftraege.Stand.Laeuft ? Model.Laufend!.Kennung : "")">
+                        @Html.AntiForgeryToken()
+
+                        <div class="mb-3">
+                            <label for="umbau-datei" class="form-label">Dein Lied</label>
+                            <input type="file" class="form-control" id="umbau-datei" name="datei"
+                                   accept="@StemPruefung.Dateidialog">
+                            <div class="form-text umbau-klein">
+                                Höchstens @Model.HoechstMb MB und @Model.HoechstMinuten Minuten.
+                                MP3, WAV, FLAC, M4A, MP4 oder OGG.
+                                <span id="umbau-dateiinfo" class="d-block"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <span class="form-label d-block">Was soll damit passieren?</span>
+                            <div class="d-grid gap-2" id="umbau-aufgaben">
+                                <label class="umbau-wahl" for="umbau-aufgabe-cover">
+                                    <input class="form-check-input me-2" type="radio" name="aufgabe"
+                                           id="umbau-aufgabe-cover" value="cover" checked>
+                                    <strong>Coverversion</strong>
+                                    <span class="d-block umbau-klein text-muted">
+                                        Melodie und Aufbau bleiben, Stil und Stimme kommen aus deiner
+                                        Beschreibung. Die Länge übernimmt das Lied.
+                                    </span>
+                                </label>
+                                <label class="umbau-wahl" for="umbau-aufgabe-abschnitt">
+                                    <input class="form-check-input me-2" type="radio" name="aufgabe"
+                                           id="umbau-aufgabe-abschnitt" value="abschnitt">
+                                    <strong>Abschnitt neu erzeugen</strong>
+                                    <span class="d-block umbau-klein text-muted">
+                                        Nur die Stelle von–bis wird neu gemacht, der Rest bleibt.
+                                    </span>
+                                </label>
+                                <label class="umbau-wahl" for="umbau-aufgabe-stil">
+                                    <input class="form-check-input me-2" type="radio" name="aufgabe"
+                                           id="umbau-aufgabe-stil" value="stilvorlage">
+                                    <strong>Neues Lied im selben Stil</strong>
+                                    <span class="d-block umbau-klein text-muted">
+                                        Das Lied dient nur als Stilvorbild; es entsteht ein eigenes
+                                        neues Stück.
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="umbau-beschreibung" class="form-label">Wie soll es klingen?</label>
+                            <textarea class="form-control" id="umbau-beschreibung" name="beschreibung" rows="3"
+                                      maxlength="512" placeholder="z. B. dieselbe Melodie als Akustikgitarre mit Streichern, warm"></textarea>
+                            <div class="form-text umbau-klein">
+                                Stilrichtung, Instrumente, Stimmung, Tempo – Deutsch oder Englisch.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="umbau-text" class="form-label">
+                                Liedtext <span class="text-muted">(freiwillig)</span>
+                            </label>
+                            <textarea class="form-control" id="umbau-text" name="text" rows="3" maxlength="4096"
+                                      placeholder="Leer lassen heißt: instrumental."></textarea>
+                            <div class="form-text umbau-klein">
+                                Bei der Coverversion wird dieser Text gesungen – leer bleibt es instrumental.
+                            </div>
+                        </div>
+
+                        @* Nur bei „Abschnitt neu“ ------------------------------------------- *@
+                        <div class="row g-2 mb-3 d-none" id="umbau-bereich">
+                            <div class="col-6">
+                                <label for="umbau-von" class="form-label">Von (Sekunde)</label>
+                                <input type="number" class="form-control" id="umbau-von" name="von"
+                                       min="0" step="1" value="0">
+                            </div>
+                            <div class="col-6">
+                                <label for="umbau-bis" class="form-label">Bis (Sekunde)</label>
+                                <input type="number" class="form-control" id="umbau-bis" name="bis"
+                                       min="1" step="1" placeholder="bis zum Ende">
+                            </div>
+                            <div class="form-text umbau-klein">
+                                Leer heißt: bis zum Ende des Liedes.
+                            </div>
+                        </div>
+
+                        @* Nur bei „Neues Lied im selben Stil“ ------------------------------- *@
+                        <div class="mb-3 d-none" id="umbau-stil">
+                            <label for="umbau-staerke" class="form-label">
+                                Stärke der Vorlage: <strong id="umbau-staerke-text">0,20</strong>
+                            </label>
+                            <input type="range" class="form-range" id="umbau-staerke" name="stilstaerke"
+                                   min="0.05" max="1" step="0.05" value="0.2">
+                            <div class="form-text umbau-klein">
+                                0,20 ist die Empfehlung von ACE-Step. Höher heißt: näher am Vorbild.
+                            </div>
+                            <label for="umbau-dauer" class="form-label mt-2">
+                                Länge: <strong id="umbau-dauer-text">2:00</strong>
+                            </label>
+                            <input type="range" class="form-range" id="umbau-dauer" name="dauer"
+                                   min="10" max="@((int)Model.Dienst.HoechstSekunden)" step="10" value="120">
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-sm-6">
+                                <label for="umbau-sprache" class="form-label">Sprache des Gesangs</label>
+                                <select class="form-select" id="umbau-sprache" name="sprache">
+                                    @foreach (var (slug, name) in MusikModelle.Sprachen)
+                                    {
+                                        <option value="@slug" selected="@(slug == "de")">@name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="umbau-format" class="form-label">Dateiformat</label>
+                                <select class="form-select" id="umbau-format" name="format">
+                                    @foreach (var (slug, name, hinweis) in MusikModelle.Formate)
+                                    {
+                                        <option value="@slug" selected="@(slug == "mp3")">@name – @hinweis</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="umbau-schritte" class="form-label">
+                                Rechenschritte: <strong id="umbau-schritte-text">@modell.SchritteVorgabe</strong>
+                            </label>
+                            <input type="range" class="form-range" id="umbau-schritte" name="schritte"
+                                   min="@modell.SchritteMin" max="@modell.SchritteMax" step="1"
+                                   value="@modell.SchritteVorgabe">
+                            <div class="form-text umbau-klein">
+                                Mehr Schritte heißt sauberer, aber langsamer.
+                                @modell.SchritteVorgabe sind für diese Fassung empfohlen.
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3 align-items-end">
+                            <div class="col-7">
+                                <label for="umbau-startwert" class="form-label">Startwert</label>
+                                <input type="number" class="form-control" id="umbau-startwert" name="startwert"
+                                       min="1" max="2147483647" placeholder="z. B. 4242" disabled>
+                            </div>
+                            <div class="col-5">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="umbau-zufaellig" checked>
+                                    <label class="form-check-label umbau-klein" for="umbau-zufaellig">zufällig</label>
+                                </div>
+                            </div>
+                            <div class="form-text umbau-klein">
+                                Derselbe Startwert mit denselben Einstellungen ergibt wieder dasselbe Ergebnis.
+                            </div>
+                        </div>
+
+                        <div class="alert alert-light py-2 px-3 umbau-klein mb-3" id="umbau-schaetzung">
+                            Geschätzte Rechenzeit: <strong>–</strong>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary" id="umbau-los"
+                                    @(Model.Dienst.Verfuegbar ? "" : "disabled")>
+                                🎹 Umbauen
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary d-none" id="umbau-abbrechen">
+                                Abbrechen
+                            </button>
+                        </div>
+                        <p class="umbau-klein text-muted mt-2 mb-0">
+                            Während gerechnet wird, ist das Sprachmodell für Chats kurz nicht erreichbar –
+                            beide passen nicht zugleich auf die Karte.
+                        </p>
+                    </form>
+                    <div class="alert alert-danger mt-3 d-none" id="umbau-fehler"></div>
+                </div>
+            </div>
+        </div>
+
+        @* ---- rechts: Fortschritt und Ergebnis ------------------------------------------ *@
+        <div class="col-12 col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold mb-3">🎶 Ergebnis</h2>
+
+                    <div id="umbau-arbeit" class="d-none">
+                        <p class="mb-1" id="umbau-schritt">…</p>
+                        <div class="progress mb-2" role="progressbar" aria-label="Fortschritt"
+                             aria-valuemin="0" aria-valuemax="100">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated"
+                                 id="umbau-balken" style="width: 0%"></div>
+                        </div>
+                        <p class="umbau-klein text-muted mb-0" id="umbau-arbeit-hinweis"></p>
+                    </div>
+
+                    <p class="small text-muted mb-2 d-none" id="umbau-ergebniszeit"></p>
+                    <div id="umbau-stuecke" class="d-grid gap-3"></div>
+
+                    <p class="text-muted mb-0" id="umbau-leer">
+                        Noch nichts umgebaut. Lade links ein Lied hoch, sage, was damit passieren soll,
+                        und drücke auf „Umbauen“.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/grafikkarte.js" asp-append-version="true"></script>
+    <script src="~/js/liedumbau.js" asp-append-version="true"></script>
+}

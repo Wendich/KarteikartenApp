@@ -61,10 +61,11 @@ async function kontoSeite(seite, adresse) {
         const reiter = (await p.locator('header .navbar-nav .nav-tab').allInnerTexts()).map(t => t.trim());
         const iDaw = reiter.findIndex(t => t.includes('openDAW'));
         const iMusik = reiter.findIndex(t => t.includes('Musik erzeugen'));
+        const iUmbau = reiter.findIndex(t => t.includes('Lied umbauen'));
         const iStem = reiter.findIndex(t => t.includes('Rhythmus-Separierung'));
-        assert.ok(iDaw >= 0 && iMusik === iDaw + 1 && iStem === iMusik + 1,
+        assert.ok(iDaw >= 0 && iMusik === iDaw + 1 && iUmbau === iMusik + 1 && iStem === iUmbau + 1,
             'Die Musikwerkstatt muss in dieser Reihenfolge stehen – openDAW, Musik erzeugen, '
-            + 'Rhythmus-Separierung: ' + reiter.join('|'));
+            + 'Lied umbauen, Rhythmus-Separierung: ' + reiter.join('|'));
         assert.equal(await p.locator('#nav-daw').getAttribute('target'), '_blank',
             'openDAW soll in einem eigenen Fenster aufgehen.');
 

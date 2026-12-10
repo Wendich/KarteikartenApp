@@ -95,12 +95,13 @@
     var himmelAktiv = aktuelleSeite.StartsWith("/Himmel", StringComparison.OrdinalIgnoreCase);
     var stemAktiv = aktuelleSeite.StartsWith("/Stemtrennung", StringComparison.OrdinalIgnoreCase);
     var musikAktiv = aktuelleSeite.StartsWith("/Musik", StringComparison.OrdinalIgnoreCase);
+    var umbauAktiv = aktuelleSeite.StartsWith("/Liedumbau", StringComparison.OrdinalIgnoreCase);
     var dawAktiv = aktuelleSeite.StartsWith("/Daw", StringComparison.OrdinalIgnoreCase);
     var wetterAktiv = aktuelleSeite.StartsWith("/Wetter", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !dawAktiv && !wetterAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !umbauAktiv && !dawAktiv && !wetterAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -196,6 +197,9 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(musikAktiv ? "active" : "")" asp-page="/Musik/Index" id="nav-musik">🎼 Musik erzeugen</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(umbauAktiv ? "active" : "")" asp-page="/Liedumbau/Index" id="nav-liedumbau">🎹 Lied umbauen</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>

@@ -41,7 +41,11 @@ COPY erzeugen.py /opt/erzeugen.py
 # bfloat16 ist Pflicht: mit float16 läuft die Radeon VII über und liefert reine NaN
 # (gemessen – ein ganzer Lauf mit 96000 NaN im Zwischenergebnis). Das Modell ist in
 # bfloat16 trainiert; gfx906 rechnet bfloat16 ohne eigene Recheneinheit, aber richtig.
-ENV ACESTEP_ROCM_DTYPE=bfloat16 \
+# Gegen Speicherbruchstuecke: beim Einlesen eines Ausgangsliedes (cover/repaint) wollte
+# PyTorch 2,4 GB auf einmal, obwohl 2,4 GB nur noch in Bruchstuecken frei waren - der Lauf
+# starb mit „CUDA out of memory“. expandable_segments gibt den Bloecken nach.
+ENV PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    ACESTEP_ROCM_DTYPE=bfloat16 \
     ACESTEP_LM_BACKEND=pt \
     ACESTEP_PROJECT_ROOT=/modelle \
     ACESTEP_CHECKPOINTS_DIR=/modelle/checkpoints \

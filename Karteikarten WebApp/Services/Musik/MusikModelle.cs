@@ -66,6 +66,23 @@ public static class MusikModelle
     /// <summary>Einmaliges Laden der Modelle je Lauf, in Sekunden (gemessen 8–31 s DiT + 26–30 s Textteil).</summary>
     public const double LadenSekunden = 60;
 
+    /// <summary>
+    /// Laden ohne Textmodell: Coverversion und Abschnitt hängen am Ausgangslied, dafür
+    /// überspringt ACE-Step das Textmodell ganz (DIRECT_CONDITIONING_TASKS in
+    /// acestep/inference.py). Gemessen 7,4 s bis 22,9 s – je nachdem, ob die Modelldateien
+    /// noch im Zwischenspeicher der Platte liegen. 25 s ist die obere Schranke.
+    /// </summary>
+    public const double LadenOhneTextSekunden = 25;
+
+    // Umbau eines bestehenden Liedes (cover/repaint): gemessen auf dieser Karte mit
+    // 8 Rechenschritten – Quelle 20 s → 21,0 s, 60 s → 37,2 s, 120 s → 61,5 s,
+    // 300 s → 142,7 s Rechenzeit. Daraus je Rechenschritt 1,40 s + 0,0546 s je Sekunde
+    // Musik. Deutlich billiger als ein neues Lied, weil die Phase des Textmodells wegfällt.
+    // Der Grafikspeicher reicht auch für die vollen fünf Minuten (Spitze 14,79 GB von 16) –
+    // aber nur mit PYTORCH_CUDA_ALLOC_CONF=expandable_segments, siehe deploy/acestep/Dockerfile.
+    private const double UmbauSchrittGrund = 1.40;
+    private const double UmbauSchrittJeSekunde = 0.0546;
+
     private const double SchrittGrund = 6.35;      // s je Rechenschritt, unabhängig von der Länge
     private const double SchrittJeSekunde = 0.0575; // s je Rechenschritt und Sekunde Musik
 
@@ -74,6 +91,10 @@ public static class MusikModelle
     /// Grundlage der Zeitgrenze – gerade hier soll niemand erst nach 45 Minuten erfahren,
     /// dass es zu lang war.
     /// </summary>
-    public static double SchaetzungSekunden(double dauerSekunden, int schritte)
-        => LadenSekunden + schritte * (SchrittGrund + SchrittJeSekunde * dauerSekunden);
+    public static double SchaetzungSekunden(double dauerSekunden, int schritte,
+        bool mitTextmodell = true)
+        => mitTextmodell
+            ? LadenSekunden + schritte * (SchrittGrund + SchrittJeSekunde * dauerSekunden)
+            : LadenOhneTextSekunden
+              + schritte * (UmbauSchrittGrund + UmbauSchrittJeSekunde * dauerSekunden);
 }

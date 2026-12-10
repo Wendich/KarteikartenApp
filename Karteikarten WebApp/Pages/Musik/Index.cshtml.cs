@@ -35,11 +35,13 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
     /// <summary>Ein laufender oder fertiger Auftrag, damit die Seite nach dem Neuladen weitermacht.</summary>
     public MusikAuftraege.Auftrag? Laufend { get; private set; }
 
-    public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name);
+    // Nur die hier erzeugten Lieder: Coverversionen und Abschnitte stehen auf dem
+    // Reiter „Lied umbauen“, obwohl beide Reiter dieselbe Warteschlange benutzen.
+    public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name, MusikAuftraege.Aufgabe.Neu);
 
     /// <summary>Der Verlauf für die Spalte links, der neueste oben.</summary>
     public IActionResult OnGetVerlauf()
-        => new JsonResult(new { eintraege = Dienst.Verlauf(User.Identity!.Name!).Select(VerlaufEintrag) });
+        => new JsonResult(new { eintraege = Dienst.Verlauf(User.Identity!.Name!, MusikAuftraege.Aufgabe.Neu).Select(VerlaufEintrag) });
 
     private static object VerlaufEintrag(MusikAuftraege.Auftrag auftrag) => new
     {

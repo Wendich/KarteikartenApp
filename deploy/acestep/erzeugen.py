@@ -1,6 +1,19 @@
 #!/usr/bin/env python3
 """Erzeugt genau ein Lied mit ACE-Step 1.5 XL und beendet sich danach wieder.
 
+Drei Aufgaben, alle mit demselben Modell (XL-Turbo kann sie laut Modell-Tabelle):
+
+    neu       aus Beschreibung und Liedtext ein neues Lied (text2music).
+              Mit "stilvorlage" zusaetzlich ein hochgeladenes Lied als Stilvorbild
+              (reference_audio, Staerke ueber "stilstaerke", 0,2 ist die Empfehlung).
+    cover     ein hochgeladenes Lied neu einspielen: Melodie und Aufbau bleiben,
+              Stil und Stimme kommen aus der Beschreibung.
+    abschnitt nur den Bereich "von"-"bis" neu erzeugen, der Rest bleibt (repaint).
+
+Bei cover und abschnitt bestimmt das Ausgangslied die Laenge ("duration is locked to
+the source audio", acestep/inference.py), und ACE-Step ueberspringt dabei das
+Textmodell - es wird fuer diese Aufgaben gar nicht geladen.
+
 Laeuft im Container aus dem Dockerfile daneben. Der Auftrag liegt als
 /auftrag/auftrag.json, die fertigen Dateien landen in /auftrag/ausgabe, und der
 Fortschritt geht Zeile fuer Zeile als
@@ -27,6 +40,9 @@ MODELLE = {"xl-turbo": "acestep-v15-xl-turbo",
            "xl-base": "acestep-v15-xl-base",
            "xl-sft": "acestep-v15-xl-sft"}
 FORMATE = {"mp3", "flac", "wav"}
+# Welche Aufgabe heisst bei ACE-Step wie, und braucht sie ein Ausgangslied?
+AUFGABEN = {"neu": "text2music", "cover": "cover", "abschnitt": "repaint"}
+MIT_QUELLE = {"cover", "abschnitt"}
 
 
 def melden(prozent, text):
@@ -44,6 +60,24 @@ def zahl(wert, klein, gross, vorgabe):
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     plan = json.loads((AUFTRAG / "auftrag.json").read_text())
+
+    aufgabe = str(plan.get("aufgabe", "neu"))
+    if aufgabe not in AUFGABEN:
+        aufgabe = "neu"
+
+    def datei_aus_auftrag(name):
+        """Eine vom Auftrag mitgebrachte Datei - nur direkt im Auftragsordner."""
+        if not name:
+            return None
+        pfad = (AUFTRAG / Path(str(name)).name)
+        if not pfad.is_file():
+            raise SystemExit(f"Die Datei {pfad.name} liegt nicht im Auftragsordner.")
+        return str(pfad)
+
+    quelle = datei_aus_auftrag(plan.get("quelle"))
+    if aufgabe in MIT_QUELLE and quelle is None:
+        raise SystemExit(f"Die Aufgabe '{aufgabe}' braucht ein Ausgangslied ('quelle').")
+    stilvorlage = datei_aus_auftrag(plan.get("stilvorlage")) if aufgabe == "neu" else None
 
     modell = MODELLE.get(str(plan.get("modell", "xl-turbo")), MODELLE["xl-turbo"])
     turbo = modell.endswith("turbo")
@@ -64,6 +98,7 @@ def main():
     import torch
     from acestep.handler import AceStepHandler
     from acestep.llm_inference import LLMHandler
+    from acestep.constants import TASK_INSTRUCTIONS
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
 
     if not torch.cuda.is_available():
@@ -85,19 +120,39 @@ def main():
         quantization=None)
     uhr["modell_laden"] = round(time.time() - t, 1)
 
-    melden(16, "Textmodell wird geladen …")
-    t = time.time()
-    llm = LLMHandler()
-    llm.initialize(checkpoint_dir=os.environ.get("ACESTEP_CHECKPOINTS_DIR", "/modelle/checkpoints"),
-                   lm_model_path="acestep-5Hz-lm-1.7B",
-                   backend=os.environ.get("ACESTEP_LM_BACKEND", "pt"),
-                   device="cuda", offload_to_cpu=True)
-    uhr["text_laden"] = round(time.time() - t, 1)
+    # Cover und Abschnitt haengen am Ausgangslied; ACE-Step ueberspringt dabei das
+    # Textmodell ohnehin (DIRECT_CONDITIONING_TASKS in acestep/inference.py), und
+    # generate_music nimmt ausdruecklich llm_handler=None. Also gar nicht laden.
+    llm = None
+    if aufgabe not in MIT_QUELLE:
+        melden(16, "Textmodell wird geladen …")
+        t = time.time()
+        llm = LLMHandler()
+        llm.initialize(checkpoint_dir=os.environ.get("ACESTEP_CHECKPOINTS_DIR", "/modelle/checkpoints"),
+                       lm_model_path="acestep-5Hz-lm-1.7B",
+                       backend=os.environ.get("ACESTEP_LM_BACKEND", "pt"),
+                       device="cuda", offload_to_cpu=True)
+        uhr["text_laden"] = round(time.time() - t, 1)
+
+    # Bei cover und abschnitt gibt das Ausgangslied die Laenge vor; -1 heisst
+    # „nimm sie aus dem Lied“ (acestep/inference.py setzt audio_duration dann selbst).
+    von = zahl(plan.get("von"), 0, 3600, 0.0)
+    bis = zahl(plan.get("bis"), -1, 3600, -1.0)
+    if aufgabe == "abschnitt" and bis != -1 and bis <= von:
+        raise SystemExit("Der Abschnitt endet nicht nach seinem Anfang.")
+    stilstaerke = zahl(plan.get("stilstaerke"), 0.05, 1.0, 0.2)
 
     params = GenerationParams(
+        task_type=AUFGABEN[aufgabe],
+        instruction=TASK_INSTRUCTIONS[AUFGABEN[aufgabe]],
+        src_audio=quelle,
+        reference_audio=stilvorlage,
+        audio_cover_strength=stilstaerke if stilvorlage else 1.0,
+        repainting_start=von,
+        repainting_end=bis,
         caption=(plan.get("beschreibung") or "instrumental music")[:512],
         lyrics=text[:4096],
-        duration=float(dauer),
+        duration=-1.0 if aufgabe in MIT_QUELLE else float(dauer),
         inference_steps=schritte,
         # shift wird fuer Turbo nicht automatisch gesetzt, 3.0 ist die Empfehlung.
         shift=3.0 if turbo else zahl(plan.get("shift"), 1.0, 5.0, 1.0),
@@ -144,13 +199,13 @@ def main():
 
     melden(99, "Datei wird bereitgelegt …")
     (AUFTRAG / "ergebnis.json").write_text(json.dumps({
-        "ok": True, "modell": modell, "dauer": dauer, "schritte": schritte,
+        "ok": True, "aufgabe": aufgabe, "modell": modell,
+        "dauer": dauer, "schritte": schritte,
         "format": format_, "dateien": dateien, "zeiten": uhr,
         "vram_spitze_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2),
     }, ensure_ascii=False, indent=2) + "\n")
     melden(100, "Fertig.")
-    print(f"# Zeiten: {uhr}, {uhr['erzeugen']} s Rechenzeit fuer {dauer:.0f} s Musik "
-          f"(Faktor {uhr['erzeugen'] / dauer:.2f})", flush=True)
+    print(f"# Zeiten: {uhr}, Aufgabe {aufgabe}, {uhr['erzeugen']} s Rechenzeit", flush=True)
 
 
 if __name__ == "__main__":

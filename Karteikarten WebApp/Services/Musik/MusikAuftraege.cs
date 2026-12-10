@@ -23,6 +23,22 @@ public sealed partial class MusikAuftraege : IDisposable
 {
     public enum Stand { Wartet, Laeuft, Fertig, Fehler, Abgebrochen }
 
+    /// <summary>
+    /// Was gerechnet wird. Alle drei kann XL-Turbo (Modell-Tabelle von ACE-Step 1.5);
+    /// `Cover` und `Abschnitt` brauchen ein Ausgangslied und übernehmen dessen Länge.
+    /// </summary>
+    public enum Aufgabe
+    {
+        /// <summary>Neues Lied aus Beschreibung und Liedtext (text2music).</summary>
+        Neu,
+        /// <summary>Neues Lied im Stil eines hochgeladenen (text2music + reference_audio).</summary>
+        Stilvorlage,
+        /// <summary>Hochgeladenes Lied neu einspielen: Melodie bleibt, Stil neu (cover).</summary>
+        Cover,
+        /// <summary>Nur einen Bereich des hochgeladenen Liedes neu erzeugen (repaint).</summary>
+        Abschnitt
+    }
+
     /// <summary>Ein fertiges Stück zum Anhören und Herunterladen.</summary>
     public sealed record Stueck(string Name, string Pfad, long Bytes, string Dateiname);
 
@@ -37,6 +53,18 @@ public sealed partial class MusikAuftraege : IDisposable
         public required string Format { get; init; }
         public required string Sprache { get; init; }
         public double Dauer { get; init; }
+
+        /// <summary>Welche der vier Aufgaben; bei den letzten drei liegt ein Lied dabei.</summary>
+        public Aufgabe Art { get; init; } = Aufgabe.Neu;
+        /// <summary>Die hochgeladene Datei im Auftragsordner (nie ein Name des Nutzers).</summary>
+        public string? Quelle { get; init; }
+        /// <summary>Wie die Datei beim Nutzer hieß – nur zur Anzeige.</summary>
+        public string QuelleName { get; init; } = "";
+        /// <summary>Anfang und Ende des neu zu erzeugenden Bereichs (nur bei Abschnitt).</summary>
+        public double Von { get; init; }
+        public double Bis { get; init; } = -1;
+        /// <summary>Wie stark die Stilvorlage wirkt (0,05–1,0; 0,2 ist die Empfehlung).</summary>
+        public double Stilstaerke { get; init; } = 0.2;
         public int Schritte { get; init; }
         public int Startwert { get; init; }
         public bool Zufaellig { get; init; }
@@ -62,6 +90,8 @@ public sealed partial class MusikAuftraege : IDisposable
     private readonly string _skript, _datenOrdner, _arbeitOrdner;
     private readonly int _zeitgrenzeMinuten, _hoechstProTag;
     public double HoechstSekunden { get; }
+    /// <summary>Höchstgröße einer hochgeladenen Datei.</summary>
+    public long HoechstBytes { get; }
     public TimeSpan Aufbewahren { get; }
 
     private readonly ConcurrentDictionary<string, Auftrag> _auftraege = new();
@@ -85,6 +115,9 @@ public sealed partial class MusikAuftraege : IDisposable
         _zeitgrenzeMinuten = abschnitt.GetValue("ZeitgrenzeMinuten", 45);
         _hoechstProTag = abschnitt.GetValue("ProTag", 12);
         HoechstSekunden = abschnitt.GetValue("HoechstMinuten", 5.0) * 60;
+        // Hochgeladene Lieder (Reiter „Lied umbauen“): ACE-Step kann bis 600 s, die
+        // Zeitgrenze deckelt es ohnehin. 50 MB reichen für ein MP3 von einer halben Stunde.
+        HoechstBytes = abschnitt.GetValue("HoechstMb", 50) * 1024L * 1024L;
         Aufbewahren = TimeSpan.FromHours(abschnitt.GetValue("AufbewahrenStunden", 6.0));
     }
 
@@ -129,17 +162,25 @@ public sealed partial class MusikAuftraege : IDisposable
     public Auftrag? Holen(string? kennung, string benutzer)
         => kennung is not null && _auftraege.TryGetValue(kennung, out var a) && a.Benutzer == benutzer ? a : null;
 
-    /// <summary>Der neueste Auftrag eines Kontos, damit die Seite nach dem Neuladen weitermacht.</summary>
-    public Auftrag? Neuester(string? benutzer)
+    /// <summary>
+    /// Der neueste Auftrag eines Kontos, damit die Seite nach dem Neuladen weitermacht.
+    /// Mit <paramref name="arten"/> nur die Aufgaben eines Reiters – „Musik erzeugen“ und
+    /// „Lied umbauen“ teilen sich den Dienst, sollen aber getrennte Verläufe zeigen.
+    /// </summary>
+    public Auftrag? Neuester(string? benutzer, params Aufgabe[] arten)
         => benutzer is null ? null
-            : _auftraege.Values.Where(a => a.Benutzer == benutzer).MaxBy(a => a.Erstellt);
+            : _auftraege.Values.Where(a => a.Benutzer == benutzer && Passt(a, arten))
+                .MaxBy(a => a.Erstellt);
 
     /// <summary>Alle noch vorhandenen Aufträge eines Kontos, der neueste zuerst (der Verlauf).</summary>
-    public IReadOnlyList<Auftrag> Verlauf(string? benutzer)
+    public IReadOnlyList<Auftrag> Verlauf(string? benutzer, params Aufgabe[] arten)
         => benutzer is null
             ? []
-            : _auftraege.Values.Where(a => a.Benutzer == benutzer)
+            : _auftraege.Values.Where(a => a.Benutzer == benutzer && Passt(a, arten))
                 .OrderByDescending(a => a.Erstellt).ToList();
+
+    private static bool Passt(Auftrag auftrag, Aufgabe[] arten)
+        => arten.Length == 0 || arten.Contains(auftrag.Art);
 
     /// <summary>true, solange für das Konto gerechnet oder gewartet wird.</summary>
     public bool Offen(string? benutzer)
@@ -160,18 +201,39 @@ public sealed partial class MusikAuftraege : IDisposable
         return DateTime.UtcNow - fenster < TimeSpan.FromDays(1) && anzahl >= _hoechstProTag;
     }
 
+    /// <summary>
+    /// Ein leerer Auftragsordner. Wird vom Reiter „Lied umbauen“ gebraucht: dort muss die
+    /// hochgeladene Datei schon geprüft im Ordner liegen, bevor der Auftrag entsteht.
+    /// </summary>
+    public string NeuerOrdner()
+    {
+        var ordner = Path.Combine(_arbeitOrdner,
+            Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)));
+        Directory.CreateDirectory(ordner);
+        return ordner;
+    }
+
+    /// <summary>Freier Plattenplatz in Gigabyte (unter 5 GB nehmen wir nichts mehr an).</summary>
+    public double FreieGb()
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(_arbeitOrdner) ?? "/").AvailableFreeSpace / 1024.0 / 1024 / 1024;
+        }
+        catch (Exception fehler) when (fehler is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return double.MaxValue;
+        }
+    }
+
     /// <summary>Legt einen Auftrag an und stellt ihn in die Schlange.</summary>
     public Auftrag Starten(string benutzer, MusikModelle.Modell modell, string beschreibung, string text,
         double dauer, int schritte, int startwert, bool zufaellig, string format, string sprache)
-    {
-        var kennung = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-        var ordner = Path.Combine(_arbeitOrdner, kennung);
-        Directory.CreateDirectory(ordner);
-        var auftrag = new Auftrag
+        => Anlegen(new Auftrag
         {
-            Kennung = kennung,
+            Kennung = "",
             Benutzer = benutzer,
-            Ordner = ordner,
+            Ordner = "",
             Modell = modell,
             Beschreibung = beschreibung,
             Text = text,
@@ -180,8 +242,69 @@ public sealed partial class MusikAuftraege : IDisposable
             Dauer = dauer,
             Schritte = schritte,
             Startwert = startwert,
+            Zufaellig = zufaellig
+        });
+
+    /// <summary>
+    /// Ein Auftrag mit hochgeladenem Lied: Coverversion, Abschnitt oder Stilvorlage.
+    /// Der Ordner kommt aus <see cref="NeuerOrdner"/>, die geprüfte Datei liegt schon darin.
+    /// </summary>
+    public Auftrag StartenMitLied(string benutzer, string ordner, string quelle, Aufgabe art,
+        string anzeigename, double quelleSekunden, MusikModelle.Modell modell, string beschreibung,
+        string text, int schritte, int startwert, bool zufaellig, string format, string sprache,
+        double von, double bis, double stilstaerke, double dauer)
+        => Anlegen(new Auftrag
+        {
+            Kennung = "",
+            Benutzer = benutzer,
+            Ordner = ordner,
+            Art = art,
+            Quelle = quelle,
+            QuelleName = anzeigename,
+            Modell = modell,
+            Beschreibung = beschreibung,
+            Text = text,
+            Format = format,
+            Sprache = sprache,
+            // Bei Cover und Abschnitt gibt das Ausgangslied die Länge vor; bei der Stilvorlage
+            // entsteht ein neues Lied mit eigener Länge.
+            Dauer = art is Aufgabe.Cover or Aufgabe.Abschnitt ? quelleSekunden : dauer,
+            Schritte = schritte,
+            Startwert = startwert,
             Zufaellig = zufaellig,
-            Schaetzung = MusikModelle.SchaetzungSekunden(dauer, schritte)
+            Von = von,
+            Bis = bis,
+            Stilstaerke = stilstaerke
+        });
+
+    private Auftrag Anlegen(Auftrag vorlage)
+    {
+        var kennung = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        var ordner = vorlage.Ordner.Length > 0 ? vorlage.Ordner : Path.Combine(_arbeitOrdner, kennung);
+        Directory.CreateDirectory(ordner);
+        var benutzer = vorlage.Benutzer;
+        var auftrag = new Auftrag
+        {
+            Kennung = kennung,
+            Benutzer = benutzer,
+            Ordner = ordner,
+            Art = vorlage.Art,
+            Quelle = vorlage.Quelle,
+            QuelleName = vorlage.QuelleName,
+            Modell = vorlage.Modell,
+            Beschreibung = vorlage.Beschreibung,
+            Text = vorlage.Text,
+            Format = vorlage.Format,
+            Sprache = vorlage.Sprache,
+            Dauer = vorlage.Dauer,
+            Schritte = vorlage.Schritte,
+            Startwert = vorlage.Startwert,
+            Zufaellig = vorlage.Zufaellig,
+            Von = vorlage.Von,
+            Bis = vorlage.Bis,
+            Stilstaerke = vorlage.Stilstaerke,
+            Schaetzung = MusikModelle.SchaetzungSekunden(vorlage.Dauer, vorlage.Schritte,
+                mitTextmodell: vorlage.Art is Aufgabe.Neu or Aufgabe.Stilvorlage)
         };
         _auftraege[kennung] = auftrag;
 
@@ -252,8 +375,23 @@ public sealed partial class MusikAuftraege : IDisposable
 
     private async Task RechnenAsync(Auftrag auftrag)
     {
+        // Die Namen sind die von deploy/acestep/erzeugen.py. „stilvorlage“ ist dieselbe
+        // Datei wie „quelle“, nur in der anderen Rolle: ACE-Step nimmt sie dann als
+        // Stilvorbild für ein neues Lied statt als Vorlage zum Neueinspielen.
+        var quelle = auftrag.Quelle is null ? null : Path.GetFileName(auftrag.Quelle);
         var plan = new
         {
+            aufgabe = auftrag.Art switch
+            {
+                Aufgabe.Cover => "cover",
+                Aufgabe.Abschnitt => "abschnitt",
+                _ => "neu"
+            },
+            quelle = auftrag.Art is Aufgabe.Cover or Aufgabe.Abschnitt ? quelle : null,
+            stilvorlage = auftrag.Art == Aufgabe.Stilvorlage ? quelle : null,
+            stilstaerke = auftrag.Stilstaerke,
+            von = auftrag.Von,
+            bis = auftrag.Bis,
             modell = auftrag.Modell.Slug,
             beschreibung = auftrag.Beschreibung,
             text = auftrag.Text,

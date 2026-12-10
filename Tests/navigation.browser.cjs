@@ -91,8 +91,8 @@ async function navigation(page, aktiv) {
         await reihenfolge(p, '#karteikarten-anlegen', '#meine-stapel');
 
         // Reihenfolge der Reiter im angemeldeten Zustand (vom Nutzer so verlangt):
-        // Börsenspiel, LibreChat, openDAW, Musik erzeugen, Rhythmus-Separierung,
-        // Community, Nachrichten, Wetter.
+        // Börsenspiel, LibreChat, openDAW, Musik erzeugen, Lied umbauen,
+        // Rhythmus-Separierung, Community, Nachrichten, Wetter.
         const reiter = (await p.locator('header .navbar-nav .nav-tab').allInnerTexts()).map(s => s.trim());
         const stelle = name => {
             const i = reiter.findIndex(s => s.includes(name));
@@ -101,10 +101,12 @@ async function navigation(page, aktiv) {
         };
         const iBoerse = stelle('Börsenspiel'), iLibre = stelle('LibreChat'), iStem = stelle('Rhythmus-Separierung');
         const iDaw = stelle('openDAW'), iMusik = stelle('Musik erzeugen');
+        const iUmbau = stelle('Lied umbauen');
         const iCommunity = stelle('Community'), iNachrichten = stelle('Nachrichten'), iWetter = stelle('Wetter');
         assert.equal(iDaw, iLibre + 1, 'openDAW muss direkt unter LibreChat stehen: ' + reiter.join('|'));
         assert.equal(iMusik, iDaw + 1, 'Musik erzeugen muss direkt unter openDAW stehen: ' + reiter.join('|'));
-        assert.equal(iStem, iMusik + 1, 'Rhythmus-Separierung muss direkt unter Musik erzeugen stehen: ' + reiter.join('|'));
+        assert.equal(iUmbau, iMusik + 1, 'Lied umbauen muss direkt unter Musik erzeugen stehen: ' + reiter.join('|'));
+        assert.equal(iStem, iUmbau + 1, 'Rhythmus-Separierung muss direkt unter Lied umbauen stehen: ' + reiter.join('|'));
         assert.equal(iWetter, iNachrichten + 1, 'Wetter muss direkt unter Nachrichten stehen: ' + reiter.join('|'));
         assert(iBoerse < iWetter && iCommunity < iWetter, 'Börsenspiel und Community müssen über dem Wetter stehen: ' + reiter.join('|'));
         assert(!reiter.some(s => s.includes('Heute')), 'Der Reiter „Heute“ ist im Wetter aufgegangen: ' + reiter.join('|'));

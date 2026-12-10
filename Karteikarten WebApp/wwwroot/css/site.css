@@ -1806,3 +1806,47 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
 .grafikkarte-balken {
     height: .5rem;
 }
+
+/* ---- Reiter „Lied umbauen“ (/liedumbau) ----------------------------------------------- */
+/* Gleicher Aufbau wie /musik, eigene Namen, damit beide Seiten unabhängig bleiben. */
+.umbau-verlauf {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.umbau-eintrag {
+    line-height: 1.25;
+    font-size: .8rem;
+}
+
+.umbau-eintrag.active {
+    border-left-width: .25rem;
+}
+
+.umbau-klein {
+    font-size: .75rem;
+}
+
+.umbau-stueck {
+    border: 1px solid rgba(127, 127, 127, .35);
+    border-radius: .5rem;
+    padding: .6rem .75rem;
+}
+
+.umbau-stueck audio {
+    height: 2.4rem;
+}
+
+/* Die drei Aufgaben zur Wahl: ganze Fläche anklickbar, nicht nur der kleine Punkt. */
+.umbau-wahl {
+    display: block;
+    border: 1px solid rgba(127, 127, 127, .35);
+    border-radius: .5rem;
+    padding: .5rem .7rem;
+    cursor: pointer;
+}
+
+.umbau-wahl:has(input:checked) {
+    border-color: var(--bs-primary);
+    background: rgba(127, 127, 127, .1);
+}
