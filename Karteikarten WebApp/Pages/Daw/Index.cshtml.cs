@@ -19,6 +19,12 @@ public class IndexModel(IConfiguration einstellungen) : PageModel
     public bool Verfuegbar => OpenDawDienst.Verfuegbar(einstellungen);
     public bool QuelltextDa => System.IO.File.Exists(OpenDawDienst.QuellPaket(einstellungen));
 
+    /// <summary>
+    /// true, wenn die Handbücher von openDAW mitgebaut wurden. Sie liegen unter /manuals,
+    /// weil openDAW in sich fest darauf verweist (siehe OpenDawDienst.HandbuchPfad).
+    /// </summary>
+    public bool HandbuchDa => OpenDawDienst.HandbuecherDa(einstellungen);
+
     public void OnGet() { }
 
     /// <summary>

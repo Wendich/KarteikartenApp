@@ -23,6 +23,13 @@ public static class OpenDawDienst
     /// <summary>Unter diesem Pfad liegen die gebauten Dateien der Anwendung selbst.</summary>
     public const string AppPfad = "/daw/app";
 
+    /// <summary>
+    /// Die Handbücher von openDAW. Der Pfad ist nicht frei gewählt: openDAW verweist an
+    /// hunderten Stellen fest auf „/manuals/…“ (Fragezeichen im Kopf, Gerätemenüs, Hinweise
+    /// in der Fußzeile). Liegen die Handbücher hier, stimmen all diese Verweise von selbst.
+    /// </summary>
+    public const string HandbuchPfad = "/manuals";
+
     /// <summary>Ordner mit „app/“ (Build) und dem Quellpaket. Einstellbar über OpenDaw:Ordner.</summary>
     public static string Ordner(IConfiguration einstellungen)
         => einstellungen["OpenDaw:Ordner"] ?? Path.Combine(
@@ -32,6 +39,9 @@ public static class OpenDawDienst
     /// <summary>Der Build der Anwendung.</summary>
     public static string AppOrdner(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "app");
 
+    /// <summary>Die gebauten Handbücher (eigene kleine Anwendung im openDAW-Quelltext).</summary>
+    public static string HandbuchOrdner(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "manuals");
+
     /// <summary>Das Quellpaket für die AGPL (kann fehlen, dann verweist die Seite nur auf GitHub).</summary>
     public static string QuellPaket(IConfiguration einstellungen)
         => Path.Combine(Ordner(einstellungen), "quelltext.tar.gz");
@@ -39,6 +49,10 @@ public static class OpenDawDienst
     /// <summary>true, wenn der Build auf diesem Server liegt.</summary>
     public static bool Verfuegbar(IConfiguration einstellungen)
         => File.Exists(Path.Combine(AppOrdner(einstellungen), "index.html"));
+
+    /// <summary>true, wenn die Handbücher auf diesem Server liegen.</summary>
+    public static bool HandbuecherDa(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(HandbuchOrdner(einstellungen), "index.html"));
 
     /// <summary>
     /// Die drei Kopfzeilen, ohne die openDAW nicht startet. Sie müssen auf jeder Antwort

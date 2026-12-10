@@ -796,6 +796,29 @@ app.Use(async (kontext, next) =>
         return;
     }
 
+    // Die openDAW-Handbücher (/manuals) sind eine eigene kleine Anwendung aus demselben
+    // Quelltext. Sie braucht keine Isolation (kein SharedArrayBuffer), aber auch nichts von
+    // fremden Servern – deshalb hier eine knappe, eigene Richtlinie statt der Hausregel mit
+    // ihrer CDN-Freigabe. Siehe Services/OpenDawDienst.cs.
+    if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.OpenDawDienst.HandbuchPfad,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        h["X-Frame-Options"] = "DENY";
+        h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        h["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()";
+        h["Content-Security-Policy"] =
+            "default-src 'self'; " +
+            "script-src 'self'; " +
+            // Die Seiten bringen ihre Gestaltung in einem <style>-Block mit.
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob:; " +
+            // Die Schriften holt die Anwendung selbst und baut sie als FontFace ein.
+            "font-src 'self' data:; connect-src 'self'; " +
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+        await next();
+        return;
+    }
+
     var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
     var brettspiele = kontext.Request.Path.StartsWithSegments("/spiele/brettspiele", StringComparison.OrdinalIgnoreCase);
     var einbettbar = kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
@@ -1000,6 +1023,71 @@ if (Directory.Exists(dawApp))
         kontext.Response.ContentType = "text/html; charset=utf-8";
         Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(kontext.Response);
         await kontext.Response.SendFileAsync(Path.Combine(dawApp, "index.html"));
+    });
+}
+
+// Die Handbücher von openDAW (/manuals): ebenfalls ein fertiger Build neben der Anwendung.
+// Der Pfad muss genau „/manuals“ sein – openDAW verweist überall fest darauf (OpenDawDienst).
+var dawHandbuch = Path.GetFullPath(Karteikarten_WebApp.Services.OpenDawDienst.HandbuchOrdner(app.Configuration));
+if (Directory.Exists(dawHandbuch))
+{
+    var handbuchPfad = Karteikarten_WebApp.Services.OpenDawDienst.HandbuchPfad;
+    app.Use(async (kontext, next) =>
+    {
+        if (!kontext.Request.Path.StartsWithSegments(handbuchPfad, StringComparison.OrdinalIgnoreCase))
+        {
+            await next();
+            return;
+        }
+        // Wie unter /daw: nur angemeldet. Ausnahme sind allein die Schriften, denn die holt
+        // openDAW bewusst ohne Anmeldedaten (credentials: "omit", lib/dom/src/fonts.ts) –
+        // sonst antwortet dort die Anmeldeseite und der Browser meldet „Invalid font data“.
+        var ohneAnmeldung = kontext.Request.Path.StartsWithSegments(
+            handbuchPfad + "/fonts", StringComparison.OrdinalIgnoreCase);
+        if (!ohneAnmeldung && kontext.User.Identity?.IsAuthenticated != true)
+        {
+            kontext.Response.Redirect("/Konto/Login?ReturnUrl=" +
+                Uri.EscapeDataString(kontext.Request.Path + kontext.Request.QueryString));
+            return;
+        }
+        await next();
+    });
+
+    var handbuchTypen = new FileExtensionContentTypeProvider();
+    // Jede Handbuchseite liegt zweimal da: als fertiges HTML (für den ersten Aufruf) und als
+    // Markdown, das die Anwendung beim Weiterklicken selbst nachlädt (ManualPage.tsx).
+    handbuchTypen.Mappings[".md"] = "text/markdown; charset=utf-8";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(dawHandbuch),
+        RequestPath = handbuchPfad,
+        ContentTypeProvider = handbuchTypen
+    });
+
+    // Die Adressen haben keine Endung (/manuals/latency), auf der Platte liegt latency.html.
+    // Das übernimmt beim Entwickeln ein Vite-Plugin, im Betrieb müssen wir es tun.
+    app.Use(async (kontext, next) =>
+    {
+        var pfad = kontext.Request.Path;
+        if (!(HttpMethods.IsGet(kontext.Request.Method) || HttpMethods.IsHead(kontext.Request.Method))
+            || !pfad.StartsWithSegments(handbuchPfad, StringComparison.OrdinalIgnoreCase)
+            || Path.HasExtension(pfad.Value))
+        {
+            await next();
+            return;
+        }
+        var rest = (pfad.Value ?? "")[handbuchPfad.Length..].Trim('/');
+        var datei = Path.GetFullPath(Path.Combine(dawHandbuch,
+            rest.Length == 0 ? "index.html" : rest.Replace('/', Path.DirectorySeparatorChar) + ".html"));
+        // Nur innerhalb des Handbuchordners ausliefern (Schutz vor „../“ in der Adresse).
+        if (!datei.StartsWith(dawHandbuch + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || !File.Exists(datei))
+        {
+            await next();
+            return;
+        }
+        kontext.Response.ContentType = "text/html; charset=utf-8";
+        if (HttpMethods.IsGet(kontext.Request.Method)) await kontext.Response.SendFileAsync(datei);
     });
 }
 

@@ -3,6 +3,7 @@
 // Wichtig ist vor allem die Cross-Origin-Isolation: ohne die drei Kopfzeilen gibt der Browser
 // SharedArrayBuffer nicht frei und die Audio-Engine startet nicht. Das prüft dieser Test direkt.
 // Ist openDAW auf dem Rechner noch nicht gebaut, wird nur der Hinweis geprüft.
+// Dazu die Handbücher unter /manuals: openDAW verweist in sich fest auf diesen Pfad.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -35,6 +36,18 @@ async function kontoSeite(seite, adresse) {
         assert.ok(direkt.status() === 302 || direkt.status() === 404,
             'Auch die Dateien dürfen ohne Anmeldung nicht herausgehen (Status ' + direkt.status() + ').');
 
+        // Die Handbücher liegen unter /manuals. Ob sie gebaut sind, verrät die Schrift: sie ist
+        // das Einzige, was ohne Anmeldung herausgeht (openDAW holt sie mit credentials: "omit").
+        const schrift = await p.request.fetch(base + '/manuals/fonts/rubik-400.woff2', { method: 'HEAD' });
+        const handbuchDa = schrift.status() === 200;
+        if (handbuchDa) {
+            const ohneAnmeldung = await p.request.get(base + '/manuals/', { maxRedirects: 0 });
+            assert.equal(ohneAnmeldung.status(), 302,
+                'Die Handbücher dürfen ohne Anmeldung nicht herausgehen.');
+        } else {
+            console.log('HINWEIS: Die Handbücher sind auf diesem Rechner nicht gebaut.');
+        }
+
         const passwort = crypto.randomBytes(24).toString('hex');
         await kontoSeite(p, base + '/konto/registrieren');
         await p.locator('#Benutzername').fill('daw-' + kennung);
@@ -63,10 +76,63 @@ async function kontoSeite(seite, adresse) {
         assert.match(await p.locator('.daw-leiste').innerText(), /Quelltext/,
             'Das Quelltext-Angebot der AGPL fehlt.');
         assert.match(await p.locator('.daw-leiste').innerText(), /Rhythmus-Separierung/);
+        if (handbuchDa) {
+            const verweis = p.locator('.daw-leiste a[href="/manuals/"]');
+            assert.equal(await verweis.count(), 1, 'Der Verweis auf das Handbuch fehlt in der Leiste.');
+            assert.equal(await verweis.getAttribute('target'), 'manuals',
+                'Das Handbuch soll dasselbe Fenster benutzen wie openDAW selbst.');
+        }
 
         // Ohne die Kopfzeilen wäre das false – dann liefe openDAW nicht.
         assert.equal(await p.evaluate(() => window.crossOriginIsolated), true,
             'Die Seite ist nicht cross-origin-isoliert.');
+
+        // Die Handbücher: angemeldet erreichbar, unter genau dem Pfad, auf den openDAW verweist.
+        if (handbuchDa) {
+            const start = await p.request.get(base + '/manuals/');
+            assert.equal(start.status(), 200, 'Die Startseite der Handbücher fehlt.');
+            assert.match(await start.text(), /openDAW/, 'Die Startseite der Handbücher ist leer.');
+            assert.doesNotMatch(start.headers()['content-security-policy'] || '', /jsdelivr/,
+                'Die Handbücher brauchen keine fremde Quelle in der Sicherheitsrichtlinie.');
+
+            // Adressen ohne Endung: auf der Platte liegt latency.html.
+            for (const pfad of ['/manuals/latency', '/manuals/devices/audio/delay']) {
+                const seite = await p.request.get(base + pfad);
+                assert.equal(seite.status(), 200, 'Handbuchseite fehlt: ' + pfad);
+                assert.match(await seite.text(), /<main|<script/, 'Handbuchseite ist leer: ' + pfad);
+            }
+            // Beim Weiterklicken lädt die Anwendung das Markdown selbst nach.
+            const markdown = await p.request.get(base + '/manuals/latency.md');
+            assert.equal(markdown.status(), 200, 'Das Markdown der Handbuchseite fehlt.');
+            assert.match(markdown.headers()['content-type'] || '', /markdown/,
+                'Das Markdown kommt mit falschem Inhaltstyp.');
+            assert.equal((await p.request.get(base + '/manuals/gibt-es-nicht')).status(), 404,
+                'Eine unbekannte Handbuchseite muss 404 sein.');
+
+            // Im Browser: die Seite muss ihren Text zeigen (nicht „Page not found“), und ein
+            // Klick darin darf nicht nach /daw/app/manuals/… führen – dieselbe Umrechnung der
+            // Routen gilt für die Anwendung, nicht für die Handbücher.
+            const hb = await kontext.newPage();
+            const hbFehler = [];
+            hb.on('pageerror', e => hbFehler.push(e.message));
+            await hb.goto(base + '/manuals/latency');
+            await hb.waitForTimeout(3000);
+            const text = await hb.evaluate(() => document.body.innerText || '');
+            assert.ok(!/Page not found/i.test(text), 'Das Handbuch zeigt „Page not found“.');
+            assert.match(text, /latency/i, 'Der Text der Handbuchseite fehlt.');
+            const ziel = await hb.locator('a[href^="/manuals/"]').first().getAttribute('href');
+            assert.ok(ziel && ziel.startsWith('/manuals/'),
+                'Die Verweise im Handbuch zeigen nicht auf /manuals/: ' + ziel);
+            await hb.locator('a[href^="/manuals/"]').first().click();
+            await hb.waitForTimeout(2000);
+            assert.ok(new URL(hb.url()).pathname.startsWith('/manuals/'),
+                'Ein Klick im Handbuch führt heraus: ' + hb.url());
+            const schriften = await hb.evaluate(() =>
+                Array.from(document.fonts).filter(f => f.status === 'loaded').length);
+            assert.ok(schriften >= 1, 'Die Schrift des Handbuchs lädt nicht.');
+            assert.deepEqual(hbFehler, [], 'Das Handbuch meldet Fehler.');
+            await hb.close();
+        }
 
         const gebaut = await p.locator('iframe.daw-rahmen').count() === 1;
         if (!gebaut) {
@@ -161,7 +227,8 @@ async function kontoSeite(seite, adresse) {
         assert.equal(quelle.status(), 200, 'Das Quellpaket fehlt.');
 
         await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/opendaw.png', fullPage: false });
-        console.log('OK: openDAW isoliert ausgeliefert, Modelle, Plugins und Quelltext vom eigenen Server.');
+        console.log('OK: openDAW isoliert ausgeliefert, Modelle, Plugins, Handbücher und Quelltext'
+            + ' vom eigenen Server.');
     } finally {
         await browser.close();
     }

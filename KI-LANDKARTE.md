@@ -78,6 +78,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
+| (kein Ordner) | `/manuals`: die Handbücher von openDAW, ausgeliefert aus `~/.local/share/blueprinthub/opendaw/manuals`. Nur angemeldet (außer `/manuals/fonts/…`). |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
@@ -432,7 +433,12 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   5. **Der Router**: `packages/lib/jsx/src/routes.ts` verglich seine Routen (`/`, `/preferences`,
      …) direkt mit `location.pathname`. Bei uns steht dort `/daw/app/…`, also zeigte openDAW nur
      seine eigene große **404**. `routeInnen`/`routeAussen` rechnen den Pfad an genau einer Stelle
-     um, `LocalLink` benutzt dieselbe Umrechnung für das `href`-Attribut.
+     um, `LocalLink` benutzt dieselbe Umrechnung für das `href`-Attribut. **Die Basis darf nicht
+     festgeschrieben werden**: dieselbe Bibliothek benutzen die Handbücher unter `/manuals`, und
+     dort darf nichts vorangestellt werden. `RouteBasis()` liest sie deshalb aus `location`.
+  6. `ui/manuals.ts` (`openManual`): die Gerätemenüs geben ihren Handbuchpfad **ohne** führenden
+     Schrägstrich an (`manuals/devices/audio/delay`). Bei openDAW liegt die Anwendung unter `/`,
+     da stimmt das; bei uns wäre es `/daw/app/manuals/…`. Jetzt wird ein `/` vorangesetzt.
   Danach lädt es die ONNX-Modelle (~580 MB), spiegelt Plugins und Bibliothek, baut und packt den
   Quelltext. `CI=true` darf beim Bauen **nicht** gesetzt sein, sonst setzt Vite einen falschen Pfad.
 - **Voraussetzungen auf dem Server**: Node ≥ 23 (liegt unter `~/.local/share/blueprinthub/node`),
@@ -464,8 +470,30 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Noch offen: Tempoerkennung (TempoCNN müsste erst mit TensorFlow nach ONNX gewandelt werden).
   Die Online-Dienste von openDAW (Wettbewerbe, Musik teilen, gemeinsame Räume, SoundCloud) laufen
   weiter gegen `api.opendaw.studio` und funktionieren hier nicht – lokales Arbeiten ist unberührt.
+- **Handbücher unter `/manuals`** (seit Dezember 2026): eine eigene kleine Anwendung im selben
+  Quelltext (`packages/app/manual`). Der Pfad ist **nicht frei gewählt** – openDAW verweist in sich
+  fest auf `/manuals/…`: das Fragezeichen im Seitenkopf, „Visit … Manual“ in jedem Gerätemenü, die
+  Hinweise in der Fußzeile („High output latency“ → `/manuals/latency`), die Kacheln auf der
+  Startseite. Liegen die Handbücher dort, stimmen all diese Verweise von selbst; jede andere Stelle
+  hätte hunderte Änderungen am Quelltext bedeutet. Pfade und Ordner: `OpenDawDienst.HandbuchPfad`
+  und `HandbuchOrdner` (`…/opendaw/manuals`), kopiert am Ende von `einrichten.sh`.
+  - Jede Seite liegt **zweimal** da: als fertiges HTML (`latency.html`, für den ersten Aufruf) und
+    als Markdown (`latency.md`), das die Anwendung beim Weiterklicken selbst nachlädt
+    (`ManualPage.tsx`). `.md` braucht einen Eintrag im `ContentTypeProvider`.
+  - Die Adressen haben **keine Endung** (`/manuals/latency`), auf der Platte liegt `latency.html`.
+    Beim Entwickeln macht das ein Vite-Plugin, im Betrieb eine eigene Middleware in `Program.cs`.
+    Unbekannte Seiten bleiben 404 (kein SPA-Rückfall wie unter `/daw/app`).
+  - **Eigene Sicherheitsrichtlinie**: keine Isolation nötig (kein `SharedArrayBuffer`), aber auch
+    nichts von fremden Servern – also `script-src 'self'`, ohne die CDN-Freigabe der Hausregel,
+    `frame-ancestors 'none'`. Steht in `Program.cs` direkt hinter dem Block für `/daw`.
+  - **Anmeldung** wie unter `/daw`, Ausnahme nur `/manuals/fonts/…` (`credentials: "omit"`).
+  - Die Leiste der Rahmenseite zeigt „📖 Handbuch“ mit `target="manuals"` – demselben Fenster,
+    das openDAW selbst benutzt.
 - Test `Tests/opendaw.browser.cjs` (Gruppe „standard“): Anmeldepflicht, Reiterfolge, die drei
   Kopfzeilen, `crossOriginIsolated`, SPA-Rückfall, `build-info.json`, Modell, Plugin-Katalog samt
   einem echten `.wclap`, Soundfont ohne Endung, Presets, die leeren Kataloge und das Quellpaket –
   alles vom eigenen Server. Dazu prüft er, dass die Arbeitsfläche erscheint (**nicht** die
-  404-Seite) und dass die drei Schriften geladen sind; ohne Build nur der Hinweis.
+  404-Seite) und dass die drei Schriften geladen sind; ohne Build nur der Hinweis. Für die
+  Handbücher: Anmeldepflicht, Startseite, `/manuals/latency` und eine verschachtelte Geräteseite,
+  das Markdown daneben, 404 bei Unbekanntem, der Verweis in der Leiste und ein echter Klick im
+  Handbuch (er darf **nicht** nach `/daw/app/manuals/…` führen).

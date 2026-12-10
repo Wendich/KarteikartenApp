@@ -6,9 +6,10 @@
 #
 # Was passiert:
 #   1. Quelltext holen (github.com/andremichelle/opendaw), Abhängigkeiten installieren
-#   2. Drei kleine Änderungen am Quelltext (siehe unten), damit nichts von fremden Servern kommt
+#   2. Kleine Änderungen am Quelltext (a–f, siehe unten), damit nichts von fremden Servern kommt
 #   3. KI-Modelle (ONNX) herunterladen und mitliefern
 #   4. Bauen und nach ~/.local/share/blueprinthub/opendaw/app kopieren
+#   4b. Die Handbücher nach ~/.local/share/blueprinthub/opendaw/manuals kopieren (/manuals)
 #   5. Quellpaket packen – openDAW steht unter AGPL-3.0, die Seite muss den Quelltext anbieten
 #
 # Voraussetzungen (alle ohne Root):
@@ -186,31 +187,52 @@ else:
 PYAPI
 # d) Der Router vergleicht seine Routen ("/", "/preferences", …) mit location.pathname.
 #    Bei uns steht dort /daw/app/… – ohne diese Umrechnung zeigt openDAW nur seine 404-Seite.
+#    Dieselbe Bibliothek benutzen die Handbücher (/manuals), die NICHT unter /daw/app liegen.
+#    Die Basis darf deshalb nicht festgeschrieben werden, sie wird aus der Adresse bestimmt.
 python3 - "$QUELLE/packages/lib/jsx/src" "$OPENDAW_BASE" <<'PYROUTE'
-import sys, pathlib
+import sys, pathlib, re
 src = pathlib.Path(sys.argv[1]); basis = sys.argv[2].rstrip("/")
+
+block = ('// BlueprintHub: openDAW wird unter %s/ ausgeliefert, die Routen im Programm beginnen\n'
+         '// aber bei "/". Hier ist die einzige Stelle, die beides ineinander umrechnet.\n'
+         '// Die Handbücher aus demselben Quelltext liegen dagegen unter /manuals – dort darf\n'
+         '// nichts vorangestellt werden. Die Basis kommt daher aus der Adresse der Seite.\n'
+         'const RouteBasis = (): string => {\n'
+         '    const basis = "%s"\n'
+         '    return typeof location === "undefined" || !location.pathname.startsWith(basis) ? "" : basis\n'
+         '}\n'
+         'export const routeInnen = (pfad: string): string => {\n'
+         '    const b = RouteBasis()\n'
+         '    const rest = b.length > 0 && pfad.startsWith(b) ? pfad.slice(b.length) : pfad\n'
+         '    return rest.startsWith("/") ? rest : "/" + rest\n'
+         '}\n'
+         'export const routeAussen = (pfad: string): string => RouteBasis() + pfad\n\n'
+         'export class RouteLocation {') % (basis, basis)
 
 p = src / "routes.ts"
 t = p.read_text(encoding="utf-8")
-if "RouteBasis" not in t:
-    kopf = ('// BlueprintHub: openDAW wird unter %s/ ausgeliefert, die Routen im Programm beginnen\n'
-            '// aber bei "/". Hier ist die einzige Stelle, die beides ineinander umrechnet.\n'
-            'const RouteBasis = "%s"\n'
-            'export const routeInnen = (pfad: string): string => {\n'
-            '    const rest = RouteBasis.length > 0 && pfad.startsWith(RouteBasis) ? pfad.slice(RouteBasis.length) : pfad\n'
-            '    return rest.startsWith("/") ? rest : "/" + rest\n'
-            '}\n'
-            'export const routeAussen = (pfad: string): string => RouteBasis + pfad\n\n'
-            'export class RouteLocation {') % (basis, basis)
-    t = t.replace("export class RouteLocation {", kopf, 1)
-    t = t.replace('history.pushState(null, "", path)', 'history.pushState(null, "", routeAussen(path))')
-    t = t.replace('history.replaceState(null, "", path)', 'history.replaceState(null, "", routeAussen(path))')
-    t = t.replace("get path(): string {return location.pathname}",
-                  "get path(): string {return routeInnen(location.pathname)}")
-    p.write_text(t, encoding="utf-8")
-    print("angepasst: lib/jsx/src/routes.ts")
+if "// BlueprintHub: openDAW wird unter" in t:
+    # Ältere Fassung (feste Basis) auf die neue bringen.
+    t2 = re.sub(r'// BlueprintHub: openDAW wird unter.*?export class RouteLocation \{', block, t,
+                count=1, flags=re.DOTALL)
+    if block not in t2:
+        raise SystemExit("ACHTUNG: der Routen-Block ließ sich nicht erneuern")
+    print("schon angepasst: lib/jsx/src/routes.ts" if t2 == t
+          else "angepasst: lib/jsx/src/routes.ts (Basis kommt jetzt aus der Adresse)")
+    t = t2
 else:
-    print("schon angepasst: lib/jsx/src/routes.ts")
+    t = t.replace("export class RouteLocation {", block, 1)
+    print("angepasst: lib/jsx/src/routes.ts")
+for alt, neu in [
+    ('history.pushState(null, "", path)', 'history.pushState(null, "", routeAussen(path))'),
+    ('history.replaceState(null, "", path)', 'history.replaceState(null, "", routeAussen(path))'),
+    ("get path(): string {return location.pathname}", "get path(): string {return routeInnen(location.pathname)}"),
+]:
+    if alt in t:
+        t = t.replace(alt, neu)
+p.write_text(t, encoding="utf-8")
+if "routeAussen(path)" not in t or "routeInnen(location.pathname)" not in t:
+    raise SystemExit("ACHTUNG: die Aufrufstellen in routes.ts fehlen")
 
 # Verweise im Seitenkopf müssen dieselbe Umrechnung benutzen, sonst führt ein Klick
 # mit der mittleren Maustaste aus openDAW heraus.
@@ -225,7 +247,29 @@ if "routeAussen" not in t:
 else:
     print("schon angepasst: lib/jsx/src/std/LocalLink.tsx")
 PYROUTE
-# e) Bilder und die Sponsorenliste holt openDAW ebenfalls von der Wurzel.
+# e) Die Handbücher liegen bei uns wie bei openDAW selbst unter /manuals. Die Gerätemenüs
+#    geben ihren Pfad aber OHNE führenden Schrägstrich an ("manuals/devices/audio/delay");
+#    bei openDAW liegt die Anwendung unter "/", da stimmt das. Bei uns läge er relativ zu
+#    /daw/app/ – daraus wird hier ein absoluter Pfad.
+python3 - "$QUELLE/packages/app/studio/src/ui/manuals.ts" <<'PYHAND'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+alt = 'export const openManual = (path: string): void => {window.open(path, "manuals")}'
+neu = ('// BlueprintHub: openDAW liegt hier unter /daw/app/, die Handbücher unter /manuals.\n'
+       '// Ein relativer Pfad aus den Gerätemenüs ("manuals/devices/…") landete sonst bei\n'
+       '// /daw/app/manuals/… und damit im Nichts.\n'
+       'export const openManual = (path: string): void => {\n'
+       '    window.open(path.startsWith("/") ? path : `/${path}`, "manuals")\n'
+       '}')
+if alt in t:
+    p.write_text(t.replace(alt, neu, 1), encoding="utf-8"); print("angepasst: ui/manuals.ts")
+elif "path.startsWith" in t:
+    print("schon angepasst: ui/manuals.ts")
+else:
+    raise SystemExit("ACHTUNG: openManual nicht gefunden")
+PYHAND
+# f) Bilder und die Sponsorenliste holt openDAW ebenfalls von der Wurzel.
 python3 - "$QUELLE/packages/app/studio/src" "$OPENDAW_BASE" <<'PYBILD'
 import sys, pathlib
 src = pathlib.Path(sys.argv[1]); basis = sys.argv[2].rstrip("/")
@@ -239,7 +283,7 @@ for datei in sorted(src.rglob("*.ts")) + sorted(src.rglob("*.tsx")):
         datei.write_text(neu, encoding="utf-8"); geaendert += 1
 print("Bildadressen angepasst in", geaendert, "Dateien")
 PYBILD
-gut "Quelltext angepasst (Auslieferungspfad, Modelle, Plugin-Katalog, Router, Bilder)"
+gut "Quelltext angepasst (Auslieferungspfad, Modelle, Plugin-Katalog, Router, Handbücher, Bilder)"
 
 # ---------------------------------------------------------------- 3. Modelle ----
 bash scripts/download-inference-models.sh || hinweis "Nicht alle Modelle konnten geholt werden."
@@ -286,6 +330,18 @@ rm -rf "$ZIEL/app.alt"
 mv "$ZIEL/app.neu" "$ZIEL/app"
 rm -rf "$ZIEL/app.alt"
 gut "Ausgeliefert nach $ZIEL/app ($(du -sh "$ZIEL/app" | cut -f1))"
+
+# Die Handbücher sind eine eigene kleine Anwendung im selben Quelltext (packages/app/manual).
+# Sie liegen unter /manuals, weil openDAW in sich fest darauf verweist: Fragezeichen im
+# Seitenkopf, „Visit … Manual“ in jedem Gerätemenü, die Hinweise in der Fußzeile.
+HANDBUCH="$QUELLE/packages/app/manual/dist"
+[ -f "$HANDBUCH/index.html" ] || weg "Die Handbücher wurden nicht gebaut ($HANDBUCH)."
+rm -rf "$ZIEL/manuals.neu" "$ZIEL/manuals.alt"
+cp -r "$HANDBUCH" "$ZIEL/manuals.neu"
+if [ -d "$ZIEL/manuals" ]; then mv "$ZIEL/manuals" "$ZIEL/manuals.alt"; fi
+mv "$ZIEL/manuals.neu" "$ZIEL/manuals"
+rm -rf "$ZIEL/manuals.alt"
+gut "Handbücher ausgeliefert nach $ZIEL/manuals ($(du -sh "$ZIEL/manuals" | cut -f1), $(ls "$ZIEL/manuals"/*.md "$ZIEL/manuals"/*/*/*.md 2>/dev/null | wc -l) Seiten)"
 
 # ------------------------------------------------- 5. Quellpaket für die AGPL ----
 # openDAW steht unter AGPL-3.0: Wer es über das Netz benutzt, muss den Quelltext bekommen,

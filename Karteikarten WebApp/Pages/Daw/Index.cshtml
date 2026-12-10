@@ -32,6 +32,11 @@
     <div class="daw-leiste">
         <strong>🎛️ openDAW</strong>
         <div class="daw-rechts">
+            @if (Model.HandbuchDa)
+            {
+                @* Fenstername „manuals“ wie in openDAW selbst: dasselbe Fenster wird wiederverwendet. *@
+                <a href="/manuals/" target="manuals" rel="noopener">📖 Handbuch</a>
+            }
             <a href="/stemtrennung" target="_blank" rel="noopener">🎚️ Rhythmus-Separierung</a>
             @if (Model.QuelltextDa)
             {
