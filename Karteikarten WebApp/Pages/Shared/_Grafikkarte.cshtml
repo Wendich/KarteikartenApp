@@ -1,0 +1,55 @@
+@using Karteikarten_WebApp.Services
+@model Grafikkarte
+@*
+    Das Band „Wofür wird die Grafikkarte gerade benutzt?“ – steht auf jedem Reiter, der KI
+    benutzt (Musik, KI-Karteikarten, Notiz-KI, API-Chat, Rhythmus-Separierung).
+
+    Warum überhaupt: der Server hat eine einzige Radeon VII mit 16 GB. Darauf passt entweder
+    das Sprachmodell oder die Musikerzeugung. Ohne diesen Hinweis wundert sich jeder, warum
+    ein Chat gerade wartet. Die Spurtrennung rechnet nur auf dem Prozessor und wird deshalb
+    getrennt erwähnt, nicht als Grund für eine belegte Karte.
+
+    Der erste Stand kommt vom Server (kein Flackern beim Laden), danach holt
+    wwwroot/js/grafikkarte.js alle fünf Sekunden /grafikkarte/stand nach.
+*@
+@{
+    // Nur fuer Angemeldete: /grafikkarte/stand verlangt eine Anmeldung, und auf einer
+    // oeffentlich erreichbaren Seite liefe die Nachfrage sonst ins Leere.
+    var angemeldet = User.Identity?.IsAuthenticated == true;
+    var stand = Model.Jetzt();
+    var farbe = stand.Zustand switch
+    {
+        "musik" => "alert-primary",
+        "uebergabe" or "wechsel" => "alert-warning",
+        "frei" => "alert-light",
+        _ => "alert-secondary"
+    };
+}
+@if (angemeldet)
+{
+<div class="alert @farbe py-2 px-3 mb-3 grafikkarte-band" id="grafikkarte-band"
+     role="status" aria-live="polite" data-zustand="@stand.Zustand">
+    <div class="d-flex align-items-start gap-2">
+        <span class="grafikkarte-symbol" id="grafikkarte-symbol" aria-hidden="true">@stand.Symbol</span>
+        <div class="flex-grow-1">
+            <strong id="grafikkarte-titel">@stand.Titel</strong>
+            <span class="d-block small" id="grafikkarte-text">@stand.Text</span>
+            @if (stand.VramGesamtMib is > 0)
+            {
+                <span class="d-block small text-body-secondary" id="grafikkarte-vram">
+                    Grafikspeicher: @stand.VramMib von @stand.VramGesamtMib MiB belegt
+                </span>
+            }
+            else
+            {
+                <span class="d-block small text-body-secondary" id="grafikkarte-vram"></span>
+            }
+        </div>
+    </div>
+    <div class="progress mt-2 grafikkarte-balken @(stand.Prozent >= 0 ? "" : "d-none")" id="grafikkarte-balken">
+        <div class="progress-bar" id="grafikkarte-balken-innen" role="progressbar"
+             style="width: @(stand.Prozent >= 0 ? stand.Prozent : 0)%"
+             aria-valuenow="@(stand.Prozent >= 0 ? stand.Prozent : 0)" aria-valuemin="0" aria-valuemax="100"></div>
+    </div>
+</div>
+}

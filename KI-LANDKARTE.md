@@ -76,6 +76,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
+| `Pages/Musik/` | Reiter „Musik erzeugen“ `/musik`: Beschreibung und Liedtext eingeben, der Server erzeugt daraus ein Lied (ACE-Step 1.5 XL auf der Grafikkarte). Nur angemeldet. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
 | (kein Ordner) | `/manuals`: die Handbücher von openDAW, ausgeliefert aus `~/.local/share/blueprinthub/opendaw/manuals`. Nur angemeldet (außer `/manuals/fonts/…`). |
@@ -113,6 +114,8 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `AiClient.cs`, `LokaleKi.cs`, `ModellBetrieb.cs`, `LibreChat*.cs`, `WebSuche.cs` | KI-Anbindung. Nur auf ausdrücklichen Wunsch ändern. |
 | `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
+| `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung: Warteschlange (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
+| `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
 ### JavaScript in wwwroot/js
@@ -124,6 +127,8 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
 | `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen, Verlauf links, Ton anhalten beim Verlassen. |
+| `musik.js` | Seite `/musik`: Einstellungen abschicken, Stand alle 2 s abfragen, Zeitschätzung mitrechnen, Verlauf links, Lieder anhören und holen, Ton anhalten beim Verlassen. |
+| `grafikkarte.js` | Das Band auf den KI-Reitern: holt `/grafikkarte/stand` alle 5 s nach (nur solange der Reiter sichtbar ist). |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
@@ -514,3 +519,37 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Handbücher: Anmeldepflicht, Startseite, `/manuals/latency` und eine verschachtelte Geräteseite,
   das Markdown daneben, 404 bei Unbekanntem, der Verweis in der Leiste und ein echter Klick im
   Handbuch (er darf **nicht** nach `/daw/app/manuals/…` führen).
+
+## Musik erzeugen (Stand 10. Dezember 2026)
+
+- Reiter **„🎼 Musik erzeugen“** `/musik`, in `_Layout.cshtml` **direkt über** der
+  Rhythmus-Separierung (`musikAktiv`, `#nav-musik`). Nur angemeldet (globale Fallback-Policy).
+- Aufbau wie die Spurtrennung: links Verlauf mit Datum und Uhrzeit, Mitte die Einstellungen,
+  rechts Fortschritt und Ergebnis. Gerechnet wird als Hintergrundauftrag, weil Cloudflare jede
+  Anfrage nach 100 s abbricht; `musik.js` fragt alle 2 s `?handler=Stand` ab.
+- **Modell:** ACE-Step 1.5 **XL-Turbo** (4 Mrd.), 8 Rechenschritte. Die beiden anderen
+  XL-Fassungen stehen in `MusikModelle.Spaeter` – sie bräuchten 32–64 Schritte und damit ein
+  Vielfaches der Zeit; eingerichtet sind ihre Modelldateien nicht.
+- **Gemessen auf dieser Karte** (Radeon VII, gfx906, 16 GB, bfloat16): 60 s Musik in 78,5 s,
+  180 s Musik in 133,6 s, VRAM-Spitze 13,8 GB. Ein längeres Lied entsteht also schneller als
+  es dauert. Daraus kommt die Schätzung in `MusikModelle.SchaetzungSekunden`; was über der
+  Zeitgrenze (`Musik:ZeitgrenzeMinuten`, Vorgabe 45) liegt, wird **vorher** abgelehnt statt
+  nach einer halben Stunde abgebrochen – die Lehre aus der Spurtrennung.
+- **Die Karte reicht nur für eines:** Sprachmodell *oder* Musik. `deploy/acestep/musiklauf.sh`
+  hält den llama-Container an, rechnet und startet ihn in jedem Fall wieder (`trap`, auch bei
+  Abbruch). Währenddessen steht der Grund in `grafikkarte.json`, und das Band
+  `Pages/Shared/_Grafikkarte.cshtml` zeigt ihn auf `/musik`, `/stemtrennung` und `/kartenki`
+  (Auskunft `/grafikkarte/stand`, nachgeführt von `grafikkarte.js`). Die Spurtrennung rechnet
+  nur auf dem Prozessor und läuft nebenher weiter.
+- **`deploy/acestep/`** (eigenes Docker-Abbild `blueprinthub/acestep:gfx906`, 11,9 GB):
+  `einrichten.sh` holt Quelltext, baut das Abbild und lädt ~30 GB Modelldateien nach
+  `~/.local/share/blueprinthub/acestep/checkpoints`; `erzeugen.py` läuft im Abbild und schreibt
+  `@FORTSCHRITT`-Zeilen und `ergebnis.json`; `pakete.txt` ist die festgeschriebene Paketliste.
+  Drei Fallen, alle im Dockerfile vermerkt: **`pip` nur mit `--no-deps`** (sonst tauscht es das
+  ROCm-PyTorch gegen eine NVIDIA-Fassung und die Karte ist weg), **`ACESTEP_ROCM_DTYPE=bfloat16`**
+  (mit float16 liefert die Karte reine NaN) und **ffmpeg im Abbild** (ohne läuft alles durch und
+  scheitert erst beim Speichern als MP3).
+- Browser-Test `Tests/musik.browser.cjs` (Gruppe `standard`) prüft alles bis zum Druck auf
+  „Lied erzeugen“: Anmeldepflicht, Formular, Band samt Auskunft, die Zeitschätzung und die
+  Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
+  jedes Mal von der Karte.

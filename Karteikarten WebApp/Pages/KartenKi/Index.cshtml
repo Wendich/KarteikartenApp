@@ -1,5 +1,6 @@
 @page
 @model Karteikarten_WebApp.Pages.KartenKi.IndexModel
+@inject Karteikarten_WebApp.Services.Grafikkarte GrafikkarteDienst
 @using KartenKiDienst = Karteikarten_WebApp.Services.KartenKi
 @{
     ViewData["Title"] = "KI-Karteikarten";
@@ -7,6 +8,9 @@
 
 <div class="container my-4" style="max-width: 900px;">
     <h1 class="fw-bold mb-2">🤖 KI-Karteikarten</h1>
+
+    @* Wofür wird die Grafikkarte gerade benutzt? Siehe Pages/Shared/_Grafikkarte.cshtml. *@
+    @await Html.PartialAsync("_Grafikkarte", GrafikkarteDienst)
     @if (Model.ZielStapel is not null)
     {
         <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -215,5 +219,6 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/grafikkarte.js" asp-append-version="true"></script>
     <script src="~/js/kartenki.js" asp-append-version="true"></script>
 }

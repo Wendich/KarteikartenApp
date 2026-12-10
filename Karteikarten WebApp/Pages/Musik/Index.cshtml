@@ -1,0 +1,216 @@
+@page
+@model Karteikarten_WebApp.Pages.Musik.IndexModel
+@using Karteikarten_WebApp.Services.Musik
+@{
+    ViewData["Title"] = "Musik erzeugen";
+    ViewData["Description"] = "Beschreibung und Liedtext eingeben, der eigene Server erzeugt daraus ein Lied – mit ACE-Step 1.5 XL auf der Grafikkarte.";
+    var modell = MusikModelle.Alle[0];
+}
+
+<div class="container my-4" style="max-width: 1600px;">
+    <h1 class="fw-bold mb-1">🎼 Musik erzeugen</h1>
+    <p class="text-muted">
+        Beschreibe, wie das Lied klingen soll, und gib bei Bedarf einen Liedtext dazu.
+        Das Rechnen passiert auf dem eigenen Server – nichts davon geht ins Internet.
+    </p>
+
+    @await Html.PartialAsync("_Grafikkarte", Model.Karte)
+
+    @if (!Model.Dienst.Verfuegbar)
+    {
+        <div class="alert alert-warning" id="musik-nicht-da">
+            <strong>Noch nicht eingerichtet.</strong>
+            Es fehlt: <code>@Model.Dienst.WasFehlt</code>.
+            Einrichten mit <code>bash deploy/acestep/einrichten.sh</code>.
+        </div>
+    }
+
+    @* data-verfuegbar sagt dem Browsertest, ob auf diesem Rechner wirklich gerechnet werden kann. *@
+    <div class="row g-3" id="musik-arbeitsflaeche"
+         data-verfuegbar="@(Model.Dienst.Verfuegbar ? "ja" : "nein")">
+
+        @* ---- links: Verlauf ------------------------------------------------------------- *@
+        <div class="col-12 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 card-title">🕘 Verlauf</h2>
+                    <p class="musik-klein text-muted mb-2">
+                        Deine Lieder, das neueste oben. Sie liegen @Model.AufbewahrenStunden Stunden bereit.
+                    </p>
+                    <div id="musik-verlauf" class="musik-verlauf d-grid gap-1"></div>
+                    <p class="musik-klein text-muted mb-0 d-none" id="musik-verlauf-leer">
+                        Noch nichts erzeugt.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        @* ---- Mitte: die Einstellungen --------------------------------------------------- *@
+        <div class="col-12 col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 card-title">🎛️ Einstellungen</h2>
+                    <form id="musik-formular" method="post" asp-page-handler="Starten" novalidate
+                          data-auftrag="@(Model.Laufend is not null && Model.Laufend.Status is MusikAuftraege.Stand.Wartet or MusikAuftraege.Stand.Laeuft ? Model.Laufend.Kennung : "")">
+                        @Html.AntiForgeryToken()
+                        <div class="mb-3">
+                            <label for="musik-beschreibung" class="form-label">Wie soll es klingen?</label>
+                            <textarea class="form-control" id="musik-beschreibung" name="beschreibung" rows="3"
+                                      maxlength="512" required
+                                      placeholder="ruhiger Synthwave, warmer Bass, langsames Schlagzeug, nachdenklich"></textarea>
+                            <div class="form-text musik-klein">
+                                Stil, Instrumente, Stimmung, Tempo. Englische Begriffe versteht das Modell am besten.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="musik-text" class="form-label">Liedtext <span class="text-muted">(freiwillig)</span></label>
+                            <textarea class="form-control" id="musik-text" name="text" rows="4" maxlength="4096"
+                                      placeholder="[Strophe]&#10;…&#10;&#10;[Refrain]&#10;…"></textarea>
+                            <div class="form-text musik-klein">
+                                Leer lassen für ein Instrumentalstück. Abschnitte wie <code>[Strophe]</code>,
+                                <code>[Refrain]</code> oder <code>[Bridge]</code> helfen dem Modell beim Aufbau.
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label for="musik-sprache" class="form-label">Sprache des Gesangs</label>
+                                <select class="form-select" id="musik-sprache" name="sprache">
+                                    @foreach (var sprache in MusikModelle.Sprachen)
+                                    {
+                                        <option value="@sprache.Slug" selected="@(sprache.Slug == "de")">@sprache.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label for="musik-format" class="form-label">Dateiformat</label>
+                                <select class="form-select" id="musik-format" name="format">
+                                    @foreach (var format in MusikModelle.Formate)
+                                    {
+                                        <option value="@format.Slug" selected="@(format.Slug == "mp3")">@format.Name – @format.Hinweis</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="musik-dauer" class="form-label">
+                                Länge: <strong id="musik-dauer-text">2:00</strong>
+                            </label>
+                            <input type="range" class="form-range" id="musik-dauer" name="dauer"
+                                   min="10" max="@((int)Model.Dienst.HoechstSekunden)" step="10" value="120">
+                            <div class="form-text musik-klein">
+                                10 Sekunden bis @Model.HoechstMinuten Minuten.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="musik-schritte" class="form-label">
+                                Rechenschritte: <strong id="musik-schritte-text">@modell.SchritteVorgabe</strong>
+                            </label>
+                            <input type="range" class="form-range" id="musik-schritte" name="schritte"
+                                   min="@modell.SchritteMin" max="@modell.SchritteMax" step="1"
+                                   value="@modell.SchritteVorgabe">
+                            <div class="form-text musik-klein">
+                                Mehr Schritte heißt sauberer, aber langsamer. @modell.SchritteVorgabe sind für
+                                diese Fassung empfohlen.
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3 align-items-end">
+                            <div class="col-7">
+                                <label for="musik-startwert" class="form-label">Startwert</label>
+                                <input type="number" class="form-control" id="musik-startwert" name="startwert"
+                                       min="1" max="2147483647" placeholder="z. B. 4242" disabled>
+                            </div>
+                            <div class="col-5">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="musik-zufaellig" checked>
+                                    <label class="form-check-label musik-klein" for="musik-zufaellig">zufällig</label>
+                                </div>
+                            </div>
+                            <div class="form-text musik-klein">
+                                Derselbe Startwert mit denselben Einstellungen ergibt wieder dasselbe Lied.
+                            </div>
+                        </div>
+
+                        <input type="hidden" id="musik-modell" name="modell" value="@modell.Slug">
+
+                        <div class="alert alert-light py-2 px-3 musik-klein mb-3" id="musik-schaetzung">
+                            Geschätzte Rechenzeit: <strong>–</strong>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary" id="musik-los"
+                                    @(Model.Dienst.Verfuegbar ? "" : "disabled")>
+                                🎼 Lied erzeugen
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary d-none" id="musik-abbrechen">
+                                Abbrechen
+                            </button>
+                        </div>
+                        <p class="musik-klein text-muted mt-2 mb-0">
+                            Während ein Lied entsteht, ist das Sprachmodell für Chats kurz nicht erreichbar –
+                            beide passen nicht zugleich auf die Karte.
+                        </p>
+                    </form>
+                    <div class="alert alert-danger mt-3 d-none" id="musik-fehler"></div>
+                </div>
+            </div>
+        </div>
+
+        @* ---- rechts: Fortschritt und Ergebnis ------------------------------------------- *@
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 card-title">🎧 Ergebnis</h2>
+
+                    <div id="musik-arbeit" class="d-none">
+                        <p class="mb-1" id="musik-schritt">…</p>
+                        <div class="progress mb-2">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated"
+                                 id="musik-balken" role="progressbar" style="width: 0%"
+                                 aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                        <p class="musik-klein text-muted mb-0" id="musik-arbeit-hinweis"></p>
+                    </div>
+
+                    <p class="small text-muted mb-2 d-none" id="musik-ergebniszeit"></p>
+                    <div id="musik-stuecke" class="d-grid gap-3"></div>
+
+                    <p class="text-muted mb-0" id="musik-leer">
+                        Wähle in der Mitte deine Einstellungen – das Ergebnis erscheint hier.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <details class="mt-4">
+        <summary class="h5">Was hier eigentlich passiert</summary>
+        <p class="mt-2">
+            Es rechnet <a href="https://github.com/ace-step/ACE-Step-1.5" target="_blank" rel="noopener noreferrer">ACE-Step 1.5 XL</a>
+            auf der Radeon VII des Servers – ein Modell mit vier Milliarden Parametern, das aus
+            Beschreibung und Liedtext direkt Töne erzeugt, kein Zusammensetzen von Schnipseln.
+        </p>
+        <p>
+            Die Karte hat 16 GB und ist damit knapp dran: in der Spitze braucht ein Lauf gemessene
+            13,8 GB. Darum muss das Sprachmodell weichen, solange Musik entsteht, und darum läuft
+            immer nur ein Lied gleichzeitig. Die Rhythmus-Separierung rechnet dagegen allein auf dem
+            Prozessor und kann die ganze Zeit nebenher weiterlaufen.
+        </p>
+        <p class="mb-0">
+            Gemessen auf dieser Karte: 60 Sekunden Musik in 78,5 Sekunden, 180 Sekunden Musik in
+            133,6 Sekunden – ein längeres Lied entsteht also schneller als es dauert. Dazu kommt
+            einmal etwa eine Minute für das Laden der Modelle.
+        </p>
+    </details>
+
+    <noscript><p class="alert alert-warning mt-3">Diese Seite braucht JavaScript.</p></noscript>
+</div>
+
+@section Scripts {
+    <script src="~/js/grafikkarte.js" asp-append-version="true"></script>
+    <script src="~/js/musik.js" asp-append-version="true"></script>
+}

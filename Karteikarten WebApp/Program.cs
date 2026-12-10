@@ -126,6 +126,12 @@ builder.Services.AddSingleton<KartenKiAuftraege>();
 // Arbeitsordner werden regelmäßig und beim Start geleert (Services/Stems/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Stems.StemAuftraege>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Stems.StemAufraeumer>();
+// Musikerzeugung (Reiter „Musik erzeugen“): ACE-Step 1.5 XL auf der Grafikkarte, ein Lied
+// nach dem anderen, eigener Prozess über deploy/acestep/musiklauf.sh (Services/Musik/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Musik.MusikAuftraege>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Services.Musik.MusikAufraeumer>();
+// „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
+builder.Services.AddSingleton<Grafikkarte>();
 
 // Login über Cookies (ohne E-Mail-Bestätigung)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -1274,6 +1280,11 @@ app.MapGet("/kartenki/stand", (string? auftrag, int? ab, HttpContext c, KartenKi
         karten = karten.Skip(start).Select(k => new { v = k.Vorderseite, r = k.Rueckseite })
     });
 }).RequireAuthorization();
+
+// Der Stand der Grafikkarte für das Band auf den KI-Reitern (wwwroot/js/grafikkarte.js).
+// Ohne Anmeldung nicht interessant und ohne Kontobezug – reine Auslastungsanzeige.
+app.MapGet("/grafikkarte/stand", (Grafikkarte karte) => Results.Json(karte.Jetzt()))
+    .RequireAuthorization();
 
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +

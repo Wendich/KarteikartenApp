@@ -56,13 +56,15 @@ async function kontoSeite(seite, adresse) {
         await p.getByRole('button', { name: 'Registrieren', exact: true }).click();
         await p.waitForURL('**/konto/wiederherstellungscode');
 
-        // Der Reiter steht direkt über der Rhythmus-Separierung.
+        // Der Reiter steht direkt über „Musik erzeugen“ und damit über der Rhythmus-Separierung.
         await p.goto(base + '/');
         const reiter = (await p.locator('header .navbar-nav .nav-tab').allInnerTexts()).map(t => t.trim());
         const iDaw = reiter.findIndex(t => t.includes('openDAW'));
+        const iMusik = reiter.findIndex(t => t.includes('Musik erzeugen'));
         const iStem = reiter.findIndex(t => t.includes('Rhythmus-Separierung'));
-        assert.ok(iDaw >= 0 && iStem === iDaw + 1,
-            'openDAW muss direkt über der Rhythmus-Separierung stehen: ' + reiter.join('|'));
+        assert.ok(iDaw >= 0 && iMusik === iDaw + 1 && iStem === iMusik + 1,
+            'Die Musikwerkstatt muss in dieser Reihenfolge stehen – openDAW, Musik erzeugen, '
+            + 'Rhythmus-Separierung: ' + reiter.join('|'));
         assert.equal(await p.locator('#nav-daw').getAttribute('target'), '_blank',
             'openDAW soll in einem eigenen Fenster aufgehen.');
 

@@ -1756,3 +1756,53 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
 .stem-schlange .btn-link:hover {
     text-decoration: underline;
 }
+
+/* ---- Reiter „Musik erzeugen“ (/musik) ------------------------------------------------- */
+
+/* Verlauf links: ein Knopf je Lied mit Datum und Uhrzeit, wie bei der Spurtrennung.
+   Höchstens halbe Bildschirmhöhe, danach scrollt die Liste. */
+.musik-verlauf {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.musik-eintrag {
+    line-height: 1.25;
+    font-size: .8rem;
+}
+
+.musik-eintrag.active {
+    border-left-width: .25rem;
+}
+
+/* Die Spalte ist schmal: Hinweise darin eine Spur kleiner als sonst. */
+.musik-klein {
+    font-size: .75rem;
+}
+
+/* Ein fertiges Lied: Rahmen um Abspieler und Herunterladen-Knopf. */
+.musik-stueck {
+    border: 1px solid rgba(127, 127, 127, .35);
+    border-radius: .5rem;
+    padding: .6rem .75rem;
+}
+
+.musik-stueck audio {
+    height: 2.4rem;
+}
+
+/* ---- Das Band „Wofür wird die Grafikkarte gerade benutzt?“ ---------------------------- */
+/* Steht auf jedem KI-Reiter (Pages/Shared/_Grafikkarte.cshtml) und erklärt Wartezeiten:
+   auf der einen Radeon VII liegt entweder das Sprachmodell oder die Musikerzeugung. */
+.grafikkarte-band {
+    border-width: 1px;
+}
+
+.grafikkarte-symbol {
+    font-size: 1.35rem;
+    line-height: 1.2;
+}
+
+.grafikkarte-balken {
+    height: .5rem;
+}

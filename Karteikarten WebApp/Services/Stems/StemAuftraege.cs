@@ -155,6 +155,13 @@ public sealed partial class StemAuftraege : IDisposable
                 .Where(a => a.Benutzer == benutzer && a.Status is Stand.Wartet or Stand.Laeuft)
                 .OrderBy(a => a.Erstellt).ToList();
 
+    /// <summary>
+    /// true, solange irgendwo eine Trennung rechnet – für die Anzeige „wofür wird die
+    /// Grafikkarte gerade benutzt“ auf den KI-Reitern. Ohne Konto, weil es dabei nur um
+    /// die Auslastung des Servers geht, nicht um eigene Aufträge.
+    /// </summary>
+    public bool IrgendwoLaeuft => _auftraege.Values.Any(a => a.Status == Stand.Laeuft);
+
     /// <summary>Wie viele Lieder ein Konto gleichzeitig in der Schlange haben darf.</summary>
     public int SchlangeJeKonto => _schlangeJeKonto;
 
