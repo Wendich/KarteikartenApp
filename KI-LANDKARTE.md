@@ -80,6 +80,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Liedumbau/` | Reiter „Lied umbauen“ `/liedumbau`: eigenes Lied hochladen und daraus etwas Neues machen – Coverversion, einzelnen Abschnitt neu erzeugen oder ein neues Lied im selben Stil. Nur angemeldet. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
+| `Pages/DawWolke/` | Reiter „openDAW-Sicherung“ `/dawwolke`: Token erzeugen, gesicherte Projekte sehen und als `.odb`-Bündel oder ZIP herunterladen. Nur angemeldet. |
 | (kein Ordner) | `/manuals`: die Handbücher von openDAW, ausgeliefert aus `~/.local/share/blueprinthub/opendaw/manuals`. Nur angemeldet (außer `/manuals/fonts/…`). |
 | `Pages/Himmel/` | Reiter „Himmelskalender“ `/himmel`: Finsternisse und Sternschnuppen mit Datum + Linksammlung (alles in `Index.cshtml.cs`). Ohne Anmeldung. |
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
@@ -116,6 +117,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
 | `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung **und** Umbau: eine Warteschlange für beide Reiter (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
+| `DawWolke.cs` | openDAW-Sicherung: openDAWs Protokoll „Custom Server“ in C#, Dateien im Ordner des angemeldeten Kontos; dazu Projektliste und `.odb`-Bündel für die Seite. |
 | `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
@@ -440,6 +442,32 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **AGPL-3.0**: Wer die Anwendung über das Netz benutzt, hat Anspruch auf den Quelltext samt
   unserer Änderungen. Deshalb liegt `quelltext.tar.gz` neben dem Build und die Leiste bietet ihn an
   (`OnGetQuelltext`). Dieses Angebot nicht entfernen.
+- **Sicherung ins Konto** (`/dawwolke`, `Services/DawWolke.cs`, Dezember 2026): openDAW legt
+  Projekte sonst nur in den privaten Dateispeicher des Browsers (OPFS, `projects/v1/<uuid>/`) –
+  also an einen Browser auf einem Rechner. openDAW bringt dafür selbst „Backup & Sync → Custom
+  Server“ mit und liefert eine PHP-Vorlage; diese Seite kann kein PHP, deshalb ist das Protokoll
+  in C# nachgebaut. Wichtige Punkte:
+  * Endpunkt **`/dawwolke/opendaw.php`** – der Name ist Pflicht, openDAW hängt ihn selbst an
+    (`CustomServerDialogs.tsx`, `withFileName`). Aktionen: `alive`, `exists`, `download`, `list`
+    (GET) und `delete`, `upload`, `chunk`, `commit` (POST). Angemeldet wird mit dem Kopf
+    `X-OpenDAW-Token`, nicht mit dem Anmelde-Plätzchen; gespeichert ist nur der SHA-256-Hash
+    (Tabelle `DawWolkeSchluessel`, einer je Konto, wie bei der PC-Brücke).
+  * Dateien liegen als **`<Pfad>.bin`**, Ordner als Ordner, unter
+    `~/.local/share/blueprinthub/daw-wolke/<Kontonummer>/` (Einstellung `DawWolke:Ordner`,
+    Platz `DawWolke:KontingentMb`, Vorgabe 2 GB). `list` gibt die Namen **ohne** `.bin` zurück –
+    openDAW sucht darin nach `project.od` und `meta.json`.
+  * Pfadregeln wie in der PHP-Vorlage: keine leeren Stücke, keins darf mit einem Punkt beginnen
+    (sonst käme man an `.tmp` und `.sessions`), höchstens 200 Zeichen, keine Sonderzeichen.
+  * Die Seite liest den Katalog `projects/index.json` und baut für den Download ein
+    `.odb`-Bündel (ZIP mit `version`, `uuid` als 16 rohe Bytes, `project.od`, `meta.json`,
+    `image.bin`). **Samples sind nicht im Bündel**: in der Sicherung liegen sie als
+    `samples/<uuid>.wav`, im Bündel erwartet openDAW je Sample einen Ordner mit `audio.wav`,
+    `peaks.bin` und `meta.json` – `peaks.bin` lässt sich auf dem Server nicht berechnen.
+  * Die Kennung wird **der Reihe nach** in Bytes umgerechnet (`uuid.ts`, `UUID.parse`);
+    `Guid.ToByteArray` würde die ersten drei Felder umdrehen.
+  * Der Testserver bekommt in `entwicklung.sh` seinen eigenen Ordner
+    (`DawWolke__Ordner="$LAUF/daw-wolke"`), der mit der Test-Datenbank geleert wird – die
+    Kontonummern beginnen sonst wieder bei 1 und würden auf echte Ordner zeigen.
 - **Bauen**: `bash deploy/opendaw/einrichten.sh`. Das Skript holt den Quelltext und macht alle
   Änderungen selbst – jede ist im Skript begründet und liegt im Quellpaket bei:
   1. `vite.config.ts`: Auslieferungspfad `/daw/app/` statt `/`. **Achtung:** der Pfad steht fest

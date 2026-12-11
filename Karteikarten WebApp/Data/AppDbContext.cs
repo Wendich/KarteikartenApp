@@ -50,6 +50,9 @@ public class AppDbContext : DbContext
     public DbSet<DemoSpeicherung> DemoSpeicherungen { get; set; } = default!;
     public DbSet<PcBrueckeSchluessel> PcBrueckeSchluessel { get; set; } = default!;
 
+    /// <summary>Zugangstoken der openDAW-Sicherung, einer je Konto.</summary>
+    public DbSet<DawWolkeSchluessel> DawWolkeSchluessel { get; set; } = default!;
+
     /// <summary>Börsenspiel: ein Spielstand je Nutzer.</summary>
     public DbSet<BoersenDepot> BoersenDepots { get; set; } = default!;
 
@@ -114,6 +117,10 @@ public class AppDbContext : DbContext
             .HasKey(b => b.UserId);
         modelBuilder.Entity<PcBrueckeSchluessel>()
             .HasIndex(p => p.Hash).IsUnique();
+        modelBuilder.Entity<DawWolkeSchluessel>()
+            .HasKey(d => d.BenutzerId);
+        modelBuilder.Entity<DawWolkeSchluessel>()
+            .HasIndex(d => d.Hash).IsUnique();
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

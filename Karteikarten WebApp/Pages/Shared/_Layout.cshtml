@@ -96,12 +96,13 @@
     var stemAktiv = aktuelleSeite.StartsWith("/Stemtrennung", StringComparison.OrdinalIgnoreCase);
     var musikAktiv = aktuelleSeite.StartsWith("/Musik", StringComparison.OrdinalIgnoreCase);
     var umbauAktiv = aktuelleSeite.StartsWith("/Liedumbau", StringComparison.OrdinalIgnoreCase);
-    var dawAktiv = aktuelleSeite.StartsWith("/Daw", StringComparison.OrdinalIgnoreCase);
+    var dawWolkeAktiv = aktuelleSeite.StartsWith("/DawWolke", StringComparison.OrdinalIgnoreCase);
+    var dawAktiv = !dawWolkeAktiv && aktuelleSeite.StartsWith("/Daw", StringComparison.OrdinalIgnoreCase);
     var wetterAktiv = aktuelleSeite.StartsWith("/Wetter", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !umbauAktiv && !dawAktiv && !wetterAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !umbauAktiv && !dawAktiv && !dawWolkeAktiv && !wetterAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
@@ -203,6 +204,10 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(dawWolkeAktiv ? "active" : "")" asp-page="/DawWolke/Index"
+                           id="nav-dawwolke" title="Projekte von openDAW im Konto sichern und herunterladen">💾 openDAW-Sicherung</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>

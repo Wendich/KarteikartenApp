@@ -142,7 +142,10 @@ server_start() {
     fi
     [ -f "$APP/$DLL" ] || abbruch "Es gibt noch keinen Build: erst 'bauen' aufrufen."
     mkdir -p "$LAUF"
-    [ "$frisch" -eq 1 ] && rm -f "$TEST_DB" "$TEST_DB"-shm "$TEST_DB"-wal
+    # Mit der Datenbank gehen auch die Sicherungen von openDAW: ihre Ordner sind nach der
+    # Kontonummer benannt, und die Nummern beginnen in einer frischen Datenbank wieder bei 1.
+    [ "$frisch" -eq 1 ] && rm -f "$TEST_DB" "$TEST_DB"-shm "$TEST_DB"-wal \
+        && rm -rf "$LAUF/daw-wolke"
 
     # Wichtig: Port per Kommandozeile (schlägt appsettings), contentRoot aufs
     # Projekt (sonst fehlt wwwroot), Ausgabe in Datei (eine Pipe killt den Server).
@@ -151,6 +154,7 @@ server_start() {
         ASPNETCORE_ENVIRONMENT=Development \
         Logging__LogLevel__Default=Warning \
         ConnectionStrings__DefaultConnection="Data Source=$TEST_DB" \
+        DawWolke__Ordner="$LAUF/daw-wolke" \
         exec setsid dotnet "$DLL" --urls "http://127.0.0.1:$PORT" \
              --contentRoot "$APP" >"$SERVER_LOG" 2>&1
     ) &

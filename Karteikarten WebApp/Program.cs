@@ -190,6 +190,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // openDAW-Sicherung: eine Sicherung sind viele kleine Aufrufe (Stücke zu 1 MiB, vier
+    // gleichzeitig). Begrenzt wird je Token, nicht je IP – zwei PCs teilen sich oft eine.
+    options.AddPolicy("daw-wolke", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(kontext.Request.Headers["X-OpenDAW-Token"].ToString()))),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 1200, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -684,6 +690,14 @@ using (var scope = app.Services.CreateScope())
         );
         CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PcBrueckeSchluessel_Hash"" ON ""PcBrueckeSchluessel"" (""Hash"");
     ");
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""DawWolkeSchluessel"" (
+            ""BenutzerId"" INTEGER NOT NULL CONSTRAINT ""PK_DawWolkeSchluessel"" PRIMARY KEY,
+            ""Hash"" TEXT NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_DawWolkeSchluessel_Hash"" ON ""DawWolkeSchluessel"" (""Hash"");
+    ");
 
     // Beim Start festhalten, welcher Quellstand tatsächlich läuft und welche
     // Datenbankdatei benutzt wird. Erscheint dieser Marker beim Start nicht,
@@ -1096,6 +1110,11 @@ if (Directory.Exists(dawHandbuch))
         if (HttpMethods.IsGet(kontext.Request.Method)) await kontext.Response.SendFileAsync(datei);
     });
 }
+
+// Die openDAW-Sicherung: openDAW sichert seine Projekte über diesen Endpunkt in den Ordner
+// des angemeldeten Kontos (Services/DawWolke.cs). Angemeldet wird dort mit dem Token von
+// /dawwolke, nicht mit dem Anmelde-Plätzchen - openDAW kennt nur diesen einen Kopf.
+Karteikarten_WebApp.Services.DawWolke.Registrieren(app);
 
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen });
 // Doppelte Inhalte vermeiden: /Werkzeuge und /werkzeuge sind sonst dieselbe Seite.

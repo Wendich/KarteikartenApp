@@ -63,9 +63,11 @@ async function kontoSeite(seite, adresse) {
         const iMusik = reiter.findIndex(t => t.includes('Musik erzeugen'));
         const iUmbau = reiter.findIndex(t => t.includes('Lied umbauen'));
         const iStem = reiter.findIndex(t => t.includes('Rhythmus-Separierung'));
-        assert.ok(iDaw >= 0 && iMusik === iDaw + 1 && iUmbau === iMusik + 1 && iStem === iUmbau + 1,
+        const iWolke = reiter.findIndex(t => t.includes('openDAW-Sicherung'));
+        assert.ok(iDaw >= 0 && iMusik === iDaw + 1 && iUmbau === iMusik + 1 && iStem === iUmbau + 1
+            && iWolke === iStem + 1,
             'Die Musikwerkstatt muss in dieser Reihenfolge stehen – openDAW, Musik erzeugen, '
-            + 'Lied umbauen, Rhythmus-Separierung: ' + reiter.join('|'));
+            + 'Lied umbauen, Rhythmus-Separierung, openDAW-Sicherung: ' + reiter.join('|'));
         assert.equal(await p.locator('#nav-daw').getAttribute('target'), '_blank',
             'openDAW soll in einem eigenen Fenster aufgehen.');
 
@@ -229,9 +231,121 @@ async function kontoSeite(seite, adresse) {
         const quelle = await p.request.fetch(base + '/daw?handler=Quelltext', { method: 'HEAD' });
         assert.equal(quelle.status(), 200, 'Das Quellpaket fehlt.');
 
+        // ---- openDAW-Sicherung (/dawwolke) ---------------------------------------------
+        // Dasselbe Protokoll, das openDAW für einen eigenen Server spricht, nur in C# und
+        // im Ordner des Kontos. Geprüft wird hier der ganze Weg: Token, Hin- und Rückweg
+        // einer Datei, die Liste (openDAW fragt sie nach „project.od“) und das Bündel.
+        const wolkeSeite = await kontext.newPage();
+        try {
+            const endpunkt = base + '/dawwolke/opendaw.php';
+            assert.equal((await wolkeSeite.request.get(endpunkt + '?action=alive',
+                { headers: { 'X-OpenDAW-Token': 'bhdaw_falsch' } })).status(), 401,
+                'Ein falscher Token muss 401 bekommen.');
+            assert.equal((await wolkeSeite.request.get(endpunkt + '?action=alive')).status(), 401,
+                'Ohne Token darf der Endpunkt nichts beantworten.');
+
+            await wolkeSeite.goto(base + '/dawwolke');
+            assert.match(await wolkeSeite.locator('#dawwolke-adresse').innerText(), /\/dawwolke\/opendaw\.php$/,
+                'Die Adresse für openDAW muss auf opendaw.php enden.');
+            assert.doesNotMatch(await wolkeSeite.locator('main').innerText(), /Testlied/,
+                'Dieses Konto hat noch nichts gesichert.');
+            await wolkeSeite.locator('#dawwolke-neu').click();
+            const token = (await wolkeSeite.locator('#dawwolke-token').innerText()).trim();
+            assert.match(token, /^bhdaw_[A-Za-z0-9_-]{20,}$/, 'Der Token sieht nicht richtig aus: ' + token);
+
+            const kopf = { 'X-OpenDAW-Token': token };
+            const lebt = await wolkeSeite.request.get(endpunkt + '?action=alive', { headers: kopf });
+            assert.equal(lebt.status(), 200, 'Mit Token muss „alive“ antworten.');
+            assert.equal((await lebt.json()).version, 1, 'Die Fassung des Protokolls ist nicht 1.');
+
+            // Ein Projekt sichern, wie openDAW es täte: Katalog, Projektdatei, Beschreibung.
+            const kennungProjekt = '0189a0b1-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
+            const katalog = JSON.stringify({ [kennungProjekt]: { name: 'Testlied', modified: '2026-12-11T12:00:00.000Z' } });
+            const ablegen = async (pfad, daten) => {
+                const antwortLadung = await wolkeSeite.request.post(
+                    endpunkt + '?action=upload&path=' + encodeURIComponent(pfad),
+                    { headers: { ...kopf, 'Content-Type': 'application/octet-stream' }, data: daten });
+                assert.equal(antwortLadung.status(), 200, 'Hochladen scheiterte: ' + pfad);
+            };
+            await ablegen('projects/index.json', katalog);
+            await ablegen('projects/' + kennungProjekt + '/project.od', 'projektdaten');
+            await ablegen('projects/' + kennungProjekt + '/meta.json', '{"name":"Testlied"}');
+
+            const liste = await wolkeSeite.request.get(
+                endpunkt + '?action=list&path=' + encodeURIComponent('projects/' + kennungProjekt),
+                { headers: kopf });
+            const namen = (await liste.json()).names;
+            assert.ok(namen.includes('project.od') && namen.includes('meta.json'),
+                'openDAW sucht in der Liste nach „project.od“ und „meta.json“: ' + namen.join('|'));
+            const zurueck = await wolkeSeite.request.get(
+                endpunkt + '?action=download&path=' + encodeURIComponent('projects/' + kennungProjekt + '/project.od'),
+                { headers: kopf });
+            assert.equal(await zurueck.text(), 'projektdaten', 'Der Rückweg liefert andere Bytes.');
+            assert.equal((await wolkeSeite.request.get(endpunkt + '?action=download&path=gibtesnicht',
+                { headers: kopf })).status(), 404, 'Eine fehlende Datei muss 404 sein.');
+            // Punkte am Anfang eines Pfadstücks wären der Weg zu .tmp und .sessions.
+            assert.equal((await wolkeSeite.request.get(endpunkt + '?action=exists&path=' + encodeURIComponent('.tmp'),
+                { headers: kopf })).status(), 400, 'Versteckte Ordner müssen abgelehnt werden.');
+
+            // Stückweises Hochladen: alles über 1 MiB schneidet openDAW selbst in Stücke und
+            // setzt sie mit „commit“ wieder zusammen (so kommen die Samples herüber).
+            const sitzung = crypto.randomUUID();
+            const stueckA = 'A'.repeat(1000), stueckB = 'B'.repeat(500);
+            for (const [index, daten] of [[0, stueckA], [1, stueckB]]) {
+                const antwortStueck = await wolkeSeite.request.post(
+                    endpunkt + '?action=chunk&session=' + sitzung + '&index=' + index,
+                    { headers: { ...kopf, 'Content-Type': 'application/octet-stream' }, data: daten });
+                assert.equal(antwortStueck.status(), 200, 'Ein Stück wurde nicht angenommen.');
+            }
+            const zusammen = await wolkeSeite.request.post(
+                endpunkt + '?action=commit&session=' + sitzung + '&path=' + encodeURIComponent('samples/gross')
+                + '&count=2&size=' + (stueckA.length + stueckB.length),
+                { headers: kopf });
+            assert.equal(zusammen.status(), 200, 'Die Stücke ließen sich nicht zusammensetzen.');
+            const gross = await wolkeSeite.request.get(
+                endpunkt + '?action=download&path=' + encodeURIComponent('samples/gross'), { headers: kopf });
+            assert.equal(await gross.text(), stueckA + stueckB,
+                'Die zusammengesetzte Datei stimmt nicht mit den Stücken überein.');
+            // Eine falsche Gesamtgröße darf nichts ablegen.
+            const sitzungB = crypto.randomUUID();
+            await wolkeSeite.request.post(endpunkt + '?action=chunk&session=' + sitzungB + '&index=0',
+                { headers: { ...kopf, 'Content-Type': 'application/octet-stream' }, data: 'xyz' });
+            assert.equal((await wolkeSeite.request.post(
+                endpunkt + '?action=commit&session=' + sitzungB + '&path=falsch&count=1&size=99',
+                { headers: kopf })).status(), 409, 'Eine falsche Größe muss 409 geben.');
+
+            // Löschen nimmt Datei und Ordner mit.
+            assert.equal((await wolkeSeite.request.post(
+                endpunkt + '?action=delete&path=' + encodeURIComponent('samples/gross'),
+                { headers: kopf })).status(), 200, 'Löschen scheiterte.');
+            assert.equal((await (await wolkeSeite.request.get(
+                endpunkt + '?action=exists&path=' + encodeURIComponent('samples/gross'),
+                { headers: kopf })).json()).exists, false, 'Die gelöschte Datei ist noch da.');
+
+            // Die Seite zeigt das Projekt jetzt und gibt es als Bündel heraus.
+            await wolkeSeite.goto(base + '/dawwolke');
+            assert.match(await wolkeSeite.locator('#dawwolke-projekte').innerText(), /Testlied/,
+                'Das gesicherte Projekt steht nicht in der Liste.');
+            const buendel = await wolkeSeite.request.get(base + '/dawwolke?handler=Buendel&id=' + kennungProjekt);
+            assert.equal(buendel.status(), 200, 'Das Bündel lässt sich nicht herunterladen.');
+            const bytes = await buendel.body();
+            assert.equal(bytes.subarray(0, 2).toString('latin1'), 'PK', 'Ein .odb-Bündel ist ein ZIP.');
+            assert.match(buendel.headers()['content-disposition'] || '', /Testlied\.odb/,
+                'Das Bündel soll nach dem Projekt heißen.');
+            assert.equal((await wolkeSeite.request.get(base + '/dawwolke?handler=Alles')).status(), 200,
+                'Die ganze Sicherung als ZIP fehlt.');
+
+            // Nach dem Widerrufen gilt der Token nicht mehr.
+            await wolkeSeite.locator('#dawwolke-widerrufen').click();
+            assert.equal((await wolkeSeite.request.get(endpunkt + '?action=alive', { headers: kopf })).status(), 401,
+                'Ein widerrufener Token muss abgelehnt werden.');
+        } finally {
+            await wolkeSeite.close();
+        }
+
         await p.screenshot({ path: (process.env.TEST_ARTIFACTS || '/tmp') + '/opendaw.png', fullPage: false });
         console.log('OK: openDAW isoliert ausgeliefert, Modelle, Plugins, Handbücher und Quelltext'
-            + ' vom eigenen Server.');
+            + ' vom eigenen Server; Sicherung ins Konto mit Token, Liste und Bündel.');
     } finally {
         await browser.close();
     }

@@ -1,0 +1,122 @@
+@page
+@model Karteikarten_WebApp.Pages.DawWolke.IndexModel
+@{
+    ViewData["Title"] = "openDAW-Sicherung";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<h1>💾 openDAW-Sicherung</h1>
+<p>
+    openDAW speichert deine Projekte sonst nur im <strong>Speicher deines Browsers</strong> –
+    auf genau diesem Rechner, in genau diesem Browser. Ein zweiter PC sieht davon nichts, und
+    „Browserdaten löschen“ nimmt alles mit. Mit dieser Sicherung liegen Projekte, Samples und
+    Presets stattdessen <strong>in deinem Konto hier</strong>: einmal auf dem einen Rechner
+    sichern, auf dem anderen anmelden und wieder abholen.
+</p>
+
+<h2 class="h4 mt-4">1. Token</h2>
+@if (Model.NeuerToken is not null)
+{
+    <div class="alert alert-success">
+        <p class="mb-2"><strong>Dein neuer Token – jetzt kopieren.</strong> Er wird nur als Prüfwert
+            gespeichert und lässt sich später nicht mehr anzeigen.</p>
+        <pre class="bg-body-tertiary p-2 rounded mb-2"><code id="dawwolke-token">@Model.NeuerToken</code></pre>
+        <p class="small mb-0">Trag ihn auf jedem Rechner ein, der mitsichern soll. Verloren? Dann hier
+            einen neuen erzeugen und überall neu eintragen – der alte gilt dann nicht mehr.</p>
+    </div>
+}
+else if (Model.TokenErstellt is not null)
+{
+    <p id="dawwolke-stand">Es gibt einen Token, erzeugt am
+        <strong>@Model.TokenErstellt.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</strong>.
+        Angezeigt wird er nicht mehr – gespeichert ist nur sein Prüfwert.</p>
+}
+else
+{
+    <p id="dawwolke-stand">Noch kein Token erzeugt.</p>
+}
+<form method="post" class="d-flex gap-2 flex-wrap">
+    <button type="submit" class="btn btn-primary" asp-page-handler="Neu" id="dawwolke-neu">
+        @(Model.TokenErstellt is null ? "Token erzeugen" : "Neuen Token erzeugen")
+    </button>
+    @if (Model.TokenErstellt is not null)
+    {
+        <button type="submit" class="btn btn-outline-danger" asp-page-handler="Widerrufen"
+                id="dawwolke-widerrufen">Token widerrufen</button>
+    }
+</form>
+
+<h2 class="h4 mt-4">2. In openDAW eintragen</h2>
+<p class="mb-2">Im Reiter <a asp-page="/Daw/Index" target="_blank" rel="noopener">openDAW</a>:
+    <strong>Dashboard</strong> → Abschnitt <strong>Backup &amp; Sync</strong> → <strong>Custom Server</strong>
+    → im Hinweisfenster auf <strong>Sync</strong> → dann Adresse und Token eintragen und
+    <strong>Connect</strong> drücken.</p>
+<p class="mb-1"><strong>Adresse:</strong></p>
+<pre class="bg-body-tertiary p-2 rounded"><code id="dawwolke-adresse">@Model.Adresse</code></pre>
+<p class="small text-secondary">
+    Den Knopf „Accept and Download“ für die Server-Datei brauchst du <strong>nicht</strong> – die Datei
+    wäre für ein PHP-Webspace, hier macht die Website das selbst. Adresse und Token merkt sich openDAW
+    im Browser, du trägst sie je Rechner nur einmal ein. Danach genügt jedes Mal ein Druck auf
+    <strong>Custom Server</strong>, um neu zu sichern und Neues vom anderen Rechner zu holen.
+</p>
+
+<h2 class="h4 mt-4">3. Gesicherte Projekte</h2>
+<p class="small text-secondary">
+    Belegt: <strong id="dawwolke-belegt">@Karteikarten_WebApp.Pages.DawWolke.IndexModel.Groesse(Model.BelegtBytes)</strong>
+    von @Karteikarten_WebApp.Pages.DawWolke.IndexModel.Groesse(Model.KontingentBytes) je Konto.
+</p>
+@if (Model.Projekte.Count == 0)
+{
+    <p id="dawwolke-leer" class="text-secondary">Noch nichts gesichert. Sobald du in openDAW einmal
+        gesichert hast, stehen die Projekte hier.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle" id="dawwolke-projekte">
+            <thead>
+            <tr>
+                <th scope="col">Projekt</th>
+                <th scope="col">Geändert</th>
+                <th scope="col">Größe</th>
+                <th scope="col">Auf diesen Rechner</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var projekt in Model.Projekte)
+            {
+                <tr>
+                    <td>@projekt.Name</td>
+                    <td>@Karteikarten_WebApp.Pages.DawWolke.IndexModel.Datum(projekt.Geaendert)</td>
+                    <td>@Karteikarten_WebApp.Pages.DawWolke.IndexModel.Groesse(projekt.Bytes)</td>
+                    <td>
+                        @if (projekt.Vollstaendig)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" asp-page-handler="Buendel"
+                               asp-route-id="@projekt.Kennung">⬇️ Bündel (.odb)</a>
+                        }
+                        else
+                        {
+                            <span class="text-danger small">Dateien fehlen</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="small text-secondary">
+        Ein <code>.odb</code>-Bündel öffnest du in openDAW mit <strong>Open Bundle File from Disk…</strong> –
+        auch auf einem Rechner ohne Anmeldung. Es enthält das Projekt selbst; <strong>Samples</strong> sind
+        nicht darin, die holt openDAW über dieselbe Sicherung („Custom Server“) auf den anderen Rechner.
+    </p>
+}
+<p>
+    <a class="btn btn-outline-secondary" asp-page-handler="Alles" id="dawwolke-alles">⬇️ Ganze Sicherung als ZIP</a>
+    <span class="small text-secondary ms-2">Alle gesicherten Dateien, zum Wegkopieren auf eine eigene Platte.</span>
+</p>
+
+<div class="alert alert-warning mt-4">
+    <strong>Wer den Token hat, kommt an die Sicherung.</strong> Er ist ein Passwort: nicht weitergeben,
+    nicht in einen Chat kopieren. Und solange nichts gesichert ist, liegt ein Projekt weiterhin nur im
+    Browser – sichere es nach größeren Änderungen.
+</div>
