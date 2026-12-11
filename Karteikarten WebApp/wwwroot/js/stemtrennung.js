@@ -289,15 +289,44 @@
 
     // ---- Datei wählen, auch per Ziehen ----------------------------------------------------
 
+    // Die Grenze des Servers (Stems:HoechstMb). Eine Datei darueber nimmt der Server nicht an,
+    // und ueber dem Groessenlimit der Anfrage bricht sie sogar ohne Begruendung ab - darum
+    // sagt die Seite es schon bei der Wahl.
+    function hoechstBytes() {
+        var wert = parseInt(dateifeld.getAttribute('data-hoechst-bytes'), 10);
+        return isFinite(wert) && wert > 0 ? wert : 0;
+    }
+
+    function zuGross(datei) {
+        var grenze = hoechstBytes();
+        return grenze > 0 && datei.size > grenze;
+    }
+
+    function grenzeText() {
+        return 'Die Datei ist größer als '
+            + (dateifeld.getAttribute('data-hoechst-mb') || '50') + ' MB.';
+    }
+
     function dateiZeigen() {
         var dateien = dateifeld.files;
         if (!dateien || !dateien.length) { dateiname.textContent = ''; return; }
-        var bytes = 0;
-        for (var i = 0; i < dateien.length; i++) bytes += dateien[i].size;
+        var bytes = 0, zuGrosse = [];
+        for (var i = 0; i < dateien.length; i++) {
+            bytes += dateien[i].size;
+            if (zuGross(dateien[i])) zuGrosse.push(dateien[i].name);
+        }
         var mb = (bytes / 1024 / 1024).toFixed(1);
         dateiname.textContent = dateien.length === 1
             ? dateien[0].name + ' · ' + mb + ' MB'
             : dateien.length + ' Lieder · ' + mb + ' MB zusammen';
+        if (zuGrosse.length) {
+            dateiname.textContent += ' – ' + grenzeText()
+                + ' Zu groß: ' + zuGrosse.join(', ')
+                + '. Wandle sie vorher in MP3 um (eine WAV-Datei ist etwa zehnmal so groß).';
+            dateiname.classList.add('text-danger');
+        } else {
+            dateiname.classList.remove('text-danger');
+        }
     }
     dateifeld.addEventListener('change', dateiZeigen);
 
@@ -353,6 +382,14 @@
         }
 
         var datei = dateien[nr];
+        if (zuGross(datei)) {
+            // Gar nicht erst hochladen: der Server bricht die Anfrage sonst am Groessenlimit
+            // ab, und das kommt ohne Begruendung zurueck.
+            schiefgegangen.push('„' + datei.name + '“: ' + grenzeText()
+                + ' Wandle sie vorher in MP3 um.');
+            nacheinanderHochladen(dateien, nr + 1, schiefgegangen);
+            return;
+        }
         arbeitstitel.textContent = dateien.length > 1
             ? datei.name + ' (' + (nr + 1) + ' von ' + dateien.length + ')'
             : datei.name;
@@ -385,8 +422,17 @@
             var antwort = {};
             try { antwort = JSON.parse(anfrage.responseText); } catch (e) { /* unerwartete Antwort */ }
             if (anfrage.status !== 200 || !antwort.id) {
-                schiefgegangen.push('„' + datei.name + '“: '
-                    + (antwort.fehler || 'Das hat nicht geklappt.'));
+                // 413 und 302 kommen ohne JSON: zu grosse Anfrage, oder die Anmeldung ist
+                // abgelaufen und der Server hat auf die Anmeldeseite geschickt.
+                var grund = antwort.fehler
+                    || (anfrage.status === 413
+                        ? grenzeText() + ' Wandle sie vorher in MP3 um.'
+                        : anfrage.status === 401 || anfrage.status === 403
+                            ? 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.'
+                            : anfrage.status === 429
+                                ? 'Zu viele Anfragen in kurzer Zeit. Bitte kurz warten.'
+                                : 'Das hat nicht geklappt (Antwort ' + anfrage.status + ').');
+                schiefgegangen.push('„' + datei.name + '“: ' + grund);
             } else if (!auftrag) {
                 // Das erste angenommene Lied bekommt die rechte Spalte.
                 auftrag = antwort.id;

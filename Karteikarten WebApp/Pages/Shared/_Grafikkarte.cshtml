@@ -34,16 +34,14 @@
         <div class="flex-grow-1">
             <strong id="grafikkarte-titel">@stand.Titel</strong>
             <span class="d-block small" id="grafikkarte-text">@stand.Text</span>
-            @if (stand.VramGesamtMib is > 0)
-            {
-                <span class="d-block small text-body-secondary" id="grafikkarte-vram">
-                    Grafikspeicher: @stand.VramMib von @stand.VramGesamtMib MiB belegt
-                </span>
-            }
-            else
-            {
-                <span class="d-block small text-body-secondary" id="grafikkarte-vram"></span>
-            }
+            <span class="d-block small text-body-secondary" id="grafikkarte-vram">@stand.VramText</span>
+            @* Der Balken des Grafikspeichers – schmal, damit er den Fortschrittsbalken der
+               Musik darunter nicht nachmacht. *@
+            <div class="progress grafikkarte-vram-balken mt-1 @(stand.VramProzent >= 0 ? "" : "d-none")"
+                 id="grafikkarte-vram-balken" role="img" aria-label="@stand.VramText">
+                <div class="progress-bar bg-secondary" id="grafikkarte-vram-balken-innen"
+                     style="width: @(stand.VramProzent >= 0 ? stand.VramProzent : 0)%"></div>
+            </div>
         </div>
     </div>
     <div class="progress mt-2 grafikkarte-balken @(stand.Prozent >= 0 ? "" : "d-none")" id="grafikkarte-balken">

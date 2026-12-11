@@ -149,12 +149,17 @@ server_start() {
 
     # Wichtig: Port per Kommandozeile (schlägt appsettings), contentRoot aufs
     # Projekt (sonst fehlt wwwroot), Ausgabe in Datei (eine Pipe killt den Server).
+    #
+    # Die Arbeitsordner des Testservers stehen in appsettings.Development.json
+    # ("Stems:Arbeit", "Musik:Arbeit", "DawWolke:Ordner" – alle unter /tmp/blueprinthub-dev).
+    # Das muss so bleiben: MusikAufraeumer leert seinen Arbeitsordner beim Start restlos,
+    # mit dem Vorgabepfad würde jeder Teststart der laufenden Website die Dateien
+    # wegräumen. (StemAufraeumer löscht nur Altes und wäre harmlos.)
     (
         cd "$APP" || exit 1
         ASPNETCORE_ENVIRONMENT=Development \
         Logging__LogLevel__Default=Warning \
         ConnectionStrings__DefaultConnection="Data Source=$TEST_DB" \
-        DawWolke__Ordner="$LAUF/daw-wolke" \
         exec setsid dotnet "$DLL" --urls "http://127.0.0.1:$PORT" \
              --contentRoot "$APP" >"$SERVER_LOG" 2>&1
     ) &

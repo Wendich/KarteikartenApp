@@ -15,6 +15,8 @@
     var titel = document.getElementById('grafikkarte-titel');
     var text = document.getElementById('grafikkarte-text');
     var vram = document.getElementById('grafikkarte-vram');
+    var vramBalken = document.getElementById('grafikkarte-vram-balken');
+    var vramInnen = document.getElementById('grafikkarte-vram-balken-innen');
     var balken = document.getElementById('grafikkarte-balken');
     var innen = document.getElementById('grafikkarte-balken-innen');
 
@@ -36,11 +38,15 @@
         if (symbol) symbol.textContent = stand.symbol || '';
         if (titel) titel.textContent = stand.titel || '';
         if (text) text.textContent = stand.text || '';
-        if (vram) {
-            vram.textContent = stand.vramGesamtMib
-                ? 'Grafikspeicher: ' + stand.vramMib + ' von ' + stand.vramGesamtMib + ' MiB belegt'
-                : '';
+        // Den Satz schreibt der Server (Services/Grafikkarte.cs), damit Seite und
+        // Nachfuehrung nicht zweimal dasselbe formatieren.
+        if (vram) vram.textContent = stand.vramText || '';
+        var vramProzent = typeof stand.vramProzent === 'number' ? stand.vramProzent : -1;
+        if (vramBalken) {
+            vramBalken.classList.toggle('d-none', vramProzent < 0);
+            if (stand.vramText) vramBalken.setAttribute('aria-label', stand.vramText);
         }
+        if (vramInnen && vramProzent >= 0) vramInnen.style.width = vramProzent + '%';
         var prozent = typeof stand.prozent === 'number' ? stand.prozent : -1;
         if (balken) balken.classList.toggle('d-none', prozent < 0);
         if (innen && prozent >= 0) {

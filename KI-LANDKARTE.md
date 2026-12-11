@@ -86,7 +86,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Community/` | Chat-Kanäle, Profil, Entdecken, Sicherheit. |
 | `Pages/ApiChat/` | KI-Chat mit eigenem API-Schlüssel. |
 | `Pages/Konto/` | Login, Registrieren, Passwort, KI-Einstellungen, PC-Brücke, Konto löschen. Sicherheitskritisch. |
-| `Pages/Statistik/` | Besucherstatistik (Umami). |
+| `Pages/Statistik/` | Besucherstatistik (Umami), nur für ADM. Siehe Abschnitt „Besucherstatistik“. |
 | `Pages/Info.cshtml` | „Info & Wiki“. |
 | `Pages/Impressum`, `Privacy`, `Nutzungsbedingungen` | Rechtstexte. Nur auf ausdrücklichen Wunsch ändern. |
 | `Pages/Taschenrechner/` | Nur noch Weiterleitung auf `/werkzeuge/rechner`. |
@@ -565,6 +565,23 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   es dauert. Daraus kommt die Schätzung in `MusikModelle.SchaetzungSekunden`; was über der
   Zeitgrenze (`Musik:ZeitgrenzeMinuten`, Vorgabe 45) liegt, wird **vorher** abgelehnt statt
   nach einer halben Stunde abgebrochen – die Lehre aus der Spurtrennung.
+- **Sporadisches Brummen – darum rechnet erzeugen.py nach**: dieselben Einstellungen liefern
+  meist Musik, manchmal eine Datei, in der fast alle Energie unter 100 Hz liegt. Beim Umbau
+  eines hochgeladenen Liedes war es am 11.12.2026 etwa **jedes zweite** Ergebnis. Gemessen:
+  erster Lauf 100 % unter 100 Hz, zweiter Lauf mit neuem Startwert 60 % unter / 12 % über
+  500 Hz und einwandfrei – es hängt also am **Startwert**, nicht an der Aufgabe. `erzeugen.py`
+  prüft deshalb jedes Ergebnis selbst (`klang_messen`: Energieanteile per rfft) und rechnet bis
+  zu **viermal** mit neuem Startwert neu, statt den Auftrag scheitern zu lassen. Nur wenn alle
+  vier brummen, steht in `ergebnis.json` `ok:false` samt `meldung`, und die Website zeigt genau
+  diese Meldung (`MeldungAusErgebnis`). **Die Zeitgrenze kennt den Faktor**: `Schaetzung * 5`,
+  mindestens 8 Minuten – sonst stirbt der Lauf mitten im dritten Versuch.
+- **Abbrechen**: „Dieses Lied abbrechen“ für den laufenden Auftrag, „Ganze Reihe abbrechen“
+  (`?handler=AlleAbbrechen` → `AlleAbbrechen(benutzer, arten…)`) sobald mehr als einer offen
+  ist, und im Verlauf links hat jeder offene Eintrag ein ✕ (`?handler=Abbrechen&id=…`).
+  Das ✕ steht **neben** dem Eintrag, nicht darin: ein Knopf in einem Knopf wäre kein gültiges
+  HTML. `verlaufMarkieren` greift darum nur `button[data-id]`.
+- **Ohne Tagesgrenze**: die Konten **ADM** und **test** (`MusikAuftraege.KontoOhneTagesgrenze`,
+  `FreiHeute` gibt für sie `int.MaxValue`). Für alle anderen gilt `Musik:ProTag` (12).
 - **Mehrere Lieder nacheinander** (Feld „Wie viele Lieder nacheinander?“, `#musik-anzahl`,
   höchstens `MusikAuftraege.HoechstReihe` = 10, zusätzlich gedeckelt durch `FreiHeute` aus der
   Tagesgrenze `Musik:ProTag`, Vorgabe 12). Bei festem Startwert wird für jedes weitere Lied um
@@ -576,7 +593,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   hält den llama-Container an, rechnet und startet ihn in jedem Fall wieder (`trap`, auch bei
   Abbruch). Währenddessen steht der Grund in `grafikkarte.json`, und das Band
   `Pages/Shared/_Grafikkarte.cshtml` zeigt ihn auf `/musik`, `/stemtrennung` und `/kartenki`
-  (Auskunft `/grafikkarte/stand`, nachgeführt von `grafikkarte.js`). Die Spurtrennung rechnet
+  (Auskunft `/grafikkarte/stand`, nachgeführt von `grafikkarte.js`). Den Satz zum
+  **Grafikspeicher** schreibt der Server fertig (`Grafikkarte.VramSatz`): Gigabyte statt MiB,
+  Anteil, freier Rest und wer ihn hält – „12,1 von 16,0 GB belegt (75 %), 3,9 GB frei – davon
+  hält das Sprachmodell das meiste.“ Dazu ein schmaler Balken. Gemessen wird direkt am Treiber
+  (`/sys/class/drm/card*/device/mem_info_vram_used`), bei jeder Abfrage neu. Die Spurtrennung rechnet
   nur auf dem Prozessor und läuft nebenher weiter.
 - **`deploy/acestep/`** (eigenes Docker-Abbild `blueprinthub/acestep:gfx906`, 11,9 GB):
   `einrichten.sh` holt Quelltext, baut das Abbild und lädt ~30 GB Modelldateien nach
@@ -635,3 +656,38 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Formular, das Umschalten der Felder je Aufgabe, die Wahl der Anzahl samt vervielfachter
   Schätzung, die Dateiprüfung, die Abschnittsgrenzen und die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
+
+## Besucherstatistik (Umami, Stand 11. Dezember 2026)
+
+- **Umami 3.4.1** als Container auf diesem Server (`deploy/umami/`), Zugangsdaten in
+  `~/.config/blueprinthub/umami.json` (Abschnitt „Umami“, von Program.cs mitgelesen).
+  Seite `/statistik` – **nur für das Konto ADM** (`StatistikZugriff.IstAdm`, 403 für alle
+  anderen). Erfasst wird im Browser durch `wwwroot/js/umami-statistik.js`, das nur den
+  **Namen der Seite** an `/statistik/erfassen` schickt; der Server leitet an Umami weiter
+  (`UmamiDienst.ErfassenAsync`).
+- **Erfasst werden nur Seiten aus `StatistikSeiten.Erlaubt`** – eine Positivliste, kein
+  Filter. Seit 11.12.2026 sind **`/musik` und `/liedumbau`** dabei; weitergegeben wird auch
+  dort nur der Name der Seite, nie eine Beschreibung, ein Liedtext oder eine Datei. Kein
+  Erfassen bei DNT/GPC, nicht für ADM, nicht auf fremden Domains.
+- **Diese API-Typen sind in Umami 3.4 geprüft** (am laufenden Dienst durchprobiert):
+  `stats` (mit `comparison` für den Zeitraum davor), `pageviews?unit=day|hour`, und
+  `metrics?type=` **path, referrer, browser, os, device, country, region, city, entry, exit,
+  event, title**. **`url` und `host` gibt es dort nicht** (400). Deshalb holt der Dienst die
+  Aufschlüsselungen einzeln und **weich** (`WeichLesenAsync`): fällt eine aus, bleibt ihre
+  Liste leer, statt den ganzen Bericht umzubringen.
+- Die Seite zeigt: Aufrufe, Besucher, Besuche (je mit Vergleich zum Zeitraum davor), Seiten je
+  Besuch, Absprungrate, Ø Besuchsdauer, den **Verlauf** je Tag (bei „1 Tag“ je Stunde) mit
+  Balken, dazu Bereiche, Einstiegs- und Ausstiegsseiten, Herkunft, Länder, Geräte,
+  Betriebssysteme und Browser.
+- **Städte und Regionen zeigt die Seite bewusst nicht**, obwohl Umami sie kennt: bei
+  Besucherzahlen im einstelligen Bereich kommt eine Stadt einer Namensnennung nahe.
+- Test `Tests/umami.browser.cjs` (eigene Gruppe, `bash entwicklung.sh pruefen umami`) stellt
+  einen eigenen Umami-Ersatz samt eigener Test-App auf, **beide auf freien Ports**. Früher
+  standen dort feste Ports (Umami-Ersatz 3000, App 5108); das ging nicht mehr, seit das echte
+  Umami die 3000 hält (`EADDRINUSE`), und eine stehengebliebene Test-App auf 5108 führte dazu,
+  dass der nächste Lauf stillschweigend mit der falschen App redete. Darum zusätzlich: ein
+  Fehler **innerhalb** des Ersatzes wird gemerkt und am Ende gemeldet, nicht geworfen – sonst
+  stirbt der Prozess, ohne seine Test-App zu beenden.
+- Dass der Port frei wählbar ist, musste `UmamiOptionen.Gueltig` erlauben: die Prüfung verlangt
+  weiterhin `http://127.0.0.1/` (**nur die Schleifenadresse** – das ist die Zusage, dass die
+  Zahlen den Server nie verlassen), aber **keinen festen Port 3000** mehr.

@@ -86,8 +86,13 @@
 
                         <label class="form-label small mb-1" for="stem-datei">1. Lied oder mehrere auswählen</label>
                         <div id="stem-ablage" class="stem-ablage mb-1">
+                            @* data-hoechst-bytes: damit der Browser eine zu grosse Datei gleich
+                               abfaengt. Ohne das bricht die Anfrage erst am Groessenlimit des
+                               Servers ab - und das kommt ohne Begruendung zurueck. *@
                             <input class="form-control" type="file" id="stem-datei" name="datei"
-                                   accept="@StemPruefung.Dateidialog" multiple />
+                                   accept="@StemPruefung.Dateidialog" multiple
+                                   data-hoechst-bytes="@Model.Dienst.HoechstBytes"
+                                   data-hoechst-mb="@Model.HoechstMb" />
                             <p class="small text-muted mb-0 mt-2">
                                 Oder die Dateien einfach hierher ziehen – auch mehrere auf einmal, sie
                                 werden dann hintereinander getrennt. Erlaubt: MP3, WAV, FLAC, M4A, MP4,

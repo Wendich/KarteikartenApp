@@ -1803,6 +1803,12 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
     line-height: 1.2;
 }
 
+/* Der schmale Balken fuer den Grafikspeicher im Band. */
+.grafikkarte-vram-balken {
+    height: .35rem;
+    max-width: 22rem;
+}
+
 .grafikkarte-balken {
     height: .5rem;
 }

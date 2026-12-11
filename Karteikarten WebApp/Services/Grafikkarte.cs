@@ -22,8 +22,11 @@ public sealed class Grafikkarte(IConfiguration einstellungen, Musik.MusikAuftrae
 {
     /// <param name="Zustand">frei, musik, uebergabe, wechsel oder sprachmodell.</param>
     /// <param name="Prozent">Fortschritt der Musikerzeugung, oder -1.</param>
+    /// <param name="VramText">Fertiger Satz zum Anzeigen, oder leer, wenn der Treiber schweigt.</param>
+    /// <param name="VramProzent">Anteil des belegten Grafikspeichers, oder -1.</param>
     public sealed record Stand(string Zustand, string Symbol, string Titel, string Text,
-        int Prozent, bool Spurtrennung, long? VramMib, long? VramGesamtMib);
+        int Prozent, bool Spurtrennung, long? VramMib, long? VramGesamtMib,
+        string VramText, int VramProzent);
 
     private static readonly Dictionary<string, string> Sprachmodelle = new()
     {
@@ -92,7 +95,34 @@ public sealed class Grafikkarte(IConfiguration einstellungen, Musik.MusikAuftrae
         if (trennung)
             text += " Die Rhythmus-Separierung läuft nebenher weiter – sie rechnet nur auf dem Prozessor.";
         var (belegt, gesamt) = Vram();
-        return new Stand(zustand, symbol, titel, text, prozent, trennung, belegt, gesamt);
+        var (vramText, vramProzent) = VramSatz(zustand, belegt, gesamt);
+        return new Stand(zustand, symbol, titel, text, prozent, trennung, belegt, gesamt,
+            vramText, vramProzent);
+    }
+
+    /// <summary>
+    /// Der Satz unter dem Band. In Gigabyte statt MiB, mit freiem Rest und Anteil, und mit dem
+    /// Hinweis, wer den Speicher gerade hält – „12,0 von 16,0 GB belegt“ allein lässt sonst
+    /// jeden rätseln, warum die Karte im Leerlauf drei Viertel voll ist (es ist das
+    /// Sprachmodell, das dort dauerhaft liegt).
+    /// </summary>
+    private static (string Text, int Prozent) VramSatz(string zustand, long? belegtMib, long? gesamtMib)
+    {
+        if (belegtMib is not { } belegt || gesamtMib is not { } gesamt || gesamt <= 0)
+            return ("", -1);
+        var de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        var anteil = (int)Math.Round(belegt * 100.0 / gesamt);
+        var wer = zustand switch
+        {
+            "musik" => " – davon hat die Musikerzeugung das meiste",
+            "uebergabe" => " – die Karte wird gerade geräumt",
+            "sprachmodell" => " – davon hält das Sprachmodell das meiste",
+            _ => ""
+        };
+        var text = $"Grafikspeicher: {(belegt / 1024.0).ToString("N1", de)} von "
+                   + $"{(gesamt / 1024.0).ToString("N1", de)} GB belegt ({anteil} %), "
+                   + $"{((gesamt - belegt) / 1024.0).ToString("N1", de)} GB frei{wer}.";
+        return (text, Math.Clamp(anteil, 0, 100));
     }
 
     private static System.Text.Json.Nodes.JsonObject? Lesen(string pfad)
