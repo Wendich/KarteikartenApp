@@ -26,6 +26,7 @@
     var schaetzungfeld = document.getElementById('musik-schaetzung');
     var losknopf = document.getElementById('musik-los');
     var abbruchknopf = document.getElementById('musik-abbrechen');
+    var alleAbbruchknopf = document.getElementById('musik-alle-abbrechen');
     var fehlerfeld = document.getElementById('musik-fehler');
 
     var arbeit = document.getElementById('musik-arbeit');
@@ -130,7 +131,8 @@
     }
 
     function verlaufMarkieren() {
-        verlaufFeld.querySelectorAll('button').forEach(function (knopf) {
+        // Nur die Eintraege selbst (die haben eine Kennung), nicht die Abbruchkreuze.
+        verlaufFeld.querySelectorAll('button[data-id]').forEach(function (knopf) {
             knopf.classList.toggle('active', knopf.dataset.id === (angezeigt || auftrag));
         });
     }
@@ -158,7 +160,27 @@
             knopf.appendChild(mitte);
             knopf.appendChild(unten);
             knopf.addEventListener('click', function () { eintragZeigen(e.id); });
-            verlaufFeld.appendChild(knopf);
+
+            // Ein offener Auftrag laesst sich einzeln aus der Schlange nehmen. Der Knopf steht
+            // neben dem Eintrag, nicht darin: ein Knopf in einem Knopf ist kein gueltiges HTML.
+            if (!e.offen) {
+                verlaufFeld.appendChild(knopf);
+                return;
+            }
+            var zeile = document.createElement('div');
+            zeile.className = 'd-flex align-items-stretch gap-1';
+            knopf.classList.add('flex-grow-1');
+            knopf.style.minWidth = '0';
+            var weg = document.createElement('button');
+            weg.type = 'button';
+            weg.className = 'btn btn-outline-danger btn-sm musik-eintrag';
+            weg.title = 'Diesen Auftrag abbrechen';
+            weg.setAttribute('aria-label', 'Auftrag abbrechen');
+            weg.textContent = '✕';
+            weg.addEventListener('click', function () { abbrechen(e.id); });
+            zeile.appendChild(knopf);
+            zeile.appendChild(weg);
+            verlaufFeld.appendChild(zeile);
         });
         verlaufMarkieren();
     }
@@ -251,6 +273,10 @@
         if (laufender) {
             var offen = stand.stand === 'wartet' || stand.stand === 'laeuft';
             zeige(abbruchknopf, offen);
+            // „Ganze Reihe abbrechen“ nur, wenn ueberhaupt mehr als eines offen ist.
+            if (alleAbbruchknopf) {
+                zeige(alleAbbruchknopf, offen && (stand.offene || 0) > 1);
+            }
             losknopf.disabled = offen;
             if (offen) {
                 arbeitZeigen(stand);
@@ -366,14 +392,27 @@
             });
     });
 
-    abbruchknopf.addEventListener('click', function () {
-        if (!auftrag) return;
+    // Abbrechen: einer, oder die ganze Reihe. Der Stand zeigt das Ergebnis ohnehin beim
+    // naechsten Takt, darum braucht hier nichts auf die Antwort zu warten.
+    function abbrechen(id) {
         var token = formular.querySelector('input[name="__RequestVerificationToken"]');
-        fetch(location.pathname + '?handler=Abbrechen&id=' + encodeURIComponent(auftrag), {
+        var adresse = id
+            ? location.pathname + '?handler=Abbrechen&id=' + encodeURIComponent(id)
+            : location.pathname + '?handler=AlleAbbrechen';
+        return fetch(adresse, {
             method: 'POST',
             headers: { 'RequestVerificationToken': token ? token.value : '', 'Accept': 'application/json' }
-        }).catch(function () { /* der Stand zeigt es ohnehin */ });
+        }).then(function () { verlaufLaden(); })
+            .catch(function () { /* der Stand zeigt es ohnehin */ });
+    }
+
+    abbruchknopf.addEventListener('click', function () {
+        if (auftrag) abbrechen(auftrag);
     });
+
+    if (alleAbbruchknopf) {
+        alleAbbruchknopf.addEventListener('click', function () { abbrechen(null); });
+    }
 
     // ---- Start ----------------------------------------------------------------------------
 

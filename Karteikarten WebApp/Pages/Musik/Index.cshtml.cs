@@ -146,6 +146,10 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
     public IActionResult OnPostAbbrechen(string? id)
         => new JsonResult(new { abgebrochen = Dienst.Abbrechen(id, User.Identity!.Name!) });
 
+    /// <summary>Bricht die ganze Reihe ab: alle noch offenen Aufträge dieses Reiters.</summary>
+    public IActionResult OnPostAlleAbbrechen()
+        => new JsonResult(new { abgebrochen = Dienst.AlleAbbrechen(User.Identity!.Name!, MusikAuftraege.Aufgabe.Neu) });
+
     /// <summary>Gibt ein fertiges Lied heraus – nur dem Konto, dem der Auftrag gehört.</summary>
     public IActionResult OnGetDatei(string? id, int nr)
     {

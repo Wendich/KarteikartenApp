@@ -35,6 +35,7 @@
     var schaetzungfeld = document.getElementById('umbau-schaetzung');
     var losknopf = document.getElementById('umbau-los');
     var abbruchknopf = document.getElementById('umbau-abbrechen');
+    var alleAbbruchknopf = document.getElementById('umbau-alle-abbrechen');
     var fehlerfeld = document.getElementById('umbau-fehler');
 
     var arbeit = document.getElementById('umbau-arbeit');
@@ -191,7 +192,8 @@
     }
 
     function verlaufMarkieren() {
-        verlaufFeld.querySelectorAll('button').forEach(function (knopf) {
+        // Nur die Eintraege selbst (die haben eine Kennung), nicht die Abbruchkreuze.
+        verlaufFeld.querySelectorAll('button[data-id]').forEach(function (knopf) {
             knopf.classList.toggle('active', knopf.dataset.id === (angezeigt || auftrag));
         });
     }
@@ -219,7 +221,27 @@
             knopf.appendChild(mitte);
             knopf.appendChild(unten);
             knopf.addEventListener('click', function () { eintragZeigen(e.id); });
-            verlaufFeld.appendChild(knopf);
+
+            // Ein offener Auftrag laesst sich einzeln aus der Schlange nehmen. Der Knopf steht
+            // neben dem Eintrag, nicht darin: ein Knopf in einem Knopf ist kein gueltiges HTML.
+            if (!e.offen) {
+                verlaufFeld.appendChild(knopf);
+                return;
+            }
+            var zeile = document.createElement('div');
+            zeile.className = 'd-flex align-items-stretch gap-1';
+            knopf.classList.add('flex-grow-1');
+            knopf.style.minWidth = '0';
+            var weg = document.createElement('button');
+            weg.type = 'button';
+            weg.className = 'btn btn-outline-danger btn-sm umbau-eintrag';
+            weg.title = 'Diesen Auftrag abbrechen';
+            weg.setAttribute('aria-label', 'Auftrag abbrechen');
+            weg.textContent = '✕';
+            weg.addEventListener('click', function () { abbrechen(e.id); });
+            zeile.appendChild(knopf);
+            zeile.appendChild(weg);
+            verlaufFeld.appendChild(zeile);
         });
         verlaufMarkieren();
     }
@@ -311,6 +333,10 @@
         if (laufender) {
             var offen = stand.stand === 'wartet' || stand.stand === 'laeuft';
             zeige(abbruchknopf, offen);
+            // „Ganze Reihe abbrechen“ nur, wenn ueberhaupt mehr als eines offen ist.
+            if (alleAbbruchknopf) {
+                zeige(alleAbbruchknopf, offen && (stand.offene || 0) > 1);
+            }
             losknopf.disabled = offen;
             if (offen) {
                 arbeitZeigen(stand);
@@ -429,7 +455,19 @@
             var antwort = null;
             try { antwort = JSON.parse(anfrage.responseText); } catch (e) { antwort = null; }
             if (anfrage.status < 200 || anfrage.status > 299 || !antwort || antwort.fehler) {
-                fehler(antwort && antwort.fehler ? antwort.fehler : 'Der Auftrag wurde nicht angenommen.');
+                // 413 und 401/403 kommen ohne JSON: zu grosse Anfrage, oder die Anmeldung ist
+                // abgelaufen. Ohne diese Faelle stuende hier nur „nicht angenommen“.
+                var grund = (antwort && antwort.fehler)
+                    || (anfrage.status === 413
+                        ? 'Die Datei ist zu groß. Wandle sie vorher in MP3 um '
+                          + '(eine WAV-Datei ist etwa zehnmal so groß).'
+                        : anfrage.status === 401 || anfrage.status === 403
+                            ? 'Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.'
+                            : anfrage.status === 429
+                                ? 'Zu viele Anfragen in kurzer Zeit. Bitte kurz warten.'
+                                : 'Der Auftrag wurde nicht angenommen (Antwort '
+                                  + anfrage.status + ').');
+                fehler(grund);
                 zeige(arbeit, false);
                 losknopf.disabled = false;
                 return;
@@ -456,14 +494,27 @@
         anfrage.send(daten);
     });
 
-    abbruchknopf.addEventListener('click', function () {
-        if (!auftrag) return;
+    // Abbrechen: einer, oder die ganze Reihe. Der Stand zeigt das Ergebnis ohnehin beim
+    // naechsten Takt, darum braucht hier nichts auf die Antwort zu warten.
+    function abbrechen(id) {
         var token = formular.querySelector('input[name="__RequestVerificationToken"]');
-        fetch(location.pathname + '?handler=Abbrechen&id=' + encodeURIComponent(auftrag), {
+        var adresse = id
+            ? location.pathname + '?handler=Abbrechen&id=' + encodeURIComponent(id)
+            : location.pathname + '?handler=AlleAbbrechen';
+        return fetch(adresse, {
             method: 'POST',
             headers: { 'RequestVerificationToken': token ? token.value : '', 'Accept': 'application/json' }
-        }).catch(function () { /* der Stand zeigt es ohnehin */ });
+        }).then(function () { verlaufLaden(); })
+            .catch(function () { /* der Stand zeigt es ohnehin */ });
+    }
+
+    abbruchknopf.addEventListener('click', function () {
+        if (auftrag) abbrechen(auftrag);
     });
+
+    if (alleAbbruchknopf) {
+        alleAbbruchknopf.addEventListener('click', function () { abbrechen(null); });
+    }
 
     // ---- Start ----------------------------------------------------------------------------
 

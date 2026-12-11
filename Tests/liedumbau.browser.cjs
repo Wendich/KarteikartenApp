@@ -126,6 +126,14 @@ async function kontoSeite(seite, adresse) {
         assert.match(await p.locator('#umbau-schaetzung').innerText(), /2:46/,
             'Bei einem Lied muss die alte Schätzung wieder dastehen.');
 
+        // Abbrechen: beide Knöpfe sind da und bleiben verborgen, solange nichts läuft.
+        assert.equal(await p.locator('#umbau-abbrechen').count(), 1, 'Der Abbruchknopf fehlt.');
+        assert.equal(await p.locator('#umbau-alle-abbrechen').count(), 1,
+            'Der Knopf für die ganze Reihe fehlt.');
+        assert.ok(await p.locator('#umbau-abbrechen').isHidden()
+            && await p.locator('#umbau-alle-abbrechen').isHidden(),
+            'Ohne laufenden Auftrag darf kein Abbruchknopf stehen.');
+
         await p.locator('#umbau-aufgabe-cover').check();
 
         // Der Reiter steht zwischen „Musik erzeugen“ und der Rhythmus-Separierung.
@@ -176,6 +184,17 @@ async function kontoSeite(seite, adresse) {
         }, lied);
         assert.equal(verkehrt.status, 400, 'Ein Abschnitt, der vorher endet, muss abgelehnt werden.');
         assert.match(verkehrt.text, /Abschnitt ist zu kurz/i, verkehrt.text);
+
+        // Abbrechen ohne Auftrag: beide Wege antworten ruhig mit „nichts abgebrochen“.
+        const abbruchAntwort = await p.request.post(base + '/liedumbau?handler=Abbrechen&id=gibtesnicht',
+            { headers: { RequestVerificationToken: token } });
+        assert.equal((await abbruchAntwort.json()).abgebrochen, false,
+            'Ein fremder Auftrag darf sich nicht abbrechen lassen.');
+        const reiheAntwort = await p.request.post(base + '/liedumbau?handler=AlleAbbrechen',
+            { headers: { RequestVerificationToken: token } });
+        assert.equal(reiheAntwort.status(), 200, 'Den Reihenabbruch muss es geben.');
+        assert.equal((await reiheAntwort.json()).abgebrochen, 0,
+            'Ohne offene Aufträge sind es null.');
 
         // Nichts davon darf einen Auftrag angelegt haben.
         const verlauf = await (await p.request.get(base + '/liedumbau?handler=Verlauf')).json();

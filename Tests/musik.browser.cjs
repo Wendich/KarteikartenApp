@@ -127,6 +127,15 @@ async function kontoSeite(seite, adresse) {
         assert.match(await p.locator('#musik-schaetzung').innerText(), /2:2[01]/,
             'Bei einem Lied muss die alte Schätzung wieder dastehen.');
 
+        // Abbrechen: beide Knöpfe sind da und bleiben verborgen, solange nichts läuft.
+        // „Ganze Reihe abbrechen“ erscheint erst, wenn mehr als ein Auftrag offen ist.
+        assert.equal(await p.locator('#musik-abbrechen').count(), 1, 'Der Abbruchknopf fehlt.');
+        assert.equal(await p.locator('#musik-alle-abbrechen').count(), 1,
+            'Der Knopf für die ganze Reihe fehlt.');
+        assert.ok(await p.locator('#musik-abbrechen').isHidden()
+            && await p.locator('#musik-alle-abbrechen').isHidden(),
+            'Ohne laufenden Auftrag darf kein Abbruchknopf stehen.');
+
         // ---- Die Grenzen des Servers ----------------------------------------------------
         const token = await p.locator('#musik-formular input[name="__RequestVerificationToken"]')
             .getAttribute('value');
@@ -148,6 +157,18 @@ async function kontoSeite(seite, adresse) {
         });
         assert.equal(zuLang.status, 400, 'Ein zu langer Liedtext muss abgelehnt werden.');
         assert.match(zuLang.text, /Liedtext ist zu lang/i, zuLang.text);
+
+        // Abbrechen ohne Auftrag: beide Wege antworten ruhig mit „nichts abgebrochen“.
+        const abbruchAntwort = await p.request.post(base + '/musik?handler=Abbrechen&id=gibtesnicht',
+            { headers: { RequestVerificationToken: token } });
+        assert.equal(abbruchAntwort.status(), 200, 'Abbrechen muss immer antworten.');
+        assert.equal((await abbruchAntwort.json()).abgebrochen, false,
+            'Ein fremder Auftrag darf sich nicht abbrechen lassen.');
+        const reiheAntwort = await p.request.post(base + '/musik?handler=AlleAbbrechen',
+            { headers: { RequestVerificationToken: token } });
+        assert.equal(reiheAntwort.status(), 200, 'Den Reihenabbruch muss es geben.');
+        assert.equal((await reiheAntwort.json()).abgebrochen, 0,
+            'Ohne offene Aufträge sind es null.');
 
         // Der Verlauf ist leer und bleibt es – es wurde nichts angenommen.
         const verlauf = await (await p.request.get(base + '/musik?handler=Verlauf')).json();

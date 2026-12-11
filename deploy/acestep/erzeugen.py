@@ -232,37 +232,76 @@ def main():
             return
         melden(25 + min(1.0, max(0.0, a)) * 70, desc or "Musik wird gerechnet …")
 
+    # Sporadisches Brummen: dieselben Einstellungen liefern meist Musik, manchmal aber eine
+    # Datei, in der fast alle Energie unter 100 Hz liegt (gemessen am 11.12.2026: erster Lauf
+    # 100 % unter 100 Hz, zweiter Lauf mit neuem Startwert 60 % unter / 12 % ueber 500 Hz und
+    # einwandfrei). Es haengt also am Startwert, nicht an der Aufgabe. Darum wird ein
+    # unbrauchbares Ergebnis bis zu VERSUCHE-mal mit neuem Startwert neu gerechnet, statt den
+    # Auftrag scheitern zu lassen. Die Zeitgrenze der Website kennt den Faktor (MusikAuftraege).
+    #
+    # Warum vier: beim Umbau eines hochgeladenen Liedes kommt etwa jedes zweite Ergebnis als
+    # Brummen heraus (vom Nutzer am 11.12.2026 so beobachtet). Bei 50 Prozent bleiben nach vier
+    # Versuchen rund 6 Prozent Ausfall ubrig; Rechenzeit kostet das nur, wenn es wirklich
+    # schiefgeht.
+    VERSUCHE = 4
     melden(25, "Musik wird gerechnet …")
-    t = time.time()
-    ergebnis = generate_music(dit, llm, params, einstellungen,
-                              save_dir=str(ausgabe), progress=fortschritt)
-    uhr["erzeugen"] = round(time.time() - t, 1)
+    dateien, letzte_dateien, letzter_grund = [], [], ""
+    for versuch in range(1, VERSUCHE + 1):
+        if versuch > 1:
+            # Neuer, zufaelliger Startwert - mit demselben kaeme wieder dasselbe Brummen.
+            einstellungen = GenerationConfig(batch_size=1, use_random_seed=True,
+                                             seeds=None, audio_format=format_)
+            melden(25, f"Nur Brummen – Versuch {versuch} von {VERSUCHE} …")
 
-    if not getattr(ergebnis, "success", False):
-        raise SystemExit(f"ACE-Step meldet einen Fehler: {getattr(ergebnis, 'error', 'unbekannt')}")
+        t = time.time()
+        ergebnis = generate_music(dit, llm, params, einstellungen,
+                                  save_dir=str(ausgabe), progress=fortschritt)
+        uhr["erzeugen" if versuch == 1 else f"erzeugen{versuch}"] = round(time.time() - t, 1)
 
-    dateien = []
-    for stueck in ergebnis.audios:
-        pfad = Path(stueck.get("path", ""))
-        if pfad.is_file():
-            dateien.append({"datei": pfad.name,
-                            "bytes": pfad.stat().st_size,
-                            "startwert": (stueck.get("params") or {}).get("seed"),
-                            "tonart": stueck.get("key")})
-    if not dateien:
-        raise SystemExit("Der Lauf ist durchgelaufen, hat aber keine Datei geliefert.")
+        if not getattr(ergebnis, "success", False):
+            raise SystemExit(f"ACE-Step meldet einen Fehler: {getattr(ergebnis, 'error', 'unbekannt')}")
 
-    melden(97, "Ergebnis wird geprueft …")
-    for eintrag in dateien:
-        messung = klang_messen(ausgabe / eintrag["datei"])
-        eintrag["klang"] = messung
-        print(f"# Klang {eintrag['datei']}: {messung}", flush=True)
-        if not messung.get("gueltig"):
-            (AUFTRAG / "ergebnis.json").write_text(json.dumps(
-                {"ok": False, "grund": messung.get("grund"), "dateien": dateien},
-                ensure_ascii=False, indent=2) + "\n")
-            raise SystemExit(f"Das Ergebnis ist unbrauchbar: {messung.get('grund')}")
+        dateien = []
+        for stueck in ergebnis.audios:
+            pfad = Path(stueck.get("path", ""))
+            if pfad.is_file():
+                dateien.append({"datei": pfad.name,
+                                "bytes": pfad.stat().st_size,
+                                "startwert": (stueck.get("params") or {}).get("seed"),
+                                "tonart": stueck.get("key")})
+        if not dateien:
+            raise SystemExit("Der Lauf ist durchgelaufen, hat aber keine Datei geliefert.")
 
+        melden(96, "Ergebnis wird geprueft …")
+        schlecht = ""
+        for eintrag in dateien:
+            messung = klang_messen(ausgabe / eintrag["datei"])
+            eintrag["klang"] = messung
+            print(f"# Klang {eintrag['datei']} (Versuch {versuch}): {messung}", flush=True)
+            if not messung.get("gueltig") and not schlecht:
+                schlecht = messung.get("grund") or "unbrauchbar"
+        if not schlecht:
+            break
+
+        # Die unbrauchbaren Dateien muessen weg: sonst sammelt die Website sie am Ende ein.
+        letzte_dateien, letzter_grund = dateien, schlecht
+        for eintrag in dateien:
+            try:
+                (ausgabe / eintrag["datei"]).unlink()
+            except OSError:
+                pass
+        dateien = []
+    else:
+        (AUFTRAG / "ergebnis.json").write_text(json.dumps(
+            {"ok": False, "grund": letzter_grund, "versuche": VERSUCHE,
+             "meldung": f"Es kam {VERSUCHE}-mal nur Brummen heraus statt Musik. Das passiert "
+                        "auf dieser Grafikkarte sporadisch - bitte noch einmal versuchen, "
+                        "am besten mit einer anderen Beschreibung oder Laenge.",
+             "dateien": letzte_dateien},
+            ensure_ascii=False, indent=2) + "\n")
+        raise SystemExit(f"Nach {VERSUCHE} Versuchen nur Brummen: {letzter_grund}")
+
+    uhr["versuche"] = versuch
     melden(99, "Datei wird bereitgelegt …")
     (AUFTRAG / "ergebnis.json").write_text(json.dumps({
         "ok": True, "aufgabe": aufgabe, "modell": modell,

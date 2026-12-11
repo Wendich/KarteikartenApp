@@ -193,8 +193,20 @@ public sealed partial class MusikAuftraege : IDisposable
     public int Warteplatz(Auftrag auftrag)
         => _auftraege.Values.Count(a => a.Status is Stand.Wartet or Stand.Laeuft && a.Erstellt < auftrag.Erstellt);
 
+    /// <summary>
+    /// Konten ohne Tagesgrenze: die beiden Konten des Betreibers. Alle anderen bleiben bei
+    /// <c>Musik:ProTag</c>. Die Warteschlange bleibt auch für sie eine – es gibt nur eine Karte.
+    /// </summary>
+    private static readonly string[] OhneTagesgrenze = ["ADM", "test"];
+
+    public static bool KontoOhneTagesgrenze(string? benutzer)
+        => benutzer is not null
+           && OhneTagesgrenze.Contains(benutzer, StringComparer.OrdinalIgnoreCase);
+
     public bool TagesgrenzeErreicht(string benutzer)
     {
+        if (KontoOhneTagesgrenze(benutzer))
+            return false;
         var (fenster, anzahl) = _proTag.GetValueOrDefault(benutzer, (DateTime.UtcNow, 0));
         return DateTime.UtcNow - fenster < TimeSpan.FromDays(1) && anzahl >= _hoechstProTag;
     }
@@ -202,6 +214,8 @@ public sealed partial class MusikAuftraege : IDisposable
     /// <summary>Wie viele Lieder das Konto heute noch erzeugen darf (0, wenn die Tagesgrenze steht).</summary>
     public int FreiHeute(string benutzer)
     {
+        if (KontoOhneTagesgrenze(benutzer))
+            return int.MaxValue;
         var (fenster, anzahl) = _proTag.GetValueOrDefault(benutzer, (DateTime.UtcNow, 0));
         var verbraucht = DateTime.UtcNow - fenster < TimeSpan.FromDays(1) ? anzahl : 0;
         return Math.Max(0, _hoechstProTag - verbraucht);
@@ -346,6 +360,22 @@ public sealed partial class MusikAuftraege : IDisposable
         return auftrag;
     }
 
+    /// <summary>
+    /// Bricht alle noch offenen Aufträge eines Kontos auf einem Reiter ab – für „ganze Reihe
+    /// abbrechen“. Gibt zurück, wie viele es waren.
+    /// </summary>
+    public int AlleAbbrechen(string benutzer, params Aufgabe[] arten)
+    {
+        var anzahl = 0;
+        foreach (var auftrag in _auftraege.Values.Where(a => a.Benutzer == benutzer && Passt(a, arten)
+                     && a.Status is Stand.Wartet or Stand.Laeuft))
+        {
+            auftrag.Abbruch.Cancel();
+            anzahl++;
+        }
+        return anzahl;
+    }
+
     /// <summary>Bricht einen Auftrag ab; der laufende Container wird beendet.</summary>
     public bool Abbrechen(string? kennung, string benutzer)
     {
@@ -454,10 +484,12 @@ public sealed partial class MusikAuftraege : IDisposable
         if (!vorgang.Start())
             throw new InvalidOperationException("Der Musiklauf ließ sich nicht starten.");
 
-        // Zeitgrenze aus der Schätzung: zweieinhalbfache erwartete Zeit, mindestens fünf
-        // Minuten, höchstens die harte Notbremse. So stirbt ein Lauf nicht an einer Grenze,
-        // die mit seiner Länge nichts zu tun hat.
-        var grenze = TimeSpan.FromSeconds(Math.Clamp(auftrag.Schaetzung * 2.5, 300, _zeitgrenzeMinuten * 60.0));
+        // Zeitgrenze aus der Schätzung, höchstens die harte Notbremse. So stirbt ein Lauf nicht
+        // an einer Grenze, die mit seiner Länge nichts zu tun hat. Der Faktor ist fünffach,
+        // weil erzeugen.py ein Ergebnis, das nur Brummen ist, bis zu viermal neu rechnet
+        // (sporadischer Fehler auf dieser Karte, siehe deploy/acestep/erzeugen.py). Ein Versuch
+        // braucht gemessen etwa 0,85 der Schätzung, vier passen also hinein.
+        var grenze = TimeSpan.FromSeconds(Math.Clamp(auftrag.Schaetzung * 5.0, 480, _zeitgrenzeMinuten * 60.0));
         using var frist = CancellationTokenSource.CreateLinkedTokenSource(auftrag.Abbruch.Token);
         frist.CancelAfter(grenze);
 
@@ -485,8 +517,8 @@ public sealed partial class MusikAuftraege : IDisposable
         {
             _protokoll.LogWarning("musiklauf.sh endete mit Code {Code} (Modell {Modell}).",
                 vorgang.ExitCode, auftrag.Modell.Slug);
-            Beenden(auftrag, Stand.Fehler,
-                "Die Erzeugung ist fehlgeschlagen – das Modell konnte den Auftrag nicht ausführen.");
+            Beenden(auftrag, Stand.Fehler, MeldungAusErgebnis(auftrag)
+                ?? "Die Erzeugung ist fehlgeschlagen – das Modell konnte den Auftrag nicht ausführen.");
             return;
         }
 
@@ -501,6 +533,33 @@ public sealed partial class MusikAuftraege : IDisposable
 
         auftrag.Schritt = "Fertig.";
         auftrag.Status = Stand.Fertig;
+    }
+
+    /// <summary>
+    /// Was erzeugen.py in <c>ergebnis.json</c> als Meldung für den Nutzer hinterlassen hat
+    /// (zum Beispiel: dreimal kam nur Brummen heraus). Nur reiner Text, höchstens 200 Zeichen;
+    /// gibt es keine, bleibt die allgemeine Fehlermeldung stehen.
+    /// </summary>
+    private string? MeldungAusErgebnis(Auftrag auftrag)
+    {
+        try
+        {
+            var pfad = Path.Combine(auftrag.Ordner, "ergebnis.json");
+            if (!File.Exists(pfad))
+                return null;
+            using var datei = JsonDocument.Parse(File.ReadAllText(pfad));
+            if (datei.RootElement.ValueKind != JsonValueKind.Object
+                || !datei.RootElement.TryGetProperty("meldung", out var meldung)
+                || meldung.ValueKind != JsonValueKind.String)
+                return null;
+            var text = (meldung.GetString() ?? "").Trim();
+            text = new string(text.Where(c => !char.IsControl(c)).ToArray());
+            return text.Length switch { 0 => null, <= 200 => text, _ => text[..200] };
+        }
+        catch (Exception fehler) when (fehler is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     [GeneratedRegex(@"^@FORTSCHRITT\s+(\d{1,3})\s+(.*)$")]
