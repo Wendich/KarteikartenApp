@@ -7,7 +7,8 @@
 // nur der angeforderte Bereich anders klingt (0–5 s: 0,039 Unterschied; 5–12 s: 0,272).
 //
 // Geprüft wird hier alles bis zum Druck auf „Umbauen“: Anmeldepflicht, Formular, die Wahl
-// der Aufgabe samt umschaltender Felder, die Prüfung der Datei und die Grenzen des Servers.
+// der Aufgabe samt umschaltender Felder, die Wahl „wie viele Lieder nacheinander“, die
+// Prüfung der Datei und die Grenzen des Servers.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -95,18 +96,36 @@ async function kontoSeite(seite, adresse) {
 
         // Die Felder schalten mit der Aufgabe um.
         assert.ok(await p.locator('#umbau-bereich').isHidden(), 'Von/Bis gehört nur zum Abschnitt.');
-        assert.ok(await p.locator('#umbau-stil').isHidden(), 'Die Stärke gehört nur zur Stilvorlage.');
+        assert.ok(await p.locator('#umbau-stil').isHidden(), 'Die Länge gehört nur zur Stilvorlage.');
         await p.locator('#umbau-aufgabe-abschnitt').check();
         assert.ok(await p.locator('#umbau-bereich').isVisible(), 'Beim Abschnitt fehlt Von/Bis.');
-        assert.ok(await p.locator('#umbau-stil').isHidden(), 'Die Stärke gehört nicht zum Abschnitt.');
+        assert.ok(await p.locator('#umbau-stil').isHidden(), 'Die Länge gehört nicht zum Abschnitt.');
         await p.locator('#umbau-aufgabe-stil').check();
-        assert.ok(await p.locator('#umbau-stil').isVisible(), 'Bei der Stilvorlage fehlt die Stärke.');
+        assert.ok(await p.locator('#umbau-stil').isVisible(), 'Bei der Stilvorlage fehlt die Länge.');
         assert.ok(await p.locator('#umbau-bereich').isHidden(), 'Von/Bis gehört nicht zur Stilvorlage.');
         // Bei der Stilvorlage steht die Länge fest, also rechnet die Schätzung schon jetzt:
         // 60 s Laden + 8 × (6,35 + 0,0575 × 120) = 166 s = 2:46.
         assert.match(await p.locator('#umbau-schaetzung').innerText(), /2:46/,
             'Die Schätzung der Stilvorlage stimmt nicht: '
             + await p.locator('#umbau-schaetzung').innerText());
+
+        // ---- Mehrere Lieder nacheinander aus einer Vorlage ------------------------------
+        // Dass die Reihe wirklich rechnet, steht hier nicht: dafuer muesste die Karte frei
+        // werden. Geprueft wird das Feld und dass sich die Schaetzung mit der Anzahl
+        // vervielfacht - die Lieder rechnen nacheinander, nicht gleichzeitig.
+        assert.equal(await p.locator('#umbau-anzahl option').count(), 5,
+            'Es sollen bis zu fünf Lieder zur Wahl stehen.');
+        assert.equal(await p.locator('#umbau-anzahl').inputValue(), '1',
+            'Vorausgewählt ist ein Lied.');
+        await p.locator('#umbau-anzahl').selectOption('3');
+        const dreimal = await p.locator('#umbau-schaetzung').innerText();
+        // 3 × 166 s = 498 s = 8:18.
+        assert.match(dreimal, /8:18/, 'Die Schätzung soll sich verdreifachen: ' + dreimal);
+        assert.match(dreimal, /3 Lieder/, 'Es soll dastehen, für wie viele Lieder: ' + dreimal);
+        await p.locator('#umbau-anzahl').selectOption('1');
+        assert.match(await p.locator('#umbau-schaetzung').innerText(), /2:46/,
+            'Bei einem Lied muss die alte Schätzung wieder dastehen.');
+
         await p.locator('#umbau-aufgabe-cover').check();
 
         // Der Reiter steht zwischen „Musik erzeugen“ und der Rhythmus-Separierung.

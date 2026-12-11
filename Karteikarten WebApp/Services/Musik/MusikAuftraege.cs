@@ -199,6 +199,36 @@ public sealed partial class MusikAuftraege : IDisposable
         return DateTime.UtcNow - fenster < TimeSpan.FromDays(1) && anzahl >= _hoechstProTag;
     }
 
+    /// <summary>Wie viele Lieder das Konto heute noch erzeugen darf (0, wenn die Tagesgrenze steht).</summary>
+    public int FreiHeute(string benutzer)
+    {
+        var (fenster, anzahl) = _proTag.GetValueOrDefault(benutzer, (DateTime.UtcNow, 0));
+        var verbraucht = DateTime.UtcNow - fenster < TimeSpan.FromDays(1) ? anzahl : 0;
+        return Math.Max(0, _hoechstProTag - verbraucht);
+    }
+
+    /// <summary>Höchstens so viele Lieder nacheinander aus einer Vorlage (Reiter „Lied umbauen“).</summary>
+    public const int HoechstReihe = 5;
+
+    /// <summary>
+    /// Wie viele Aufträge eines Kontos auf diesem Reiter noch warten oder rechnen. Die Seite
+    /// zeigt damit „noch 2 in der Schlange“, wenn mehrere Lieder aus einer Vorlage laufen.
+    /// </summary>
+    public int OffeneAnzahl(string? benutzer, params Aufgabe[] arten)
+        => benutzer is null ? 0
+            : _auftraege.Values.Count(a => a.Benutzer == benutzer && Passt(a, arten)
+                && a.Status is Stand.Wartet or Stand.Laeuft);
+
+    /// <summary>
+    /// Der älteste noch offene Auftrag eines Kontos auf diesem Reiter. Ist ein Lied fertig,
+    /// hängt sich die Seite damit an das nächste der Reihe, ohne selbst mitzuzählen.
+    /// </summary>
+    public Auftrag? AeltesterOffener(string? benutzer, params Aufgabe[] arten)
+        => benutzer is null ? null
+            : _auftraege.Values.Where(a => a.Benutzer == benutzer && Passt(a, arten)
+                    && a.Status is Stand.Wartet or Stand.Laeuft)
+                .MinBy(a => a.Erstellt);
+
     /// <summary>
     /// Ein leerer Auftragsordner. Wird vom Reiter „Lied umbauen“ gebraucht: dort muss die
     /// hochgeladene Datei schon geprüft im Ordner liegen, bevor der Auftrag entsteht.

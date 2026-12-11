@@ -15,7 +15,10 @@ namespace Karteikarten_WebApp.Pages.Liedumbau;
 ///    der Beschreibung. Die Länge übernimmt das Ausgangslied.
 ///  * <b>Abschnitt neu</b> (repaint): nur der Bereich von–bis wird neu erzeugt.
 ///  * <b>Stilvorlage</b> (text2music + reference_audio): ein neues Lied im Stil des
-///    hochgeladenen; die Stärke ist einstellbar (0,2 ist die Empfehlung von ACE-Step).
+///    hochgeladenen.
+///
+/// Mit „Wie viele Lieder“ gehen bis zu <see cref="MusikAuftraege.HoechstReihe"/> Aufträge aus
+/// einer Vorlage in die Schlange; sie rechnen nacheinander, weil es nur eine Karte gibt.
 ///
 /// Gerechnet wird in <see cref="MusikAuftraege"/> – dieselbe Warteschlange wie auf
 /// „Musik erzeugen“, weil es nur eine Grafikkarte gibt. Die Verläufe sind getrennt.
@@ -41,7 +44,14 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
     /// <summary>Ein laufender oder fertiger Auftrag, damit die Seite nach dem Neuladen weitermacht.</summary>
     public MusikAuftraege.Auftrag? Laufend { get; private set; }
 
-    public void OnGet() => Laufend = Dienst.Neuester(User.Identity?.Name, Hiesige);
+    /// <summary>
+    /// Nach dem Neuladen hängt sich die Seite an den <b>ältesten</b> noch offenen Auftrag –
+    /// bei einer Reihe ist das der, der gerade rechnet, nicht der letzte, der noch wartet.
+    /// Läuft nichts, bleibt der neueste für die Anzeige des Ergebnisses.
+    /// </summary>
+    public void OnGet()
+        => Laufend = Dienst.AeltesterOffener(User.Identity?.Name, Hiesige)
+            ?? Dienst.Neuester(User.Identity?.Name, Hiesige);
 
     /// <summary>Der Verlauf für die Spalte links, der neueste oben.</summary>
     public IActionResult OnGetVerlauf()
@@ -77,7 +87,7 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
     /// <summary>Nimmt Datei und Einstellungen an und stellt den Auftrag in die Schlange.</summary>
     public async Task<IActionResult> OnPostStartenAsync(IFormFile? datei, string? aufgabe,
         string? beschreibung, string? text, int? schritte, int? startwert, bool? zufaellig,
-        string? format, string? sprache, double? von, double? bis, double? dauer)
+        string? format, string? sprache, double? von, double? bis, double? dauer, int? anzahl)
     {
         var benutzer = User.Identity!.Name!;
 
@@ -126,6 +136,10 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
         var gesang = MusikModelle.Sprachen.Any(s => s.Slug == sprache) ? sprache! : "de";
         var zufall = zufaellig ?? true;
         var wert = Math.Clamp(startwert ?? 0, 0, int.MaxValue);
+        // Mehrere Lieder nacheinander aus derselben Vorlage. Mehr als die Tagesgrenze noch
+        // zulässt wird nicht angenommen – jedes Lied zählt einzeln.
+        var wieViele = Math.Clamp(anzahl ?? 1, 1, MusikAuftraege.HoechstReihe);
+        wieViele = Math.Max(1, Math.Min(wieViele, Dienst.FreiHeute(benutzer)));
 
         // Ab hier liegt die Datei auf der Platte – unter einem selbst erzeugten Namen in einem
         // eigenen Ordner. Der Name des Nutzers wird nur angezeigt, nie im Dateisystem benutzt.
@@ -178,7 +192,38 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
             var auftrag = Dienst.StartenMitLied(benutzer, ordner, ziel, art, Dateiname(datei.FileName),
                 geprueft.Sekunden, modell, beschreibungText, liedtext, rechenschritte, wert,
                 zufall || wert <= 0, dateiformat, gesang, vonSekunde, bisSekunde, laenge);
-            return new JsonResult(Stand(auftrag));
+
+            // Die weiteren Lieder der Reihe. Jeder Auftrag braucht seinen eigenen Ordner, weil
+            // darin auftrag.json und die Ausgabe liegen – die Vorlage wird deshalb kopiert.
+            // Bei festem Startwert wird hochgezählt, sonst käme jedes Mal dasselbe Lied heraus.
+            var gestartet = 1;
+            for (var i = 1; i < wieViele; i++)
+            {
+                string? weiterOrdner = null;
+                try
+                {
+                    weiterOrdner = Dienst.NeuerOrdner();
+                    var weiterZiel = Path.Combine(weiterOrdner, "quelle" + endung);
+                    System.IO.File.Copy(ziel, weiterZiel);
+                    var weiterWert = wert <= 0 ? wert : (int)Math.Min(int.MaxValue, (long)wert + i);
+                    Dienst.StartenMitLied(benutzer, weiterOrdner, weiterZiel, art,
+                        Dateiname(datei.FileName), geprueft.Sekunden, modell, beschreibungText,
+                        liedtext, rechenschritte, weiterWert, zufall || wert <= 0, dateiformat,
+                        gesang, vonSekunde, bisSekunde, laenge);
+                    gestartet++;
+                }
+                catch (Exception fehler) when (fehler is IOException or UnauthorizedAccessException)
+                {
+                    // Das erste Lied läuft schon; der Rest der Reihe entfällt still.
+                    if (weiterOrdner is not null)
+                    {
+                        try { Directory.Delete(weiterOrdner, recursive: true); }
+                        catch (Exception weg) when (weg is IOException or UnauthorizedAccessException) { }
+                    }
+                    break;
+                }
+            }
+            return new JsonResult(Stand(auftrag, gestartet));
         }
         catch (Exception)
         {
@@ -221,9 +266,16 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
         return ergebnis;
     }
 
-    /// <summary>Der Stand eines Auftrags als einfaches Objekt für die Seite.</summary>
-    private object Stand(MusikAuftraege.Auftrag auftrag) => new
+    /// <summary>
+    /// Der Stand eines Auftrags als einfaches Objekt für die Seite. <paramref name="gestartet"/>
+    /// steht nur in der Antwort auf das Abschicken: so viele Lieder wurden in die Schlange
+    /// gestellt. „offene“ und „naechste“ halten die Anzeige bei einer Reihe am Laufen.
+    /// </summary>
+    private object Stand(MusikAuftraege.Auftrag auftrag, int gestartet = 1) => new
     {
+        gestartet,
+        offene = Dienst.OffeneAnzahl(auftrag.Benutzer, Hiesige),
+        naechste = Dienst.AeltesterOffener(auftrag.Benutzer, Hiesige)?.Kennung,
         id = auftrag.Kennung,
         stand = auftrag.Status.ToString().ToLowerInvariant(),
         schritt = auftrag.Status == MusikAuftraege.Stand.Wartet && Dienst.Warteplatz(auftrag) > 0

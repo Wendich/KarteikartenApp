@@ -584,7 +584,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
 
-## Lied umbauen (Stand 10. Dezember 2026)
+## Lied umbauen (Stand 11. Dezember 2026)
 
 - Reiter **„🎹 Lied umbauen“** `/liedumbau`, in `_Layout.cshtml` zwischen „Musik erzeugen“
   und der Rhythmus-Separierung (`umbauAktiv`, `#nav-liedumbau`). Nur angemeldet.
@@ -611,12 +611,20 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   starb zuerst an „CUDA out of memory“ (2,4 GB wollten hinein, 2,0 GB waren frei, 2,4 GB lagen
   in Bruchstücken). Seit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` im Dockerfile läuft
   auch die vollen fünf Minuten (Spitze 14,79 GB von 16).
+- **Mehrere Lieder nacheinander** aus einer Vorlage (Feld „Wie viele Lieder nacheinander?“,
+  `#umbau-anzahl`, höchstens `MusikAuftraege.HoechstReihe` = 5, weiter gedeckelt durch
+  `FreiHeute` aus der Tagesgrenze). Jeder Auftrag braucht seinen **eigenen Ordner**, weil darin
+  `auftrag.json` und die Ausgabe liegen – die Vorlage wird deshalb kopiert. Bei festem Startwert
+  wird für jedes weitere Lied um eins hochgezählt, sonst käme jedes Mal dasselbe heraus.
+  Die Seite merkt sich die Reihe **nicht**: der Stand liefert `offene` (wie viele noch warten)
+  und `naechste` (ältester offener Auftrag des Kontos auf diesem Reiter), und daran hängt sich
+  die Anzeige weiter – das überlebt auch ein Neuladen (`OnGet` folgt `AeltesterOffener`).
 - **Eine Warteschlange für beide Reiter** (`MusikAuftraege`), weil es nur eine Karte gibt; die
   **Verläufe sind getrennt** (`Verlauf(benutzer, arten…)`, `Neuester(benutzer, arten…)`).
 - Hochgeladene Dateien werden am **Inhalt** geprüft, nicht an der Endung: `StemPruefung`
   (geteilt mit der Rhythmus-Separierung) – Kopfbytes, dann ffprobe für Tonspur und Länge.
   Grenzen: `Musik:HoechstMb` (50) und `Musik:HoechstMinuten` (5).
 - Browser-Test `Tests/liedumbau.browser.cjs` (Gruppe `standard`) prüft Anmeldepflicht,
-  Formular, das Umschalten der Felder je Aufgabe, die Dateiprüfung, die Abschnittsgrenzen und
-  die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
+  Formular, das Umschalten der Felder je Aufgabe, die Wahl der Anzahl samt vervielfachter
+  Schätzung, die Dateiprüfung, die Abschnittsgrenzen und die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
