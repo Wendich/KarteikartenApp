@@ -113,8 +113,8 @@ async function kontoSeite(seite, adresse) {
         // Dass die Reihe wirklich rechnet, steht hier nicht: dafuer muesste die Karte frei
         // werden. Geprueft wird das Feld und dass sich die Schaetzung mit der Anzahl
         // vervielfacht - die Lieder rechnen nacheinander, nicht gleichzeitig.
-        assert.equal(await p.locator('#umbau-anzahl option').count(), 5,
-            'Es sollen bis zu fünf Lieder zur Wahl stehen.');
+        assert.equal(await p.locator('#umbau-anzahl option').count(), 10,
+            'Es sollen bis zu zehn Lieder zur Wahl stehen.');
         assert.equal(await p.locator('#umbau-anzahl').inputValue(), '1',
             'Vorausgewählt ist ein Lied.');
         await p.locator('#umbau-anzahl').selectOption('3');

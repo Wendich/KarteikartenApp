@@ -110,6 +110,23 @@ async function kontoSeite(seite, adresse) {
             'Die Schätzung führt die Schieber nicht nach: '
             + await p.locator('#musik-schaetzung').innerText());
 
+        // ---- Mehrere Lieder nacheinander ------------------------------------------------
+        // Dass die Reihe wirklich durchrechnet, steht hier nicht: dafür müsste das
+        // Sprachmodell jedes Mal von der Karte. Geprüft wird das Feld und dass sich die
+        // Schätzung vervielfacht – die Lieder rechnen nacheinander, nicht gleichzeitig.
+        assert.equal(await p.locator('#musik-anzahl option').count(), 10,
+            'Es sollen bis zu zehn Lieder zur Wahl stehen.');
+        assert.equal(await p.locator('#musik-anzahl').inputValue(), '1',
+            'Vorausgewählt ist ein Lied.');
+        await p.locator('#musik-anzahl').selectOption('3');
+        const dreimal = await p.locator('#musik-schaetzung').innerText();
+        // 3 × 140,6 s = 421,8 s = 7:02.
+        assert.match(dreimal, /7:0[12]/, 'Die Schätzung soll sich verdreifachen: ' + dreimal);
+        assert.match(dreimal, /3 Lieder/, 'Es soll dastehen, für wie viele Lieder: ' + dreimal);
+        await p.locator('#musik-anzahl').selectOption('1');
+        assert.match(await p.locator('#musik-schaetzung').innerText(), /2:2[01]/,
+            'Bei einem Lied muss die alte Schätzung wieder dastehen.');
+
         // ---- Die Grenzen des Servers ----------------------------------------------------
         const token = await p.locator('#musik-formular input[name="__RequestVerificationToken"]')
             .getAttribute('value');

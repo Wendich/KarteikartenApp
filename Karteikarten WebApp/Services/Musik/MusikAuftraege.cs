@@ -207,8 +207,11 @@ public sealed partial class MusikAuftraege : IDisposable
         return Math.Max(0, _hoechstProTag - verbraucht);
     }
 
-    /// <summary>Höchstens so viele Lieder nacheinander aus einer Vorlage (Reiter „Lied umbauen“).</summary>
-    public const int HoechstReihe = 5;
+    /// <summary>
+    /// Höchstens so viele Lieder nacheinander in einem Auftrag („Musik erzeugen“ und
+    /// „Lied umbauen“). Die Tagesgrenze (<c>Musik:ProTag</c>) deckelt es zusätzlich.
+    /// </summary>
+    public const int HoechstReihe = 10;
 
     /// <summary>
     /// Wie viele Aufträge eines Kontos auf diesem Reiter noch warten oder rechnen. Die Seite

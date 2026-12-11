@@ -16,6 +16,7 @@
     if (!formular) return;
 
     var beschreibung = document.getElementById('musik-beschreibung');
+    var anzahlfeld = document.getElementById('musik-anzahl');
     var dauerfeld = document.getElementById('musik-dauer');
     var dauertext = document.getElementById('musik-dauer-text');
     var schrittefeld = document.getElementById('musik-schritte');
@@ -94,15 +95,24 @@
         return 60 + schritte * (6.35 + 0.0575 * dauer);
     }
 
+    function anzahl() {
+        return Math.max(1, Number(anzahlfeld && anzahlfeld.value) || 1);
+    }
+
     function einstellungenZeigen() {
         dauertext.textContent = zeitText(Number(dauerfeld.value) || 0);
         schrittetext.textContent = schrittefeld.value;
         var stark = schaetzungfeld.querySelector('strong');
-        if (stark) stark.textContent = 'etwa ' + zeitText(schaetzung()) + ' Minuten';
+        if (!stark) return;
+        // Mehrere Lieder rechnen nacheinander, die Zeiten addieren sich also.
+        var wieViele = anzahl();
+        stark.textContent = 'etwa ' + zeitText(schaetzung() * wieViele) + ' Minuten'
+            + (wieViele > 1 ? ' für ' + wieViele + ' Lieder' : '');
     }
 
     dauerfeld.addEventListener('input', einstellungenZeigen);
     schrittefeld.addEventListener('input', einstellungenZeigen);
+    if (anzahlfeld) anzahlfeld.addEventListener('change', einstellungenZeigen);
     zufaelligfeld.addEventListener('change', function () {
         startwertfeld.disabled = zufaelligfeld.checked;
         if (zufaelligfeld.checked) startwertfeld.value = '';
@@ -227,13 +237,16 @@
         var prozent = typeof stand.prozent === 'number' ? stand.prozent : -1;
         balken.style.width = (prozent < 0 ? 5 : prozent) + '%';
         balken.setAttribute('aria-valuenow', String(prozent < 0 ? 0 : prozent));
+        var offene = typeof stand.offene === 'number' ? stand.offene : 1;
         arbeithinweis.textContent = 'Geschätzt etwa ' + stand.schaetzung
-            + ' Minuten für ' + stand.laenge + ' Musik.';
+            + ' Minuten für ' + stand.laenge + ' Musik.'
+            + (offene > 1 ? ' Noch ' + (offene - 1) + ' danach in der Schlange.' : '');
     }
 
     function standZeigen(stand) {
         var laufender = stand.id === auftrag;
         var zeigen = angezeigt === null ? laufender : angezeigt === stand.id;
+        var naechstesZeigen = false;
 
         if (laufender) {
             var offen = stand.stand === 'wartet' || stand.stand === 'laeuft';
@@ -246,17 +259,26 @@
                 zeige(arbeit, false);
                 losknopf.disabled = false;
             }
+            // Mehrere Lieder in einer Reihe: ist eines fertig, hängt sich die Anzeige an das
+            // nächste noch offene. Welches das ist, sagt der Server („naechste“) – die Seite
+            // muss sich dafür nichts merken und findet die Reihe auch nach dem Neuladen.
+            var weiter = stand.naechste && stand.naechste !== stand.id ? stand.naechste : null;
             if (stand.stand === 'fehler' || stand.stand === 'abgebrochen') {
                 fehler(stand.fehler || 'Die Erzeugung ist fehlgeschlagen.');
-                takten(false);
-                auftrag = null;
+                auftrag = weiter;
+                angezeigt = weiter ? null : angezeigt;
+                if (!weiter) takten(false);
                 verlaufLaden();
                 if (window.grafikkarteJetzt) window.grafikkarteJetzt();
                 return;
             }
             if (stand.stand === 'fertig') {
-                takten(false);
-                auftrag = null;
+                auftrag = weiter;
+                // Das fertige Lied steht gleich rechts (unten in dieser Funktion). Danach
+                // wieder auf „nichts gewählt“ stellen, damit auch das nächste der Reihe von
+                // selbst erscheint, sobald es fertig ist.
+                naechstesZeigen = weiter !== null;
+                if (!weiter) takten(false);
                 verlaufLaden();
                 if (window.grafikkarteJetzt) window.grafikkarteJetzt();
             }
@@ -266,6 +288,7 @@
             angezeigt = stand.id;
             stueckeZeigen(stand);
         }
+        if (naechstesZeigen) angezeigt = null;
         verlaufMarkieren();
     }
 
@@ -327,6 +350,11 @@
                 angezeigt = null;
                 stueckeRaeumen();
                 zeige(ergebniszeit, false);
+                if (antwort.d.gestartet > 1 && antwort.d.gestartet < anzahl()) {
+                    // Mehr als die Tagesgrenze erlaubt wurde nicht angenommen.
+                    fehler('Es sind ' + antwort.d.gestartet + ' Lieder in der Schlange – mehr '
+                        + 'erlaubt deine Tagesgrenze heute nicht.');
+                }
                 standZeigen(antwort.d);
                 takten(true);
                 verlaufLaden();

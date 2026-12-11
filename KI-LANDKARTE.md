@@ -550,7 +550,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   das Markdown daneben, 404 bei Unbekanntem, der Verweis in der Leiste und ein echter Klick im
   Handbuch (er darf **nicht** nach `/daw/app/manuals/…` führen).
 
-## Musik erzeugen (Stand 10. Dezember 2026)
+## Musik erzeugen (Stand 11. Dezember 2026)
 
 - Reiter **„🎼 Musik erzeugen“** `/musik`, in `_Layout.cshtml` **direkt über** der
   Rhythmus-Separierung (`musikAktiv`, `#nav-musik`). Nur angemeldet (globale Fallback-Policy).
@@ -565,6 +565,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   es dauert. Daraus kommt die Schätzung in `MusikModelle.SchaetzungSekunden`; was über der
   Zeitgrenze (`Musik:ZeitgrenzeMinuten`, Vorgabe 45) liegt, wird **vorher** abgelehnt statt
   nach einer halben Stunde abgebrochen – die Lehre aus der Spurtrennung.
+- **Mehrere Lieder nacheinander** (Feld „Wie viele Lieder nacheinander?“, `#musik-anzahl`,
+  höchstens `MusikAuftraege.HoechstReihe` = 10, zusätzlich gedeckelt durch `FreiHeute` aus der
+  Tagesgrenze `Musik:ProTag`, Vorgabe 12). Bei festem Startwert wird für jedes weitere Lied um
+  eins hochgezählt, sonst käme jedes Mal dasselbe heraus. Die Seite merkt sich die Reihe
+  **nicht**: der Stand liefert `offene` (wie viele noch warten) und `naechste` (ältester offener
+  Auftrag dieses Reiters), daran hängt sich die Anzeige weiter – das überlebt auch ein Neuladen
+  (`OnGet` folgt `AeltesterOffener`). Genauso auf „Lied umbauen“.
 - **Die Karte reicht nur für eines:** Sprachmodell *oder* Musik. `deploy/acestep/musiklauf.sh`
   hält den llama-Container an, rechnet und startet ihn in jedem Fall wieder (`trap`, auch bei
   Abbruch). Währenddessen steht der Grund in `grafikkarte.json`, und das Band
@@ -580,8 +587,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   (mit float16 liefert die Karte reine NaN) und **ffmpeg im Abbild** (ohne läuft alles durch und
   scheitert erst beim Speichern als MP3).
 - Browser-Test `Tests/musik.browser.cjs` (Gruppe `standard`) prüft alles bis zum Druck auf
-  „Lied erzeugen“: Anmeldepflicht, Formular, Band samt Auskunft, die Zeitschätzung und die
-  Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
+  „Lied erzeugen“: Anmeldepflicht, Formular, Band samt Auskunft, die Zeitschätzung, die Wahl
+  der Anzahl samt vervielfachter Schätzung und die Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
 
 ## Lied umbauen (Stand 11. Dezember 2026)
@@ -612,7 +619,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   in Bruchstücken). Seit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` im Dockerfile läuft
   auch die vollen fünf Minuten (Spitze 14,79 GB von 16).
 - **Mehrere Lieder nacheinander** aus einer Vorlage (Feld „Wie viele Lieder nacheinander?“,
-  `#umbau-anzahl`, höchstens `MusikAuftraege.HoechstReihe` = 5, weiter gedeckelt durch
+  `#umbau-anzahl`, höchstens `MusikAuftraege.HoechstReihe` = 10, weiter gedeckelt durch
   `FreiHeute` aus der Tagesgrenze). Jeder Auftrag braucht seinen **eigenen Ordner**, weil darin
   `auftrag.json` und die Ausgabe liegen – die Vorlage wird deshalb kopiert. Bei festem Startwert
   wird für jedes weitere Lied um eins hochgezählt, sonst käme jedes Mal dasselbe heraus.
