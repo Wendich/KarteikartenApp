@@ -37,10 +37,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # setuptools nur wegen pkg_resources: pytorch_wavelets importiert es, und ohne das Paket
-# scheitert der Import stillschweigend. Die Folge war schlimm und schwer zu finden - ACE-Step
-# schaltet fuer Turbo die Wavelet-Korrektur (DCW) ein, sieht pytorch_wavelets nicht, warnt
-# einmal und rechnet ohne. Bei kurzen Liedern faellt das kaum auf, bei zwei Minuten kam nur
-# noch ein Brummen heraus (94 % der Energie unter 100 Hz). Siehe ACE-Step-Fehler #1259.
+# scheitert der Import stillschweigend (ACE-Step-Fehler #1259). Es bleibt installiert, damit
+# ein Import nicht heimlich wegbricht - die Wavelet-Korrektur selbst ist aber abgeschaltet:
+# erzeugen.py setzt dcw_enabled=False, weil mit ihr aus jedem Auftrag nur Brummen kam
+# (gemessen am 11.12., Begruendung im Kopf von erzeugen.py).
 RUN pip install --no-cache-dir --break-system-packages --no-deps "setuptools==75.8.0" \
  && python3 -I -c "from pytorch_wavelets import DWT1DForward, DWT1DInverse; print('DCW ist einsatzbereit')"
 

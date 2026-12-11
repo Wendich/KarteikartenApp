@@ -57,6 +57,42 @@ def zahl(wert, klein, gross, vorgabe):
     return min(gross, max(klein, w))
 
 
+def klang_messen(pfad):
+    """Misst eine fertige Datei: gueltige Zahlen und Verteilung der Energie.
+
+    Zweck ist eine Notbremse, kein Geschmacksurteil. Zwei Faelle sind messbar kaputt und
+    sollen den Auftrag scheitern lassen, statt beim Nutzer als Datei zu landen:
+
+      * Alle Werte gleich oder nicht endlich. Lief das Modell in NaN, schreibt soundfile
+        daraus lauter -32768 - eine starre Gleichspannung (gemessen am 11.12.).
+      * Fast nichts oberhalb 500 Hz. Ein Brummen hatte dort 0,3 bis 1,3 Prozent der
+        Energie, gesunde Musik 35 Prozent und mehr; die Grenze von 2 Prozent liegt
+        weit unter allem, was noch nach Musik klingt.
+    """
+    import numpy as np
+    import soundfile as klangdatei
+    daten, rate = klangdatei.read(str(pfad), dtype="float32", always_2d=True)
+    mono = daten.mean(axis=1)
+    if mono.size == 0:
+        return {"gueltig": False, "grund": "Die Datei enthaelt keine Tonwerte."}
+    if not bool(np.isfinite(mono).all()):
+        return {"gueltig": False, "grund": "Die Datei enthaelt NaN- oder Unendlich-Werte."}
+    if float(mono.max() - mono.min()) < 1e-4:
+        return {"gueltig": False, "grund": "Die Datei ist eine starre Gleichspannung ohne Ton."}
+    spektrum = np.abs(np.fft.rfft(mono)) ** 2
+    frequenz = np.fft.rfftfreq(mono.size, 1.0 / rate)
+    gesamt = float(spektrum.sum())
+    if gesamt <= 0.0:
+        return {"gueltig": False, "grund": "Die Datei ist stumm."}
+    unter100 = float(spektrum[frequenz < 100.0].sum()) / gesamt
+    ueber500 = float(spektrum[frequenz > 500.0].sum()) / gesamt
+    mass = {"unter_100hz": round(unter100, 4), "ueber_500hz": round(ueber500, 4)}
+    if ueber500 < 0.02:
+        return {"gueltig": False, "grund": f"Nur Brummen: oberhalb 500 Hz liegen "
+                                           f"{ueber500 * 100:.1f} Prozent der Energie.", **mass}
+    return {"gueltig": True, **mass}
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     plan = json.loads((AUFTRAG / "auftrag.json").read_text())
@@ -119,19 +155,16 @@ def main():
         # fuer dieses PyTorch nicht gebaut (sie liefern NaN).
         quantization=None)
 
-    # Aufmerksamkeit von Hand auf "eager" stellen. ACE-Step macht das selbst, aber nur
-    # fuer NVIDIA-Karten vor Ampere: es fragt torch.cuda.get_device_capability() ab, und
-    # eine Radeon VII meldet dort 9.0, also "kann bfloat16". Kann sie aber nicht in
-    # Hardware - und das zusammengefasste SDPA-Verfahren laeuft beim Weichmachen
-    # (softmax) ueber, je laenger das Stueck, desto schlimmer. Bei 20 Sekunden fiel das
-    # nicht auf, bei zwei Minuten kam nur noch ein Brummen heraus, bei einem Lauf sogar
-    # lauter NaN-Werte. "eager" rechnet das softmax in float32 und ist damit sicher;
-    # ACE-Steps eigener Kommentar dazu steht in init_service_loader.py (Fehler #924/#927).
-    # Das Modell liest die Einstellung bei jedem Schritt neu, deshalb genuegt sie hier.
+    # Die Aufmerksamkeit bleibt auf dem Verfahren, das ACE-Step selbst aussucht (hier "sdpa").
+    # Am 10.12. stand hier eine Umstellung auf "eager" von Hand - gedacht als Schutz gegen
+    # Ueberlauf in bfloat16. Danach kam aus jedem Auftrag nur noch Brummen. Gemessen am
+    # 11.12.: ueber 500 Hz lagen 0,3 bis 1,3 Prozent der Energie, unter 100 Hz 88 bis 92
+    # Prozent; der Lauf vom 10.12. 18:07 mit genau denselben Sampler-Werten, aber "sdpa"
+    # und ohne DCW, hatte oberhalb 500 Hz mehr Energie als unter 100 Hz - gesunde Musik.
+    # Darum beides zurueck auf den Stand, in dem die Musik nachweislich gut war.
     if getattr(dit, "model", None) is not None and getattr(dit.model, "config", None) is not None:
-        vorher = getattr(dit.model.config, "_attn_implementation", "?")
-        dit.model.config._attn_implementation = "eager"
-        print(f"# Aufmerksamkeit: {vorher} -> eager (bfloat16-Sicherheit auf gfx906)", flush=True)
+        print(f"# Aufmerksamkeit: {getattr(dit.model.config, '_attn_implementation', '?')} "
+              f"(wie von ACE-Step gewaehlt)", flush=True)
     uhr["modell_laden"] = round(time.time() - t, 1)
 
     # Cover und Abschnitt haengen am Ausgangslied; ACE-Step ueberspringt dabei das
@@ -174,6 +207,14 @@ def main():
         seed=-1 if zufaellig else startwert,
         thinking=bool(plan.get("denken", False)),
         vocal_language=str(plan.get("sprache", "de"))[:8],
+        # Wavelet-Korrektur (DCW) aus. ACE-Step schaltet sie fuer Turbo von sich aus ein und
+        # rechnet damit in jedem Schritt an den Baendern des Latents (xL + s*(xL-yL), siehe
+        # acestep/models/common/dcw_correction.py). Bis zum 10.12. lief sie nie mit, weil ihr
+        # Import still scheiterte - und genau in dieser Zeit klang die Musik gut. Seit sie
+        # mitlaeuft, kam aus allen drei Aufgaben nur Brummen (Messung im Kommentar oben).
+        # Sie ist eine Verbesserung aus einem Papier fuer Bilder mit 50 Schritten; bei acht
+        # Schritten auf dieser Karte bringt sie nichts und schadet hoerbar.
+        dcw_enabled=False,
     )
     for name, wert in (("bpm", plan.get("bpm")), ("keyscale", plan.get("tonart")),
                        ("timesignature", plan.get("taktart"))):
@@ -210,6 +251,17 @@ def main():
                             "tonart": stueck.get("key")})
     if not dateien:
         raise SystemExit("Der Lauf ist durchgelaufen, hat aber keine Datei geliefert.")
+
+    melden(97, "Ergebnis wird geprueft …")
+    for eintrag in dateien:
+        messung = klang_messen(ausgabe / eintrag["datei"])
+        eintrag["klang"] = messung
+        print(f"# Klang {eintrag['datei']}: {messung}", flush=True)
+        if not messung.get("gueltig"):
+            (AUFTRAG / "ergebnis.json").write_text(json.dumps(
+                {"ok": False, "grund": messung.get("grund"), "dateien": dateien},
+                ensure_ascii=False, indent=2) + "\n")
+            raise SystemExit(f"Das Ergebnis ist unbrauchbar: {messung.get('grund')}")
 
     melden(99, "Datei wird bereitgelegt …")
     (AUFTRAG / "ergebnis.json").write_text(json.dumps({
