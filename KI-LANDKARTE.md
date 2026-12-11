@@ -597,8 +597,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   - **Abschnitt neu** (`repaint`, `repainting_start`/`_end`): nur der Bereich von–bis wird neu
     erzeugt. Gemessen: außerhalb bleibt das Lied gleich (Unterschied 0,03–0,04), innerhalb ist
     es komplett neu (0,27).
-  - **Neues Lied im selben Stil** (`text2music` + `reference_audio`, Stärke
-    `audio_cover_strength`, Vorgabe 0,2): das hochgeladene Lied ist nur Stilvorbild.
+  - **Neues Lied im selben Stil** (`text2music` + `reference_audio`): das hochgeladene Lied ist
+    nur Stilvorbild. Einen Schieber „Stärke der Vorlage“ gab es bis 11.12.2026; er wirkte nicht,
+    weil ACE-Step `audio_cover_strength` bei `text2music` selbst auf 1,0 zurücksetzt
+    (`_neutralize_cover_only_params` in `generate_music_request.py`, Issue #1271). Deshalb
+    entfernt – nicht wieder einbauen, solange ACE-Step das so macht.
 - **Gemessene Rechenzeiten** (8 Schritte): Quelle 20 s → 21,0 s, 60 s → 37,2 s, 120 s → 61,5 s,
   300 s → 142,7 s. Also je Rechenschritt 1,40 s + 0,0546 s je Sekunde Musik, dazu 25 s Laden.
   Cover und Abschnitt sind damit **rund dreimal billiger** als ein neues Lied gleicher Länge:

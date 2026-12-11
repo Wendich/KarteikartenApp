@@ -140,15 +140,11 @@
 
                         @* Nur bei „Neues Lied im selben Stil“ ------------------------------- *@
                         <div class="mb-3 d-none" id="umbau-stil">
-                            <label for="umbau-staerke" class="form-label">
-                                Stärke der Vorlage: <strong id="umbau-staerke-text">0,20</strong>
-                            </label>
-                            <input type="range" class="form-range" id="umbau-staerke" name="stilstaerke"
-                                   min="0.05" max="1" step="0.05" value="0.2">
-                            <div class="form-text umbau-klein">
-                                0,20 ist die Empfehlung von ACE-Step. Höher heißt: näher am Vorbild.
-                            </div>
-                            <label for="umbau-dauer" class="form-label mt-2">
+                            @* Einen Schieber „Stärke der Vorlage“ gab es hier einmal. ACE-Step
+                               setzt die Stärke bei dieser Aufgabe selbst auf 1,0 zurück
+                               (_neutralize_cover_only_params), der Schieber hat also nichts
+                               bewirkt. Deshalb ist er weg. *@
+                            <label for="umbau-dauer" class="form-label">
                                 Länge: <strong id="umbau-dauer-text">2:00</strong>
                             </label>
                             <input type="range" class="form-range" id="umbau-dauer" name="dauer"

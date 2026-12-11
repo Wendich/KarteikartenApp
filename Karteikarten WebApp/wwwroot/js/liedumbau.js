@@ -25,8 +25,6 @@
     var vonfeld = document.getElementById('umbau-von');
     var bisfeld = document.getElementById('umbau-bis');
     var stilkasten = document.getElementById('umbau-stil');
-    var staerkefeld = document.getElementById('umbau-staerke');
-    var staerketext = document.getElementById('umbau-staerke-text');
     var dauerfeld = document.getElementById('umbau-dauer');
     var dauertext = document.getElementById('umbau-dauer-text');
     var schrittefeld = document.getElementById('umbau-schritte');
@@ -119,7 +117,6 @@
         zeige(bereich, art === 'abschnitt');
         zeige(stilkasten, art === 'stilvorlage');
         schrittetext.textContent = schrittefeld.value;
-        staerketext.textContent = (Number(staerkefeld.value) || 0).toFixed(2).replace('.', ',');
         dauertext.textContent = zeitText(Number(dauerfeld.value) || 0);
 
         var stark = schaetzungfeld.querySelector('strong');
@@ -164,7 +161,6 @@
 
     dateifeld.addEventListener('change', dateiPruefen);
     schrittefeld.addEventListener('input', einstellungenZeigen);
-    staerkefeld.addEventListener('input', einstellungenZeigen);
     dauerfeld.addEventListener('input', einstellungenZeigen);
     formular.querySelectorAll('input[name="aufgabe"]').forEach(function (knopf) {
         knopf.addEventListener('change', einstellungenZeigen);

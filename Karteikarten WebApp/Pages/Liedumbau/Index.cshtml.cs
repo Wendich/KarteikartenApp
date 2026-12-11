@@ -77,7 +77,7 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
     /// <summary>Nimmt Datei und Einstellungen an und stellt den Auftrag in die Schlange.</summary>
     public async Task<IActionResult> OnPostStartenAsync(IFormFile? datei, string? aufgabe,
         string? beschreibung, string? text, int? schritte, int? startwert, bool? zufaellig,
-        string? format, string? sprache, double? von, double? bis, double? stilstaerke, double? dauer)
+        string? format, string? sprache, double? von, double? bis, double? dauer)
     {
         var benutzer = User.Identity!.Name!;
 
@@ -124,7 +124,6 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
             modell.SchritteMin, modell.SchritteMax);
         var dateiformat = MusikModelle.Formate.Any(f => f.Slug == format) ? format! : "mp3";
         var gesang = MusikModelle.Sprachen.Any(s => s.Slug == sprache) ? sprache! : "de";
-        var staerke = Math.Clamp(stilstaerke ?? 0.2, 0.05, 1.0);
         var zufall = zufaellig ?? true;
         var wert = Math.Clamp(startwert ?? 0, 0, int.MaxValue);
 
@@ -178,7 +177,7 @@ public class IndexModel(MusikAuftraege auftraege, Grafikkarte karte) : PageModel
 
             var auftrag = Dienst.StartenMitLied(benutzer, ordner, ziel, art, Dateiname(datei.FileName),
                 geprueft.Sekunden, modell, beschreibungText, liedtext, rechenschritte, wert,
-                zufall || wert <= 0, dateiformat, gesang, vonSekunde, bisSekunde, staerke, laenge);
+                zufall || wert <= 0, dateiformat, gesang, vonSekunde, bisSekunde, laenge);
             return new JsonResult(Stand(auftrag));
         }
         catch (Exception)

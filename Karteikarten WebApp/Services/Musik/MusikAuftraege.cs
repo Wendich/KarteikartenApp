@@ -63,8 +63,6 @@ public sealed partial class MusikAuftraege : IDisposable
         /// <summary>Anfang und Ende des neu zu erzeugenden Bereichs (nur bei Abschnitt).</summary>
         public double Von { get; init; }
         public double Bis { get; init; } = -1;
-        /// <summary>Wie stark die Stilvorlage wirkt (0,05–1,0; 0,2 ist die Empfehlung).</summary>
-        public double Stilstaerke { get; init; } = 0.2;
         public int Schritte { get; init; }
         public int Startwert { get; init; }
         public bool Zufaellig { get; init; }
@@ -252,7 +250,7 @@ public sealed partial class MusikAuftraege : IDisposable
     public Auftrag StartenMitLied(string benutzer, string ordner, string quelle, Aufgabe art,
         string anzeigename, double quelleSekunden, MusikModelle.Modell modell, string beschreibung,
         string text, int schritte, int startwert, bool zufaellig, string format, string sprache,
-        double von, double bis, double stilstaerke, double dauer)
+        double von, double bis, double dauer)
         => Anlegen(new Auftrag
         {
             Kennung = "",
@@ -273,8 +271,7 @@ public sealed partial class MusikAuftraege : IDisposable
             Startwert = startwert,
             Zufaellig = zufaellig,
             Von = von,
-            Bis = bis,
-            Stilstaerke = stilstaerke
+            Bis = bis
         });
 
     private Auftrag Anlegen(Auftrag vorlage)
@@ -302,7 +299,6 @@ public sealed partial class MusikAuftraege : IDisposable
             Zufaellig = vorlage.Zufaellig,
             Von = vorlage.Von,
             Bis = vorlage.Bis,
-            Stilstaerke = vorlage.Stilstaerke,
             Schaetzung = MusikModelle.SchaetzungSekunden(vorlage.Dauer, vorlage.Schritte,
                 mitTextmodell: vorlage.Art is Aufgabe.Neu or Aufgabe.Stilvorlage)
         };
@@ -389,7 +385,9 @@ public sealed partial class MusikAuftraege : IDisposable
             },
             quelle = auftrag.Art is Aufgabe.Cover or Aufgabe.Abschnitt ? quelle : null,
             stilvorlage = auftrag.Art == Aufgabe.Stilvorlage ? quelle : null,
-            stilstaerke = auftrag.Stilstaerke,
+            // „stilstaerke“ steht hier nicht mehr: ACE-Step setzt die Stärke bei dieser
+            // Aufgabe selbst auf 1,0 zurück. erzeugen.py nimmt ohne die Angabe seine
+            // eigene Vorgabe, das Ergebnis ist dasselbe.
             von = auftrag.Von,
             bis = auftrag.Bis,
             modell = auftrag.Modell.Slug,
