@@ -17,6 +17,29 @@ public sealed class IndexModel(UmamiDienst umami, IOptionsMonitor<UmamiOptionen>
     public UmamiBericht? Bericht { get; private set; }
     public string? Fehler { get; private set; }
 
+    /// <summary>
+    /// „▲ 12 % gegenüber den 7 Tagen davor“ – Umami 3 liefert die Zahlen des gleich langen
+    /// Zeitraums davor mit. Ohne Vergleichszahl bleibt der Text leer.
+    /// </summary>
+    public string Veraenderung(long jetzt, long? davor)
+    {
+        if (davor is null or 0)
+            return "";
+        var anteil = (jetzt - davor.Value) * 100.0 / davor.Value;
+        var pfeil = anteil > 0 ? "▲" : anteil < 0 ? "▼" : "▪";
+        return $"{pfeil} {Math.Abs(anteil):N0} % gegenüber den {Tage} Tagen davor";
+    }
+
+    /// <summary>Eine Zahl mit einer Nachkommastelle, deutsch geschrieben (3,1 statt 3.1).</summary>
+    public static string Zahl(double wert)
+        => wert.ToString("N1", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+
+    /// <summary>Sekunden als „1:05 min“ oder „42 s“.</summary>
+    public static string Dauer(double sekunden)
+        => sekunden >= 60
+            ? $"{(int)(sekunden / 60)}:{(int)Math.Round(sekunden % 60):00} min"
+            : $"{Math.Round(sekunden)} s";
+
     public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
     {
         if (!StatistikZugriff.IstAdm(User))

@@ -23,18 +23,74 @@
     }
     @if (Model.Bericht is { } bericht)
     {
+        @* Vergleich mit dem gleich langen Zeitraum davor (liefert Umami 3 mit). *@
+        var vorher = bericht.Zahlen.Comparison;
         <div class="row g-3 mb-4">
-            @foreach (var (titel, wert) in new[] {
-                ("Seitenaufrufe", bericht.Zahlen.Pageviews),
-                ("Besucher (geschätzt)", bericht.Zahlen.Visitors),
-                ("Besuche (stündlich gruppiert)", bericht.Zahlen.Visits) })
+            @foreach (var (titel, wert, hinweis) in new (string, string, string)[] {
+                ("Seitenaufrufe", bericht.Zahlen.Pageviews.ToString("N0"),
+                    Model.Veraenderung(bericht.Zahlen.Pageviews, vorher?.Pageviews)),
+                ("Besucher (geschätzt)", bericht.Zahlen.Visitors.ToString("N0"),
+                    Model.Veraenderung(bericht.Zahlen.Visitors, vorher?.Visitors)),
+                ("Besuche (stündlich gruppiert)", bericht.Zahlen.Visits.ToString("N0"),
+                    Model.Veraenderung(bericht.Zahlen.Visits, vorher?.Visits)),
+                ("Seiten je Besuch", bericht.Zahlen.Visits > 0
+                    ? IndexModel.Zahl(bericht.Zahlen.Pageviews / (double)bericht.Zahlen.Visits) : "–", ""),
+                ("Absprungrate", bericht.Zahlen.Visits > 0
+                    ? bericht.Zahlen.AbsprungProzent.ToString("N0") + " %" : "–",
+                    "Besuche mit nur einer Seite"),
+                ("Ø Dauer eines Besuchs", bericht.Zahlen.Visits > 0
+                    ? IndexModel.Dauer(bericht.Zahlen.BesuchSekunden) : "–", "") })
             {
-                <div class="col-md-4"><div class="card"><div class="card-body">
-                    <h2 class="h6">@titel</h2><p class="display-6 mb-0">@wert.ToString("N0")</p>
+                <div class="col-md-4"><div class="card h-100"><div class="card-body">
+                    <h2 class="h6">@titel</h2>
+                    <p class="display-6 mb-0">@wert</p>
+                    @if (hinweis.Length > 0)
+                    {
+                        <p class="small text-muted mb-0">@hinweis</p>
+                    }
                 </div></div></div>
             }
         </div>
-        @foreach (var (titel, werte) in new[] { ("Meistbesuchte Bereiche", bericht.Seiten), ("Browser", bericht.Browser) })
+        @if (bericht.Verlauf.Count > 0)
+        {
+            var hoechst = Math.Max(1, bericht.Verlauf.Max(v => v.Aufrufe));
+            <section class="card mb-3"><div class="card-body">
+                <h2 class="h4">Verlauf</h2>
+                <div class="table-responsive"><table class="table table-sm align-middle">
+                    <thead><tr>
+                        <th scope="col">@(Model.Tage <= 1 ? "Stunde" : "Tag")</th>
+                        <th scope="col" class="text-end">Aufrufe</th>
+                        <th scope="col" class="text-end">Besuche</th>
+                        <th scope="col" class="w-50">Verteilung</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var punkt in bericht.Verlauf)
+                    {
+                        <tr>
+                            <td>@punkt.Tag.ToLocalTime().ToString(Model.Tage <= 1 ? "HH:mm" : "dd.MM.yyyy")</td>
+                            <td class="text-end">@punkt.Aufrufe.ToString("N0")</td>
+                            <td class="text-end">@punkt.Besuche.ToString("N0")</td>
+                            <td>
+                                <div class="progress" role="img" aria-label="@punkt.Aufrufe Aufrufe">
+                                    <div class="progress-bar"
+                                         style="width: @((int)Math.Round(punkt.Aufrufe * 100.0 / hoechst))%"></div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            </div></section>
+        }
+        @foreach (var (titel, werte) in new[] {
+            ("Meistbesuchte Bereiche", bericht.Seiten),
+            ("Einstiegsseiten", bericht.Einstieg),
+            ("Ausstiegsseiten", bericht.Ausstieg),
+            ("Woher die Besucher kamen", bericht.Herkunft),
+            ("Länder", bericht.Laender),
+            ("Geräte", bericht.Geraete),
+            ("Betriebssysteme", bericht.Betriebssysteme),
+            ("Browser", bericht.Browser) })
         {
             <section class="card mb-3"><div class="card-body">
                 <h2 class="h4">@titel</h2>
@@ -57,5 +113,9 @@
             </div></section>
         }
     }
+    <p class="small text-muted">Städte und Regionen werden hier bewusst <strong>nicht</strong>
+        aufgeführt: bei so kleinen Besucherzahlen käme das einer Namensnennung nahe. Umami kennt
+        sie, diese Seite zeigt nur das Land. „Woher die Besucher kamen“ ist leer, wenn alle die
+        Adresse direkt eingegeben oder ein Lesezeichen benutzt haben.</p>
     <p class="small text-muted">Erfasst werden nur freigegebene allgemeine Seiten. Notizinhalte, Karteninhalte, Freigabelinks, Suchbegriffe und Kontoseiten werden nicht übertragen. Do Not Track und Global Privacy Control werden beachtet. Aufrufe von ADM werden nicht erfasst. Besucherzahlen sind keine exakte Personenzählung; Blocker können Aufrufe verhindern.</p>
 </div>

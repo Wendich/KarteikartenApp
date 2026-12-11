@@ -15,8 +15,14 @@ public sealed class UmamiOptionen
     public string Benutzername { get; set; } = "";
     public string Passwort { get; set; } = "";
 
+    /// <summary>
+    /// Die Adresse muss auf die Schleifenadresse dieses Rechners zeigen – das ist die Zusage:
+    /// die Zahlen verlassen den Server nie. Der Port ist nicht festgelegt (war früher hart
+    /// 3000), damit der Browser-Test seinen Umami-Ersatz auf einem freien Port starten kann;
+    /// auf diesem Server hält das echte Umami die 3000.
+    /// </summary>
     public bool Gueltig => Uri.TryCreate(BasisUrl, UriKind.Absolute, out var uri)
-        && uri.Scheme == "http" && uri.Host == "127.0.0.1" && uri.Port == 3000
+        && uri.Scheme == "http" && uri.Host == "127.0.0.1"
         && uri.AbsolutePath == "/" && string.IsNullOrEmpty(uri.UserInfo)
         && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment)
         && Uri.CheckHostName(Domain) != UriHostNameType.Unknown
@@ -44,6 +50,10 @@ public static class StatistikSeiten
         ["/spiele/schnapsen"] = "Schnapsen",
         ["/spiele/schafkopf"] = "Schafkopf",
         ["/werkzeuge"] = "Werkzeuge",
+        // Die beiden Musikreiter: erfasst wird nur der Name der Seite, nie eine Beschreibung,
+        // ein Liedtext oder eine hochgeladene Datei.
+        ["/musik"] = "Musik erzeugen",
+        ["/liedumbau"] = "Lied umbauen",
         ["/info"] = "Info",
         ["/privacy"] = "Datenschutz",
         ["/impressum"] = "Impressum",
@@ -61,6 +71,8 @@ public static class StatistikSeiten
         "/Spiele/Schnapsen/Index" => "/spiele/schnapsen",
         "/Spiele/Schafkopf/Index" => "/spiele/schafkopf",
         "/Werkzeuge/Index" => "/werkzeuge",
+        "/Musik/Index" => "/musik",
+        "/Liedumbau/Index" => "/liedumbau",
         "/Info" => "/info",
         "/Privacy" => "/privacy",
         "/Impressum" => "/impressum",
@@ -70,6 +82,19 @@ public static class StatistikSeiten
 }
 
 public sealed record UmamiErfassung(string Seite);
+
+/// <summary>Die Zeitreihe von Umami: zwei Listen mit Zeitpunkt (x) und Zahl (y).</summary>
+public sealed record UmamiPunkt
+{
+    public required string X { get; init; }
+    public required long Y { get; init; }
+}
+
+public sealed record UmamiVerlauf
+{
+    public List<UmamiPunkt>? Pageviews { get; init; }
+    public List<UmamiPunkt>? Sessions { get; init; }
+}
 public sealed record UmamiMetrik
 {
     public required string X { get; init; }
@@ -83,9 +108,36 @@ public sealed record UmamiZahlen
     public required long Visits { get; init; }
     public required long Bounces { get; init; }
     public required long Totaltime { get; init; }
+
+    /// <summary>Dieselben Zahlen für den davorliegenden, gleich langen Zeitraum (Umami 3).</summary>
+    public UmamiZahlen? Comparison { get; init; }
+
+    /// <summary>Anteil der Besuche mit nur einer Seite, in Prozent.</summary>
+    public double AbsprungProzent => Visits > 0 ? Bounces * 100.0 / Visits : 0;
+
+    /// <summary>Durchschnittliche Dauer eines Besuchs in Sekunden (Umami zählt sie in Sekunden).</summary>
+    public double BesuchSekunden => Visits > 0 ? Totaltime / (double)Visits : 0;
 }
 
-public sealed record UmamiBericht(UmamiZahlen Zahlen, List<UmamiMetrik> Seiten, List<UmamiMetrik> Browser);
+/// <summary>Ein Tag der Zeitreihe: wie viele Aufrufe und wie viele Besuche.</summary>
+public sealed record UmamiTag(DateTime Tag, long Aufrufe, long Besuche);
+
+/// <summary>
+/// Alles, was die Seite <c>/statistik</c> zeigt. Die Zeitreihe und die Aufschlüsselungen
+/// sind einzeln abgesichert: fällt eine Abfrage aus, bleibt ihre Liste leer, statt den
+/// ganzen Bericht scheitern zu lassen.
+/// </summary>
+public sealed record UmamiBericht(
+    UmamiZahlen Zahlen,
+    List<UmamiMetrik> Seiten,
+    List<UmamiMetrik> Browser,
+    List<UmamiMetrik> Betriebssysteme,
+    List<UmamiMetrik> Geraete,
+    List<UmamiMetrik> Laender,
+    List<UmamiMetrik> Herkunft,
+    List<UmamiMetrik> Einstieg,
+    List<UmamiMetrik> Ausstieg,
+    List<UmamiTag> Verlauf);
 
 public sealed class UmamiDienst(HttpClient client, IOptionsMonitor<UmamiOptionen> optionen)
 {
@@ -115,9 +167,65 @@ public sealed class UmamiDienst(HttpClient client, IOptionsMonitor<UmamiOptionen
         var basis = $"api/websites/{Guid.Parse(option.WebsiteId):D}";
         var zeitraum = $"startAt={anfang.ToUnixTimeMilliseconds()}&endAt={ende.ToUnixTimeMilliseconds()}";
         var zahlen = await LesenAsync<UmamiZahlen>($"{basis}/stats?{zeitraum}", option, token, abbruch);
-        var seiten = await LesenAsync<List<UmamiMetrik>>($"{basis}/metrics?{zeitraum}&type=path&limit=10", option, token, abbruch);
-        var browser = await LesenAsync<List<UmamiMetrik>>($"{basis}/metrics?{zeitraum}&type=browser&limit=10", option, token, abbruch);
-        return new UmamiBericht(zahlen, seiten, browser);
+
+        // Aufschlüsselungen. „path“, „referrer“, „browser“, „os“, „device“, „country“,
+        // „entry“ und „exit“ sind in Umami 3.4 geprüft; „url“ und „host“ gibt es dort nicht.
+        async Task<List<UmamiMetrik>> Metrik(string typ)
+            => await WeichLesenAsync<List<UmamiMetrik>>(
+                   $"{basis}/metrics?{zeitraum}&type={typ}&limit=10", option, token, abbruch) ?? [];
+
+        var seiten = await Metrik("path");
+        var browser = await Metrik("browser");
+        var betriebssysteme = await Metrik("os");
+        var geraete = await Metrik("device");
+        var laender = await Metrik("country");
+        var herkunft = await Metrik("referrer");
+        var einstieg = await Metrik("entry");
+        var ausstieg = await Metrik("exit");
+
+        // Zeitreihe: bei einem Tag stundenweise, sonst tageweise.
+        var einheit = tage <= 1 ? "hour" : "day";
+        var reihe = await WeichLesenAsync<UmamiVerlauf>(
+            $"{basis}/pageviews?{zeitraum}&unit={einheit}&timezone=Europe%2FBerlin",
+            option, token, abbruch);
+        var verlauf = Verlauf(reihe);
+
+        return new UmamiBericht(zahlen, seiten, browser, betriebssysteme, geraete, laender,
+            herkunft, einstieg, ausstieg, verlauf);
+    }
+
+    /// <summary>Fügt Aufrufe und Besuche je Zeitpunkt zusammen, der älteste zuerst.</summary>
+    private static List<UmamiTag> Verlauf(UmamiVerlauf? reihe)
+    {
+        if (reihe is null)
+            return [];
+        var besuche = new Dictionary<DateTime, long>();
+        foreach (var punkt in reihe.Sessions ?? [])
+            if (DateTime.TryParse(punkt.X, out var wann))
+                besuche[wann] = punkt.Y;
+        var zeilen = new List<UmamiTag>();
+        foreach (var punkt in reihe.Pageviews ?? [])
+            if (DateTime.TryParse(punkt.X, out var wann))
+                zeilen.Add(new UmamiTag(wann, punkt.Y, besuche.GetValueOrDefault(wann)));
+        return zeilen.OrderBy(z => z.Tag).ToList();
+    }
+
+    /// <summary>
+    /// Wie <see cref="LesenAsync{T}"/>, aber ohne den ganzen Bericht umzubringen: eine
+    /// Aufschlüsselung, die diese Umami-Fassung nicht kennt, fehlt dann einfach.
+    /// </summary>
+    private async Task<T?> WeichLesenAsync<T>(string pfad, UmamiOptionen option, string token,
+        CancellationToken abbruch)
+    {
+        try
+        {
+            return await LesenAsync<T>(pfad, option, token, abbruch);
+        }
+        catch (Exception fehler) when (fehler is HttpRequestException or JsonException
+                                           or NotSupportedException)
+        {
+            return default;
+        }
     }
 
     private async Task<T> LesenAsync<T>(string pfad, UmamiOptionen option, string token, CancellationToken abbruch)
