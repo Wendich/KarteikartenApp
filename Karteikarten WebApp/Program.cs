@@ -130,6 +130,9 @@ builder.Services.AddHostedService<Karteikarten_WebApp.Services.Stems.StemAufraeu
 // nach dem anderen, eigener Prozess über deploy/acestep/musiklauf.sh (Services/Musik/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Musik.MusikAuftraege>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Musik.MusikAufraeumer>();
+// Sprachausgabe („Vorlesen“ in Lernmodus und Prüfung): Piper auf der CPU, kurze Aufrufe,
+// Ergebnisse im Zwischenspeicher (Services/Sprachausgabe/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachausgabe.Sprachausgabe>();
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 
@@ -196,6 +199,11 @@ builder.Services.AddRateLimiter(options =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(kontext.Request.Headers["X-OpenDAW-Token"].ToString()))),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 1200, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Vorlesen: ein Klick je Karte, dazu beim Lernen auch mal Frage und Antwort nacheinander.
+    // 60 in der Minute sind reichlich für einen Menschen und zu wenig, um den Server zu fluten.
+    options.AddPolicy("vorlesen", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -862,6 +870,10 @@ app.Use(async (kontext, next) =>
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
         "img-src 'self' data: blob: https:; " +
         "font-src 'self' data: https://cdn.jsdelivr.net; " +
+        // Vorgelesener Text kommt als WAV vom eigenen Server und wird im Browser als Blob
+        // abgespielt (wwwroot/js/vorlesen.js). Ohne media-src gälte default-src, und das
+        // verbietet blob:.
+        "media-src 'self' blob: data:; " +
         "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
         // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
         (scribbleSpiel || brettspiele ? "frame-src 'self' blob:; " : "") +
@@ -1305,6 +1317,40 @@ app.MapGet("/kartenki/stand", (string? auftrag, int? ab, HttpContext c, KartenKi
 app.MapGet("/grafikkarte/stand", (Grafikkarte karte) => Results.Json(karte.Jetzt()))
     .RequireAuthorization();
 
+// Vorlesen mit der Servicestimme (wwwroot/js/vorlesen.js). Der Browser schickt den Text der
+// Karte und deren Sprache und bekommt eine WAV-Datei zurück.
+//
+// Nur mit Anmeldung, und nur als JSON: ein Formular einer fremden Seite käme hier nicht durch
+// (gleiche Überlegung wie beim Börsenspiel weiter oben). 503 heißt „auf diesem Server nicht
+// eingerichtet“ – dann liest der Browser wieder mit seiner eigenen Stimme vor, statt eine
+// Fehlermeldung zu zeigen.
+app.MapPost("/vorlesen/ton", async Task<IResult> (
+        VorleseAnfrage anfrage,
+        Karteikarten_WebApp.Services.Sprachausgabe.Sprachausgabe sprachausgabe,
+        HttpContext kontext,
+        CancellationToken abbruch) =>
+    {
+        Karteikarten_WebApp.Services.Sprachausgabe.Sprachausgabe.Ergebnis? ergebnis;
+        try
+        {
+            ergebnis = await sprachausgabe.SprechenAsync(anfrage.Text, anfrage.Sprache, abbruch);
+        }
+        catch (OperationCanceledException)
+        {
+            // Der Besucher hat weitergeklickt oder es hat zu lange gedauert.
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        if (ergebnis is null)
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+        // Privat: die Tondatei gehört zum Text einer Karte und darf nicht in einem
+        // gemeinsamen Zwischenspeicher (Cloudflare) landen.
+        kontext.Response.Headers.CacheControl = "private, max-age=3600";
+        return TypedResults.PhysicalFile(ergebnis.Datei, "audio/wav");
+    })
+    .RequireAuthorization()
+    .RequireRateLimiting("vorlesen");
+
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
     "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +
@@ -1373,3 +1419,6 @@ app.Run();
 
 /// <summary>Anfragekörper für den Endpunkt /api/modelle/listen (Schlüssel als POST-Body, nicht in der URL).</summary>
 public record ModelleAnfrage(string Anbieter, string BaseUrl, string ApiKey);
+
+/// <summary>Anfragekörper für den Endpunkt /vorlesen/ton: Text der Karte und ihre Sprache (de, en, es, fr, auto).</summary>
+public record VorleseAnfrage(string? Text, string? Sprache);

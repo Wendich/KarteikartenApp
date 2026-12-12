@@ -55,6 +55,9 @@
         $("p-stand").textContent = richtig + " richtig";
         $("p-balken").style.width = (index * 100 / karten.length) + "%";
         $("p-text").textContent = frage(karten[index]);
+        // Der Vorlese-Knopf soll die Sprache der gezeigten Seite kennen (vorlesen.js).
+        const vorleser = document.querySelector("#pruefung-frage .vorlesen-knopf");
+        if (vorleser) vorleser.dataset.sprache = (umgekehrt ? karten[index].sr : karten[index].sv) || "auto";
         $("p-antwort").value = "";
         $("p-antwort").disabled = false;
         $("p-pruefen").disabled = false;

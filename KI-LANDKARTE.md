@@ -118,6 +118,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
 | `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung **und** Umbau: eine Warteschlange für beide Reiter (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
 | `DawWolke.cs` | openDAW-Sicherung: openDAWs Protokoll „Custom Server“ in C#, Dateien im Ordner des angemeldeten Kontos; dazu Projektliste und `.odb`-Bündel für die Seite. |
+| `Sprachausgabe/Sprachausgabe.cs`, `Sprachausgabe/Stimmen.cs` | Vorlesen mit der Servicestimme: ruft `deploy/piper/sprechen.py` auf (Piper, nur CPU), vier Stimmen (de/en/es/fr), Ergebnisse im Zwischenspeicher. Endpunkt `/vorlesen/ton`. |
 | `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
@@ -138,7 +139,8 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `kartenki.js` | KI-Karteikarten: Knopf sperren und Warte-Hinweis, solange Qwen arbeitet (alle Formulare mit Klasse `kk-chat-form`). |
 | `oeffentlich-lernen.js` | Lernen öffentlicher Stapel. |
 | `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
-| `demo.js`, `vorlesen.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
+| `vorlesen.js` | Knöpfe `.vorlesen-knopf`: holt den Ton vom Server (`/vorlesen/ton`), sonst Stimme des Browsers. |
+| `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
 
@@ -701,3 +703,41 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Dass der Port frei wählbar ist, musste `UmamiOptionen.Gueltig` erlauben: die Prüfung verlangt
   weiterhin `http://127.0.0.1/` (**nur die Schleifenadresse** – das ist die Zusage, dass die
   Zahlen den Server nie verlassen), aber **keinen festen Port 3000** mehr.
+
+## Vorlesen / Sprachausgabe (Stand Dezember 2026)
+- **Kein eigener Reiter.** Die 🔊-Knöpfe stehen im **Lernmodus** (`Pages/Lernen/Index.cshtml`,
+  „Frage“ und „Antwort“) und im **Prüfungsmodus** (`Pages/Stapel/Pruefung.cshtml`). Beide Seiten
+  verlangen Anmeldung, der Endpunkt ebenso.
+- **Zwei Stimmen hintereinander:** `wwwroot/js/vorlesen.js` fragt zuerst den Server
+  (`POST /vorlesen/ton`, JSON `{text, sprache}` → WAV). Antwortet der mit **503**
+  („nicht eingerichtet“), fragt die Seite ihn nicht wieder und liest wie früher mit der
+  Sprachausgabe des Browsers vor (SpeechSynthesis). Der Besucher sieht nie einen Fehler.
+  Bei 429 (Ratenbegrenzung „vorlesen“, 60/min je Konto) übernimmt der Browser nur dieses eine Mal.
+- **Sprache kommt von der Karte:** `Karte.SpracheVorne` / `SpracheHinten` (de, en, es, fr, auto)
+  stecken schon in der Tabelle – sie waren bisher nur für die Vokabelvorschläge da. Im Lernmodus
+  setzt die Razor-Seite daraus `data-sprache` je Knopf (bei „Rückseite zuerst“ vertauscht),
+  im Prüfungsmodus liefert `KartenJson()` die Felder `sv`/`sr` mit und `pruefung.js` setzt sie je
+  Frage. `auto` und alles Unbekannte spricht die deutsche Stimme.
+- **Dienst** `Services/Sprachausgabe/`:
+  - `Stimmen.cs` – die vier Stimmen (`de_DE-thorsten-high`, `en_US-lessac-high`,
+    `es_ES-davefx-medium`, `fr_FR-siwis-medium`), die erste ist die Rückfallstimme.
+    Die Namen müssen zu `deploy/piper/einrichten.sh` passen.
+  - `Sprachausgabe.cs` – ruft `deploy/piper/sprechen.py` als eigenen Prozess auf (`nice -n 5`,
+    `taskset`, leere Umgebung, Grafikkarte abgeschaltet), Text über die **Standardeingabe**.
+    Höchstens zwei Sprechvorgänge gleichzeitig (`SemaphoreSlim`), Zeitgrenze 60 s.
+- **Zwischenspeicher**: `~/.local/share/blueprinthub/piper-zwischenspeicher/<2 Zeichen>/<sha256>.wav`,
+  Schlüssel ist Stimme + Tempo + Text. Beim Lernen kommen dieselben Karten immer wieder, deshalb
+  ist der zweite Klick sofort da. Wird der Ordner größer als 500 MB, fliegt das am längsten nicht
+  Gehörte heraus (geprüft nach je 100 neuen Dateien).
+- **Warum nicht `python -m piper`:** Piper legt seine ONNX-Sitzung mit allen Kernen an – gemessen
+  **3 min 47 s Rechenzeit für 4 s Ton** auf diesem Server (144 Fäden), neben Website, Sprachmodell
+  und Mining. `sprechen.py` baut die Sitzung selbst und begrenzt sie auf `--faeden` (Standard 8):
+  derselbe Satz braucht dann **0,8 s Wanduhr und 3,2 s Rechenzeit**.
+- **Grenzen** (Abschnitt `Sprachausgabe` in appsettings, Standard im Code): 1200 Zeichen je Aufruf
+  (~80 s Ton), Kerne `32-47,128-143` (Knoten 0, wie die Spurtrennung – Knoten 1 gehört dem
+  Sprachmodell), 8 Fäden, Tempo 1.0, 500 MB Zwischenspeicher.
+- **CSP**: die Hausregel hat jetzt `media-src 'self' blob: data:`. Ohne sie gälte `default-src
+  'self'`, und der Browser dürfte den Ton nicht als Blob abspielen.
+- **Einrichtung**: `bash deploy/piper/einrichten.sh` (Python-Umgebung mit `piper-tts`, vier Stimmen
+  ~340 MB, Probelauf je Stimme). Python **3.12**, weil `onnxruntime` dafür fertige Pakete hat.
+  Kein Root, keine Grafikkarte, kein Dauerdienst – nur ein kurzer Prozess je Klick.

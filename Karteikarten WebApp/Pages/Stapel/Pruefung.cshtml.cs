@@ -27,5 +27,7 @@ public class PruefungModel : PageModel
     }
 
     public string KartenJson() => System.Text.Json.JsonSerializer.Serialize(
-        Karten.Select(k => new { v = k.Vorderseite, r = k.Rueckseite }));
+        // sv/sr sind die Sprachen der beiden Seiten: pruefung.js gibt sie dem Vorlese-Knopf
+        // mit, damit der Server die Frage in ihrer eigenen Sprache vorliest.
+        Karten.Select(k => new { v = k.Vorderseite, r = k.Rueckseite, sv = k.SpracheVorne, sr = k.SpracheHinten }));
 }
