@@ -64,6 +64,40 @@ public static class MusikModelle
         ("it", "Italienisch"), ("ja", "Japanisch"), ("ko", "Koreanisch"), ("zh", "Chinesisch"),
     ];
 
+    /// <summary>
+    /// Fertige Bausteine für das Feld „Wie soll es klingen?“ – zum Anklicken statt Tippen.
+    /// Name ist das kurze Schild auf dem Tag, Text landet im Feld. Mehrere lassen sich
+    /// mischen; das Anklicken schaltet sie an und wieder aus (siehe wwwroot/js/liedumbau.js).
+    ///
+    /// Die Texte sind absichtlich Stichpunkte aus Instrument, Stimmung und Tempo: genau das,
+    /// was ACE-Step aus der Beschreibung liest. Deutsch genügt, das Textmodell versteht es.
+    /// Keiner der Texte darf in einem anderen enthalten sein – das Skript erkennt den
+    /// eingeschalteten Tag daran, dass sein Text im Feld steht.
+    /// </summary>
+    public static readonly (string Name, string Text)[] Stilvorlagen =
+    [
+        ("Akustikgitarre",  "akustische Gitarre, warm, ruhig, nah aufgenommen"),
+        ("Klavierballade",  "Klavier allein, langsam, gefühlvoll"),
+        ("Streicher",       "großes Streichorchester, filmisch, weit"),
+        ("Chor und Orgel",  "Kirchenorgel und Chor, feierlich, viel Hall"),
+        ("Rockband",        "E-Gitarre, Bass und Schlagzeug, treibend"),
+        ("Metal",           "tief gestimmte verzerrte Gitarren, doppelte Bassdrum, düster"),
+        ("Punk",            "schnell, laut, roh, kurze Gitarrenakkorde"),
+        ("Blues",           "Slide-Gitarre, Mundharmonika, langsamer Shuffle"),
+        ("Jazz-Trio",       "Klavier, Kontrabass und Besen auf der Snare, gedämpft"),
+        ("Bigband",         "Bläsersatz, Swing, schwungvoll"),
+        ("Funk",            "trockener Bass, Wah-Gitarre, enger Groove"),
+        ("Soul",            "Bläser, Tamburin und warme Orgel wie in den 60ern"),
+        ("Reggae",          "Offbeat-Gitarre, tiefer Bass, entspannt"),
+        ("Country",         "Steelgitarre, Fiddle, Lagerfeuerstimmung"),
+        ("Blasmusik",       "Tuba, Trompeten und Akkordeon, zünftig"),
+        ("Schlager",        "einfache Melodie, Schlagzeugmaschine, gute Laune"),
+        ("HipHop-Beat",     "harte Drums, tiefe 808-Bässe, langsam"),
+        ("Techno",          "Vier-Viertel-Bassdrum, Synthesizerflächen, 128 bpm"),
+        ("Synthwave",       "Analogsynthesizer und Drumcomputer der 80er, neonhell"),
+        ("Lo-Fi",           "verstimmtes Klavier, Knistern, langsamer Beat, verträumt"),
+    ];
+
     // ---- gemessene Zeitrechnung -------------------------------------------------------------
 
     /// <summary>Einmaliges Laden der Modelle je Lauf, in Sekunden (gemessen 8–31 s DiT + 26–30 s Textteil).</summary>

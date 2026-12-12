@@ -1856,3 +1856,37 @@ html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
     border-color: var(--bs-primary);
     background: rgba(127, 127, 127, .1);
 }
+
+/* Vorlagen für „Wie soll es klingen?“: kleine Schilder zum Anklicken, wie Tags.
+   Eingeschaltet trägt das Schild die Klasse .active (wwwroot/js/liedumbau.js). */
+.umbau-vorlagen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+}
+
+.umbau-vorlage {
+    font-size: .75rem;
+    line-height: 1.2;
+    padding: .2rem .55rem;
+    border: 1px solid rgba(127, 127, 127, .45);
+    border-radius: 1rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.umbau-vorlage:hover {
+    border-color: var(--bs-primary);
+}
+
+.umbau-vorlage.active {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary);
+    color: #fff;
+}
+
+/* Ein kleines Kreuz auf dem eingeschalteten Schild sagt: noch einmal klicken nimmt es weg. */
+.umbau-vorlage.active::after {
+    content: " ×";
+}

@@ -8,7 +8,7 @@
 //
 // Geprüft wird hier alles bis zum Druck auf „Umbauen“: Anmeldepflicht, Formular, die Wahl
 // der Aufgabe samt umschaltender Felder, die Wahl „wie viele Lieder nacheinander“, die
-// Prüfung der Datei und die Grenzen des Servers.
+// Vorlagen zum Anklicken, die Prüfung der Datei und die Grenzen des Servers.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -135,6 +135,46 @@ async function kontoSeite(seite, adresse) {
             'Ohne laufenden Auftrag darf kein Abbruchknopf stehen.');
 
         await p.locator('#umbau-aufgabe-cover').check();
+
+        // ---- Vorlagen für „Wie soll es klingen?“ ---------------------------------------
+        // Die Schilder sind nur eine andere Ansicht des Textfeldes: eingeschaltet ist eines
+        // genau dann, wenn sein Text im Feld steht. Genau das wird hier nachgewiesen.
+        const schilder = p.locator('#umbau-vorlagen .umbau-vorlage');
+        assert.equal(await schilder.count(), 20, 'Es sollen 20 Vorlagen zur Wahl stehen.');
+        assert.equal(await p.locator('#umbau-vorlagen .umbau-vorlage.active').count(), 0,
+            'Am Anfang darf keine Vorlage eingeschaltet sein.');
+
+        const ersterText = await schilder.nth(0).getAttribute('data-text');
+        const zweiterText = await schilder.nth(1).getAttribute('data-text');
+        assert.ok(ersterText && zweiterText, 'Den Schildern fehlt ihr Text.');
+
+        // Anklicken übernimmt den Stichpunkt ins Feld.
+        await schilder.nth(0).click();
+        assert.equal(await p.locator('#umbau-beschreibung').inputValue(), ersterText,
+            'Das Anklicken soll den Text ins Feld schreiben.');
+        assert.ok(await schilder.nth(0).evaluate(e => e.classList.contains('active')),
+            'Das angeklickte Schild soll eingeschaltet aussehen.');
+
+        // Mehrere mischen sich, durch Komma getrennt.
+        await schilder.nth(1).click();
+        assert.equal(await p.locator('#umbau-beschreibung').inputValue(),
+            ersterText + ', ' + zweiterText,
+            'Zwei Vorlagen sollen mit Komma hintereinander stehen.');
+        assert.equal(await p.locator('#umbau-vorlagen .umbau-vorlage.active').count(), 2,
+            'Beide angeklickten Schilder sollen eingeschaltet sein.');
+
+        // Noch einmal anklicken nimmt genau diesen Stichpunkt wieder weg.
+        await schilder.nth(0).click();
+        assert.equal(await p.locator('#umbau-beschreibung').inputValue(), zweiterText,
+            'Das zweite Anklicken soll nur diesen Stichpunkt entfernen.');
+        assert.ok(!await schilder.nth(0).evaluate(e => e.classList.contains('active')),
+            'Das abgewählte Schild darf nicht mehr eingeschaltet aussehen.');
+
+        // Von Hand getippt zählt genauso: leeres Feld heißt, nichts ist eingeschaltet.
+        await p.locator('#umbau-beschreibung').fill('etwas ganz eigenes');
+        assert.equal(await p.locator('#umbau-vorlagen .umbau-vorlage.active').count(), 0,
+            'Wird der Text von Hand ersetzt, darf kein Schild eingeschaltet bleiben.');
+        await p.locator('#umbau-beschreibung').fill('');
 
         // Der Reiter steht zwischen „Musik erzeugen“ und der Rhythmus-Separierung.
         const reihenfolge = await p.evaluate(() => {

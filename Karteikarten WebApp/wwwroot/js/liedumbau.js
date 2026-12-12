@@ -21,6 +21,8 @@
     var dateifeld = document.getElementById('umbau-datei');
     var dateiinfo = document.getElementById('umbau-dateiinfo');
     var beschreibung = document.getElementById('umbau-beschreibung');
+    var vorlagenfeld = document.getElementById('umbau-vorlagen');
+    var vorlagenhinweis = document.getElementById('umbau-vorlagen-hinweis');
     var bereich = document.getElementById('umbau-bereich');
     var vonfeld = document.getElementById('umbau-von');
     var bisfeld = document.getElementById('umbau-bis');
@@ -180,6 +182,67 @@
         if (zufaelligfeld.checked) startwertfeld.value = '';
     });
     einstellungenZeigen();
+
+    // ---- Vorlagen für „Wie soll es klingen?“ ----------------------------------------------
+    // Die Tags sind keine eigene Liste, sondern nur eine andere Ansicht des Textfeldes:
+    // eingeschaltet ist ein Tag genau dann, wenn sein Text im Feld steht. Dadurch bleibt das
+    // Feld die einzige Wahrheit – auch wenn von Hand getippt, geändert oder gelöscht wird.
+    var HOECHSTZEICHEN = 512;   // wie Pages/Liedumbau/Index.cshtml.cs es abschneidet
+    var vorlagentext = vorlagenhinweis ? vorlagenhinweis.textContent : '';   // zum Zurücksetzen
+
+    function vorlagen() {
+        return vorlagenfeld ? Array.prototype.slice.call(
+            vorlagenfeld.querySelectorAll('.umbau-vorlage')) : [];
+    }
+
+    // Überzählige Kommas und Leerzeichen weg, Zeilenumbrüche des Nutzers bleiben stehen.
+    function kommasAufraeumen(wert) {
+        return wert
+            .replace(/[ \t]*,(?:[ \t]*,)+[ \t]*/g, ', ')
+            .replace(/^[\s,]+/, '')
+            .replace(/[ \t,]+$/, '')
+            .replace(/[ \t]{2,}/g, ' ');
+    }
+
+    function vorlagenMarkieren() {
+        var wert = beschreibung.value;
+        vorlagen().forEach(function (tag) {
+            var an = wert.indexOf(tag.dataset.text) >= 0;
+            tag.classList.toggle('active', an);
+            tag.setAttribute('aria-pressed', an ? 'true' : 'false');
+        });
+    }
+
+    function vorlageSchalten(tag) {
+        var text = tag.dataset.text || '';
+        var wert = beschreibung.value;
+
+        if (wert.indexOf(text) >= 0) {
+            wert = kommasAufraeumen(wert.split(text).join(''));
+        } else {
+            var neuerWert = kommasAufraeumen(wert ? wert + ', ' + text : text);
+            if (neuerWert.length > HOECHSTZEICHEN) {
+                if (vorlagenhinweis) {
+                    vorlagenhinweis.textContent = 'Das Feld ist voll (höchstens '
+                        + HOECHSTZEICHEN + ' Zeichen). Nimm erst einen Stichpunkt weg.';
+                }
+                return;
+            }
+            wert = neuerWert;
+        }
+
+        beschreibung.value = wert;
+        if (vorlagenhinweis) vorlagenhinweis.textContent = vorlagentext;   // „Feld ist voll“ weg
+        vorlagenMarkieren();
+    }
+
+    if (vorlagenfeld) {
+        vorlagen().forEach(function (tag) {
+            tag.addEventListener('click', function () { vorlageSchalten(tag); });
+        });
+        beschreibung.addEventListener('input', vorlagenMarkieren);
+        vorlagenMarkieren();
+    }
 
     // ---- Verlauf links --------------------------------------------------------------------
 

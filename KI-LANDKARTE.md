@@ -131,7 +131,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
 | `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen, Verlauf links, Ton anhalten beim Verlassen. |
 | `musik.js` | Seite `/musik`: Einstellungen abschicken, Stand alle 2 s abfragen, Zeitschätzung mitrechnen, Verlauf links, Lieder anhören und holen, Ton anhalten beim Verlassen. |
-| `liedumbau.js` | Seite `/liedumbau`: Datei per XHR hochladen (mit Fortschritt), Felder je Aufgabe umschalten, Länge der Datei im Browser lesen (nur für die Schätzung), sonst wie `musik.js`. |
+| `liedumbau.js` | Seite `/liedumbau`: Datei per XHR hochladen (mit Fortschritt), Felder je Aufgabe umschalten, Länge der Datei im Browser lesen (nur für die Schätzung), Stil-Vorlagen als Tags ein- und ausschalten, sonst wie `musik.js`. |
 | `grafikkarte.js` | Das Band auf den KI-Reitern: holt `/grafikkarte/stand` alle 5 s nach (nur solange der Reiter sichtbar ist). |
 | `gastkarten.js` | Karteikarten für Gäste (im Browser gespeichert). |
 | `pruefung.js` | Prüfungsmodus eines Stapels. |
@@ -612,7 +612,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   der Anzahl samt vervielfachter Schätzung und die Grenzen des Servers. Er erzeugt **absichtlich kein Lied** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
 
-## Lied umbauen (Stand 11. Dezember 2026)
+## Lied umbauen (Stand 12. Dezember 2026)
 
 - Reiter **„🎹 Lied umbauen“** `/liedumbau`, in `_Layout.cshtml` zwischen „Musik erzeugen“
   und der Rhythmus-Separierung (`umbauAktiv`, `#nav-liedumbau`). Nur angemeldet.
@@ -639,6 +639,15 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   starb zuerst an „CUDA out of memory“ (2,4 GB wollten hinein, 2,0 GB waren frei, 2,4 GB lagen
   in Bruchstücken). Seit `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` im Dockerfile läuft
   auch die vollen fünf Minuten (Spitze 14,79 GB von 16).
+- **Stil-Vorlagen zum Anklicken** (seit 12.12.2026) unter dem Feld „Wie soll es klingen?“:
+  20 kurze Schilder (`MusikModelle.Stilvorlagen`, `#umbau-vorlagen`, `.umbau-vorlage`), vom
+  Akustikgitarren-Stichpunkt bis Lo-Fi. Anklicken hängt den Text ans Feld, noch einmal
+  anklicken nimmt ihn weg; mehrere mischen sich mit Komma, frei Getipptes bleibt stehen.
+  Es gibt **keine eigene Liste im Skript**: eingeschaltet ist ein Schild genau dann, wenn sein
+  Text im Feld steht (`indexOf`), und `input` am Textfeld hält die Markierung nach. Deshalb darf
+  **kein Vorlagentext in einem anderen enthalten sein** – sonst leuchtet das falsche Schild.
+  Gedeckelt auf die 512 Zeichen, die `Index.cshtml.cs` abschneidet (11 Vorlagen passen zugleich);
+  ist es voll, sagt das der Hinweis unter den Schildern statt still abzuschneiden.
 - **Mehrere Lieder nacheinander** aus einer Vorlage (Feld „Wie viele Lieder nacheinander?“,
   `#umbau-anzahl`, höchstens `MusikAuftraege.HoechstReihe` = 10, weiter gedeckelt durch
   `FreiHeute` aus der Tagesgrenze). Jeder Auftrag braucht seinen **eigenen Ordner**, weil darin
@@ -654,7 +663,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Grenzen: `Musik:HoechstMb` (50) und `Musik:HoechstMinuten` (5).
 - Browser-Test `Tests/liedumbau.browser.cjs` (Gruppe `standard`) prüft Anmeldepflicht,
   Formular, das Umschalten der Felder je Aufgabe, die Wahl der Anzahl samt vervielfachter
-  Schätzung, die Dateiprüfung, die Abschnittsgrenzen und die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
+  Schätzung, die Stil-Vorlagen (an, mischen, aus, von Hand getippt), die Dateiprüfung,
+  die Abschnittsgrenzen und die getrennten Verläufe. Er rechnet **absichtlich nichts** – dafür müsste das Sprachmodell
   jedes Mal von der Karte.
 
 ## Besucherstatistik (Umami, Stand 11. Dezember 2026)

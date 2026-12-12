@@ -108,6 +108,23 @@
                             <div class="form-text umbau-klein">
                                 Stilrichtung, Instrumente, Stimmung, Tempo – Deutsch oder Englisch.
                             </div>
+
+                            @* Vorlagen zum Anklicken. Die Liste steht in
+                               Services/Musik/MusikModelle.cs, das Ein- und Ausschalten
+                               in wwwroot/js/liedumbau.js. *@
+                            <div class="umbau-vorlagen mt-2" id="umbau-vorlagen">
+                                @foreach (var (name, text) in MusikModelle.Stilvorlagen)
+                                {
+                                    <button type="button" class="umbau-vorlage"
+                                            aria-pressed="false"
+                                            data-text="@text" title="@text">@name</button>
+                                }
+                            </div>
+                            <div class="form-text umbau-klein" id="umbau-vorlagen-hinweis">
+                                Anklicken übernimmt den Stichpunkt ins Feld, noch einmal anklicken
+                                nimmt ihn weg. Mehrere lassen sich mischen, und du kannst frei
+                                dazuschreiben.
+                            </div>
                         </div>
 
                         <div class="mb-3">
