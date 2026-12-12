@@ -133,6 +133,9 @@ builder.Services.AddHostedService<Karteikarten_WebApp.Services.Musik.MusikAufrae
 // Sprachausgabe („Vorlesen“ in Lernmodus und Prüfung): Piper auf der CPU, kurze Aufrufe,
 // Ergebnisse im Zwischenspeicher (Services/Sprachausgabe/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachausgabe.Sprachausgabe>();
+// Rechtschreib- und Grammatikprüfung: LanguageTool als eigener Benutzerdienst auf
+// 127.0.0.1:8097, die Website fragt ihn nur (Services/Sprachpruefung/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachpruefung.Sprachpruefung>();
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 
@@ -204,6 +207,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("vorlesen", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Rechtschreibprüfung: ein Klick auf „Prüfen“ je Feld, in den Notizen auch mal in Folge.
+    options.AddPolicy("sprachpruefung", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -1351,6 +1358,30 @@ app.MapPost("/vorlesen/ton", async Task<IResult> (
     .RequireAuthorization()
     .RequireRateLimiting("vorlesen");
 
+// Rechtschreib- und Grammatikprüfung (wwwroot/js/sprachpruefung.js). Der Browser schickt den
+// Text eines Feldes und dessen Sprache, zurück kommen die Fundstellen mit Vorschlägen.
+// 503 heißt „Dienst läuft gerade nicht“ – die Seite sagt das und lässt den Text in Ruhe.
+app.MapPost("/sprachpruefung/pruefen", async Task<IResult> (
+        PruefAnfrage anfrage,
+        Karteikarten_WebApp.Services.Sprachpruefung.Sprachpruefung pruefung,
+        CancellationToken abbruch) =>
+    {
+        Karteikarten_WebApp.Services.Sprachpruefung.Sprachpruefung.Ergebnis? ergebnis;
+        try
+        {
+            ergebnis = await pruefung.PruefenAsync(anfrage.Text, anfrage.Sprache, abbruch);
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        return ergebnis is null
+            ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Results.Json(new { sprache = ergebnis.Sprache, funde = ergebnis.Funde });
+    })
+    .RequireAuthorization()
+    .RequireRateLimiting("sprachpruefung");
+
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
     "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +
@@ -1422,3 +1453,6 @@ public record ModelleAnfrage(string Anbieter, string BaseUrl, string ApiKey);
 
 /// <summary>Anfragekörper für den Endpunkt /vorlesen/ton: Text der Karte und ihre Sprache (de, en, es, fr, auto).</summary>
 public record VorleseAnfrage(string? Text, string? Sprache);
+
+/// <summary>Anfragekörper für den Endpunkt /sprachpruefung/pruefen: Text eines Feldes und dessen Sprache.</summary>
+public record PruefAnfrage(string? Text, string? Sprache);

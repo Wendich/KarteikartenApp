@@ -50,6 +50,13 @@
                 <textarea asp-for="Karte.Vorderseite" class="form-control form-control-lg" rows="3" data-vokabel-eingabe="front" aria-autocomplete="list"></textarea>
             </div>
             <span asp-validation-for="Karte.Vorderseite" class="text-danger"></span>
+            @* Rechtschreib- und Grammatikprüfung des Feldes (wwwroot/js/sprachpruefung.js).
+               Die Sprache kommt aus der Auswahl oben, damit englische Karten nicht als
+               deutsche geprüft werden. *@
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-1 sprachpruefung-knopf"
+                    data-ziel="#Karte_Vorderseite" data-ausgabe="#pruefung-vorne" data-sprache-feld="#vokabel-sprache-vorne"
+                    title="Rechtschreibung und Grammatik der Vorderseite prüfen">🔍 Rechtschreibung prüfen</button>
+            <div id="pruefung-vorne" class="mt-1"></div>
 
             <div class="bild-feld mt-2" data-bild-feld>
                 <label asp-for="BildVorne" class="form-label mb-1">🖼️ Bild zur Vorderseite</label>
@@ -91,6 +98,13 @@
                 <textarea asp-for="Karte.Rueckseite" class="form-control form-control-lg" rows="3" data-vokabel-eingabe="back" aria-autocomplete="list"></textarea>
             </div>
             <span asp-validation-for="Karte.Rueckseite" class="text-danger"></span>
+            @* Rechtschreib- und Grammatikprüfung des Feldes (wwwroot/js/sprachpruefung.js).
+               Die Sprache kommt aus der Auswahl oben, damit englische Karten nicht als
+               deutsche geprüft werden. *@
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-1 sprachpruefung-knopf"
+                    data-ziel="#Karte_Rueckseite" data-ausgabe="#pruefung-hinten" data-sprache-feld="#vokabel-sprache-hinten"
+                    title="Rechtschreibung und Grammatik der Rückseite prüfen">🔍 Rechtschreibung prüfen</button>
+            <div id="pruefung-hinten" class="mt-1"></div>
 
             <div class="bild-feld mt-2" data-bild-feld>
                 <label asp-for="BildHinten" class="form-label mb-1">🖼️ Bild zur Rückseite</label>
@@ -153,4 +167,5 @@
 
 @section Scripts {
     <script src="~/js/vokabel-autocomplete.js" asp-append-version="true"></script>
+    <script src="~/js/sprachpruefung.js" asp-append-version="true"></script>
 }

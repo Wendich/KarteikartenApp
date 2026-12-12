@@ -103,6 +103,16 @@
             <button type="button" class="btn btn-light tb" data-cmd="insertHorizontalRule" title="Trennlinie">―</button>
             <button type="button" class="btn btn-light tb" data-aktion="datum" title="Heutiges Datum einfügen">📅</button>
             <button type="button" class="btn btn-light tb" data-aktion="karte" title="Karteikarten-Zeile einfügen (Frage :: Antwort)">🃏 ::</button>
+@if (User.Identity?.IsAuthenticated == true)
+{
+            @* Rechtschreib- und Grammatikprüfung (wwwroot/js/sprachpruefung.js). Bewusst ohne
+               die Klasse „tb“: alle tb-Knöpfe laufen unten in den execCommand-Zweig.
+               Nur für angemeldete Konten – Gäste bekämen beim Prüfen die Anmeldeseite. *@
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light sprachpruefung-knopf"
+                    data-ziel="#editor" data-ausgabe="#pruefung-notiz" data-sprache="auto"
+                    title="Rechtschreibung und Grammatik der Notiz prüfen">🔍 Rechtschreibung</button>
+}
         </div>
 
         <div id="editor" class="editor-area @(string.IsNullOrEmpty(Model.Notiz.Farbe) ? "" : "notiz-farbe-" + Model.Notiz.Farbe)" contenteditable="true">@Html.Raw(Model.Notiz.Inhalt)</div>
@@ -111,6 +121,9 @@
             <span><span id="wortZahl">0</span> Wörter · <span id="zeichenZahl">0</span> Zeichen · ca. <span id="leseZeit">1</span> Min. Lesezeit</span>
             <span id="speicherStatus" class="text-muted">Alles gespeichert</span>
         </div>
+
+        @* Hierhin schreibt sprachpruefung.js die Funde. Leer, solange niemand geprüft hat. *@
+        <div id="pruefung-notiz" class="mt-2"></div>
 
         @if (!Model.IstNeu)
         {
@@ -153,6 +166,12 @@
         </section>
     }
 </div>
+
+@if (User.Identity?.IsAuthenticated == true)
+{
+    @* Gehört zum Knopf „🔍 Rechtschreibung“ in der Werkzeugleiste. *@
+    <script src="~/js/sprachpruefung.js" asp-append-version="true"></script>
+}
 
     <script>
         (function () {

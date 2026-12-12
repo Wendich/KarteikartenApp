@@ -1,0 +1,38 @@
+# Rechtschreib- und Grammatikpruefung (LanguageTool) fuer BlueprintHub.
+#
+# Einrichten und starten macht deploy/sprachpruefung/einrichten.sh; von Hand:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now blueprinthub-sprachpruefung
+#   systemctl --user status blueprinthub-sprachpruefung
+#
+# Der Dienst hoert nur auf 127.0.0.1:8097. Von aussen ist er nicht erreichbar,
+# die Website fragt ihn im Namen des angemeldeten Besuchers (Services/Sprachpruefung/).
+[Unit]
+Description=Rechtschreib- und Grammatikpruefung (LanguageTool) fuer BlueprintHub
+After=network-online.target
+
+[Service]
+Type=exec
+# "aktuell" ist ein Verweis auf die entpackte Fassung (LanguageTool-6.6). So muss diese
+# Datei beim naechsten LanguageTool nicht geaendert werden.
+ExecStart=%h/.local/share/blueprinthub/java/bin/java -Xmx1g \
+    -cp %h/.local/share/blueprinthub/languagetool/aktuell/languagetool-server.jar \
+    org.languagetool.server.HTTPServer \
+    --port 8097 \
+    --config %h/.local/share/blueprinthub/languagetool/server.properties
+WorkingDirectory=%h/.local/share/blueprinthub/languagetool/aktuell
+UMask=0077
+NoNewPrivileges=yes
+# Knoten 0 wie Website und Spurtrennung: Knoten 1 (Kerne 48-95) gehoert dem Sprachmodell.
+CPUAffinity=32-47,128-143
+# Nachrangig gegenueber der Website; Java haelt rund 1,5 GB belegt.
+Nice=5
+CPUWeight=20
+MemoryHigh=2G
+MemoryMax=3G
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

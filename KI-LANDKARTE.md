@@ -119,6 +119,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung **und** Umbau: eine Warteschlange für beide Reiter (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
 | `DawWolke.cs` | openDAW-Sicherung: openDAWs Protokoll „Custom Server“ in C#, Dateien im Ordner des angemeldeten Kontos; dazu Projektliste und `.odb`-Bündel für die Seite. |
 | `Sprachausgabe/Sprachausgabe.cs`, `Sprachausgabe/Stimmen.cs` | Vorlesen mit der Servicestimme: ruft `deploy/piper/sprechen.py` auf (Piper, nur CPU), vier Stimmen (de/en/es/fr), Ergebnisse im Zwischenspeicher. Endpunkt `/vorlesen/ton`. |
+| `Sprachpruefung/Sprachpruefung.cs` | Rechtschreibung und Grammatik: fragt LanguageTool auf 127.0.0.1:8097, räumt die Antwort auf. Endpunkt `/sprachpruefung/pruefen`. |
 | `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
@@ -140,6 +141,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `oeffentlich-lernen.js` | Lernen öffentlicher Stapel. |
 | `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
 | `vorlesen.js` | Knöpfe `.vorlesen-knopf`: holt den Ton vom Server (`/vorlesen/ton`), sonst Stimme des Browsers. |
+| `sprachpruefung.js` | Knöpfe `.sprachpruefung-knopf`: prüft ein Feld, zeigt die Funde und setzt Vorschläge ein (auch im Notizen-Editor). |
 | `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
@@ -741,3 +743,39 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Einrichtung**: `bash deploy/piper/einrichten.sh` (Python-Umgebung mit `piper-tts`, vier Stimmen
   ~340 MB, Probelauf je Stimme). Python **3.12**, weil `onnxruntime` dafür fertige Pakete hat.
   Kein Root, keine Grafikkarte, kein Dauerdienst – nur ein kurzer Prozess je Klick.
+
+## Rechtschreib- und Grammatikprüfung (Stand Dezember 2026)
+- **Kein eigener Reiter.** Knöpfe „🔍 Rechtschreibung prüfen“ stehen unter beiden Feldern in
+  `Pages/Karten/Neu.cshtml` und `Pages/Karten/Bearbeiten.cshtml` sowie in der Werkzeugleiste des
+  Notizen-Editors (`Pages/Notizen/_Editor.cshtml`). Grund für die Karten: Ein Tippfehler auf einer
+  Karteikarte wird mitgelernt.
+- **Eigener Dienst, nicht die Website:** LanguageTool 6.6 läuft als Benutzerdienst
+  `blueprinthub-sprachpruefung` auf **127.0.0.1:8097**, mit eigener Java-Laufzeit unter
+  `~/.local/share/blueprinthub/java` (Temurin 21, ohne Root, wie Node daneben). Belegt rund
+  1,5 GB Arbeitsspeicher, keine Grafikkarte. `Services/Sprachpruefung/Sprachpruefung.cs` ist nur
+  das Bindeglied: Text hin, Antwort aufräumen, zurück an die Seite.
+- **Im Editor ist das Feld kein Textfeld**, sondern `contenteditable`. `sprachpruefung.js` baut den
+  Text deshalb aus den Textknoten zusammen und merkt sich, welcher Knoten an welcher Stelle
+  beginnt; ein Vorschlag wird über einen `Range` genau dort eingesetzt. Reicht ein Fund über eine
+  Absatzgrenze, bleibt der Hinweis stehen, aber ohne Einsetzen-Knopf.
+- **Nur angemeldet** (wie das Vorlesen): In `_Editor.cshtml` sind Knopf und Skript in
+  `@User.Identity?.IsAuthenticated` eingepackt, weil Gäste sonst beim Prüfen die Anmeldeseite
+  bekämen. Der Knopf im Editor hat **bewusst nicht** die Klasse `tb` – alle `tb`-Knöpfe laufen im
+  Editor-Skript in den `execCommand`-Zweig.
+- **Weggelassene Regeln** (`Uebergehen` in appsettings): `UPPERCASE_SENTENCE_START`,
+  `PUNCTUATION_PARAGRAPH_END`, `WHITESPACE_RULE`. Eine Karte ist oft nur „das Haus“ – kein Satz,
+  also weder mit großem Anfang noch mit Punkt am Ende. Ohne diese Liste meldet LanguageTool auf
+  jeder zweiten Karte etwas, das nicht falsch ist.
+- **Sprache**: aus der Auswahl „Sprachen für Vokabelvorschläge“ derselben Seite
+  (de→de-DE, en→en-US, es, fr); `auto` lässt LanguageTool raten, und die Antwort sagt, als welche
+  Sprache geprüft wurde. Ohne fastText ist das Raten grob – bei einzelnen Vokabeln also lieber
+  die Sprache einstellen.
+- **Grenzen**: 12000 Zeichen je Prüfung (auch `maxTextLength` in `server.properties`),
+  Ratenbegrenzung „sprachpruefung“ 40/min je Konto, Zeitgrenze 30 s. Fällt der Dienst aus, merkt
+  sich der Dienst das eine Minute lang und die Seite sagt „läuft gerade nicht“ – der Text bleibt
+  unverändert, nie eine Fehlerseite.
+- **Was es nicht kann:** Verwechslungen wie „das/dass“ brauchen die n-Gramm-Daten (mehrere GB),
+  die bewusst nicht geladen sind. Tippfehler und viele Grammatikregeln findet es auch so.
+- **Einrichtung**: `bash deploy/sprachpruefung/einrichten.sh` (Java, LanguageTool,
+  `server.properties`, Dienst einschalten, Probelauf in allen vier Sprachen). Der erste Aufruf je
+  Sprache lädt deren Regeln (Deutsch ~7 s), danach rund 0,9 s je Prüfung.
