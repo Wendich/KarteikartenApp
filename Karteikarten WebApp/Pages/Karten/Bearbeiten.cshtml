@@ -57,6 +57,14 @@
                     data-ziel="#Karte_Vorderseite" data-ausgabe="#pruefung-vorne" data-sprache-feld="#vokabel-sprache-vorne"
                     title="Rechtschreibung und Grammatik der Vorderseite prüfen">🔍 Rechtschreibung prüfen</button>
             <div id="pruefung-vorne" class="mt-1"></div>
+            @* Übersetzen in das andere Feld (wwwroot/js/uebersetzen.js). Braucht in beiden
+               Auswahlen oben eine feste Sprache – „Automatisch erkennen“ reicht nicht. *@
+            <button type="button" class="btn btn-sm btn-outline-primary mt-1 uebersetzen-knopf"
+                    data-quelle="#Karte_Vorderseite" data-ziel="#Karte_Rueckseite"
+                    data-sprache-quelle="#vokabel-sprache-vorne" data-sprache-ziel="#vokabel-sprache-hinten"
+                    data-hinweis="#uebersetzung-hinweis-vorne"
+                    title="Diesen Text in die Sprache der Rückseite übersetzen und dort eintragen">🌍 In die Rückseite übersetzen</button>
+            <div id="uebersetzung-hinweis-vorne" class="mt-1"></div>
 
             <div class="bild-feld mt-2" data-bild-feld>
                 <label asp-for="BildVorne" class="form-label mb-1">🖼️ Bild zur Vorderseite</label>
@@ -105,6 +113,13 @@
                     data-ziel="#Karte_Rueckseite" data-ausgabe="#pruefung-hinten" data-sprache-feld="#vokabel-sprache-hinten"
                     title="Rechtschreibung und Grammatik der Rückseite prüfen">🔍 Rechtschreibung prüfen</button>
             <div id="pruefung-hinten" class="mt-1"></div>
+            @* Gegenrichtung: aus der Rückseite die Vorderseite füllen. *@
+            <button type="button" class="btn btn-sm btn-outline-primary mt-1 uebersetzen-knopf"
+                    data-quelle="#Karte_Rueckseite" data-ziel="#Karte_Vorderseite"
+                    data-sprache-quelle="#vokabel-sprache-hinten" data-sprache-ziel="#vokabel-sprache-vorne"
+                    data-hinweis="#uebersetzung-hinweis-hinten"
+                    title="Diesen Text in die Sprache der Vorderseite übersetzen und dort eintragen">🌍 In die Vorderseite übersetzen</button>
+            <div id="uebersetzung-hinweis-hinten" class="mt-1"></div>
 
             <div class="bild-feld mt-2" data-bild-feld>
                 <label asp-for="BildHinten" class="form-label mb-1">🖼️ Bild zur Rückseite</label>
@@ -168,4 +183,5 @@
 @section Scripts {
     <script src="~/js/vokabel-autocomplete.js" asp-append-version="true"></script>
     <script src="~/js/sprachpruefung.js" asp-append-version="true"></script>
+    <script src="~/js/uebersetzen.js" asp-append-version="true"></script>
 }

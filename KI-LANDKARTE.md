@@ -66,7 +66,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | Ordner | Bereich |
 |---|---|
 | `Pages/Index.cshtml` | Startseite `/` = Reiter „Karteikarten“ (Stapel anlegen, öffentliche und eigene Stapel). |
-| `Pages/Stapel/` | Stapel: Neu, Bearbeiten, Detail, Loeschen, Drucken, Gruppen, Pruefung. |
+| `Pages/Stapel/` | Stapel: Neu, Bearbeiten, Detail, Loeschen, Drucken, Gruppen, Pruefung, Uebersetzen. |
 | `Pages/Karten/` | Einzelne Karteikarten: Neu, Bearbeiten, Loeschen. |
 | `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als neuen Stapel speichern; mit `?stapelId=…` zu einem bestehenden Stapel hinzufügen (Knopf auf der Stapel-Seite). |
 | `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
@@ -120,6 +120,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `DawWolke.cs` | openDAW-Sicherung: openDAWs Protokoll „Custom Server“ in C#, Dateien im Ordner des angemeldeten Kontos; dazu Projektliste und `.odb`-Bündel für die Seite. |
 | `Sprachausgabe/Sprachausgabe.cs`, `Sprachausgabe/Stimmen.cs` | Vorlesen mit der Servicestimme: ruft `deploy/piper/sprechen.py` auf (Piper, nur CPU), vier Stimmen (de/en/es/fr), Ergebnisse im Zwischenspeicher. Endpunkt `/vorlesen/ton`. |
 | `Sprachpruefung/Sprachpruefung.cs` | Rechtschreibung und Grammatik: fragt LanguageTool auf 127.0.0.1:8097, räumt die Antwort auf. Endpunkt `/sprachpruefung/pruefen`. |
+| `Uebersetzer/Uebersetzer.cs` | Übersetzen zwischen de/en/es/fr: ruft `deploy/uebersetzer/uebersetzen.py` auf (OPUS-MT, nur CPU). Endpunkt `/uebersetzer/text`, ganze Stapel über `/stapel/uebersetzen`. |
 | `Grafikkarte.cs` | „Wofür wird die Grafikkarte gerade benutzt?“ für das Band auf allen KI-Reitern (`Pages/Shared/_Grafikkarte.cshtml`, Auskunft `/grafikkarte/stand`). |
 | `Umami*.cs` | Besucherstatistik. |
 
@@ -142,6 +143,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `vokabel-autocomplete.js` | Vorschläge beim Eintippen von Vokabeln. |
 | `vorlesen.js` | Knöpfe `.vorlesen-knopf`: holt den Ton vom Server (`/vorlesen/ton`), sonst Stimme des Browsers. |
 | `sprachpruefung.js` | Knöpfe `.sprachpruefung-knopf`: prüft ein Feld, zeigt die Funde und setzt Vorschläge ein (auch im Notizen-Editor). |
+| `uebersetzen.js` | Knöpfe `.uebersetzen-knopf` bei den Kartenfeldern: füllt die eine Seite aus der anderen. |
 | `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
@@ -779,3 +781,37 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Einrichtung**: `bash deploy/sprachpruefung/einrichten.sh` (Java, LanguageTool,
   `server.properties`, Dienst einschalten, Probelauf in allen vier Sprachen). Der erste Aufruf je
   Sprache lädt deren Regeln (Deutsch ~7 s), danach rund 0,9 s je Prüfung.
+
+## Übersetzer (Stand Dezember 2026)
+- **Zwei Stellen:** Knöpfe „🌍 In die Rückseite / Vorderseite übersetzen“ unter den Feldern in
+  `Pages/Karten/Neu.cshtml` und `Bearbeiten.cshtml`, und die Seite **`/stapel/uebersetzen`**
+  (Verweis auf `Pages/Stapel/Detail.cshtml`), die aus einem Stapel einen **neuen** in einer anderen
+  Sprache macht. Der ursprüngliche Stapel wird nie verändert.
+- **Kein Sprachmodell, keine Grafikkarte:** CTranslate2 mit den OPUS-MT-Modellen von Helsinki,
+  so gepackt, wie Argos Open Tech sie ausliefert (dieselben Pakete wie LibreTranslate). Gemessen:
+  Modell laden 0,13 s, rund 30 ms je kurzem Text, 120 Texte in 1,8 s. Die KI-Karteikarten müssten
+  dafür erst das große Modell wechseln – deshalb bewusst ein eigener, kleiner Weg.
+- **Nur Paare mit Englisch**: Argos liefert de↔en, en↔es, en↔fr. Deutsch↔Spanisch und
+  Deutsch↔Französisch laufen deshalb **über Englisch** (zwei Durchgänge in einem Lauf,
+  `uebersetzen.py` macht das selbst). `Uebersetzer.UeberEnglisch(von, nach)` sagt es, und Seite wie
+  Knopf schreiben es dem Benutzer hin – zwei Durchgänge sind spürbar ungenauer.
+- **Spanisch→Englisch bewusst in Fassung 1.0**: Das neuere Paket 1.9 bringt statt eines
+  SentencePiece-Modells eine BPE-Datei von subword-nmt mit, die sich damit nicht lesen lässt.
+  Steht so in `deploy/uebersetzer/einrichten.sh`.
+- **Wortstücke werden von Hand zusammengefügt** (`zusammenfuegen` in `uebersetzen.py`), nicht mit
+  `SentencePieceProcessor.decode`: Bei en→fr 1.9 kennt das mitgelieferte Tokenizer-Modell die
+  Stücke der Zielsprache nicht und gab „Le▁crayon“ zurück.
+- **Ein Lauf für alles**: Die Seite schickt alle Texte eines Stapels in einem einzigen
+  Prozessaufruf (JSON-Array über die Standardeingabe, JSON-Array zurück, gleiche Reihenfolge).
+  So wird das Modell nur einmal geladen.
+- **Grenzen** (Abschnitt `Uebersetzer` in appsettings, Standard im Code): 1000 Zeichen je Text,
+  600 Texte je Lauf (= 300 Karten mit beiden Seiten), 120000 Zeichen gesamt, Zeitgrenze **90 s**
+  (Cloudflare bricht bei 100 s ab – lieber eigene Meldung), Kerne `32-47,128-143`, 4 Fäden,
+  Ratenbegrenzung „uebersetzer“ 60/min je Konto.
+- **Beim Speichern** benutzt `Uebersetzen.cshtml.cs` dieselben Bausteine wie die KI-Karteikarten:
+  `GruppenDienst.AufloesenAsync` (Kategorie ist Pflicht), neuer `Stapel`, dann
+  `KartenImport.KartenHinzufuegenAsync`. Bilder und Lernstand werden nicht mitkopiert; das steht
+  auch auf der Seite.
+- **Einrichtung**: `bash deploy/uebersetzer/einrichten.sh` (Umgebung mit CTranslate2 und
+  SentencePiece, sechs Sprachpakete ~660 MB, Probelauf in allen sechs Richtungen mit Deutsch).
+  Kein Root, kein PyTorch.

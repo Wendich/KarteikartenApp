@@ -136,6 +136,9 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachausgabe.Spracha
 // Rechtschreib- und Grammatikprüfung: LanguageTool als eigener Benutzerdienst auf
 // 127.0.0.1:8097, die Website fragt ihn nur (Services/Sprachpruefung/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachpruefung.Sprachpruefung>();
+// Übersetzer (Knopf bei den Karten, Seite „Stapel übersetzen“): OPUS-MT auf der CPU,
+// eigener Prozess je Aufruf (Services/Uebersetzer/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Uebersetzer.Uebersetzer>();
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 
@@ -211,6 +214,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("sprachpruefung", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Übersetzen: ein Klick je Karte beim Tippen von Vokabeln.
+    options.AddPolicy("uebersetzer", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -1382,6 +1389,38 @@ app.MapPost("/sprachpruefung/pruefen", async Task<IResult> (
     .RequireAuthorization()
     .RequireRateLimiting("sprachpruefung");
 
+// Einen einzelnen Text übersetzen (wwwroot/js/uebersetzen.js, Knöpfe bei den Kartenfeldern).
+// Ganze Stapel laufen nicht hierüber, sondern über die Seite /stapel/uebersetzen.
+app.MapPost("/uebersetzer/text", async Task<IResult> (
+        UebersetzungsAnfrage anfrage,
+        Karteikarten_WebApp.Services.Uebersetzer.Uebersetzer uebersetzer,
+        CancellationToken abbruch) =>
+    {
+        if (!uebersetzer.Verfuegbar)
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (!uebersetzer.Moeglich(anfrage.Von, anfrage.Nach))
+            return Results.BadRequest(new { fehler = "Diese Sprachrichtung gibt es hier nicht." });
+
+        string[]? ergebnis;
+        try
+        {
+            ergebnis = await uebersetzer.UebersetzenAsync([anfrage.Text], anfrage.Von ?? "", anfrage.Nach ?? "", abbruch);
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        return ergebnis is null
+            ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Results.Json(new
+            {
+                text = ergebnis[0],
+                ueberEnglisch = uebersetzer.UeberEnglisch(anfrage.Von, anfrage.Nach)
+            });
+    })
+    .RequireAuthorization()
+    .RequireRateLimiting("uebersetzer");
+
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
     "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +
@@ -1456,3 +1495,6 @@ public record VorleseAnfrage(string? Text, string? Sprache);
 
 /// <summary>Anfragekörper für den Endpunkt /sprachpruefung/pruefen: Text eines Feldes und dessen Sprache.</summary>
 public record PruefAnfrage(string? Text, string? Sprache);
+
+/// <summary>Anfragekörper für den Endpunkt /uebersetzer/text: ein Text und die beiden Sprachen.</summary>
+public record UebersetzungsAnfrage(string? Text, string? Von, string? Nach);

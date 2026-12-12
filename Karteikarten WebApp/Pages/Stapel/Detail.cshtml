@@ -157,6 +157,11 @@ Katze,cat,,https://example.com/katze.png</pre>
                     <a asp-page="/KartenKi/Index" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-success btn-lg" id="ki-karten-knopf"
                        title="Die KI erstellt passende Karteikarten und fügt sie zu diesem Stapel hinzu">🤖 KI-Karteikarten</a>
                 }
+                @if (Model.Karten.Count > 0)
+                {
+                    <a asp-page="/Stapel/Uebersetzen" asp-route-id="@Model.Stapel.Id" class="btn btn-outline-primary btn-lg"
+                       title="Aus diesem Stapel einen neuen in einer anderen Sprache machen">🌍 Stapel übersetzen</a>
+                }
             </div>
         </div>
 
