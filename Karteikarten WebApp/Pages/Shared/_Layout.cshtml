@@ -93,6 +93,7 @@
     var boerseAktiv = aktuelleSeite.StartsWith("/Boerse", StringComparison.OrdinalIgnoreCase);
     var nachrichtenAktiv = aktuelleSeite.StartsWith("/Nachrichten", StringComparison.OrdinalIgnoreCase);
     var himmelAktiv = aktuelleSeite.StartsWith("/Himmel", StringComparison.OrdinalIgnoreCase);
+    var notenAktiv = aktuelleSeite.StartsWith("/Noten", StringComparison.OrdinalIgnoreCase);
     var stemAktiv = aktuelleSeite.StartsWith("/Stemtrennung", StringComparison.OrdinalIgnoreCase);
     var musikAktiv = aktuelleSeite.StartsWith("/Musik", StringComparison.OrdinalIgnoreCase);
     var umbauAktiv = aktuelleSeite.StartsWith("/Liedumbau", StringComparison.OrdinalIgnoreCase);
@@ -203,6 +204,7 @@
                         <a class="nav-link nav-tab @(umbauAktiv ? "active" : "")" asp-page="/Liedumbau/Index" id="nav-liedumbau">🎹 Lied umbauen</a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link nav-tab @(notenAktiv ? "active" : "")" asp-page="/Noten/Index" id="nav-noten">🎼 Noten erkennen</a>
                         <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
                     </li>
                     <li class="nav-item">

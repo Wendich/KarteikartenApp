@@ -78,6 +78,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
 | `Pages/Musik/` | Reiter „Musik erzeugen“ `/musik`: Beschreibung und Liedtext eingeben, der Server erzeugt daraus ein Lied (ACE-Step 1.5 XL auf der Grafikkarte). Nur angemeldet. |
 | `Pages/Liedumbau/` | Reiter „Lied umbauen“ `/liedumbau`: eigenes Lied hochladen und daraus etwas Neues machen – Coverversion, einzelnen Abschnitt neu erzeugen oder ein neues Lied im selben Stil. Nur angemeldet. |
+| `Pages/Noten/` | Reiter „Noten erkennen“ `/noten`: Aufnahme hochladen, der Server erkennt die gespielten Töne und gibt eine MIDI-Datei zurück (Basic Pitch, nur CPU). Nur angemeldet. |
 | `Pages/Stemtrennung/` | Reiter „Rhythmus-Separierung“ `/stemtrennung`: Lied hochladen, der Server zerlegt es in Spuren. Nur angemeldet. |
 | `Pages/Daw/` | Reiter „openDAW“ `/daw`: Rahmenseite ohne Layout für die selbst gehostete Musikwerkstatt. Nur angemeldet. |
 | `Pages/DawWolke/` | Reiter „openDAW-Sicherung“ `/dawwolke`: Token erzeugen, gesicherte Projekte sehen und als `.odb`-Bündel oder ZIP herunterladen. Nur angemeldet. |
@@ -117,6 +118,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
 | `Musik/MusikAuftraege.cs`, `Musik/MusikModelle.cs` | Musikerzeugung **und** Umbau: eine Warteschlange für beide Reiter (immer nur ein Lied), Aufruf von `deploy/acestep/musiklauf.sh`, Fortschritt aus `@FORTSCHRITT`-Zeilen; `MusikModelle` hält die **gemessene** Zeitrechnung (60 s Laden + Schritte × (6,35 s + 0,0575 s je Sekunde Musik)). |
+| `Noten/NotenAuftraege.cs`, `Noten/NotenVorgaben.cs` | Notenerkennung: Warteschlange, ffmpeg-Vorbereitung und Aufruf von `deploy/noten/noten.py`; `NotenVorgaben` hält die Tonumfänge der Auswahl. |
 | `DawWolke.cs` | openDAW-Sicherung: openDAWs Protokoll „Custom Server“ in C#, Dateien im Ordner des angemeldeten Kontos; dazu Projektliste und `.odb`-Bündel für die Seite. |
 | `Sprachausgabe/Sprachausgabe.cs`, `Sprachausgabe/Stimmen.cs` | Vorlesen mit der Servicestimme: ruft `deploy/piper/sprechen.py` auf (Piper, nur CPU), vier Stimmen (de/en/es/fr), Ergebnisse im Zwischenspeicher. Endpunkt `/vorlesen/ton`. |
 | `Sprachpruefung/Sprachpruefung.cs` | Rechtschreibung und Grammatik: fragt LanguageTool auf 127.0.0.1:8097, räumt die Antwort auf. Endpunkt `/sprachpruefung/pruefen`. |
@@ -132,6 +134,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `werkzeuge.js` | Logik aller Werkzeuge im Objekt `const werkzeuge = { … }`. |
 | `sonne-rechnung.js` | Sonnenstand (NOAA) als `window.BH_SONNE`; genutzt von `werkzeuge.js` und `wetter.js`. |
 | `wetter.js` | Seite `/wetter`: Daten holen, Stundendiagramm (SVG), Radarband, Tagesliste. |
+| `noten.js` | Seite `/noten`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Verlauf links, MIDI-Datei anbieten. |
 | `stemtrennung.js` | Seite `/stemtrennung`: Datei hochladen (XHR mit Fortschritt), Stand alle 2 s abfragen, Spuren anzeigen, Verlauf links, Ton anhalten beim Verlassen. |
 | `musik.js` | Seite `/musik`: Einstellungen abschicken, Stand alle 2 s abfragen, Zeitschätzung mitrechnen, Verlauf links, Lieder anhören und holen, Ton anhalten beim Verlassen. |
 | `liedumbau.js` | Seite `/liedumbau`: Datei per XHR hochladen (mit Fortschritt), Felder je Aufgabe umschalten, Länge der Datei im Browser lesen (nur für die Schätzung), Stil-Vorlagen als Tags ein- und ausschalten, sonst wie `musik.js`. |
@@ -815,3 +818,43 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Einrichtung**: `bash deploy/uebersetzer/einrichten.sh` (Umgebung mit CTranslate2 und
   SentencePiece, sechs Sprachpakete ~660 MB, Probelauf in allen sechs Richtungen mit Deutsch).
   Kein Root, kein PyTorch.
+
+## Noten erkennen (Stand Dezember 2026)
+- Reiter **„🎼 Noten erkennen“** `/noten`, in `_Layout.cshtml` **direkt über der
+  Rhythmus-Separierung** (`notenAktiv`, `#nav-noten`), **nur angemeldet**, nicht in der Sitemap.
+  Die beiden gehören zusammen: erst ein Lied in Spuren zerlegen, dann je Spur die Noten erkennen.
+  Audio kann man nur anhören, Noten kann man ändern.
+- **Dienst** `Services/Noten/`:
+  - `NotenVorgaben.cs` – die fünf Tonumfänge der Auswahl (alles, Klavier, Gesang, Bass, Gitarre)
+    als Hertz-Grenzen und die Vorgabewerte der drei Regler. Der Tonumfang ist der wirksamste
+    Hebel gegen Unsinn: Ein Klavierstück hat keine Töne unter A0.
+  - `NotenAuftraege.cs` – Warteschlange (`SemaphoreSlim(1)`), zwei Prozesse je Auftrag:
+    **ffmpeg** macht aus der Datei eine einkanalige WAV mit 22050 Hz (genau damit rechnet Basic
+    Pitch, also keine Formatfragen mehr), dann **deploy/noten/noten.py**. Beide mit `nice -n 10`,
+    `taskset`, leerer Umgebung und abgeschalteter Grafikkarte. Das Ergebnis kommt aus der Zeile
+    `@ERGEBNIS {…}` der Programmausgabe. `NotenAufraeumer` räumt beim Start und alle 15 min.
+- **Basic Pitch ohne TensorFlow:** Das Paket verlangt laut seinen Angaben `tensorflow<2.15.1`,
+  wofür es nur Pakete bis Python 3.11 gibt. Gebraucht wird es nicht – das Modell liegt im Paket
+  auch als **ONNX (0,22 MB)**, und `ICASSP_2022_MODEL_PATH` zeigt von selbst darauf, sobald
+  onnxruntime da ist. Deshalb installiert `einrichten.sh` erst `--no-deps basic-pitch` und dann
+  die wirklich nötigen Pakete (inklusive `mir_eval`, das `basic_pitch.note_creation` importiert).
+- **Fäden begrenzen, sonst 144:** `noten.py` ersetzt die ONNX-Sitzung von Basic Pitch durch eine
+  eigene mit `intra_op_num_threads` (wie `deploy/piper/sprechen.py`), und der Dienst setzt
+  zusätzlich `OMP/OPENBLAS/MKL/NUMEXPR/NUMBA_NUM_THREADS` – die Rechenbibliotheken von numpy
+  nehmen sonst ebenfalls alle Kerne.
+- **Gemessen** auf diesem Server: Lied von 3 Minuten → **3,3 s Wanduhr**, 22,6 s Rechenzeit,
+  1399 Noten. Fünf erzeugte Töne C4–G4 kommen als genau diese fünf Noten wieder heraus (das ist
+  auch der Probelauf von `einrichten.sh`).
+- **Grenzen** (Abschnitt `Noten` in appsettings, Standard im Code): 60 MB, 20 Minuten, 6 Stunden
+  Aufbewahrung, 40 Aufträge je Konto und Tag, 10 in der eigenen Schlange, Zeitgrenze 15 min,
+  Kerne `32-47,128-143`, 8 Fäden. Entwicklung nutzt `/tmp/blueprinthub-dev/noten-arbeit`
+  (appsettings.Development.json) – **wichtig**, weil `BeimStartLeeren()` den Arbeitsordner leert
+  und ein Testserver sonst die Aufträge der Produktion wegräumt.
+- **Handler statt Minimal-API** (`Pages/Noten/Index.cshtml.cs`): `OnPostStartenAsync`, `OnGetStand`,
+  `OnGetVerlauf`, `OnGetDatei`, `OnPostAbbrechen` – wie bei der Spurtrennung, weil Razor Pages das
+  CSRF-Token selbst prüfen. Die Dateiprüfung kommt aus `StemPruefung` (Kopfbytes + ffprobe);
+  dieselben Formate, dieselbe Längengrenze, kein zweiter Satz Code.
+- **Kein Grafikkarten-Band** auf der Seite (anders als Musik und Spurtrennung): Es wird nichts auf
+  der Grafikkarte gerechnet.
+- **Einrichtung**: `bash deploy/noten/einrichten.sh`. Braucht ffmpeg (ist für die Spurtrennung
+  ohnehin da), sonst kein Root und keine Grafikkarte. Belegt rund 520 MB Umgebung.

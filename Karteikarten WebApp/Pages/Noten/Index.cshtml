@@ -1,0 +1,148 @@
+@page
+@model Karteikarten_WebApp.Pages.Noten.IndexModel
+@using Karteikarten_WebApp.Services.Noten
+@using Karteikarten_WebApp.Services.Stems
+@{
+    ViewData["Title"] = "Noten aus einer Aufnahme erkennen";
+    ViewData["Description"] = "Aufnahme hochladen und vom Server in Noten umsetzen lassen: Der Server erkennt die gespielten Töne und gibt sie als MIDI-Datei zurück – zum Bearbeiten in openDAW oder jedem Notenprogramm.";
+}
+
+@* Kein Band „Wofür wird die Grafikkarte benutzt?“ wie bei Musik und Spurtrennung:
+   Die Notenerkennung rechnet auf der CPU und rührt die Grafikkarte nicht an. *@
+
+<div class="container my-4" style="max-width: 1400px;">
+    <h1 class="fw-bold mb-1">🎼 Noten erkennen</h1>
+    <p class="text-muted">
+        Aufnahme hochladen, der Server schreibt die gespielten Töne als MIDI-Datei heraus.
+        Audio kann man nur anhören – Noten kann man ändern: Instrument tauschen, Tonart wechseln,
+        falsche Töne verbessern, Notenblatt drucken.
+    </p>
+
+    <div class="alert alert-secondary py-2">
+        Am besten klappt es mit <strong>einem Instrument</strong> auf einmal. Bei einem ganzen Lied
+        lohnt sich der Umweg über die
+        <a asp-page="/Stemtrennung/Index">🎚️ Rhythmus-Separierung</a>: erst die Spuren trennen,
+        dann hier je Spur die Noten erkennen lassen. Die fertige MIDI-Datei lässt sich in
+        <a asp-page="/Daw/Index">openDAW</a> öffnen.
+    </div>
+
+    @if (!Model.Dienst.Verfuegbar)
+    {
+        <div class="alert alert-warning" id="noten-nicht-da">
+            Die Notenerkennung ist auf diesem Server gerade nicht eingerichtet
+            (es fehlt: @Model.Dienst.WasFehlt).
+        </div>
+    }
+
+    <div class="row g-3">
+        @* ---- Links: Verlauf ------------------------------------------------------------- *@
+        <div class="col-lg-3">
+            <div class="card card-body h-100">
+                <h2 class="h6 fw-bold">Deine Aufnahmen</h2>
+                <div id="n-verlauf" class="small text-muted">Wird geladen …</div>
+                <div class="form-text mt-2">
+                    Fertige Dateien bleiben @Model.AufbewahrenStunden Stunden liegen, danach räumt
+                    der Server sie weg.
+                </div>
+            </div>
+        </div>
+
+        @* ---- Mitte: Einspeisung ---------------------------------------------------------- *@
+        <div class="col-lg-4">
+            <form id="n-form" method="post" enctype="multipart/form-data" asp-page-handler="Starten"
+                  class="card card-body h-100">
+                @Html.AntiForgeryToken()
+                <h2 class="h6 fw-bold">Aufnahme</h2>
+
+                <input type="file" id="n-datei" name="datei" class="form-control"
+                       accept="@StemPruefung.Dateidialog" required aria-label="Audiodatei" />
+                <div class="form-text">
+                    Bis @Model.HoechstMb MB und @Model.HoechstMinuten Minuten. MP3, WAV, FLAC, M4A, MP4, OGG.
+                </div>
+
+                <label for="n-umfang" class="form-label fw-semibold mt-3 mb-1">Was ist zu hören?</label>
+                <select id="n-umfang" name="umfang" class="form-select">
+                    @foreach (var u in NotenVorgaben.Umfaenge)
+                    {
+                        <option value="@u.Slug" selected="@(u.Slug == "klavier")">@u.Name</option>
+                    }
+                </select>
+                <div class="form-text" id="n-umfang-hinweis">@NotenVorgaben.Umfaenge[1].Hinweis</div>
+                @* Die Hinweise aller Vorgaben, damit das Skript sie ohne Nachfrage anzeigen kann. *@
+                <script id="n-umfang-hinweise" type="application/json">@Html.Raw(
+                    System.Text.Json.JsonSerializer.Serialize(
+                        NotenVorgaben.Umfaenge.ToDictionary(u => u.Slug, u => u.Hinweis)))</script>
+
+                <details class="mt-3">
+                    <summary class="fw-semibold">Feineinstellungen</summary>
+
+                    <label for="n-anschlag" class="form-label small mt-2 mb-0">
+                        Anschlag: <span id="n-anschlag-wert">@NotenVorgaben.AnschlagVorgabe.ToString("0.00")</span>
+                    </label>
+                    <input type="range" class="form-range" id="n-anschlag" name="anschlag"
+                           min="0.05" max="0.95" step="0.05" value="@NotenVorgaben.AnschlagVorgabe" />
+                    <div class="form-text">Wie deutlich ein Ton anfangen muss. Höher = weniger, dafür sicherere Noten.</div>
+
+                    <label for="n-tonschwelle" class="form-label small mt-2 mb-0">
+                        Tonschwelle: <span id="n-tonschwelle-wert">@NotenVorgaben.TonschwelleVorgabe.ToString("0.00")</span>
+                    </label>
+                    <input type="range" class="form-range" id="n-tonschwelle" name="tonschwelle"
+                           min="0.05" max="0.95" step="0.05" value="@NotenVorgaben.TonschwelleVorgabe" />
+                    <div class="form-text">Wie deutlich ein Ton klingen muss, um weiterzulaufen.</div>
+
+                    <label for="n-laenge" class="form-label small mt-2 mb-0">
+                        Kürzeste Note: <span id="n-laenge-wert">128</span> ms
+                    </label>
+                    <input type="range" class="form-range" id="n-laenge" name="mindestlaenge"
+                           min="10" max="600" step="10" value="128" />
+                    <div class="form-text">Kürzere Töne fliegen raus – das räumt Klickgeräusche und Rauschen weg.</div>
+                </details>
+
+                <button type="submit" id="n-start" class="btn btn-primary btn-lg mt-3"
+                        disabled="@(!Model.Dienst.Verfuegbar)">🎼 Noten erkennen</button>
+                <div class="progress mt-2 d-none" id="n-ladebalken" style="height:.5rem">
+                    <div class="progress-bar" id="n-ladebalken-inhalt" style="width:0"></div>
+                </div>
+                <div id="n-fehler" class="text-danger small mt-2" role="alert"></div>
+            </form>
+        </div>
+
+        @* ---- Rechts: Stand und Ergebnis --------------------------------------------------- *@
+        <div class="col-lg-5">
+            <div class="card card-body h-100">
+                <h2 class="h6 fw-bold">Ergebnis</h2>
+                <div id="n-stand" class="small text-muted">Noch nichts angefangen.</div>
+                <div id="n-ergebnis" class="mt-2"></div>
+                <div class="form-text mt-auto">
+                    Eine MIDI-Datei enthält keine Klänge, nur Noten: Tonhöhe, Anfang, Länge und
+                    Lautstärke. Welches Instrument daraus wird, entscheidest du im Programm,
+                    das sie öffnet.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <section class="mt-4">
+        <h2 class="h5 fw-bold">Was gut geht und was nicht</h2>
+        <ul class="small">
+            <li><strong>Gut:</strong> einzelne Instrumente, Klavier, Gesang, Gitarre, einstimmige
+                Melodien, saubere Aufnahmen.</li>
+            <li><strong>Schwierig:</strong> ganze Mischungen auf einmal, starkes Schlagzeug,
+                verzerrte Gitarren, viel Hall.</li>
+            <li><strong>Gar nicht:</strong> Schlagzeug selbst – das hat keine Tonhöhe und kommt
+                hier als zufälliges Gewimmel heraus.</li>
+            <li>Erkannt wird, was <em>klingt</em>, nicht was <em>gemeint</em> war: Notenwerte,
+                Taktart und Tonart stehen nicht in der Datei. Das Tempo wird mit 120 Schlägen
+                eingetragen, damit sich das Raster später verschieben lässt.</li>
+        </ul>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/noten.js" asp-append-version="true"></script>
+    @if (Model.Laufend is not null)
+    {
+        <script id="n-laufend" type="application/json">@Html.Raw(
+            System.Text.Json.JsonSerializer.Serialize(new { id = Model.Laufend.Kennung }))</script>
+    }
+}

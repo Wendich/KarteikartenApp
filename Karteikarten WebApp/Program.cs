@@ -126,6 +126,10 @@ builder.Services.AddSingleton<KartenKiAuftraege>();
 // Arbeitsordner werden regelmäßig und beim Start geleert (Services/Stems/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Stems.StemAuftraege>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Stems.StemAufraeumer>();
+// Notenerkennung (Reiter „Noten erkennen“): Basic Pitch auf der CPU, ein Auftrag nach dem
+// anderen, eigener Prozess über deploy/noten/noten.py (Services/Noten/).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Noten.NotenAuftraege>();
+builder.Services.AddHostedService<Karteikarten_WebApp.Services.Noten.NotenAufraeumer>();
 // Musikerzeugung (Reiter „Musik erzeugen“): ACE-Step 1.5 XL auf der Grafikkarte, ein Lied
 // nach dem anderen, eigener Prozess über deploy/acestep/musiklauf.sh (Services/Musik/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Musik.MusikAuftraege>();
