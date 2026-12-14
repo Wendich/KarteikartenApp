@@ -70,6 +70,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Karten/` | Einzelne Karteikarten: Neu, Bearbeiten, Loeschen. |
 | `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als neuen Stapel speichern; mit `?stapelId=…` zu einem bestehenden Stapel hinzufügen (Knopf auf der Stapel-Seite). |
 | `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
+| `Pages/Lernstatistik/` | „📊 Lern-Statistik“ `/lernstatistik`: Lerntage als Kachelgrafik, Gruppenverteilung, Fälligkeiten der nächsten sieben Tage, zähe Karten. Kein Reiter in der Leiste – verlinkt von der Startseite und aus dem Lernmodus. |
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
@@ -111,6 +112,9 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |
 | `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste, Übernahme ins Konto beim Anmelden), Versionen, Text. |
 | `LernFortschritt.cs` | Lernserie und Tagesprotokoll. |
+| `Models/Fsrs.cs` | Die Wiederholungsrechnung (FSRS-5). Siehe Abschnitt „FSRS-Lernplanung“. |
+| `AnkiPaket.cs`, `AnkiImport.cs` | Anki-Pakete (.apkg) schreiben und lesen. Siehe Abschnitt „Anki-Paket“. |
+| `Vereinfachung/Vereinfachung.cs` | Text in einfache Sprache umschreiben (eigenes Sprachmodell). Endpunkt `/vereinfachen/text`. |
 | `GruppenDienst.cs` | Gruppen-Auswahl in Stapel-Formularen. |
 | `VokabelSets.cs` | Mitgelieferte Vokabelsets. |
 | `PasswortHasher.cs`, `KontoIdentitaet.cs`, `Wiederherstellung.cs`, `Schluessel.cs` | Anmeldung und Schlüssel. Sicherheitskritisch. |
@@ -147,6 +151,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `vorlesen.js` | Knöpfe `.vorlesen-knopf`: holt den Ton vom Server (`/vorlesen/ton`), sonst Stimme des Browsers. |
 | `sprachpruefung.js` | Knöpfe `.sprachpruefung-knopf`: prüft ein Feld, zeigt die Funde und setzt Vorschläge ein (auch im Notizen-Editor). |
 | `uebersetzen.js` | Knöpfe `.uebersetzen-knopf` bei den Kartenfeldern: füllt die eine Seite aus der anderen. |
+| `vereinfachen.js` | Knöpfe `.vereinfachen-knopf`: schreibt Markierung oder ganzen Text in einfache Sprache um; der Vorschlag muss erst mit „Übernehmen“ eingesetzt werden. |
 | `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
@@ -858,3 +863,79 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   der Grafikkarte gerechnet.
 - **Einrichtung**: `bash deploy/noten/einrichten.sh`. Braucht ffmpeg (ist für die Spurtrennung
   ohnehin da), sonst kein Root und keine Grafikkarte. Belegt rund 520 MB Umgebung.
+
+## FSRS-Lernplanung (Stand 14. Dezember 2026)
+
+- Die fünf Leitner-Boxen planen die Wiederholungen **nicht mehr**. Das macht `Models/Fsrs.cs`
+  (FSRS-5, die 19 Standardgewichte unverändert aus dem offiziellen Projekt, MIT-Lizenz).
+  Die Formeln dort **nicht** anpassen – sie sind auf echten Wiederholungsdaten angepasst worden.
+- Je Karte kommen drei Spalten dazu (`Karten.Stabilitaet` REAL, `Karten.Schwierigkeit` REAL,
+  `Karten.Aussetzer` INTEGER; nachgezogen in `Program.cs` über `DatenbankSchema.SpalteErgaenzen`).
+  **Stabilität** = Tage, bis die Erinnerung auf 90 % fällt = Abstand bis zur nächsten Abfrage.
+  **Schwierigkeit** = 1 (leicht) bis 10 (zäh). **Aussetzer** = wie oft eine schon sitzende Karte
+  wieder mit „Nochmal“ bewertet wurde (nur für die Statistik).
+- `Karten.Box` bleibt und wird weiter überall angezeigt, ist aber nur noch die **Ablesung** des
+  Lernstands: `KarteGruppe.BoxAusStabilitaet` (< 2 Tage → 1 … ab 60 Tagen → 5). Umgekehrt setzt
+  `KarteGruppe.StabilitaetFuerBox` die Stabilität, wenn jemand von Hand einsortiert (Lernmodus
+  oder Karte bearbeiten). **Beide Tabellen müssen zueinander passen**, sonst springt eine Karte
+  direkt nach dem Einsortieren in eine andere Gruppe.
+- `KarteGruppe.Bewerten` und `TageFuerBox` gibt es nicht mehr; es darf nur einen Zeitplan geben.
+- Gerechnete Abstände bei immer „Gut“: 3 → 11 → 35 → 102 → 272 Tage. Ein „Nochmal“ nach langer
+  Stabilität fällt nicht auf null zurück, sondern z. B. von 677 auf 12 Tage.
+- „Nochmal“ macht die Karte sofort wieder fällig (die Website kennt keine Lernschritte wie Anki);
+  gerechnet wird der Lernstand trotzdem nach FSRS.
+- Der Lernmodus zeigt unter den Knöpfen den Stand der Karte an (`IndexModel.Lernstand`).
+
+## Tippfehler in der Prüfung (Stand 14. Dezember 2026)
+
+- `wwwroot/js/pruefung.js` vergleicht nicht mehr nur auf Gleichheit: Weicht die Antwort nur um
+  wenige Buchstaben ab (Levenshtein-Abstand, Funktion `abstand`), zählt sie als richtig mit dem
+  Hinweis „Fast richtig“. Erlaubt sind 0 Fehler bis 4 Zeichen, 1 Fehler ab 5, 2 ab 12 Zeichen
+  (`erlaubteFehler`) – bewusst streng, weil kurze Wörter sonst in andere Wörter kippen (Haus/Maus).
+- Gegenstück zum vorhandenen Knopf „Trotzdem als richtig werten“ ist der neue Knopf
+  `#p-falsch` („Doch als falsch werten“); er erscheint nur bei einem durchgewinkten Tippfehler.
+
+## Lern-Statistik (Stand 14. Dezember 2026)
+
+- Seite `/lernstatistik` (`Pages/Lernstatistik/`), nur Anzeige, ändert nichts.
+- Kachelgrafik = ein Jahr Lerntage aus `Lernprotokolle`; die Spalten sind echte Wochen, weil das
+  CSS-Raster sieben feste Zeilen hat und spaltenweise füllt (`.lern-heatmap` am Ende von
+  `site.css`, fünf Farbstufen hell/dunkel).
+- Dazu: Verteilung auf die Lern-Gruppen, Fälligkeiten der nächsten sieben Tage (überfällige
+  zählen zu „heute“) und die zehn zähesten Karten (erst nach `Aussetzer`, dann `Schwierigkeit`).
+- Verlinkt von `Pages/Index.cshtml` (neben der Lernserie) und aus dem Lernmodus.
+
+## Anki-Paket: Export und Import (Stand 14. Dezember 2026)
+
+- Es gibt jetzt **drei** Wege zu Anki, alle auf der Stapelseite unter „Importieren & Exportieren“:
+  die alte Textdatei (`KartenCsv.AnkiExportieren`, nur Text), das neue **Paket**
+  (`Services/AnkiPaket.cs`, `.apkg` mit Stapelname, Bildern und Lernstand) und den **Import**
+  (`Services/AnkiImport.cs`).
+- Ein `.apkg` ist ein ZIP mit der SQLite-Datei `collection.anki2`, einer Datei `media`
+  (JSON: Nummer → Dateiname) und den Bildern, die im Archiv nur `0`, `1`, `2` … heißen.
+  Geschrieben wird Ankis altes Schema 11; das heutige Anki liest es weiterhin.
+- **Grenze, die der Nutzer kennen muss:** Neuere Anki-Fassungen packen die Sammlung als
+  `collection.anki21b` (zstd). Das kann .NET nicht auspacken. Der Import sagt dann, man solle in
+  Anki den Haken „Unterstützung für ältere Anki-Versionen“ setzen. Keine zstd-Bibliothek
+  nachziehen, ohne dass der Nutzer es ausdrücklich will.
+- Import: Feld 1 → Vorderseite, Feld 2 → Rückseite, weitere Felder hinten angehängt; Lückentexte
+  `{{c1::…}}` werden zu ihrem Klartext, `[sound:…]` fällt weg. Der **Lernstand von Anki wird
+  nicht übernommen** (Ankis Zeitplan passt nicht zu unserem) – die Karten starten als neu.
+- Zwei Einstiege: neuer Stapel über den Reiter „🧠 Anki-Paket importieren“
+  (`Pages/Shared/_StapelAnlegenTabs.cshtml`, Handler `OnPostAnkiImportAsync` in `Stapel/Neu`)
+  oder in einen vorhandenen Stapel (`OnPostAnkiImportierenAsync` in `Stapel/Detail`).
+  Beide reichen die Karten durch `KartenImport.CsvHinzufuegenAsync` (Duplikatprüfung inklusive).
+
+## Einfache Sprache (Stand 14. Dezember 2026)
+
+- Knopf „💬 Einfache Sprache“ im Notizen-Editor neben „🔍 Rechtschreibung“. Schreibt die
+  Markierung um, oder die ganze Notiz, wenn nichts markiert ist.
+- `Services/Vereinfachung/Vereinfachung.cs` → Endpunkt `/vereinfachen/text` → `wwwroot/js/vereinfachen.js`.
+- Anders als Vorlesen, Rechtschreibprüfung und Übersetzer braucht das **das Sprachmodell**:
+  benutzt wird das Standardmodell aus `appsettings` (`LokaleKi.Modell`) und dieselbe Freigabe wie
+  der KI-Chat (`LokaleKi.DarfNutzen`). Knopf und Skript erscheinen nur für freigeschaltete Konten.
+- Liegt gerade ein anderes Modell auf der Grafikkarte, lädt der Server erst um – das dauert. Die
+  Seite sagt es dazu; das Band „Wofür wird die Grafikkarte gerade benutzt?“ zeigt es an.
+- Der Vorschlag wird **nie** von selbst eingesetzt: Er steht im Kasten unter dem Editor, bis
+  jemand auf „Übernehmen“ drückt (eingesetzt wird mit `execCommand("insertText")`, damit das
+  Rückgängigmachen des Browsers weiter funktioniert).

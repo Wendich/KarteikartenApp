@@ -1,6 +1,12 @@
 @model Karteikarten_WebApp.Pages.Notizen.BearbeitenModel
 @using Karteikarten_WebApp.Models
 @using Karteikarten_WebApp.Services
+@inject Karteikarten_WebApp.Services.Vereinfachung.Vereinfachung Vereinfachung
+@{
+    // Der Knopf „Einfache Sprache“ erscheint nur, wenn das eigene Sprachmodell läuft UND für
+    // dieses Konto freigeschaltet ist – sonst klickt man auf etwas, das nur Fehler meldet.
+    var darfVereinfachen = Vereinfachung.DarfNutzen(User.Identity?.Name);
+}
 
 <div class="notiz-editor my-3 mx-auto">
     @if (Model.IstGast)
@@ -112,6 +118,13 @@
             <button type="button" class="btn btn-light sprachpruefung-knopf"
                     data-ziel="#editor" data-ausgabe="#pruefung-notiz" data-sprache="auto"
                     title="Rechtschreibung und Grammatik der Notiz prüfen">🔍 Rechtschreibung</button>
+            @if (darfVereinfachen)
+            {
+                @* Einfache Sprache (wwwroot/js/vereinfachen.js). Ebenfalls ohne die Klasse „tb“. *@
+                <button type="button" class="btn btn-light vereinfachen-knopf"
+                        data-ziel="#editor" data-ausgabe="#vereinfachung-notiz"
+                        title="Markierten Text – oder die ganze Notiz – in einfache Sprache umschreiben lassen">💬 Einfache Sprache</button>
+            }
 }
         </div>
 
@@ -124,6 +137,9 @@
 
         @* Hierhin schreibt sprachpruefung.js die Funde. Leer, solange niemand geprüft hat. *@
         <div id="pruefung-notiz" class="mt-2"></div>
+
+        @* Hierhin schreibt vereinfachen.js seinen Vorschlag. *@
+        <div id="vereinfachung-notiz" class="mt-2 d-none"></div>
 
         @if (!Model.IstNeu)
         {
@@ -171,6 +187,11 @@
 {
     @* Gehört zum Knopf „🔍 Rechtschreibung“ in der Werkzeugleiste. *@
     <script src="~/js/sprachpruefung.js" asp-append-version="true"></script>
+    @if (darfVereinfachen)
+    {
+        @* Gehört zum Knopf „💬 Einfache Sprache“. *@
+        <script src="~/js/vereinfachen.js" asp-append-version="true"></script>
+    }
 }
 
     <script>

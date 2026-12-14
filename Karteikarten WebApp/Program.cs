@@ -143,6 +143,9 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Sprachpruefung.Sprach
 // Übersetzer (Knopf bei den Karten, Seite „Stapel übersetzen“): OPUS-MT auf der CPU,
 // eigener Prozess je Aufruf (Services/Uebersetzer/).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Uebersetzer.Uebersetzer>();
+
+// Text in einfache Sprache umschreiben (Knopf im Notizen-Editor, Endpunkt /vereinfachen/text).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Vereinfachung.Vereinfachung>();
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 
@@ -222,6 +225,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("uebersetzer", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Vereinfachen: Jeder Klick belegt kurz die Grafikkarte, deshalb knapper als die anderen.
+    options.AddPolicy("vereinfachen", kontext => RateLimitPartition.GetFixedWindowLimiter(
+        kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("wetter", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -1430,6 +1437,39 @@ app.MapPost("/uebersetzer/text", async Task<IResult> (
     .RequireAuthorization()
     .RequireRateLimiting("uebersetzer");
 
+// Einen Text in einfache Sprache umschreiben (wwwroot/js/vereinfachen.js).
+app.MapPost("/vereinfachen/text", async Task<IResult> (
+        VereinfachungsAnfrage anfrage,
+        Karteikarten_WebApp.Services.Vereinfachung.Vereinfachung vereinfachung,
+        HttpContext kontext,
+        CancellationToken abbruch) =>
+    {
+        if (!vereinfachung.DarfNutzen(kontext.User.Identity?.Name))
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (string.IsNullOrWhiteSpace(anfrage.Text))
+            return Results.BadRequest(new { fehler = "Kein Text zum Umschreiben." });
+        if (anfrage.Text.Length > vereinfachung.HoechstZeichen)
+            return Results.BadRequest(new
+            {
+                fehler = $"Der Text ist zu lang (höchstens {vereinfachung.HoechstZeichen} Zeichen auf einmal)."
+            });
+
+        string? ergebnis;
+        try
+        {
+            ergebnis = await vereinfachung.UmschreibenAsync(anfrage.Text, kontext.User.Identity?.Name, abbruch);
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        return ergebnis is null
+            ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+            : Results.Json(new { text = ergebnis });
+    })
+    .RequireAuthorization()
+    .RequireRateLimiting("vereinfachen");
+
 app.MapGet("/robots.txt", (HttpContext c) => Results.Text(
     "User-agent: *\nAllow: /\nDisallow: /konto/\nDisallow: /apichat/\nDisallow: /notizen/\nDisallow: /spiele/schafkopf/\n" +
     "Allow: /notizen/oeffentlich\nAllow: /notizen/geteilt/\n" +
@@ -1507,3 +1547,6 @@ public record PruefAnfrage(string? Text, string? Sprache);
 
 /// <summary>Anfragekörper für den Endpunkt /uebersetzer/text: ein Text und die beiden Sprachen.</summary>
 public record UebersetzungsAnfrage(string? Text, string? Von, string? Nach);
+
+/// <summary>Anfrage an /vereinfachen/text.</summary>
+public record VereinfachungsAnfrage(string? Text);
