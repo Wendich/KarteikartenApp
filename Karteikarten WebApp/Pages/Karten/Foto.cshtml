@@ -1,0 +1,95 @@
+@page
+@using Karteikarten_WebApp.Services.Ocr
+@model Karteikarten_WebApp.Pages.Karten.FotoModel
+@{
+    ViewData["Title"] = "Foto oder Scan einlesen";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <h1 class="fw-bold mb-1">📷 Foto einlesen</h1>
+    <p class="text-muted">
+        Aus einem abfotografierten Vokabelheft oder einer Buchseite werden Karteikarten für den
+        Stapel <strong>@Model.Stapel?.Name</strong>.
+    </p>
+
+    @if (Model.Meldung is not null)
+    {
+        <div class="alert @(Model.Meldung.StartsWith("✅") ? "alert-success" : "alert-warning")">@Model.Meldung</div>
+    }
+
+    @if (!Model.Verfuegbar)
+    {
+        <div class="alert alert-secondary">
+            <strong>Die Texterkennung ist auf diesem Server noch nicht eingerichtet.</strong>
+            <div class="small mt-1">@Model.WasFehlt</div>
+        </div>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Erkennen" asp-route-stapelId="@Model.StapelId"
+              enctype="multipart/form-data" class="card card-body mb-4">
+            <h2 class="h5 fw-bold">Schritt 1: Bild hochladen</h2>
+
+            <div class="mb-3">
+                <label for="bild" class="form-label fw-semibold">Foto oder Scan</label>
+                <input id="bild" type="file" name="Bild" accept="@Texterkennung.AcceptAttribut"
+                       class="form-control form-control-lg" required />
+                <div class="form-text">
+                    Höchstens @(Texterkennung.MaxBytes / (1024 * 1024)) MB.
+                    Am besten gerade von oben, gut ausgeleuchtet und ohne Schatten –
+                    davon hängt das Ergebnis mehr ab als von allem anderen.
+                </div>
+            </div>
+
+            <div class="mb-3" style="max-width: 24rem">
+                <label for="sprache" class="form-label fw-semibold">Sprache auf dem Bild</label>
+                <select id="sprache" name="Sprache" class="form-select">
+                    @foreach (var (kuerzel, name) in Model.MoeglicheSprachen)
+                    {
+                        <option value="@kuerzel" selected="@(kuerzel == Model.Sprache)">@name</option>
+                    }
+                </select>
+            </div>
+
+            <div>
+                <button type="submit" class="btn btn-primary btn-lg">🔍 Text erkennen</button>
+            </div>
+        </form>
+
+        <form method="post" asp-page-handler="Anlegen" asp-route-stapelId="@Model.StapelId"
+              class="card card-body">
+            <h2 class="h5 fw-bold">Schritt 2: Text durchsehen und Karten anlegen</h2>
+            <p class="text-muted small">
+                Eine Zeile wird eine Karte. Trenne Vorder- und Rückseite mit dem Zeichen, das du
+                unten auswählst – am einfachsten ist <code>::</code>, also
+                <code>Hund :: dog</code>. Tippfehler der Erkennung kannst du hier gleich
+                verbessern; Zeilen, die du nicht brauchst, löschst du einfach.
+            </p>
+
+            <div class="mb-3">
+                <label for="text" class="form-label fw-semibold">Erkannter Text</label>
+                <textarea id="text" name="Text" rows="16" class="form-control" style="font-family: var(--bs-font-monospace)"
+                          placeholder="Hier steht nach Schritt 1 der erkannte Text.">@Model.Text</textarea>
+            </div>
+
+            <div class="mb-3" style="max-width: 34rem">
+                <label for="trenner" class="form-label fw-semibold">Trennzeichen</label>
+                <select id="trenner" name="Trenner" class="form-select">
+                    @foreach (var (kennung, name) in Karteikarten_WebApp.Pages.Karten.FotoModel.Trennzeichen)
+                    {
+                        <option value="@kennung" selected="@(kennung == Model.Trenner)">@name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-success btn-lg" disabled="@(!Model.HatText)">
+                    📇 Karten anlegen
+                </button>
+                <a asp-page="/Stapel/Detail" asp-route-id="@Model.StapelId" class="btn btn-outline-secondary btn-lg">
+                    Zurück zum Stapel
+                </a>
+            </div>
+        </form>
+    }
+</div>

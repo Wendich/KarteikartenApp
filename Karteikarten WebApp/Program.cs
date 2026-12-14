@@ -146,6 +146,9 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Uebersetzer.Uebersetz
 
 // Text in einfache Sprache umschreiben (Knopf im Notizen-Editor, Endpunkt /vereinfachen/text).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Vereinfachung.Vereinfachung>();
+
+// Texterkennung für die Seite „Foto einlesen“ (/karten/foto), dahinter Tesseract.
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Ocr.Texterkennung>();
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 

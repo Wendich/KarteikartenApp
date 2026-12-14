@@ -121,6 +121,14 @@
                     <button type="submit" class="btn btn-outline-primary">📄 Quizlet-PDF importieren</button>
                 </form>
 
+                @* Foto/Scan einlesen – eigene Seite, weil der erkannte Text erst durchgesehen wird. *@
+                <p class="mb-3">
+                    <a asp-page="/Karten/Foto" asp-route-stapelId="@Model.Stapel.Id" class="btn btn-outline-primary">
+                        📷 Foto oder Scan einlesen
+                    </a>
+                    <span class="text-muted small ms-2">Vokabelheft oder Buchseite abfotografieren, Text prüfen, Karten anlegen.</span>
+                </p>
+
                 @* Anki-Paket in diesen Stapel übernehmen – Gegenstück zum Export oben rechts. *@
                 <form method="post" asp-page-handler="AnkiImportieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
                     <label for="anki-datei" class="visually-hidden">Anki-Paket auswählen</label>
