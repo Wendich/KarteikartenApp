@@ -7,6 +7,34 @@
 
     const norm = s => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+    // Tippfehler-Erkennung: Levenshtein-Abstand = wie viele einzelne Buchstaben man ändern,
+    // einfügen oder löschen müsste, damit aus der Eingabe die Lösung wird. "Huas"/"Haus" = 2
+    // (zwei Buchstaben vertauscht), "Hasu"/"Haus" = 2, "Hau"/"Haus" = 1.
+    // Gerechnet wird nur mit zwei Zeilen statt der ganzen Tabelle – das reicht und bleibt kurz.
+    // Die Schleife bricht ab, sobald der Abstand die erlaubte Grenze ohnehin überschreitet.
+    function abstand(a, b, grenze) {
+        if (a === b) return 0;
+        if (Math.abs(a.length - b.length) > grenze) return grenze + 1;
+        let vorige = Array.from({ length: b.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= a.length; i++) {
+            const zeile = [i];
+            let kleinstes = i;
+            for (let j = 1; j <= b.length; j++) {
+                const kosten = a[i - 1] === b[j - 1] ? 0 : 1;
+                zeile[j] = Math.min(zeile[j - 1] + 1, vorige[j] + 1, vorige[j - 1] + kosten);
+                if (zeile[j] < kleinstes) kleinstes = zeile[j];
+            }
+            if (kleinstes > grenze) return grenze + 1;
+            vorige = zeile;
+        }
+        return vorige[b.length];
+    }
+
+    // Wie viele Tippfehler darf eine Antwort dieser Länge haben? Bewusst streng: Bei kurzen
+    // Wörtern ist ein einziger Buchstabe oft schon ein anderes Wort (Haus/Maus), deshalb gibt
+    // es Nachsicht erst ab fünf Zeichen und zwei Fehler erst bei langen Antworten.
+    const erlaubteFehler = laenge => laenge >= 12 ? 2 : laenge >= 5 ? 1 : 0;
     const zeige = id => ["pruefung-start", "pruefung-frage", "pruefung-ende"]
         .forEach(x => $(x).classList.toggle("d-none", x !== id));
 
@@ -70,17 +98,40 @@
         if (bewertet) return;
         bewertet = true;
         const k = karten[index];
-        const ok = norm($("p-antwort").value) === norm(antwort(k)) && norm(antwort(k)) !== "";
+        const gegeben = norm($("p-antwort").value);
+        const soll = norm(antwort(k));
+        const genau = gegeben === soll && soll !== "";
+        // Nicht genau getroffen? Dann zählt ein kleiner Tippfehler trotzdem als richtig – die
+        // richtige Schreibweise steht daneben, und mit „Doch als falsch werten“ lässt sich das
+        // umdrehen, wenn es in Wahrheit ein anderes Wort war.
+        const grenze = erlaubteFehler(soll.length);
+        const fast = !genau && soll !== "" && gegeben !== ""
+            && grenze > 0 && abstand(gegeben, soll, grenze) <= grenze;
+        const ok = genau || fast;
         $("p-antwort").disabled = true;
         $("p-pruefen").disabled = true;
         $("p-loesung").textContent = antwort(k);
-        $("p-urteil").textContent = ok ? "✅ Richtig" : "❌ Leider falsch";
+        $("p-urteil").textContent = genau ? "✅ Richtig"
+            : fast ? "✅ Fast richtig – zählt als richtig, achte auf die Schreibweise"
+            : "❌ Leider falsch";
         $("p-urteil").className = "fw-bold mb-1 " + (ok ? "text-success" : "text-danger");
         $("p-richtig").classList.toggle("d-none", ok);
+        $("p-falsch").classList.toggle("d-none", !fast);
         $("p-ergebnis").classList.remove("d-none");
         if (ok) richtig++; else fehler.push({ k, gegeben: $("p-antwort").value });
         $("p-stand").textContent = richtig + " richtig";
         $("p-weiter").focus();
+    }
+
+    // Gegenstück zu „Trotzdem als richtig werten“: Eine als Tippfehler durchgewinkte Antwort
+    // doch noch als falsch zählen (dann landet sie auch in der Fehlerliste am Ende).
+    function alsFalsch() {
+        if (richtig > 0) richtig--;
+        fehler.push({ k: karten[index], gegeben: $("p-antwort").value });
+        $("p-urteil").textContent = "❌ Als falsch gewertet";
+        $("p-urteil").className = "fw-bold mb-1 text-danger";
+        $("p-falsch").classList.add("d-none");
+        $("p-stand").textContent = richtig + " richtig";
     }
 
     function alsRichtig() {
@@ -116,6 +167,7 @@
     $("p-los").addEventListener("click", start);
     $("p-form").addEventListener("submit", pruefen);
     $("p-richtig").addEventListener("click", alsRichtig);
+    $("p-falsch").addEventListener("click", alsFalsch);
     $("p-weiter").addEventListener("click", () => { index++; naechste(); });
     $("e-nochmal").addEventListener("click", () => zeige("pruefung-start"));
 })();
