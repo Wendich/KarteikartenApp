@@ -2,13 +2,14 @@
 @inject Karteikarten_WebApp.Services.LokaleKi LokaleKiDienst
 
 @{
-    var aktiv = Model.AktiverTab is "pdf" or "csv" ? Model.AktiverTab : "manuell";
+    var aktiv = Model.AktiverTab is "pdf" or "csv" or "anki" ? Model.AktiverTab : "manuell";
     var kiSichtbar = LokaleKiDienst.DarfNutzen(User.Identity?.Name);
     var reiter = new List<(string Kennung, string Titel)>
     {
         ("manuell", "✏️ Manuell anlegen"),
         ("pdf", "📄 Quizlet-PDF importieren"),
-        ("csv", "📊 CSV importieren")
+        ("csv", "📊 CSV importieren"),
+        ("anki", "🧠 Anki-Paket importieren")
     };
     if (kiSichtbar)
     {
@@ -88,6 +89,41 @@
 
             <div class="d-flex flex-wrap gap-2">
                 <button type="submit" class="btn btn-primary btn-lg btn-gross">📥 Stapel aus CSV erstellen</button>
+                <a asp-page="/Index" asp-route-ansicht="stapel" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="tab-pane fade @(aktiv == "anki" ? "show active" : "")" id="bereich-anki" role="tabpanel" aria-labelledby="tab-anki">
+        <form method="post" asp-page="/Stapel/Neu" asp-page-handler="AnkiImport" enctype="multipart/form-data" id="anki-import-form">
+            <div class="mb-3">
+                <label for="anki-neu-datei" class="form-label fw-semibold fs-5">Anki-Paket (.apkg)</label>
+                <input id="anki-neu-datei" type="file" name="AnkiDatei" accept=".apkg,.colpkg" class="form-control form-control-lg" required />
+            </div>
+
+            <div class="mb-3">
+                <label for="anki-neu-name" class="form-label fw-semibold">Name des Stapels</label>
+                <input id="anki-neu-name" type="text" name="AnkiName" value="@Model.AnkiName" maxlength="200" class="form-control"
+                       placeholder="Leer lassen = Name aus dem Paket" />
+            </div>
+
+            <partial name="_GruppeAuswahl" model='Model.GruppeAuswahl("anki-")' />
+
+            <p class="text-muted small">
+                Aus jeder Anki-Notiz wird eine Karteikarte: das erste Feld ist die Vorderseite, das zweite die Rückseite
+                (weitere Felder kommen hinten dran). Bilder werden mitgenommen, Lückentexte in ihren Klartext verwandelt,
+                Tonaufnahmen weggelassen. Der Lernstand aus Anki wird <b>nicht</b> übernommen – alle Karten starten als neu.
+                Höchstens @(Karteikarten_WebApp.Services.AnkiImport.MaxBytes / (1024 * 1024))&nbsp;MB und
+                @Karteikarten_WebApp.Models.Stapel.MaxKartenProStapel.ToString("N0") Karten pro Stapel.
+            </p>
+            <p class="text-muted small">
+                <b>Wichtig beim Exportieren in Anki:</b> Setze im Export-Fenster den Haken
+                <em>„Unterstützung für ältere Anki-Versionen“</em>. Ohne ihn packt Anki die Sammlung in ein
+                Format, das sich hier nicht öffnen lässt – der Import sagt dir das dann auch.
+            </p>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary btn-lg btn-gross">📥 Stapel aus Anki-Paket erstellen</button>
                 <a asp-page="/Index" asp-route-ansicht="stapel" class="btn btn-outline-secondary btn-lg btn-gross">Abbrechen</a>
             </div>
         </form>

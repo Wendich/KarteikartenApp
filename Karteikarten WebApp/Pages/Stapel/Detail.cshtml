@@ -110,18 +110,28 @@
                     </form>
                     <div class="d-flex flex-wrap gap-2">
                         <a asp-page-handler="Exportieren" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary">📤 CSV exportieren</a>
-                        <a asp-page-handler="Anki" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary" title="Textdatei für den Anki-Import (Datei → Importieren)">🧠 Anki-Export</a>
+                        <a asp-page-handler="Anki" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary" title="Schlichte Textdatei für den Anki-Import (Datei → Importieren)">🧠 Anki-Text</a>
+                        <a asp-page-handler="AnkiPaket" asp-route-id="@Model.Stapel.Id" class="csv-export btn btn-outline-primary" title="Anki-Paket mit Stapelname, Bildern und Lernstand – in Anki einfach doppelklicken">🧠 Anki-Paket (.apkg)</a>
                     </div>
                 </div>
 
-                <form method="post" asp-page-handler="PdfImportieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+                <form method="post" asp-page-handler="PdfImportieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center mb-3">
                     <label for="pdf-datei" class="visually-hidden">Quizlet-PDF auswählen</label>
                     <input id="pdf-datei" type="file" name="PdfDatei" accept=".pdf,application/pdf" class="form-control" required />
                     <button type="submit" class="btn btn-outline-primary">📄 Quizlet-PDF importieren</button>
                 </form>
+
+                @* Anki-Paket in diesen Stapel übernehmen – Gegenstück zum Export oben rechts. *@
+                <form method="post" asp-page-handler="AnkiImportieren" asp-route-id="@Model.Stapel.Id" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+                    <label for="anki-datei" class="visually-hidden">Anki-Paket auswählen</label>
+                    <input id="anki-datei" type="file" name="AnkiDatei" accept=".apkg,.colpkg" class="form-control" required />
+                    <button type="submit" class="btn btn-outline-primary">🧠 Anki-Paket (.apkg) importieren</button>
+                </form>
             </div>
             <div class="card-footer text-muted small">
-                CSV-Datei maximal 5 MB, Quizlet-PDF maximal 20 MB. Ein Stapel darf höchstens @Karteikarten_WebApp.Models.Stapel.MaxKartenProStapel.ToString("N0") Karten enthalten. <a href="/beispiele/karteikarten-vorlage.csv" download>Beispiel-CSV herunterladen</a>.
+                CSV-Datei maximal 5 MB, Quizlet-PDF und Anki-Paket maximal 20 MB.
+                Beim Export aus Anki den Haken „Unterstützung für ältere Anki-Versionen“ setzen;
+                der Lernstand aus Anki wird beim Import nicht übernommen. Ein Stapel darf höchstens @Karteikarten_WebApp.Models.Stapel.MaxKartenProStapel.ToString("N0") Karten enthalten. <a href="/beispiele/karteikarten-vorlage.csv" download>Beispiel-CSV herunterladen</a>.
                 Identische Vorder- und Rückseiten werden im Stapel übersprungen. Bilder werden nur auf Wunsch geladen; ohne Bild-Download ist der Import schneller.
                 <details>
                     <summary class="fw-semibold csv-anleitung-summary">📖 Kurzanleitung: In welchem Format muss die CSV-Datei sein?</summary>

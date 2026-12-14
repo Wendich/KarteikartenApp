@@ -103,6 +103,48 @@ public static class BildSpeicher
     }
 
     /// <summary>
+    /// Speichert ein Bild, das schon als Bytefolge vorliegt – z. B. aus einem Anki-Paket, in
+    /// dem die Bilder im Archiv liegen. Die Endung kommt aus dem mitgelieferten Dateinamen;
+    /// passt sie nicht zu den erlaubten Formaten, wird nichts gespeichert (null).
+    /// </summary>
+    public static async Task<string?> SpeichereDatenAsync(Stream quelle, string herkunftsName,
+        IWebHostEnvironment umgebung, CancellationToken abbruch = default)
+    {
+        var endung = Path.GetExtension(herkunftsName).ToLowerInvariant();
+        if (!ErlaubteEndungen.Contains(endung))
+            return null;
+
+        var (vollerPfad, webPfad) = NeuerDateiName(endung, umgebung);
+        try
+        {
+            await using (var ziel = File.Create(vollerPfad))
+            {
+                // Mitzählen: Ein Archiv kann beim Auspacken viel größer werden, als es aussieht.
+                var puffer = new byte[81920];
+                long gesamt = 0;
+                int gelesen;
+                while ((gelesen = await quelle.ReadAsync(puffer, abbruch)) > 0)
+                {
+                    gesamt += gelesen;
+                    if (gesamt > MaxBytes)
+                    {
+                        ziel.Close();
+                        File.Delete(vollerPfad);
+                        return null;
+                    }
+                    await ziel.WriteAsync(puffer.AsMemory(0, gelesen), abbruch);
+                }
+            }
+            return webPfad;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(vollerPfad); } catch { /* war vielleicht nie da */ }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Lädt ein Bild von einer http(s)-Adresse herunter und speichert es lokal.
     /// Liefert den Web-Pfad oder null, wenn die Adresse leer/ungültig ist oder
     /// der Download fehlschlägt (der Import soll daran nicht scheitern).

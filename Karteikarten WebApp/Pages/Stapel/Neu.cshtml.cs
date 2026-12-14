@@ -22,7 +22,7 @@ public class NeuModel : PageModel
     [TempData]
     public string? Meldung { get; set; }
 
-    /// <summary>Welcher Reiter beim Rendern geöffnet ist („manuell“, „pdf“ oder „csv“).</summary>
+    /// <summary>Welcher Reiter beim Rendern geöffnet ist („manuell“, „pdf“, „csv“ oder „anki“).</summary>
     public string AktiverTab { get; set; } = "manuell";
 
     /// <summary>Die hochgeladene Quizlet-PDF für den direkten Stapel-Import.</summary>
@@ -44,6 +44,14 @@ public class NeuModel : PageModel
     public bool BilderLaden { get; set; }
 
     private const long MaxCsvBytes = 5 * 1024 * 1024;
+
+    /// <summary>Das hochgeladene Anki-Paket (.apkg) für den direkten Stapel-Import.</summary>
+    [BindProperty]
+    public IFormFile? AnkiDatei { get; set; }
+
+    /// <summary>Name des Stapels beim Anki-Import; leer = Name aus dem Paket.</summary>
+    [BindProperty]
+    public string? AnkiName { get; set; }
 
     /// <summary>Gewählte Kategorie (Id oder „neu“) – jeder Stapel muss in einer Kategorie liegen.</summary>
     [BindProperty]
@@ -247,6 +255,88 @@ public class NeuModel : PageModel
 
         Meldung = $"✅ Stapel „{name}“ mit {ergebnis.Importiert} {KartenImport.KartenText(ergebnis.Importiert)} aus der CSV-Datei angelegt.";
         Meldung += KartenImport.CsvZusatz(ergebnis);
+
+        return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
+    }
+
+    /// <summary>
+    /// Legt einen neuen Stapel aus einem Anki-Paket (.apkg) an – das Gegenstück zum
+    /// Anki-Paket-Export auf der Stapelseite.
+    /// </summary>
+    public async Task<IActionResult> OnPostAnkiImportAsync([FromServices] IWebHostEnvironment umgebung,
+        CancellationToken abbruch)
+    {
+        AktiverTab = "anki";
+
+        if (User.Identity?.IsAuthenticated != true)
+            return Challenge();
+
+        // Der Reiter „Manuell“ prüft den Stapelnamen; hier gilt nur AnkiName.
+        ModelState.Clear();
+        var gruppe = await KategorieAsync();
+        if (gruppe is null)
+            return Page();
+
+        if (AnkiDatei is null || AnkiDatei.Length == 0)
+        {
+            Meldung = "⚠️ Bitte zuerst eine .apkg-Datei auswählen.";
+            return Page();
+        }
+        if (AnkiDatei.Length > AnkiImport.MaxBytes)
+        {
+            Meldung = $"⚠️ Das Anki-Paket darf höchstens {AnkiImport.MaxBytes / (1024 * 1024)} MB groß sein. "
+                + "Exportiere in Anki einzelne Stapel statt der ganzen Sammlung.";
+            return Page();
+        }
+
+        AnkiImport.Ergebnis gelesen;
+        try
+        {
+            await using var strom = AnkiDatei.OpenReadStream();
+            gelesen = await AnkiImport.LesenAsync(strom, umgebung, abbruch);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Meldung = "⚠️ " + ex.Message;
+            return Page();
+        }
+
+        if (gelesen.Karten.Count > Models.Stapel.MaxKartenProStapel)
+        {
+            Meldung = $"⚠️ Import abgelehnt: Das Paket enthält {gelesen.Karten.Count:N0} Karten, erlaubt sind "
+                + $"höchstens {Models.Stapel.MaxKartenProStapel:N0} Karten pro Stapel. "
+                + "Exportiere in Anki kleinere Stapel.";
+            return Page();
+        }
+
+        var name = (AnkiName ?? "").Trim();
+        if (name.Length == 0)
+            name = gelesen.StapelName;
+        if (name.Length > 200)
+            name = name[..200];
+
+        var stapel = new Models.Stapel
+        {
+            Name = name,
+            UserId = User.Identity!.Name!,
+            Gruppe = gruppe
+        };
+        stapel.OrganisationBereinigen();
+        _db.Stapel.Add(stapel);
+        await _db.SaveChangesAsync();
+
+        // Die Bilder sind beim Lesen schon gespeichert; der Pfad wird nur durchgereicht.
+        var ergebnis = await KartenImport.CsvHinzufuegenAsync(_db, stapel.Id, gelesen.Karten,
+            pfad => Task.FromResult<string?>(pfad));
+
+        Meldung = $"✅ Stapel „{name}“ mit {ergebnis.Importiert} {KartenImport.KartenText(ergebnis.Importiert)} "
+            + "aus dem Anki-Paket angelegt.";
+        Meldung += KartenImport.DuplikateSatz(ergebnis.DuplikateUebersprungen);
+        if (gelesen.Bilder > 0)
+            Meldung += $" 🖼️ {gelesen.Bilder} Bilder übernommen.";
+        if (gelesen.Hinweis is not null)
+            Meldung += " ⚠️ " + gelesen.Hinweis;
+        Meldung += " ℹ️ Der Lernstand aus Anki wurde nicht übernommen – alle Karten starten als neu.";
 
         return RedirectToPage("/Stapel/Detail", new { id = stapel.Id });
     }
