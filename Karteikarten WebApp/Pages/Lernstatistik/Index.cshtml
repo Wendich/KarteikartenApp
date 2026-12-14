@@ -1,0 +1,170 @@
+@page
+@using Karteikarten_WebApp.Models
+@model Karteikarten_WebApp.Pages.Lernstatistik.IndexModel
+@{
+    ViewData["Title"] = "Lern-Statistik";
+    var gesamtGruppen = Math.Max(1, Model.GruppenAnzahl.Sum());
+    var hoechsteVorschau = Math.Max(1, Model.NaechsteTage.Count == 0 ? 1 : Model.NaechsteTage.Max(t => t.Anzahl));
+    var wochentage = new[] { "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So" };
+}
+
+<div class="container my-4" style="max-width: 980px;">
+    <h1 class="fw-bold mb-1">📊 Lern-Statistik</h1>
+    <p class="text-muted">
+        Alles, was beim Lernen ohnehin mitgeschrieben wird – an einer Stelle.
+        Die Zahlen gelten nur für deine eigenen Stapel.
+    </p>
+
+    @if (Model.KartenGesamt == 0)
+    {
+        <div class="alert alert-info">
+            Noch keine eigenen Karteikarten. <a asp-page="/Index">Leg einen Stapel an</a>,
+            dann füllt sich diese Seite von selbst.
+        </div>
+    }
+    else
+    {
+        <div class="row g-2 mb-4">
+            @foreach (var (wert, beschriftung, hinweis) in new[]
+            {
+                ($"{Model.Fortschritt.Serie}", Model.Fortschritt.Serie == 1 ? "🔥 Tag Serie" : "🔥 Tage Serie", "Aufeinanderfolgende Lerntage"),
+                ($"{Model.Fortschritt.HeuteGelernt}", "✅ heute gelernt", "Heute bewertete Karten"),
+                ($"{Model.Faellig}", "⏰ jetzt fällig", "Karten, die zur Wiederholung anstehen"),
+                ($"{Model.KartenGesamt}", "📚 Karten", $"in {Model.StapelGesamt} Stapeln"),
+                ($"{Model.BewertungenGesamt}", "🔁 Bewertungen", "So oft hast du insgesamt eine Karte eingestuft"),
+                (Model.StabilitaetSchnitt > 0 ? Karteikarten_WebApp.Pages.Lernstatistik.IndexModel.AbstandText(Model.StabilitaetSchnitt) : "–", "🧠 Schnitt", "Durchschnittlicher Abstand deiner gelernten Karten")
+            })
+            {
+                <div class="col-6 col-md-4 col-lg-2">
+                    <div class="card card-body py-2 text-center h-100" title="@hinweis">
+                        <div class="fs-4 fw-bold">@wert</div>
+                        <div class="small text-muted">@beschriftung</div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <h2 class="h5 fw-bold">Lerntage im letzten Jahr</h2>
+        <p class="text-muted small mb-2">
+            Eine Kachel je Tag, je dunkler desto mehr Karten.
+            @Model.KartenImJahr Karten an @Model.LerntageGesamt Lerntagen,
+            bester Tag: @Model.BesterTag Karten.
+        </p>
+        <div class="lern-heatmap-rahmen mb-1">
+            <div class="lern-heatmap" role="img"
+                 aria-label="Kachelgrafik der Lerntage im letzten Jahr">
+                @foreach (var tag in Model.Kacheln)
+                {
+                    <div class="lern-kachel lern-stufe-@tag.Stufe"
+                         title="@tag.Datum.ToString("dd.MM.yyyy"): @tag.Anzahl Karten"></div>
+                }
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-1 small text-muted mb-4">
+            <span>weniger</span>
+            @for (var s = 0; s <= 4; s++)
+            {
+                <span class="lern-kachel lern-stufe-@s"></span>
+            }
+            <span>mehr</span>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <h2 class="h5 fw-bold">Verteilung auf die Lern-Gruppen</h2>
+                <div class="progress mb-2" style="height:.8rem" title="Alle eigenen Karten">
+                    @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                    {
+                        var n = Model.GruppenAnzahl[g - 1];
+                        if (n == 0) { continue; }
+                        <div class="progress-bar gruppen-badge @KarteGruppe.Css(g)"
+                             style="width:@(n * 100.0 / gesamtGruppen)%"
+                             title="@KarteGruppe.Name(g): @n"></div>
+                    }
+                </div>
+                <ul class="list-unstyled small mb-0">
+                    @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
+                    {
+                        <li class="d-flex justify-content-between">
+                            <span>@KarteGruppe.Titel(g)</span>
+                            <span class="text-muted">@Model.GruppenAnzahl[g - 1]</span>
+                        </li>
+                    }
+                    @if (Model.NieGelernt > 0)
+                    {
+                        <li class="d-flex justify-content-between mt-1 pt-1 border-top">
+                            <span class="text-muted">davon noch nie bewertet</span>
+                            <span class="text-muted">@Model.NieGelernt</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <div class="col-md-6">
+                <h2 class="h5 fw-bold">Die nächsten sieben Tage</h2>
+                <p class="text-muted small mb-2">Wie viele Karten an welchem Tag anstehen (heute einschließlich Überfälligem).</p>
+                <ul class="list-unstyled small mb-0">
+                    @for (var i = 0; i < Model.NaechsteTage.Count; i++)
+                    {
+                        var t = Model.NaechsteTage[i];
+                        <li class="d-flex align-items-center gap-2 mb-1">
+                            <span style="width:5.5rem" class="text-muted">
+                                @(i == 0 ? "heute" : wochentage[((int)t.Datum.DayOfWeek + 6) % 7] + " " + t.Datum.ToString("dd.MM."))
+                            </span>
+                            <span class="progress flex-grow-1" style="height:.7rem">
+                                <span class="progress-bar bg-secondary"
+                                      style="width:@(t.Anzahl * 100.0 / hoechsteVorschau)%"></span>
+                            </span>
+                            <span style="width:3rem" class="text-end">@t.Anzahl</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+
+        <h2 class="h5 fw-bold">Welche Karten machen Ärger?</h2>
+        @if (Model.Aergernisse.Count == 0)
+        {
+            <p class="text-muted">
+                Noch keine Auffälligkeiten – es gibt keine Karte, die du nach richtigem Wissen
+                wieder vergessen hast. Diese Liste füllt sich beim Lernen von selbst.
+            </p>
+        }
+        else
+        {
+            <p class="text-muted small mb-2">
+                Zuerst die Karten, die du nach gekonntem Wissen wieder vergessen hast
+                („Nochmal“ bei einer Karte, die schon saß), danach die schwierigsten.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Karte</th>
+                            <th scope="col">Stapel</th>
+                            <th scope="col" class="text-end" title="Wie oft nach richtigem Wissen wieder vergessen">Vergessen</th>
+                            <th scope="col" class="text-end" title="1 = sehr leicht, 10 = sehr zäh">Schwierigkeit</th>
+                            <th scope="col" class="text-end" title="Abstand bis zur nächsten Abfrage">Sitzt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model.Aergernisse)
+                        {
+                            <tr>
+                                <td style="max-width:22rem">@(a.Vorderseite.Length > 90 ? a.Vorderseite[..90] + "…" : a.Vorderseite)</td>
+                                <td><a asp-page="/Stapel/Detail" asp-route-id="@a.StapelId">@a.Stapel</a></td>
+                                <td class="text-end">@(a.Aussetzer > 0 ? a.Aussetzer + "×" : "–")</td>
+                                <td class="text-end">@a.Schwierigkeit.ToString("0.0")</td>
+                                <td class="text-end">@Karteikarten_WebApp.Pages.Lernstatistik.IndexModel.AbstandText(a.Stabilitaet)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <p class="mt-4 mb-0">
+        <a asp-page="/Index" class="btn btn-outline-secondary btn-sm">Zurück zu den Karteikarten</a>
+    </p>
+</div>
