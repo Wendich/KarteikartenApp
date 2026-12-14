@@ -70,6 +70,8 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Karten/` | Einzelne Karteikarten: Neu, Bearbeiten, Loeschen. |
 | `Pages/KartenKi/` | Reiter „KI-Karteikarten“: Karten per Chat mit Qwen erzeugen und als neuen Stapel speichern; mit `?stapelId=…` zu einem bestehenden Stapel hinzufügen (Knopf auf der Stapel-Seite). |
 | `Pages/Lernen/` | Lernmodus (eigene und öffentliche Stapel). |
+| `Pages/Suche/` | „🔎 Suche“ `/suche`: eine Suche über alle eigenen Karten und Notizen, sinngemäß und wörtlich zugleich. Siehe Abschnitt „Semantische Suche“. |
+| `Pages/Karten/Foto.cshtml` | „📷 Foto einlesen“ `/karten/foto?stapelId=…`: Bild hochladen, Text erkennen, durchsehen, Karten anlegen. Siehe Abschnitt „Texterkennung“. |
 | `Pages/Lernstatistik/` | „📊 Lern-Statistik“ `/lernstatistik`: Lerntage als Kachelgrafik, Gruppenverteilung, Fälligkeiten der nächsten sieben Tage, zähe Karten. Kein Reiter in der Leiste – verlinkt von der Startseite und aus dem Lernmodus. |
 | `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
@@ -115,6 +117,10 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `Models/Fsrs.cs` | Die Wiederholungsrechnung (FSRS-5). Siehe Abschnitt „FSRS-Lernplanung“. |
 | `AnkiPaket.cs`, `AnkiImport.cs` | Anki-Pakete (.apkg) schreiben und lesen. Siehe Abschnitt „Anki-Paket“. |
 | `Vereinfachung/Vereinfachung.cs` | Text in einfache Sprache umschreiben (eigenes Sprachmodell). Endpunkt `/vereinfachen/text`. |
+| `Ocr/Texterkennung.cs` | Text aus Foto oder Scan lesen (Tesseract als eigener Prozess). |
+| `Semantik/Einbettungsdienst.cs` | Fragt den Einbettungsdienst (127.0.0.1:8099) nach Bedeutungs-Vektoren. |
+| `Semantik/SemantikIndex.cs` | Hintergrunddienst, der den Suchindex aktuell hält. |
+| `Semantik/SemantikTexte.cs` | Legt fest, welcher Text je Karte/Notiz eingebettet wird (und dessen Prüfsumme). |
 | `GruppenDienst.cs` | Gruppen-Auswahl in Stapel-Formularen. |
 | `VokabelSets.cs` | Mitgelieferte Vokabelsets. |
 | `PasswortHasher.cs`, `KontoIdentitaet.cs`, `Wiederherstellung.cs`, `Schluessel.cs` | Anmeldung und Schlüssel. Sicherheitskritisch. |
@@ -939,3 +945,47 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - Der Vorschlag wird **nie** von selbst eingesetzt: Er steht im Kasten unter dem Editor, bis
   jemand auf „Übernehmen“ drückt (eingesetzt wird mit `execCommand("insertText")`, damit das
   Rückgängigmachen des Browsers weiter funktioniert).
+
+## Texterkennung / Foto einlesen (Stand 14. Dezember 2026)
+
+- Seite `/karten/foto?stapelId=…`, verlinkt auf der Stapelseite unter „Importieren & Exportieren“.
+- **Zwei Schritte mit Absicht:** Erst Bild → Text (Knopf „Text erkennen“), dann Text → Karten
+  (Knopf „Karten anlegen“). Dazwischen steht der erkannte Text in einem Textfeld und lässt sich
+  verbessern. Texterkennung liest nie fehlerfrei; ohne diesen Zwischenschritt entstünden Karten
+  mit „1“ statt „l“, die niemand mehr findet.
+- `Services/Ocr/Texterkennung.cs` startet `/usr/bin/tesseract <datei> stdout -l deu --psm 3`
+  über `nice`/`taskset` auf den Kernen von Knoten 0 (wie Übersetzer und Vorlesen), mit
+  Zeitgrenze und Bremse. Danach werden Trennstriche am Zeilenende zusammengezogen.
+- Zerlegt wird je Zeile am gewählten Trennzeichen (`FotoModel.Zerlegen`, Vorgabe `::`).
+- **Tesseract gehört nicht zur WebApp.** `Verfuegbar` prüft, ob das Programm da ist, und
+  `SpracheVorhanden` fragt `tesseract --list-langs` ab; fehlt etwas, bleibt die Seite erreichbar
+  und nennt `bash deploy/ocr/einrichten.sh`. Das Skript prüft und zeigt den apt-Befehl, mit
+  `--installieren` führt es ihn aus (braucht das Passwort des Nutzers).
+- Einstellungen in appsettings unter `Texterkennung`.
+
+## Semantische Suche (Stand 14. Dezember 2026)
+
+- Seite `/suche`: eine Suche über alle eigenen Karteikarten und Notizen. **Immer beide Wege
+  nebeneinander** – sinngemäß über Vektoren und wörtlich über `LIKE`. So findet die Seite auch,
+  was noch nicht im Index steht, und bleibt bei abgeschaltetem Dienst brauchbar.
+- Der Dienst: `deploy/einbettung/` (Python + ONNX Runtime, Modell multilingual-e5-small als
+  ONNX, 384 Zahlen je Text, nur CPU) läuft als Benutzerdienst `blueprinthub-einbettung` auf
+  127.0.0.1:8099 – genau wie die Rechtschreibprüfung. Einrichten:
+  `bash deploy/einbettung/einrichten.sh`.
+- Das Modell braucht die Vorsilben `query:` (Frage) und `passage:` (Inhalt). Deshalb hat jede
+  Anfrage ein Feld `art`; ohne diese Unterscheidung wird es spürbar schlechter.
+- Gespeichert wird in der Tabelle `Einbettungen` (Art, FremdId, Hash, Vektor als BLOB). Der
+  **Hash des eingebetteten Textes** entscheidet, ob neu gerechnet werden muss – deshalb müssen
+  Hintergrunddienst und Suchseite denselben Text bauen, und deshalb gibt es `SemantikTexte`.
+- `SemantikIndex` ist ein `BackgroundService`: alle drei Minuten, höchstens 200 Einträge je
+  Durchgang, räumt verwaiste Zeilen weg und schläft weiter, wenn der Dienst nicht antwortet.
+  Nichts davon blockiert das Speichern einer Karte.
+- **Wichtig für das Verständnis der Zahlen (nachgemessen):** Die Ähnlichkeiten dieses Modells
+  liegen eng beieinander – eine passende Karte bekommt rund 0,85, eine völlig fremde noch 0,75.
+  Zwei nackte Wörter gegeneinander taugen gar nicht („Zellteilung“ ~ „Mitose“ 0,77, aber
+  „Zellteilung“ ~ „Fahrradkette“ 0,80). Deshalb sortiert die Suche nach **Rangfolge**: Untergrenze
+  0,80, und angezeigt wird nur, was höchstens 0,05 hinter dem besten Treffer liegt. Aus demselben
+  Grund steht an den Treffern kein Prozentwert, sondern nur „sinngemäß“ (der Wert im Tooltip).
+- Die gekürzte Modelldatei (int8, 118 MB) wurde gegen die volle (470 MB) gemessen: gleiche Werte
+  bis auf die dritte Stelle, knapp doppelt so schnell. Deshalb ist sie die Voreinstellung.
+- Einstellungen in appsettings unter `Semantik`.

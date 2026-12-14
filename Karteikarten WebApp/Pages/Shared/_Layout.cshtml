@@ -256,6 +256,11 @@
     <footer class="border-top footer text-muted">
         <div class="container py-2">
             &copy; @DateTime.Now.Year - BlueprintHub: Karteikarten, Notizen &amp; AI Chat
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <span class="mx-1">·</span><a asp-page="/Suche/Index" class="text-muted">Suche</a>
+                <span class="mx-1">·</span><a asp-page="/Lernstatistik/Index" class="text-muted">Lern-Statistik</a>
+            }
             <span class="mx-1">·</span><a asp-page="/Info" class="text-muted">Info &amp; Wiki</a>
             <span class="mx-1">·</span><a asp-page="/Community/Index" class="text-muted">Community</a>
             <span class="mx-1">·</span><a asp-page="/Privacy" class="text-muted">Datenschutz</a>

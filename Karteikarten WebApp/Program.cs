@@ -149,6 +149,13 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Vereinfachung.Vereinf
 
 // Texterkennung für die Seite „Foto einlesen“ (/karten/foto), dahinter Tesseract.
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Ocr.Texterkennung>();
+
+// Semantische Suche (/suche): Dienst für die Vektoren und der Hintergrunddienst, der den
+// Suchindex aktuell hält. Beide als Singleton, damit die Suchseite den Stand ablesen kann.
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Semantik.Einbettungsdienst>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Semantik.SemantikIndex>();
+builder.Services.AddHostedService(sp =>
+    sp.GetRequiredService<Karteikarten_WebApp.Services.Semantik.SemantikIndex>());
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
 
@@ -450,6 +457,24 @@ using (var scope = app.Services.CreateScope())
     db.Database.ExecuteSqlRaw("UPDATE \"Benutzer\" SET \"AnzeigeName\" = \"Benutzername\" WHERE \"AnzeigeName\" <> \"Benutzername\";");
 
     DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "WiederherstellungsHash", "TEXT NOT NULL DEFAULT ''");
+
+    // Bedeutungs-Vektoren der semantischen Suche. EnsureCreated legt in einer schon
+    // vorhandenen Datenbank keine neuen Tabellen an – deshalb hier von Hand.
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""Einbettungen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Einbettungen"" PRIMARY KEY AUTOINCREMENT,
+            ""UserId"" TEXT NOT NULL,
+            ""Art"" TEXT NOT NULL,
+            ""FremdId"" INTEGER NOT NULL,
+            ""Hash"" TEXT NOT NULL,
+            ""Vektor"" BLOB NOT NULL,
+            ""Groesse"" INTEGER NOT NULL,
+            ""Erstellt"" TEXT NOT NULL
+        );");
+    db.Database.ExecuteSqlRaw(
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Einbettungen_Art_FremdId"" ON ""Einbettungen"" (""Art"", ""FremdId"");");
+    db.Database.ExecuteSqlRaw(
+        @"CREATE INDEX IF NOT EXISTS ""IX_Einbettungen_UserId_Art"" ON ""Einbettungen"" (""UserId"", ""Art"");");
     db.Database.ExecuteSqlRaw(@"
         CREATE TABLE IF NOT EXISTS ""StapelBerichte"" (
             ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_StapelBerichte"" PRIMARY KEY AUTOINCREMENT,

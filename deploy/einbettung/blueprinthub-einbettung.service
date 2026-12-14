@@ -1,0 +1,41 @@
+# Einbettungsdienst (semantische Suche) fuer BlueprintHub.
+#
+# Einrichten und starten macht deploy/einbettung/einrichten.sh; von Hand:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now blueprinthub-einbettung
+#   systemctl --user status blueprinthub-einbettung
+#
+# Der Dienst hoert nur auf 127.0.0.1:8099. Von aussen ist er nicht erreichbar; die Website
+# fragt ihn (Services/Semantik/) und rechnet die Aehnlichkeiten selbst aus.
+[Unit]
+Description=Einbettungsdienst (semantische Suche) fuer BlueprintHub
+After=network-online.target
+
+[Service]
+Type=exec
+# Das Skript wird von einrichten.sh nach ~/.local/share/blueprinthub kopiert, damit der Dienst
+# nicht davon abhaengt, ob gerade der Entwicklungs- oder der Produktionsordner da ist.
+ExecStart=%h/.local/share/blueprinthub/einbettung-umgebung/bin/python -I \
+    %h/.local/share/blueprinthub/einbettung/einbettung.py \
+    --modelle %h/.local/share/blueprinthub/einbettung-modell \
+    --port 8099 \
+    --faeden 4
+WorkingDirectory=%h/.local/share/blueprinthub
+UMask=0077
+NoNewPrivileges=yes
+# Knoten 0 wie Website, Vorlesen und Rechtschreibpruefung: Knoten 1 gehoert dem Sprachmodell.
+CPUAffinity=32-47,128-143
+# Nachrangig gegenueber der Website. Das Modell belegt rund 300 MB.
+Nice=5
+CPUWeight=20
+MemoryHigh=1G
+MemoryMax=2G
+Environment=OMP_NUM_THREADS=4
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

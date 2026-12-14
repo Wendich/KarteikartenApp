@@ -56,6 +56,9 @@ public class AppDbContext : DbContext
     /// <summary>Börsenspiel: ein Spielstand je Nutzer.</summary>
     public DbSet<BoersenDepot> BoersenDepots { get; set; } = default!;
 
+    /// <summary>Bedeutungs-Vektoren für die semantische Suche (eine Zeile je Karte/Notiz).</summary>
+    public DbSet<Einbettung> Einbettungen { get; set; } = default!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -121,6 +124,12 @@ public class AppDbContext : DbContext
             .HasKey(d => d.BenutzerId);
         modelBuilder.Entity<DawWolkeSchluessel>()
             .HasIndex(d => d.Hash).IsUnique();
+
+        // Je Inhalt genau eine Zeile; gesucht wird immer nach Besitzer und Art.
+        modelBuilder.Entity<Einbettung>()
+            .HasIndex(e => new { e.Art, e.FremdId }).IsUnique();
+        modelBuilder.Entity<Einbettung>()
+            .HasIndex(e => new { e.UserId, e.Art });
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

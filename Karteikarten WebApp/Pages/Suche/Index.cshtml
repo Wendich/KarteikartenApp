@@ -1,0 +1,110 @@
+@page
+@model Karteikarten_WebApp.Pages.Suche.IndexModel
+@{
+    ViewData["Title"] = "Suche";
+}
+
+<div class="container my-4" style="max-width: 900px;">
+    <h1 class="fw-bold mb-1">🔎 Suche</h1>
+    <p class="text-muted">
+        Durchsucht deine Karteikarten und Notizen – nach Bedeutung, nicht nur nach Buchstaben.
+        Eine ganze Frage („Wie teilt sich eine Zelle?“) führt dabei zu besseren Treffern als ein
+        einzelnes Stichwort; die Treffer stehen nach Passgenauigkeit sortiert.
+    </p>
+
+    <form method="get" class="d-flex flex-wrap gap-2 mb-3" role="search">
+        <label for="q" class="visually-hidden">Suchbegriff</label>
+        <input id="q" type="search" name="q" value="@Model.Frage" maxlength="500"
+               class="form-control form-control-lg" style="max-width: 32rem"
+               placeholder="Wonach suchst du?" autofocus />
+        <button type="submit" class="btn btn-primary btn-lg">Suchen</button>
+    </form>
+
+    @if (!Model.DienstLaeuft)
+    {
+        <div class="alert alert-secondary small">
+            Die sinngemäße Suche ist gerade nicht verfügbar – gesucht wird nur wörtlich.
+            Einrichten (einmalig): <code>bash deploy/einbettung/einrichten.sh</code>
+        </div>
+    }
+    else if (Model.ImIndex == 0)
+    {
+        <div class="alert alert-info small">
+            Die sinngemäße Suche wird gerade vorbereitet: Der Server rechnet im Hintergrund die
+            Bedeutung deiner Karten und Notizen aus. Das dauert ein paar Minuten – wörtlich wird
+            schon jetzt gesucht.
+        </div>
+    }
+    else
+    {
+        <p class="text-muted small">
+            Sinngemäß durchsucht: @Model.ImIndex von @Model.Gesamt Einträgen.
+            @if (Model.NochOffen > 0)
+            {
+                <text>@Model.NochOffen werden noch nachgerechnet.</text>
+            }
+        </p>
+    }
+
+    @if (Model.Frage.Length > 0)
+    {
+        @if (Model.Treffers.Count == 0)
+        {
+            <div class="alert alert-warning">
+                Nichts gefunden. Versuch es mit einem anderen Wort – oder mit einer ganzen Frage,
+                die sinngemäße Suche kommt damit oft besser zurecht als mit einem Stichwort.
+            </div>
+        }
+        else
+        {
+            <p class="fw-semibold">@Model.Treffers.Count Treffer</p>
+            <div class="list-group mb-3">
+                @foreach (var treffer in Model.Treffers)
+                {
+                    var istKarte = treffer.Art == "karte";
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <div class="fw-semibold">
+                                    @(istKarte ? "📇" : "📝")
+                                    @if (istKarte)
+                                    {
+                                        <a asp-page="/Stapel/Detail" asp-route-id="@treffer.StapelId">@treffer.Titel</a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-page="/Notizen/Bearbeiten" asp-route-id="@treffer.Id">@(treffer.Titel.Length > 0 ? treffer.Titel : "(ohne Titel)")</a>
+                                    }
+                                </div>
+                                @if (treffer.Auszug.Length > 0)
+                                {
+                                    <div class="small text-muted">@treffer.Auszug</div>
+                                }
+                            </div>
+                            <div class="text-end small text-nowrap">
+                                @if (treffer.Aehnlichkeit is { } wert)
+                                {
+                                    @* Bewusst kein Prozentwert: Die Zahlen des Modells liegen eng
+                                       beieinander, "85 %" würde eine Genauigkeit vortäuschen, die
+                                       es nicht gibt. Die Reihenfolge ist die Aussage. *@
+                                    <span class="badge text-bg-success"
+                                          title="Nähe zur Frage: @wert.ToString("0.00") (je höher, desto besser passt der Eintrag)">
+                                        sinngemäß
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-secondary" title="Der Suchbegriff kommt wörtlich vor">wörtlich</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+
+    <p class="mb-0">
+        <a asp-page="/Index" class="btn btn-outline-secondary btn-sm">Zurück zu den Karteikarten</a>
+    </p>
+</div>
