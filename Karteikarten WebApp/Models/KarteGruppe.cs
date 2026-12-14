@@ -2,9 +2,15 @@ namespace Karteikarten_WebApp.Models;
 
 /// <summary>
 /// Lern-Gruppen für Karteikarten: Neu → Gesehen → Gelernt → Geläufig → Verstanden.
-/// Die Gruppe wird direkt aus der Leitner-Box (1–5) abgeleitet. So steuert das
-/// Einsortieren in eine Gruppe automatisch auch das Wiederholungsintervall mit –
-/// es gibt keinen zweiten, widersprüchlichen Zustand.
+///
+/// Die Gruppe ist seit der Umstellung auf FSRS nur noch die <b>Anzeige</b> des Lernstands:
+/// Sie wird aus der Stabilität der Karte abgelesen (siehe <see cref="BoxAusStabilitaet"/>),
+/// nicht mehr umgekehrt. Den Abstand bis zur nächsten Abfrage rechnet <see cref="Fsrs"/> aus.
+///
+/// Sortiert der Benutzer eine Karte von Hand in eine Gruppe ein, läuft es andersherum:
+/// <see cref="StabilitaetFuerBox"/> setzt die Stabilität auf einen passenden Wert, damit FSRS
+/// von dort aus sinnvoll weiterrechnet. Beide Tabellen gehören zusammen und müssen
+/// zueinander passen.
 /// </summary>
 public static class KarteGruppe
 {
@@ -34,40 +40,34 @@ public static class KarteGruppe
     /// <summary>Emoji + Name kombiniert, z. B. „🔁 Geläufig“.</summary>
     public static string Titel(int box) => Emoji(box) + " " + Name(box);
 
-    /// <summary>Tage bis zur nächsten Fälligkeit je Gruppe (1 = sofort, 5 = 14 Tage).</summary>
-    public static int TageFuerBox(int box) => BoxKlammern(box) switch
+    /// <summary>
+    /// Stabilität (in Tagen), die eine von Hand in diese Gruppe einsortierte Karte bekommt.
+    /// Die Werte sind so gewählt, dass <see cref="BoxAusStabilitaet"/> dieselbe Gruppe wieder
+    /// zurückliefert – sonst würde die Karte gleich nach dem Einsortieren woanders stehen.
+    /// </summary>
+    public static double StabilitaetFuerBox(int box) => BoxKlammern(box) switch
     {
-        1 => 0,
-        2 => 1,
-        3 => 3,
-        4 => 7,
-        _ => 14
+        1 => 1,
+        2 => 3,
+        3 => 10,
+        4 => 30,
+        _ => 90
+    };
+
+    /// <summary>
+    /// Die Gruppe, in der eine Karte mit dieser Stabilität steht. Gelesen als: „Wie weit sitzt
+    /// die Karte?“ – unter 2 Tagen ist sie neu, ab 60 Tagen gilt sie als verstanden.
+    /// </summary>
+    public static int BoxAusStabilitaet(double stabilitaet) => stabilitaet switch
+    {
+        < 2 => 1,
+        < 7 => 2,
+        < 21 => 3,
+        < 60 => 4,
+        _ => 5
     };
 
     public enum Bewertung { Nochmal = 1, Schwer = 2, Gut = 3, Leicht = 4 }
-
-    /// <summary>Neue Box und Wartezeit bis zur nächsten Wiederholung nach einer Selbstbewertung.</summary>
-    public static (int Box, TimeSpan Abstand) Bewerten(int box, Bewertung bewertung)
-    {
-        box = BoxKlammern(box);
-        switch (bewertung)
-        {
-            case Bewertung.Nochmal:
-                return (1, TimeSpan.Zero);
-            case Bewertung.Schwer:
-                return (box, box == 1 ? TimeSpan.FromMinutes(10) : TimeSpan.FromDays(TageFuerBox(box)) / 2);
-            case Bewertung.Gut:
-            {
-                var neu = BoxKlammern(box + 1);
-                return (neu, TimeSpan.FromDays(TageFuerBox(neu)));
-            }
-            default:
-            {
-                var neu = BoxKlammern(box + 2);
-                return (neu, TimeSpan.FromDays(Math.Max(TageFuerBox(neu), 4)));
-            }
-        }
-    }
 
     /// <summary>Kurzer Text für die Bewertungs-Knöpfe, z. B. „10 Min.“ oder „3 Tage“.</summary>
     public static string AbstandText(TimeSpan abstand)

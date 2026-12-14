@@ -456,7 +456,12 @@ using (var scope = app.Services.CreateScope())
     foreach (var (spalte, definition) in new[]
              {
                  ("SpracheVorne", "TEXT NOT NULL DEFAULT 'auto'"),
-                 ("SpracheHinten", "TEXT NOT NULL DEFAULT 'auto'")
+                 ("SpracheHinten", "TEXT NOT NULL DEFAULT 'auto'"),
+                 // Lernstand für FSRS (siehe Models/Fsrs.cs). 0 heißt „noch nie bewertet“;
+                 // alte Karten starten damit bei ihrer ersten Bewertung sauber in FSRS.
+                 ("Stabilitaet", "REAL NOT NULL DEFAULT 0"),
+                 ("Schwierigkeit", "REAL NOT NULL DEFAULT 0"),
+                 ("Aussetzer", "INTEGER NOT NULL DEFAULT 0")
              })
     {
         if (DatenbankSchema.SpalteErgaenzen(db, "Karten", spalte, definition))

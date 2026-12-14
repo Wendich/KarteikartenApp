@@ -39,7 +39,7 @@
             <div class="lern-statistik card card-body mb-3">
                 <div class="d-flex flex-wrap gap-2 justify-content-between small mb-1">
                     <span>✅ Heute gelernt: <strong>@f.HeuteGelernt</strong> Karten@(f.Serie > 0 ? $" · 🔥 {f.Serie} Tage Serie" : "")</span>
-                    <span>🆕 @Model.NeuAnzahl neu · ⏰ @Model.Faellig @(Model.Gruppe is >= 1 and <= 5 ? "in Gruppe" : "fällig") · 📚 @Model.Gesamt gesamt</span>
+                    <span>🆕 @Model.NeuAnzahl neu · ⏰ @Model.Faellig @(Model.Gruppe is >= 1 and <= 5 ? "in Gruppe" : "fällig") · 📚 @Model.Gesamt gesamt · <a asp-page="/Lernstatistik/Index">📊 Statistik</a></span>
                 </div>
                 <div class="progress" style="height:.6rem" title="Verteilung der Karten auf die Lern-Gruppen">
                     @for (var g = 1; g <= KarteGruppe.Anzahl; g++)
@@ -172,6 +172,10 @@
                             <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="3" class="btn btn-success bewertung-btn" data-taste="3">👍 Gut<small>@Model.Abstand(KarteGruppe.Bewertung.Gut)</small></button>
                             <button type="submit" asp-page-handler="Bewerten" name="Bewertung" value="4" class="btn btn-primary bewertung-btn" data-taste="4">🚀 Leicht<small>@Model.Abstand(KarteGruppe.Bewertung.Leicht)</small></button>
                         </div>
+                        @if (Model.Lernstand.Length > 0)
+                        {
+                            <div class="text-muted small mt-2">@Model.Lernstand</div>
+                        }
                         <details class="mt-3">
                             <summary class="small text-muted">Manuell in eine Gruppe einsortieren</summary>
                             <div class="d-flex flex-wrap justify-content-center gap-2 mt-2">

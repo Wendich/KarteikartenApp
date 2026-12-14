@@ -158,12 +158,16 @@ public class BearbeitenModel : PageModel
             existing.BildRueckseite = bildHintenDanach;
         }
 
-        // Lern-Gruppe geändert? Dann die Fälligkeit an die neue Gruppe anpassen.
+        // Lern-Gruppe geändert? Dann den Lernstand an die neue Gruppe anpassen: Die Gruppe gibt
+        // die Stabilität vor, FSRS rechnet von dort aus weiter (wie beim Einstufen im Lernmodus).
         var neueBox = KarteGruppe.BoxKlammern(Karte.Box);
         if (neueBox != existing.Box)
         {
             existing.Box = neueBox;
-            existing.NaechsteFaelligkeit = DateTime.Now.AddDays(KarteGruppe.TageFuerBox(neueBox));
+            existing.Stabilitaet = KarteGruppe.StabilitaetFuerBox(neueBox);
+            if (existing.Schwierigkeit <= 0)
+                existing.Schwierigkeit = 5;
+            existing.NaechsteFaelligkeit = DateTime.Now.AddDays(Fsrs.AbstandTage(existing.Stabilitaet));
         }
 
         await _db.SaveChangesAsync();

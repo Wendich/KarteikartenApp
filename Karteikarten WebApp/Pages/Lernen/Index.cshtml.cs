@@ -67,8 +67,30 @@ public class IndexModel : PageModel
         zuletzt = Zuletzt > 0 ? Zuletzt : (int?)null
     };
 
+    /// <summary>Lernstand der gerade gezeigten Karte für die FSRS-Rechnung.</summary>
+    private Fsrs.Stand Stand() => new(Karte?.Stabilitaet ?? 0, Karte?.Schwierigkeit ?? 0);
+
+    /// <summary>Zeit seit der letzten Bewertung dieser Karte (0, wenn sie neu ist).</summary>
+    private TimeSpan Vergangen() => Karte?.ZuletztGelernt is { } zuletzt
+        ? DateTime.Now - zuletzt
+        : TimeSpan.Zero;
+
+    /// <summary>
+    /// Einzeiler über den Lernstand der gezeigten Karte („sitzt 11 Tage, Schwierigkeit 5,3 von
+    /// 10“). Leer bei einer Karte, die noch nie bewertet wurde.
+    /// </summary>
+    public string Lernstand => Karte is null || Karte.Stabilitaet <= 0
+        ? ""
+        : $"sitzt {KarteGruppe.AbstandText(TimeSpan.FromDays(Fsrs.AbstandTage(Karte.Stabilitaet)))}"
+          + $" · Schwierigkeit {Karte.Schwierigkeit:0.0} von 10"
+          + (Karte.Aussetzer > 0 ? $" · {Karte.Aussetzer}× wieder vergessen" : "");
+
+    /// <summary>
+    /// Vorschau unter den Bewertungs-Knöpfen: Wann käme die Karte bei dieser Bewertung wieder?
+    /// Gerechnet mit FSRS, also für jede Karte verschieden.
+    /// </summary>
     public string Abstand(KarteGruppe.Bewertung b) =>
-        KarteGruppe.AbstandText(KarteGruppe.Bewerten(Karte?.Box ?? 1, b).Abstand);
+        KarteGruppe.AbstandText(Fsrs.Bewerten(Stand(), Vergangen(), b).Abstand);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -109,8 +131,18 @@ public class IndexModel : PageModel
         var karte = await HoleEigeneKarteAsync();
         if (karte is not null && Bewertung is >= 1 and <= 4)
         {
-            var (box, abstand) = KarteGruppe.Bewerten(karte.Box, (KarteGruppe.Bewertung)Bewertung);
-            Speichern(karte, box, DateTime.Now + abstand);
+            var vergangen = karte.ZuletztGelernt is { } zuletzt ? DateTime.Now - zuletzt : TimeSpan.Zero;
+            var ergebnis = Fsrs.Bewerten(new Fsrs.Stand(karte.Stabilitaet, karte.Schwierigkeit),
+                vergangen, (KarteGruppe.Bewertung)Bewertung);
+
+            // Einen Aussetzer zählen: „Nochmal“ bei einer Karte, die vorher schon saß.
+            if (Bewertung == 1 && karte.Stabilitaet > 0)
+                karte.Aussetzer++;
+
+            karte.Stabilitaet = ergebnis.Stabilitaet;
+            karte.Schwierigkeit = ergebnis.Schwierigkeit;
+            Speichern(karte, KarteGruppe.BoxAusStabilitaet(ergebnis.Stabilitaet),
+                DateTime.Now + ergebnis.Abstand);
             await LernFortschritt.RegistrierenAsync(_db, User.Identity!.Name!);
             await _db.SaveChangesAsync();
         }
@@ -125,8 +157,13 @@ public class IndexModel : PageModel
         var karte = await HoleEigeneKarteAsync();
         if (karte is not null)
         {
+            // Von Hand einsortieren: Die Gruppe gibt die Stabilität vor, FSRS rechnet von dort
+            // aus weiter. Die Schwierigkeit bleibt, wie sie war (bei neuen Karten: Mittelwert).
             var box = KarteGruppe.BoxKlammern(GruppeBox);
-            Speichern(karte, box, DateTime.Now.AddDays(KarteGruppe.TageFuerBox(box)));
+            karte.Stabilitaet = KarteGruppe.StabilitaetFuerBox(box);
+            if (karte.Schwierigkeit <= 0)
+                karte.Schwierigkeit = 5;
+            Speichern(karte, box, DateTime.Now.AddDays(Fsrs.AbstandTage(karte.Stabilitaet)));
             await LernFortschritt.RegistrierenAsync(_db, User.Identity!.Name!);
             await _db.SaveChangesAsync();
         }

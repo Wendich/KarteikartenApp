@@ -78,9 +78,31 @@ public class Karte
         set { _bildHinten = value ?? ""; InhaltGeaendert = true; }
     }
 
-    /// <summary>Leitner-Box (1-5) = Lern-Gruppe (1 = Neu … 5 = Verstanden), Start in Box 1.</summary>
+    /// <summary>
+    /// Lern-Gruppe (1 = Neu … 5 = Verstanden), Start in Gruppe 1. Seit der Umstellung auf FSRS
+    /// nur noch die Anzeige des Lernstands: abgeleitet aus <see cref="Stabilitaet"/>
+    /// (siehe <see cref="KarteGruppe.BoxAusStabilitaet"/>). Der Name „Box“ bleibt, weil in
+    /// Datenbank und Oberfläche überall damit gearbeitet wird.
+    /// </summary>
     [Display(Name = "Lern-Gruppe")]
     public int Box { get; set; } = 1;
+
+    /// <summary>
+    /// FSRS-Stabilität in Tagen: wie lange es dauert, bis diese Karte auf 90 % Erinnerung
+    /// abfällt. 0 = noch nie bewertet. Zugleich der Abstand bis zur nächsten Abfrage.
+    /// </summary>
+    public double Stabilitaet { get; set; }
+
+    /// <summary>
+    /// FSRS-Schwierigkeit dieser Karte (1 = sehr leicht … 10 = sehr zäh). 0 = noch nie bewertet.
+    /// </summary>
+    public double Schwierigkeit { get; set; }
+
+    /// <summary>
+    /// Wie oft die Karte nach einmal richtigem Wissen wieder mit „Nochmal“ bewertet wurde.
+    /// Nur für die Lern-Statistik („welche Karten machen Ärger?“), nicht für die Rechnung.
+    /// </summary>
+    public int Aussetzer { get; set; }
 
     /// <summary>Datum, ab dem die Karte wieder gelernt werden soll.</summary>
     [Display(Name = "Nächste Fälligkeit")]
