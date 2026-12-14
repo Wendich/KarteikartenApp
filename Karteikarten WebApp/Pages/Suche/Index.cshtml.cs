@@ -145,10 +145,12 @@ public class IndexModel : PageModel
     {
         var schonDa = Treffers.Select(t => (t.Art, t.Id)).ToHashSet();
 
+        // Contains statt Like: Dann kümmert sich EF Core um die Sonderzeichen. Mit einem selbst
+        // gebauten Like-Muster wäre ein eingetipptes % ein Platzhalter und fände alles.
         var karten = await _db.Karten.AsNoTracking()
             .Where(k => k.Stapel!.UserId == benutzer
-                && (EF.Functions.Like(k.Inhalt!.Vorderseite, "%" + Frage + "%")
-                    || EF.Functions.Like(k.Inhalt!.Rueckseite, "%" + Frage + "%")))
+                && (k.Inhalt!.Vorderseite.Contains(Frage)
+                    || k.Inhalt!.Rueckseite.Contains(Frage)))
             .OrderBy(k => k.Id)
             .Take(HoechstTreffer)
             .Select(k => new Treffer(SemantikTexte.ArtKarte, k.Id, k.StapelId,
@@ -157,9 +159,9 @@ public class IndexModel : PageModel
 
         var notizen = await _db.Notizen.AsNoTracking()
             .Where(n => n.UserId == benutzer
-                && (EF.Functions.Like(n.Titel, "%" + Frage + "%")
-                    || EF.Functions.Like(n.Tags, "%" + Frage + "%")
-                    || EF.Functions.Like(n.Inhalt, "%" + Frage + "%")))
+                && (n.Titel.Contains(Frage)
+                    || n.Tags.Contains(Frage)
+                    || n.Inhalt.Contains(Frage)))
             .OrderByDescending(n => n.Geaendert)
             .Take(HoechstTreffer)
             .Select(n => new Treffer(SemantikTexte.ArtNotiz, n.Id, 0, n.Titel, n.Beschreibung, null, true))
