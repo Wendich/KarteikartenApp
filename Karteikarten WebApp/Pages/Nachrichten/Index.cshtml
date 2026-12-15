@@ -46,7 +46,7 @@
         background-position: center;
         background-repeat: no-repeat;
     }
-    .nachrichten-bereich.ist-vollbild .infasivview { position: static; box-shadow: none; }
+    .nachrichten-bereich.ist-vollbild .infasivview { box-shadow: none; }
     /* Im Vollbild bleibt nur das Zeitungsband und die Tafel: keine Ansichtsschalter,
        kein Quellenkopf, kein Hinweis. Die Ansicht waehlt man vorher. */
     .nachrichten-bereich.ist-vollbild .infasivview-leiste { display: none; }
@@ -81,9 +81,11 @@
 
     /* ---------- Die Leiste oben, Band und Schalter fest verbunden ---------- */
     .infasivview {
-        position: sticky;
-        top: 0;
-        z-index: 3;
+        /* Bewusst nicht sticky: sonst bleibt die Tafel beim Scrollen der Seite am
+           Fensterrand kleben und der Meldungsstrom schiebt sich dahinter. Tafel und
+           Fenster gehoeren zusammen und wandern gemeinsam. */
+        position: relative;
+        z-index: 2;
         padding: .3rem .4rem .35rem;
         border-radius: .55rem .55rem 0 0;
         background-color: #04040a;

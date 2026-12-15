@@ -365,8 +365,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Wischband mit allen zwoelf Quellen (echte Links mit `aria-current`, `rotateX(17deg)`,
   `scroll-snap`), darunter durch eine duenne Linie getrennt die Schalter fuer die vier
   Ansichten und den Vollbildmodus. Die gewaehlte Quelle wird vom Skript ueber `scrollLeft`
-  mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Die Tafel klebt mit
-  `position: sticky` oben; im Vollbild wird daraus `position: static`.
+  mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Die Tafel klebt
+  **nicht** am Fensterrand (`position: relative`): mit `sticky` bliebe sie beim Scrollen der
+  Seite stehen und der Meldungsstrom schoebe sich dahinter. Sie gehoert zum Fenster und
+  wandert mit ihm.
 - **Sechseckiger Stab**: `.sechseck-buehne` beschneidet (`overflow: hidden`), darin liegt
   `.sechseck-rahmen` nur mit `perspective` – bewusst zwei Elemente, weil Beschnitt und
   Fluchtpunkt auf demselben Element in manchen Browsern Aerger machen. Darin `.sechseck`
