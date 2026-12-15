@@ -303,19 +303,6 @@
     .meldungen-liste > li:first-child { border-top: none; }
     .meldungen-schleier { display: none; }
 
-    /* ---------- Kacheln ---------- */
-    .meldungen-buehne[data-ansicht="kacheln"] .meldungen-liste {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-        gap: .75rem;
-    }
-    .meldungen-buehne[data-ansicht="kacheln"] .meldungen-liste > li {
-        border: 1px solid var(--bs-border-color);
-        border-radius: .5rem;
-        padding: .75rem;
-        background: rgba(255, 255, 255, .025);
-    }
-
     /* ---------- Zeitung ---------- */
     .meldungen-buehne[data-ansicht="zeitung"] .meldungen-liste {
         column-width: 17rem;
@@ -420,7 +407,6 @@
 
             <div class="infasivview-leiste">
                 <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
-                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="kacheln">Kacheln</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
                 <span class="infasivview-trenner" aria-hidden="true"></span>
