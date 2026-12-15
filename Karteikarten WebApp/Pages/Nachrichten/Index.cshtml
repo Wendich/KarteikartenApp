@@ -93,7 +93,7 @@
         display: flex;
         align-items: center;
         gap: .5rem;
-        padding: .1rem .14rem .12rem;
+        padding: .3rem .4rem .35rem;
         border-radius: 0;
         background: rgba(4, 4, 10, .5);
         box-shadow: 0 .35rem .9rem rgba(0, 0, 0, .5);
@@ -276,9 +276,9 @@
         inset: 0;
         overflow-y: auto;
         /* Kein overscroll-behavior: am Ende der Liste soll die Seite normal weiterscrollen. */
-        /* Oben nur noch zwei Siebtel Abstand: die Meldungen sollen direkt unter der
-           Tafel anfangen. Die Polsterung ringsum steht auf einem Drittel. */
-        padding: .07rem .3rem .23rem;
+        /* Oben wenig, damit die Meldungen direkt unter der Tafel anfangen;
+           seitlich und unten die normale Polsterung. */
+        padding: .2rem .9rem .7rem;
         border: none;
         border-radius: 0;
         background: rgba(4, 4, 10, .5);
@@ -378,7 +378,10 @@
         transform-origin: 50% 100%;
         /* Oben Luft: dadurch steht die erste Meldung zu Beginn ganz vorn und
            wandert beim Scrollen nach hinten – wie im Vorspann. */
-        padding: min(30vh, 18rem) 1.5rem min(20vh, 12rem);
+/* Der Vorlauf ueber der ersten Meldung - der Abstand zwischen dem Zeitungsband und
+           den Nachrichten. Frueher min(30vh, 18rem); bei einem Fenster von einer
+           Bildschirmhoehe war das fast die halbe Flaeche. */
+        padding: min(10vh, 6rem) 1.5rem min(20vh, 12rem);
         text-align: center;
         font-size: 1.3em;
         line-height: 1.45;
