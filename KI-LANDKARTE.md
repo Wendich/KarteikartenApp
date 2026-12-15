@@ -371,28 +371,35 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   gesetzt (regelmaessiges Sechseck), bei jeder Groessenaenderung neu. Hoehe der Buehne
   `min(118vh, 76rem)`; Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
   oben bzw. unten abgeflacht).
-- **Alle zwoelf Tafeln im Voraus**: Nach `load` holt das Skript die uebrigen elf Quellen per
-  `fetch` (drei gleichzeitig), liest sie mit `DOMParser` und legt nur `#nachrichten-tafel`
-  in die Map `tafeln` (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht
-  ausfuehrbar; das `id` wird am Klon entfernt, damit es im Dokument nur einmal vorkommt).
-  `nachbarnFuellen()` legt danach die Quellen bei `stelle ± 1` und `± 2` auf die Flaechen
-  `seite ± 1` und `± 2`, damit beim Drehen nie eine leere Flaeche vorbeikommt.
-  **Preis:** jeder Besucher der Seite loest elf weitere Seitenabrufe aus (die Feeds selbst
-  liegen im 10-Minuten-Zwischenspeicher, gerendert wird aber jedes Mal). Wird das zu viel,
-  waere der naechste Schritt eine Teilansicht, die nur die Tafel liefert.
+- **Nur die Nachbarn im Voraus**: Nach `load` holt das Skript die Zeitung links und die rechts
+  daneben per `fetch`, liest sie mit `DOMParser` und legt nur `#nachrichten-tafel` in die Map
+  `tafeln` (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht ausfuehrbar; das
+  `id` wird am Klon entfernt, damit es im Dokument nur einmal vorkommt, die Klasse
+  `nachrichten-tafel` bleibt als Haken fuer CSS). `nachbarnFuellen()` legt sie auf die
+  Flaechen `seite ± 1`. Eine weiter entfernte Quelle wird beim Klick geholt und erst dann
+  gedreht; einmal geholt, bleibt sie gemerkt. Frueher wurden alle zwoelf vorgeladen - das kostete
+  elf Seitenabrufe je Besucher und ist bewusst zurueckgenommen.
+- **Nur die vordere Flaeche ist sichtbar** (`.sechseck-seite { visibility: hidden }`, Klasse
+  `ist-sichtbar` am vorderen und waehrend der Drehung am Zielfeld). Ohne das stehen die
+  Nachbarflaechen als graue Trapeze links und rechts im Bild **und schlucken das Scrollen**,
+  weil sie die Mitte ueberlappen. `.sechseck-inhalt` hat deshalb auch kein
+  `overscroll-behavior: contain` mehr: am Ende der Liste soll die Seite normal weiterscrollen.
 - **Quellenwechsel ohne Neuladen**: Klick auf Band oder Pfeil wird abgefangen, die fertige
   Tafel kommt aus der Map auf die Flaeche, die nach vorn gedreht wird, danach `--winkel` um
   `Schritt * 60deg` weiter. Der Schritt ist der kuerzeste Weg im Ring der zwoelf Quellen,
   deshalb hoechstens 180 Grad. Anschliessend werden Band, Pfeile, `document.title` und per
   `history.pushState` die Adresse nachgezogen. Ist eine Quelle noch nicht geladen, bleibt es
   beim gewoehnlichen Link. Ohne JavaScript ebenso.
-- **Mausrad**: ueber dem Band dreht jede Raste eine Zeitung weiter (`preventDefault`, Sperre
-  850 ms). Ueber den Meldungen wird zuerst gelesen; erst wer am Anfang oder Ende der Liste
-  angekommen ist und weiter dreht, wechselt die Zeitung (Schwelle 150 px aufsummiert,
-  `overscroll-behavior: contain` verhindert, dass die Seite dahinter mitscrollt).
+- **Mausrad und Rechtsklick**: Das Rad gehoert allein dem Scrollen in den Meldungen. Gewechselt
+  wird per `contextmenu` auf der Buehne - rechte Haelfte vor, linke zurueck. Ueber dem Band oben
+  schiebt das Rad das Band seitwaerts.
 - **Handy-Modus**: Der Knopf `#vollbild-knopf` setzt `.ist-vollbild` auf `#nachrichten-bereich`
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
-  der Hoehe fuellen. Escape beendet ihn. Bewusst kein `requestFullscreen`: das kann iOS auf dem
+  der Hoehe fuellen. Darin bleiben **nur Zeitungsband und Tafel**: Ansichtsschalter
+  (`.infasivview-leiste`), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
+  Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. Im Sternenlauf fuellt die
+  Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
+  alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.
 - **Vier Anzeigemodi**: `liste` (Vorgabe), `kacheln`, `zeitung`, `sternenlauf`. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
