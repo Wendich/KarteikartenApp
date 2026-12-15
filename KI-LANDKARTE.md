@@ -381,9 +381,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   oben bzw. unten abgeflacht). Die Tafel selbst hat keinen Rahmen und keine graue Flaeche mehr,
   nur `rgba(4, 4, 10, .72)` als Schleier ueber dem Sternenfeld, und keinen Quellenkopf: der
   Name steht schon im Band darueber.
-- **Beim Drehen wird ueberblendet** (`opacity` mit verzoegerter `visibility`): zwei benachbarte
-  Flaechen eines gekippten Sechsecks ueberlappen sich an den oberen Ecken zwangslaeufig, weil
-  die Flaechen Rechtecke sind und kein Trapez. Der Verlauf nimmt der Kante die Haerte.
+- **Kein Ueberblenden beim Drehen** (nur `visibility`): eine Opacity-Ueberblendung erzeugt
+  waehrend der Drehung ein Doppelbild. Stattdessen ist die Neigung auf 3 Grad zurueckgenommen,
+  dann ueberlappen sich die oberen Ecken zweier benachbarter Flaechen kaum noch (bei Rechtecken
+  statt Trapezen laesst sich das nicht ganz vermeiden; ein Trapez wuerde den Text an den oberen
+  Ecken abschneiden). Drehdauer `.45s`, `will-change: transform`, Aufraeumen nach 480 ms.
+  Die Flaechen sind unten buendig und `height: 106%`, weil die Neigung sie optisch staucht -
+  sonst bleibt oben ein schwarzer Streifen stehen.
 - **Pfeile**: eigene Leiste `#pfeil-leiste`, `position: fixed` auf `top: 70vh`, also 20 Prozent
   der **Bildschirm**hoehe unter der Mitte - an der Buehne haengend waeren sie bei deren Laenge
   zwei Bildschirme weit unten. Ein `IntersectionObserver` blendet sie aus, sobald die Buehne
@@ -426,9 +430,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
   `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: die Buehne steht still und gibt
-  mit `perspective: 26rem` die Flucht vor, die Ebene darin ist mit `rotateX(38deg)` gekippt und
+  mit `perspective: 55rem` die Flucht vor, die Ebene darin ist mit `rotateX(32deg)` gekippt und
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
-  Ebene aendern.
+  Ebene aendern. Das Feld fuellt die ganze Tafel (`height: 100%` ueber die Kette
+  `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).
+  **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
+  `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
+  damit schon nach zwei Meldungen zum Punkt zusammen.
 - `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
   am Ende der Liste rundum. Die Pfeile sitzen auf `top: 70%` der Buehne, also 20 Prozent
   unter deren Mitte.
