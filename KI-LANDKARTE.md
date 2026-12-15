@@ -354,6 +354,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `#nachrichten-bereich` umfasst oben die Tafel `.infasivview` und darunter die Bühne
   `.sechseck-buehne`. Alles Weitere steht darunter ausserhalb davon, damit der Vollbildmodus
   nur diese beiden Teile mitnimmt.
+- **Hintergrund**: `wwwroot/images/hubble-ultra-deep-field.webp` (2400 x 2400, 405 kB) liegt
+  hinter der Tafel, der Buehne, dem Sternenlauf-Feld und dem Vollbildrand, jeweils mit einem
+  dunklen Verlauf darueber (Tafel .58, Buehne .25, Sternenlauf .45, Vollbild .35), damit die
+  gelbe Schrift lesbar bleibt. Das Bild ist das Hubble Ultra Deep Field (NASA, ESA und
+  S. Beckwith (STScI) sowie das HUDF-Team), der Nachweis steht unten auf der Seite. Die
+  Vorlage war eine 115-MB-TIFF-Datei und liegt bewusst **nicht** im Projekt; umgerechnet wurde
+  mit `ffmpeg -vf scale=2400:2400:flags=lanczos -c:v libwebp -quality 78`.
 - **„Infasivview“**: eine einzige schwarze Tafel oben, die beides zusammenfasst. Oben das
   Wischband mit allen zwoelf Quellen (echte Links mit `aria-current`, `rotateX(17deg)`,
   `scroll-snap`), darunter durch eine duenne Linie getrennt die Schalter fuer die vier
