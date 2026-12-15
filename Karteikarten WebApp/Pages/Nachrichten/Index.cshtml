@@ -182,13 +182,9 @@
         height: min(319vh, 205rem);
         overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
         border-radius: 0 0 .5rem .5rem;
-        background-color: #04040a;
-        background-image:
-            linear-gradient(rgba(4, 4, 10, .25), rgba(4, 4, 10, .25)),
-            url("/images/hubble-ultra-deep-field.webp");
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        /* Bewusst ohne eigenen Hintergrund: den traegt die Tafel. Sonst steht hinter
+           der leicht geneigten Tafel ein zweites Rechteck mit eigenem Rand. */
+        background: none;
     }
     /* Fluchtpunkt bewusst auf einem eigenen Element, nicht auf dem beschneidenden. */
     .sechseck-rahmen {
@@ -235,7 +231,13 @@
         padding: .7rem .9rem;
         border: none;
         border-radius: 0 0 .5rem .5rem;
-        background-color: rgba(4, 4, 10, .72);
+        background-color: #04040a;
+        background-image:
+            linear-gradient(rgba(4, 4, 10, .55), rgba(4, 4, 10, .55)),
+            url("/images/hubble-ultra-deep-field.webp");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
         scrollbar-width: thin;
     }
     /* Leere Seiten der Trommel: nur dunkles Blech, kurz im Vorbeidrehen sichtbar. */
@@ -331,16 +333,11 @@
         position: relative;
         height: 100%;
         overflow: hidden;
-        border-radius: .5rem;
         perspective: 55rem;
         perspective-origin: 50% 0%;
-        background-color: #04040a;
-        background-image:
-            linear-gradient(rgba(4, 4, 10, .45), rgba(4, 4, 10, .45)),
-            url("/images/hubble-ultra-deep-field.webp");
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        /* Kein eigener Grund und keine eigene Rundung: das Feld fuellt die Tafel und
+           laesst deren Sternenhimmel durchscheinen, sonst waere es ein Fenster im Fenster. */
+        background: none;
     }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-ebene {
         height: 100%;
