@@ -73,6 +73,11 @@ public class IndexModel : PageModel
     public string? Gewaehlt { get; set; }
 
     public Quelle Aktuell { get; private set; } = Alle[0];
+
+    /// <summary>Nachbarn im Wischband oben („Infasivview“); laeuft am Ende wieder vorn weiter.</summary>
+    public Quelle Vorherige { get; private set; } = Alle[^1];
+    public Quelle Naechste { get; private set; } = Alle[1];
+
     public IReadOnlyList<Schlagzeile> Meldungen { get; private set; } = Array.Empty<Schlagzeile>();
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
@@ -83,6 +88,11 @@ public class IndexModel : PageModel
             if (quelle is null) return NotFound();
             Aktuell = quelle;
         }
+
+        var stelle = Array.IndexOf(Alle, Aktuell);
+        Vorherige = Alle[(stelle - 1 + Alle.Length) % Alle.Length];
+        Naechste = Alle[(stelle + 1) % Alle.Length];
+
         Meldungen = await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct);
         return Page();
     }

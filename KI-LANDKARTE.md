@@ -350,6 +350,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   ingenieur.de, Trends der Zukunft, heise, Golem). Neue Quelle = eine Zeile
   `new("slug", "Name", "Feed-URL", "Webseite", "Text", Gruppe)`; die erste Zeile ist die Voreinstellung.
   Dazu `Streams` für die drei Livestreams (phoenix wurde entfernt).
+- **„Infasivview“** (seit Dezember 2026): das Wischband ganz oben auf der Seite, das die beiden
+  früheren `nav-pills`-Reihen ersetzt. Alle zwölf Quellen stehen darin, jede als echter Link mit
+  Namen und Gruppe; die gewählte sitzt immer mittig, weil ein kurzes Skript in derselben Datei
+  `scrollLeft` setzt (beim Laden, bei `resize` und bei `load`, weil Schriften die Breiten
+  nachträglich ändern). Das Band klebt mit `position: sticky` oben und ist mit `rotateX(17deg)`
+  gekippt. `Index.cshtml.cs` liefert dafür `Vorherige`/`Naechste` für die beiden Pfeile (laufen am
+  Ende rundum). Ohne JavaScript bleibt es bedienbar, nur ohne das Einmitten.
 - **Vier Anzeigemodi** (seit Dezember 2026), umgeschaltet über die Knopfgruppe `data-ansicht-knopf`
   in `Pages/Nachrichten/Index.cshtml`: `liste` (Vorgabe), `kacheln`, `zeitung`, `sternenlauf`. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein das Merkmal `data-ansicht` an `.meldungen-buehne`,

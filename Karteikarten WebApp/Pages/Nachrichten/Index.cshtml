@@ -6,12 +6,104 @@
         ? "Nachrichten: alle Meldungen und Wissenschaft"
         : "Nachrichten: " + Model.Aktuell.Name;
     ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft und Technik – in Reitern umschaltbar, ohne Konto.";
-
-    var reihen = new[] { IndexModel.Nachrichten, IndexModel.Wissenschaft };
 }
 
 @* Gestaltung der vier Ansichten. Umgeschaltet wird nur data-ansicht an der Bühne. *@
 <style>
+    /* ---------- Infasivview: Wischband zum Wechseln der Quelle ----------
+       Klebt oben am Rand, damit es beim Lesen stehen bleibt. Die Mitte ist der feste
+       Platz der gewählten Quelle. Das Band ist leicht nach hinten gekippt wie die
+       Schrifttafel im Vorspann; von allein bewegt sich nichts. */
+    .infasivview {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: .2rem;
+        margin-bottom: 1rem;
+        padding: .3rem .35rem;
+        border-radius: .55rem;
+        background-color: #04040a;
+        background-image:
+            radial-gradient(1.4px 1.4px at 9% 24%, rgba(255,255,255,.75), transparent),
+            radial-gradient(1.1px 1.1px at 27% 68%, rgba(255,255,255,.5), transparent),
+            radial-gradient(1.6px 1.6px at 44% 18%, rgba(255,255,255,.8), transparent),
+            radial-gradient(1.1px 1.1px at 63% 74%, rgba(255,255,255,.45), transparent),
+            radial-gradient(1.5px 1.5px at 79% 30%, rgba(255,255,255,.65), transparent),
+            radial-gradient(1.2px 1.2px at 93% 62%, rgba(255,255,255,.5), transparent);
+        box-shadow: 0 .35rem .9rem rgba(0, 0, 0, .5);
+    }
+    .infasivview-pfeil {
+        flex: 0 0 auto;
+        padding: .1rem .45rem;
+        font-size: 1.5rem;
+        line-height: 1;
+        color: rgba(255, 232, 31, .6);
+        text-decoration: none;
+    }
+    .infasivview-pfeil:hover, .infasivview-pfeil:focus { color: #ffe81f; }
+    .infasivview-fenster {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        perspective: 22rem;
+    }
+    /* Schimmer auf dem festen Platz in der Mitte – liegt unter dem Band. */
+    .infasivview-fenster::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(42% 120% at 50% 100%, rgba(255, 232, 31, .13), transparent 70%);
+    }
+    /* Ränder in Schwarz auslaufen lassen – liegt über dem Band. */
+    .infasivview-fenster::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(to right, #04040a 0%, rgba(4,4,10,0) 12%, rgba(4,4,10,0) 88%, #04040a 100%);
+    }
+    .infasivview-band {
+        position: relative; /* Bezugspunkt für offsetLeft im Skript */
+        display: flex;
+        gap: .3rem;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        /* Halbe Fensterbreite als Innenabstand: so erreichen auch die erste und die
+           letzte Quelle die Mitte. */
+        padding: .3rem 50%;
+        scrollbar-width: none;
+        transform: rotateX(17deg);
+        transform-origin: 50% 100%;
+    }
+    .infasivview-band::-webkit-scrollbar { height: 0; }
+    .infasivview-eintrag {
+        flex: 0 0 auto;
+        scroll-snap-align: center;
+        padding: .15rem .55rem;
+        border-radius: .35rem;
+        text-align: center;
+        text-decoration: none;
+        color: rgba(255, 232, 31, .5);
+    }
+    .infasivview-eintrag:hover, .infasivview-eintrag:focus { color: #ffe81f; }
+    .infasivview-eintrag.ist-aktiv {
+        color: #ffe81f;
+        text-shadow: 0 0 .5rem rgba(255, 232, 31, .5);
+        transform: scale(1.15);
+    }
+    .infasivview-name { display: block; font-weight: 600; white-space: nowrap; line-height: 1.15; }
+    .infasivview-gruppe {
+        display: block;
+        font-size: .58rem;
+        letter-spacing: .09em;
+        text-transform: uppercase;
+        opacity: .5;
+    }
+
     /* ---------- Grundlage, gilt in jeder Ansicht ---------- */
     .meldungen-liste > li { border-top: 1px solid var(--bs-border-color); padding: .5rem 0; }
     .meldungen-liste > li:first-child { border-top: none; }
@@ -122,31 +214,59 @@
 </style>
 
 <div class="container my-4" style="max-width: 900px;">
+    @*
+        „Infasivview“: das Wischband zum Durchwechseln der Quellen. Alle Quellen stehen darin;
+        die gewählte sitzt immer in der Mitte – beim Laden schiebt das Skript weiter unten sie
+        dorthin. Jeder Eintrag ist ein echter Link, das Band funktioniert also auch ohne
+        JavaScript, dann nur ohne das Einmitten.
+    *@
+    <nav class="infasivview" aria-label="Quelle wechseln">
+        <a class="infasivview-pfeil" asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Vorherige.Slug"
+           title="Zurück zu @Model.Vorherige.Name" aria-label="Vorherige Quelle: @Model.Vorherige.Name">&lsaquo;</a>
+
+        <div class="infasivview-fenster">
+            <div class="infasivview-band" id="infasivview-band">
+                @foreach (var q in IndexModel.Alle)
+                {
+                    var istAktiv = Model.Aktuell.Slug == q.Slug;
+                    <a class="infasivview-eintrag @(istAktiv ? "ist-aktiv" : "")"
+                       asp-page="/Nachrichten/Index" asp-route-quelle="@q.Slug"
+                       aria-current="@(istAktiv ? "page" : null)" title="@q.Text">
+                        <span class="infasivview-name">@q.Name</span>
+                        <span class="infasivview-gruppe">@(q.Gruppe == IndexModel.Wissenschaft ? "Wissenschaft" : "Nachrichten")</span>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <a class="infasivview-pfeil" asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Naechste.Slug"
+           title="Weiter zu @Model.Naechste.Name" aria-label="Nächste Quelle: @Model.Naechste.Name">&rsaquo;</a>
+    </nav>
+
+    <script>
+        // Die gewählte Quelle in die Mitte des Bandes schieben – sofort und ohne Animation,
+        // damit sie wie festgeklemmt oben mittig steht.
+        (function () {
+            const band = document.getElementById("infasivview-band");
+            if (!band) return;
+            const aktiv = band.querySelector(".ist-aktiv");
+            if (!aktiv) return;
+            function einmitten() {
+                band.scrollLeft = aktiv.offsetLeft + aktiv.offsetWidth / 2 - band.clientWidth / 2;
+            }
+            einmitten();
+            window.addEventListener("resize", einmitten);
+            // Schriften kommen oft erst nach dem Aufbau an; dann sind die Breiten andere.
+            window.addEventListener("load", einmitten);
+        })();
+    </script>
+
     <h1 class="fw-bold mb-1">📰 Nachrichten</h1>
     <p class="text-muted">
-        Wähle oben eine Quelle; darunter stehen ihre neuesten Meldungen.
+        Wähle im Band oben eine Quelle; darunter stehen ihre neuesten Meldungen.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
         Wie die Meldungen dargestellt werden, stellst du über der Liste um – die Wahl bleibt gespeichert.
     </p>
-
-    @foreach (var reihe in reihen)
-    {
-        <ul class="nav nav-pills gap-1 mb-2">
-            @if (reihe == IndexModel.Wissenschaft)
-            {
-                <li class="nav-item d-flex align-items-center pe-1">
-                    <span class="text-muted small">Wissenschaft &amp; Technik:</span>
-                </li>
-            }
-            @foreach (var q in IndexModel.Alle.Where(q => q.Gruppe == reihe))
-            {
-                <li class="nav-item">
-                    <a class="nav-link py-1 px-3 @(Model.Aktuell.Slug == q.Slug ? "active" : "")"
-                       asp-page="/Nachrichten/Index" asp-route-quelle="@q.Slug">@q.Name</a>
-                </li>
-            }
-        </ul>
-    }
 
     <div class="card mt-3">
         <div class="card-body">
