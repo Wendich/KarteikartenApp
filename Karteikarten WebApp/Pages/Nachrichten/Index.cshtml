@@ -252,7 +252,9 @@
         transform: translate(-50%, -50%);
         display: flex;
         justify-content: space-between;
-        width: min(900px, 100vw - 1.2rem);
+        /* Breiter als die Textspalte (900px), damit die Reiter neben dem Text stehen
+           und nicht darauf. Auf schmalen Geraeten klemmt min() sie an den Rand. */
+        width: min(1120px, 100vw - .6rem);
         pointer-events: none;   /* nur die Pfeile selbst sind anklickbar */
     }
     .pfeil-leiste.ist-weg { display: none; }
@@ -262,8 +264,8 @@
         align-items: center;
         justify-content: center;
         width: 2.5rem;
-        height: 2.5rem;
-        border-radius: 50%;
+        height: 7.5rem;          /* dreimal so lang wie zuvor, gleiche Breite */
+        border-radius: 1.25rem;  /* halbe Breite: oben und unten rund */
         border: 1px solid rgba(255, 232, 31, .35);
         background: rgba(4, 4, 10, .72);
         color: rgba(255, 232, 31, .85);
