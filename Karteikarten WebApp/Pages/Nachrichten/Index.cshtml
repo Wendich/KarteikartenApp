@@ -5,24 +5,38 @@
     ViewData["Title"] = Model.Aktuell.Slug == "tagesschau"
         ? "Nachrichten: alle Meldungen und Wissenschaft"
         : "Nachrichten: " + Model.Aktuell.Name;
-    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft und Technik – in Reitern umschaltbar, ohne Konto.";
+    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft und Technik – umschaltbar, ohne Konto.";
+
+    var stelle = Array.IndexOf(IndexModel.Alle, Model.Aktuell);
 }
 
-@* Gestaltung der vier Ansichten. Umgeschaltet wird nur data-ansicht an der Bühne. *@
 <style>
-    /* ---------- Infasivview: Wischband zum Wechseln der Quelle ----------
-       Klebt oben am Rand, damit es beim Lesen stehen bleibt. Die Mitte ist der feste
-       Platz der gewählten Quelle. Das Band ist leicht nach hinten gekippt wie die
-       Schrifttafel im Vorspann; von allein bewegt sich nichts. */
+    /* ============================================================
+       Nachrichtenseite: oben die zusammengefasste Leiste
+       („Infasivview“: Quellenband + Ansichtsschalter + Vollbild),
+       darunter das Sechseck, das beim Quellenwechsel weiterdreht.
+       ============================================================ */
+
+    .nachrichten-bereich { display: flex; flex-direction: column; gap: .7rem; }
+
+    /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
+    .nachrichten-bereich.ist-vollbild {
+        position: fixed;
+        inset: 0;
+        z-index: 1040;
+        padding: .45rem;
+        gap: .45rem;
+        background-color: #04040a;
+    }
+    .nachrichten-bereich.ist-vollbild .infasivview { position: static; box-shadow: none; }
+    .nachrichten-bereich.ist-vollbild .sechseck-buehne { flex: 1 1 auto; height: auto; min-height: 0; }
+
+    /* ---------- Die Leiste oben, Band und Schalter fest verbunden ---------- */
     .infasivview {
         position: sticky;
         top: 0;
         z-index: 3;
-        display: flex;
-        align-items: center;
-        gap: .2rem;
-        margin-bottom: 1rem;
-        padding: .3rem .35rem;
+        padding: .3rem .4rem .35rem;
         border-radius: .55rem;
         background-color: #04040a;
         background-image:
@@ -34,18 +48,8 @@
             radial-gradient(1.2px 1.2px at 93% 62%, rgba(255,255,255,.5), transparent);
         box-shadow: 0 .35rem .9rem rgba(0, 0, 0, .5);
     }
-    .infasivview-pfeil {
-        flex: 0 0 auto;
-        padding: .1rem .45rem;
-        font-size: 1.5rem;
-        line-height: 1;
-        color: rgba(255, 232, 31, .6);
-        text-decoration: none;
-    }
-    .infasivview-pfeil:hover, .infasivview-pfeil:focus { color: #ffe81f; }
     .infasivview-fenster {
         position: relative;
-        flex: 1 1 auto;
         min-width: 0;
         perspective: 22rem;
     }
@@ -104,7 +108,116 @@
         opacity: .5;
     }
 
-    /* ---------- Grundlage, gilt in jeder Ansicht ---------- */
+    /* Die zweite Zeile derselben Tafel: Ansicht und Vollbild. */
+    .infasivview-leiste {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: .3rem;
+        margin-top: .3rem;
+        padding-top: .35rem;
+        border-top: 1px solid rgba(255, 232, 31, .16);
+    }
+    .infasivview-knopf {
+        padding: .08rem .5rem;
+        font-size: .78rem;
+        line-height: 1.45;
+        border: 1px solid rgba(255, 232, 31, .32);
+        border-radius: .35rem;
+        background: transparent;
+        color: rgba(255, 232, 31, .72);
+    }
+    .infasivview-knopf:hover { color: #ffe81f; border-color: rgba(255, 232, 31, .7); }
+    .infasivview-knopf.ist-gewaehlt {
+        color: #ffe81f;
+        border-color: #ffe81f;
+        background: rgba(255, 232, 31, .16);
+    }
+    .infasivview-trenner {
+        width: 1px;
+        align-self: stretch;
+        margin: 0 .25rem;
+        background: rgba(255, 232, 31, .16);
+    }
+
+    /* ---------- Das senkrechte Sechseck ----------
+       Sechs Seiten auf einer stehenden Achse. Beim Wechsel der Quelle dreht die
+       Trommel um 60 Grad je Schritt weiter; die neue Zeitung steht vorher schon
+       auf der Seite, die nach vorn kommt. --tiefe ist der Abstand der Seiten von
+       der Achse und wird vom Skript aus der Breite berechnet. */
+    .sechseck-buehne {
+        position: relative;
+        height: min(72vh, 46rem);
+        overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
+        border-radius: .5rem;
+    }
+    /* Fluchtpunkt bewusst auf einem eigenen Element, nicht auf dem beschneidenden. */
+    .sechseck-rahmen {
+        position: absolute;
+        inset: 0;
+        perspective: 1600px;
+    }
+    .sechseck {
+        position: absolute;
+        inset: 0;
+        transform-style: preserve-3d;
+        transform: translateZ(calc(var(--tiefe, 0px) * -1)) rotateY(var(--winkel, 0deg));
+        transition: transform .75s cubic-bezier(.4, 0, .2, 1);
+    }
+    .sechseck-seite {
+        position: absolute;
+        inset: 0;
+        backface-visibility: hidden;
+        transform: rotateY(calc(var(--seite) * 60deg)) translateZ(var(--tiefe, 0px));
+    }
+    .sechseck-inhalt {
+        position: absolute;
+        inset: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: .9rem 1.1rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: .5rem;
+        background-color: var(--bs-body-bg);
+    }
+    /* Leere Seiten der Trommel: nur dunkles Blech, kurz im Vorbeidrehen sichtbar. */
+    .sechseck-seite:not(.hat-inhalt) .sechseck-inhalt {
+        background-color: #0b0b12;
+        border-color: rgba(255, 232, 31, .12);
+    }
+
+    .sechseck-pfeil {
+        position: absolute;
+        top: 50%;
+        z-index: 4;
+        transform: translateY(-50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 232, 31, .35);
+        background: rgba(4, 4, 10, .72);
+        color: rgba(255, 232, 31, .85);
+        font-size: 1.6rem;
+        line-height: 1;
+        text-decoration: none;
+    }
+    .sechseck-pfeil:hover, .sechseck-pfeil:focus {
+        color: #ffe81f;
+        border-color: #ffe81f;
+        background: rgba(4, 4, 10, .92);
+    }
+    .sechseck-pfeil-links { left: .35rem; }
+    .sechseck-pfeil-rechts { right: .35rem; }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .sechseck { transition: none; }
+    }
+
+    /* ---------- Grundlage der vier Ansichten ---------- */
     .meldungen-liste > li { border-top: 1px solid var(--bs-border-color); padding: .5rem 0; }
     .meldungen-liste > li:first-child { border-top: none; }
     .meldungen-schleier, .meldungen-hinweis { display: none; }
@@ -139,12 +252,11 @@
 
     /* ---------- Sternenlauf ----------
        Die Bühne steht still und gibt die Fluchtlinie vor; darin liegt eine Ebene,
-       die nach hinten gekippt ist und in sich gescrollt wird. Weil die Ebene selbst
-       ihre Größe behält, bleibt die Flucht beim Scrollen ruhig. Keine Animation:
+       die nach hinten gekippt ist und in sich gescrollt wird. Keine Animation:
        es bewegt sich nur, was von Hand geschoben wird. */
     .meldungen-buehne[data-ansicht="sternenlauf"] {
         position: relative;
-        height: min(78vh, 44rem);
+        height: min(58vh, 34rem);
         overflow: hidden;
         border-radius: .5rem;
         perspective: 26rem;
@@ -176,7 +288,7 @@
         transform-origin: 50% 100%;
         /* Oben viel Luft: dadurch steht die erste Meldung zu Beginn ganz vorn und
            wandert beim Scrollen nach hinten – wie im Vorspann. */
-        padding: min(52vh, 28rem) 1.5rem min(34vh, 18rem);
+        padding: min(38vh, 22rem) 1.5rem min(26vh, 14rem);
         text-align: center;
         font-size: 1.3rem;
         line-height: 1.45;
@@ -214,168 +326,129 @@
 </style>
 
 <div class="container my-4" style="max-width: 900px;">
-    @*
-        „Infasivview“: das Wischband zum Durchwechseln der Quellen. Alle Quellen stehen darin;
-        die gewählte sitzt immer in der Mitte – beim Laden schiebt das Skript weiter unten sie
-        dorthin. Jeder Eintrag ist ein echter Link, das Band funktioniert also auch ohne
-        JavaScript, dann nur ohne das Einmitten.
-    *@
-    <nav class="infasivview" aria-label="Quelle wechseln">
-        <a class="infasivview-pfeil" asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Vorherige.Slug"
-           title="Zurück zu @Model.Vorherige.Name" aria-label="Vorherige Quelle: @Model.Vorherige.Name">&lsaquo;</a>
 
-        <div class="infasivview-fenster">
-            <div class="infasivview-band" id="infasivview-band">
-                @foreach (var q in IndexModel.Alle)
+    <div class="nachrichten-bereich" id="nachrichten-bereich">
+
+        @*
+            Oben eine einzige Tafel: das Wischband mit allen Quellen und darunter,
+            fest damit verbunden, die Schalter für Ansicht und Vollbild.
+        *@
+        <nav class="infasivview" aria-label="Quelle und Darstellung">
+            <div class="infasivview-fenster">
+                <div class="infasivview-band" id="infasivview-band">
+                    @foreach (var q in IndexModel.Alle)
+                    {
+                        var istAktiv = Model.Aktuell.Slug == q.Slug;
+                        <a class="infasivview-eintrag @(istAktiv ? "ist-aktiv" : "")"
+                           asp-page="/Nachrichten/Index" asp-route-quelle="@q.Slug"
+                           aria-current="@(istAktiv ? "page" : null)" title="@q.Text">
+                            <span class="infasivview-name">@q.Name</span>
+                            <span class="infasivview-gruppe">@(q.Gruppe == IndexModel.Wissenschaft ? "Wissenschaft" : "Nachrichten")</span>
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="infasivview-leiste">
+                <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="kacheln">Kacheln</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
+                <span class="infasivview-trenner" aria-hidden="true"></span>
+                <button type="button" class="infasivview-knopf" id="vollbild-knopf" aria-pressed="false">⛶ Vollbild</button>
+            </div>
+        </nav>
+
+        @*
+            Das Sechseck. Auf Seite 0 steht, was der Server geliefert hat; die übrigen
+            fünf sind leer und werden beim Weiterdrehen gefüllt. Ohne JavaScript dreht
+            sich nichts – dann laden die Links der Reihe nach ganz normal neu.
+        *@
+        <div class="sechseck-buehne" id="sechseck-buehne" data-stelle="@stelle">
+            <a class="sechseck-pfeil sechseck-pfeil-links" id="pfeil-zurueck"
+               asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Vorherige.Slug"
+               title="Zurück zu @Model.Vorherige.Name" aria-label="Vorherige Quelle: @Model.Vorherige.Name">&lsaquo;</a>
+
+            <div class="sechseck-rahmen">
+            <div class="sechseck" id="sechseck">
+                <div class="sechseck-seite hat-inhalt" style="--seite: 0">
+                    <div class="sechseck-inhalt">
+
+                        <div id="nachrichten-tafel" data-quelle="@Model.Aktuell.Slug">
+                            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+                                <h2 class="h5 mb-0">@Model.Aktuell.Name</h2>
+                                <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer" class="small">
+                                    Zur Webseite von @Model.Aktuell.Name →
+                                </a>
+                            </div>
+                            <p class="text-muted small mb-3">@Model.Aktuell.Text</p>
+
+                            @if (Model.Meldungen.Count == 0)
+                            {
+                                <p class="mb-0">
+                                    Die Meldungen von @Model.Aktuell.Name sind gerade nicht abrufbar.
+                                    <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer">Direkt auf der Webseite nachsehen</a>
+                                    oder oben eine andere Quelle wählen.
+                                </p>
+                            }
+                            else
+                            {
+                                @*
+                                    Die Meldungen stehen genau einmal im HTML. Die Ansicht wird nur über
+                                    das Merkmal data-ansicht umgeschaltet, den Rest erledigt CSS. Das hält
+                                    die Seite barrierefrei und für Suchmaschinen lesbar.
+                                *@
+                                <div class="meldungen-buehne" data-ansicht="liste">
+                                    <div class="meldungen-ebene">
+                                        <ul class="meldungen-liste list-unstyled mb-0">
+                                            @foreach (var m in Model.Meldungen)
+                                            {
+                                                <li class="meldung">
+                                                    <a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
+                                                    @if (m.Zeit is not null)
+                                                    {
+                                                        <span class="meldung-zeit text-muted small ms-2">@m.Zeit.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                                    }
+                                                    @if (m.Text.Length > 0)
+                                                    {
+                                                        <div class="meldung-text text-muted small">@m.Text</div>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                    @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt. *@
+                                    <div class="meldungen-schleier" aria-hidden="true"></div>
+                                </div>
+                                <p class="meldungen-hinweis text-muted small mt-2 mb-0">
+                                    Im schwarzen Feld scrollen, dann wandern die Meldungen in die Ferne.
+                                </p>
+                            }
+                        </div>
+
+                    </div>
+                </div>
+
+                @for (var i = 1; i < 6; i++)
                 {
-                    var istAktiv = Model.Aktuell.Slug == q.Slug;
-                    <a class="infasivview-eintrag @(istAktiv ? "ist-aktiv" : "")"
-                       asp-page="/Nachrichten/Index" asp-route-quelle="@q.Slug"
-                       aria-current="@(istAktiv ? "page" : null)" title="@q.Text">
-                        <span class="infasivview-name">@q.Name</span>
-                        <span class="infasivview-gruppe">@(q.Gruppe == IndexModel.Wissenschaft ? "Wissenschaft" : "Nachrichten")</span>
-                    </a>
+                    <div class="sechseck-seite" style="--seite: @i">
+                        <div class="sechseck-inhalt"></div>
+                    </div>
                 }
             </div>
-        </div>
-
-        <a class="infasivview-pfeil" asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Naechste.Slug"
-           title="Weiter zu @Model.Naechste.Name" aria-label="Nächste Quelle: @Model.Naechste.Name">&rsaquo;</a>
-    </nav>
-
-    <script>
-        // Die gewählte Quelle in die Mitte des Bandes schieben – sofort und ohne Animation,
-        // damit sie wie festgeklemmt oben mittig steht.
-        (function () {
-            const band = document.getElementById("infasivview-band");
-            if (!band) return;
-            const aktiv = band.querySelector(".ist-aktiv");
-            if (!aktiv) return;
-            function einmitten() {
-                band.scrollLeft = aktiv.offsetLeft + aktiv.offsetWidth / 2 - band.clientWidth / 2;
-            }
-            einmitten();
-            window.addEventListener("resize", einmitten);
-            // Schriften kommen oft erst nach dem Aufbau an; dann sind die Breiten andere.
-            window.addEventListener("load", einmitten);
-        })();
-    </script>
-
-    <h1 class="fw-bold mb-1">📰 Nachrichten</h1>
-    <p class="text-muted">
-        Wähle im Band oben eine Quelle; darunter stehen ihre neuesten Meldungen.
-        Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
-        Wie die Meldungen dargestellt werden, stellst du über der Liste um – die Wahl bleibt gespeichert.
-    </p>
-
-    <div class="card mt-3">
-        <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
-                <h2 class="h5 mb-0">@Model.Aktuell.Name</h2>
-                <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer" class="small">
-                    Zur Webseite von @Model.Aktuell.Name →
-                </a>
             </div>
-            <p class="text-muted small mb-2">@Model.Aktuell.Text</p>
 
-            @* Nur sichtbar, wenn es etwas anzuzeigen gibt. Ohne JavaScript bleibt die Liste stehen. *@
-            @if (Model.Meldungen.Count > 0)
-            {
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <span class="text-muted small">Ansicht:</span>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Darstellung der Meldungen">
-                        <button type="button" class="btn btn-outline-secondary active" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
-                        <button type="button" class="btn btn-outline-secondary" aria-pressed="false" data-ansicht-knopf="kacheln">Kacheln</button>
-                        <button type="button" class="btn btn-outline-secondary" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
-                        <button type="button" class="btn btn-outline-secondary" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
-                    </div>
-                </div>
-            }
-
-            @if (Model.Meldungen.Count == 0)
-            {
-                <p class="mb-0">
-                    Die Meldungen von @Model.Aktuell.Name sind gerade nicht abrufbar.
-                    <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer">Direkt auf der Webseite nachsehen</a>
-                    oder eine andere Quelle oben wählen.
-                </p>
-            }
-            else
-            {
-                @*
-                    Die Meldungen stehen genau einmal im HTML. Die Ansicht wird nur über das
-                    Merkmal data-ansicht an der Bühne umgeschaltet, den Rest erledigt CSS.
-                    Das hält die Seite barrierefrei und für Suchmaschinen lesbar.
-                *@
-                <div class="meldungen-buehne" id="meldungen-buehne" data-ansicht="liste">
-                    <div class="meldungen-ebene" id="meldungen-ebene">
-                        <ul class="meldungen-liste list-unstyled mb-0">
-                            @foreach (var m in Model.Meldungen)
-                            {
-                                <li class="meldung">
-                                    <a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
-                                    @if (m.Zeit is not null)
-                                    {
-                                        <span class="meldung-zeit text-muted small ms-2">@m.Zeit.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
-                                    }
-                                    @if (m.Text.Length > 0)
-                                    {
-                                        <div class="meldung-text text-muted small">@m.Text</div>
-                                    }
-                                </li>
-                            }
-                        </ul>
-                    </div>
-                    @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt. *@
-                    <div class="meldungen-schleier" aria-hidden="true"></div>
-                </div>
-                <p class="meldungen-hinweis text-muted small mt-2 mb-0">
-                    Im schwarzen Feld scrollen, dann wandern die Meldungen in die Ferne.
-                </p>
-
-                @*
-                    Direkt hier und nicht im Abschnitt "Scripts" am Seitenende: so steht die
-                    gemerkte Ansicht sofort, ohne dass die Liste kurz aufblitzt.
-                *@
-                <script>
-                    (function () {
-                        const buehne = document.getElementById("meldungen-buehne");
-                        const ebene = document.getElementById("meldungen-ebene");
-                        const knoepfe = Array.from(document.querySelectorAll("[data-ansicht-knopf]"));
-                        if (!buehne || !ebene || knoepfe.length === 0) return;
-
-                        const SCHLUESSEL = "karteikarten-nachrichten-ansicht";
-                        const moeglich = knoepfe.map(k => k.dataset.ansichtKnopf);
-
-                        function anwenden(modus, merken) {
-                            if (moeglich.indexOf(modus) < 0) modus = moeglich[0];
-                            buehne.dataset.ansicht = modus;
-                            knoepfe.forEach(k => {
-                                const aktiv = k.dataset.ansichtKnopf === modus;
-                                k.classList.toggle("active", aktiv);
-                                k.setAttribute("aria-pressed", aktiv ? "true" : "false");
-                            });
-                            if (modus === "sternenlauf") {
-                                // Mit der Tastatur erreichbar machen und vorn anfangen.
-                                ebene.setAttribute("tabindex", "0");
-                                ebene.scrollTop = 0;
-                            } else {
-                                ebene.removeAttribute("tabindex");
-                            }
-                            if (merken) { try { localStorage.setItem(SCHLUESSEL, modus); } catch { } }
-                        }
-
-                        knoepfe.forEach(k => k.addEventListener("click", () => anwenden(k.dataset.ansichtKnopf, true)));
-
-                        let gemerkt = null;
-                        try { gemerkt = localStorage.getItem(SCHLUESSEL); } catch { }
-                        if (gemerkt) anwenden(gemerkt, false);
-                    })();
-                </script>
-            }
+            <a class="sechseck-pfeil sechseck-pfeil-rechts" id="pfeil-vor"
+               asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Naechste.Slug"
+               title="Weiter zu @Model.Naechste.Name" aria-label="Nächste Quelle: @Model.Naechste.Name">&rsaquo;</a>
         </div>
+
     </div>
-    <p class="text-muted small mt-2">
+
+    <h1 class="fw-bold h3 mt-3 mb-1">📰 Nachrichten</h1>
+    <p class="text-muted small">
+        Wähle im Band oben eine Quelle; die Trommel dreht sich zur nächsten Zeitung weiter.
+        Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
     </p>
@@ -400,3 +473,187 @@
         Angebote sind allein die jeweiligen Anbieter verantwortlich.
     </p>
 </div>
+
+@*
+    Alles in einem Block und bewusst nicht im Abschnitt „Scripts“ am Seitenende:
+    so steht die gemerkte Ansicht sofort, ohne dass die Liste kurz aufblitzt.
+    Der Block liegt außerhalb von #nachrichten-tafel, weil diese Tafel beim
+    Weiterdrehen ausgetauscht wird.
+*@
+<script>
+    (function () {
+        "use strict";
+
+        const bereich = document.getElementById("nachrichten-bereich");
+        const buehne = document.getElementById("sechseck-buehne");
+        const trommel = document.getElementById("sechseck");
+        const band = document.getElementById("infasivview-band");
+        if (!bereich || !buehne || !trommel || !band) return;
+
+        const seiten = Array.from(trommel.querySelectorAll(".sechseck-seite"));
+        const eintraege = Array.from(band.querySelectorAll(".infasivview-eintrag"));
+        const knoepfe = Array.from(document.querySelectorAll("[data-ansicht-knopf]"));
+        const pfeilZurueck = document.getElementById("pfeil-zurueck");
+        const pfeilVor = document.getElementById("pfeil-vor");
+
+        const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
+        const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
+
+        let stelle = parseInt(buehne.dataset.stelle, 10) || 0;  // Platz der Quelle im Band
+        let seite = 0;                                          // sichtbare Seite der Trommel
+        let winkel = 0;                                         // Drehung in Grad
+        let laeuft = false;
+
+        /* ---------- Ansicht (Liste, Kacheln, Zeitung, Sternenlauf) ---------- */
+        function ansichtAnwenden(modus, merken) {
+            if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
+            document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
+            document.querySelectorAll(".meldungen-ebene").forEach(e => {
+                if (modus === "sternenlauf") { e.setAttribute("tabindex", "0"); e.scrollTop = 0; }
+                else { e.removeAttribute("tabindex"); }
+            });
+            knoepfe.forEach(k => {
+                const aktiv = k.dataset.ansichtKnopf === modus;
+                k.classList.toggle("ist-gewaehlt", aktiv);
+                k.setAttribute("aria-pressed", aktiv ? "true" : "false");
+            });
+            if (merken) { try { localStorage.setItem(ANSICHT_SCHLUESSEL, modus); } catch { } }
+        }
+        function gemerkteAnsicht() {
+            try { return localStorage.getItem(ANSICHT_SCHLUESSEL) || moegliche[0]; } catch { return moegliche[0]; }
+        }
+        knoepfe.forEach(k => k.addEventListener("click", () => ansichtAnwenden(k.dataset.ansichtKnopf, true)));
+        ansichtAnwenden(gemerkteAnsicht(), false);
+
+        /* ---------- Band: gewählte Quelle in die Mitte ---------- */
+        function bandEinmitten() {
+            const aktiv = band.querySelector(".ist-aktiv");
+            if (aktiv) band.scrollLeft = aktiv.offsetLeft + aktiv.offsetWidth / 2 - band.clientWidth / 2;
+        }
+        bandEinmitten();
+        window.addEventListener("resize", bandEinmitten);
+        window.addEventListener("load", bandEinmitten);
+
+        /* ---------- Sechseck: Abstand der Seiten von der Achse ----------
+           Beim regelmäßigen Sechseck ist das die halbe Breite mal Wurzel 3. */
+        function tiefeSetzen() {
+            const breite = buehne.clientWidth;
+            buehne.style.setProperty("--tiefe", (breite / 2 * Math.sqrt(3)).toFixed(1) + "px");
+        }
+        tiefeSetzen();
+        window.addEventListener("resize", tiefeSetzen);
+
+        /* ---------- Weiterdrehen ---------- */
+        function schrittImRing(von, nach) {
+            const n = eintraege.length;
+            let d = nach - von;
+            if (d > n / 2) d -= n;
+            if (d < -n / 2) d += n;
+            return d;
+        }
+
+        async function wechseln(zielStelle, adresse) {
+            if (laeuft || zielStelle === stelle) return;
+            const schritt = schrittImRing(stelle, zielStelle);
+            if (schritt === 0) return;
+            laeuft = true;
+
+            let neueTafel = null, neuerTitel = null, neueLinks = null;
+            try {
+                const antwort = await fetch(adresse, { credentials: "same-origin" });
+                if (!antwort.ok) throw new Error("Antwort " + antwort.status);
+                const geladen = new DOMParser().parseFromString(await antwort.text(), "text/html");
+                neueTafel = geladen.getElementById("nachrichten-tafel");
+                neuerTitel = geladen.title;
+                neueLinks = {
+                    zurueck: geladen.getElementById("pfeil-zurueck"),
+                    vor: geladen.getElementById("pfeil-vor")
+                };
+                if (!neueTafel) throw new Error("Tafel fehlt");
+            } catch {
+                // Netz weg oder Seite anders aufgebaut: ganz normal hinnavigieren.
+                window.location.href = adresse;
+                return;
+            }
+
+            const n = seiten.length;
+            const zielSeite = ((seite + schritt) % n + n) % n;
+            const alteSeite = seite;
+            const ziel = seiten[zielSeite];
+            const topf = ziel.querySelector(".sechseck-inhalt");
+            topf.replaceChildren(neueTafel);
+            ziel.classList.add("hat-inhalt");
+            topf.scrollTop = 0;
+
+            // Gemerkte Ansicht gilt auch für die frisch geladene Tafel.
+            ansichtAnwenden(gemerkteAnsicht(), false);
+
+            winkel -= schritt * 60;
+            trommel.style.setProperty("--winkel", winkel + "deg");
+            seite = zielSeite;
+            stelle = zielStelle;
+
+            // Band, Pfeile, Titel und Adresse nachziehen.
+            eintraege.forEach((e, i) => {
+                const aktiv = i === zielStelle;
+                e.classList.toggle("ist-aktiv", aktiv);
+                if (aktiv) e.setAttribute("aria-current", "page"); else e.removeAttribute("aria-current");
+            });
+            bandEinmitten();
+            [["zurueck", pfeilZurueck], ["vor", pfeilVor]].forEach(([name, knopf]) => {
+                const frisch = neueLinks[name];
+                if (frisch && knopf) {
+                    knopf.setAttribute("href", frisch.getAttribute("href"));
+                    knopf.setAttribute("title", frisch.getAttribute("title") || "");
+                    knopf.setAttribute("aria-label", frisch.getAttribute("aria-label") || "");
+                }
+            });
+            if (neuerTitel) document.title = neuerTitel;
+            try { history.pushState({ stelle: zielStelle }, "", adresse); } catch { }
+
+            // Nach der Drehung die Rückseite leeren, damit nichts Altes stehen bleibt.
+            window.setTimeout(() => {
+                if (alteSeite !== zielSeite) {
+                    const alt = seiten[alteSeite];
+                    alt.querySelector(".sechseck-inhalt").replaceChildren();
+                    alt.classList.remove("hat-inhalt");
+                }
+                laeuft = false;
+            }, 800);
+        }
+
+        function klickFangen(element, zielStelle) {
+            element.addEventListener("click", ereignis => {
+                if (ereignis.metaKey || ereignis.ctrlKey || ereignis.shiftKey || ereignis.button !== 0) return;
+                ereignis.preventDefault();
+                const stelleJetzt = typeof zielStelle === "function" ? zielStelle() : zielStelle;
+                wechseln(stelleJetzt, element.getAttribute("href"));
+            });
+        }
+        eintraege.forEach((e, i) => klickFangen(e, i));
+        if (pfeilZurueck) klickFangen(pfeilZurueck, () => (stelle - 1 + eintraege.length) % eintraege.length);
+        if (pfeilVor) klickFangen(pfeilVor, () => (stelle + 1) % eintraege.length);
+
+        // Zurück-Taste des Browsers: einfach neu laden, das ist hier ehrlicher als raten.
+        window.addEventListener("popstate", () => { window.location.reload(); });
+
+        /* ---------- Handy-Modus: Vollbild ---------- */
+        const vollbildKnopf = document.getElementById("vollbild-knopf");
+        function vollbild(an) {
+            bereich.classList.toggle("ist-vollbild", an);
+            document.body.style.overflow = an ? "hidden" : "";
+            if (vollbildKnopf) {
+                vollbildKnopf.setAttribute("aria-pressed", an ? "true" : "false");
+                vollbildKnopf.classList.toggle("ist-gewaehlt", an);
+                vollbildKnopf.textContent = an ? "✕ Vollbild beenden" : "⛶ Vollbild";
+            }
+            // Die Trommel ist jetzt anders breit.
+            tiefeSetzen();
+            bandEinmitten();
+        }
+        if (vollbildKnopf) vollbildKnopf.addEventListener("click", () => vollbild(!bereich.classList.contains("ist-vollbild")));
+        document.addEventListener("keydown", ereignis => {
+            if (ereignis.key === "Escape" && bereich.classList.contains("ist-vollbild")) vollbild(false);
+        });
+    })();
+</script>

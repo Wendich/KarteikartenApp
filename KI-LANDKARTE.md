@@ -350,23 +350,46 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   ingenieur.de, Trends der Zukunft, heise, Golem). Neue Quelle = eine Zeile
   `new("slug", "Name", "Feed-URL", "Webseite", "Text", Gruppe)`; die erste Zeile ist die Voreinstellung.
   Dazu `Streams` für die drei Livestreams (phoenix wurde entfernt).
-- **„Infasivview“** (seit Dezember 2026): das Wischband ganz oben auf der Seite, das die beiden
-  früheren `nav-pills`-Reihen ersetzt. Alle zwölf Quellen stehen darin, jede als echter Link mit
-  Namen und Gruppe; die gewählte sitzt immer mittig, weil ein kurzes Skript in derselben Datei
-  `scrollLeft` setzt (beim Laden, bei `resize` und bei `load`, weil Schriften die Breiten
-  nachträglich ändern). Das Band klebt mit `position: sticky` oben und ist mit `rotateX(17deg)`
-  gekippt. `Index.cshtml.cs` liefert dafür `Vorherige`/`Naechste` für die beiden Pfeile (laufen am
-  Ende rundum). Ohne JavaScript bleibt es bedienbar, nur ohne das Einmitten.
-- **Vier Anzeigemodi** (seit Dezember 2026), umgeschaltet über die Knopfgruppe `data-ansicht-knopf`
-  in `Pages/Nachrichten/Index.cshtml`: `liste` (Vorgabe), `kacheln`, `zeitung`, `sternenlauf`. Die Meldungen
-  stehen **nur einmal** im HTML; umgeschaltet wird allein das Merkmal `data-ansicht` an `.meldungen-buehne`,
-  den Rest macht CSS im `<style>`-Block derselben Datei. Ohne JavaScript bleibt die Liste stehen. Die Wahl
-  liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`; das Skript steht bewusst direkt hinter der
-  Bühne statt im Abschnitt `Scripts`, sonst blitzt beim Laden kurz die Liste auf.
-  `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: `.meldungen-buehne` steht still und gibt mit
-  `perspective: 26rem` die Flucht vor, die Ebene darin ist mit `rotateX(38deg)` gekippt und wird in sich
-  gescrollt. Soll es flacher oder steiler wirken, sind nur diese beiden Werte plus das `padding` der Ebene
-  (bestimmt, wo die erste Meldung startet) zu ändern.
+- **Aufbau der Seite** (seit Dezember 2026, alles in `Pages/Nachrichten/Index.cshtml`):
+  `#nachrichten-bereich` umfasst oben die Tafel `.infasivview` und darunter die Bühne
+  `.sechseck-buehne`. Alles Weitere steht darunter ausserhalb davon, damit der Vollbildmodus
+  nur diese beiden Teile mitnimmt.
+- **„Infasivview“**: eine einzige schwarze Tafel oben, die beides zusammenfasst. Oben das
+  Wischband mit allen zwoelf Quellen (echte Links mit `aria-current`, `rotateX(17deg)`,
+  `scroll-snap`), darunter durch eine duenne Linie getrennt die Schalter fuer die vier
+  Ansichten und den Vollbildmodus. Die gewaehlte Quelle wird vom Skript ueber `scrollLeft`
+  mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Die Tafel klebt mit
+  `position: sticky` oben; im Vollbild wird daraus `position: static`.
+- **Sechseck-Trommel**: `.sechseck-buehne` beschneidet (`overflow: hidden`), darin liegt
+  `.sechseck-rahmen` nur mit `perspective` – bewusst zwei Elemente, weil Beschnitt und
+  Fluchtpunkt auf demselben Element in manchen Browsern Aerger machen. Darin `.sechseck`
+  mit `transform-style: preserve-3d` und sechs `.sechseck-seite` auf
+  `rotateY(var(--seite) * 60deg) translateZ(var(--tiefe))`. `--tiefe` ist der Abstand der
+  Seiten von der Achse und wird vom Skript als `Breite / 2 * Wurzel(3)` gesetzt (regelmaessiges
+  Sechseck), bei jeder Groessenaenderung neu.
+- **Quellenwechsel ohne Neuladen**: Ein Klick auf Band oder Pfeil wird abgefangen, die Zielseite
+  per `fetch` geholt, mit `DOMParser` gelesen und daraus nur `#nachrichten-tafel` uebernommen
+  (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht ausfuehrbar). Die Tafel
+  kommt auf die Seite der Trommel, die nach vorn gedreht wird; danach `--winkel` um
+  `Schritt * 60deg` weiter. Der Schritt ist der kuerzeste Weg im Ring der zwoelf Quellen,
+  deshalb hoechstens 180 Grad. Anschliessend werden Band, Pfeile, `document.title` und per
+  `history.pushState` die Adresse nachgezogen; die alte Seite wird nach 800 ms geleert.
+  Schlaegt `fetch` fehl, navigiert die Seite ganz normal hin. Ohne JavaScript bleiben es
+  gewoehnliche Links.
+- **Handy-Modus**: Der Knopf `#vollbild-knopf` setzt `.ist-vollbild` auf `#nachrichten-bereich`
+  (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
+  der Hoehe fuellen. Escape beendet ihn. Bewusst kein `requestFullscreen`: das kann iOS auf dem
+  iPhone fuer beliebige Elemente nicht.
+- **Vier Anzeigemodi**: `liste` (Vorgabe), `kacheln`, `zeitung`, `sternenlauf`. Die Meldungen
+  stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
+  den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
+  und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
+  `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: die Buehne steht still und gibt
+  mit `perspective: 26rem` die Flucht vor, die Ebene darin ist mit `rotateX(38deg)` gekippt und
+  wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
+  Ebene aendern.
+- `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
+  am Ende der Liste rundum.
 - **Kein iframe:** tagesschau, ZDF, DW, Deutschlandfunk und NZZ verbieten das Einbetten
   (`X-Frame-Options`/`frame-ancestors`). Deshalb liest `Services/NachrichtenFeeds.cs` den offiziellen
   RSS-/Atom-Feed (RSS 2.0 und Atom, Vergleich über `Name.LocalName`), räumt HTML aus den Texten und legt das
