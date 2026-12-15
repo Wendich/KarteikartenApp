@@ -91,8 +91,9 @@
         position: relative;
         z-index: 2;
         display: flex;
-        align-items: center;
-        gap: .5rem;
+        flex-direction: column;
+        align-items: stretch;
+        gap: .2rem;
         padding: .3rem .4rem .35rem;
         border-radius: 0;
         background: rgba(4, 4, 10, .5);
@@ -100,11 +101,8 @@
     }
     .infasivview-fenster {
         position: relative;
-        /* Mindestens gut die Haelfte der Reihe gehoert dem Zeitungsband. Ohne diese
-           Grenze draengen die vier Knoepfe daneben es auf wenige Bildpunkte zusammen,
-           und die Zeitungen sind ausserhalb des Vollbilds nicht mehr zu sehen. */
-        flex: 1 1 auto;
-        min-width: 52%;
+        /* Das Band nimmt die ganze Breite - die Knoepfe stehen darueber, nicht daneben. */
+        min-width: 0;
         perspective: 22rem;
     }
     /* Schimmer auf dem festen Platz in der Mitte – liegt unter dem Band. */
@@ -167,34 +165,17 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        justify-content: flex-end;
+        justify-content: flex-start;
         gap: .3rem;
-        /* Steht in derselben Reihe wie das Zeitungsband, rechts daneben, durch einen
-           senkrechten Strich getrennt - eine Tafel statt zweier Baender. Darf umbrechen
-           und schrumpfen: den Vorrang hat das Band. */
-        flex: 0 1 auto;
-        min-width: 0;
-        padding-left: .5rem;
-        border-left: 1px solid rgba(255, 232, 31, .16);
+        /* Steht ueber dem Zeitungsband, linksbuendig: ganz links der Vollbildknopf,
+           daneben die drei Ansichten. Das Band darunter behaelt die volle Breite. */
+        padding-bottom: .22rem;
+        border-bottom: 1px solid rgba(255, 232, 31, .16);
     }
 
-    /* Auf schmalen Schirmen passen Band und Knoepfe nicht nebeneinander: dann rutschen
-       die Knoepfe wieder unter das Band. Im Vollbild sind sie ohnehin ausgeblendet. */
-    @@media (max-width: 48rem) {
-        .infasivview { flex-wrap: wrap; }
-        .infasivview-fenster { flex: 1 1 100%; }
-        .infasivview-leiste {
-            flex: 1 1 100%;
-            flex-wrap: wrap;
-            padding-left: 0;
-            padding-top: .3rem;
-            border-left: none;
-            border-top: 1px solid rgba(255, 232, 31, .16);
-        }
-    }
     .infasivview-knopf {
-        padding: .05rem .33rem;
-        font-size: .6rem;
+        padding: .07rem .45rem;
+        font-size: .72rem;
         line-height: 1.4;
         border: 1px solid rgba(255, 232, 31, .32);
         border-radius: .35rem;
@@ -204,8 +185,8 @@
     .infasivview-knopf:hover { color: #ffe81f; border-color: rgba(255, 232, 31, .7); }
     /* Der Vollbildknopf ist der wichtigste in der Reihe und deshalb groesser. */
     #vollbild-knopf {
-        padding: .14rem .55rem;
-        font-size: .8rem;
+        padding: .1rem .6rem;
+        font-size: .9rem;
         font-weight: 600;
     }
     .infasivview-knopf.ist-gewaehlt {
@@ -429,6 +410,14 @@
             fest damit verbunden, die Schalter für Ansicht und Vollbild.
         *@
         <nav class="infasivview" aria-label="Quelle und Darstellung">
+            <div class="infasivview-leiste">
+                <button type="button" class="infasivview-knopf" id="vollbild-knopf" aria-pressed="false">⛶ Vollbild</button>
+                <span class="infasivview-trenner" aria-hidden="true"></span>
+                <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
+            </div>
+
             <div class="infasivview-fenster">
                 <div class="infasivview-band" id="infasivview-band">
                     @foreach (var q in IndexModel.Alle)
@@ -444,13 +433,6 @@
                 </div>
             </div>
 
-            <div class="infasivview-leiste">
-                <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
-                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
-                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
-                <span class="infasivview-trenner" aria-hidden="true"></span>
-                <button type="button" class="infasivview-knopf" id="vollbild-knopf" aria-pressed="false">⛶ Vollbild</button>
-            </div>
         </nav>
 
         @*

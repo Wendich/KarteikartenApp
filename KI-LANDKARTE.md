@@ -426,7 +426,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Handy-Modus**: Der Knopf `#vollbild-knopf` setzt `.ist-vollbild` auf `#nachrichten-bereich`
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
   der Hoehe fuellen. Darin bleiben **nur Zeitungsband und Tafel**: Ansichtsschalter
-  (`.infasivview-leiste` (steht in derselben Reihe rechts neben dem Band; erst unter 48rem rutscht sie darunter)), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
+  (`.infasivview-leiste` (steht **ueber** dem Band, linksbuendig: ganz links der Vollbildknopf, daneben die drei Ansichten)), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
   Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. **Die Seite oeffnet im
   Vollbild**; wer es schliesst, bekommt es nicht wieder vorgesetzt (`localStorage`,
   `karteikarten-nachrichten-vollbild`). Die Schrift waechst dort mit der Fensterbreite:
