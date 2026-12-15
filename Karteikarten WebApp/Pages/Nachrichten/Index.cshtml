@@ -86,6 +86,9 @@
            Fenster gehoeren zusammen und wandern gemeinsam. */
         position: relative;
         z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: .5rem;
         padding: .3rem .4rem .35rem;
         border-radius: .55rem .55rem 0 0;
         background-color: #04040a;
@@ -99,6 +102,7 @@
     }
     .infasivview-fenster {
         position: relative;
+        flex: 1 1 auto;
         min-width: 0;
         perspective: 22rem;
     }
@@ -160,13 +164,30 @@
     /* Die zweite Zeile derselben Tafel: Ansicht und Vollbild. */
     .infasivview-leiste {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: center;
         gap: .3rem;
-        margin-top: .3rem;
-        padding-top: .35rem;
-        border-top: 1px solid rgba(255, 232, 31, .16);
+        /* Steht in derselben Reihe wie das Zeitungsband, rechts daneben, durch einen
+           senkrechten Strich getrennt - eine Tafel statt zweier Baender. */
+        flex: 0 0 auto;
+        padding-left: .5rem;
+        border-left: 1px solid rgba(255, 232, 31, .16);
+    }
+
+    /* Auf schmalen Schirmen passen Band und Knoepfe nicht nebeneinander: dann rutschen
+       die Knoepfe wieder unter das Band. Im Vollbild sind sie ohnehin ausgeblendet. */
+    @@media (max-width: 48rem) {
+        .infasivview { flex-wrap: wrap; }
+        .infasivview-fenster { flex: 1 1 100%; }
+        .infasivview-leiste {
+            flex: 1 1 100%;
+            flex-wrap: wrap;
+            padding-left: 0;
+            padding-top: .3rem;
+            border-left: none;
+            border-top: 1px solid rgba(255, 232, 31, .16);
+        }
     }
     .infasivview-knopf {
         padding: .08rem .5rem;
