@@ -29,6 +29,16 @@
            abgeschnitten wird und oben nichts wegklappt. svh statt vh, weil die
            Leisten mobiler Browser sonst dazwischenfunken. */
         height: min(100svh - 1.5rem, 64rem);
+        /* Der Sternenhimmel liegt EINMAL hinter allem und gehoert dem ganzen Fenster.
+           Tafel und Meldungen legen darueber nur denselben Schleier - dadurch laeuft das
+           Bild ohne Kante durch, und oben steht ein Objekt statt zweier Kaesten. */
+        border-radius: .55rem;
+        overflow: hidden;
+        background-color: #04040a;
+        background-image: url("/images/hubble-ultra-deep-field.webp");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
     }
 
     /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
@@ -37,14 +47,8 @@
         inset: 0;
         z-index: 1040;
         height: auto;   /* inset: 0 gibt die Hoehe vor, nicht die Regel oben */
-        padding: .45rem;
-        background-color: #04040a;
-        background-image:
-            linear-gradient(rgba(4, 4, 10, .35), rgba(4, 4, 10, .35)),
-            url("/images/hubble-ultra-deep-field.webp");
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        padding: 0;
+        border-radius: 0;
     }
     .nachrichten-bereich.ist-vollbild .infasivview { box-shadow: none; }
     /* Im Vollbild bleibt nur das Zeitungsband und die Tafel: keine Ansichtsschalter,
@@ -90,14 +94,8 @@
         align-items: center;
         gap: .5rem;
         padding: .3rem .4rem .35rem;
-        border-radius: .55rem .55rem 0 0;
-        background-color: #04040a;
-        background-image:
-            linear-gradient(rgba(4, 4, 10, .58), rgba(4, 4, 10, .58)),
-            url("/images/hubble-ultra-deep-field.webp");
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        border-radius: 0;
+        background: rgba(4, 4, 10, .5);
         box-shadow: 0 .35rem .9rem rgba(0, 0, 0, .5);
     }
     .infasivview-fenster {
@@ -228,7 +226,7 @@
         flex: 1 1 auto;
         min-height: 0;
         overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
-        border-radius: 0 0 .5rem .5rem;
+        border-radius: 0;
         /* Bewusst ohne eigenen Hintergrund: den traegt die Tafel. Sonst steht hinter
            der leicht geneigten Tafel ein zweites Rechteck mit eigenem Rand. */
         background: none;
@@ -265,7 +263,7 @@
         transform:
             rotateY(calc(var(--seite) * 60deg))
             translateZ(var(--tiefe, 0px))
-            rotateX(var(--neigung, 3deg));
+            rotateX(var(--neigung, .9deg));
     }
     .sechseck-seite.ist-sichtbar { visibility: visible; }
     .sechseck-inhalt {
@@ -273,16 +271,12 @@
         inset: 0;
         overflow-y: auto;
         /* Kein overscroll-behavior: am Ende der Liste soll die Seite normal weiterscrollen. */
-        padding: .7rem .9rem;
+        /* Oben nur noch zwei Siebtel Abstand: die Meldungen sollen direkt unter der
+           Tafel anfangen. */
+        padding: .2rem .9rem .7rem;
         border: none;
-        border-radius: 0 0 .5rem .5rem;
-        background-color: #04040a;
-        background-image:
-            linear-gradient(rgba(4, 4, 10, .55), rgba(4, 4, 10, .55)),
-            url("/images/hubble-ultra-deep-field.webp");
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        border-radius: 0;
+        background: rgba(4, 4, 10, .5);
         scrollbar-width: thin;
     }
     /* Leere Seiten der Trommel: nur dunkles Blech, kurz im Vorbeidrehen sichtbar. */
@@ -375,11 +369,11 @@
         height: 100%;
         overflow-y: auto;
         overscroll-behavior: contain;
-        transform: rotateX(43deg);
+        transform: rotateX(33deg);
         transform-origin: 50% 100%;
         /* Oben Luft: dadurch steht die erste Meldung zu Beginn ganz vorn und
            wandert beim Scrollen nach hinten – wie im Vorspann. */
-        padding: min(8.6vh, 5.15rem) 1.5rem min(20vh, 12rem);
+        padding: min(30vh, 18rem) 1.5rem min(20vh, 12rem);
         text-align: center;
         font-size: 1.3em;
         line-height: 1.45;

@@ -73,7 +73,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Suche/` | „🔎 Suche“ `/suche`: eine Suche über alle eigenen Karten und Notizen, sinngemäß und wörtlich zugleich. Siehe Abschnitt „Semantische Suche“. |
 | `Pages/Karten/Foto.cshtml` | „📷 Foto einlesen“ `/karten/foto?stapelId=…`: Bild hochladen, Text erkennen, durchsehen, Karten anlegen. Siehe Abschnitt „Texterkennung“. |
 | `Pages/Lernstatistik/` | „📊 Lern-Statistik“ `/lernstatistik`: Lerntage als Kachelgrafik, Gruppenverteilung, Fälligkeiten der nächsten sieben Tage, zähe Karten. Kein Reiter in der Leiste – verlinkt von der Startseite und aus dem Lernmodus. |
-| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. Neue Notizen starten braun (`Notiz.Farbe = "braun"`). Bilder: Knopf 🖼️, Einfügen aus der Zwischenablage und Hineinziehen, Handler `OnPostBildHochladen`; Auswahl zeigt `#bildLeiste` (links/mitte/rechts, drei Größen, entfernen) und `#bildGriff` (Ecke ziehen → `width` in Prozent). Beide liegen **außerhalb** des `contenteditable`, sonst stünden sie mit in der Notiz. `HtmlBereinigung` lässt `img` nur mit `src` unterhalb `/uploads/` durch. |
+| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. Neue Notizen starten braun (`Notiz.Farbe = "braun"`). Bleibt das Titelfeld leer, setzt `TitelErgaenzenAsync` den Vorschlag „Notiz N“ ein (N = Zahl der eigenen Notizen + 1, zaehlt weiter, falls der Name vergeben ist); derselbe Text steht als Platzhalter im Feld. Bilder: Knopf 🖼️, Einfügen aus der Zwischenablage und Hineinziehen, Handler `OnPostBildHochladen`; Auswahl zeigt `#bildLeiste` (links/mitte/rechts, drei Größen, entfernen) und `#bildGriff` (Ecke ziehen → `width` in Prozent). Beide liegen **außerhalb** des `contenteditable`, sonst stünden sie mit in der Notiz. `HtmlBereinigung` lässt `img` nur mit `src` unterhalb `/uploads/` durch. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
@@ -366,7 +366,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Wischband mit allen zwoelf Quellen (echte Links mit `aria-current`, `rotateX(17deg)`,
   `scroll-snap`), darunter durch eine duenne Linie getrennt die Schalter fuer die vier
   Ansichten und den Vollbildmodus. Die gewaehlte Quelle wird vom Skript ueber `scrollLeft`
-  mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Die Tafel klebt
+  mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Der Sternenhimmel liegt **einmal** hinter dem ganzen Fenster
+  (`#nachrichten-bereich`, `overflow: hidden` + `border-radius`); Tafel und Meldungsflaeche legen
+  darueber nur denselben Schleier `rgba(4, 4, 10, .5)`. Dadurch laeuft das Bild ohne Kante durch und
+  oben steht ein Objekt statt zweier Kaesten. Die Tafel klebt
   **nicht** am Fensterrand (`position: relative`): mit `sticky` bliebe sie beim Scrollen der
   Seite stehen und der Meldungsstrom schoebe sich dahinter. Sie gehoert zum Fenster und
   wandert mit ihm.
@@ -442,7 +445,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
   `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: die Buehne steht still und gibt
-  mit `perspective: 34rem` die Flucht vor, die Ebene darin ist mit `rotateX(36deg)` gekippt und
+  mit `perspective: 34rem` die Flucht vor, die Ebene darin ist mit `rotateX(33deg)` gekippt und
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
   Ebene aendern. Das Feld fuellt die ganze Tafel (`height: 100%` ueber die Kette
   `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).

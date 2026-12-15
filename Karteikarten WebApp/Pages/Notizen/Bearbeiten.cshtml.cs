@@ -33,6 +33,13 @@ public class BearbeitenModel : PageModel
     [TempData]
     public string? Meldung { get; set; }
 
+    /// <summary>
+    /// Vorschlag fuer den Titel: „Notiz 1“, „Notiz 2“ … Die Nummer richtet sich nach der
+    /// Zahl der eigenen Notizen und zaehlt weiter, falls es den Namen schon gibt. Steht im
+    /// Titelfeld als Platzhalter und wird eingesetzt, wenn nichts eingegeben wurde.
+    /// </summary>
+    public string TitelVorschlag { get; private set; } = "Notiz 1";
+
     /// <summary>true, wenn noch keine Notiz existiert (neue Notiz).</summary>
     public bool IstNeu => Notiz.Id == 0;
 
@@ -60,14 +67,39 @@ public class BearbeitenModel : PageModel
         }
 
         await LadeOrdnerAsync();
+        await TitelVorschlagLadenAsync();
         return Page();
+    }
+
+    /// <summary>Sucht die naechste freie Nummer fuer „Notiz N“.</summary>
+    private async Task TitelVorschlagLadenAsync()
+    {
+        var vorhandene = await Eigene.Select(n => n.Titel).ToListAsync();
+        var nummer = vorhandene.Count + 1;
+        while (vorhandene.Any(v => string.Equals(v, $"Notiz {nummer}", StringComparison.OrdinalIgnoreCase)))
+            nummer++;
+        TitelVorschlag = $"Notiz {nummer}";
+    }
+
+    /// <summary>
+    /// Leeres Titelfeld? Dann den Vorschlag einsetzen, statt die Eingabe abzulehnen.
+    /// </summary>
+    private async Task TitelErgaenzenAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(Notiz.Titel))
+            return;
+        await TitelVorschlagLadenAsync();
+        Notiz.Titel = TitelVorschlag;
+        ModelState.Remove("Notiz.Titel");
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        await TitelErgaenzenAsync();
         if (!ModelState.IsValid)
         {
             await LadeOrdnerAsync();
+            await TitelVorschlagLadenAsync();
             return Page();
         }
 
@@ -168,8 +200,7 @@ public class BearbeitenModel : PageModel
     /// <summary>Automatisches Zwischenspeichern aus dem Editor (JSON-Antwort).</summary>
     public async Task<IActionResult> OnPostAutospeichernAsync()
     {
-        if (string.IsNullOrWhiteSpace(Notiz.Titel))
-            return new JsonResult(new { ok = false, grund = "Titel fehlt" });
+        await TitelErgaenzenAsync();
         if (!ModelState.IsValid)
             return new JsonResult(new { ok = false, grund = "Ungültige Eingabe" });
 
@@ -177,7 +208,7 @@ public class BearbeitenModel : PageModel
         if (gespeichert is null)
             return NotFound();
 
-        return new JsonResult(new { ok = true, id = gespeichert.Id, zeit = DateTime.Now.ToString("HH:mm:ss") });
+        return new JsonResult(new { ok = true, id = gespeichert.Id, titel = gespeichert.Titel, zeit = DateTime.Now.ToString("HH:mm:ss") });
     }
 
     private async Task LadeOrdnerAsync()

@@ -30,7 +30,7 @@
 
         <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
             <div class="flex-grow-1">
-                <input asp-for="Notiz.Titel" class="form-control form-control-lg titel-feld" placeholder="Titel der Notiz" maxlength="200" />
+                <input asp-for="Notiz.Titel" class="form-control form-control-lg titel-feld" placeholder="@Model.TitelVorschlag" maxlength="200" />
                 <span asp-validation-for="Notiz.Titel" class="text-danger"></span>
             </div>
             <div class="d-flex gap-2 flex-wrap">
@@ -610,8 +610,9 @@
             var autoVersprechen = Promise.resolve();
             function autospeichern() {
                 if (!geaendert || absenden || autoLaeuft) return;
+                // Ohne Titel wird trotzdem gespeichert: der Server setzt dann den
+                // vorgeschlagenen Namen ein und schickt ihn zurueck.
                 var titel = document.getElementById('Notiz_Titel');
-                if (!titel || !titel.value.trim()) return;
                 autoLaeuft = true;
                 var staendeAm = aenderungen;
                 hidden.value = editor.innerHTML;
@@ -635,6 +636,7 @@
                                 teilenLink.href = '/Notizen/Teilen/' + j.id;
                                 teilenLink.classList.remove('d-none');
                             }
+                            if (titel && !titel.value.trim() && j.titel) titel.value = j.titel;
                             if (aenderungen === staendeAm) {
                                 geaendert = false;
                                 if (status) { status.textContent = '✓ Automatisch gespeichert um ' + j.zeit; status.classList.remove('text-warning'); }
