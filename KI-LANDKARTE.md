@@ -376,8 +376,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   lehnt sich nach hinten, wodurch der Stab durch den Fluchtpunkt nach oben spitz zulaeuft.
   `--tiefe` ist der Abstand der Flaechen von der Achse, vom Skript als `Breite / 2 * Wurzel(3)`
   gesetzt (regelmaessiges Sechseck), bei jeder Groessenaenderung neu. Hoehe der Buehne
-  `min(118vh, 76rem)`; Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
-  oben bzw. unten abgeflacht).
+  `min(319vh, 205rem)` - bewusst laenger als jeder Bildschirm, damit auf dem Handy unten
+  nichts abgeschnitten ist. Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
+  oben bzw. unten abgeflacht). Die Tafel selbst hat keinen Rahmen und keine graue Flaeche mehr,
+  nur `rgba(4, 4, 10, .72)` als Schleier ueber dem Sternenfeld, und keinen Quellenkopf: der
+  Name steht schon im Band darueber.
+- **Beim Drehen wird ueberblendet** (`opacity` mit verzoegerter `visibility`): zwei benachbarte
+  Flaechen eines gekippten Sechsecks ueberlappen sich an den oberen Ecken zwangslaeufig, weil
+  die Flaechen Rechtecke sind und kein Trapez. Der Verlauf nimmt der Kante die Haerte.
+- **Pfeile**: eigene Leiste `#pfeil-leiste`, `position: fixed` auf `top: 70vh`, also 20 Prozent
+  der **Bildschirm**hoehe unter der Mitte - an der Buehne haengend waeren sie bei deren Laenge
+  zwei Bildschirme weit unten. Ein `IntersectionObserver` blendet sie aus, sobald die Buehne
+  aus dem Bild ist.
 - **Nur die Nachbarn im Voraus**: Nach `load` holt das Skript die Zeitung links und die rechts
   daneben per `fetch`, liest sie mit `DOMParser` und legt nur `#nachrichten-tafel` in die Map
   `tafeln` (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht ausfuehrbar; das
@@ -404,7 +414,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
   der Hoehe fuellen. Darin bleiben **nur Zeitungsband und Tafel**: Ansichtsschalter
   (`.infasivview-leiste`), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
-  Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. Im Sternenlauf fuellt die
+  Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. **Achtung:** `.nachrichten-bereich`
+  traegt `position: relative` aus dem eigenen Stilblock und *nicht* Bootstraps Hilfsklasse
+  `position-relative` - die hat `!important` und wuerde das `position: fixed` des Vollbilds
+  ueberstimmen (genau dieser Fehler hat den Vollbildmodus einmal lahmgelegt). Im Sternenlauf fuellt die
   Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
   alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.

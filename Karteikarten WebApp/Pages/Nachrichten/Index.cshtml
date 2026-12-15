@@ -18,7 +18,9 @@
        ============================================================ */
 
     /* gap: 0 – Tafel und Fenster sollen als ein Stück wirken, ohne Fuge dazwischen. */
-    .nachrichten-bereich { display: flex; flex-direction: column; gap: 0; }
+    /* position: relative hier und nicht ueber die Hilfsklasse von Bootstrap:
+       die traegt !important und wuerde das fixed des Vollbilds ueberstimmen. */
+    .nachrichten-bereich { position: relative; display: flex; flex-direction: column; gap: 0; }
 
     /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
     .nachrichten-bereich.ist-vollbild {
@@ -38,9 +40,7 @@
     .nachrichten-bereich.ist-vollbild .sechseck-buehne { flex: 1 1 auto; height: auto; min-height: 0; }
     /* Im Vollbild bleibt nur das Zeitungsband und die Tafel: keine Ansichtsschalter,
        kein Quellenkopf, kein Hinweis. Die Ansicht waehlt man vorher. */
-    .nachrichten-bereich.ist-vollbild .infasivview-leiste,
-    .nachrichten-bereich.ist-vollbild .tafel-kopf,
-    .nachrichten-bereich.ist-vollbild .meldungen-hinweis { display: none; }
+    .nachrichten-bereich.ist-vollbild .infasivview-leiste { display: none; }
     .nachrichten-bereich.ist-vollbild .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="sternenlauf"]) {
         padding: 0;
         border: none;
@@ -183,8 +183,9 @@
        der Achse und wird vom Skript aus der Breite berechnet. */
     .sechseck-buehne {
         position: relative;
-        /* Rund 65 Prozent laenger als zuvor (min(72vh, 46rem)): mehr Meldungen auf einen Blick. */
-        height: min(118vh, 76rem);
+        /* Um 170 Prozent laenger als min(118vh, 76rem), also das 2,7-fache: auf dem Handy
+           sollen die Meldungen unten nie abgeschnitten sein. */
+        height: min(319vh, 205rem);
         overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
         border-radius: 0 0 .5rem .5rem;
         background-color: #04040a;
@@ -216,24 +217,33 @@
         inset: 0;
         backface-visibility: hidden;
         /* Unsichtbar heisst hier auch: faengt keine Mausbewegung ab. Sonst stehen die
-           Nachbarseiten als Trapeze links und rechts im Bild und schlucken das Scrollen. */
+           Nachbarseiten als Trapeze links und rechts im Bild und schlucken das Scrollen.
+           Beim Drehen wird ueberblendet: zwei benachbarte Flaechen eines gekippten
+           Sechsecks ueberlappen sich an den oberen Ecken zwangslaeufig: mit dem Verlauf
+           sieht man dort keine harte Kante mehr. */
         visibility: hidden;
+        opacity: 0;
+        transition: opacity .55s ease, visibility 0s linear .55s;
         transform-origin: 50% 100%;
         transform:
             rotateY(calc(var(--seite) * 60deg))
             translateZ(var(--tiefe, 0px))
-            rotateX(var(--neigung, 15deg));
+            rotateX(var(--neigung, 12deg));
     }
-    .sechseck-seite.ist-sichtbar { visibility: visible; }
+    .sechseck-seite.ist-sichtbar {
+        visibility: visible;
+        opacity: 1;
+        transition: opacity .55s ease, visibility 0s linear 0s;
+    }
     .sechseck-inhalt {
         position: absolute;
         inset: 0;
         overflow-y: auto;
         /* Kein overscroll-behavior: am Ende der Liste soll die Seite normal weiterscrollen. */
-        padding: .9rem 1.1rem;
-        border: 1px solid var(--bs-border-color);
+        padding: .7rem .9rem;
+        border: none;
         border-radius: 0 0 .5rem .5rem;
-        background-color: var(--bs-body-bg);
+        background-color: rgba(4, 4, 10, .72);
         scrollbar-width: thin;
     }
     /* Leere Seiten der Trommel: nur dunkles Blech, kurz im Vorbeidrehen sichtbar. */
@@ -242,11 +252,20 @@
         border-color: rgba(255, 232, 31, .12);
     }
 
+    .pfeil-leiste {
+        position: fixed;
+        top: 70vh;   /* 20 Prozent der Bildschirmhoehe unter der Mitte */
+        left: 50%;
+        z-index: 1045;
+        transform: translate(-50%, -50%);
+        display: flex;
+        justify-content: space-between;
+        width: min(900px, 100vw - 1.2rem);
+        pointer-events: none;   /* nur die Pfeile selbst sind anklickbar */
+    }
+    .pfeil-leiste.ist-weg { display: none; }
     .sechseck-pfeil {
-        position: absolute;
-        top: 70%;   /* 20 Prozent der Hoehe unter der Mitte */
-        z-index: 4;
-        transform: translateY(-50%);
+        pointer-events: auto;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -265,8 +284,7 @@
         border-color: #ffe81f;
         background: rgba(4, 4, 10, .92);
     }
-    .sechseck-pfeil-links { left: .35rem; }
-    .sechseck-pfeil-rechts { right: .35rem; }
+
 
     @@media (prefers-reduced-motion: reduce) {
         .sechseck { transition: none; }
@@ -275,7 +293,7 @@
     /* ---------- Grundlage der vier Ansichten ---------- */
     .meldungen-liste > li { border-top: 1px solid var(--bs-border-color); padding: .5rem 0; }
     .meldungen-liste > li:first-child { border-top: none; }
-    .meldungen-schleier, .meldungen-hinweis { display: none; }
+    .meldungen-schleier { display: none; }
 
     /* ---------- Kacheln ---------- */
     .meldungen-buehne[data-ansicht="kacheln"] .meldungen-liste {
@@ -366,12 +384,11 @@
         pointer-events: none;
         background: linear-gradient(to bottom, #04040a 0%, rgba(4, 4, 10, .82) 38%, rgba(4, 4, 10, 0) 100%);
     }
-    .meldungen-buehne[data-ansicht="sternenlauf"] + .meldungen-hinweis { display: block; }
 </style>
 
 <div class="container my-4" style="max-width: 900px;">
 
-    <div class="nachrichten-bereich position-relative" id="nachrichten-bereich">
+    <div class="nachrichten-bereich" id="nachrichten-bereich">
 
         <button type="button" class="vollbild-schliessen" id="vollbild-schliessen"
                 title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">✕</button>
@@ -412,24 +429,12 @@
             sich nichts – dann laden die Links der Reihe nach ganz normal neu.
         *@
         <div class="sechseck-buehne" id="sechseck-buehne" data-stelle="@stelle">
-            <a class="sechseck-pfeil sechseck-pfeil-links" id="pfeil-zurueck"
-               asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Vorherige.Slug"
-               title="Zurück zu @Model.Vorherige.Name" aria-label="Vorherige Quelle: @Model.Vorherige.Name">&lsaquo;</a>
-
             <div class="sechseck-rahmen">
             <div class="sechseck" id="sechseck">
                 <div class="sechseck-seite hat-inhalt" style="--seite: 0">
                     <div class="sechseck-inhalt">
 
                         <div id="nachrichten-tafel" class="nachrichten-tafel" data-quelle="@Model.Aktuell.Slug">
-                            <div class="tafel-kopf d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
-                                <h2 class="h5 mb-0">@Model.Aktuell.Name</h2>
-                                <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer" class="small">
-                                    Zur Webseite von @Model.Aktuell.Name →
-                                </a>
-                            </div>
-                            <p class="tafel-kopf text-muted small mb-3">@Model.Aktuell.Text</p>
-
                             @if (Model.Meldungen.Count == 0)
                             {
                                 <p class="mb-0">
@@ -467,9 +472,6 @@
                                     @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt. *@
                                     <div class="meldungen-schleier" aria-hidden="true"></div>
                                 </div>
-                                <p class="meldungen-hinweis text-muted small mt-2 mb-0">
-                                    Im schwarzen Feld scrollen, dann wandern die Meldungen in die Ferne.
-                                </p>
                             }
                         </div>
 
@@ -485,6 +487,16 @@
             </div>
             </div>
 
+        </div>
+
+        @*
+            Die Pfeile haengen am Bildschirm, nicht an der Buehne: die ist laenger als
+            jedes Handy hoch ist, sonst waeren sie zwei Bildschirme weit unten.
+        *@
+        <div class="pfeil-leiste" id="pfeil-leiste">
+            <a class="sechseck-pfeil sechseck-pfeil-links" id="pfeil-zurueck"
+               asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Vorherige.Slug"
+               title="Zurück zu @Model.Vorherige.Name" aria-label="Vorherige Quelle: @Model.Vorherige.Name">&lsaquo;</a>
             <a class="sechseck-pfeil sechseck-pfeil-rechts" id="pfeil-vor"
                asp-page="/Nachrichten/Index" asp-route-quelle="@Model.Naechste.Slug"
                title="Weiter zu @Model.Naechste.Name" aria-label="Nächste Quelle: @Model.Naechste.Name">&rsaquo;</a>
@@ -772,6 +784,14 @@
             const kasten = buehne.getBoundingClientRect();
             weiter(ereignis.clientX < kasten.left + kasten.width / 2 ? -1 : 1);
         });
+
+        /* ---------- Pfeile nur zeigen, solange die Buehne im Bild ist ---------- */
+        const pfeilLeiste = document.getElementById("pfeil-leiste");
+        if (pfeilLeiste && "IntersectionObserver" in window) {
+            new IntersectionObserver(beobachtet => {
+                pfeilLeiste.classList.toggle("ist-weg", !beobachtet[0].isIntersecting);
+            }).observe(buehne);
+        }
 
         /* ---------- Handy-Modus: Vollbild ---------- */
         const vollbildKnopf = document.getElementById("vollbild-knopf");
