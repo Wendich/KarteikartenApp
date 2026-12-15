@@ -350,6 +350,16 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   ingenieur.de, Trends der Zukunft, heise, Golem). Neue Quelle = eine Zeile
   `new("slug", "Name", "Feed-URL", "Webseite", "Text", Gruppe)`; die erste Zeile ist die Voreinstellung.
   Dazu `Streams` für die drei Livestreams (phoenix wurde entfernt).
+- **Vier Anzeigemodi** (seit Dezember 2026), umgeschaltet über die Knopfgruppe `data-ansicht-knopf`
+  in `Pages/Nachrichten/Index.cshtml`: `liste` (Vorgabe), `kacheln`, `zeitung`, `sternenlauf`. Die Meldungen
+  stehen **nur einmal** im HTML; umgeschaltet wird allein das Merkmal `data-ansicht` an `.meldungen-buehne`,
+  den Rest macht CSS im `<style>`-Block derselben Datei. Ohne JavaScript bleibt die Liste stehen. Die Wahl
+  liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`; das Skript steht bewusst direkt hinter der
+  Bühne statt im Abschnitt `Scripts`, sonst blitzt beim Laden kurz die Liste auf.
+  `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: `.meldungen-buehne` steht still und gibt mit
+  `perspective: 26rem` die Flucht vor, die Ebene darin ist mit `rotateX(38deg)` gekippt und wird in sich
+  gescrollt. Soll es flacher oder steiler wirken, sind nur diese beiden Werte plus das `padding` der Ebene
+  (bestimmt, wo die erste Meldung startet) zu ändern.
 - **Kein iframe:** tagesschau, ZDF, DW, Deutschlandfunk und NZZ verbieten das Einbetten
   (`X-Frame-Options`/`frame-ancestors`). Deshalb liest `Services/NachrichtenFeeds.cs` den offiziellen
   RSS-/Atom-Feed (RSS 2.0 und Atom, Vergleich über `Name.LocalName`), räumt HTML aus den Texten und legt das
