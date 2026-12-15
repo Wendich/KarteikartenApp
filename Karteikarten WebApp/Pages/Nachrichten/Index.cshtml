@@ -17,7 +17,8 @@
        darunter das Sechseck, das beim Quellenwechsel weiterdreht.
        ============================================================ */
 
-    .nachrichten-bereich { display: flex; flex-direction: column; gap: .7rem; }
+    /* gap: 0 – Tafel und Fenster sollen als ein Stück wirken, ohne Fuge dazwischen. */
+    .nachrichten-bereich { display: flex; flex-direction: column; gap: 0; }
 
     /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
     .nachrichten-bereich.ist-vollbild {
@@ -25,7 +26,6 @@
         inset: 0;
         z-index: 1040;
         padding: .45rem;
-        gap: .45rem;
         background-color: #04040a;
     }
     .nachrichten-bereich.ist-vollbild .infasivview { position: static; box-shadow: none; }
@@ -37,7 +37,7 @@
         top: 0;
         z-index: 3;
         padding: .3rem .4rem .35rem;
-        border-radius: .55rem;
+        border-radius: .55rem .55rem 0 0;
         background-color: #04040a;
         background-image:
             radial-gradient(1.4px 1.4px at 9% 24%, rgba(255,255,255,.75), transparent),
@@ -148,9 +148,17 @@
        der Achse und wird vom Skript aus der Breite berechnet. */
     .sechseck-buehne {
         position: relative;
-        height: min(72vh, 46rem);
+        /* Rund 65 Prozent laenger als zuvor (min(72vh, 46rem)): mehr Meldungen auf einen Blick. */
+        height: min(118vh, 76rem);
         overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
-        border-radius: .5rem;
+        border-radius: 0 0 .5rem .5rem;
+        background-color: #04040a;
+        background-image:
+            radial-gradient(1.3px 1.3px at 11% 8%, rgba(255,255,255,.55), transparent),
+            radial-gradient(1.1px 1.1px at 34% 4%, rgba(255,255,255,.4), transparent),
+            radial-gradient(1.5px 1.5px at 58% 11%, rgba(255,255,255,.5), transparent),
+            radial-gradient(1.1px 1.1px at 82% 6%, rgba(255,255,255,.35), transparent),
+            radial-gradient(1.2px 1.2px at 94% 15%, rgba(255,255,255,.45), transparent);
     }
     /* Fluchtpunkt bewusst auf einem eigenen Element, nicht auf dem beschneidenden. */
     .sechseck-rahmen {
@@ -165,11 +173,18 @@
         transform: translateZ(calc(var(--tiefe, 0px) * -1)) rotateY(var(--winkel, 0deg));
         transition: transform .75s cubic-bezier(.4, 0, .2, 1);
     }
+    /* Jede Seite steht mit ihrer Unterkante auf dem Boden und lehnt sich nach hinten.
+       Durch den Fluchtpunkt wird sie dadurch nach oben hin schmaler: der Stab laeuft
+       spitz zu, und die Meldungen liegen nach oben weg. --neigung ist der Winkel. */
     .sechseck-seite {
         position: absolute;
         inset: 0;
         backface-visibility: hidden;
-        transform: rotateY(calc(var(--seite) * 60deg)) translateZ(var(--tiefe, 0px));
+        transform-origin: 50% 100%;
+        transform:
+            rotateY(calc(var(--seite) * 60deg))
+            translateZ(var(--tiefe, 0px))
+            rotateX(var(--neigung, 15deg));
     }
     .sechseck-inhalt {
         position: absolute;
@@ -178,8 +193,9 @@
         overscroll-behavior: contain;
         padding: .9rem 1.1rem;
         border: 1px solid var(--bs-border-color);
-        border-radius: .5rem;
+        border-radius: 0 0 .5rem .5rem;
         background-color: var(--bs-body-bg);
+        scrollbar-width: thin;
     }
     /* Leere Seiten der Trommel: nur dunkles Blech, kurz im Vorbeidrehen sichtbar. */
     .sechseck-seite:not(.hat-inhalt) .sechseck-inhalt {
@@ -189,7 +205,7 @@
 
     .sechseck-pfeil {
         position: absolute;
-        top: 50%;
+        top: 70%;   /* 20 Prozent der Hoehe unter der Mitte */
         z-index: 4;
         transform: translateY(-50%);
         display: flex;
@@ -495,21 +511,34 @@
         const knoepfe = Array.from(document.querySelectorAll("[data-ansicht-knopf]"));
         const pfeilZurueck = document.getElementById("pfeil-zurueck");
         const pfeilVor = document.getElementById("pfeil-vor");
+        if (eintraege.length === 0) return;
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
+        const ANZAHL = eintraege.length;     // Quellen im Band
+        const SEITEN = seiten.length;        // Flaechen des Sechsecks
 
         let stelle = parseInt(buehne.dataset.stelle, 10) || 0;  // Platz der Quelle im Band
-        let seite = 0;                                          // sichtbare Seite der Trommel
-        let winkel = 0;                                         // Drehung in Grad
+        let seite = 0;                                          // Flaeche, die vorn steht
+        let winkel = 0;                                         // Drehung des Stabs in Grad
         let laeuft = false;
+
+        // Fertige Tafeln, Platz im Band -> Element zum Klonen. Titel gleich mit.
+        const tafeln = new Map();
+        const titel = new Map();
+
+        function name(i) {
+            const n = eintraege[i].querySelector(".infasivview-name");
+            return n ? n.textContent.trim() : "";
+        }
+        function adresse(i) { return eintraege[i].getAttribute("href"); }
 
         /* ---------- Ansicht (Liste, Kacheln, Zeitung, Sternenlauf) ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
             document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
             document.querySelectorAll(".meldungen-ebene").forEach(e => {
-                if (modus === "sternenlauf") { e.setAttribute("tabindex", "0"); e.scrollTop = 0; }
+                if (modus === "sternenlauf") { e.setAttribute("tabindex", "0"); }
                 else { e.removeAttribute("tabindex"); }
             });
             knoepfe.forEach(k => {
@@ -525,7 +554,7 @@
         knoepfe.forEach(k => k.addEventListener("click", () => ansichtAnwenden(k.dataset.ansichtKnopf, true)));
         ansichtAnwenden(gemerkteAnsicht(), false);
 
-        /* ---------- Band: gewählte Quelle in die Mitte ---------- */
+        /* ---------- Band: gewaehlte Quelle in die Mitte ---------- */
         function bandEinmitten() {
             const aktiv = band.querySelector(".ist-aktiv");
             if (aktiv) band.scrollLeft = aktiv.offsetLeft + aktiv.offsetWidth / 2 - band.clientWidth / 2;
@@ -534,8 +563,8 @@
         window.addEventListener("resize", bandEinmitten);
         window.addEventListener("load", bandEinmitten);
 
-        /* ---------- Sechseck: Abstand der Seiten von der Achse ----------
-           Beim regelmäßigen Sechseck ist das die halbe Breite mal Wurzel 3. */
+        /* ---------- Abstand der Seiten von der Achse ----------
+           Beim regelmaessigen Sechseck: halbe Breite mal Wurzel 3. */
         function tiefeSetzen() {
             const breite = buehne.clientWidth;
             buehne.style.setProperty("--tiefe", (breite / 2 * Math.sqrt(3)).toFixed(1) + "px");
@@ -543,99 +572,178 @@
         tiefeSetzen();
         window.addEventListener("resize", tiefeSetzen);
 
+        /* ---------- Tafeln auf die Flaechen legen ---------- */
+        function fuellen(flaeche, platz) {
+            const seiteEl = seiten[flaeche];
+            if (seiteEl.dataset.platz === String(platz)) return;   // liegt schon richtig
+            const topf = seiteEl.querySelector(".sechseck-inhalt");
+            const vorlage = tafeln.get(platz);
+            if (!vorlage) {
+                topf.replaceChildren();
+                seiteEl.classList.remove("hat-inhalt");
+                delete seiteEl.dataset.platz;
+                return;
+            }
+            topf.replaceChildren(vorlage.cloneNode(true));
+            topf.scrollTop = 0;
+            seiteEl.classList.add("hat-inhalt");
+            seiteEl.dataset.platz = String(platz);
+        }
+
+        // Die beiden Nachbarn links und rechts bereitlegen, damit beim Drehen
+        // nie eine leere Flaeche vorbeikommt.
+        function nachbarnFuellen() {
+            [-2, -1, 1, 2].forEach(d => {
+                const platz = ((stelle + d) % ANZAHL + ANZAHL) % ANZAHL;
+                const flaeche = ((seite + d) % SEITEN + SEITEN) % SEITEN;
+                fuellen(flaeche, platz);
+            });
+            ansichtAnwenden(gemerkteAnsicht(), false);
+        }
+
+        /* ---------- Alle Zeitungen im Hintergrund holen ----------
+           Drei gleichzeitig, damit der Server nicht auf einen Schlag zwoelf
+           Feeds nachschlagen muss. Die erste Tafel steht schon auf der Seite. */
+        async function allesLaden() {
+            const erste = seiten[0].querySelector(".sechseck-inhalt > *");
+            if (erste) {
+                const kopie = erste.cloneNode(true);
+                kopie.removeAttribute("id");
+                tafeln.set(stelle, kopie);
+                titel.set(stelle, document.title);
+                seiten[0].dataset.platz = String(stelle);
+            }
+
+            const offen = [];
+            for (let i = 0; i < ANZAHL; i++) if (i !== stelle) offen.push(i);
+
+            async function arbeiter() {
+                for (;;) {
+                    const i = offen.shift();
+                    if (i === undefined) return;
+                    try {
+                        const antwort = await fetch(adresse(i), { credentials: "same-origin" });
+                        if (!antwort.ok) continue;
+                        const geladen = new DOMParser().parseFromString(await antwort.text(), "text/html");
+                        const tafel = geladen.getElementById("nachrichten-tafel");
+                        if (!tafel) continue;
+                        tafel.removeAttribute("id");
+                        tafeln.set(i, tafel);
+                        titel.set(i, geladen.title);
+                    } catch { /* eine Quelle weniger, der Rest laeuft weiter */ }
+                    nachbarnFuellen();
+                }
+            }
+            await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+            nachbarnFuellen();
+        }
+        if (document.readyState === "complete") allesLaden();
+        else window.addEventListener("load", allesLaden);
+
         /* ---------- Weiterdrehen ---------- */
         function schrittImRing(von, nach) {
-            const n = eintraege.length;
             let d = nach - von;
-            if (d > n / 2) d -= n;
-            if (d < -n / 2) d += n;
+            if (d > ANZAHL / 2) d -= ANZAHL;
+            if (d < -ANZAHL / 2) d += ANZAHL;
             return d;
         }
 
-        async function wechseln(zielStelle, adresse) {
-            if (laeuft || zielStelle === stelle) return;
-            const schritt = schrittImRing(stelle, zielStelle);
+        function wechseln(ziel) {
+            if (laeuft || ziel === stelle || ziel < 0 || ziel >= ANZAHL) return;
+            if (!tafeln.has(ziel)) { window.location.href = adresse(ziel); return; }  // noch nicht geladen
+
+            const schritt = schrittImRing(stelle, ziel);
             if (schritt === 0) return;
             laeuft = true;
 
-            let neueTafel = null, neuerTitel = null, neueLinks = null;
-            try {
-                const antwort = await fetch(adresse, { credentials: "same-origin" });
-                if (!antwort.ok) throw new Error("Antwort " + antwort.status);
-                const geladen = new DOMParser().parseFromString(await antwort.text(), "text/html");
-                neueTafel = geladen.getElementById("nachrichten-tafel");
-                neuerTitel = geladen.title;
-                neueLinks = {
-                    zurueck: geladen.getElementById("pfeil-zurueck"),
-                    vor: geladen.getElementById("pfeil-vor")
-                };
-                if (!neueTafel) throw new Error("Tafel fehlt");
-            } catch {
-                // Netz weg oder Seite anders aufgebaut: ganz normal hinnavigieren.
-                window.location.href = adresse;
-                return;
-            }
-
-            const n = seiten.length;
-            const zielSeite = ((seite + schritt) % n + n) % n;
-            const alteSeite = seite;
-            const ziel = seiten[zielSeite];
-            const topf = ziel.querySelector(".sechseck-inhalt");
-            topf.replaceChildren(neueTafel);
-            ziel.classList.add("hat-inhalt");
-            topf.scrollTop = 0;
-
-            // Gemerkte Ansicht gilt auch für die frisch geladene Tafel.
+            const zielFlaeche = ((seite + schritt) % SEITEN + SEITEN) % SEITEN;
+            fuellen(zielFlaeche, ziel);
             ansichtAnwenden(gemerkteAnsicht(), false);
 
             winkel -= schritt * 60;
             trommel.style.setProperty("--winkel", winkel + "deg");
-            seite = zielSeite;
-            stelle = zielStelle;
+            seite = zielFlaeche;
+            stelle = ziel;
 
-            // Band, Pfeile, Titel und Adresse nachziehen.
             eintraege.forEach((e, i) => {
-                const aktiv = i === zielStelle;
+                const aktiv = i === ziel;
                 e.classList.toggle("ist-aktiv", aktiv);
                 if (aktiv) e.setAttribute("aria-current", "page"); else e.removeAttribute("aria-current");
             });
             bandEinmitten();
-            [["zurueck", pfeilZurueck], ["vor", pfeilVor]].forEach(([name, knopf]) => {
-                const frisch = neueLinks[name];
-                if (frisch && knopf) {
-                    knopf.setAttribute("href", frisch.getAttribute("href"));
-                    knopf.setAttribute("title", frisch.getAttribute("title") || "");
-                    knopf.setAttribute("aria-label", frisch.getAttribute("aria-label") || "");
-                }
-            });
-            if (neuerTitel) document.title = neuerTitel;
-            try { history.pushState({ stelle: zielStelle }, "", adresse); } catch { }
 
-            // Nach der Drehung die Rückseite leeren, damit nichts Altes stehen bleibt.
-            window.setTimeout(() => {
-                if (alteSeite !== zielSeite) {
-                    const alt = seiten[alteSeite];
-                    alt.querySelector(".sechseck-inhalt").replaceChildren();
-                    alt.classList.remove("hat-inhalt");
-                }
-                laeuft = false;
-            }, 800);
+            const vor = (ziel + 1) % ANZAHL;
+            const zurueck = (ziel - 1 + ANZAHL) % ANZAHL;
+            if (pfeilZurueck) {
+                pfeilZurueck.setAttribute("href", adresse(zurueck));
+                pfeilZurueck.setAttribute("title", "Zurück zu " + name(zurueck));
+                pfeilZurueck.setAttribute("aria-label", "Vorherige Quelle: " + name(zurueck));
+            }
+            if (pfeilVor) {
+                pfeilVor.setAttribute("href", adresse(vor));
+                pfeilVor.setAttribute("title", "Weiter zu " + name(vor));
+                pfeilVor.setAttribute("aria-label", "Nächste Quelle: " + name(vor));
+            }
+            if (titel.has(ziel)) document.title = titel.get(ziel);
+            try { history.pushState({ stelle: ziel }, "", adresse(ziel)); } catch { }
+
+            window.setTimeout(() => { laeuft = false; nachbarnFuellen(); }, 800);
         }
 
-        function klickFangen(element, zielStelle) {
+        function weiter(richtung) { wechseln(((stelle + richtung) % ANZAHL + ANZAHL) % ANZAHL); }
+
+        function klickFangen(element, zielGeber) {
             element.addEventListener("click", ereignis => {
                 if (ereignis.metaKey || ereignis.ctrlKey || ereignis.shiftKey || ereignis.button !== 0) return;
+                const ziel = zielGeber();
+                if (!tafeln.has(ziel)) return;      // noch nicht geladen: normaler Link
                 ereignis.preventDefault();
-                const stelleJetzt = typeof zielStelle === "function" ? zielStelle() : zielStelle;
-                wechseln(stelleJetzt, element.getAttribute("href"));
+                wechseln(ziel);
             });
         }
-        eintraege.forEach((e, i) => klickFangen(e, i));
-        if (pfeilZurueck) klickFangen(pfeilZurueck, () => (stelle - 1 + eintraege.length) % eintraege.length);
-        if (pfeilVor) klickFangen(pfeilVor, () => (stelle + 1) % eintraege.length);
+        eintraege.forEach((e, i) => klickFangen(e, () => i));
+        if (pfeilZurueck) klickFangen(pfeilZurueck, () => (stelle - 1 + ANZAHL) % ANZAHL);
+        if (pfeilVor) klickFangen(pfeilVor, () => (stelle + 1) % ANZAHL);
 
-        // Zurück-Taste des Browsers: einfach neu laden, das ist hier ehrlicher als raten.
         window.addEventListener("popstate", () => { window.location.reload(); });
+
+        /* ---------- Mausrad ----------
+           Über dem Band dreht jede Raste eine Zeitung weiter. Über den Meldungen
+           wird zuerst gelesen; erst wer am Anfang oder Ende angekommen ist und
+           weiterdreht, wechselt die Zeitung. So kommt sich beides nicht ins Gehege. */
+        let radSperre = 0;
+        function radWechsel(richtung) {
+            const jetzt = Date.now();
+            if (jetzt < radSperre) return;
+            radSperre = jetzt + 850;
+            weiter(richtung);
+        }
+
+        band.addEventListener("wheel", ereignis => {
+            if (Math.abs(ereignis.deltaY) < 1) return;
+            ereignis.preventDefault();
+            radWechsel(ereignis.deltaY > 0 ? 1 : -1);
+        }, { passive: false });
+
+        let randSumme = 0;
+        buehne.addEventListener("wheel", ereignis => {
+            const topf = ereignis.target.closest
+                ? (ereignis.target.closest(".sechseck-inhalt") || seiten[seite].querySelector(".sechseck-inhalt"))
+                : seiten[seite].querySelector(".sechseck-inhalt");
+            if (!topf) return;
+            const amEnde = topf.scrollTop + topf.clientHeight >= topf.scrollHeight - 2;
+            const amAnfang = topf.scrollTop <= 2;
+            if ((ereignis.deltaY > 0 && amEnde) || (ereignis.deltaY < 0 && amAnfang)) {
+                randSumme += ereignis.deltaY;
+                if (Math.abs(randSumme) > 150) {
+                    const richtung = randSumme > 0 ? 1 : -1;
+                    randSumme = 0;
+                    radWechsel(richtung);
+                }
+            } else {
+                randSumme = 0;
+            }
+        }, { passive: true });
 
         /* ---------- Handy-Modus: Vollbild ---------- */
         const vollbildKnopf = document.getElementById("vollbild-knopf");
@@ -647,7 +755,6 @@
                 vollbildKnopf.classList.toggle("ist-gewaehlt", an);
                 vollbildKnopf.textContent = an ? "✕ Vollbild beenden" : "⛶ Vollbild";
             }
-            // Die Trommel ist jetzt anders breit.
             tiefeSetzen();
             bandEinmitten();
         }

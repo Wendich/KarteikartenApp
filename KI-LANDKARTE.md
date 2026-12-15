@@ -360,22 +360,36 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Ansichten und den Vollbildmodus. Die gewaehlte Quelle wird vom Skript ueber `scrollLeft`
   mittig gehalten (beim Aufbau, bei `resize` und bei `load`). Die Tafel klebt mit
   `position: sticky` oben; im Vollbild wird daraus `position: static`.
-- **Sechseck-Trommel**: `.sechseck-buehne` beschneidet (`overflow: hidden`), darin liegt
+- **Sechseckiger Stab**: `.sechseck-buehne` beschneidet (`overflow: hidden`), darin liegt
   `.sechseck-rahmen` nur mit `perspective` – bewusst zwei Elemente, weil Beschnitt und
   Fluchtpunkt auf demselben Element in manchen Browsern Aerger machen. Darin `.sechseck`
   mit `transform-style: preserve-3d` und sechs `.sechseck-seite` auf
-  `rotateY(var(--seite) * 60deg) translateZ(var(--tiefe))`. `--tiefe` ist der Abstand der
-  Seiten von der Achse und wird vom Skript als `Breite / 2 * Wurzel(3)` gesetzt (regelmaessiges
-  Sechseck), bei jeder Groessenaenderung neu.
-- **Quellenwechsel ohne Neuladen**: Ein Klick auf Band oder Pfeil wird abgefangen, die Zielseite
-  per `fetch` geholt, mit `DOMParser` gelesen und daraus nur `#nachrichten-tafel` uebernommen
-  (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht ausfuehrbar). Die Tafel
-  kommt auf die Seite der Trommel, die nach vorn gedreht wird; danach `--winkel` um
+  `rotateY(var(--seite) * 60deg) translateZ(var(--tiefe)) rotateX(var(--neigung, 15deg))`
+  bei `transform-origin: 50% 100%`: jede Flaeche steht mit der Unterkante auf dem Boden und
+  lehnt sich nach hinten, wodurch der Stab durch den Fluchtpunkt nach oben spitz zulaeuft.
+  `--tiefe` ist der Abstand der Flaechen von der Achse, vom Skript als `Breite / 2 * Wurzel(3)`
+  gesetzt (regelmaessiges Sechseck), bei jeder Groessenaenderung neu. Hoehe der Buehne
+  `min(118vh, 76rem)`; Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
+  oben bzw. unten abgeflacht).
+- **Alle zwoelf Tafeln im Voraus**: Nach `load` holt das Skript die uebrigen elf Quellen per
+  `fetch` (drei gleichzeitig), liest sie mit `DOMParser` und legt nur `#nachrichten-tafel`
+  in die Map `tafeln` (Skripte laufen dabei nicht mit, DOMParser markiert sie als nicht
+  ausfuehrbar; das `id` wird am Klon entfernt, damit es im Dokument nur einmal vorkommt).
+  `nachbarnFuellen()` legt danach die Quellen bei `stelle ± 1` und `± 2` auf die Flaechen
+  `seite ± 1` und `± 2`, damit beim Drehen nie eine leere Flaeche vorbeikommt.
+  **Preis:** jeder Besucher der Seite loest elf weitere Seitenabrufe aus (die Feeds selbst
+  liegen im 10-Minuten-Zwischenspeicher, gerendert wird aber jedes Mal). Wird das zu viel,
+  waere der naechste Schritt eine Teilansicht, die nur die Tafel liefert.
+- **Quellenwechsel ohne Neuladen**: Klick auf Band oder Pfeil wird abgefangen, die fertige
+  Tafel kommt aus der Map auf die Flaeche, die nach vorn gedreht wird, danach `--winkel` um
   `Schritt * 60deg` weiter. Der Schritt ist der kuerzeste Weg im Ring der zwoelf Quellen,
   deshalb hoechstens 180 Grad. Anschliessend werden Band, Pfeile, `document.title` und per
-  `history.pushState` die Adresse nachgezogen; die alte Seite wird nach 800 ms geleert.
-  Schlaegt `fetch` fehl, navigiert die Seite ganz normal hin. Ohne JavaScript bleiben es
-  gewoehnliche Links.
+  `history.pushState` die Adresse nachgezogen. Ist eine Quelle noch nicht geladen, bleibt es
+  beim gewoehnlichen Link. Ohne JavaScript ebenso.
+- **Mausrad**: ueber dem Band dreht jede Raste eine Zeitung weiter (`preventDefault`, Sperre
+  850 ms). Ueber den Meldungen wird zuerst gelesen; erst wer am Anfang oder Ende der Liste
+  angekommen ist und weiter dreht, wechselt die Zeitung (Schwelle 150 px aufsummiert,
+  `overscroll-behavior: contain` verhindert, dass die Seite dahinter mitscrollt).
 - **Handy-Modus**: Der Knopf `#vollbild-knopf` setzt `.ist-vollbild` auf `#nachrichten-bereich`
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
   der Hoehe fuellen. Escape beendet ihn. Bewusst kein `requestFullscreen`: das kann iOS auf dem
@@ -389,7 +403,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
   Ebene aendern.
 - `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
-  am Ende der Liste rundum.
+  am Ende der Liste rundum. Die Pfeile sitzen auf `top: 70%` der Buehne, also 20 Prozent
+  unter deren Mitte.
 - **Kein iframe:** tagesschau, ZDF, DW, Deutschlandfunk und NZZ verbieten das Einbetten
   (`X-Frame-Options`/`frame-ancestors`). Deshalb liest `Services/NachrichtenFeeds.cs` den offiziellen
   RSS-/Atom-Feed (RSS 2.0 und Atom, Vergleich über `Name.LocalName`), räumt HTML aus den Texten und legt das
