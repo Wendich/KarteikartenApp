@@ -23,6 +23,11 @@ PROXY = "blueprinthub-modellzugang.service"
 # ngl/ncmoe: GPU-Schichten bzw. MoE-Experten-Schichten auf der CPU (Radeon VII, 16 GB VRAM).
 # ctx: Kontextgroesse in Tokens (pro Modell; Vorgabe 16384).
 # mems: RAM-Knoten. NUMA 0 gehoert der Website; alle Modelle laufen strikt auf NUMA 1 (seit 2026-12 92 GB).
+# Rechenkerne und Faeden des Modellcontainers. Vorgabe: Prozessor 2 (CPUs 48-95), damit die
+# Website Prozessor 1 fuer sich behaelt. Sehr grosse Modelle duerfen das je Eintrag ueber
+# "cpus"/"faeden" aufweiten; "mems" regelt davon unabhaengig die RAM-Knoten.
+KERNE_STANDARD = "48-95"
+FAEDEN_STANDARD = "24"
 MODELS = {
     "qwen35b": {
         "name": "Qwen 3.5 35B-A3B (Q6_K)",
@@ -34,8 +39,10 @@ MODELS = {
         # Hybrides Modell: nur jede 4. Schicht hat volle Attention, KV-Cache ~20 KiB/Token (256k ~5 GB VRAM).
         # ncmoe 32: VRAM ~15,4 GB beim Start, ~27 tok/s; 38k-Token-Test: 101 tok/s Einlesen, 17 tok/s Antwort.
         # Seit NUMA 1 92 GB hat: volles Kontextfenster 256k (n_ctx_train), dafuer mehr Experten im RAM.
-        "ngl": "99", "ncmoe": "32", "mems": "1", "ctx": "262144",
-        "frueher": [{"ngl": "99", "ctx": "16384", "ncmoe": "24"}, {"ngl": "99", "ctx": "65536", "ncmoe": "24"}],
+        "ngl": "99", "ncmoe": "32", "mems": "0,1", "ctx": "262144",
+        "frueher": [{"ngl": "99", "ctx": "262144", "ncmoe": "32", "mems": "1"},
+                    {"ngl": "99", "ctx": "16384", "ncmoe": "24", "mems": "1"},
+                    {"ngl": "99", "ctx": "65536", "ncmoe": "24", "mems": "1"}],
         "params": (34660610688, 34660610688),
     },
     "devstral24b": {
@@ -48,9 +55,12 @@ MODELS = {
         # Dichtes Modell, KV-Cache ~160 KiB/Token (~40 GiB bei 256k = offizielles Maximum laut Mistral;
         # die GGUF nennt 393216 per YaRN). Nur 6 der 40 Schichten auf der GPU (VRAM ~13,6 GB beim Start;
         # ngl 8 waren schon 16,5 GB), Rest auf NUMA 1 (~50 GB). Dadurch nur ~3 tok/s.
-        "ngl": "6", "ncmoe": "0", "mems": "1", "ctx": "262144",
+        "ngl": "6", "ncmoe": "0", "mems": "0,1", "ctx": "262144",
         # Frueher ausgelieferte Einstellungen: als laufender Ausgangszustand eines Wechsels weiter erlaubt.
-        "frueher": [{"ngl": "32", "ctx": "16384"}, {"ngl": "13", "ctx": "155648"}, {"ngl": "8", "ctx": "262144"}],
+        "frueher": [{"ngl": "6", "ctx": "262144", "mems": "1"},
+                    {"ngl": "32", "ctx": "16384", "mems": "1"},
+                    {"ngl": "13", "ctx": "155648", "mems": "1"},
+                    {"ngl": "8", "ctx": "262144", "mems": "1"}],
         "params": (23572403200, 23572403200),
     },
     "gptoss120b": {
@@ -63,8 +73,9 @@ MODELS = {
         # Seit NUMA 1 92 GB hat: Experten strikt dort (mems 1, ~58 GB), volles Modell-Kontextfenster 128k.
         # ncmoe 35: VRAM-Puffer fuer lange Eingaben. Mit ncmoe 34 stieg der VRAM beim Einlesen von 35k Tokens
         # kurz auf 17,14 von 17,16 GB (-fa off). ncmoe 33 war nicht schneller als 34 (~16 tok/s).
-        "ngl": "99", "ncmoe": "35", "mems": "1", "ctx": "131072",
-        "frueher": [{"ngl": "99", "ctx": "16384", "ncmoe": "30", "mems": "0,1"},
+        "ngl": "99", "ncmoe": "35", "mems": "0,1", "ctx": "131072",
+        "frueher": [{"ngl": "99", "ctx": "131072", "ncmoe": "35", "mems": "1"},
+                    {"ngl": "99", "ctx": "16384", "ncmoe": "30", "mems": "0,1"},
                     {"ngl": "99", "ctx": "131072", "ncmoe": "33", "mems": "1"},
                     {"ngl": "99", "ctx": "131072", "ncmoe": "34", "mems": "1"}],
         "params": (116829156672, 116829156672),
@@ -81,8 +92,8 @@ MODELS = {
         "files": [("gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf", 12907280096)],
         "manifest": ("unsloth/gemma-4-26B-A4B-it-GGUF", "c099eb48e663fd284577b04978a94ffccb261841", "UD-Q3_K_XL",
                      ["90a918830420e6a36e01c0d219e563f1d0ca7f223dffd90ad4e02ef4f3253fde"]),
-        "ngl": "99", "ncmoe": "0", "mems": "1", "ctx": "65536",
-        "frueher": [],
+        "ngl": "99", "ncmoe": "0", "mems": "0,1", "ctx": "65536",
+        "frueher": [{"ngl": "99", "ctx": "65536", "ncmoe": "0", "mems": "1"}],
         "params": (25233142046, 25233142046),
     },
 }
@@ -243,7 +254,8 @@ def identify(container, legacy=False):
 def validate(container, legacy=False, laufend=False):
     name = identify(container, legacy)
     host = container["HostConfig"]
-    required = {"NetworkMode": "host", "IpcMode": "host", "CpusetCpus": "48-95",
+    required = {"NetworkMode": "host", "IpcMode": "host",
+                "CpusetCpus": ALL[name].get("cpus", KERNE_STANDARD),
                 "ShmSize": 8589934592, "Privileged": False, "Memory": 0}
     if any(host.get(key) != value for key, value in required.items()):
         raise Refused("Host-, Speicher- oder CPU-Konfiguration wurde veraendert.")
@@ -270,7 +282,7 @@ def validate(container, legacy=False, laufend=False):
         raise Refused("Modell-, Geheimnis- oder ROCm-Bibliotheksbindung wurde veraendert.")
     args = container["Args"]
     checks = {"--api-key-file": "/secrets/api-key", "-c": "", "-ngl": "",
-              "-ncmoe": "", "-t": "24", "-fa": "off",
+              "-ncmoe": "", "-t": ALL[name].get("faeden", FAEDEN_STANDARD), "-fa": "off",
               "--load-mode": "none", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
     if not legacy or name == "122b":
@@ -398,12 +410,14 @@ def create(name):
     command("docker", "create", "--name", "llama", "--restart", "always",
             "--network", "host", "--ipc", "host", "--security-opt", "label=disable",
             "--device", "/dev/kfd", "--device", "/dev/dri", "--group-add", "video",
-            "--cpuset-cpus", "48-95", "--cpuset-mems", model["mems"], "--shm-size", "8g",
+            "--cpuset-cpus", model.get("cpus", KERNE_STANDARD),
+            "--cpuset-mems", model["mems"], "--shm-size", "8g",
             "-e", "LLAMA_CACHE=/models", "-e", "HSA_OVERRIDE_GFX_VERSION=9.0.6",
             "-v", "/srv/models:/models", "-v", "/srv/llama:/secrets:ro",
             "-v", str(Path.home() / "rocblas-633/library") + ":/opt/rocm/lib/rocblas/library:ro",
             IMAGE, "llama-server", "-m", model["path"], "--alias", model["id"],
-            "-ngl", model["ngl"], "-ncmoe", model["ncmoe"], "-t", "24", "-c", ctx(name),
+            "-ngl", model["ngl"], "-ncmoe", model["ncmoe"],
+            "-t", model.get("faeden", FAEDEN_STANDARD), "-c", ctx(name),
             "-np", "1", "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "127.0.0.1", "--port", "8081")

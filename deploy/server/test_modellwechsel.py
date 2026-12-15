@@ -17,7 +17,8 @@ import modellzugang as proxy
 def container(name="122b", legacy=False):
     model = manager.ALL[name]
     args = ["-m", model["path"], "--alias", model["id"], "-ngl", model["ngl"],
-            "-ncmoe", model["ncmoe"], "-t", "24", "-c", manager.ctx(name), "-np", "1",
+            "-ncmoe", model["ncmoe"], "-t", model.get("faeden", manager.FAEDEN_STANDARD),
+            "-c", manager.ctx(name), "-np", "1",
             "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
             "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "0.0.0.0" if legacy else "127.0.0.1",
@@ -27,7 +28,8 @@ def container(name="122b", legacy=False):
     return {"Image": manager.IMAGE, "Path": "llama-server", "Args": args,
             "Config": {"Env": ["LLAMA_CACHE=/models", "HSA_OVERRIDE_GFX_VERSION=9.0.6"]},
             "State": {"Status": "running", "OOMKilled": False, "Restarting": False},
-            "HostConfig": {"NetworkMode": "host", "IpcMode": "host", "CpusetCpus": "48-95",
+            "HostConfig": {"NetworkMode": "host", "IpcMode": "host",
+                           "CpusetCpus": model.get("cpus", manager.KERNE_STANDARD),
                            "CpusetMems": model["mems"], "ShmSize": 8589934592, "Privileged": False,
                            "Memory": 0, "CapAdd": None, "DeviceRequests": None,
                            "SecurityOpt": ["label=disable"], "GroupAdd": ["video"],
@@ -255,7 +257,7 @@ class ManagerTests(unittest.TestCase):
         self.assertIn("/srv/llama:/secrets:ro", args)
         self.assertNotIn("-hf", args)
         self.assertNotIn("--api-key", args)
-        self.assertEqual(args[args.index("--cpuset-mems") + 1], "1")
+        self.assertEqual(args[args.index("--cpuset-mems") + 1], "0,1")
 
     def test_switch_stops_one_model_before_starting_next(self):
         calls = []
