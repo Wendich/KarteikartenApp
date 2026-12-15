@@ -21,5 +21,14 @@ public class Benutzer
     [Display(Name = "Anzeigename")]
     public string AnzeigeName { get; set; } = "";
 
+    /// <summary>Fehlversuche im laufenden Zaehlfenster (siehe Services/Anmeldesperre.cs).</summary>
+    public int Fehlversuche { get; set; }
+
+    /// <summary>Zeitpunkt des letzten Fehlversuchs; aelter als das Fenster = Zaehlung beginnt neu.</summary>
+    public DateTime? LetzterFehlversuch { get; set; }
+
+    /// <summary>Gesetzt, solange das Konto nach zu vielen Fehlversuchen gesperrt ist.</summary>
+    public DateTime? GesperrtBis { get; set; }
+
     public DateTime Erstellt { get; set; } = DateTime.Now;
 }

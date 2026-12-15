@@ -40,15 +40,37 @@ public class LoginModel : PageModel
     {
         var name = (Benutzername ?? "").Trim();
         var benutzer = await _db.Benutzer.FirstOrDefaultAsync(b => b.Benutzername == name);
+        // Gesperrt: gar nicht erst rechnen. Das stoppt auch Versuche, die über viele
+        // IP-Adressen verteilt kommen und deshalb an der Ratenbremse vorbeilaufen.
+        if (Anmeldesperre.IstGesperrt(benutzer, out var gesperrtBis))
+        {
+            Fehler = Anmeldesperre.Meldung(gesperrtBis);
+            return Page();
+        }
         // Auch bei unbekanntem Namen hashen, damit die Antwortzeit nichts verrät.
         var hashOk = benutzer is null
             ? PasswortHasher.Pruefen(Passwort ?? "", PasswortHasher.Hashen("platzhalter")) && false
             : PasswortHasher.Pruefen(Passwort ?? "", benutzer.PasswortHash);
         if (benutzer is null || !hashOk)
         {
+            if (benutzer is not null)
+            {
+                Anmeldesperre.FehlversuchZaehlen(benutzer);
+                await _db.SaveChangesAsync();
+            }
             Fehler = "Benutzername oder Passwort ist falsch.";
             return Page();
         }
+
+        // Erfolg: Zähler leeren und einen noch schwach gehashten Wert still anheben.
+        var geaendert = Anmeldesperre.Zuruecksetzen(benutzer);
+        if (PasswortHasher.MussErneuertWerden(benutzer.PasswortHash))
+        {
+            benutzer.PasswortHash = PasswortHasher.Hashen(Passwort ?? "");
+            geaendert = true;
+        }
+        if (geaendert)
+            await _db.SaveChangesAsync();
 
         var identity = KontoIdentitaet.Erstellen(benutzer);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));

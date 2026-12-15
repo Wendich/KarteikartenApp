@@ -44,15 +44,28 @@ public class PasswortZuruecksetzenModel : PageModel
 
         var name = (Benutzername ?? "").Trim();
         var benutzer = await _db.Benutzer.FirstOrDefaultAsync(b => b.Benutzername == name);
+        // Dieselbe Kontosperre wie bei der Anmeldung: sonst waere das Zuruecksetzen
+        // der bequemere Weg, einen Code durchzuprobieren.
+        if (Anmeldesperre.IstGesperrt(benutzer, out var gesperrtBis))
+        {
+            Fehler = Anmeldesperre.Meldung(gesperrtBis);
+            return Page();
+        }
         // Auch bei unbekanntem Konto rechnen, damit die Antwortzeit nichts verrät.
         var ok = benutzer is null
             ? Wiederherstellung.Pruefen(Code, PasswortHasher.Hashen("platzhalter")) && false
             : Wiederherstellung.Pruefen(Code, benutzer.WiederherstellungsHash);
         if (benutzer is null || !ok)
         {
+            if (benutzer is not null)
+            {
+                Anmeldesperre.FehlversuchZaehlen(benutzer);
+                await _db.SaveChangesAsync();
+            }
             Fehler = Allgemein;
             return Page();
         }
+        Anmeldesperre.Zuruecksetzen(benutzer);
 
         var neuerCode = Wiederherstellung.NeuerCode();
         benutzer.PasswortHash = PasswortHasher.Hashen(NeuesPasswort);

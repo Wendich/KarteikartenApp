@@ -457,6 +457,10 @@ using (var scope = app.Services.CreateScope())
     db.Database.ExecuteSqlRaw("UPDATE \"Benutzer\" SET \"AnzeigeName\" = \"Benutzername\" WHERE \"AnzeigeName\" <> \"Benutzername\";");
 
     DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "WiederherstellungsHash", "TEXT NOT NULL DEFAULT ''");
+    // Kontosperre nach zu vielen Fehlversuchen (Services/Anmeldesperre.cs).
+    DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "Fehlversuche", "INTEGER NOT NULL DEFAULT 0");
+    DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "LetzterFehlversuch", "TEXT NULL");
+    DatenbankSchema.SpalteErgaenzen(db, "Benutzer", "GesperrtBis", "TEXT NULL");
 
     // Bedeutungs-Vektoren der semantischen Suche. EnsureCreated legt in einer schon
     // vorhandenen Datenbank keine neuen Tabellen an – deshalb hier von Hand.

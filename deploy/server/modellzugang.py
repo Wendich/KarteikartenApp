@@ -4,6 +4,10 @@ import hmac
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import socket
+import subprocess
+import sys
+import threading
 
 from modellwechsel import STATE, Refused, admission_lock, credentials
 
@@ -117,8 +121,44 @@ class Server(ThreadingHTTPServer):
         pass
 
 
+def tailscale_addresses():
+    """Addresses of the tailscale0 interface, empty when the device is absent."""
+    found = []
+    for family, flag, schalter in ((socket.AF_INET, "inet", "-4"), (socket.AF_INET6, "inet6", "-6")):
+        try:
+            output = subprocess.run(["ip", "-o", schalter, "addr", "show", "dev", "tailscale0"],
+                                    capture_output=True, text=True, timeout=5, check=False).stdout
+        except OSError:
+            continue
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) > 3 and parts[2] == flag:
+                address = parts[3].split("/")[0]
+                if address and not address.startswith("fe80"):
+                    found.append((family, address))
+    return found
+
+
+def serve(family, address, port=8080):
+    """One listening socket; several run side by side in threads."""
+    class Bound(Server):
+        address_family = family
+
+    with Bound((address, port), Handler) as server:
+        print(f"lauscht auf {address}:{port}", flush=True)
+        server.serve_forever()
+
+
 if __name__ == "__main__":
     credentials()
     # Existing inference endpoint only; there is deliberately no HTTP model-switch/Docker API.
-    with Server(("0.0.0.0", 8080), Handler) as server:
-        server.serve_forever()
+    # Deliberately NOT 0.0.0.0: the website and LibreChat reach it over the loopback
+    # device, direct clients such as Aider over Tailscale. Nothing else needs to see it,
+    # and the host has no firewall of its own.
+    endpoints = [(socket.AF_INET, "127.0.0.1")] + tailscale_addresses()
+    threads = [threading.Thread(target=serve, args=(family, address), daemon=True)
+               for family, address in endpoints]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
