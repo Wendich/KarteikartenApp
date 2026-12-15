@@ -2577,3 +2577,53 @@ html[data-bs-theme] .notiz-kachel .btn[class*="btn-outline-"] {
   --bs-btn-disabled-color: #9c9486;
   --bs-btn-disabled-border-color: var(--bh-papier-rand);
 }
+
+/* ===== Karteireiter: der gewählte Reiter ist ganz ummantelt =====================
+   Bootstrap lässt den aktiven Reiter unten offen und setzt ihn auf die Grundfarbe
+   des Rumpfes – auf diesem Untergrund sah er dadurch nur halb umrandet aus, und das
+   Blatt darunter hatte gar keinen Rahmen. Hier bekommt der aktive Reiter die
+   Manila-Farbe rundherum, und das Blatt darunter schließt als ein Stück daran an.
+   Betrifft die Reiter über „Stapel anlegen“ (Pages/Shared/_StapelAnlegenTabs.cshtml). */
+html[data-bs-theme] .nav-tabs {
+  --bs-nav-tabs-border-color: var(--bh-riss-zart);
+  --bs-nav-tabs-border-radius: 0.45rem;
+  --bs-nav-link-color: #dfe8ee;
+  --bs-nav-link-hover-color: #ffffff;
+  --bs-nav-tabs-link-hover-border-color: var(--bh-riss-zart) var(--bh-riss-zart) var(--bh-riss-zart);
+  --bs-nav-tabs-link-active-color: var(--bh-reiter-schrift);
+  --bs-nav-tabs-link-active-bg: var(--bh-reiter);
+  --bs-nav-tabs-link-active-border-color: var(--bh-reiter);
+}
+
+html[data-bs-theme] .nav-tabs .nav-link {
+  border-bottom-color: transparent;
+}
+
+html[data-bs-theme] .nav-tabs .nav-link.active {
+  font-weight: 600;
+  /* Auch unten die Manila-Farbe: so ist der Reiter rundum geschlossen. */
+  border-bottom-color: var(--bh-reiter);
+}
+
+/* Das Blatt unter den Reitern: gleicher Rahmen, nur oben offen – Reiter und Blatt
+   lesen sich dadurch als ein Stück Papier. */
+html[data-bs-theme] .nav-tabs + .tab-content {
+  background-color: var(--bh-flaeche);
+  border: 1px solid var(--bh-riss-zart);
+  border-top: none;
+  border-radius: 0 0 0.45rem 0.45rem;
+  padding: 1rem;
+}
+
+/* Die Pillen-Reiter (Notizen, Community) tragen dieselbe Farbe wie der aktive
+   Karteireiter, statt Bootstraps Blau. */
+html[data-bs-theme] .nav-pills {
+  --bs-nav-pills-link-active-bg: var(--bh-reiter);
+  --bs-nav-pills-link-active-color: var(--bh-reiter-schrift);
+  --bs-nav-link-color: #dfe8ee;
+  --bs-nav-link-hover-color: #ffffff;
+}
+
+html[data-bs-theme] .nav-pills .nav-link.active {
+  font-weight: 600;
+}
