@@ -1,12 +1,93 @@
 /* ### AUSBAUSTAND 2026-10-24-A (Bilder, Umdreh-Animation, Scroll-Fix) ### */
 
-/* Schrift und Zeilenabstand für die ganze Seite (2026-12-05):
-   Times New Roman, etwas größer, Zeilenabstand = Schrifthöhe + 0,25 mm. */
+/* ===================================================================
+   Gestaltung „Reißbrett und Karteikasten“ (2026-12-15)
+   -------------------------------------------------------------------
+   Der Name der Seite ist das Gestaltungsthema: Eine Blaupause ist eine
+   technische Zeichnung auf tiefem Papier. Darauf liegen die Karteikarten
+   als warmes Papier. Zwei Materialien statt überall derselben Kachel:
+
+     Reißbrett  = der Seitenuntergrund, tief und kühl, mit sehr feinem
+                  Raster. Darauf steht helle Schrift.
+     Kartei     = Karteikarten und Notizen, warmes Papier, eigene Fläche,
+                  leichter Schatten, Manila-Reiter für die Lerngruppen.
+
+   Alle Farben werden aus der im Design-Knopf gewählten Farbe abgeleitet
+   (--seiten-farbe, gesetzt in _Layout.cshtml). Jede der zehn Farben
+   ergibt ein eigenes Reißbrett; die Struktur bleibt gleich.
+   =================================================================== */
+
+/* --- Schriften, selbst ausgeliefert (kein fremdes CDN) ---------------
+   IBM Plex Sans   – Oberfläche: Leiste, Knöpfe, Formulare, Badges.
+   Source Serif 4  – Lesetext: Kartenseiten, Notizen, Fließtext.
+   Beide stehen unter der SIL Open Font License 1.1,
+   Lizenztexte in wwwroot/fonts/lizenzen/. */
+@font-face {
+  font-family: "IBM Plex Sans Var";
+  src: url("../fonts/ibm-plex-sans-var.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Var";
+  src: url("../fonts/ibm-plex-sans-var-italic.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4 Var";
+  src: url("../fonts/source-serif-4-var.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4 Var";
+  src: url("../fonts/source-serif-4-var-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
-  --bh-schrift: "Times New Roman", Times, "Liberation Serif", "Nimbus Roman", serif;
+  /* Oberflächenschrift. Der Name --bh-schrift bleibt, damit alle
+     bestehenden Regeln weiter greifen; der Inhalt ist jetzt die Grotesk. */
+  --bh-schrift: "IBM Plex Sans Var", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  /* Leseschrift für Kartenseiten, Notizen und längeren Fließtext. */
+  --bh-schrift-lese: "Source Serif 4 Var", "Source Serif 4", "Times New Roman", Times, serif;
+  /* Zeilenabstand wie bisher eingestellt: Schrifthöhe + 0,25 mm. */
   --bh-zeile: calc(1em + 0.25mm);
+  /* Nur für Flächen, auf denen Text wirklich in Blöcken fließt
+     (Notizeditor, Kartenseiten, Info-Wiki). Auf 1 gesetzt wäre alles
+     wieder wie zuvor. */
+  --bh-zeile-lese: 1.45;
   --bs-font-sans-serif: var(--bh-schrift);
   --bs-body-font-family: var(--bh-schrift);
+
+  /* --- Reißbrett: Grundtöne, abgeleitet aus --seiten-farbe -----------
+     Ohne gewählte Farbe (Design „Dunkel“) bleibt es ein neutrales
+     Schiefergrau – dieselbe Struktur, nur ohne Farbstich. */
+  --seiten-farbe: #5b6b7a;
+  --bh-grund: color-mix(in oklab, var(--seiten-farbe) 20%, #0a1319);
+  --bh-tief: color-mix(in oklab, var(--seiten-farbe) 12%, #060b10);
+  --bh-flaeche: color-mix(in oklab, var(--seiten-farbe) 15%, #121b23);
+  --bh-flaeche-hoch: color-mix(in oklab, var(--seiten-farbe) 22%, #18222b);
+  /* Risslinie: der helle Strich der Blaupause. Rahmen, Trenner, Nebentext. */
+  --bh-riss: color-mix(in oklab, var(--seiten-farbe) 45%, #cfe4f2);
+  --bh-riss-zart: color-mix(in oklab, var(--bh-riss) 28%, transparent);
+  --bh-riss-leise: color-mix(in oklab, var(--bh-riss) 7%, transparent);
+
+  /* --- Kartei: warmes Papier und Manila-Reiter ---------------------- */
+  --bh-papier: #f4efe3;
+  --bh-papier-rand: #ded5c2;
+  --bh-papier-schrift: #23201a;
+  --bh-reiter: #e8a33d;
+  --bh-reiter-schrift: #3a2605;
 }
 
 html {
@@ -1175,128 +1256,224 @@ a.gruppen-badge:hover {
   background: #f8f9fa;
 }
 
-/* ===== Appweiter Dark Mode ===== */
+/* ===== Die beiden Materialien =====
+   Alles auf der Seite ist entweder Papier (Karteikarten, Notizen – warm,
+   eigene Fläche, leichter Schatten) oder Fläche (Bedienelemente, Panels,
+   Eingaben – dunkel, Haarlinie, flach). Daran erkennt man auf einen Blick,
+   was Inhalt ist und was Werkzeug. Früher sah beides gleich aus. */
 
-html[data-bs-theme="dark"] {
+/* --- Fläche: Bootstrap-Bausteine auf das Reißbrett abstimmen ---------
+   Ohne das verschwinden Karten und Eingabefelder im Untergrund, weil
+   Bootstrap ihnen im dunklen Thema die Körperfarbe gibt. */
+html[data-bs-theme] {
   color-scheme: dark;
+  --bs-card-bg: var(--bh-flaeche);
+  --bs-card-border-color: var(--bh-riss-zart);
+  --bs-card-cap-bg: color-mix(in oklab, var(--seiten-farbe) 18%, transparent);
+  --bs-tertiary-bg: var(--bh-flaeche);
+  --bs-secondary-bg: var(--bh-flaeche-hoch);
+  --bs-dropdown-bg: var(--bh-flaeche-hoch);
+  --bs-dropdown-border-color: var(--bh-riss-zart);
+  --bs-dropdown-link-color: #eef4f8;
+  --bs-dropdown-link-hover-bg: var(--bh-riss-zart);
+  --bs-dropdown-link-active-bg: var(--bh-reiter);
+  --bs-dropdown-link-active-color: var(--bh-reiter-schrift);
+  --bs-list-group-bg: var(--bh-flaeche);
+  --bs-list-group-border-color: var(--bh-riss-zart);
+  --bs-list-group-color: #eef4f8;
+  --bs-list-group-action-hover-bg: var(--bh-flaeche-hoch);
+  --bs-modal-bg: var(--bh-flaeche);
+  --bs-modal-border-color: var(--bh-riss-zart);
+  --bs-accordion-bg: var(--bh-flaeche);
+  --bs-accordion-button-bg: var(--bh-flaeche);
+  --bs-accordion-button-active-bg: var(--bh-flaeche-hoch);
+  --bs-accordion-button-color: #eef4f8;
+  --bs-accordion-button-active-color: #ffffff;
+  --bs-accordion-border-color: var(--bh-riss-zart);
+  --bs-progress-bg: var(--bh-riss-zart);
+  --bs-border-radius: 0.45rem;
+  --bs-border-radius-sm: 0.3rem;
+  --bs-border-radius-lg: 0.6rem;
 }
 
-html[data-bs-theme="dark"] body {
-  background-color: #171c20;
-  color: #e2e7e9;
+/* Eingabefelder sind Werkzeug, nicht Untergrund: eine Spur heller als die
+   Fläche, mit Risslinie als Rand und Manila-Ring beim Hineinklicken. */
+html[data-bs-theme] .form-control,
+html[data-bs-theme] .form-select,
+html[data-bs-theme] .input-group-text {
+  background-color: var(--bh-flaeche-hoch);
+  border-color: var(--bh-riss-zart);
+  color: #eef4f8;
 }
 
-html[data-bs-theme="dark"] .footer {
-  border-color: #39434a !important;
+html[data-bs-theme] .form-control::placeholder {
+  color: color-mix(in oklab, var(--bh-riss) 75%, transparent);
 }
 
-html[data-bs-theme="dark"] .karte-seite {
-  background: #242b30;
-  border-color: #46525a;
-  color: #edf1f2;
+html[data-bs-theme] .form-control:focus,
+html[data-bs-theme] .form-select:focus {
+  background-color: var(--bh-flaeche-hoch);
+  border-color: var(--bh-reiter);
+  color: #ffffff;
+  box-shadow: 0 0 0 0.12rem color-mix(in oklab, var(--bh-reiter) 40%, transparent);
 }
 
-html[data-bs-theme="dark"] .karte-seite.rueckseite {
-  background: #1d2429;
-  border-color: #59646b;
+html[data-bs-theme] .form-check-input {
+  background-color: var(--bh-flaeche-hoch);
+  border-color: var(--bh-riss-zart);
 }
 
-html[data-bs-theme="dark"] .kachel,
-html[data-bs-theme="dark"] .notiz-kachel {
-  background-color: #252d32;
-  color: #e2e7e9;
+html[data-bs-theme] .form-check-input:checked {
+  background-color: var(--bh-reiter);
+  border-color: var(--bh-reiter);
 }
 
-html[data-bs-theme="dark"] .kachel.text-dark,
-html[data-bs-theme="dark"] .kachel.text-dark h2,
-html[data-bs-theme="dark"] .notiz-kachel.text-dark,
-html[data-bs-theme="dark"] .notiz-kachel .stretched-link-titel {
-  color: #f1f5f6 !important;
+/* Der Fokusrahmen folgt jetzt der Manila-Farbe statt reinem Weiß+Blau. */
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus,
+.form-control:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.12rem var(--bh-grund), 0 0 0 0.26rem var(--bh-reiter);
 }
 
-html[data-bs-theme="dark"] .toolbar,
-html[data-bs-theme="dark"] .parameter-panel,
-html[data-bs-theme="dark"] .bild-feld,
-html[data-bs-theme="dark"] .sidebar {
-  background-color: #20272c;
-  border-color: #414c53;
-  color: #e2e7e9;
+/* Hinweiskästen: eine Risslinie links statt einer bunten Vollfläche. */
+html[data-bs-theme] .alert {
+  background-color: var(--bh-flaeche);
+  border: 1px solid var(--bh-riss-zart);
+  border-left: 3px solid var(--bh-riss);
+  color: #eef4f8;
 }
 
-html[data-bs-theme="dark"] .editor-area,
-html[data-bs-theme="dark"] .bild-rahmen,
-html[data-bs-theme="dark"] .bild-vorschau,
-html[data-bs-theme="dark"] pre.bg-white {
-  background-color: #171d21;
-  border-color: #465159;
-  color: #e4e9eb;
+html[data-bs-theme] .alert-warning { border-left-color: var(--bh-reiter); }
+html[data-bs-theme] .alert-danger { border-left-color: #e8736b; }
+html[data-bs-theme] .alert-success { border-left-color: #6cc39a; }
+
+/* --- Papier: Karteikarten, Notizzettel, Notizeditor ------------------ */
+html[data-bs-theme] .kachel,
+html[data-bs-theme] .notiz-kachel,
+html[data-bs-theme] .karte-seite,
+html[data-bs-theme] .editor-area {
+  background-color: var(--bh-papier);
+  border: 1px solid var(--bh-papier-rand);
+  color: var(--bh-papier-schrift);
 }
 
-html[data-bs-theme="dark"] .card .bg-light.rounded {
-  background-color: #293238 !important;
-  color: #e4e9eb;
+html[data-bs-theme] .kachel.text-dark,
+html[data-bs-theme] .kachel.text-dark h2,
+html[data-bs-theme] .kachel .card-text,
+html[data-bs-theme] .notiz-kachel.text-dark,
+html[data-bs-theme] .notiz-kachel .stretched-link-titel,
+html[data-bs-theme] .karte-seite {
+  color: var(--bh-papier-schrift) !important;
 }
 
-html[data-bs-theme="dark"] .toolbar .sep {
-  background-color: #58636a;
+/* Die Rückseite ist dasselbe Papier, nur gewendet: etwas tiefer getönt,
+   damit man im Lernmodus sofort sieht, dass man die Antwort sieht. */
+html[data-bs-theme] .karte-seite.rueckseite {
+  background-color: #e9e1cf;
+  border-color: #cdc1a9;
+  border-style: solid;
 }
 
-html[data-bs-theme="dark"] .chat-link {
-  color: #dce3e6;
+/* --- Fläche: Werkzeugleisten, Panels, kleine Schalter --------------- */
+html[data-bs-theme] .toolbar,
+html[data-bs-theme] .parameter-panel,
+html[data-bs-theme] .bild-feld,
+html[data-bs-theme] .sidebar,
+html[data-bs-theme] .wetter-feld {
+  background-color: var(--bh-flaeche);
+  border-color: var(--bh-riss-zart);
+  color: #eef4f8;
 }
 
-html[data-bs-theme="dark"] .chat-link:hover,
-html[data-bs-theme="dark"] .modell-tab,
-html[data-bs-theme="dark"] .tag-chip {
-  background-color: #303a40;
-  border-color: #4c5a62;
-  color: #e0e6e8;
+html[data-bs-theme] .sidebar {
+  border-right: 1px solid var(--bh-riss-zart);
 }
 
-html[data-bs-theme="dark"] .nachricht.assistent .inhalt,
-html[data-bs-theme="dark"] .kopier-btn,
-html[data-bs-theme="dark"] .editor-area pre,
-html[data-bs-theme="dark"] .tag-chip {
-  background-color: #293238;
-  color: #e0e6e8;
+html[data-bs-theme] .toolbar .sep {
+  background-color: var(--bh-riss-zart);
 }
 
-html[data-bs-theme="dark"] .kopier-btn {
-  border-color: #4c5960;
+html[data-bs-theme] .bild-rahmen,
+html[data-bs-theme] .bild-vorschau,
+html[data-bs-theme] .karten-liste-bild,
+html[data-bs-theme] pre.bg-white {
+  background-color: var(--bh-flaeche-hoch);
+  border-color: var(--bh-riss-zart);
+  color: #eef4f8;
 }
 
-html[data-bs-theme="dark"] .kopier-btn:hover,
-html[data-bs-theme="dark"] .modell-tab:hover,
-html[data-bs-theme="dark"] .tag-chip:hover {
-  background-color: #39464d;
+html[data-bs-theme] .card .bg-light.rounded,
+html[data-bs-theme] .editor-area pre {
+  background-color: color-mix(in oklab, var(--bh-papier-schrift) 8%, transparent) !important;
+  color: inherit;
 }
 
-html[data-bs-theme="dark"] .parameter-inhalt {
-  border-color: #414c53;
+html[data-bs-theme] .chat-link,
+html[data-bs-theme] .modell-tab,
+html[data-bs-theme] .tag-chip,
+html[data-bs-theme] .kopier-btn,
+html[data-bs-theme] .nachricht.assistent .inhalt {
+  background-color: var(--bh-flaeche-hoch);
+  border-color: var(--bh-riss-zart);
+  color: #eef4f8;
 }
 
-html[data-bs-theme="dark"] .parameter-chip {
-  background: #173b57;
-  color: #a9d6fa;
+html[data-bs-theme] .chat-link:hover,
+html[data-bs-theme] .modell-tab:hover,
+html[data-bs-theme] .tag-chip:hover,
+html[data-bs-theme] .kopier-btn:hover {
+  background-color: color-mix(in oklab, var(--bh-riss) 20%, var(--bh-flaeche-hoch));
+  color: #ffffff;
 }
 
-html[data-bs-theme="dark"] .parameter-label,
-html[data-bs-theme="dark"] .editor-area blockquote {
-  color: #c4cdd1;
+/* Eigene Nachricht im Chat: die Manila-Farbe markiert „von mir“. */
+html[data-bs-theme] .nachricht.user .inhalt {
+  background-color: var(--bh-reiter);
+  color: var(--bh-reiter-schrift);
 }
 
-html[data-bs-theme="dark"] .denkprozess-text {
-  background: #2b2937;
-  color: #e4e0f1;
+html[data-bs-theme] .chat-link.active,
+html[data-bs-theme] .modell-tab.aktiv,
+html[data-bs-theme] .tag-chip.aktiv {
+  background-color: var(--bh-reiter);
+  border-color: var(--bh-reiter);
+  color: var(--bh-reiter-schrift);
 }
 
-html[data-bs-theme="dark"] .farb-punkt {
-  border-color: #171c20;
+html[data-bs-theme] .modell-tab.aktiv .modell-tab-modell,
+html[data-bs-theme] .tag-chip.aktiv .text-muted {
+  color: color-mix(in oklab, var(--bh-reiter-schrift) 75%, transparent) !important;
 }
 
-html[data-bs-theme="dark"] .karten-liste-bild {
-  border-color: #465159;
-  background: #20272c;
+html[data-bs-theme] .parameter-inhalt {
+  border-color: var(--bh-riss-zart);
+}
+
+html[data-bs-theme] .parameter-chip {
+  background: color-mix(in oklab, var(--bh-reiter) 22%, transparent);
+  color: #f6cd8e;
+}
+
+html[data-bs-theme] .parameter-label,
+html[data-bs-theme] .modell-leiste-label,
+html[data-bs-theme] .nachricht-rolle,
+html[data-bs-theme] .nachricht-meta,
+html[data-bs-theme] .community-zeit,
+html[data-bs-theme] .editor-status {
+  color: var(--bh-riss);
+}
+
+html[data-bs-theme] .denkprozess > summary {
+  color: #c0a8f0;
+}
+
+html[data-bs-theme] .denkprozess-text {
+  background: color-mix(in oklab, #7a5cd0 16%, var(--bh-flaeche));
+  border-left-color: #8d6fe0;
+  color: #e6e0f6;
+}
+
+html[data-bs-theme] .farb-punkt {
+  border-color: var(--bh-flaeche);
 }
 
 .entdecken-suche {
@@ -1455,128 +1632,101 @@ html[data-bs-theme] .editor-area[class*="notiz-farbe-"]:empty::before { color: i
 
 
 
-/* ===== Farbige Hintergründe (Design-Knopf) =====
-   data-farbe="hell": helle Farbe -> schwarze Schrift, helles Bootstrap-Thema.
-   data-farbe="dunkel": dunkle Farbe -> weiße Schrift, dunkles Bootstrap-Thema.
-   Karten, Eingabefelder usw. behalten ihre eigene Fläche; Text direkt auf der Farbe bleibt lesbar. */
+/* ===== Das Reißbrett: Seitenuntergrund =====
+   Früher lag die gewählte Farbe als Vollfläche über allem; Text und Knöpfe
+   mussten einzeln gegen sie verteidigt werden. Jetzt wird aus der Farbe ein
+   tiefer Untergrund abgeleitet, auf dem helle Schrift von sich aus steht.
+   Darum sind hier fast keine Ausnahmen mehr nötig.
+
+   Das Raster darüber ist das Millimeterpapier der Blaupause: ein feines
+   Netz und alle sechs Felder ein kräftigerer Strich. Bei 3 % Deckkraft
+   spürt man es, statt es zu sehen. */
+html[data-bs-theme] body,
 html[data-farbe] body {
-  background-color: var(--seiten-farbe) !important;
+  background-color: var(--bh-grund);
+  background-image:
+    linear-gradient(var(--bh-riss-leise) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bh-riss-leise) 1px, transparent 1px),
+    linear-gradient(var(--bh-riss-leise) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bh-riss-leise) 1px, transparent 1px);
+  background-size: 7rem 7rem, 7rem 7rem, 1.1667rem 1.1667rem, 1.1667rem 1.1667rem;
+  background-position: 0 0;
+  background-attachment: fixed;
+  color: #eef4f8;
 }
 
-html[data-farbe="dunkel"] {
-  --bs-body-color: #ffffff;
-  --bs-secondary-color: rgba(255, 255, 255, 0.8);
+html[data-bs-theme] {
+  --bs-body-color: #eef4f8;
+  --bs-body-bg: var(--bh-grund);
+  --bs-secondary-color: var(--bh-riss);
   --bs-emphasis-color: #ffffff;
+  --bs-border-color: var(--bh-riss-zart);
+  --bs-link-color-rgb: 232, 163, 61;
+  --bs-link-hover-color-rgb: 255, 198, 112;
 }
 
-html[data-farbe="hell"] {
-  --bs-body-color: #000000;
-  --bs-secondary-color: rgba(0, 0, 0, 0.72);
-  --bs-emphasis-color: #000000;
+/* Text direkt auf dem Reißbrett. „Gedämpft“ heißt hier Risslinien-Ton,
+   nicht Grau – Grau auf farbigem Untergrund wirkt schmutzig. */
+html[data-bs-theme] main .text-muted,
+html[data-bs-theme] .footer,
+html[data-bs-theme] .footer a {
+  color: var(--bh-riss) !important;
 }
 
-html[data-farbe="dunkel"] body { color: #ffffff; }
-html[data-farbe="hell"] body { color: #000000; }
-
-/* Text, der direkt auf der Farbfläche steht (nicht in Karten/Listen), in Schriftfarbe statt Grau oder Blau. */
-html[data-farbe] main > .container > h1,
-html[data-farbe] main > .container > h2,
-html[data-farbe] main > .container > p,
-html[data-farbe] main > .container > section > p,
-html[data-farbe] main .container > .text-muted,
-html[data-farbe] main section > h1,
-html[data-farbe] main section > h2,
-html[data-farbe] main section > p,
-html[data-farbe] main section > .d-flex > h2,
-html[data-farbe] main .kategorie-titel,
-html[data-farbe] main form > div > .form-label,
-html[data-farbe] .footer,
-html[data-farbe] .footer a {
-  color: var(--bs-body-color) !important;
+/* Auf Papierflächen gilt das nicht: dort bleibt gedämpfter Text dunkel. */
+html[data-bs-theme] .kachel .text-muted,
+html[data-bs-theme] .karte-seite .text-muted,
+html[data-bs-theme] .notiz-kachel .text-muted {
+  color: #6b6559 !important;
 }
 
-/* Links direkt auf der Farbfläche: Schriftfarbe mit Unterstrich (Blau wäre auf Blau unsichtbar). */
-html[data-farbe] main > .container > p a:not(.btn),
-html[data-farbe] main > .container > a:not(.btn),
-html[data-farbe] main section > p a:not(.btn) {
-  color: var(--bs-body-color);
-  text-decoration: underline;
-}
-
-/* Kopfleiste und Fußzeile setzen sich leicht von der Farbe ab. */
+/* Kopfleiste und Fußzeile setzen sich als tiefere Schicht ab. */
+html[data-bs-theme] header .navbar,
+html[data-bs-theme] header .navbar.bg-primary,
 html[data-farbe] header .navbar {
-  background-color: rgba(0, 0, 0, 0.35) !important;
+  background-color: var(--bh-tief) !important;
+  background-image: none;
 }
-html[data-farbe="hell"] header .navbar {
-  background-color: rgba(0, 0, 0, 0.55) !important;
-}
+
+html[data-bs-theme] .footer,
 html[data-farbe] .footer {
-  border-color: transparent !important;
+  background-color: transparent;
+  border-top: 1px solid var(--bh-riss-zart) !important;
 }
-/* Dunkle Farbe + weiße Schrift: dunkler abtönen; helle Farbe + schwarze Schrift: heller abtönen. */
-html[data-farbe="dunkel"] .footer { background-color: rgba(0, 0, 0, 0.15); }
-html[data-farbe="hell"] .footer { background-color: rgba(255, 255, 255, 0.25); }
 
-/* Umriss-Knöpfe (blau, grau, rot …) wären auf farbigen Flächen kaum lesbar:
-   in den Farb-Designs in Schriftfarbe mit leicht abgesetzter Fläche. */
+/* Umriss-Knöpfe: ein Strich in Risslinien-Ton, gefüllt wird erst beim
+   Zeigen. Das ersetzt die früheren Farbtabellen je Design. */
+html[data-bs-theme] main .btn[class*="btn-outline-"],
 html[data-farbe] main .btn[class*="btn-outline-"] {
-  --bs-btn-color: var(--bs-body-color);
-  --bs-btn-border-color: var(--bs-body-color);
-  --bs-btn-hover-color: var(--seiten-farbe);
-  --bs-btn-hover-bg: var(--bs-body-color);
-  --bs-btn-hover-border-color: var(--bs-body-color);
-  --bs-btn-active-color: var(--seiten-farbe);
-  --bs-btn-active-bg: var(--bs-body-color);
-  --bs-btn-disabled-color: var(--bs-body-color);
-  --bs-btn-disabled-border-color: var(--bs-body-color);
-}
-html[data-farbe="dunkel"] main .btn[class*="btn-outline-"] { --bs-btn-bg: rgba(0, 0, 0, 0.2); }
-html[data-farbe="hell"] main .btn[class*="btn-outline-"] { --bs-btn-bg: rgba(255, 255, 255, 0.35); }
-
-
-/* ===== Lesbarkeit im Standard-Design (Kontrast ≥ 4,5:1) =====
-   Die Leiste ist etwas dunkler blau als Bootstrap-Blau, damit weiße Schrift und Knöpfe gut lesbar sind. */
-header .navbar.bg-primary {
-  background-color: #0a58ca !important;
+  --bs-btn-color: #eef4f8;
+  --bs-btn-border-color: var(--bh-riss-zart);
+  --bs-btn-bg: color-mix(in oklab, var(--bh-flaeche-hoch) 70%, transparent);
+  --bs-btn-hover-color: var(--bh-grund);
+  --bs-btn-hover-bg: var(--bh-riss);
+  --bs-btn-hover-border-color: var(--bh-riss);
+  --bs-btn-active-color: var(--bh-grund);
+  --bs-btn-active-bg: var(--bh-riss);
+  --bs-btn-active-border-color: var(--bh-riss);
+  --bs-btn-disabled-color: var(--bh-riss);
+  --bs-btn-disabled-border-color: var(--bh-riss-leise);
+  --bs-btn-disabled-bg: transparent;
 }
 
-/* Dunkles Design: Umriss-Knöpfe in helleren Tönen (die Standardfarben sind auf Dunkelgrau zu schwach). */
-html[data-bs-theme="dark"]:not([data-farbe]) .btn-outline-primary {
-  --bs-btn-color: #6ea8fe; --bs-btn-border-color: #6ea8fe;
-  --bs-btn-hover-color: #000; --bs-btn-hover-bg: #6ea8fe; --bs-btn-hover-border-color: #6ea8fe;
-  --bs-btn-active-color: #000; --bs-btn-active-bg: #6ea8fe;
-}
-html[data-bs-theme="dark"]:not([data-farbe]) .btn-outline-secondary {
-  --bs-btn-color: #c4cbd1; --bs-btn-border-color: #8c959d;
-  --bs-btn-hover-color: #000; --bs-btn-hover-bg: #c4cbd1; --bs-btn-hover-border-color: #c4cbd1;
-  --bs-btn-active-color: #000; --bs-btn-active-bg: #c4cbd1;
-  --bs-btn-disabled-color: #c4cbd1;
-}
-html[data-bs-theme="dark"]:not([data-farbe]) .btn-outline-danger {
-  --bs-btn-color: #f1a1a8; --bs-btn-border-color: #ea868f;
-  --bs-btn-hover-color: #000; --bs-btn-hover-bg: #ea868f; --bs-btn-hover-border-color: #ea868f;
-  --bs-btn-active-color: #000; --bs-btn-active-bg: #ea868f;
-}
-html[data-bs-theme="dark"]:not([data-farbe]) .btn-outline-success {
-  --bs-btn-color: #8fd1ad; --bs-btn-border-color: #75b798;
-  --bs-btn-hover-color: #000; --bs-btn-hover-bg: #75b798; --bs-btn-hover-border-color: #75b798;
-  --bs-btn-active-color: #000; --bs-btn-active-bg: #75b798;
-}
-html[data-bs-theme="dark"]:not([data-farbe]) .btn-outline-warning {
-  --bs-btn-color: #ffda6a; --bs-btn-border-color: #ffda6a;
-}
-
-/* Helles Design: Bootstrap-Blau liegt auf Weiß genau an der Grenze – etwas dunkler. */
-html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-primary {
-  --bs-btn-color: #0a58ca; --bs-btn-border-color: #0a58ca;
-  --bs-btn-hover-bg: #0a58ca; --bs-btn-hover-border-color: #0a58ca;
-  --bs-btn-active-bg: #0a58ca;
-}
-html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-danger {
-  --bs-btn-color: #b02a37; --bs-btn-border-color: #b02a37;
-}
-html[data-bs-theme="light"]:not([data-farbe]) .btn-outline-success {
-  --bs-btn-color: #146c43; --bs-btn-border-color: #146c43;
+/* Der eine Knopf, der etwas anstößt, trägt die Manila-Farbe der Reiter.
+   Alles andere bleibt ruhig – deshalb sticht er heraus, ohne laut zu sein. */
+html[data-bs-theme] main .btn-primary {
+  --bs-btn-color: var(--bh-reiter-schrift);
+  --bs-btn-bg: var(--bh-reiter);
+  --bs-btn-border-color: var(--bh-reiter);
+  --bs-btn-hover-color: var(--bh-reiter-schrift);
+  --bs-btn-hover-bg: #f3b65c;
+  --bs-btn-hover-border-color: #f3b65c;
+  --bs-btn-active-color: var(--bh-reiter-schrift);
+  --bs-btn-active-bg: #d9922c;
+  --bs-btn-active-border-color: #d9922c;
+  --bs-btn-disabled-color: var(--bh-reiter-schrift);
+  --bs-btn-disabled-bg: color-mix(in oklab, var(--bh-reiter) 55%, transparent);
+  --bs-btn-disabled-border-color: transparent;
 }
 
 /* Börsenspiel (/boerse): Das Spiel läuft in einem Rahmen und füllt den Platz unter der Leiste. */
@@ -1928,3 +2078,494 @@ html[data-bs-theme="dark"] .lern-stufe-1 { background: #0e4429; }
 html[data-bs-theme="dark"] .lern-stufe-2 { background: #006d32; }
 html[data-bs-theme="dark"] .lern-stufe-3 { background: #26a641; }
 html[data-bs-theme="dark"] .lern-stufe-4 { background: #39d353; }
+
+/* ===================================================================
+   Gestaltungsschicht „Reißbrett und Karteikasten“ (2026-12-15)
+   Diese Abschnitte stehen bewusst am Ende: Sie überschreiben die
+   älteren Festlegungen darüber, ohne dass dort etwas entfernt werden
+   musste. Wer etwas zurücknehmen will, löscht hier einen Block.
+   =================================================================== */
+
+/* --- Typografie -----------------------------------------------------
+   Die Grundschriftgröße bleibt wie eingestellt (15 px, ab Tablet 27,2 px).
+   Geändert ist nur das Verhältnis der Überschriften dazu: Bei dieser
+   Grundgröße waren die Bootstrap-Stufen (2,5-fach für h1) plakatgroß.
+   Eine engere Leiter wirkt ruhiger und lässt mehr Inhalt sichtbar. */
+h1, .h1 { font-size: 1.85rem; font-weight: 600; letter-spacing: -0.015em; }
+h2, .h2 { font-size: 1.45rem; font-weight: 600; letter-spacing: -0.012em; }
+h3, .h3 { font-size: 1.2rem;  font-weight: 600; letter-spacing: -0.008em; }
+h4, .h4 { font-size: 1.08rem; font-weight: 600; }
+h5, .h5 { font-size: 1rem;    font-weight: 600; }
+h6, .h6 { font-size: 0.9rem;  font-weight: 600; }
+
+/* Zwei Schriften, eine klare Trennung:
+   Grotesk  = die Maschine (Leiste, Überschriften, Knöpfe, Formulare, Hinweise)
+   Serife   = das Material (Kartenseiten, Notizen, Chatnachrichten, Wiki-Text)
+   Dadurch sieht man an der Schrift, ob man gerade etwas bedient oder etwas liest. */
+body,
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6,
+.btn, .nav-link, .navbar, .badge, .alert,
+label, .form-label, .form-control, .form-select,
+.card-header, .card-footer, .dropdown-item, .footer,
+.lead, table, .table {
+  font-family: var(--bh-schrift);
+}
+
+.karte-inhalt,
+.karte-seite,
+.editor-area,
+.notiz-kachel .card-text,
+.demo-antwort,
+.demo-karte,
+.entdecken-text,
+.nachricht .inhalt,
+.info-seite p,
+.info-seite li,
+.kachel .card-text {
+  font-family: var(--bh-schrift-lese);
+}
+
+/* Auf diesen Flächen fließt Text in Blöcken – dort bekommt er Durchschuss.
+   Überall sonst bleibt der eingestellte enge Zeilenabstand. */
+.editor-area,
+.editor-area *,
+.karte-inhalt,
+.nachricht .inhalt,
+.info-seite p,
+.info-seite li,
+.alert,
+main > .container > p,
+main section > p,
+.lead {
+  line-height: var(--bh-zeile-lese);
+}
+
+/* --- Zeilenlänge -----------------------------------------------------
+   Bei 27 px Grundschrift lief eine Zeile über die volle Spaltenbreite auf
+   weit mehr als hundert Zeichen; das Auge findet den Zeilenanfang dann
+   nicht mehr zuverlässig. Fließtext bekommt deshalb ein Maß von rund
+   siebzig Zeichen. Formulare, Tabellen und Kachelgitter bleiben breit. */
+main > .container > p,
+main section > p,
+.lead,
+.alert,
+.info-seite p,
+.info-seite li,
+.editor-area {
+  max-width: 36rem;
+}
+
+.lead {
+  font-size: 1.05rem;
+  font-weight: 400;
+  color: color-mix(in oklab, #eef4f8 80%, var(--bh-riss));
+}
+
+/* Statusmeldungen stehen direkt auf dem Reißbrett: Risslinien-Ton statt
+   eines grellen Grüns oder Rots, das Thema wird vom Wort getragen. */
+html[data-bs-theme] main .text-success,
+html[data-bs-theme] main .text-danger,
+html[data-bs-theme] main [role="status"] {
+  font-size: 0.85rem;
+  color: var(--bh-riss) !important;
+}
+
+html[data-bs-theme] main .text-danger {
+  color: #f0a39c !important;
+}
+
+/* Die Beschriftung einer Kartenseite ist eine Zeile über einem Strich,
+   keine Versalien-Zeile: Versalien lesen sich bei dieser Größe schlechter. */
+.karte-label {
+  font-family: var(--bh-schrift);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #857c6c;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--bh-papier-rand);
+  width: min(14rem, 60%);
+}
+
+.entdecken-label,
+.nachricht-rolle {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+/* --- Die Seitenleiste ----------------------------------------------
+   Rund vierzig Reiter standen als eine Liste untereinander. Jetzt tragen
+   sie Gruppenüberschriften mit Haarlinie; der aktive Reiter bekommt eine
+   Manila-Marke am linken Rand statt einer weißen Pille. */
+.seitenleiste-nav {
+  border-right: 1px solid var(--bh-riss-zart);
+  padding: 0.6rem 0.7rem;
+}
+
+.seitenleiste .navbar-brand {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.seitenleiste .badge.rounded-pill {
+  background-color: transparent !important;
+  border-color: var(--bh-riss-zart) !important;
+  color: var(--bh-riss) !important;
+  font-size: 0.62rem;
+  font-weight: 500;
+  padding: 0.05rem 0.4rem;
+}
+
+.nav-gruppe {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.85rem 0 0.3rem;
+  padding: 0 0.2rem;
+  color: var(--bh-riss);
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav-gruppe::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--bh-riss-zart);
+}
+
+.navbar .nav-tab {
+  position: relative;
+  font-weight: 450;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.6rem;
+  border-radius: 0.3rem;
+  color: color-mix(in oklab, #ffffff 82%, var(--bh-riss));
+}
+
+.navbar .nav-tab:hover {
+  color: #ffffff;
+  background-color: var(--bh-riss-zart);
+}
+
+.navbar .nav-tab.active {
+  color: #ffffff;
+  background-color: color-mix(in oklab, var(--bh-reiter) 16%, transparent);
+  font-weight: 600;
+}
+
+/* Die Marke am linken Rand: der Reiter, der aus dem Karteikasten ragt. */
+.navbar .nav-tab.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--bh-reiter);
+}
+
+.seitenleiste .nav-tab {
+  white-space: normal;
+  font-size: 0.78rem;
+}
+
+.nav-account-actions {
+  border-bottom: 1px solid var(--bh-riss-zart);
+  padding-bottom: 0.6rem;
+}
+
+.einstellungen-inhalt .dropdown-item {
+  color: color-mix(in oklab, #ffffff 82%, var(--bh-riss));
+  border-radius: 0.3rem;
+}
+
+.einstellungen-inhalt .dropdown-item:hover,
+.einstellungen-inhalt .dropdown-item:focus,
+.einstellungen-inhalt .dropdown-item.active {
+  color: #ffffff;
+  background-color: var(--bh-riss-zart);
+}
+
+.einstellungen-inhalt .dropdown-divider {
+  border-color: var(--bh-riss-zart);
+}
+
+/* --- Die Stapel-Kacheln als Karteikarten ---------------------------
+   Hier liegt der Schwerpunkt der Gestaltung: Die Kacheln sind das
+   Produkt. Sie sind warmes Papier mit einem Strich unter dem Namen,
+   leicht angehoben, und heben sich beim Zeigen ein Stück weiter.
+   Alles andere auf der Seite bleibt dafür zurückhaltend. */
+.kachel {
+  border-radius: 0.3rem;
+  box-shadow: 0 1px 0 var(--bh-papier-rand), 0 6px 14px -6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+a:hover .kachel,
+.kachel-klickbar:hover,
+.kachel-klickbar:focus-within {
+  transform: translateY(-2px);
+  box-shadow: 0 1px 0 var(--bh-papier-rand), 0 12px 22px -8px rgba(0, 0, 0, 0.6);
+}
+
+.kachel .card-body > h2 {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--bh-papier-rand);
+}
+
+html[data-bs-theme] .kachel .card-footer,
+html[data-bs-theme] .notiz-kachel .card-footer {
+  background-color: color-mix(in oklab, var(--bh-papier-schrift) 5%, transparent);
+  border-top-color: var(--bh-papier-rand);
+}
+
+/* Fortschritt am Fuß der Kachel: dünner Strich im Papier, kein Balken. */
+.kachel .progress {
+  background-color: color-mix(in oklab, var(--bh-papier-schrift) 12%, transparent);
+}
+
+html[data-bs-theme] .kachel .progress-bar.bg-success {
+  background-color: var(--gruppe-5-farbe) !important;
+}
+
+/* Badges auf Papier: Umriss statt Vollfläche, sonst sticht jede Kachel
+   mit vier bunten Flecken ins Auge. */
+html[data-bs-theme] .kachel .badge.bg-secondary,
+html[data-bs-theme] .notiz-kachel .badge.bg-secondary {
+  background-color: transparent !important;
+  border: 1px solid var(--bh-papier-rand);
+  color: #6b6559;
+  font-weight: 500;
+}
+
+html[data-bs-theme] .kachel .badge.bg-warning {
+  background-color: var(--bh-reiter) !important;
+  color: var(--bh-reiter-schrift) !important;
+}
+
+/* --- Lerngruppen: eine Leiter statt fünf bunter Farben --------------
+   Neu → Verstanden als stetig dunkler werdende Folge von warmem Grau
+   über Blau nach Grün. Weil die Helligkeit gleichmäßig fällt, bleibt die
+   Reihenfolge auch bei Farbfehlsichtigkeit und in Schwarzweiß lesbar. */
+:root {
+  --gruppe-1-farbe: #b3ab9c;
+  --gruppe-2-farbe: #8fb6d1;
+  --gruppe-3-farbe: #4f88ad;
+  --gruppe-4-farbe: #3f8f6b;
+  --gruppe-5-farbe: #2c7048;
+}
+
+.gruppe-1 { --gruppe-farbe: var(--gruppe-1-farbe); --gruppe-text: #2a2620; }
+.gruppe-2 { --gruppe-farbe: var(--gruppe-2-farbe); --gruppe-text: #10222e; }
+.gruppe-3 { --gruppe-farbe: var(--gruppe-3-farbe); --gruppe-text: #ffffff; }
+.gruppe-4 { --gruppe-farbe: var(--gruppe-4-farbe); --gruppe-text: #ffffff; }
+.gruppe-5 { --gruppe-farbe: var(--gruppe-5-farbe); --gruppe-text: #ffffff; }
+
+.gruppen-mini-badge {
+  border-radius: 0.2rem;
+  font-weight: 500;
+  padding: 0.1rem 0.35rem;
+}
+
+.gruppen-btn {
+  border-radius: 0.35rem;
+  font-weight: 600;
+}
+
+.gruppen-wahl-aktiv {
+  outline-color: var(--bh-reiter);
+}
+
+/* --- Die Karteikarte im Lernmodus ---------------------------------- */
+.karte-seite {
+  border-radius: 0.35rem;
+  padding: 1.5rem 1.75rem;
+  box-shadow: 0 2px 0 var(--bh-papier-rand), 0 18px 40px -14px rgba(0, 0, 0, 0.7);
+}
+
+.karte-inhalt {
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.karte-innen:focus-visible {
+  outline: 2px solid var(--bh-reiter);
+  outline-offset: 4px;
+  border-radius: 0.35rem;
+}
+
+/* --- Fußzeile ------------------------------------------------------- */
+.footer {
+  font-size: 0.78rem;
+}
+
+.footer a {
+  text-decoration: none;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+/* --- Zurückhaltung beim Druck und bei abgeschalteter Bewegung -------- */
+@media print {
+  html[data-bs-theme] body {
+    background-image: none;
+    background-color: #fff;
+    color: #000;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kachel,
+  a:hover .kachel,
+  .kachel-klickbar:hover,
+  .kachel-klickbar:focus-within {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* --- Hinweiskästen ---------------------------------------------------
+   Ein Hinweis soll gelesen, aber nicht als Erstes gesehen werden: eine
+   Spur kleiner als der Fließtext, Farbe nur im Strich links. */
+.alert {
+  font-size: 0.88rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.alert strong {
+  font-weight: 600;
+}
+
+/* --- Kopfzone der Seitenleiste --------------------------------------
+   In 11 rem Breite brachen „Anmelden / Registrieren / Info“ unsauber um.
+   Jetzt stehen sie als Stapel, Registrieren als die eine gefüllte Marke. */
+.nav-account-actions .d-flex {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 0.3rem !important;
+}
+
+.nav-account-actions .btn {
+  width: 100%;
+  text-align: left;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.nav-account-actions .btn-light,
+.nav-account-actions .btn-light:hover {
+  background-color: var(--bh-reiter);
+  border-color: var(--bh-reiter);
+  color: var(--bh-reiter-schrift);
+  font-weight: 600;
+}
+
+.nav-account-actions .btn-outline-light {
+  border-color: var(--bh-riss-zart);
+  color: color-mix(in oklab, #ffffff 82%, var(--bh-riss));
+}
+
+.nav-account-actions .btn-outline-light:hover,
+.nav-account-actions .btn-outline-light.active {
+  background-color: var(--bh-riss-zart);
+  border-color: var(--bh-riss-zart);
+  color: #ffffff;
+}
+
+/* Der Design-Knopf ist ein Symbol, kein Satz: er bleibt quadratisch und
+   setzt sich oben rechts neben den Namen, statt eine Zeile zu belegen. */
+#theme-toggle {
+  width: 1.9rem !important;
+  min-width: 1.9rem;
+  flex: 0 0 auto;
+  text-align: center !important;
+  padding: 0.2rem 0 !important;
+  align-self: flex-end;
+}
+
+/* --- Letzter Schliff -------------------------------------------------- */
+
+/* Knopfbeschriftungen wurden in engen Spalten mitten im Wort getrennt
+   („Karte hinzufüg / en“), weil die Kartenflächen überall Umbruch
+   erlauben. Knöpfe brechen nur noch zwischen Wörtern. */
+.btn {
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+/* Verweise im Text: ein helles Blau aus der Risslinien-Familie. Manila
+   bleibt dem einen Knopf vorbehalten, der etwas auslöst – sonst wäre die
+   Farbe überall und bedeutete nichts mehr. */
+html[data-bs-theme] {
+  --bs-link-color-rgb: 158, 200, 232;
+  --bs-link-hover-color-rgb: 201, 226, 244;
+}
+
+html[data-bs-theme] .alert a,
+html[data-bs-theme] .alert .alert-link {
+  color: #9ec8e8;
+  font-weight: 600;
+}
+
+/* Zählmarken (Anzahl Karten, Anzahl Stapel) standen als graue Vollflächen
+   im Bild und waren schwerer als die Überschrift daneben. Jetzt ein
+   Umriss in Risslinienton. */
+html[data-bs-theme] .badge.bg-secondary {
+  background-color: transparent !important;
+  border: 1px solid var(--bh-riss-zart);
+  color: var(--bh-riss);
+  font-weight: 500;
+}
+
+html[data-bs-theme] .badge {
+  font-weight: 500;
+  border-radius: 0.25rem;
+}
+
+html[data-bs-theme] .badge.bg-warning {
+  background-color: var(--bh-reiter) !important;
+  color: var(--bh-reiter-schrift) !important;
+}
+
+/* Die Demo-Karten sind Karteikarten wie alle anderen: auch sie sind Papier. */
+html[data-bs-theme] .demo-karte {
+  background-color: var(--bh-papier);
+  border: 1px solid var(--bh-papier-rand);
+  color: var(--bh-papier-schrift);
+  border-radius: 0.3rem;
+  box-shadow: 0 1px 0 var(--bh-papier-rand), 0 6px 14px -6px rgba(0, 0, 0, 0.55);
+}
+
+html[data-bs-theme] .demo-karte .card-footer,
+html[data-bs-theme] .demo-karte .card-header {
+  background-color: color-mix(in oklab, var(--bh-papier-schrift) 5%, transparent);
+  border-color: var(--bh-papier-rand);
+}
+
+/* Umriss-Knöpfe, die auf Papier liegen, müssen dunkel sein statt hell. */
+html[data-bs-theme] .demo-karte .btn[class*="btn-outline-"],
+html[data-bs-theme] .kachel .btn[class*="btn-outline-"],
+html[data-bs-theme] .notiz-kachel .btn[class*="btn-outline-"] {
+  --bs-btn-color: #4a443a;
+  --bs-btn-border-color: var(--bh-papier-rand);
+  --bs-btn-bg: transparent;
+  --bs-btn-hover-color: var(--bh-papier);
+  --bs-btn-hover-bg: #4a443a;
+  --bs-btn-hover-border-color: #4a443a;
+  --bs-btn-active-color: var(--bh-papier);
+  --bs-btn-active-bg: #4a443a;
+  --bs-btn-disabled-color: #9c9486;
+  --bs-btn-disabled-border-color: var(--bh-papier-rand);
+}

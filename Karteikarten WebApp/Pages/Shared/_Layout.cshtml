@@ -8,30 +8,31 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
-        // Designs zum Durchklicken (Knopf neben dem Namen): dunkel und Hintergrundfarben (Standard: Blau).
-        // Die Schriftfarbe wird je Farbe nach dem besseren Kontrast (WCAG) gewählt, siehe site.js.
+        // Designs zum Durchklicken (Knopf neben dem Namen). Die gewaehlte Farbe wird
+        // nicht mehr als Vollflaeche aufgetragen: site.css leitet daraus den tiefen
+        // Untergrund ("Reissbrett"), die Flaechen und die Risslinien ab. Deshalb ist
+        // jedes Design dunkel, und es gibt keine Hell-Dunkel-Verzweigung mehr.
         window.BH_FARBEN = [
-            // Nach Farbton sortiert: Rottöne → Braun/Gelb → Grün → Türkis → Blautöne.
+            // Nach Farbton sortiert: Rottoene -> Braun/Gelb -> Gruen -> Tuerkis -> Blautoene.
             { id: "7b2e2c", name: "Weinrot" }, { id: "ac2020", name: "Rot" }, { id: "bd8c61", name: "Karamell" },
-            { id: "a77f00", name: "Senfgelb" }, { id: "123a12", name: "Waldgrün" }, { id: "008793", name: "Petrol" },
+            { id: "a77f00", name: "Senfgelb" }, { id: "123a12", name: "Waldgruen" }, { id: "008793", name: "Petrol" },
             { id: "00d5ff", name: "Cyan" }, { id: "1483cd", name: "Himmelblau" }, { id: "476fcc", name: "Blau" },
             { id: "27329b", name: "Indigo" }
         ];
         window.BH_FARBE_ANWENDEN = function (farbe) {
             const w = document.documentElement;
             const f = (window.BH_FARBEN || []).find(x => x.id === farbe);
-            if (!f) { w.removeAttribute("data-farbe"); w.style.removeProperty("--seiten-farbe"); return null; }
-            const kanal = i => { const c = parseInt(f.id.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
-            const l = 0.2126 * kanal(0) + 0.7152 * kanal(2) + 0.0722 * kanal(4);
-            // Kontrast zu Weiß (1.05 / (l + 0.05)) gegen Kontrast zu Schwarz ((l + 0.05) / 0.05).
-            const hell = (l + 0.05) / 0.05 > 1.05 / (l + 0.05);
-            w.setAttribute("data-farbe", hell ? "hell" : "dunkel");
+            w.setAttribute("data-bs-theme", "dark");
+            if (!f) {
+                // Design "Dunkel": ohne eigene Farbe greift der neutrale Schieferton aus site.css.
+                w.removeAttribute("data-farbe");
+                w.style.removeProperty("--seiten-farbe");
+                return "dark";
+            }
+            w.setAttribute("data-farbe", "gewaehlt");
             w.style.setProperty("--seiten-farbe", "#" + f.id);
-            w.setAttribute("data-bs-theme", hell ? "light" : "dark");
-            return hell ? "light" : "dark";
+            return "dark";
         };
-        // Kein heller (weißer) Modus mehr. Standard ist der blaue Hintergrund ("Blau");
-        // nur wer ausdrücklich "Dunkel" gewählt hat, behält es.
         window.BH_STANDARD_FARBE = "476fcc";
         (function () {
             let farbe = window.BH_STANDARD_FARBE;
@@ -69,6 +70,8 @@
     <meta property="og:url" content="@(basis + Context.Request.Path)" />
     <meta property="og:image" content="@(basis)/images/og-bild.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" as="font" type="font/woff2" href="~/fonts/ibm-plex-sans-var.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="~/fonts/source-serif-4-var.woff2" crossorigin />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/passwort-anzeigen.css" asp-append-version="true" />
@@ -169,6 +172,9 @@
                     }
                 </div>
                 <ul class="navbar-nav flex-column gap-1">
+                    @* Rund vierzig Reiter: ohne Gruppen war das eine Liste, in der man suchen musste.
+                       Die Ueberschriften tragen die Klasse nav-gruppe (Haarlinie, site.css). *@
+                    <li class="nav-gruppe" aria-hidden="true">Lernen</li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(karteikartenAktiv ? "active" : "")" asp-page="/Index">📇 Karteikarten</a>
                     </li>
@@ -184,15 +190,11 @@
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(notizenAktiv ? "active" : "")" asp-page="/Notizen/Index">📝 Notizen</a>
                     </li>
+
                     @if (angemeldet)
                     {
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(boerseAktiv ? "active" : "")" asp-page="/Boerse/Index" id="nav-boerse">📈 Börsenspiel</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
-                    </li>
-                    @* Musikwerkstatt: openDAW im eigenen Fenster, darunter die Spurtrennung. *@
+                    @* Musikwerkstatt: openDAW im eigenen Fenster, darunter Erzeugen, Umbauen und Trennen. *@
+                    <li class="nav-gruppe" aria-hidden="true">Musikwerkstatt</li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab" asp-page="/Daw/Index" target="_blank" rel="noopener" id="nav-daw"
                            title="openDAW in eigenem Fenster öffnen">🎛️ openDAW</a>
@@ -205,16 +207,25 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(notenAktiv ? "active" : "")" asp-page="/Noten/Index" id="nav-noten">🎼 Noten erkennen</a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(dawWolkeAktiv ? "active" : "")" asp-page="/DawWolke/Index"
                            id="nav-dawwolke" title="Projekte von openDAW im Konto sichern und herunterladen">💾 openDAW-Sicherung</a>
                     </li>
+
+                    <li class="nav-gruppe" aria-hidden="true">Austausch</li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(communityAktiv ? "active" : "")" asp-page="/Community/Index">💬 Community</a>
                     </li>
                     }
+
+                    <li class="nav-gruppe" aria-hidden="true">Welt</li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(nachrichtenAktiv ? "active" : "")" asp-page="/Nachrichten/Index" id="nav-nachrichten">📰 Nachrichten</a>
                     </li>
@@ -225,6 +236,14 @@
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(himmelAktiv ? "active" : "")" asp-page="/Himmel/Index" id="nav-himmel">🔭 Himmelskalender</a>
                     </li>
+
+                    <li class="nav-gruppe" aria-hidden="true">Spielen</li>
+                    @if (angemeldet)
+                    {
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(boerseAktiv ? "active" : "")" asp-page="/Boerse/Index" id="nav-boerse">📈 Börsenspiel</a>
+                    </li>
+                    }
                     <li class="nav-item dropdown">
                         <a class="nav-link nav-tab dropdown-toggle @(spieleAktiv ? "active" : "")" href="#" role="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">🎮 Webspiele</a>
                         <ul class="dropdown-menu">
@@ -236,7 +255,9 @@
                             }
                         </ul>
                     </li>
+
                     @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (Sonnenaufgang als letzter) *@
+                    <li class="nav-gruppe" aria-hidden="true">Werkzeuge</li>
                     @foreach (var (slug, reiter) in Karteikarten_WebApp.Pages.Werkzeuge.IndexModel.EigeneReiter)
                     {
                         <li class="nav-item">
