@@ -11,8 +11,8 @@ Am Ende steht eine Zeile "@ERGEBNIS {…}" mit Zahlen zur Ausgabe; die Website l
 (Services/Noten/NotenAuftraege.cs). Fortschritt gibt Basic Pitch nicht her, nur Anfang und Ende.
 
 Warum eine eigene ONNX-Sitzung: Basic Pitch legt seine Sitzung mit den Voreinstellungen an,
-und die heißen "nimm alle Kerne" – auf diesem Server 144 Fäden neben Website, Sprachmodell und
-Mining. Hier wird die Sitzung ersetzt und auf --faeden begrenzt (wie in deploy/piper/sprechen.py).
+und die heißen "nimm alle Kerne" – auf diesem Server 144 Fäden neben Website und
+Sprachmodell. Hier wird die Sitzung ersetzt und auf --faeden begrenzt (wie in deploy/piper/sprechen.py).
 """
 import argparse
 import json

@@ -28,34 +28,3 @@ services:
     cpus: 1.0
     stop_grace_period: 30s
 
-  brettspiele:
-    image: blueprinthub-brettspiele:47da57fde05a28c23fedaecc1032300bfd25b967
-    build:
-      context: ./brettspiele-src
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8090:3000"
-    environment:
-      PORT: "3000"
-      HOST: "0.0.0.0"
-      NODE_ENV: "production"
-    # JWT_SECRET liegt außerhalb des Repos (siehe README.md).
-    env_file:
-      - ${BRETTSPIELE_ENV_FILE:-${HOME}/.config/blueprinthub/brettspiele.env}
-    volumes:
-      - brettspiele-daten:/app/server/data
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=16m
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    pids_limit: 128
-    mem_limit: 512m
-    cpus: 1.0
-    stop_grace_period: 30s
-
-volumes:
-  brettspiele-daten:

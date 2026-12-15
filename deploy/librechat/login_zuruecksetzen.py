@@ -9,8 +9,8 @@ import urllib.request
 
 
 HOME = Path.home()
-sys.path.insert(0, str(HOME / ".local/share/blueprinthub/mining"))
-from mining import model_busy
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from modell_beschaeftigt import model_busy
 
 
 def main():

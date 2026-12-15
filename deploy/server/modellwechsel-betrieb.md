@@ -65,7 +65,6 @@ Sperre exklusiv und nichtblockierend an: Bei laufenden Anfragen wird der
 Wechsel sofort verweigert. Zusaetzlich werden `/health`, `/slots` und die
 echte `/v1/models`-Identitaet autorisiert geprueft. Neue Anfragen erhalten
 waehrend des Wechsels HTTP 503, statt einen begonnenen Chat abzubrechen.
-Health und Slots bleiben fuer den Mining-Schutz beobachtbar.
 
 Die kooperierende lokale `flock`-Datei ist
 `/home/confiuszius/.local/share/blueprinthub/modellwechsel/zugang.lock`
@@ -106,12 +105,6 @@ Deshalb nur bei bewusst ruhendem Chatbetrieb ausfuehren; zwei unmittelbare
 autorisierte Idle-Pruefungen ersetzen fuer diesen ersten Schritt keine
 globale Sperre aller bisherigen Direktclients. Im regulaeren Betrieb ist
 der Backendport nicht vom Netzwerk erreichbar.
-
-Vor dem Stoppen des Modells wird ein zuvor aktiver Mining-Guard kontrolliert
-gestoppt. Sein Miner wird beendet; Node-Synchronisierung und P2Pool bleiben
-unveraendert. Erst nach verifizierter kurzer Completion wird der zuvor aktive
-Guard wieder gestartet. Bei Fehlern bleibt Mining **fail closed gestoppt**;
-es wird keine fremde Wallet verwendet und kein Mining ungefragt gestartet.
 
 Der Manager laesst GPU-, MSR- und Lueftereinstellungen unveraendert.
 Beide Varianten verwenden ROCm 6.3.3 mit der erforderlichen Bindung

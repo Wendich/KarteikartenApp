@@ -11,7 +11,7 @@ Die laufende Website (Port 5000, Ordner ~/KI-Ordner/Karteikarten App) trägt all
 STRIKT VERBOTEN (nie vorschlagen, nie ausführen)
 - Dateien außerhalb von ~/bh-entwicklung ändern, insbesondere in ~/KI-Ordner/Karteikarten App, ~/.config/blueprinthub (Geheimnisse) und ~/.local/share/blueprinthub.
 - Produktion anfassen: „entwicklung.sh deploy“, „entwicklung.sh zurueck“, „blueprinthub-webseite …“, „systemctl … blueprinthub*“, Prozesse auf Port 5000 beenden.
-- Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh, Mining-Dienste.
+- Docker-Befehle für llama oder LibreChat, modellwechsel.py, sprachmodell.sh.
 - sudo, rm -rf auf Ordner, git push, git reset --hard, Löschen von Git-Historie.
 - Geheimnisse (Schlüssel, Passwörter, Tokens) lesen oder ausgeben.
 

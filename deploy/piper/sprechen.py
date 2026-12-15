@@ -10,7 +10,7 @@ Zeichen enthalten, ohne dass eine Kommandozeile ihn verstümmelt.
 Warum dieses Skript und nicht `python -m piper`: Piper legt seine ONNX-Sitzung mit den
 Voreinstellungen an, und die bedeuten „nimm alle Kerne“. Auf diesem Server sind das 144 Fäden
 für einen Satz Text – gemessen 3 Minuten 47 Sekunden Rechenzeit für 4 Sekunden Ton, während
-Website, Sprachmodell und Mining danebenliegen. Hier wird die Sitzung selbst gebaut und auf
+Website und Sprachmodell danebenliegen. Hier wird die Sitzung selbst gebaut und auf
 --faeden begrenzt; mit 8 Fäden braucht derselbe Satz eine halbe Sekunde.
 """
 import argparse

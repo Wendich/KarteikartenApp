@@ -76,7 +76,6 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(404, "Dieses Modell ist nicht aktiv. GGUF bewusst am Server wechseln.")
                     self.backend(path, body, key)
             else:
-                # Health and slots must remain observable to the fail-closed mining guard.
                 self.backend(path, None, key)
         except Refused:
             self.error(503, "Modellwechsel oder laufende Wartung. Neue Anfrage spaeter wiederholen.")

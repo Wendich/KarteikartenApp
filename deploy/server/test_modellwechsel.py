@@ -257,7 +257,7 @@ class ManagerTests(unittest.TestCase):
         self.assertNotIn("--api-key", args)
         self.assertEqual(args[args.index("--cpuset-mems") + 1], "1")
 
-    def test_switch_stops_one_model_before_starting_next_and_stops_only_mining(self):
+    def test_switch_stops_one_model_before_starting_next(self):
         calls = []
 
         def checked_completion(name):
@@ -278,16 +278,13 @@ class ManagerTests(unittest.TestCase):
              patch.object(manager, "ready", return_value={"n_params": 35000000000}), \
              patch.object(manager, "ready_proxy", return_value={}), \
              patch.object(manager, "completion", side_effect=checked_completion), \
-             patch.object(manager, "service_active", side_effect=[True, True, False]), \
+             patch.object(manager, "service_active", return_value=True), \
              patch.object(manager, "command", side_effect=lambda *a: calls.append(a) or ""):
             result = manager.switch("qwen35b")
         self.assertEqual(result["aktiv"], "qwen35b")
         stop = next(i for i, c in enumerate(calls) if c[:2] == ("docker", "stop"))
         start = next(i for i, c in enumerate(calls) if c[:2] == ("docker", "start"))
         self.assertLess(stop, start)
-        self.assertEqual(calls[0], ("systemctl", "--user", "stop", manager.MINING))
-        self.assertEqual(calls[-1], ("systemctl", "--user", "start", manager.MINING))
-        self.assertFalse(any("monero" in str(c) for c in calls))
         self.assertEqual(json.loads((manager.STATE / "wechsel.json").read_text())["phase"], "bereit")
 
     def test_failed_inference_restores_previous_container_without_two_running(self):
@@ -300,12 +297,11 @@ class ManagerTests(unittest.TestCase):
              patch.object(manager, "verify_models"), patch.object(manager, "ready", return_value={}), \
              patch.object(manager, "ready_proxy", return_value={}), \
              patch.object(manager, "completion", side_effect=manager.Refused("test")), \
-             patch.object(manager, "service_active", side_effect=[True, True, False]), \
+             patch.object(manager, "service_active", return_value=True), \
              patch.object(manager, "command", side_effect=lambda *a: calls.append(a) or ""):
             with self.assertRaises(manager.Refused):
                 manager.switch("qwen35b")
         self.assertEqual(sum(c[:2] == ("docker", "stop") for c in calls), 2)
-        self.assertFalse(any(c == ("systemctl", "--user", "start", manager.MINING) for c in calls))
         self.assertEqual(json.loads((manager.STATE / "wechsel.json").read_text())["phase"], "fehlgeschlagen")
 
 

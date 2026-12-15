@@ -54,7 +54,7 @@ public class Sprachausgabe
         _kerne = abschnitt["Kerne"] ?? "32-47,128-143";
         // Acht Fäden: gemessen der Punkt, an dem es nicht mehr lohnt (4 s Ton in 0,54 s;
         // mit vier Fäden 1,17 s, mit zwei 1,63 s). Ohne Vorgabe nähme ONNX alle 144 Kerne –
-        // für einen Satz Text, neben Website, Sprachmodell und Mining. Siehe sprechen.py.
+        // für einen Satz Text, neben Website und Sprachmodell. Siehe sprechen.py.
         _faeden = abschnitt.GetValue("Faeden", 8);
         // Eine Karteikarte ist kurz. Die Grenze schützt den Server davor, dass jemand über den
         // Endpunkt ganze Bücher sprechen lässt; 1200 Zeichen sind rund 80 Sekunden Ton.

@@ -24,7 +24,7 @@ Neue Namen und alle Texte für Besucher schreibst du ebenfalls auf Deutsch.
 ├── Tests/                    ← Browser-Tests (*.browser.cjs), Python-Tests, Spiele.Regression (C#)
 ├── entwicklung.sh            ← bauen / testen / prüfen (siehe Abschnitt 7)
 ├── PcBruecke/                ← Programm der PC-Brücke selbst. NICHT ändern.
-├── deploy/                   ← Server-Betrieb (LibreChat, Modelle, Mining, Backup). NICHT ändern,
+├── deploy/                   ← Server-Betrieb (LibreChat, Modelle, Backup). NICHT ändern,
 │                               außer der Nutzer verlangt es ausdrücklich.
 ├── KI-LANDKARTE.md           ← diese Datei
 └── *.sh (start-*, backup-usb.sh, pruefen.sh)  ← Startskripte. NICHT ändern.
@@ -749,7 +749,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Gehörte heraus (geprüft nach je 100 neuen Dateien).
 - **Warum nicht `python -m piper`:** Piper legt seine ONNX-Sitzung mit allen Kernen an – gemessen
   **3 min 47 s Rechenzeit für 4 s Ton** auf diesem Server (144 Fäden), neben Website, Sprachmodell
-  und Mining. `sprechen.py` baut die Sitzung selbst und begrenzt sie auf `--faeden` (Standard 8):
+  `sprechen.py` baut die Sitzung selbst und begrenzt sie auf `--faeden` (Standard 8):
   derselbe Satz braucht dann **0,8 s Wanduhr und 3,2 s Rechenzeit**.
 - **Grenzen** (Abschnitt `Sprachausgabe` in appsettings, Standard im Code): 1200 Zeichen je Aufruf
   (~80 s Ton), Kerne `32-47,128-143` (Knoten 0, wie die Spurtrennung – Knoten 1 gehört dem

@@ -115,8 +115,8 @@ def main():
         for ziel in quellen:
             if ziel.exists():
                 shutil.copy2(ziel, backup / ziel.name)
-        sys.path.insert(0, str(HOME / ".local/share/blueprinthub/mining"))
-        from mining import model_busy
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from modell_beschaeftigt import model_busy
         dropin = HOME / ".config/systemd/user/blueprinthub.service.d/modellwechsel-auto.conf"
         env_neu = b"[Service]\nEnvironment=BLUEPRINTHUB_AUTO_MODEL_SWITCH=1\n"
         env_alt = dropin.read_bytes() if dropin.exists() else None

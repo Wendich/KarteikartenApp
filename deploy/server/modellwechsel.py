@@ -18,7 +18,6 @@ CONFIG = ROOT / "Karteikarten WebApp/appsettings.Production.json"
 STATE = Path.home() / ".local/share/blueprinthub/modellwechsel"
 IMAGE = "sha256:e2c6eb94324ad55e5dff32d85b81f56b93f5bb866c877c5c439bf16d7c3b69eb"
 OLD_BACKUP = "llama-qwen36-vor-wechsel"
-MINING = "blueprinthub-mining.service"
 PROXY = "blueprinthub-modellzugang.service"
 # Freigegebene Modelle. Es laeuft immer genau eines; STANDARD ist die Vorgabe.
 # ngl/ncmoe: GPU-Schichten bzw. MoE-Experten-Schichten auf der CPU (Radeon VII, 16 GB VRAM).
@@ -430,17 +429,12 @@ def switch(name, bootstrap=False, restart=False):
         verify_models(old, port, laufend=True)
         if old == name and not bootstrap and not restart:
             return {"aktiv": old, "model_id": ALL[old]["id"], "bereits_aktiv": True}
-        mining_was_active = service_active(MINING)
         backup = "llama-vor-modellwechsel-" + str(time.time_ns())
-        write_state("wechsel", vorher=old, ziel=name, mining_was_active=mining_was_active)
+        write_state("wechsel", vorher=old, ziel=name)
         stopped = False
         new_created = False
         renamed = False
         try:
-            if mining_was_active:
-                command("systemctl", "--user", "stop", MINING)
-            if service_active(MINING):
-                raise Refused("Mining konnte nicht sicher angehalten werden.")
             # A second authorized slot read catches direct legacy traffic before initial deployment.
             idle(port)
             command("docker", "stop", "--time", "30", "llama")
@@ -460,13 +454,11 @@ def switch(name, bootstrap=False, restart=False):
             ready_proxy(name)
             result = {"aktiv": name, "model_id": MODELS[name]["id"],
                       "gguf": MODELS[name]["path"], "meta": meta, "antwort": response,
-                      "vorher_container": backup, "mining_was_active": mining_was_active}
+                      "vorher_container": backup}
             write_state("bereit", **result)
             with (STATE / "pruefungen.jsonl").open("a") as audit:
                 os.chmod(audit.name, 0o600)
                 audit.write(json.dumps({"zeit": time.time(), **result}) + "\n")
-            if mining_was_active:
-                command("systemctl", "--user", "start", MINING)
             return result
         except BaseException:
             if bootstrap and service_active(PROXY):
@@ -476,7 +468,7 @@ def switch(name, bootstrap=False, restart=False):
                     command("docker", "stop", "--time", "30", "llama")
                 if inspect()["State"]["Status"] == "running":
                     write_state("fehlgeschlagen", grund="Neuer Container nicht sicher angehalten.")
-                    raise Refused("Rueckfall verweigert: neuer Container laeuft noch; Mining bleibt gestoppt.")
+                    raise Refused("Rueckfall verweigert: neuer Container laeuft noch.")
                 failed = "llama-fehlgeschlagen-" + str(time.time_ns())
                 command("docker", "update", "--restart", "no", "llama")
                 command("docker", "rename", "llama", failed)
@@ -486,8 +478,8 @@ def switch(name, bootstrap=False, restart=False):
                 command("docker", "update", "--restart", "always", "llama")
                 command("docker", "start", "llama")
             write_state("fehlgeschlagen", vorher=old, ziel=name,
-                        grund="Wechsel fehlgeschlagen; vorheriger Container wieder gestartet, Mining bleibt gestoppt.")
-            raise Refused("Wechsel fehlgeschlagen. Vorheriger Container wieder gestartet; Mining bleibt gestoppt.")
+                        grund="Wechsel fehlgeschlagen; vorheriger Container wieder gestartet.")
+            raise Refused("Wechsel fehlgeschlagen. Vorheriger Container wieder gestartet.")
 
 
 def menu():
