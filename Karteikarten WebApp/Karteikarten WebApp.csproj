@@ -8,7 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <!-- Sqlite zieht sonst Microsoft.Bcl.Cryptography 10.0.2 nach; die Fassungen bis 10.0.15
+         haben eine als hoch bewertete Dienstblockade-Luecke (CVE-2026-128145, GHSA-jhxf-6qff-p2jg).
+         Behoben ab 10.0.16, deshalb hier ausdruecklich festgelegt. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="OpenIddict.AspNetCore" Version="7.8.0" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.8.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
