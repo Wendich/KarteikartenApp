@@ -244,7 +244,11 @@
         border-color: rgba(255, 232, 31, .12);
     }
 
-    .pfeil-leiste {
+    /* Die Reiter selbst werden nicht mehr angezeigt; geblaettert wird durch Tippen
+       auf die linke oder rechte Seite der Tafel. Die Markierung bleibt stehen, damit
+       ein Wiedereinschalten eine einzige Zeile ist: display auf flex. */
+    .pfeil-leiste { display: none; }
+    .pfeil-leiste-aus {
         position: fixed;
         top: 70vh;   /* 20 Prozent der Bildschirmhoehe unter der Mitte */
         left: 50%;
@@ -503,7 +507,8 @@
     <h1 class="fw-bold h3 mt-3 mb-1">📰 Nachrichten</h1>
     <p class="text-muted small">
         Wähle im Band oben eine Quelle; der Stab dreht sich zur nächsten Zeitung weiter.
-        Ein Rechtsklick auf die rechte Hälfte der Tafel blättert vor, auf die linke zurück.
+        Ein Tipp auf den rechten Rand der Tafel blättert vor, auf den linken zurück;
+        mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
@@ -775,19 +780,25 @@
             band.scrollLeft += ereignis.deltaY;
         }, { passive: false });
 
+        // Tippen auf das linke oder rechte Viertel der Tafel blaettert. Die mittlere
+        // Haelfte bleibt frei zum Lesen, und ein Tippen auf eine Meldung oeffnet weiter
+        // den Artikel: Links und Knoepfe sind ausgenommen.
+        buehne.addEventListener("click", ereignis => {
+            if (ereignis.target.closest && ereignis.target.closest("a, button")) return;
+            const markiert = window.getSelection && String(window.getSelection()).length > 0;
+            if (markiert) return;
+            const kasten = buehne.getBoundingClientRect();
+            const x = ereignis.clientX - kasten.left;
+            const rand = kasten.width / 4;
+            if (x < rand) weiter(-1);
+            else if (x > kasten.width - rand) weiter(1);
+        });
+
         buehne.addEventListener("contextmenu", ereignis => {
             ereignis.preventDefault();
             const kasten = buehne.getBoundingClientRect();
             weiter(ereignis.clientX < kasten.left + kasten.width / 2 ? -1 : 1);
         });
-
-        /* ---------- Pfeile nur zeigen, solange die Buehne im Bild ist ---------- */
-        const pfeilLeiste = document.getElementById("pfeil-leiste");
-        if (pfeilLeiste && "IntersectionObserver" in window) {
-            new IntersectionObserver(beobachtet => {
-                pfeilLeiste.classList.toggle("ist-weg", !beobachtet[0].isIntersecting);
-            }).observe(buehne);
-        }
 
         /* ---------- Handy-Modus: Vollbild ---------- */
         const vollbildKnopf = document.getElementById("vollbild-knopf");
