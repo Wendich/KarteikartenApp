@@ -418,7 +418,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
   der Hoehe fuellen. Darin bleiben **nur Zeitungsband und Tafel**: Ansichtsschalter
   (`.infasivview-leiste`), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
-  Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. **Achtung:** `.nachrichten-bereich`
+  Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. **Die Seite oeffnet im
+  Vollbild**; wer es schliesst, bekommt es nicht wieder vorgesetzt (`localStorage`,
+  `karteikarten-nachrichten-vollbild`). Die Schrift waechst dort mit der Fensterbreite:
+  `font-size: clamp(1rem, calc(.5rem + .625vw), 2rem)` auf `.infasivview` und
+  `.sechseck-inhalt` - 16 px bei 1280, 32 px bei 3840 Bildpunkten, also genau das, was auf
+  einem 32-Zoll-Schirm 200 Prozent Browserzoom entspricht. Damit das durchschlaegt, haengen
+  die Groessen in der Tafel an `em` und nicht an `rem` (Bootstraps `.small` ist bereits `em`). **Achtung:** `.nachrichten-bereich`
   traegt `position: relative` aus dem eigenen Stilblock und *nicht* Bootstraps Hilfsklasse
   `position-relative` - die hat `!important` und wuerde das `position: fixed` des Vollbilds
   ueberstimmen (genau dieser Fehler hat den Vollbildmodus einmal lahmgelegt). Im Sternenlauf fuellt die

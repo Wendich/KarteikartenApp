@@ -41,6 +41,14 @@
     /* Im Vollbild bleibt nur das Zeitungsband und die Tafel: keine Ansichtsschalter,
        kein Quellenkopf, kein Hinweis. Die Ansicht waehlt man vorher. */
     .nachrichten-bereich.ist-vollbild .infasivview-leiste { display: none; }
+    /* Lupe fuers Vollbild: bei 1280 Bildpunkten Fensterbreite bleibt es bei 16 px
+       Grundschrift, bei 3840 (32 Zoll in 4K) sind es 32 px - das entspricht 200 Prozent
+       Browserzoom. Dazwischen waechst es gleichmaessig mit. Alles in der Tafel haengt
+       an em, also skaliert es mit. */
+    .nachrichten-bereich.ist-vollbild .infasivview,
+    .nachrichten-bereich.ist-vollbild .sechseck-inhalt {
+        font-size: clamp(1rem, calc(.5rem + .625vw), 2rem);
+    }
 
     .vollbild-schliessen { display: none; }
     .nachrichten-bereich.ist-vollbild .vollbild-schliessen {
@@ -116,7 +124,7 @@
     .infasivview-eintrag {
         flex: 0 0 auto;
         scroll-snap-align: center;
-        padding: .15rem .55rem;
+        padding: .15em .55em;
         border-radius: .35rem;
         text-align: center;
         text-decoration: none;
@@ -131,7 +139,7 @@
     .infasivview-name { display: block; font-weight: 600; white-space: nowrap; line-height: 1.15; }
     .infasivview-gruppe {
         display: block;
-        font-size: .58rem;
+        font-size: .58em;
         letter-spacing: .09em;
         text-transform: uppercase;
         opacity: .5;
@@ -349,7 +357,7 @@
            wandert beim Scrollen nach hinten – wie im Vorspann. */
         padding: min(30vh, 18rem) 1.5rem min(20vh, 12rem);
         text-align: center;
-        font-size: 1.3rem;
+        font-size: 1.3em;
         line-height: 1.45;
         scrollbar-width: none;
     }
@@ -357,7 +365,7 @@
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-liste > li {
         border: none;
         padding: 0 0 1.6rem;
-        max-width: 36rem;
+        max-width: 36em;
         margin: 0 auto;
     }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel {
@@ -560,6 +568,7 @@
         if (eintraege.length === 0) return;
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
+        const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
         const SEITEN = seiten.length;        // Flaechen des Sechsecks
@@ -810,11 +819,26 @@
             tiefeSetzen();
             bandEinmitten();
         }
-        if (vollbildKnopf) vollbildKnopf.addEventListener("click", () => vollbild(!bereich.classList.contains("ist-vollbild")));
-        const schliessKnopf = document.getElementById("vollbild-schliessen");
-        if (schliessKnopf) schliessKnopf.addEventListener("click", () => vollbild(false));
-        document.addEventListener("keydown", ereignis => {
-            if (ereignis.key === "Escape" && bereich.classList.contains("ist-vollbild")) vollbild(false);
+        if (vollbildKnopf) vollbildKnopf.addEventListener("click", () => {
+            const an = !bereich.classList.contains("ist-vollbild");
+            vollbild(an);
+            try { localStorage.setItem(VOLLBILD_SCHLUESSEL, an ? "1" : "0"); } catch { }
         });
+        const schliessKnopf = document.getElementById("vollbild-schliessen");
+        if (schliessKnopf) schliessKnopf.addEventListener("click", () => {
+            vollbild(false);
+            try { localStorage.setItem(VOLLBILD_SCHLUESSEL, "0"); } catch { }
+        });
+        document.addEventListener("keydown", ereignis => {
+            if (ereignis.key !== "Escape" || !bereich.classList.contains("ist-vollbild")) return;
+            vollbild(false);
+            try { localStorage.setItem(VOLLBILD_SCHLUESSEL, "0"); } catch { }
+        });
+
+        // Die Seite oeffnet im Vollbild. Wer es schliesst, bekommt es beim naechsten
+        // Besuch nicht wieder vorgesetzt - die Wahl liegt in localStorage.
+        let vollbildStart = "1";
+        try { vollbildStart = localStorage.getItem(VOLLBILD_SCHLUESSEL) || "1"; } catch { }
+        if (vollbildStart === "1") vollbild(true);
     })();
 </script>
