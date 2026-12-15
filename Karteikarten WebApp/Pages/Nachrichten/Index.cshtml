@@ -20,13 +20,23 @@
     /* gap: 0 – Tafel und Fenster sollen als ein Stück wirken, ohne Fuge dazwischen. */
     /* position: relative hier und nicht ueber die Hilfsklasse von Bootstrap:
        die traegt !important und wuerde das fixed des Vollbilds ueberstimmen. */
-    .nachrichten-bereich { position: relative; display: flex; flex-direction: column; gap: 0; }
+    .nachrichten-bereich {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        /* Ein festes Fenster: genau eine Bildschirmhoehe, damit unten nichts
+           abgeschnitten wird und oben nichts wegklappt. svh statt vh, weil die
+           Leisten mobiler Browser sonst dazwischenfunken. */
+        height: min(100svh - 1.5rem, 64rem);
+    }
 
     /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
     .nachrichten-bereich.ist-vollbild {
         position: fixed;
         inset: 0;
         z-index: 1040;
+        height: auto;   /* inset: 0 gibt die Hoehe vor, nicht die Regel oben */
         padding: .45rem;
         background-color: #04040a;
         background-image:
@@ -37,16 +47,16 @@
         background-repeat: no-repeat;
     }
     .nachrichten-bereich.ist-vollbild .infasivview { position: static; box-shadow: none; }
-    .nachrichten-bereich.ist-vollbild .sechseck-buehne { flex: 1 1 auto; height: auto; min-height: 0; }
     /* Im Vollbild bleibt nur das Zeitungsband und die Tafel: keine Ansichtsschalter,
        kein Quellenkopf, kein Hinweis. Die Ansicht waehlt man vorher. */
     .nachrichten-bereich.ist-vollbild .infasivview-leiste { display: none; }
-    /* Lupe fuers Vollbild: bei 1280 Bildpunkten Fensterbreite bleibt es bei 16 px
-       Grundschrift, bei 3840 (32 Zoll in 4K) sind es 32 px - das entspricht 200 Prozent
-       Browserzoom. Dazwischen waechst es gleichmaessig mit. Alles in der Tafel haengt
-       an em, also skaliert es mit. */
-    .nachrichten-bereich.ist-vollbild .infasivview,
-    .nachrichten-bereich.ist-vollbild .sechseck-inhalt {
+    /* Lupe: bei 1280 Bildpunkten Fensterbreite bleibt es bei 16 px Grundschrift, bei
+       3840 (32 Zoll in 4K) sind es 32 px - das entspricht 200 Prozent Browserzoom.
+       Dazwischen waechst es gleichmaessig mit. Alles in der Tafel haengt an em, also
+       skaliert es mit. Gilt in beiden Betriebsarten, damit das Fenster ueberall gleich
+       aussieht und die Tafel oben nicht kleiner wirkt als im Vollbild. */
+    .infasivview,
+    .sechseck-inhalt {
         font-size: clamp(1rem, calc(.5rem + .625vw), 2rem);
     }
 
@@ -185,9 +195,9 @@
        der Achse und wird vom Skript aus der Breite berechnet. */
     .sechseck-buehne {
         position: relative;
-        /* Um 170 Prozent laenger als min(118vh, 76rem), also das 2,7-fache: auf dem Handy
-           sollen die Meldungen unten nie abgeschnitten sein. */
-        height: min(319vh, 205rem);
+        /* Nimmt den Rest des Fensters unter der Tafel ein. */
+        flex: 1 1 auto;
+        min-height: 0;
         overflow: hidden;      /* sonst ragen die Seiten beim Drehen aus der Seite heraus */
         border-radius: 0 0 .5rem .5rem;
         /* Bewusst ohne eigenen Hintergrund: den traegt die Tafel. Sonst steht hinter
@@ -213,12 +223,10 @@
        spitz zu, und die Meldungen liegen nach oben weg. --neigung ist der Winkel. */
     .sechseck-seite {
         position: absolute;
-        /* Unten buendig und etwas hoeher als die Buehne: die Neigung staucht die
-           Flaeche optisch, sonst bliebe oben ein schwarzer Streifen stehen. */
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 106%;
+        /* Genau so hoch wie die Buehne. Frueher 106 Prozent gegen den Streifen, den
+           die Neigung oben laesst - bei einem Fenster dieser Groesse faellt der nicht
+           mehr auf, und die oberste Meldung wurde dadurch abgeschnitten. */
+        inset: 0;
         backface-visibility: hidden;
         /* Unsichtbar heisst hier auch: faengt keine Mausbewegung ab. Sonst stehen die
            Nachbarseiten als Trapeze links und rechts im Bild und schlucken das Scrollen.
@@ -328,7 +336,7 @@
         position: relative;
         height: 100%;
         overflow: hidden;
-        perspective: 55rem;
+        perspective: 34rem;
         perspective-origin: 50% 0%;
         /* Kein eigener Grund und keine eigene Rundung: das Feld fuellt die Tafel und
            laesst deren Sternenhimmel durchscheinen, sonst waere es ein Fenster im Fenster. */
@@ -338,7 +346,7 @@
         height: 100%;
         overflow-y: auto;
         overscroll-behavior: contain;
-        transform: rotateX(32deg);
+        transform: rotateX(36deg);
         transform-origin: 50% 100%;
         /* Oben Luft: dadurch steht die erste Meldung zu Beginn ganz vorn und
            wandert beim Scrollen nach hinten – wie im Vorspann. */
@@ -372,7 +380,7 @@
         display: block;
         position: absolute;
         inset: 0 0 auto 0;
-        height: 26%;
+        height: 34%;
         pointer-events: none;
         background: linear-gradient(to bottom, #04040a 0%, rgba(4, 4, 10, .78) 40%, rgba(4, 4, 10, 0) 100%);
     }

@@ -376,8 +376,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   lehnt sich nach hinten, wodurch der Stab durch den Fluchtpunkt nach oben spitz zulaeuft.
   `--tiefe` ist der Abstand der Flaechen von der Achse, vom Skript als `Breite / 2 * Wurzel(3)`
   gesetzt (regelmaessiges Sechseck), bei jeder Groessenaenderung neu. Hoehe der Buehne
-  `min(319vh, 205rem)` - bewusst laenger als jeder Bildschirm, damit auf dem Handy unten
-  nichts abgeschnitten ist. Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
+  genau eine Bildschirmhoehe: `#nachrichten-bereich` ist `min(100svh - 1.5rem, 64rem)` hoch,
+  die Buehne nimmt mit `flex: 1 1 auto` den Rest unter der Tafel. Das gilt in beiden
+  Betriebsarten, im Vollbild gibt `inset: 0` die Hoehe vor. Die Flaechen sind genau so hoch
+  wie die Buehne (`inset: 0`) - die frueheren 106 Prozent gegen den Streifen, den die Neigung
+  oben laesst, haben die oberste Meldung abgeschnitten. Tafel und Buehne haengen ohne Fuge aneinander (`gap: 0`, Rundungen
   oben bzw. unten abgeflacht). Die Tafel selbst hat keinen Rahmen und keine graue Flaeche mehr,
   nur `rgba(4, 4, 10, .72)` als Schleier ueber dem Sternenfeld, und keinen Quellenkopf: der
   Name steht schon im Band darueber.
@@ -436,7 +439,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
   `sternenlauf` ist der Star-Wars-Vorspann **ohne Animation**: die Buehne steht still und gibt
-  mit `perspective: 55rem` die Flucht vor, die Ebene darin ist mit `rotateX(32deg)` gekippt und
+  mit `perspective: 34rem` die Flucht vor, die Ebene darin ist mit `rotateX(36deg)` gekippt und
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
   Ebene aendern. Das Feld fuellt die ganze Tafel (`height: 100%` ueber die Kette
   `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).
