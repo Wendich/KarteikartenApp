@@ -73,7 +73,7 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Suche/` | „🔎 Suche“ `/suche`: eine Suche über alle eigenen Karten und Notizen, sinngemäß und wörtlich zugleich. Siehe Abschnitt „Semantische Suche“. |
 | `Pages/Karten/Foto.cshtml` | „📷 Foto einlesen“ `/karten/foto?stapelId=…`: Bild hochladen, Text erkennen, durchsehen, Karten anlegen. Siehe Abschnitt „Texterkennung“. |
 | `Pages/Lernstatistik/` | „📊 Lern-Statistik“ `/lernstatistik`: Lerntage als Kachelgrafik, Gruppenverteilung, Fälligkeiten der nächsten sieben Tage, zähe Karten. Kein Reiter in der Leiste – verlinkt von der Startseite und aus dem Lernmodus. |
-| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. |
+| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. Neue Notizen starten braun (`Notiz.Farbe = "braun"`). Bilder: Knopf 🖼️, Einfügen aus der Zwischenablage und Hineinziehen, Handler `OnPostBildHochladen`; Auswahl zeigt `#bildLeiste` (links/mitte/rechts, drei Größen, entfernen) und `#bildGriff` (Ecke ziehen → `width` in Prozent). Beide liegen **außerhalb** des `contenteditable`, sonst stünden sie mit in der Notiz. `HtmlBereinigung` lässt `img` nur mit `src` unterhalb `/uploads/` durch. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
@@ -113,6 +113,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `InhaltPflege.cs`, `BildSpeicher.cs` | Bilder/Inhalte speichern und aufräumen. |
 | `HtmlBereinigung.cs` | Entfernt gefährliches HTML aus Nutzereingaben. Immer benutzen, nie umgehen. |
 | `NotizZugriff.cs`, `NotizVerlauf.cs`, `NotizText.cs` | Notizen: Besitz (auch Gäste, Übernahme ins Konto beim Anmelden), Versionen, Text. |
+| `NotizBildSpeicher.cs` | Bilder im Notiztext: `wwwroot/uploads/notizen/<SHA-256 des Kontos>/`, 5 MB je Bild, 100 MB je Konto (Ordnergröße), Kopfbytes werden geprüft. Nur mit Konto. |
 | `LernFortschritt.cs` | Lernserie und Tagesprotokoll. |
 | `Models/Fsrs.cs` | Die Wiederholungsrechnung (FSRS-5). Siehe Abschnitt „FSRS-Lernplanung“. |
 | `AnkiPaket.cs`, `AnkiImport.cs` | Anki-Pakete (.apkg) schreiben und lesen. Siehe Abschnitt „Anki-Paket“. |

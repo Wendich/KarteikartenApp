@@ -2627,3 +2627,60 @@ html[data-bs-theme] .nav-pills {
 html[data-bs-theme] .nav-pills .nav-link.active {
   font-weight: 600;
 }
+
+/* ===== Notizfarbe Braun (Vorgabe für neue Notizen) ============================
+   Passt zum Karteikasten-Thema: Packpapier im hellen, gebeizte Pappe im dunklen Modus. */
+.notiz-farbe-braun { --notiz-farbe: #b07d3a; --notiz-bg: #e6d5b8; --notiz-text: #2a2017; }
+html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-text: #f6f1e7; }
+
+/* ===== Bilder in Notizen ======================================================
+   Sie stehen im Textfluss, nie darüber: Text läuft bei links/rechts daneben her und
+   wird dadurch nie verdeckt. Größe über die drei Stufen oder stufenlos am Eckgriff
+   (der schreibt width in Prozent direkt ins Bild). */
+.editor-area img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.35rem;
+  display: block;
+  margin: 0.45rem 0;
+  position: static;
+}
+.editor-area img.bild-klein { width: 30%; }
+.editor-area img.bild-mittel { width: 60%; }
+.editor-area img.bild-gross { width: 100%; }
+.editor-area img.bild-links { float: left; margin: 0.3rem 0.9rem 0.4rem 0; }
+.editor-area img.bild-rechts { float: right; margin: 0.3rem 0 0.4rem 0.9rem; }
+.editor-area img.bild-mitte { float: none; margin-left: auto; margin-right: auto; }
+/* Umflossene Bilder dürfen nicht aus der Notiz herausragen. */
+.editor-area::after { content: ""; display: block; clear: both; }
+.editor-area img.ist-gewaehlt { outline: 2px solid var(--bh-reiter, #e8a33d); outline-offset: 2px; }
+
+.bild-leiste {
+  position: fixed;
+  z-index: 1060;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border-radius: 0.45rem;
+  background: #16202a;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0.4rem 1.1rem rgba(0, 0, 0, 0.45);
+}
+.bild-leiste-trenner {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.1rem 0.15rem;
+  background: rgba(255, 255, 255, 0.2);
+}
+.bild-griff {
+  position: fixed;
+  z-index: 1060;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bh-reiter, #e8a33d);
+  border: 2px solid #16202a;
+  cursor: nwse-resize;
+  touch-action: none;
+}

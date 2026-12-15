@@ -126,6 +126,28 @@ public class BearbeitenModel : PageModel
         return RedirectToPage("/Notizen/Bearbeiten", new { id });
     }
 
+    /// <summary>
+    /// Nimmt ein Bild aus dem Editor entgegen und liefert seinen Web-Pfad zurück (JSON).
+    /// Die Notiz muss dafür noch nicht gespeichert sein – die Datei gehört zum Konto,
+    /// nicht zur Notiz.
+    /// </summary>
+    public async Task<IActionResult> OnPostBildHochladenAsync(IFormFile? bild)
+    {
+        // Wie beim PDF-Anhang: Platz auf der Platte gibt es nur für angemeldete Konten.
+        if (IstGast || string.IsNullOrEmpty(Benutzer))
+            return new JsonResult(new { ok = false, grund = "Bilder einfügen geht nur mit Konto." });
+
+        try
+        {
+            var pfad = await NotizBildSpeicher.SpeichernAsync(bild, Benutzer, _umgebung);
+            return new JsonResult(new { ok = true, pfad });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new JsonResult(new { ok = false, grund = ex.Message });
+        }
+    }
+
     public async Task<IActionResult> OnPostPdfEntfernenAsync(int id)
     {
         var notiz = await Eigene.FirstOrDefaultAsync(n => n.Id == id);

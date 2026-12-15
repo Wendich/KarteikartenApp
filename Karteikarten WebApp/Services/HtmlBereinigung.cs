@@ -13,10 +13,19 @@ public static class HtmlBereinigung
     private static readonly HashSet<string> ErlaubteTags = new(StringComparer.OrdinalIgnoreCase)
     {
         "p", "br", "b", "strong", "i", "em", "u", "s", "strike", "del", "mark", "h1", "h2", "h3", "h4",
-        "ul", "ol", "li", "blockquote", "pre", "code", "a", "hr", "div", "span", "font", "sub", "sup"
+        "ul", "ol", "li", "blockquote", "pre", "code", "a", "hr", "div", "span", "font", "sub", "sup", "img"
     };
 
-    private static readonly HashSet<string> LeereTags = new(StringComparer.OrdinalIgnoreCase) { "br", "hr" };
+    private static readonly HashSet<string> LeereTags = new(StringComparer.OrdinalIgnoreCase) { "br", "hr", "img" };
+
+    /// <summary>
+    /// Bildquellen: ausschließlich eigene Dateien unterhalb von /uploads. Fremde Adressen,
+    /// data:-URLs und Pfade mit „..“ fallen weg – sonst könnte eine geteilte Notiz fremde
+    /// Server anfunken oder auf Dateien außerhalb der Bildordner zeigen.
+    /// </summary>
+    private static readonly Regex BildQuelle = new(
+        @"^/uploads/(karten|notizen)/[a-zA-Z0-9/_-]+\.(png|jpe?g|gif|webp|bmp)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex GefaehrlicheBloecke = new(
         @"<(script|style|iframe|object|embed|svg|math|template|noscript|textarea|title)\b[\s\S]*?</\1\s*>|<!--[\s\S]*?-->",
@@ -29,6 +38,8 @@ public static class HtmlBereinigung
     private static readonly Regex Attribut = new(
         @"([^\s""'<>/=]+)(?:\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s""'=<>`]+)))?",
         RegexOptions.Compiled);
+
+    private static readonly Regex Breite = new(@"^(100|[1-9]?[0-9])(\.[0-9]+)?%$", RegexOptions.Compiled);
 
     private static readonly Regex Farbe = new(
         @"^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\)|[a-zA-Z]+)$", RegexOptions.Compiled);
@@ -79,9 +90,17 @@ public static class HtmlBereinigung
                 case "href" when tag == "a" && Regex.IsMatch(wert, @"^https?://", RegexOptions.IgnoreCase):
                     sb.Append(" href=\"").Append(WebUtility.HtmlEncode(wert)).Append("\" target=\"_blank\" rel=\"noopener noreferrer nofollow\"");
                     break;
+                case "src" when tag == "img" && !wert.Contains("..") && BildQuelle.IsMatch(wert):
+                    sb.Append(" src=\"").Append(WebUtility.HtmlEncode(wert)).Append("\" loading=\"lazy\"");
+                    break;
+                case "alt" when tag == "img":
+                    sb.Append(" alt=\"").Append(WebUtility.HtmlEncode(wert.Length > 200 ? wert[..200] : wert)).Append('"');
+                    break;
                 case "class":
                     var klassen = wert.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                        .Where(k => k is "checkliste" or "erledigt").ToArray();
+                        .Where(k => k is "checkliste" or "erledigt"
+                                      or "bild-klein" or "bild-mittel" or "bild-gross"
+                                      or "bild-links" or "bild-mitte" or "bild-rechts").ToArray();
                     if (klassen.Length > 0)
                         sb.Append(" class=\"").Append(string.Join(' ', klassen)).Append('"');
                     break;
@@ -111,6 +130,10 @@ public static class HtmlBereinigung
                 teile.Add($"{eigenschaft}: {wert}");
             else if (eigenschaft == "text-align" && wert is "left" or "center" or "right" or "justify")
                 teile.Add($"text-align: {wert}");
+            // Breite nur in Prozent und nur im erlaubten Bereich: damit lassen sich Bilder
+            // stufenlos ziehen, ohne dass jemand absurde Werte ins HTML schreiben kann.
+            else if (eigenschaft == "width" && Breite.IsMatch(wert))
+                teile.Add($"width: {wert}");
         }
         return string.Join("; ", teile);
     }

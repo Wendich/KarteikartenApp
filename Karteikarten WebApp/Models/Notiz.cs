@@ -37,7 +37,7 @@ public class Notiz
 
     /// <summary>Farbmarkierung der Kachel ("", gelb, gruen, blau, rosa, lila).</summary>
     [Display(Name = "Farbe")]
-    public string Farbe { get; set; } = "";
+    public string Farbe { get; set; } = "braun";
 
     /// <summary>Optionaler Ordner (<see cref="NotizOrdner"/>) des gleichen Besitzers.</summary>
     public int? OrdnerId { get; set; }
@@ -83,6 +83,7 @@ public class Notiz
     public static readonly (string Wert, string Name)[] Farben =
     {
         ("", "Keine"),
+        ("braun", "Braun"),
         ("gelb", "Gelb"),
         ("gruen", "Grün"),
         ("blau", "Blau"),

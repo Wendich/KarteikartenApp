@@ -16,7 +16,8 @@
     }
     <form method="post" asp-page="/Notizen/Bearbeiten" asp-route-id="@(Model.IstNeu ? (int?)null : Model.Notiz.Id)"
           id="notizForm" data-eingebettet="@Model.Eingebettet.ToString().ToLowerInvariant()"
-          data-autospeichern-url="@Url.Page("/Notizen/Bearbeiten", "Autospeichern")">
+          data-autospeichern-url="@Url.Page("/Notizen/Bearbeiten", "Autospeichern")"
+          data-bild-url="@Url.Page("/Notizen/Bearbeiten", "BildHochladen")">
         <input type="hidden" asp-for="Notiz.Id" />
         <input type="hidden" name="Weiter" value="false" id="weiterFeld" />
         <textarea asp-for="Notiz.Inhalt" style="display:none;" aria-hidden="true"></textarea>
@@ -111,6 +112,9 @@
             <button type="button" class="btn btn-light tb" data-aktion="karte" title="Karteikarten-Zeile einfügen (Frage :: Antwort)">🃏 ::</button>
 @if (User.Identity?.IsAuthenticated == true)
 {
+            <span class="sep"></span>
+            <button type="button" class="btn btn-light tb" data-aktion="bild"
+                    title="Bild einfügen – du kannst es auch aus der Zwischenablage einfügen (Strg+V) oder in den Text ziehen">🖼️ Bild</button>
             @* Rechtschreib- und Grammatikprüfung (wwwroot/js/sprachpruefung.js). Bewusst ohne
                die Klasse „tb“: alle tb-Knöpfe laufen unten in den execCommand-Zweig.
                Nur für angemeldete Konten – Gäste bekämen beim Prüfen die Anmeldeseite. *@
@@ -129,6 +133,22 @@
         </div>
 
         <div id="editor" class="editor-area @(string.IsNullOrEmpty(Model.Notiz.Farbe) ? "" : "notiz-farbe-" + Model.Notiz.Farbe)" contenteditable="true">@Html.Raw(Model.Notiz.Inhalt)</div>
+
+        @* Bilder: verstecktes Dateifeld, Werkzeugleiste und Ziehgriff. Bewusst AUSSERHALB
+           des Editors – alles darin wuerde sonst mit in der Notiz landen. *@
+        <input type="file" id="bildFeld" class="d-none" accept="@Karteikarten_WebApp.Services.NotizBildSpeicher.AcceptAttribut" />
+        <div id="bildLeiste" class="bild-leiste d-none" role="toolbar" aria-label="Bild">
+            <button type="button" class="btn btn-sm btn-light" data-bildseite="bild-links" title="Text läuft rechts daneben">⬅ Links</button>
+            <button type="button" class="btn btn-sm btn-light" data-bildseite="bild-mitte" title="Eigene Zeile, mittig">⬌ Mitte</button>
+            <button type="button" class="btn btn-sm btn-light" data-bildseite="bild-rechts" title="Text läuft links daneben">➡ Rechts</button>
+            <span class="bild-leiste-trenner"></span>
+            <button type="button" class="btn btn-sm btn-light" data-bildgroesse="bild-klein">Klein</button>
+            <button type="button" class="btn btn-sm btn-light" data-bildgroesse="bild-mittel">Mittel</button>
+            <button type="button" class="btn btn-sm btn-light" data-bildgroesse="bild-gross">Groß</button>
+            <span class="bild-leiste-trenner"></span>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bildaktion="weg" title="Bild entfernen">✕</button>
+        </div>
+        <div id="bildGriff" class="bild-griff d-none" title="Ecke ziehen, um die Größe zu ändern"></div>
 
         <div class="editor-status d-flex justify-content-between flex-wrap gap-2">
             <span><span id="wortZahl">0</span> Wörter · <span id="zeichenZahl">0</span> Zeichen · ca. <span id="leseZeit">1</span> Min. Lesezeit</span>
@@ -299,6 +319,10 @@
                         if (url && /^https?:\/\//i.test(url)) befehl('createLink', url);
                         return;
                     }
+                    if (aktion === 'bild') {
+                        if (bildFeld) bildFeld.click();
+                        return;
+                    }
                     if (aktion === 'textfarbe-auto') { textfarbeAuto(); return; }
                     if (aktion === 'checkliste') {
                         befehl('insertHTML', '<ul class="checkliste"><li>Aufgabe</li></ul><p><br></p>');
@@ -384,6 +408,201 @@
                     e.returnValue = '';
                 }
             });
+
+            // ---- Bilder: einfügen, verschieben, in der Größe ziehen --------------------
+            // Der zuletzt benutzte Textbereich. Nach einem Dateidialog ist die Auswahl im
+            // Editor weg; ohne diesen Merker landet das Bild sonst irgendwo.
+            var letzterBereich = null;
+            document.addEventListener('selectionchange', function () {
+                var s = window.getSelection();
+                if (s && s.rangeCount && s.anchorNode && editor.contains(s.anchorNode)) {
+                    letzterBereich = s.getRangeAt(0).cloneRange();
+                }
+            });
+
+            var bildFeld = document.getElementById('bildFeld');
+            var bildLeiste = document.getElementById('bildLeiste');
+            var bildGriff = document.getElementById('bildGriff');
+            var gewaehltesBild = null;
+
+            function bildEinfuegen(pfad) {
+                var bild = document.createElement('img');
+                bild.src = pfad;
+                bild.alt = '';
+                bild.className = 'bild-mittel bild-mitte';
+                if (letzterBereich && editor.contains(letzterBereich.commonAncestorContainer)) {
+                    letzterBereich.deleteContents();
+                    letzterBereich.insertNode(bild);
+                    letzterBereich.setStartAfter(bild);
+                    letzterBereich.collapse(true);
+                    var s = window.getSelection();
+                    s.removeAllRanges();
+                    s.addRange(letzterBereich);
+                } else {
+                    editor.appendChild(bild);
+                }
+                markiereGeaendert();
+                bildWaehlen(bild);
+            }
+
+            function bildHochladen(datei) {
+                var ziel = form.dataset.bildUrl;
+                if (!datei || !ziel) return;
+                // Dateinamen erzwingen: aus der Zwischenablage kommt oft keiner mit.
+                var name = (datei.name && /\.[a-z0-9]+$/i.test(datei.name))
+                    ? datei.name
+                    : 'bild.' + ((datei.type || 'image/png').split('/')[1] || 'png').replace('jpeg', 'jpg');
+                var daten = new FormData();
+                daten.append('bild', datei, name);
+                var token = form.querySelector('input[name="__RequestVerificationToken"]');
+                if (token) daten.append('__RequestVerificationToken', token.value);
+                if (status) { status.textContent = 'Bild wird hochgeladen …'; }
+                fetch(ziel, { method: 'POST', body: daten, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (j && j.ok) {
+                            bildEinfuegen(j.pfad);
+                        } else {
+                            if (status) { status.textContent = ''; }
+                            alert((j && j.grund) || 'Das Bild konnte nicht hochgeladen werden.');
+                        }
+                    })
+                    .catch(function () {
+                        if (status) { status.textContent = ''; }
+                        alert('Das Bild konnte nicht hochgeladen werden.');
+                    });
+            }
+
+            function bildLeisteStellen() {
+                if (!gewaehltesBild) return;
+                var r = gewaehltesBild.getBoundingClientRect();
+                var breite = bildLeiste.offsetWidth || 240;
+                var links = Math.min(Math.max(4, r.left), Math.max(4, window.innerWidth - breite - 4));
+                var oben = r.top - bildLeiste.offsetHeight - 6;
+                if (oben < 4) oben = Math.min(r.bottom + 6, window.innerHeight - bildLeiste.offsetHeight - 4);
+                bildLeiste.style.left = links + 'px';
+                bildLeiste.style.top = oben + 'px';
+                bildGriff.style.left = (r.right - 9) + 'px';
+                bildGriff.style.top = (r.bottom - 9) + 'px';
+            }
+
+            function bildWaehlen(bild) {
+                if (gewaehltesBild && gewaehltesBild !== bild) gewaehltesBild.classList.remove('ist-gewaehlt');
+                gewaehltesBild = bild;
+                bild.classList.add('ist-gewaehlt');
+                bildLeiste.classList.remove('d-none');
+                bildGriff.classList.remove('d-none');
+                bildLeisteStellen();
+            }
+
+            function bildAbwaehlen() {
+                if (gewaehltesBild) gewaehltesBild.classList.remove('ist-gewaehlt');
+                gewaehltesBild = null;
+                bildLeiste.classList.add('d-none');
+                bildGriff.classList.add('d-none');
+            }
+
+            if (bildFeld) {
+                bildFeld.addEventListener('change', function () {
+                    if (this.files && this.files[0]) bildHochladen(this.files[0]);
+                    this.value = '';
+                });
+            }
+
+            editor.addEventListener('click', function (e) {
+                if (e.target && e.target.tagName === 'IMG') bildWaehlen(e.target);
+                else bildAbwaehlen();
+            });
+
+            // Aus der Zwischenablage einfügen (z. B. ein Bildschirmfoto).
+            editor.addEventListener('paste', function (e) {
+                var sachen = e.clipboardData && e.clipboardData.items;
+                if (!sachen) return;
+                for (var i = 0; i < sachen.length; i++) {
+                    if (sachen[i].type && sachen[i].type.indexOf('image/') === 0) {
+                        var datei = sachen[i].getAsFile();
+                        if (datei) { e.preventDefault(); bildHochladen(datei); return; }
+                    }
+                }
+            });
+
+            // Datei in den Text ziehen. Ein Bild, das schon in der Notiz steht, zieht der
+            // Browser selbst an die neue Stelle - dann liegen keine Dateien im Ereignis und
+            // wir halten uns heraus.
+            editor.addEventListener('dragover', function (e) {
+                var typen = e.dataTransfer && e.dataTransfer.types;
+                if (typen && Array.prototype.indexOf.call(typen, 'Files') >= 0) e.preventDefault();
+            });
+            editor.addEventListener('drop', function (e) {
+                var dateien = e.dataTransfer && e.dataTransfer.files;
+                if (!dateien || !dateien.length) return;
+                e.preventDefault();
+                if (document.caretRangeFromPoint) {
+                    var r = document.caretRangeFromPoint(e.clientX, e.clientY);
+                    if (r && editor.contains(r.commonAncestorContainer)) letzterBereich = r;
+                }
+                for (var i = 0; i < dateien.length; i++) {
+                    if (dateien[i].type && dateien[i].type.indexOf('image/') === 0) bildHochladen(dateien[i]);
+                }
+            });
+
+            bildLeiste.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            bildLeiste.addEventListener('click', function (e) {
+                var knopf = e.target.closest ? e.target.closest('button') : null;
+                if (!knopf || !gewaehltesBild) return;
+                e.preventDefault();
+                var groesse = knopf.getAttribute('data-bildgroesse');
+                var seite = knopf.getAttribute('data-bildseite');
+                if (groesse) {
+                    gewaehltesBild.classList.remove('bild-klein', 'bild-mittel', 'bild-gross');
+                    gewaehltesBild.classList.add(groesse);
+                    gewaehltesBild.style.width = '';
+                } else if (seite) {
+                    gewaehltesBild.classList.remove('bild-links', 'bild-mitte', 'bild-rechts');
+                    gewaehltesBild.classList.add(seite);
+                } else if (knopf.getAttribute('data-bildaktion') === 'weg') {
+                    gewaehltesBild.remove();
+                    bildAbwaehlen();
+                    markiereGeaendert();
+                    return;
+                }
+                bildLeisteStellen();
+                markiereGeaendert();
+            });
+
+            // Ecke ziehen: stufenlose Breite in Prozent der Textbreite.
+            bildGriff.addEventListener('pointerdown', function (e) {
+                if (!gewaehltesBild) return;
+                e.preventDefault();
+                var startX = e.clientX;
+                var startBreite = gewaehltesBild.getBoundingClientRect().width;
+                var gesamt = editor.clientWidth || 1;
+                var bild = gewaehltesBild;
+                bildGriff.setPointerCapture(e.pointerId);
+                function ziehen(ev) {
+                    var anteil = (startBreite + (ev.clientX - startX)) / gesamt * 100;
+                    anteil = Math.min(100, Math.max(10, anteil));
+                    bild.classList.remove('bild-klein', 'bild-mittel', 'bild-gross');
+                    bild.style.width = anteil.toFixed(1) + '%';
+                    bildLeisteStellen();
+                }
+                function loslassen() {
+                    bildGriff.removeEventListener('pointermove', ziehen);
+                    bildGriff.removeEventListener('pointerup', loslassen);
+                    markiereGeaendert();
+                }
+                bildGriff.addEventListener('pointermove', ziehen);
+                bildGriff.addEventListener('pointerup', loslassen);
+            });
+
+            document.addEventListener('mousedown', function (e) {
+                if (!gewaehltesBild) return;
+                if (e.target === gewaehltesBild || e.target === bildGriff) return;
+                if (bildLeiste.contains(e.target)) return;
+                bildAbwaehlen();
+            });
+            document.addEventListener('scroll', function () { bildLeisteStellen(); }, true);
+            window.addEventListener('resize', function () { bildLeisteStellen(); });
 
             // Autospeichern: 5 s nach der letzten Änderung, nur bei Änderungen und vorhandenem Titel.
             var autoTimer = null;
