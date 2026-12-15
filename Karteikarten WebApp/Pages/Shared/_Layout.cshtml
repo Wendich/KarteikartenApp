@@ -193,29 +193,6 @@
 
                     @if (angemeldet)
                     {
-                    @* Musikwerkstatt: openDAW im eigenen Fenster, darunter Erzeugen, Umbauen und Trennen. *@
-                    <li class="nav-gruppe" aria-hidden="true">Musikwerkstatt</li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab" asp-page="/Daw/Index" target="_blank" rel="noopener" id="nav-daw"
-                           title="openDAW in eigenem Fenster öffnen">🎛️ openDAW</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(musikAktiv ? "active" : "")" asp-page="/Musik/Index" id="nav-musik">🎼 Musik erzeugen</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(umbauAktiv ? "active" : "")" asp-page="/Liedumbau/Index" id="nav-liedumbau">🎹 Lied umbauen</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(notenAktiv ? "active" : "")" asp-page="/Noten/Index" id="nav-noten">🎼 Noten erkennen</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link nav-tab @(dawWolkeAktiv ? "active" : "")" asp-page="/DawWolke/Index"
-                           id="nav-dawwolke" title="Projekte von openDAW im Konto sichern und herunterladen">💾 openDAW-Sicherung</a>
-                    </li>
-
                     <li class="nav-gruppe" aria-hidden="true">Austausch</li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab" asp-page="/Konto/Ki" asp-page-handler="Oeffnen" target="_blank" rel="noopener" title="LibreChat in neuem Tab öffnen">🧠 LibreChat</a>
@@ -255,6 +232,32 @@
                             }
                         </ul>
                     </li>
+
+                    @if (angemeldet)
+                    {
+                    @* Musikwerkstatt: openDAW im eigenen Fenster, darunter Erzeugen, Umbauen und Trennen. *@
+                    <li class="nav-gruppe" aria-hidden="true">Musikwerkstatt</li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab" asp-page="/Daw/Index" target="_blank" rel="noopener" id="nav-daw"
+                           title="openDAW in eigenem Fenster öffnen">🎛️ openDAW</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(musikAktiv ? "active" : "")" asp-page="/Musik/Index" id="nav-musik">🎼 Musik erzeugen</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(umbauAktiv ? "active" : "")" asp-page="/Liedumbau/Index" id="nav-liedumbau">🎹 Lied umbauen</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(notenAktiv ? "active" : "")" asp-page="/Noten/Index" id="nav-noten">🎼 Noten erkennen</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(stemAktiv ? "active" : "")" asp-page="/Stemtrennung/Index" id="nav-stemtrennung">🎚️ Rhythmus-Separierung</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(dawWolkeAktiv ? "active" : "")" asp-page="/DawWolke/Index"
+                           id="nav-dawwolke" title="Projekte von openDAW im Konto sichern und herunterladen">💾 openDAW-Sicherung</a>
+                    </li>
+                    }
 
                     @* Werkzeug-Reiter ganz unten, Reihenfolge wie IndexModel.EigeneReiter (Sonnenaufgang als letzter) *@
                     <li class="nav-gruppe" aria-hidden="true">Werkzeuge</li>

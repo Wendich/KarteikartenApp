@@ -2221,11 +2221,19 @@ html[data-bs-theme] main .text-danger {
   padding: 0.05rem 0.4rem;
 }
 
+/* Die Reiter stehen dicht beieinander: Die Liste traegt kein eigenes
+   Zwischenmass mehr, der Abstand kommt allein aus dem Innenabstand der
+   Reiter. Ueber einer Gruppenueberschrift steht gerade so viel Luft,
+   dass sie als Trenner wirkt, ohne die Liste auseinanderzuziehen. */
+.seitenleiste .navbar-nav {
+  gap: 0 !important;
+}
+
 .nav-gruppe {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.85rem 0 0.3rem;
+  margin: 0.4rem 0 0.05rem;
   padding: 0 0.2rem;
   color: var(--bh-riss);
   font-size: 0.66rem;
@@ -2244,7 +2252,7 @@ html[data-bs-theme] main .text-danger {
   position: relative;
   font-weight: 450;
   font-size: 0.78rem;
-  padding: 0.3rem 0.5rem 0.3rem 0.6rem;
+  padding: 0.22rem 0.5rem 0.22rem 0.6rem;
   border-radius: 0.3rem;
   color: color-mix(in oklab, #ffffff 82%, var(--bh-riss));
 }
