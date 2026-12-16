@@ -5,7 +5,7 @@
     ViewData["Title"] = Model.Aktuell.Slug == "tagesschau"
         ? "Nachrichten: alle Meldungen und Wissenschaft"
         : "Nachrichten: " + Model.Aktuell.Name;
-    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft, Technik und auf Englisch Hacker News und Digg – umschaltbar, ohne Konto.";
+    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft, Technik, Film, Finanzen und auf Englisch Hacker News und Digg – umschaltbar, ohne Konto.";
 
     var stelle = Array.IndexOf(IndexModel.Alle, Model.Aktuell);
 }

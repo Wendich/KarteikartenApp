@@ -16,7 +16,7 @@ public class IndexModel : PageModel
     }
 
     /// <summary>Eine Quelle mit Feed: erscheint als Reiter über der Meldungsliste.</summary>
-    /// <param name="Gruppe">„Nachrichten“, „Wissenschaft“ oder „International“ – steht klein unter dem Namen.</param>
+    /// <param name="Gruppe">Nachrichten, Wissenschaft, International, Film oder Finanzen – steht klein unter dem Namen.</param>
     /// <param name="Art">Feed oder Nachrichten-Sitemap.</param>
     /// <param name="Thema">Nur bei der Sitemap: der Abschnitt in der Adresse, leer = alle Abschnitte.</param>
     public record Quelle(string Slug, string Name, string Feed, string Seite, string Text, string Gruppe,
@@ -25,6 +25,8 @@ public class IndexModel : PageModel
     public const string Nachrichten = "Nachrichten";
     public const string Wissenschaft = "Wissenschaft";
     public const string International = "International";
+    public const string Film = "Film";
+    public const string Finanzen = "Finanzen";
 
     /// <summary>
     /// Digg hat keinen Feed, veröffentlicht aber eine Nachrichten-Sitemap mit allen Abschnitten.
@@ -97,6 +99,29 @@ public class IndexModel : PageModel
             International, Feedart.Karte, "entertainment"),
         new("digg-sport", "Digg Sport", DiggKarte, "https://digg.com/sports",
             "Englisch. Digg-Abschnitt „Sports“.", International, Feedart.Karte, "sports"),
+
+        new("moviepilot", "Moviepilot", "https://www.moviepilot.de/news.rss",
+            "https://www.moviepilot.de/news",
+            "Nachrichten zu Kinofilmen und Serien: Starttermine, Besetzungen, Trailer.", Film),
+        new("quotenmeter", "Quotenmeter", "https://www.quotenmeter.de/xml/kino.rss",
+            "https://www.quotenmeter.de/kino",
+            "Kino-Nachrichten: Einspielergebnisse, Preisverleihungen, Branche. Ohne Zeitangabe im Feed, "
+            + "neueste Meldung steht oben.", Film),
+        new("filmdienst", "Filmdienst", "https://www.filmdienst.de/rss/aktuelle-kinokritiken",
+            "https://www.filmdienst.de/kinokritiken",
+            "Besprechungen der aktuellen Kinostarts, ausführlich und ohne Werbeton.", Film),
+
+        new("tagesschau-wirtschaft", "tagesschau Wirtschaft",
+            "https://www.tagesschau.de/wirtschaft/index~rss2.xml",
+            "https://www.tagesschau.de/wirtschaft",
+            "Wirtschaft und Börse bei ARD-aktuell: Lage, Zahlen und was dahintersteckt.", Finanzen),
+        new("faz-finanzen", "FAZ Finanzen", "https://www.faz.net/rss/aktuell/finanzen/",
+            "https://www.faz.net/aktuell/finanzen/",
+            "Finanzteil der Frankfurter Allgemeinen: Märkte, Geldanlage, Unternehmen "
+            + "(Artikel teils kostenpflichtig).", Finanzen),
+        new("ntv-wirtschaft", "n-tv Wirtschaft", "https://www.n-tv.de/wirtschaft/rss",
+            "https://www.n-tv.de/wirtschaft/",
+            "Wirtschaftsnachrichten im Nachrichtentakt, dazu Börsenkurse und Verbraucherthemen.", Finanzen),
     };
 
     /// <summary>Läuft als Video- oder Radiostream direkt beim Anbieter, ohne Konto.</summary>
