@@ -352,7 +352,17 @@
         background: none;
     }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-ebene {
-        height: 100%;
+        /* Die Ebene kippt um ihre Unterkante nach hinten. Dabei rutscht ihre Oberkante
+           um die Hoehe mal (1 - cos 33 Grad) nach unten, also um rund ein Sechstel der
+           Tafel - das war die leere Flaeche zwischen Zeitungsband und erster Meldung.
+           Macht man die Ebene um 1 / cos 33 Grad = 119,3 Prozent hoeher und haengt sie
+           an die Unterkante, landet die gekippte Oberkante genau am oberen Rand.
+           Was darueber hinausragt, schneidet die Buehne mit overflow: hidden ab. */
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 119.3%;
         overflow-y: auto;
         overscroll-behavior: contain;
         transform: rotateX(33deg);
@@ -392,7 +402,7 @@
         display: block;
         position: absolute;
         inset: 0 0 auto 0;
-        height: 6.4%;
+        height: 4%;
         pointer-events: none;
         background: linear-gradient(to bottom, #04040a 0%, rgba(4, 4, 10, .78) 40%, rgba(4, 4, 10, 0) 100%);
     }
