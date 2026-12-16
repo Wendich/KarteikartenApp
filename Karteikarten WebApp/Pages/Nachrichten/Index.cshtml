@@ -67,19 +67,23 @@
     .vollbild-schliessen { display: none; }
     .nachrichten-bereich.ist-vollbild .vollbild-schliessen {
         display: flex;
+        /* Bezugspunkt ist die Tafel (.infasivview, position: relative). top: 100%
+           setzt den Knopf genau unter das Zeitungsband, rechts in die Ecke. */
         position: absolute;
-        top: .45rem;
+        top: calc(100% + .4rem);
         right: .55rem;
         z-index: 6;
         align-items: center;
         justify-content: center;
-        width: 2.9rem;
-        height: 2.9rem;
+        /* Dreimal so gross wie vorher (2,9rem), damit er auf grossen Bildschirmen
+           aus der Entfernung noch zu treffen ist. */
+        width: 8.7rem;
+        height: 8.7rem;
         border-radius: 50%;
         border: 1px solid rgba(255, 232, 31, .45);
         background: rgba(4, 4, 10, .85);
         color: #ffe81f;
-        font-size: 1.4rem;
+        font-size: 4.2rem;
         line-height: 1;
     }
 
@@ -417,8 +421,6 @@
 
     <div class="nachrichten-bereich" id="nachrichten-bereich">
 
-        <button type="button" class="vollbild-schliessen" id="vollbild-schliessen"
-                title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">✕</button>
 
         @*
             Oben eine einzige Tafel: das Wischband mit allen Quellen und darunter,
@@ -447,6 +449,11 @@
                     }
                 </div>
             </div>
+
+            @* Haengt an der Unterkante der Tafel, deshalb steht er hier und nicht
+               weiter oben im Bereich: nur so kennt er die Hoehe des Zeitungsbandes. *@
+            <button type="button" class="vollbild-schliessen" id="vollbild-schliessen"
+                    title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">✕</button>
 
         </nav>
 
