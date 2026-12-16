@@ -357,19 +357,20 @@
     }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-ebene {
         /* Die Ebene kippt um ihre Unterkante nach hinten. Dabei rutscht ihre Oberkante
-           um die Hoehe mal (1 - cos 33 Grad) nach unten, also um rund ein Sechstel der
-           Tafel - das war die leere Flaeche zwischen Zeitungsband und erster Meldung.
-           Macht man die Ebene um 1 / cos 33 Grad = 119,3 Prozent hoeher und haengt sie
-           an die Unterkante, landet die gekippte Oberkante genau am oberen Rand.
-           Was darueber hinausragt, schneidet die Buehne mit overflow: hidden ab. */
+           um die Hoehe mal (1 - cos der Neigung) nach unten - das war die leere Flaeche
+           zwischen Zeitungsband und erster Meldung. Macht man die Ebene um 1 / cos der
+           Neigung hoeher und haengt sie an die Unterkante, landet die gekippte Oberkante
+           genau am oberen Rand; was darueber hinausragt, schneidet die Buehne mit
+           overflow: hidden ab. Bei 26 Grad sind das 1 / cos 26 Grad = 111,3 Prozent.
+           Wird die Neigung geaendert, muss diese Hoehe mitgeaendert werden. */
         position: absolute;
         left: 0;
         right: 0;
         bottom: 0;
-        height: 119.3%;
+        height: 111.3%;
         overflow-y: auto;
         overscroll-behavior: contain;
-        transform: rotateX(33deg);
+        transform: rotateX(26deg);
         transform-origin: 50% 100%;
         /* Oben Luft: dadurch steht die erste Meldung zu Beginn ganz vorn und
            wandert beim Scrollen nach hinten – wie im Vorspann. */
