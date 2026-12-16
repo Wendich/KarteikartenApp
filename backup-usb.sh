@@ -153,14 +153,26 @@ mv -T -n -- "$teil" "$archiv"
 teil=""
 sync -f .
 
-# Nur nach erfolgreicher Prüfung: 40 neueste verschlüsselte Vollarchive behalten.
+# Nur nach erfolgreicher Prüfung aufräumen. Sobald AUFRAEUMEN_AB Archive beisammen
+# sind, bleiben die BEHALTEN neuesten übrig. Der Bestand wächst also von 10 auf 20 und
+# fällt dann wieder auf 10 zurück, statt unbegrenzt zu wachsen: jedes Archiv ist eine
+# eigenständige Vollsicherung, keines baut auf einem anderen auf.
 # Ausschließlich eigene Archivnamen berücksichtigen; andere USB-Daten bleiben unberührt.
+AUFRAEUMEN_AB=20
+BEHALTEN=10
 pruefe_mount
-find . -maxdepth 1 -regextype posix-extended -type f \
-    -regex "./$name-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-[[:alnum:]]{6}\.tar\.gz\.gpg" \
-    -printf '%T@ %f\0' \
-    | sort -z -nr | tail -z -n +41 \
-    | while IFS= read -r -d '' alt; do rm -- "${alt#* }"; done
+archive_suchen() {
+    find . -maxdepth 1 -regextype posix-extended -type f \
+        -regex "./$name-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-[[:alnum:]]{6}\.tar\.gz\.gpg" \
+        "$@"
+}
+vorhanden="$(archive_suchen -printf 'x' | wc -c)"
+if [ "$vorhanden" -ge "$AUFRAEUMEN_AB" ]; then
+    archive_suchen -printf '%T@ %f\0' \
+        | sort -z -nr | tail -z -n +$((BEHALTEN + 1)) \
+        | while IFS= read -r -d '' alt; do rm -- "${alt#* }"; done
+    echo "Aufgeräumt: $vorhanden Archive vorgefunden, die $BEHALTEN neuesten behalten."
+fi
 sync -f .
 
 echo "Verschlüsseltes App-Vollbackup OK: $ziel/$archiv ($(stat -c %s "$archiv") Bytes)"

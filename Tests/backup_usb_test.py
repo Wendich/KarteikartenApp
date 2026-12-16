@@ -427,23 +427,39 @@ source "$script" "$@"
         self.assertEqual(len(self.archives()), 2)
         self.assertEqual(original.read_bytes(), contents)
 
-    def test_retention_keeps_40_encrypted_backups_and_preserves_older_formats(self):
-        self.target.mkdir()
-        for minute in range(41):
+    def alte_archive_anlegen(self, anzahl):
+        """Legt <anzahl> ältere Archivdateien mit aufsteigender Änderungszeit an."""
+        self.target.mkdir(exist_ok=True)
+        for minute in range(anzahl):
             name = self.target / f"blueprinthub-voll-2026-10-01_00-{minute:02}-00-ABCDEF.tar.gz.gpg"
             name.write_text("älteres Testarchiv")
             os.utime(name, (1000 + minute, 1000 + minute))
+
+    def test_retention_prunes_to_10_encrypted_backups_and_preserves_older_formats(self):
+        # 41 alte plus das neue ergeben 42 Archive: ab 20 bleiben die 10 neuesten übrig.
+        self.alte_archive_anlegen(41)
         normal = self.target / "blueprinthub-2026-10-01_00-00.tar.gz"
         normal.write_text("andere Variante")
         unrelated = self.target / "blueprinthub-voll-eigene-notizen.tar.gz"
         unrelated.write_text("nicht löschen")
         result = self.run_backup("--voll")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.archives()), 40)
+        self.assertEqual(len(self.archives()), 10)
         self.assertTrue(normal.exists())
         self.assertEqual(unrelated.read_text(), "nicht löschen")
         self.assertFalse((self.target / "blueprinthub-voll-2026-10-01_00-00-00-ABCDEF.tar.gz.gpg").exists())
-        self.assertFalse((self.target / "blueprinthub-voll-2026-10-01_00-01-00-ABCDEF.tar.gz.gpg").exists())
+        # Das neue Archiv plus die neun jüngsten alten (Minute 32 bis 40) ergeben zehn.
+        self.assertTrue((self.target / "blueprinthub-voll-2026-10-01_00-40-00-ABCDEF.tar.gz.gpg").exists())
+        self.assertTrue((self.target / "blueprinthub-voll-2026-10-01_00-32-00-ABCDEF.tar.gz.gpg").exists())
+        self.assertFalse((self.target / "blueprinthub-voll-2026-10-01_00-31-00-ABCDEF.tar.gz.gpg").exists())
+
+    def test_retention_leaves_everything_below_the_threshold(self):
+        # 18 alte plus das neue ergeben 19 Archive: noch unter 20, also wird nichts gelöscht.
+        self.alte_archive_anlegen(18)
+        result = self.run_backup("--voll")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.archives()), 19)
+        self.assertTrue((self.target / "blueprinthub-voll-2026-10-01_00-00-00-ABCDEF.tar.gz.gpg").exists())
 
 
 if __name__ == "__main__":
