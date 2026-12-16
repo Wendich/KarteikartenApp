@@ -86,6 +86,16 @@
         font-size: 4.2rem;
         line-height: 1;
     }
+    /* Auf schmalen Bildschirmen bleibt es bei der alten Groesse: dort nimmt der grosse
+       Knopf zu viel vom Nachrichtenstrom weg. 48rem sind 768 Punkte, damit ist auch
+       ein quer gehaltenes Handy erfasst. */
+    @@media (max-width: 48rem) {
+        .nachrichten-bereich.ist-vollbild .vollbild-schliessen {
+            width: 2.9rem;
+            height: 2.9rem;
+            font-size: 1.4rem;
+        }
+    }
 
     /* ---------- Die Leiste oben, Band und Schalter fest verbunden ---------- */
     .infasivview {
