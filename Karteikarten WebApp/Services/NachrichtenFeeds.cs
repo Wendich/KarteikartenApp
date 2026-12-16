@@ -10,6 +10,9 @@ public record Schlagzeile(string Titel, string Link, string Text, DateTimeOffset
 
 /// <summary>
 /// Liest die offiziellen RSS-/Atom-Feeds der Nachrichten- und Wissenschaftsseiten.
+/// Anbieter ohne Feed, die fuer Suchmaschinen eine Nachrichten-Sitemap veroeffentlichen
+/// (Digg), werden ueber diese Karte gelesen: auch das ist eine offizielle,
+/// maschinenlesbare Liste der neuesten Meldungen.
 /// Die Seiten selbst lassen sich nicht einbetten (X-Frame-Options), deshalb zeigen wir
 /// die Schlagzeilen hier und verlinken auf den Artikel beim Anbieter.
 /// Zwischenspeicher für alle Besucher gemeinsam, damit die Anbieter nicht belastet werden.
@@ -40,26 +43,49 @@ public static partial class NachrichtenFeeds
     private static partial Regex Leerraum();
 
     /// <summary>Holt die neuesten Meldungen eines Feeds. Leere Liste, wenn der Anbieter nicht antwortet.</summary>
-    public static async Task<List<Schlagzeile>> HolenAsync(string feedUrl, int anzahl, CancellationToken ct = default)
+    public static Task<List<Schlagzeile>> HolenAsync(string feedUrl, int anzahl, CancellationToken ct = default)
+        => HolenAsync(feedUrl, Auswerten, anzahl, "", ct);
+
+    /// <summary>
+    /// Holt die neuesten Meldungen aus einer Nachrichten-Sitemap (Google-News-Format).
+    /// <paramref name="thema"/> ist der Abschnitt in der Adresse, etwa „tech“ fuer
+    /// https://digg.com/tech/… ; leer bedeutet: alle Abschnitte gemeinsam.
+    /// Die Karte wird nur einmal geladen und dann von allen Abschnitten zugleich genutzt.
+    /// </summary>
+    public static Task<List<Schlagzeile>> HolenAusKarteAsync(string karteUrl, string thema, int anzahl,
+        CancellationToken ct = default)
+        => HolenAsync(karteUrl, AuswertenKarte, anzahl, thema, ct);
+
+    private static async Task<List<Schlagzeile>> HolenAsync(string url, Func<string, List<Schlagzeile>> zerlegen,
+        int anzahl, string thema, CancellationToken ct)
     {
-        if (Cache.TryGetValue(feedUrl, out var treffer) && Jetzt() - treffer.Ts < Ttl)
-            return treffer.Liste.Take(anzahl).ToList();
+        if (Cache.TryGetValue(url, out var treffer) && Jetzt() - treffer.Ts < Ttl)
+            return Auswahl(treffer.Liste, thema, anzahl);
 
         List<Schlagzeile> liste;
         try
         {
-            var xml = await Http.GetStringAsync(feedUrl, ct);
-            liste = Auswerten(xml);
+            var xml = await Http.GetStringAsync(url, ct);
+            liste = zerlegen(xml);
         }
         catch (Exception)
         {
             // Anbieter nicht erreichbar: alten Stand weiterverwenden, sonst leer melden.
-            return treffer.Liste is { Count: > 0 } ? treffer.Liste.Take(anzahl).ToList() : new List<Schlagzeile>();
+            return treffer.Liste is { Count: > 0 } ? Auswahl(treffer.Liste, thema, anzahl) : new List<Schlagzeile>();
         }
 
         if (liste.Count > 0)
-            Cache[feedUrl] = (Jetzt(), liste);
-        return liste.Take(anzahl).ToList();
+            Cache[url] = (Jetzt(), liste);
+        return Auswahl(liste, thema, anzahl);
+    }
+
+    /// <summary>Nimmt nur den gewuenschten Abschnitt und kuerzt auf die gewuenschte Anzahl.</summary>
+    private static List<Schlagzeile> Auswahl(List<Schlagzeile> liste, string thema, int anzahl)
+    {
+        IEnumerable<Schlagzeile> gewaehlt = liste;
+        if (thema.Length > 0)
+            gewaehlt = liste.Where(s => s.Link.Contains("/" + thema + "/", StringComparison.OrdinalIgnoreCase));
+        return gewaehlt.Take(anzahl).ToList();
     }
 
     /// <summary>Zerlegt RSS 2.0 und Atom. Die Namen werden ohne Namensraum verglichen.</summary>
@@ -76,13 +102,56 @@ public static partial class NachrichtenFeeds
             var text = Text(Kind(eintrag, "description") ?? Kind(eintrag, "summary"));
             if (text.Length > MaxZeichen) text = text[..MaxZeichen].TrimEnd() + " …";
 
+            // Hacker News stellt in die Beschreibung nur einen Link mit dem Wort „Comments“.
+            // Dann ist die Herkunft des Artikels die nuetzlichere Angabe, genau wie dort auf
+            // der Seite. Eigene Beitraege („Ask HN“) zeigen auf Hacker News selbst: dann nichts.
+            if (text == "Comments")
+            {
+                var herkunft = Herkunft(link);
+                text = herkunft.Contains("ycombinator", StringComparison.OrdinalIgnoreCase) ? "" : herkunft;
+            }
+
             ergebnis.Add(new Schlagzeile(titel, link, text, ZeitLesen(eintrag)));
         }
         return ergebnis;
     }
 
+    /// <summary>
+    /// Zerlegt eine Nachrichten-Sitemap: je Eintrag die Adresse, der Titel und die Zeit.
+    /// Eine Kurzbeschreibung steht dort nicht; die Liste zeigt dann nur Titel und Zeit.
+    /// </summary>
+    private static List<Schlagzeile> AuswertenKarte(string xml)
+    {
+        var ergebnis = new List<Schlagzeile>();
+        var dok = XDocument.Parse(xml);
+        foreach (var eintrag in dok.Descendants().Where(e => e.Name.LocalName == "url"))
+        {
+            var link = (Kind(eintrag, "loc")?.Value ?? "").Trim();
+            // Titel und Zeit stehen eine Ebene tiefer, im Teil <news:news>.
+            var titel = Text(Enkel(eintrag, "title"));
+            if (titel.Length == 0 || !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var zeit = ZeitWandeln(Enkel(eintrag, "publication_date")?.Value)
+                       ?? ZeitWandeln(Kind(eintrag, "lastmod")?.Value);
+            ergebnis.Add(new Schlagzeile(titel, link, "", zeit));
+        }
+        // Neueste zuerst; Eintraege ohne Zeit ans Ende.
+        return ergebnis.OrderByDescending(s => s.Zeit ?? DateTimeOffset.MinValue).ToList();
+    }
+
     private static XElement? Kind(XElement eltern, string name) =>
         eltern.Elements().FirstOrDefault(e => e.Name.LocalName == name);
+
+    private static XElement? Enkel(XElement eltern, string name) =>
+        eltern.Descendants().FirstOrDefault(e => e.Name.LocalName == name);
+
+    /// <summary>Der Rechnername einer Adresse ohne „www.“, zum Beispiel „github.com“.</summary>
+    private static string Herkunft(string link)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var adresse)) return "";
+        var name = adresse.Host;
+        return name.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? name[4..] : name;
+    }
 
     /// <summary>RSS hat die Adresse im Elementtext, Atom im Attribut href.</summary>
     private static string LinkLesen(XElement eintrag)
@@ -103,13 +172,19 @@ public static partial class NachrichtenFeeds
     {
         foreach (var name in new[] { "pubDate", "published", "updated", "date" })
         {
-            var rohwert = Kind(eintrag, name)?.Value.Trim();
-            if (string.IsNullOrEmpty(rohwert)) continue;
-            if (DateTimeOffset.TryParse(rohwert, System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var zeit))
-                return zeit;
+            var zeit = ZeitWandeln(Kind(eintrag, name)?.Value);
+            if (zeit is not null) return zeit;
         }
         return null;
+    }
+
+    /// <summary>Liest eine Zeitangabe; null, wenn sie fehlt oder unverstaendlich ist.</summary>
+    private static DateTimeOffset? ZeitWandeln(string? rohwert)
+    {
+        rohwert = rohwert?.Trim();
+        if (string.IsNullOrEmpty(rohwert)) return null;
+        return DateTimeOffset.TryParse(rohwert, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var zeit) ? zeit : null;
     }
 
     /// <summary>Tags entfernen, Sonderzeichen auflösen, Leerraum zusammenfassen.</summary>

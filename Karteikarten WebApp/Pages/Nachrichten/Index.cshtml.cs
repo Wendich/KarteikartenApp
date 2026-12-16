@@ -6,12 +6,31 @@ namespace Karteikarten_WebApp.Pages.Nachrichten;
 
 public class IndexModel : PageModel
 {
+    /// <summary>Woher die Meldungen kommen: aus einem Feed oder aus einer Nachrichten-Sitemap.</summary>
+    public enum Feedart
+    {
+        /// <summary>Gewöhnlicher RSS- oder Atom-Feed.</summary>
+        Feed,
+        /// <summary>Nachrichten-Sitemap für Suchmaschinen – für Anbieter ohne Feed (Digg).</summary>
+        Karte
+    }
+
     /// <summary>Eine Quelle mit Feed: erscheint als Reiter über der Meldungsliste.</summary>
-    /// <param name="Gruppe">„Nachrichten“ oder „Wissenschaft“ – bestimmt die Reiterzeile.</param>
-    public record Quelle(string Slug, string Name, string Feed, string Seite, string Text, string Gruppe);
+    /// <param name="Gruppe">„Nachrichten“, „Wissenschaft“ oder „International“ – steht klein unter dem Namen.</param>
+    /// <param name="Art">Feed oder Nachrichten-Sitemap.</param>
+    /// <param name="Thema">Nur bei der Sitemap: der Abschnitt in der Adresse, leer = alle Abschnitte.</param>
+    public record Quelle(string Slug, string Name, string Feed, string Seite, string Text, string Gruppe,
+        Feedart Art = Feedart.Feed, string Thema = "");
 
     public const string Nachrichten = "Nachrichten";
     public const string Wissenschaft = "Wissenschaft";
+    public const string International = "International";
+
+    /// <summary>
+    /// Digg hat keinen Feed, veröffentlicht aber eine Nachrichten-Sitemap mit allen Abschnitten.
+    /// Alle Digg-Reiter lesen dieselbe Karte; geladen wird sie dadurch nur einmal.
+    /// </summary>
+    private const string DiggKarte = "https://digg.com/news-sitemap.xml";
 
     /// <summary>Reihenfolge der Reiter. Erste Nachrichtenquelle ist die Voreinstellung.</summary>
     public static readonly Quelle[] Alle =
@@ -53,6 +72,31 @@ public class IndexModel : PageModel
         new("golem", "Golem.de", "https://www.golem.de/rss.php?feed=RSS2.0",
             "https://www.golem.de/",
             "IT-Nachrichten für Technikinteressierte.", Wissenschaft),
+
+        new("hackernews", "Hacker News", "https://news.ycombinator.com/rss",
+            "https://news.ycombinator.com/",
+            "Englisch. Die Startseite von Hacker News: Technik, Forschung und Gründungen, "
+            + "von den Lesern selbst nach vorn gewählt. Unter dem Titel steht, woher der Artikel stammt.",
+            International),
+
+        new("digg", "Digg", DiggKarte, "https://digg.com/",
+            "Englisch. Alle Abschnitte von Digg zusammen, neueste zuerst.", International, Feedart.Karte),
+        new("digg-ai", "Digg KI", DiggKarte, "https://digg.com/ai",
+            "Englisch. Digg-Abschnitt „AI“: künstliche Intelligenz.", International, Feedart.Karte, "ai"),
+        new("digg-tech", "Digg Technik", DiggKarte, "https://digg.com/tech",
+            "Englisch. Digg-Abschnitt „Tech“: Technik und Internet.", International, Feedart.Karte, "tech"),
+        new("digg-welt", "Digg Welt", DiggKarte, "https://digg.com/world-business",
+            "Englisch. Digg-Abschnitt „World & Business“: Weltlage und Wirtschaft.", International, Feedart.Karte,
+            "world-business"),
+        new("digg-wissenschaft", "Digg Wissenschaft", DiggKarte, "https://digg.com/science",
+            "Englisch. Digg-Abschnitt „Science“: Forschung und Weltraum.", International, Feedart.Karte, "science"),
+        new("digg-gaming", "Digg Spiele", DiggKarte, "https://digg.com/gaming",
+            "Englisch. Digg-Abschnitt „Gaming“: Computer- und Videospiele.", International, Feedart.Karte, "gaming"),
+        new("digg-unterhaltung", "Digg Unterhaltung", DiggKarte, "https://digg.com/entertainment",
+            "Englisch. Digg-Abschnitt „Entertainment“: Film, Fernsehen und Musik, auch Promi-Meldungen.",
+            International, Feedart.Karte, "entertainment"),
+        new("digg-sport", "Digg Sport", DiggKarte, "https://digg.com/sports",
+            "Englisch. Digg-Abschnitt „Sports“.", International, Feedart.Karte, "sports"),
     };
 
     /// <summary>Läuft als Video- oder Radiostream direkt beim Anbieter, ohne Konto.</summary>
@@ -93,7 +137,9 @@ public class IndexModel : PageModel
         Vorherige = Alle[(stelle - 1 + Alle.Length) % Alle.Length];
         Naechste = Alle[(stelle + 1) % Alle.Length];
 
-        Meldungen = await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct);
+        Meldungen = Aktuell.Art == Feedart.Karte
+            ? await NachrichtenFeeds.HolenAusKarteAsync(Aktuell.Feed, Aktuell.Thema, 30, ct)
+            : await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct);
         return Page();
     }
 }

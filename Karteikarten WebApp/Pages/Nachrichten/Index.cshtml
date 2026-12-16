@@ -5,7 +5,7 @@
     ViewData["Title"] = Model.Aktuell.Slug == "tagesschau"
         ? "Nachrichten: alle Meldungen und Wissenschaft"
         : "Nachrichten: " + Model.Aktuell.Name;
-    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft und Technik – umschaltbar, ohne Konto.";
+    ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft, Technik und auf Englisch Hacker News und Digg – umschaltbar, ohne Konto.";
 
     var stelle = Array.IndexOf(IndexModel.Alle, Model.Aktuell);
 }
@@ -427,7 +427,7 @@
                            asp-page="/Nachrichten/Index" asp-route-quelle="@q.Slug"
                            aria-current="@(istAktiv ? "page" : null)" title="@q.Text">
                             <span class="infasivview-name">@q.Name</span>
-                            <span class="infasivview-gruppe">@(q.Gruppe == IndexModel.Wissenschaft ? "Wissenschaft" : "Nachrichten")</span>
+                            <span class="infasivview-gruppe">@q.Gruppe</span>
                         </a>
                     }
                 </div>
@@ -522,8 +522,10 @@
         Ein Tipp auf den rechten Rand der Tafel blättert vor, auf den linken zurück;
         mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
-        Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters, für alle Besucher
+        Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters – bei Digg aus dessen
+        Nachrichten-Sitemap, denn einen Feed gibt es dort nicht –, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
+        Die Quellen der Gruppe „International“ (Hacker News, Digg) sind englischsprachig.
     </p>
 
     <h2 class="h5 mt-4">Live sehen und hören</h2>
@@ -546,7 +548,9 @@
         sowie das HUDF-Team.
     </p>
     <p class="text-muted small mt-2 mb-0">
-        Bewusst ohne Klatsch- und Promi-Seiten. Für Inhalt und Datenschutz der verlinkten
+        Bewusst ohne Klatsch- und Promi-Seiten als eigene Quelle; nur der Digg-Abschnitt
+        „Unterhaltung“ bringt auch Meldungen über Prominente.
+        Für Inhalt und Datenschutz der verlinkten
         Angebote sind allein die jeweiligen Anbieter verantwortlich.
     </p>
 </div>
