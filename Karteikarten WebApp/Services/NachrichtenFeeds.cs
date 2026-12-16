@@ -21,6 +21,16 @@ public static partial class NachrichtenFeeds
 {
     private const double Ttl = 600;              // 10 Minuten
     private const int MaxZeichen = 240;          // Länge der Kurzbeschreibung
+    private const int AnrissGrenze = 200;        // darunter gilt die Beschreibung als blosser Einzeiler
+
+    /// <summary>Kennung, mit der wir uns bei den Anbietern melden.</summary>
+    private const string StandardKennung = "Mozilla/5.0 (kompatibler Feed-Leser)";
+
+    /// <summary>
+    /// Fuer Anbieter, die browseraehnliche Kennungen abweisen (It's FOSS, TechSpot):
+    /// eine ehrliche Kennung ohne Browsername. Wird je Quelle eingetragen.
+    /// </summary>
+    public const string KennungOhneBrowser = ".NET/8.0 (Feed-Leser)";
 
     private static readonly HttpClient Http = ErzeugeClient();
     private static readonly ConcurrentDictionary<string, (double Ts, List<Schlagzeile> Liste)> Cache = new();
@@ -29,8 +39,9 @@ public static partial class NachrichtenFeeds
     {
         var c = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
         { Timeout = TimeSpan.FromSeconds(10) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (kompatibler Feed-Leser)");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd(StandardKennung);
         c.DefaultRequestHeaders.Accept.ParseAdd("application/rss+xml, application/atom+xml, application/xml, text/xml");
+        c.DefaultRequestHeaders.AcceptLanguage.ParseAdd("de,en-US;q=0.9,en;q=0.8");
         return c;
     }
 
@@ -42,9 +53,13 @@ public static partial class NachrichtenFeeds
     [GeneratedRegex(@"\s+")]
     private static partial Regex Leerraum();
 
-    /// <summary>Holt die neuesten Meldungen eines Feeds. Leere Liste, wenn der Anbieter nicht antwortet.</summary>
-    public static Task<List<Schlagzeile>> HolenAsync(string feedUrl, int anzahl, CancellationToken ct = default)
-        => HolenAsync(feedUrl, Auswerten, anzahl, "", ct);
+    /// <summary>
+    /// Holt die neuesten Meldungen eines Feeds. Leere Liste, wenn der Anbieter nicht antwortet.
+    /// <paramref name="kennung"/> ueberschreibt die Kennung nur fuer diesen Feed; leer = Standard.
+    /// </summary>
+    public static Task<List<Schlagzeile>> HolenAsync(string feedUrl, int anzahl, CancellationToken ct = default,
+        string kennung = "")
+        => HolenAsync(feedUrl, Auswerten, anzahl, "", kennung, ct);
 
     /// <summary>
     /// Holt die neuesten Meldungen aus einer Nachrichten-Sitemap (Google-News-Format).
@@ -54,10 +69,10 @@ public static partial class NachrichtenFeeds
     /// </summary>
     public static Task<List<Schlagzeile>> HolenAusKarteAsync(string karteUrl, string thema, int anzahl,
         CancellationToken ct = default)
-        => HolenAsync(karteUrl, AuswertenKarte, anzahl, thema, ct);
+        => HolenAsync(karteUrl, AuswertenKarte, anzahl, thema, "", ct);
 
     private static async Task<List<Schlagzeile>> HolenAsync(string url, Func<string, List<Schlagzeile>> zerlegen,
-        int anzahl, string thema, CancellationToken ct)
+        int anzahl, string thema, string kennung, CancellationToken ct)
     {
         if (Cache.TryGetValue(url, out var treffer) && Jetzt() - treffer.Ts < Ttl)
             return Auswahl(treffer.Liste, thema, anzahl);
@@ -65,7 +80,18 @@ public static partial class NachrichtenFeeds
         List<Schlagzeile> liste;
         try
         {
-            var xml = await Http.GetStringAsync(url, ct);
+            // Eigene Nachricht statt GetStringAsync, damit die Kennung je Feed gesetzt werden kann.
+            using var anfrage = new HttpRequestMessage(HttpMethod.Get, url);
+            if (kennung.Length > 0)
+            {
+                anfrage.Headers.UserAgent.Clear();
+                anfrage.Headers.UserAgent.ParseAdd(kennung);
+            }
+            using var antwort = await Http.SendAsync(anfrage, ct);
+            antwort.EnsureSuccessStatusCode();
+            // Manche Feeds beginnen mit einem Zeilenumbruch oder einem Steuerzeichen,
+            // daran scheitert der XML-Leser sonst.
+            var xml = (await antwort.Content.ReadAsStringAsync(ct)).Trim().TrimStart('\uFEFF');
             liste = zerlegen(xml);
         }
         catch (Exception)
@@ -100,7 +126,6 @@ public static partial class NachrichtenFeeds
             if (titel.Length == 0 || link.Length == 0) continue;
 
             var text = Text(Kind(eintrag, "description") ?? Kind(eintrag, "summary"));
-            if (text.Length > MaxZeichen) text = text[..MaxZeichen].TrimEnd() + " …";
 
             // Hacker News stellt in die Beschreibung nur einen Link mit dem Wort „Comments“.
             // Dann ist die Herkunft des Artikels die nuetzlichere Angabe, genau wie dort auf
@@ -110,6 +135,16 @@ public static partial class NachrichtenFeeds
                 var herkunft = Herkunft(link);
                 text = herkunft.Contains("ycombinator", StringComparison.OrdinalIgnoreCase) ? "" : herkunft;
             }
+            else if (text.Length < AnrissGrenze)
+            {
+                // Etliche Feeds legen in die Beschreibung nur einen Einzeiler und den
+                // eigentlichen Text in <content:encoded> (selfh.st, Dr. Windows, Kuketz)
+                // oder in Atoms <content> (Flathub).
+                var voll = Text(Kind(eintrag, "encoded") ?? Kind(eintrag, "content"));
+                if (voll.Length > text.Length) text = voll;
+            }
+
+            if (text.Length > MaxZeichen) text = text[..MaxZeichen].TrimEnd() + " …";
 
             ergebnis.Add(new Schlagzeile(titel, link, text, ZeitLesen(eintrag)));
         }

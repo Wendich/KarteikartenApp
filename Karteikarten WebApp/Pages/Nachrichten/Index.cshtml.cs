@@ -19,11 +19,16 @@ public class IndexModel : PageModel
     /// <param name="Gruppe">Nachrichten, Wissenschaft, International, Film oder Finanzen – steht klein unter dem Namen.</param>
     /// <param name="Art">Feed oder Nachrichten-Sitemap.</param>
     /// <param name="Thema">Nur bei der Sitemap: der Abschnitt in der Adresse, leer = alle Abschnitte.</param>
+    /// <param name="Kennung">
+    /// Nur wenn der Anbieter die uebliche Kennung abweist: eigene Kennung fuer diesen Feed.
+    /// Leer bedeutet die Standardkennung des Dienstes.
+    /// </param>
     public record Quelle(string Slug, string Name, string Feed, string Seite, string Text, string Gruppe,
-        Feedart Art = Feedart.Feed, string Thema = "");
+        Feedart Art = Feedart.Feed, string Thema = "", string Kennung = "");
 
     public const string Nachrichten = "Nachrichten";
     public const string Wissenschaft = "Wissenschaft";
+    public const string Software = "Software";
     public const string International = "International";
     public const string Film = "Film";
     public const string Finanzen = "Finanzen";
@@ -74,6 +79,58 @@ public class IndexModel : PageModel
         new("golem", "Golem.de", "https://www.golem.de/rss.php?feed=RSS2.0",
             "https://www.golem.de/",
             "IT-Nachrichten für Technikinteressierte.", Wissenschaft),
+
+        // Software: Beitraege der Form „Programm X – und das kann es“. Geprueft am 16.12.2026;
+        // die Kategorie-Feeds sind Absicht, die Hauptfeeds dieser Seiten waeren viel breiter.
+        new("caschy", "Caschys Blog", "https://stadt-bremerhaven.de/category/software-co/feed/",
+            "https://stadt-bremerhaven.de/category/software-co/",
+            "Rubrik „Software & Co“: die dichteste deutsche Quelle für „App X kann jetzt Y“. "
+            + "Voller Artikeltext im Feed, dafür 15–20 Beiträge am Tag.", Software),
+        new("deskmodder", "Deskmodder", "https://www.deskmodder.de/blog/category/software/feed/",
+            "https://www.deskmodder.de/blog/category/software/",
+            "Rubrik „Software & Updates“: Windows-Programme und neue Programmstände, sachlich und "
+            + "tagesaktuell. Nur Anrisstext.", Software),
+        new("linuxnews", "LinuxNews.de", "https://linuxnews.de/feed/",
+            "https://linuxnews.de/",
+            "Deutschsprachige Linux-Nachrichten; etwa die Hälfte sind echte Programmvorstellungen. "
+            + "Nur Anrisstext.", Software),
+        new("gnulinux-ch", "GNU/Linux.ch", "https://gnulinux.ch/rss.xml",
+            "https://gnulinux.ch/",
+            "Ruhige Schweizer Quelle, stellt einzelne Linux-Programme ausführlich vor. "
+            + "Wenige Beiträge, nur Anrisstext.", Software),
+        new("itsfoss", "It's FOSS", "https://feed.itsfoss.com/",
+            "https://itsfoss.com/",
+            "Englisch. Die beste Quelle für quelloffene Programme am Linux-Schreibtisch, mit "
+            + "Funktionslisten. Voller Artikeltext im Feed.", Software, Feedart.Feed, "",
+            NachrichtenFeeds.KennungOhneBrowser),
+        new("linuxlinks", "LinuxLinks", "https://www.linuxlinks.com/category/reviews/feed/",
+            "https://www.linuxlinks.com/category/reviews/",
+            "Englisch. Je Beitrag ein Programm, die Funktion steht schon im Titel. "
+            + "Eine Programmdatenbank in Feedform.", Software),
+        new("alternativeto", "AlternativeTo", "https://alternativeto.net/feeds/news/",
+            "https://alternativeto.net/news/",
+            "Englisch. Programm- und Versionsmeldungen für alle Systeme, jeweils mit "
+            + "Funktionsbeschreibung – faktisch Volltext.", Software),
+        new("portableapps", "PortableApps", "https://portableapps.com/node/feed",
+            "https://portableapps.com/apps",
+            "Englisch. Windows-Programme zum Mitnehmen: jede Veröffentlichung mit Kurzbeschreibung "
+            + "und Änderungsprotokoll.", Software),
+        new("flathub", "Flathub", "https://flathub.org/api/v2/feed/new",
+            "https://flathub.org/apps/collection/recently-added",
+            "Englisch. Neu eingetragene Linux-Programme mit vollständiger Funktionsbeschreibung, "
+            + "Lizenz und Version.", Software),
+        new("openalternative", "OpenAlternative", "https://openalternative.co/rss.xml",
+            "https://openalternative.co/",
+            "Englisch. Eine quelloffene Anwendung je Eintrag mit ein bis drei Sätzen Funktion – "
+            + "auch ältere, bewährte Programme.", Software),
+        new("selfhst", "selfh.st", "https://selfh.st/rss/",
+            "https://selfh.st/",
+            "Englisch. „Self-Host Weekly“, freitags: der beste Wochenüberblick über selbst "
+            + "betreibbare Software. Voller Text im Feed.", Software),
+        new("chippin", "chipp.in", "https://chipp.in/feed/",
+            "https://chipp.in/",
+            "Englisch. Martin Brinkmann, Gründer von gHacks, schreibt hier weiter über Windows, "
+            + "Datenschutz und freie Software. Voller Text, zwei bis drei Beiträge je Woche.", Software),
 
         new("hackernews", "Hacker News", "https://news.ycombinator.com/rss",
             "https://news.ycombinator.com/",
@@ -164,7 +221,7 @@ public class IndexModel : PageModel
 
         Meldungen = Aktuell.Art == Feedart.Karte
             ? await NachrichtenFeeds.HolenAusKarteAsync(Aktuell.Feed, Aktuell.Thema, 30, ct)
-            : await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct);
+            : await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct, Aktuell.Kennung);
         return Page();
     }
 }
