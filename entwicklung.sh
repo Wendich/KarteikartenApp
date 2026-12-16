@@ -9,6 +9,18 @@
 #   bash entwicklung.sh hilfe        # alle Befehle
 set -uo pipefail
 
+# Ohne angemeldete Desktop-Sitzung - etwa in einer SSH-Sitzung oder einem Dienst -
+# fehlen diese beiden Angaben. Dann findet "systemctl --user" den Benutzerdienst
+# blueprinthub nicht, der Deploy haelt die laufende Produktion faelschlich fuer tot
+# und geht in den Desktop-Zweig, der im schlechtesten Fall Prozesse abschiesst.
+# Deshalb hier nachtragen, sobald der Benutzerdienst-Bus erreichbar ist.
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-}/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
 PROJEKT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$PROJEKT/Karteikarten WebApp"
 DLL="bin/Debug/net10.0/Karteikarten WebApp.dll"

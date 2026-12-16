@@ -179,16 +179,18 @@ public sealed class SemantikIndex : BackgroundService
 
         var kandidaten = await db.Notizen.AsNoTracking()
             .Where(n => n.UserId != "" && n.UserId != "local")
-            .Select(n => new Eintrag(n.Id, n.UserId, n.Titel + "\u0000" + n.Tags, n.Inhalt))
+            // Titel, Inhalt und Tags einzeln holen. Frueher wurden Titel und Tags mit einem
+            // Null-Zeichen zu einem Feld verbunden; dieses Zeichen landete unveraendert im
+            // SQL-Text, und SQLite hoert beim Null-Zeichen auf zu lesen - die Abfrage brach
+            // jedes Mal mit "unrecognized token" ab, Notizen wurden nie eingelesen.
+            .Select(n => new Eintrag(n.Id, n.UserId, n.Titel, n.Inhalt, n.Tags))
             .ToListAsync(abbruch);
 
         var arbeit = new List<(Eintrag Eintrag, string Text, string Hash)>();
         var offen = 0;
         foreach (var n in kandidaten)
         {
-            var stueck = n.Eins.Split('\u0000');
-            var text = SemantikTexte.VonNotiz(stueck.ElementAtOrDefault(0),
-                stueck.ElementAtOrDefault(1), n.Zwei);
+            var text = SemantikTexte.VonNotiz(n.Eins, n.Tags, n.Zwei);
             if (text.Length == 0)
                 continue;
             var hash = SemantikTexte.Pruefsumme(text);
@@ -246,6 +248,9 @@ public sealed class SemantikIndex : BackgroundService
         return getan;
     }
 
-    /// <summary>Ein Fundstück aus der Datenbank, bevor daraus Text wird.</summary>
-    private readonly record struct Eintrag(int Id, string Besitzer, string Eins, string Zwei);
+    /// <summary>
+    /// Ein Fundstück aus der Datenbank, bevor daraus Text wird.
+    /// Karte: Eins = Vorderseite, Zwei = Rückseite. Notiz: Eins = Titel, Zwei = Inhalt.
+    /// </summary>
+    private readonly record struct Eintrag(int Id, string Besitzer, string Eins, string Zwei, string Tags = "");
 }
