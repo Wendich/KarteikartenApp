@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Karteikarten_WebApp.Services.Semantik;
@@ -82,8 +84,14 @@ public sealed class Einbettungsdienst
 
         try
         {
-            using var antwort = await _http.PostAsJsonAsync(_adresse + "/einbetten",
-                new { texte, art = frage ? "frage" : "inhalt" }, abbruch);
+            // Bewusst erst in eine Zeichenkette und dann senden, nicht PostAsJsonAsync:
+            // dabei kennt HttpClient die Laenge im Voraus und setzt "Content-Length".
+            // PostAsJsonAsync weiss sie nicht und zerstueckelt die Anfrage stattdessen
+            // ("Transfer-Encoding: chunked"). Der Dienst liest aber nur "Content-Length"
+            // und wies deshalb jede Anfrage mit 413 ab - die Suche bekam nie Vektoren.
+            var rumpf = JsonSerializer.Serialize(new { texte, art = frage ? "frage" : "inhalt" });
+            using var inhalt = new StringContent(rumpf, Encoding.UTF8, "application/json");
+            using var antwort = await _http.PostAsync(_adresse + "/einbetten", inhalt, abbruch);
             if (!antwort.IsSuccessStatusCode)
             {
                 _protokoll.LogWarning("Einbettungsdienst antwortete mit {Code}.", (int)antwort.StatusCode);

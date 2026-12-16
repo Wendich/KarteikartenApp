@@ -136,7 +136,15 @@ def dienst(einbetter, port):
             except ValueError:
                 self.antworte(400, {"fehler": "Ungültige Länge."})
                 return
-            if laenge <= 0 or laenge > HOECHST_ANFRAGE_BYTES:
+            # Ohne Laenge koennen wir den Rumpf nicht lesen: http.server beherrscht keine
+            # zerstueckelten Anfragen ("Transfer-Encoding: chunked"). Das ist etwas anderes
+            # als eine zu grosse Anfrage und bekommt deshalb eine eigene, ehrliche Antwort -
+            # sonst sucht man den Fehler jahrelang an der falschen Stelle.
+            if laenge <= 0:
+                self.antworte(411, {"fehler": "Es fehlt die Angabe Content-Length; "
+                                              "zerstueckelte Anfragen versteht der Dienst nicht."})
+                return
+            if laenge > HOECHST_ANFRAGE_BYTES:
                 self.antworte(413, {"fehler": "Anfrage zu groß."})
                 return
 
