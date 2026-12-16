@@ -118,6 +118,11 @@
         /* Das Band nimmt die ganze Breite - die Knoepfe stehen darueber, nicht daneben. */
         min-width: 0;
         perspective: 22rem;
+        /* Das Zeitungsband 40 Prozent groesser als der Rest der Tafel: dieselbe Lupe
+           wie oben, nur mit 1,4 multipliziert. Alles im Band haengt an em, also
+           wachsen Schrift, Polsterung und damit die Hoehe gleichmaessig mit.
+           Die Schalterleiste darueber bleibt unveraendert, sie steht ausserhalb. */
+        font-size: clamp(1.4rem, calc(.7rem + .875vw), 2.8rem);
     }
     /* Schimmer auf dem festen Platz in der Mitte – liegt unter dem Band. */
     .infasivview-fenster::before {
