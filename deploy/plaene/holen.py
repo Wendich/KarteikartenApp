@@ -294,6 +294,26 @@ def schluessel_aus_kennung(kennung, name):
     return roh[:80]
 
 
+def verzeichnis_schreiben(ziel, sammlungen, gebaeude):
+    """Schreibt plaene.json - ueber eine Hilfsdatei, damit die Website nie eine halbe liest.
+
+    Wird nach JEDEM Bauwerk aufgerufen und nicht erst am Ende: Der Lauf dauert ueber eine
+    Stunde, und bricht er ab (Netz, 429, Strom), waere sonst alles Geladene nutzlos. So ist
+    die Bibliothek von Anfang an benutzbar und waechst einfach mit.
+    """
+    verzeichnis = {
+        "erzeugt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "sammlungen": sammlungen,
+        "gebaeude": sorted(gebaeude, key=lambda g: (g["bundesstaat"], g["ort"], g["name"])),
+    }
+    pfad = os.path.join(ziel, "plaene.json")
+    vorlaeufig = pfad + ".neu"
+    with open(vorlaeufig, "w", encoding="utf-8") as datei:
+        json.dump(verzeichnis, datei, ensure_ascii=False, indent=1)
+    os.replace(vorlaeufig, pfad)
+    return pfad
+
+
 def main():
     global PAUSE
     zerleger = argparse.ArgumentParser(description="Planbibliothek aus Wikimedia Commons holen")
@@ -328,7 +348,8 @@ def main():
         brauchbar = [dict(wert, bundesstaat=staat) for wert in gefunden.values()
                      if len(wert["blaetter"]) >= 3]
         brauchbar.sort(key=lambda w: (-len(w["blaetter"]), w["name"]))
-        print(f"  {staat}: {len(gefunden)} Bauwerke, davon {len(brauchbar)} mit mindestens 3 Blaettern")
+        print(f"  {staat}: {len(gefunden)} Bauwerke, davon {len(brauchbar)} mit mindestens "
+              "3 Blaettern", flush=True)
         kandidaten.append(brauchbar)
 
     # 2. Reihum einen aus jedem Bundesstaat, damit die Mischung stimmt.
@@ -436,21 +457,12 @@ def main():
             "blaetter": blatt_liste,
             "fotos": foto_liste,
         })
+        verzeichnis_schreiben(werte.ziel, sammlung, gebaeude)
         print(f"  [{len(gebaeude):>3}/{werte.anzahl}] {eintrag['name']} ({eintrag['ort']}, "
               f"{eintrag['bundesstaat']}) - {len(blatt_liste)} Blaetter, {len(foto_liste)} Fotos, "
-              f"bisher {geladen_bytes // 1048576} MB")
+              f"bisher {geladen_bytes // 1048576} MB", flush=True)
 
-    gebaeude.sort(key=lambda g: (g["bundesstaat"], g["ort"], g["name"]))
-    verzeichnis = {
-        "erzeugt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "sammlungen": sammlung,
-        "gebaeude": gebaeude,
-    }
-    pfad = os.path.join(werte.ziel, "plaene.json")
-    vorlaeufig = pfad + ".neu"
-    with open(vorlaeufig, "w", encoding="utf-8") as datei:
-        json.dump(verzeichnis, datei, ensure_ascii=False, indent=1)
-    os.replace(vorlaeufig, pfad)
+    pfad = verzeichnis_schreiben(werte.ziel, sammlung, gebaeude)
 
     blaetter_gesamt = sum(len(g["blaetter"]) for g in gebaeude)
     print(f"\nFertig: {len(gebaeude)} Bauwerke, {blaetter_gesamt} Planblaetter, "
