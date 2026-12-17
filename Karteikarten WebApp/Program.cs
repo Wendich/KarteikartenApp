@@ -1216,9 +1216,39 @@ if (Directory.Exists(photoCraftApp))
     var photoTypen = new FileExtensionContentTypeProvider();
     photoTypen.Mappings[".wasm"] = "application/wasm";
     photoTypen.Mappings[".mjs"] = "text/javascript";
+    var photoDateien = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(photoCraftApp);
+
+    // Ohne Schrägstrich am Ende zeigt „/bildbearbeiten/app“ auf nichts. Der Rahmen ruft zwar
+    // „/bildbearbeiten/app/“ auf, aber wer die Adresse von Hand eintippt, soll nicht bei der
+    // Anmeldung landen. Nur dieser eine Pfad, alles darunter geht unberührt weiter.
+    app.Use(async (kontext, next) =>
+    {
+        if (HttpMethods.IsGet(kontext.Request.Method)
+            && kontext.Request.Path.Equals(Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            kontext.Response.Redirect(Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad + "/"
+                + kontext.Request.QueryString);
+            return;
+        }
+        await next();
+    });
+
+    // „/bildbearbeiten/app/“ ist ein Ordner, keine Datei. Ohne diese Zeilen liefert
+    // UseStaticFiles dafür nichts aus, die Anfrage fällt in die Razor-Pipeline und endet bei
+    // der Anmeldung – im Rahmen stand dann nur eine leere Fläche. UseDefaultFiles schreibt
+    // diesen einen Pfad auf index.html um und lässt alles andere in Ruhe; es ist kein
+    // SPA-Rückfall, den PhotoCraft ausdrücklich nicht haben will.
+    app.UseDefaultFiles(new DefaultFilesOptions
+    {
+        FileProvider = photoDateien,
+        RequestPath = Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad,
+        DefaultFileNames = new List<string> { "index.html" }
+    });
+
     app.UseStaticFiles(new StaticFileOptions
     {
-        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(photoCraftApp),
+        FileProvider = photoDateien,
         RequestPath = Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad,
         ContentTypeProvider = photoTypen,
         // Die WebAssembly liegt als app/*.part-aa, eine Endung, die kein Server kennt. Ohne
