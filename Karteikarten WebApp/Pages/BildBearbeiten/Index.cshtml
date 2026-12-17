@@ -22,6 +22,7 @@
         .bb-leiste strong { font-size: 1rem; }
         .bb-leiste a { color: #fff; text-decoration: none; opacity: .92; }
         .bb-leiste a:hover, .bb-leiste a:focus { text-decoration: underline; opacity: 1; }
+        .bb-warnung { margin-left: auto; font-size: .85rem; color: #ffd27f; }
         .bb-rechts { margin-left: auto; display: flex; gap: 1rem; flex-wrap: wrap; }
         .bb-rahmen { flex: 1 1 auto; width: 100%; border: 0; display: block; }
         .bb-hinweis { padding: 2rem; max-width: 46rem; line-height: 1.5; }
@@ -42,14 +43,18 @@
             }
             <a href="https://github.com/storytold/photocraft" target="_blank" rel="noopener noreferrer">Quelltext</a>
             <a href="/">← BlueprintHub</a>
+            @* PhotoCraft hat laut eigener Dokumentation keine Absturzsicherung und speichert
+               nichts zwischen. Das muss dastehen, bevor jemand eine Stunde Arbeit verliert. *@
+            <span class="bb-warnung">⚠ Nichts wird gespeichert – vor dem Neuladen exportieren!</span>
         </div>
     </div>
 
     @if (Model.Verfuegbar)
     {
-        @* Gleiche Herkunft: die Isolation der Rahmenseite gilt damit auch hier drin. *@
+        @* Rechte genau wie in der HOSTING.md von PhotoCraft. Kein sandbox-Merkmal: dann
+           waeren allow-same-origin (Einstellungen) und allow-downloads (Speichern) noetig. *@
         <iframe class="bb-rahmen" src="/bildbearbeiten/app/" title="PhotoCraft"
-                allow="cross-origin-isolated; clipboard-read; clipboard-write"></iframe>
+                allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
     }
     else
     {

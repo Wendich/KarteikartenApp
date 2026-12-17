@@ -886,9 +886,10 @@ app.Use(async (kontext, next) =>
         return;
     }
 
-    // PhotoCraft (/bildbearbeiten) ist derselbe Fall wie openDAW: Rahmenseite mit
-    // gleichherkünftigem iframe, WebAssembly, Worker aus blob:. Dazu die Isolations-Kopfzeilen,
-    // falls der Build mit mehreren Fäden rechnet (SharedArrayBuffer). Siehe PhotoCraftDienst.
+    // PhotoCraft (/bildbearbeiten): Rahmenseite mit gleichherkünftigem iframe, WebAssembly,
+    // Worker aus blob:. Anders als openDAW OHNE Isolations-Kopfzeilen – siehe PhotoCraftDienst.
+    // frame-ancestors 'self' ist nötig und ausreichend: die Rahmenseite liegt auf derselben
+    // Herkunft, und PhotoCraft verbietet nur ein frame-ancestors, das sie ausschließt.
     if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.Pfad,
             StringComparison.OrdinalIgnoreCase))
     {
@@ -1183,44 +1184,28 @@ if (Directory.Exists(fotoRettenOrdner))
 // Projekts, genau wie openDAW. Alles unter /bildbearbeiten trägt die Isolations-Kopfzeilen –
 // ob dieser Build sie braucht, ist nicht dokumentiert; mit ihnen läuft er in beiden Fällen.
 // Siehe Services/PhotoCraftDienst.cs und deploy/photocraft/einrichten.sh.
-app.Use(async (kontext, next) =>
-{
-    if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.Pfad,
-            StringComparison.OrdinalIgnoreCase))
-        Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(kontext.Response);
-    await next();
-});
-
 var photoCraftApp = Karteikarten_WebApp.Services.PhotoCraftDienst.AppOrdner(app.Configuration);
 if (Directory.Exists(photoCraftApp))
 {
     var photoTypen = new FileExtensionContentTypeProvider();
     photoTypen.Mappings[".wasm"] = "application/wasm";
     photoTypen.Mappings[".mjs"] = "text/javascript";
-    photoTypen.Mappings[".pcraft"] = "application/octet-stream";
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(photoCraftApp),
         RequestPath = Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad,
         ContentTypeProvider = photoTypen,
-        OnPrepareResponse = ctx => Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(ctx.Context.Response)
+        // Die WebAssembly liegt als app/*.part-aa, eine Endung, die kein Server kennt. Ohne
+        // diese zwei Zeilen antwortet UseStaticFiles darauf mit 404 und die Anwendung startet
+        // nicht. Unverändert ausliefern ist genau richtig: die Teile sind schon gepackt, die
+        // Seite packt sie selbst wieder aus (HOSTING.md, „The parts as they are“).
+        ServeUnknownFileTypes = true,
+        DefaultContentType = "application/octet-stream",
+        OnPrepareResponse = ctx => Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(
+            ctx.Context.Response, ctx.File.Name)
     });
-
-    // Rückfall für die Einzelseiten-Anwendung: was es als Datei nicht gibt, beantwortet index.html.
-    app.Use(async (kontext, next) =>
-    {
-        var pfad = kontext.Request.Path;
-        if (!HttpMethods.IsGet(kontext.Request.Method)
-            || !pfad.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad, StringComparison.OrdinalIgnoreCase)
-            || Path.HasExtension(pfad.Value))
-        {
-            await next();
-            return;
-        }
-        kontext.Response.ContentType = "text/html; charset=utf-8";
-        Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(kontext.Response);
-        await kontext.Response.SendFileAsync(Path.Combine(photoCraftApp, "index.html"));
-    });
+    // Kein Rückfall auf index.html: PhotoCraft verlangt ausdrücklich, dass fehlende Dateien
+    // einen 404 ergeben – sonst verdeckt der Rückfall eine unvollständige Einrichtung.
 }
 
 // Die Handbücher von openDAW (/manuals): ebenfalls ein fertiger Build neben der Anwendung.

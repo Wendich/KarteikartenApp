@@ -706,19 +706,33 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   sagt am Ende, was noch von Hand fehlt.
 
 ### ✏️ Bild bearbeiten (`/bildbearbeiten`)
-- `Pages/BildBearbeiten/`, `Services/PhotoCraftDienst.cs`. **Aufbau eins zu eins wie openDAW**:
-  fertiger Build aus `~/.local/share/blueprinthub/photocraft/app` (Einstellung
-  `PhotoCraft:Ordner`), Rahmenseite ohne Layout, iframe auf `/bildbearbeiten/app/`,
-  Rückfall auf `index.html`, Isolations-Kopfzeilen (COOP/COEP/CORP) auf allem unter `/bildbearbeiten`.
+- `Pages/BildBearbeiten/`, `Services/PhotoCraftDienst.cs`. Fertiger Build aus
+  `~/.local/share/blueprinthub/photocraft/app` (Einstellung `PhotoCraft:Ordner`), Rahmenseite
+  ohne Layout, iframe auf `/bildbearbeiten/app/`.
 - Warum PhotoCraft und nicht miniPaint: Es ist der einzige selbst hostbare Browser-Editor mit
   echten Reparaturwerkzeugen (Bereichsreparatur-Pinsel, Reparaturpinsel, Ausbessern,
   Inhaltsbasiert verschieben) und mit PSD. Lizenz MIT oder Apache-2.0 – **keine**
-  Offenlegungspflicht wie bei openDAW, aber der Lizenztext muss mit (`lizenz.txt`).
-- **Zwei Punkte sind noch offen** und beim ersten Aufruf zu prüfen: ob die Browser-Fassung
-  Dateien laden und speichern kann, und ob sie ohne WebGPU startet. Beides steht in der
-  Projektdokumentation nirgends. Fällt einer der beiden negativ aus, taugt der Reiter nicht.
+  Offenlegungspflicht wie bei openDAW, aber der Lizenztext muss mit (`lizenz.txt`, dazu
+  `LICENSE-*`, `NOTICE` und `ATTRIBUTION.md` neben der Anwendung).
+- **Das Paket bringt eine `HOSTING.md` mit – sie ist die Vorgabe, nicht openDAW.** Vier Punkte
+  weichen deshalb bewusst von `/daw` ab:
+  1. **Keine COOP/COEP.** PhotoCraft benutzt keinen SharedArrayBuffer. Wer sie trotzdem setzt,
+     handelt sich nur CORP-Pflichten für jede Datei ein.
+  2. **Kein Rückfall auf `index.html`.** Fehlende Dateien sollen 404 ergeben, sonst verdeckt
+     der Rückfall eine unvollständige Einrichtung.
+  3. **`ServeUnknownFileTypes = true`** mit `application/octet-stream`. Die WebAssembly kommt
+     als `app/*.part-aa` – eine Endung, die kein Server kennt. Ohne das antwortet ASP.NET mit
+     404 und nichts startet. Unverändert ausliefern ist richtig: die Teile sind schon gepackt,
+     die Seite packt sie selbst wieder aus.
+  4. **Zwischenspeicher gemischt**: ewig für Dateien mit Prüfsumme im Namen, `no-cache` für
+     `index.html`, `app/photocraft-web.js` und `app/parts.txt`.
+- Die zwei Fragen von vorher sind **geklärt** (HOSTING.md, Fassung 0.24.6): Öffnen läuft über
+  den Dateiauswahl-Dialog des Browsers, Speichern und Exportieren als Download – alles auf dem
+  Gerät des Besuchers, kein Speicher auf dem Server. Und ohne WebGPU weicht die Anwendung auf
+  WebGL2 aus, `?webgl` erzwingt das. **Aber: keine Absturzsicherung, kein Zwischenspeichern.**
+  Wer die Seite neu lädt, verliert seine Arbeit – das gehört auf die Seite geschrieben.
 - Einrichten: `bash deploy/photocraft/einrichten.sh` (holt `photocraft-web-*.zip` der neuesten
-  Veröffentlichung).
+  Veröffentlichung, entpackt mit Python, falls `unzip` fehlt – auf diesem Server fehlt es).
 
 ### 🌌 Universum (`/universum`)
 - `Pages/Universum/` – eine reine Linksammlung, die Einträge stehen als Listen im Seitenmodell.

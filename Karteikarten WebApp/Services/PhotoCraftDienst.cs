@@ -53,10 +53,26 @@ public static class PhotoCraftDienst
     /// Die Rahmenseite muss sie ebenfalls tragen, sonst ist der iframe darin nicht isoliert.
     /// Deshalb setzt die Middleware in Program.cs sie für alles unter /bildbearbeiten.
     /// </summary>
-    public static void KopfzeilenSetzen(HttpResponse antwort)
+    /// <summary>
+    /// Die Kopfzeilen, die PhotoCraft laut seiner HOSTING.md braucht.
+    ///
+    /// Ausdruecklich KEINE Isolations-Kopfzeilen (COOP/COEP) – anders als bei openDAW.
+    /// PhotoCraft benutzt keinen SharedArrayBuffer und braucht sie nicht; wer sie trotzdem
+    /// setzt, handelt sich nur zusaetzliche CORP-Pflichten fuer jede Datei ein.
+    ///
+    /// Zwischenspeicher: Dateien mit Pruefsumme im Namen duerfen ewig liegen bleiben,
+    /// index.html, photocraft-web.js und parts.txt behalten ihre Namen und muessen jedes Mal
+    /// neu erfragt werden – sonst bekommt der Besucher nach einem Update eine Mischung aus
+    /// alten und neuen Teilen.
+    /// </summary>
+    public static void KopfzeilenSetzen(HttpResponse antwort, string? pfad = null)
     {
-        antwort.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
-        antwort.Headers["Cross-Origin-Embedder-Policy"] = "require-corp";
-        antwort.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
+        antwort.Headers["X-Content-Type-Options"] = "nosniff";
+
+        var name = pfad is null ? "" : Path.GetFileName(pfad);
+        var immerNeu = name is "index.html" or "photocraft-web.js" or "parts.txt";
+        antwort.Headers["Cache-Control"] = immerNeu
+            ? "no-cache"
+            : "public, max-age=31536000, immutable";
     }
 }
