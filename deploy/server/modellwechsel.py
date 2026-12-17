@@ -126,8 +126,15 @@ MODELS = {
         # KV-Cache rund 188 KiB/Token (4 KV-Koepfe), bei 16k also etwa 3 GB VRAM.
         # ncmoe 94 = alle Expertenschichten auf der CPU; auf der Grafikkarte bleiben Attention
         # und KV. Startwerte, noch nicht gemessen – nach dem ersten Laden nachziehen.
-        "ngl": "99", "ncmoe": "94", "mems": "0,1", "ctx": "16384",
-        "frueher": [],
+        "ngl": "99", "ncmoe": "88", "mems": "0,1", "ctx": "16384",
+        "frueher": [
+            # Erster Satz vom 17.12.2026: alle 94 Expertenlagen auf dem Prozessor. Lief, aber
+            # die Grafikkarte war im Leerlauf nur mit 8,7 von 17,2 GB belegt. Gemessen aus den
+            # GGUF-Kopfdaten: 0,98 GiB je Expertenlage, 92,4 GiB Experten, 4,6 GiB Rest.
+            # Sechs Lagen (5,9 GiB) kommen daher auf die Karte, rund 2 GiB bleiben als Luft
+            # fuer den Speicherpool bei langen Eingaben.
+            {"ngl": "99", "ctx": "16384", "ncmoe": "94", "mems": "0,1"},
+        ],
         "params": (235093634560, 235093634560),
         # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
         "ladefrist": 2400, "test_timeout": 900,
