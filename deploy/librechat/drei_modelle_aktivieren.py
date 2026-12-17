@@ -32,7 +32,8 @@ MODELLE = [
     "ggml-org/gpt-oss-120b-GGUF:MXFP4",
     "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL",
     "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL",
-    "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0",
+    # Qwen3.8 2.4T fehlt: Der festgenagelte llama.cpp-Container kann seinen Datentyp nicht
+    # lesen (ggml 66). Sobald das Abbild neuer ist, hier und in librechat.yaml ergaenzen.
 ]
 # LibreChat-Benutzernamen (wie von der Website-Anmeldung uebernommen), die die Entwicklungs-Vorgaben sehen.
 ENTWICKLER = ["test", "adm"]

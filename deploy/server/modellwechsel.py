@@ -196,6 +196,13 @@ MODELS = {
             "d1a70e92fadddde2d2e40aa756718ee7f8a28eab83b3a5cae97f6b5abe579552",
             "29778abef7a7808ea28854074b0e7c20ec4c9eb7069d9287a02e2815eea6d7f6",
         ]),
+        # ACHTUNG, LAEUFT MIT DIESEM LLAMA.CPP NICHT (geprueft 17.12.2026): Die Datei
+        # benutzt den ggml-Datentyp 66, der Container kennt nur 0 bis 43. Der Fehler lautet
+        # "invalid ggml type 66. should be in [0, 44)", der Container beendet sich nach einer
+        # Sekunde. Das Modell ist in Ordnung, das Abbild ist zu alt – IMAGE oben ist bewusst
+        # auf eine Pruefsumme festgenagelt. Deshalb steht Qwen3.8 NICHT in librechat.yaml;
+        # der Eintrag hier bleibt, damit nach einem Abbild-Wechsel nichts neu gesucht werden
+        # muss. Die anderen beiden Grossen benutzen nur bekannte Typen.
         # 370 GiB auf der Platte und 2,4 Billionen Parameter – das groesste Modell hier.
         # Wie bei Kimi wird von der SSD gestroemt; je Token sind 10 von 512 Experten aktiv
         # (95 B aktive Parameter), also mehr als bei Kimi. Entsprechend langsam.
@@ -465,7 +472,7 @@ def verify_models(name, port=8081, laufend=False):
     return meta
 
 
-def ready(name):
+def ready(name, laufend=False):
     # Die grossen Modelle lesen beim Start zweistellige Gigabyte von der SSD; fuer sie steht
     # eine eigene "ladefrist" im Modelleintrag.
     frist = ALL[name].get("ladefrist", 1200)
@@ -485,7 +492,7 @@ def ready(name):
             healthy = False
         if healthy:
             idle(8081)
-            return verify_models(name)
+            return verify_models(name, laufend=laufend)
         time.sleep(3)
     raise Refused(f"Modell nach {frist // 60} Minuten nicht bereit.")
 
@@ -605,9 +612,41 @@ def switch(name, bootstrap=False, restart=False):
                     command("docker", "rename", backup, "llama")
                 command("docker", "update", "--restart", "always", "llama")
                 command("docker", "start", "llama")
+                if rueckfall_bestaetigen(old, name):
+                    raise Refused(f"Wechsel auf {ALL[name]['name']} fehlgeschlagen. "
+                                  f"{ALL[old]['name']} laeuft weiter und ist benutzbar; "
+                                  "der Grund steht im Protokoll des Containers "
+                                  "llama-fehlgeschlagen-*.")
             write_state("fehlgeschlagen", vorher=old, ziel=name,
                         grund="Wechsel fehlgeschlagen; vorheriger Container wieder gestartet.")
             raise Refused("Wechsel fehlgeschlagen. Vorheriger Container wieder gestartet.")
+
+
+def rueckfall_bestaetigen(old, ziel):
+    """Nach einem Rueckfall: laeuft das alte Modell wirklich wieder? Dann "bereit" vermerken.
+
+    Warum das sein muss: Die Website liest wechsel.json und weist bei jeder anderen Phase als
+    "bereit"/"erfolgreich" JEDE Anfrage ab - auch die an das alte Modell. Ein gescheiterter
+    Wechsel sperrte deshalb die gesamte KI der Seite, bis jemand von Hand eingriff, obwohl der
+    Rueckfall sauber funktioniert hatte und das alte Modell antwortete. Beobachtet am
+    17.12.2026: ein Versuch mit Qwen3.8 scheiterte am Dateiformat, danach ging eine Stunde
+    lang gar nichts mehr.
+
+    "bereit" wird nur vermerkt, wenn das alte Modell dieselben Pruefungen besteht wie nach
+    einem gelungenen Wechsel (Container stimmt, Modell geladen, kurze Antwort). Sonst bleibt
+    es bei "fehlgeschlagen", und dann soll auch wirklich jemand nachsehen.
+    """
+    try:
+        validate(inspect(), laufend=True)
+        meta = ready(old, laufend=True)
+        antwort = completion(old)
+        idle(8081)
+    except BaseException:
+        return False
+    write_state("bereit", aktiv=old, model_id=ALL[old]["id"], gguf=ALL[old]["path"],
+                meta=meta, antwort=antwort,
+                hinweis=f"Wechsel auf {ziel} fehlgeschlagen; {old} laeuft unveraendert weiter.")
+    return True
 
 
 def menu():
