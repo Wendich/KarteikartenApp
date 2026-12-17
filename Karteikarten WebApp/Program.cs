@@ -973,6 +973,23 @@ app.Use(async (kontext, next) =>
         "object-src 'none'; base-uri 'self'; form-action 'self'" +
         (libreChat.Aktiv ? " " + new Uri(libreChat.ChatUrl).GetLeftPart(UriPartial.Authority) : "") +
         "; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
+
+    // „Foto retten“ rechnet im Browser. Mit nur einem Faden dauert die Kratzererkennung
+    // auf einem 512er Bild gemessene 20,7 Sekunden, mit vier Fäden 6,0. Mehrere Fäden setzen
+    // SharedArrayBuffer voraus, und den gibt der Browser nur auf einer kreuzherkunfts-
+    // isolierten Seite frei. Deshalb hier – und NUR hier – die beiden Kopfzeilen.
+    //
+    // Das geht nur gut, solange jede fremde Datei der Seite eine CORP-Kopfzeile mitbringt.
+    // Geprüft: cdn.jsdelivr.net (Bootstrap) sendet „cross-origin-resource-policy:
+    // cross-origin“ und ist die einzige fremde Quelle im Layout. Kommt irgendwann eine
+    // zweite dazu, die das nicht tut, bleibt sie auf dieser einen Seite stumm – dann hier
+    // auf „credentialless“ wechseln.
+    if (fotoRetten)
+    {
+        h["Cross-Origin-Opener-Policy"] = "same-origin";
+        h["Cross-Origin-Embedder-Policy"] = "require-corp";
+    }
+
     await next();
 });
 
@@ -1176,6 +1193,9 @@ if (Directory.Exists(fotoRettenOrdner))
             // erspart dem Besucher beim zweiten Mal hunderte Megabyte.
             ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=86400";
             ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            // Die Seite ist kreuzherkunfts-isoliert (siehe CSP-Middleware). Dann will der
+            // Browser auch von den eigenen Dateien eine Erlaubnis sehen.
+            ctx.Context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
         }
     });
 }

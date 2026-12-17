@@ -48,14 +48,26 @@
 
     function sagen(text) { meldung.textContent = text || ''; }
 
+    // arbeitAn darf mehrfach hintereinander kommen – der Fortschritt beim Vergroessern meldet
+    // sich laufend neu. Beim ZWEITEN Aufruf waeren dann alle Knoepfe schon gesperrt, und
+    // arbeitAus haette sie fuer immer gesperrt gelassen. Darum wird der Zustand nur beim
+    // ersten Aufruf gemerkt.
+    let arbeitetGerade = false;
+
     function arbeitAn(text) {
         laufText.textContent = text;
         lauf.hidden = false;
-        wurzel.querySelectorAll('button').forEach(k => { k.dataset.vorherGesperrt = k.disabled ? '1' : ''; k.disabled = true; });
+        if (arbeitetGerade) return;
+        arbeitetGerade = true;
+        wurzel.querySelectorAll('button').forEach(k => {
+            k.dataset.vorherGesperrt = k.disabled ? '1' : '';
+            k.disabled = true;
+        });
     }
 
     function arbeitAus() {
         lauf.hidden = true;
+        arbeitetGerade = false;
         wurzel.querySelectorAll('button').forEach(k => { if (k.dataset.vorherGesperrt !== '1') k.disabled = false; });
         knopfZurueck.disabled = verlauf.length === 0;
     }
@@ -88,7 +100,8 @@
             aktuell = leinwandAus(bild);
             verlauf.length = 0;
             bild.close?.();
-            zeigen(aktuell);
+            zeigtOriginal = false;
+            standZeigen();
             ablage.hidden = true;
             arbeit.hidden = false;
             knopfZurueck.disabled = true;
@@ -133,19 +146,40 @@
         const vorher = verlauf.pop();
         if (!vorher) return;
         aktuell = vorher;
-        zeigen(aktuell);
+        zeigtOriginal = false;
+        standZeigen();
         knopfZurueck.disabled = verlauf.length === 0;
         sagen('Ein Schritt zurueckgenommen.');
     });
 
-    // Gedrueckt halten zeigt das Original – zum Vergleichen.
-    ['mousedown', 'touchstart'].forEach(n => knopfOriginal.addEventListener(n, e => {
-        e.preventDefault();
-        if (original) zeigen(original);
-    }));
-    ['mouseup', 'mouseleave', 'touchend'].forEach(n => knopfOriginal.addEventListener(n, () => {
-        if (aktuell) zeigen(aktuell);
-    }));
+    // Umschalter zwischen Original und bearbeitetem Stand.
+    //
+    // Frueher musste man die Maustaste gedrueckt halten. Das hat niemand erraten – ein
+    // normaler Klick liess das Bild nur kurz aufblitzen, und es sah aus, als sei der Knopf
+    // kaputt. Jetzt schaltet ein Klick um und der Knopf sagt, was er als Naechstes tut.
+    let zeigtOriginal = false;
+
+    function umschalterAuffrischen() {
+        knopfOriginal.textContent = zeigtOriginal ? '👁️ Bearbeitetes zeigen' : '👁️ Original zeigen';
+        knopfOriginal.setAttribute('aria-pressed', zeigtOriginal ? 'true' : 'false');
+        knopfOriginal.classList.toggle('active', zeigtOriginal);
+    }
+
+    /** Zeigt, was gerade gezeigt werden soll – Original oder Arbeitsstand. */
+    function standZeigen() {
+        const quelle = zeigtOriginal ? original : aktuell;
+        if (quelle) zeigen(quelle);
+        umschalterAuffrischen();
+    }
+
+    knopfOriginal.addEventListener('click', () => {
+        if (!original || !aktuell) return;
+        zeigtOriginal = !zeigtOriginal;
+        standZeigen();
+        sagen(zeigtOriginal
+            ? 'Das ist das Original, wie du es geladen hast.'
+            : 'Das ist dein bearbeiteter Stand.');
+    });
 
     knopfSpeichern.addEventListener('click', () => {
         if (!aktuell) return;
@@ -185,9 +219,13 @@
             skript.onload = () => {
                 // Die .wasm-Dateien liegen neben ort.min.js, nicht im Wurzelverzeichnis.
                 window.ort.env.wasm.wasmPaths = `${dateiPfad}/laufzeit/`;
-                // Hoechstens vier Faeden: mehr bringt im Browser kaum etwas und belastet
-                // schwache Geraete unnoetig.
-                window.ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 2);
+                // Mehrere Faeden gibt es nur auf einer kreuzherkunfts-isolierten Seite
+                // (SharedArrayBuffer). Ist sie es nicht, bringt ein hoeherer Wert nichts
+                // ausser vergeblichen Versuchen – dann ehrlich auf einen Faden stellen.
+                // Gemessen an der Kratzererkennung, 512 x 512: 1 Faden 20,7 s, 4 Faeden 6,0 s.
+                window.ort.env.wasm.numThreads = self.crossOriginIsolated
+                    ? Math.min(4, navigator.hardwareConcurrency || 2)
+                    : 1;
                 erfuellen(window.ort);
             };
             skript.onerror = () => ablehnen(new Error('Die Rechenbibliothek fehlt auf dem Server.'));
@@ -204,11 +242,13 @@
         return beschreibungen;
     }
 
-    async function sitzungHolen(ort, datei) {
+    async function sitzungHolen(ort, datei, rechner) {
         if (sitzungen.has(datei)) return sitzungen.get(datei);
         // WebGPU ist schneller, fehlt aber in manchen Browsern – WASM faengt das ab.
+        // Einzelne Modelle vertragen WebGPU nicht (MI-GAN rechnet mit uint8, das ist dort
+        // kaum unterstuetzt); fuer die steht in modelle.json "rechner": ["wasm"].
         const sitzung = await ort.InferenceSession.create(`${dateiPfad}/modelle/${datei}`, {
-            executionProviders: ['webgpu', 'wasm'],
+            executionProviders: rechner || ['webgpu', 'wasm'],
             graphOptimizationLevel: 'all'
         });
         sitzungen.set(datei, sitzung);
@@ -349,6 +389,56 @@
         return new ort.Tensor('uint8', maske, [1, 1, h, b]);
     }
 
+    // Die Maske als Bild: undurchsichtig, wo etwas ersetzt werden soll, sonst durchsichtig.
+    // Damit laesst sich die Reparatur spaeter punktgenau ins grosse Bild einsetzen.
+    function maskeAlsLeinwand(tensor, schwelle) {
+        const [, , h, b] = tensor.dims;
+        const werte = tensor.data;
+        const l = document.createElement('canvas');
+        l.width = b; l.height = h;
+        const ctx = l.getContext('2d');
+        const daten = ctx.createImageData(b, h);
+        let treffer = 0;
+        for (let p = 0; p < b * h; p++) {
+            const loch = werte[p] > schwelle;
+            if (loch) treffer++;
+            daten.data[p * 4] = 255;
+            daten.data[p * 4 + 1] = 255;
+            daten.data[p * 4 + 2] = 255;
+            daten.data[p * 4 + 3] = loch ? 255 : 0;
+        }
+        ctx.putImageData(daten, 0, 0);
+        return { leinwand: l, treffer, anteil: treffer / (b * h) };
+    }
+
+    // Setzt die Reparatur NUR an den markierten Stellen ins Bild in voller Aufloesung ein.
+    //
+    // Das ist der Grund, warum „Kratzer entfernen“ das Bild nicht mehr verkleinert: Gerechnet
+    // wird klein (das ist schnell), eingesetzt wird gross. Ueberall ausserhalb der Kratzer
+    // bleibt das Original Bildpunkt fuer Bildpunkt unangetastet – bei einem typischen Scan
+    // sind das ueber 98 Prozent des Bildes.
+    function reparaturEinsetzen(gross, reparaturKlein, maskeKlein, weiche) {
+        const b = gross.width, h = gross.height;
+        const flicken = document.createElement('canvas');
+        flicken.width = b; flicken.height = h;
+        const fctx = flicken.getContext('2d');
+        fctx.imageSmoothingQuality = 'high';
+        fctx.drawImage(reparaturKlein, 0, 0, b, h);
+        // „destination-in“ behaelt vom Flicken nur das, was unter der Maske liegt. Die leichte
+        // Unschaerfe verbreitert die Maske ein wenig und macht den Uebergang weich, sonst
+        // sieht man die Kante der Reparatur.
+        fctx.globalCompositeOperation = 'destination-in';
+        if (weiche > 0) fctx.filter = `blur(${weiche}px)`;
+        fctx.drawImage(maskeKlein, 0, 0, b, h);
+
+        const ziel = document.createElement('canvas');
+        ziel.width = b; ziel.height = h;
+        const zctx = ziel.getContext('2d');
+        zctx.drawImage(gross, 0, 0);
+        zctx.drawImage(flicken, 0, 0);
+        return ziel;
+    }
+
     // DDColor liefert nur die beiden Farbkanaele in halber Groesse. Sie werden weich auf die
     // volle Groesse gezogen und mit der ORIGINAL-Helligkeit zusammengesetzt – so bleibt jedes
     // Korn des alten Fotos erhalten und nur die Farbe kommt vom Modell.
@@ -401,28 +491,45 @@
         const klein = leinwandAus(aktuell, breite, hoehe);
         const daten = klein.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, breite, hoehe);
 
-        const sitzung = await sitzungHolen(ort, plan.dateien[0]);
+        const sitzung = await sitzungHolen(ort, plan.dateien[0], plan.rechner);
         const eingaben = {};
         eingaben[eingang.name || sitzung.inputNames[0]] = zuTensor(ort, daten, eingang);
         const ergebnis = await sitzung.run(eingaben);
         const ausgabe = ergebnis[ausgang.name || sitzung.outputNames[0]];
 
-        if (ausgang.art === 'farbe-ab') return farbeAusAb(ausgabe, aktuell);
+        if (ausgang.art === 'farbe-ab') return { leinwand: farbeAusAb(ausgabe, aktuell) };
 
         if (ausgang.art === 'maske') {
-            // Zweiter Durchgang: das Fuellmodell bekommt Bild und Maske und erfindet die
-            // markierten Stellen neu. Ohne zweites Modell waere nur die Erkennung da.
             if (plan.dateien.length < 2) throw new Error('Zum Fuellen fehlt das zweite Modell.');
             const fuellen = plan.fuellen || {};
-            const fuellSitzung = await sitzungHolen(ort, plan.dateien[1]);
+            const maske = maskeAlsLeinwand(ausgabe, fuellen.schwelle ?? 0.5);
+
+            // Nichts gefunden? Dann auch nichts anfassen. Vorher kam hier ein Bild heraus,
+            // das genauso aussah wie das alte – das wirkt, als sei der Knopf kaputt.
+            if (maske.treffer === 0) {
+                return { leinwand: null, text: 'Keine Kratzer gefunden – das Bild bleibt, wie es war.' };
+            }
+
+            // Zweiter Durchgang: das Fuellmodell bekommt Bild und Maske und erfindet nur die
+            // markierten Stellen neu.
+            const fuellSitzung = await sitzungHolen(ort, plan.dateien[1], fuellen.rechner || ['wasm']);
             const fuellEingaben = {};
             fuellEingaben[fuellSitzung.inputNames[0]] = zuTensor(ort, daten, fuellen.eingang || { typ: 'uint8' });
             fuellEingaben[fuellSitzung.inputNames[1]] = zuMaske(ort, ausgabe, fuellen);
             const gefuellt = await fuellSitzung.run(fuellEingaben);
-            return ausTensor(gefuellt[fuellSitzung.outputNames[0]], fuellen.ausgang || { typ: 'uint8' });
+            const reparatur = ausTensor(gefuellt[fuellSitzung.outputNames[0]], fuellen.ausgang || { typ: 'uint8' });
+
+            // Punktgenau ins grosse Bild einsetzen, statt das verkleinerte zurueckzugeben.
+            const weiche = Math.max(1, Math.round(aktuell.width / Math.max(1, breite)));
+            const ziel = reparaturEinsetzen(aktuell, reparatur, maske.leinwand, weiche);
+            return {
+                leinwand: ziel,
+                text: `${maske.treffer} Punkte als Kratzer erkannt (${(maske.anteil * 100).toFixed(2)} % des Bildes) und ersetzt.`
+                    + ' Der Rest des Bildes ist unverändert geblieben.'
+            };
         }
 
-        return ausTensor(ausgabe, ausgang);
+        return { leinwand: ausTensor(ausgabe, ausgang) };
     }
 
     // ---------------------------------------------------------------- Schnittstelle
@@ -444,7 +551,8 @@
             if (!neueLeinwand) return;
             verlauf.push(aktuell);
             aktuell = neueLeinwand;
-            zeigen(aktuell);
+            zeigtOriginal = false;
+            standZeigen();
             knopfZurueck.disabled = false;
             if (meldung) sagen(meldung);
         },
@@ -464,12 +572,21 @@
             arbeitAn(`${knopf.textContent.trim()} – das kann beim ersten Mal etwas dauern, die Modelldatei wird geladen.`);
             try {
                 const begonnen = performance.now();
-                const neu = await schrittLaufen(schluessel);
+                const { leinwand: neu, text } = await schrittLaufen(schluessel) || {};
+                const sekunden = ((performance.now() - begonnen) / 1000).toFixed(1);
+                if (!neu) {
+                    // Es gab nichts zu tun – dann auch keinen Schritt im Verlauf anlegen,
+                    // sonst nimmt „Schritt zurück“ etwas zurueck, das nie passiert ist.
+                    sagen(`${text || 'Nichts zu tun.'} (${sekunden} s)`);
+                    return;
+                }
                 verlauf.push(aktuell);
                 aktuell = neu;
-                zeigen(aktuell);
-                const sekunden = ((performance.now() - begonnen) / 1000).toFixed(1);
-                sagen(`Fertig in ${sekunden} Sekunden. Jetzt ${aktuell.width} × ${aktuell.height} Bildpunkte.`);
+                zeigtOriginal = false;
+                standZeigen();
+                sagen(text
+                    ? `${text} (${sekunden} s)`
+                    : `Fertig in ${sekunden} Sekunden. Jetzt ${aktuell.width} × ${aktuell.height} Bildpunkte.`);
             } catch (fehler) {
                 sagen('Das hat nicht geklappt: ' + (fehler?.message || fehler));
             } finally {

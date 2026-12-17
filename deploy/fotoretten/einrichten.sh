@@ -162,11 +162,16 @@ vorgaben = {
                      "ausgang": {"name": "2701", "art": "bild", "bereich": "-1..1"}},
     # Stufe 1: input float32 [1,1,h,w], also GRAU, ein Kanal -> prob [1,1,h,w].
     # Stufe 2 (MI-GAN): image uint8 [B,3,H,W] + mask uint8 [B,1,H,W] -> result uint8.
+    # Erkennung bei hoechstens 512: gemessen 20,7 s mit einem Faden, 6,0 s mit vieren.
+    # Bei 1024 waere es das Vierfache. Die Aufloesung geht dabei NICHT verloren – die
+    # Reparatur wird hinterher punktgenau ins grosse Bild eingesetzt (fotoretten.js).
+    # MI-GAN rechnet mit uint8; das kann WebGPU kaum, deshalb fuer diesen Schritt "wasm".
     "kratzer":      {"eingang": {"name": "input", "farbe": "grau", "bereich": "0..1",
-                                 "teiler": 16, "hoechstkante": 1024},
+                                 "teiler": 16, "hoechstkante": 512},
                      "ausgang": {"name": "prob", "art": "maske"},
                      "fuellen": {"eingang": {"typ": "uint8"},
-                                 "schwelle": 0.4,
+                                 "schwelle": 0.5,
+                                 "rechner": ["wasm"],
                                  "ausgang": {"typ": "uint8"}}},
     # image float32 [B,3,H,W] -> denoised. SCUNet faltet sechsmal, daher Teiler 64.
     "rauschen":     {"eingang": {"name": "image", "bereich": "0..1", "teiler": 64, "hoechstkante": 1024},
