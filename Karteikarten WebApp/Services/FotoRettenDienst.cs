@@ -58,6 +58,22 @@ public static class FotoRettenDienst
     /// true, wenn Upscaler.js mit TensorFlow und dem ESRGAN-slim-Modell daliegt (2,4 MB):
     /// die zurückhaltende Vergrößerung neben Real-ESRGAN.
     /// </summary>
+    /// <summary>
+    /// true, wenn SlimSAM und transformers.js daliegen (14 MB): „Gegenstand antippen und
+    /// entfernen“. Braucht zusätzlich das Füllmodell aus dem Kratzer-Schritt.
+    /// </summary>
+    public static bool SamDa(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(Ordner(einstellungen), "transformers", "transformers.min.js"))
+           && File.Exists(Path.Combine(Ordner(einstellungen), "transformers", "Xenova",
+               "slimsam-77-uniform", "onnx", "vision_encoder_quantized.onnx"));
+
+    /// <summary>
+    /// true, wenn wasm-vips daliegt (5 MB): öffnet TIFF, HEIC und AVIF, die der Browser
+    /// selbst nicht kann. Wird erst geladen, wenn wirklich so eine Datei kommt.
+    /// </summary>
+    public static bool VipsDa(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(Ordner(einstellungen), "vips", "vips.js"));
+
     public static bool UpscalerDa(IConfiguration einstellungen)
         => File.Exists(Path.Combine(Ordner(einstellungen), "upscaler", "upscaler.min.js"))
            && File.Exists(Path.Combine(Ordner(einstellungen), "upscaler", "x4", "model.json"));

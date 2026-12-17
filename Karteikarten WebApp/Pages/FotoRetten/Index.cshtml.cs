@@ -30,5 +30,12 @@ public class IndexModel(IConfiguration einstellungen) : PageModel
     /// <summary>true, wenn Upscaler.js daliegt: die zurückhaltende Vergrößerung.</summary>
     public bool UpscalerDa => FotoRettenDienst.UpscalerDa(einstellungen);
 
+    /// <summary>true, wenn SlimSAM daliegt: Gegenstand antippen und entfernen.</summary>
+    public bool SamDa => FotoRettenDienst.SamDa(einstellungen)
+                         && Vorhanden.Contains("kratzer");
+
+    /// <summary>true, wenn wasm-vips daliegt: TIFF und HEIC öffnen.</summary>
+    public bool VipsDa => FotoRettenDienst.VipsDa(einstellungen);
+
     public void OnGet() => Vorhanden = FotoRettenDienst.VorhandeneSchritte(einstellungen);
 }

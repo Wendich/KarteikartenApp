@@ -741,6 +741,20 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   nach wenigen Bildern voll – dafür gibt es `mitAufraeumen()` mit `try/finally`.
 - Warum zwei Vergrößerungen: Real-ESRGAN (ONNX) holt mehr heraus und erfindet mehr;
   ESRGAN-slim (Upscaler.js) bleibt näher am Original – besser für Dokumente und Pläne.
+- **🪄 Gegenstand entfernen** (`fotoretten-sam.js`): SlimSAM über transformers.js sucht den
+  Umriss zu angetippten Stellen, MI-GAN füllt die Stelle – dasselbe Modell wie beim
+  Kratzerfüllen, angesprochen über `FotoRetten.stelleErsetzen()`. Das Bild wird einmal
+  „verstanden“ (Einbettung, teuer), jeder weitere Tipp kostet dann fast nichts.
+  SlimSAM quantisiert: 13 MB statt 54. Rechtsklick nimmt etwas aus der Auswahl heraus.
+- **TIFF, HEIC, AVIF öffnen** (`fotoretten-formate.js`): wasm-vips, aber nur als Türöffner –
+  es springt erst an, wenn `createImageBitmap` die Datei nicht lesen kann. Rechnet CMYK nach
+  sRGB um (Druckvorstufen-Scans) und verkleinert über 8000 Punkte Kantenlänge beim Öffnen.
+  Angemeldet über `FotoRetten.umwandlerSetzen()`.
+- **Kreuzherkunfts-Isolation**: `/fotoretten` sendet COOP/COEP (siehe `Program.cs`). Ohne sie
+  rechnet onnxruntime-web mit **einem** Faden – gemessen 20,7 s statt 6,0 s für die
+  Kratzererkennung – und wasm-vips startet gar nicht. Das hängt daran, dass
+  `cdn.jsdelivr.net` eine CORP-Kopfzeile sendet; eine zweite fremde Quelle im Layout ohne
+  CORP würde auf dieser Seite stumm bleiben.
 - Einrichten: `bash deploy/fotoretten/einrichten.sh`. Das Skript holt onnxruntime-web aus npm
   (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle und schreibt `modelle.json`.
 

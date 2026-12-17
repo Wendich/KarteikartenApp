@@ -88,14 +88,28 @@
         leinwand.getContext('2d').drawImage(quelle, 0, 0);
     }
 
+    // Formate, die jeder Browser kann. Alles andere laeuft ueber den Umwandler.
+    let umwandler = null;
+
     async function bildLaden(datei) {
-        if (!datei || !datei.type.startsWith('image/')) {
-            sagen('Das war kein Bild. Bitte JPG, PNG oder WEBP.');
+        if (!datei) return;
+        const name = (datei.name || '').toLowerCase();
+        const sondern = /\.(tiff?|heic|heif|avif|jxl)$/.test(name);
+        if (!datei.type.startsWith('image/') && !sondern) {
+            sagen('Das war kein Bild. Bitte JPG, PNG, WEBP – oder TIFF und HEIC.');
             return;
         }
         dateiName = (datei.name || 'foto').replace(/\.[^.]+$/, '');
         try {
-            const bild = await createImageBitmap(datei);
+            let bild;
+            try {
+                bild = await createImageBitmap(datei);
+            } catch (nichtLesbar) {
+                // TIFF kann kein Browser, HEIC nur Safari. Dafuer gibt es den Umwandler.
+                if (!umwandler) throw nichtLesbar;
+                sagen('Dieses Format kann dein Browser nicht – es wird umgewandelt …');
+                bild = await createImageBitmap(await umwandler(datei));
+            }
             original = leinwandAus(bild);
             aktuell = leinwandAus(bild);
             verlauf.length = 0;
@@ -107,7 +121,7 @@
             knopfZurueck.disabled = true;
             sagen(`Geladen: ${aktuell.width} × ${aktuell.height} Bildpunkte.`);
         } catch (fehler) {
-            sagen('Das Bild liess sich nicht oeffnen.');
+            sagen('Das Bild liess sich nicht oeffnen: ' + (fehler?.message || fehler));
         }
     }
 
@@ -439,6 +453,55 @@
         return ziel;
     }
 
+    // Ersetzt eine beliebige markierte Stelle durch passende Umgebung – dasselbe Modell wie
+    // beim Kratzerfuellen (MI-GAN). „markierung“ ist eine Leinwand beliebiger Groesse, in der
+    // alles mit Deckkraft ueber der Haelfte ersetzt werden soll.
+    //
+    // Gerechnet wird klein, eingesetzt wird gross: das Ergebnis hat immer die volle
+    // Aufloesung des Ausgangsbildes, und ausserhalb der Markierung bleibt jeder Bildpunkt,
+    // wie er war.
+    async function stelleErsetzen(markierung) {
+        if (!aktuell) throw new Error('Es ist kein Bild geladen.');
+        const liste = await beschreibungenLaden();
+        const plan = liste?.schritte?.kratzer;
+        if (!plan || plan.dateien.length < 2) {
+            throw new Error('Das Fuellmodell ist auf diesem Server nicht eingerichtet.');
+        }
+        const fuellen = plan.fuellen || {};
+        const ort = await ortLaden();
+
+        // Dieselbe Arbeitsgroesse wie beim Kratzerfuellen – MI-GAN ist darauf abgestimmt.
+        const { breite, hoehe } = abmessungen(aktuell, plan.eingang || {});
+        const klein = leinwandAus(aktuell, breite, hoehe);
+        const daten = klein.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, breite, hoehe);
+
+        // Die Markierung auf Arbeitsgroesse bringen und in die Form giessen, die MI-GAN
+        // erwartet: ein Kanal, uint8, 0 wo etwas Neues hin soll.
+        const maskeKlein = document.createElement('canvas');
+        maskeKlein.width = breite; maskeKlein.height = hoehe;
+        const mctx = maskeKlein.getContext('2d', { willReadFrequently: true });
+        mctx.drawImage(markierung, 0, 0, breite, hoehe);
+        const mdaten = mctx.getImageData(0, 0, breite, hoehe);
+        const werte = new Uint8Array(breite * hoehe);
+        let treffer = 0;
+        for (let p = 0; p < werte.length; p++) {
+            const loch = mdaten.data[p * 4 + 3] > 128;
+            if (loch) treffer++;
+            werte[p] = loch ? 0 : 255;
+        }
+        if (treffer === 0) throw new Error('Es ist nichts markiert.');
+
+        const sitzung = await sitzungHolen(ort, plan.dateien[1], fuellen.rechner || ['wasm']);
+        const eingaben = {};
+        eingaben[sitzung.inputNames[0]] = zuTensor(ort, daten, fuellen.eingang || { typ: 'uint8' });
+        eingaben[sitzung.inputNames[1]] = new ort.Tensor('uint8', werte, [1, 1, hoehe, breite]);
+        const ergebnis = await sitzung.run(eingaben);
+        const reparatur = ausTensor(ergebnis[sitzung.outputNames[0]], fuellen.ausgang || { typ: 'uint8' });
+
+        const weiche = Math.max(1, Math.round(aktuell.width / Math.max(1, breite)));
+        return reparaturEinsetzen(aktuell, reparatur, maskeKlein, weiche);
+    }
+
     // DDColor liefert nur die beiden Farbkanaele in halber Groesse. Sie werden weich auf die
     // volle Groesse gezogen und mit der ORIGINAL-Helligkeit zusammengesetzt – so bleibt jedes
     // Korn des alten Fotos erhalten und nur die Farbe kommt vom Modell.
@@ -557,6 +620,14 @@
             if (meldung) sagen(meldung);
         },
         arbeitAn, arbeitAus, sagen, skriptLaden,
+        /** Ersetzt die markierte Stelle durch passende Umgebung (MI-GAN). */
+        stelleErsetzen,
+        /**
+         * Meldet einen Umwandler fuer Formate an, die der Browser selbst nicht oeffnen kann
+         * (TIFF, HEIC). Er bekommt die Datei und gibt einen Blob zurueck, den der Browser
+         * versteht. Siehe fotoretten-formate.js.
+         */
+        umwandlerSetzen(fn) { umwandler = fn; },
         /** Eine leere Leinwand in der gewuenschten Groesse. */
         neueLeinwand(breite, hoehe) {
             const l = document.createElement('canvas');

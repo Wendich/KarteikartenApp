@@ -21,9 +21,9 @@ echo "Ziel: $ZIEL"
 # onnxruntime-web bringt ort.min.js und die .wasm-Dateien mit. Wir nehmen sie aus dem
 # npm-Paket statt von einem CDN – auf der Seite darf nichts von fremden Servern kommen.
 if [ -f "$LAUFZEIT/ort.min.js" ]; then
-  echo "[1/5] Rechenbibliothek liegt schon da."
+  echo "[1/7] Rechenbibliothek liegt schon da."
 else
-  echo "[1/5] Hole onnxruntime-web …"
+  echo "[1/7] Hole onnxruntime-web …"
   if [ ! -x "$NODE_BIN/npm" ]; then
     echo "FEHLER: npm nicht gefunden unter $NODE_BIN" >&2
     exit 1
@@ -91,7 +91,7 @@ print(sorted(onnx, key=len)[0])
   return 0
 }
 
-echo "[2/5] Hole die Modelle …"
+echo "[2/7] Hole die Modelle …"
 # Alle Lizenzen geprüft: BSD-3, Apache-2.0 oder MIT – keine „nur nicht kommerziell“-Klausel.
 # Bewusst NICHT dabei: GFPGAN (NVIDIA-Lizenz) und CodeFormer (S-Lab), beide nur nicht
 # kommerziell. RestoreFormer++ kann dasselbe unter Apache-2.0.
@@ -134,18 +134,53 @@ npm_datei() {
   echo "      $(basename "$ziel") abgelegt ($(du -h "$ziel" | cut -f1))."
 }
 
-echo "[3/5] Hole OpenCV (reine Rechnung: gerade rücken, Kontrast, Staub) …"
+echo "[3/7] Hole OpenCV (reine Rechnung: gerade rücken, Kontrast, Staub) …"
 npm_datei @techstark/opencv-js dist/opencv.js "$ZIEL/opencv/opencv.js" || true
 npm_datei @techstark/opencv-js LICENSE "$ZIEL/opencv/LIZENZ-opencv.txt" >/dev/null 2>&1 || true
 
-echo "[4/5] Hole Upscaler.js (zurückhaltende Vergrößerung) …"
+echo "[4/7] Hole Upscaler.js (zurückhaltende Vergrößerung) …"
 npm_datei @tensorflow/tfjs dist/tf.min.js "$ZIEL/upscaler/tf.min.js" || true
 npm_datei upscaler dist/browser/umd/upscaler.min.js "$ZIEL/upscaler/upscaler.min.js" || true
 npm_datei @upscalerjs/default-model dist/umd/index.min.js "$ZIEL/upscaler/default-model.min.js" || true
 npm_datei @upscalerjs/esrgan-slim models/x4/model.json "$ZIEL/upscaler/x4/model.json" || true
 npm_datei @upscalerjs/esrgan-slim models/x4/group1-shard1of1.bin "$ZIEL/upscaler/x4/group1-shard1of1.bin" || true
 
-echo "[5/5] Schreibe modelle.json …"
+echo "[5/7] Hole wasm-vips (öffnet TIFF, HEIC und AVIF) …"
+# libvips im Browser. Nur dafür da, Formate zu öffnen, die der Browser selbst nicht kennt –
+# und das sind bei eingescannten Plänen und Archivbildern fast immer TIFF.
+npm_datei wasm-vips lib/vips.js "$ZIEL/vips/vips.js" || true
+npm_datei wasm-vips lib/vips.wasm "$ZIEL/vips/vips.wasm" || true
+npm_datei wasm-vips lib/vips-heif.wasm "$ZIEL/vips/vips-heif.wasm" || true
+npm_datei wasm-vips LICENSE "$ZIEL/vips/LIZENZ-wasm-vips.txt" >/dev/null 2>&1 || true
+
+echo "[6/7] Hole transformers.js und SlimSAM (Gegenstand antippen und entfernen) …"
+npm_datei @huggingface/transformers dist/transformers.web.min.js "$ZIEL/transformers/transformers.min.js" || true
+npm_datei @huggingface/transformers dist/ort-wasm-simd-threaded.jsep.mjs "$LAUFZEIT/ort-wasm-simd-threaded.jsep.mjs" >/dev/null 2>&1 || true
+
+# Die Modelldateien liegen so, wie transformers.js sie bei abgeschaltetem Netz erwartet:
+# <Ordner>/<Benutzer>/<Modell>/… – genau der Name, mit dem die Seite das Modell anfordert.
+SAM="$ZIEL/transformers/Xenova/slimsam-77-uniform"
+mkdir -p "$SAM/onnx"
+hole_hf() {
+  local datei="$1"
+  if [ -f "$SAM/$datei" ]; then
+    echo "      $(basename "$datei"): liegt schon da."
+    return 0
+  fi
+  curl -fL --progress-bar -o "$SAM/$datei" \
+    "https://huggingface.co/Xenova/slimsam-77-uniform/resolve/main/$datei" || {
+    echo "      $datei: Herunterladen fehlgeschlagen." >&2
+    rm -f "$SAM/$datei"
+    return 1
+  }
+}
+hole_hf config.json || true
+hole_hf preprocessor_config.json || true
+# Die quantisierten Fassungen: 8,9 MB und 4,9 MB statt 38 MB und 16 MB.
+hole_hf onnx/vision_encoder_quantized.onnx || true
+hole_hf onnx/prompt_encoder_mask_decoder_quantized.onnx || true
+
+echo "[7/7] Schreibe modelle.json …"
 MODELLE="$MODELLE" python3 - "$ZIEL/modelle.json" <<'PY'
 import json, os, sys
 ordner = os.environ["MODELLE"]

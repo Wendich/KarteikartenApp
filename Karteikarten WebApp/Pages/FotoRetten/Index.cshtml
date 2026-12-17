@@ -34,9 +34,14 @@
          aria-label="Bild auswählen oder hierher ziehen">
         <div class="fr-ablage-text">
             <div class="fr-ablage-gross">Bild hierher ziehen</div>
-            <div class="text-secondary">oder klicken zum Auswählen &middot; JPG, PNG, WEBP</div>
+            <div class="text-secondary">
+                oder klicken zum Auswählen &middot; JPG, PNG, WEBP@(Model.VipsDa ? " – auch TIFF, HEIC und AVIF" : "")
+            </div>
         </div>
-        <input type="file" id="fr-datei" accept="image/*" hidden />
+        @* TIFF steht ausdrücklich dabei: manche Systeme melden für .tif gar keinen Typ,
+           und dann würde die Datei im Auswahlfenster ausgegraut. *@
+        <input type="file" id="fr-datei" hidden
+               accept="image/*@(Model.VipsDa ? ",.tif,.tiff,.heic,.heif,.avif" : "")" />
     </div>
 
     <div id="fr-arbeit" class="fr-arbeit" hidden>
@@ -95,6 +100,13 @@
                             disabled="@(!da)"
                             title="@(da ? schritt.Beschreibung : "Dieses Modell ist auf dem Server noch nicht eingerichtet.")">
                         @schritt.Knopf
+                    </button>
+                }
+                @if (Model.SamDa)
+                {
+                    <button type="button" class="btn btn-outline-primary fr-sam"
+                            title="Auf einen Gegenstand tippen – der Umriss wird gesucht und die Stelle aufgefüllt">
+                        🪄 Gegenstand entfernen
                     </button>
                 }
                 @if (Model.UpscalerDa)
@@ -165,6 +177,25 @@
                 Auch hier erfindet nichts etwas: Schieflage, Kontrast und Störpunkte werden gerechnet.
             </li>
         }
+        @if (Model.SamDa)
+        {
+            <li>
+                <strong>🪄 Gegenstand entfernen</strong> – SlimSAM über transformers.js,
+                Apache-2.0
+                (<a href="https://github.com/czg1225/SlimSAM" target="_blank" rel="noopener noreferrer">Quelle</a>)
+                sucht den Umriss, MI-GAN füllt die Stelle. Die abgespeckte Fassung von Metas
+                „Segment Anything“: 14 MB statt gut 350.
+            </li>
+        }
+        @if (Model.VipsDa)
+        {
+            <li>
+                <strong>TIFF, HEIC und AVIF öffnen</strong> – libvips als WebAssembly
+                (wasm-vips, MIT,
+                <a href="https://github.com/kleisauke/wasm-vips" target="_blank" rel="noopener noreferrer">Quelle</a>).
+                Wird nur geladen, wenn wirklich so eine Datei kommt.
+            </li>
+        }
         @if (Model.UpscalerDa)
         {
             <li>
@@ -193,5 +224,13 @@
     @if (Model.UpscalerDa)
     {
         <script src="~/js/fotoretten-upscaler.js" asp-append-version="true"></script>
+    }
+    @if (Model.SamDa)
+    {
+        <script src="~/js/fotoretten-sam.js" asp-append-version="true"></script>
+    }
+    @if (Model.VipsDa)
+    {
+        <script src="~/js/fotoretten-formate.js" asp-append-version="true"></script>
     }
 }
