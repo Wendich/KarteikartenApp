@@ -256,13 +256,55 @@
         return beschreibungen;
     }
 
+    /**
+     * Laedt eine Modelldatei und meldet dabei laufend, wie weit sie ist.
+     *
+     * Der Grund: Die Modelle sind gross (die Kratzererkennung allein 72 MB). Ueberliesse man
+     * das Laden der Rechenbibliothek, stuende nur „einen Moment“ da, und beim ersten Mal
+     * sieht das aus wie ein Haenger. Mit Megabyte-Anzeige sieht man, dass etwas passiert.
+     */
+    async function modellHolen(datei) {
+        const antwort = await fetch(`${dateiPfad}/modelle/${datei}`);
+        if (!antwort.ok) throw new Error(`Das Modell ${datei} fehlt auf dem Server.`);
+        const gesamt = Number(antwort.headers.get('content-length') || 0);
+        if (!antwort.body || !gesamt) return new Uint8Array(await antwort.arrayBuffer());
+
+        const mb = (zahl) => (zahl / 1048576).toFixed(0);
+        const leser = antwort.body.getReader();
+        const teile = [];
+        let geladen = 0, zuletzt = 0;
+        for (; ;) {
+            const { done, value } = await leser.read();
+            if (done) break;
+            teile.push(value);
+            geladen += value.length;
+            // Nicht bei jedem Haeppchen die Anzeige anfassen – das bremst mehr als es nuetzt.
+            const jetzt = performance.now();
+            if (jetzt - zuletzt > 250) {
+                zuletzt = jetzt;
+                arbeitAn(`Lade das Modell: ${mb(geladen)} von ${mb(gesamt)} MB.`
+                    + ' Beim nächsten Mal liegt es im Zwischenspeicher und ist sofort da.');
+            }
+        }
+        const alles = new Uint8Array(geladen);
+        let versatz = 0;
+        for (const teil of teile) { alles.set(teil, versatz); versatz += teil.length; }
+        return alles;
+    }
+
     async function sitzungHolen(ort, datei, rechner) {
         if (sitzungen.has(datei)) return sitzungen.get(datei);
-        // WebGPU ist schneller, fehlt aber in manchen Browsern – WASM faengt das ab.
-        // Einzelne Modelle vertragen WebGPU nicht (MI-GAN rechnet mit uint8, das ist dort
-        // kaum unterstuetzt); fuer die steht in modelle.json "rechner": ["wasm"].
-        const sitzung = await ort.InferenceSession.create(`${dateiPfad}/modelle/${datei}`, {
-            executionProviders: rechner || ['webgpu', 'wasm'],
+
+        // WebGPU nur anfordern, wenn der Browser es ueberhaupt kennt. Sonst laedt die
+        // Rechenbibliothek ihren grossen WebGPU-Bau (29 MB) fuer nichts – der reine
+        // WASM-Bau ist 15 MB. Einzelne Modelle vertragen WebGPU ohnehin nicht (MI-GAN
+        // rechnet mit uint8); fuer die steht in modelle.json "rechner": ["wasm"].
+        const werkzeuge = rechner || (navigator.gpu ? ['webgpu', 'wasm'] : ['wasm']);
+
+        const bytes = await modellHolen(datei);
+        arbeitAn('Das Modell wird vorbereitet …');
+        const sitzung = await ort.InferenceSession.create(bytes, {
+            executionProviders: werkzeuge,
             graphOptimizationLevel: 'all'
         });
         sitzungen.set(datei, sitzung);
@@ -640,7 +682,7 @@
         knopf.addEventListener('click', async () => {
             if (!bereit) { sagen('Auf diesem Server ist noch kein Modell eingerichtet.'); return; }
             const schluessel = knopf.dataset.schritt;
-            arbeitAn(`${knopf.textContent.trim()} – das kann beim ersten Mal etwas dauern, die Modelldatei wird geladen.`);
+            arbeitAn(`${knopf.textContent.trim()} …`);
             try {
                 const begonnen = performance.now();
                 const { leinwand: neu, text } = await schrittLaufen(schluessel) || {};

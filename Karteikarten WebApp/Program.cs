@@ -88,6 +88,12 @@ builder.Services.AddRazorPages(o =>
         o.Conventions.AllowAnonymousToPage("/Himmel/Index");
         o.Conventions.AllowAnonymousToPage("/Heute/Index");   // nur noch Weiterleitung auf /wetter
         o.Conventions.AllowAnonymousToPage("/Wetter/Index");
+        // „Foto retten“ rechnet vollständig im Browser und speichert nichts – es gibt nichts,
+        // wofür ein Konto nötig wäre. Auf der Seite steht „Kein Konto nötig“; ohne diese
+        // Zeile landet der Gast trotzdem auf der Anmeldung.
+        o.Conventions.AllowAnonymousToPage("/FotoRetten/Index");
+        // „Universum“ ist eine reine Linksammlung.
+        o.Conventions.AllowAnonymousToPage("/Universum/Index");
         // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
         // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
         o.Conventions.AllowAnonymousToFolder("/Spiele");
@@ -1189,9 +1195,9 @@ if (Directory.Exists(fotoRettenOrdner))
         ContentTypeProvider = fotoTypen,
         OnPrepareResponse = ctx =>
         {
-            // Laufzeit und Modelle ändern sich nur beim Einrichten. Ein Tag Zwischenspeicher
-            // erspart dem Besucher beim zweiten Mal hunderte Megabyte.
-            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            // Laufzeit und Modelle ändern sich nur beim Einrichten, und es geht um hunderte
+            // Megabyte. Darum 30 Tage statt einem – der zweite Besuch ist dann sofort da.
+            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=2592000";
             ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             // Die Seite ist kreuzherkunfts-isoliert (siehe CSP-Middleware). Dann will der
             // Browser auch von den eigenen Dateien eine Erlaubnis sehen.

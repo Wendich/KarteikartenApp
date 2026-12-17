@@ -164,4 +164,46 @@ public static class FotoRettenDienst
             return new HashSet<string>();
         }
     }
+
+    /// <summary>
+    /// Wie viele Megabyte ein Schritt beim ersten Klick herunterlädt – je Schritt die Summe
+    /// seiner Modelldateien.
+    ///
+    /// Das gehört auf den Knopf: Die Kratzererkennung allein ist 72 MB. Wer das vorher nicht
+    /// weiß, hält den ersten Klick für einen Absturz.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> GroessenMb(IConfiguration einstellungen)
+    {
+        var ergebnis = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var liste = ModellListe(einstellungen);
+        if (!File.Exists(liste)) return ergebnis;
+        try
+        {
+            using var strom = File.OpenRead(liste);
+            using var dokument = JsonDocument.Parse(strom);
+            if (!dokument.RootElement.TryGetProperty("schritte", out var schritte)
+                || schritte.ValueKind != JsonValueKind.Object) return ergebnis;
+
+            var ordner = ModellOrdner(einstellungen);
+            foreach (var eintrag in schritte.EnumerateObject())
+            {
+                if (!eintrag.Value.TryGetProperty("dateien", out var dateien)
+                    || dateien.ValueKind != JsonValueKind.Array) continue;
+                long summe = 0;
+                foreach (var datei in dateien.EnumerateArray())
+                {
+                    var name = datei.GetString();
+                    if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\')) continue;
+                    var pfad = new FileInfo(Path.Combine(ordner, name));
+                    if (pfad.Exists) summe += pfad.Length;
+                }
+                if (summe > 0) ergebnis[eintrag.Name] = (int)(summe / 1048576);
+            }
+        }
+        catch (Exception)
+        {
+            // Größenangaben sind Beiwerk – ohne sie geht die Seite trotzdem.
+        }
+        return ergebnis;
+    }
 }

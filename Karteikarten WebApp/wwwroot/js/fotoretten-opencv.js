@@ -19,13 +19,23 @@
 
     function cvLaden() {
         if (cvBereit) return cvBereit;
-        cvBereit = FR.skriptLaden(`${FR.dateiPfad}/opencv/opencv.js`).then(() => new Promise(erfuellen => {
-            // opencv.js meldet sich nicht ueber onload fertig, sondern erst, wenn sein
-            // WebAssembly uebersetzt ist. Beide Wege abdecken: der Rueckruf, und fuer den
-            // Fall, dass die Bibliothek schon fertig war, ein kurzes Nachsehen.
-            if (window.cv && window.cv.Mat) { erfuellen(window.cv); return; }
-            window.cv.onRuntimeInitialized = () => erfuellen(window.cv);
-        }));
+        cvBereit = FR.skriptLaden(`${FR.dateiPfad}/opencv/opencv.js`).then(async () => {
+            // opencv.js ist fertig GELADEN, bevor es fertig IST – sein WebAssembly wird erst
+            // danach uebersetzt. Und je nach Bauart meldet es das verschieden:
+            //   • aeltere: window.cv ist das Modul, man haengt sich an onRuntimeInitialized
+            //   • neuere:  window.cv ist ein Versprechen, auf das man wartet
+            // Beides abdecken, sonst haengt der Knopf bei der einen oder anderen Fassung.
+            const roh = window.cv;
+            if (!roh) throw new Error('opencv.js hat sich nicht angemeldet.');
+            if (typeof roh.then === 'function') return await roh;
+            if (roh.Mat) return roh;
+            return await new Promise((erfuellen, ablehnen) => {
+                const wecker = setTimeout(
+                    () => ablehnen(new Error('OpenCV meldet sich nicht – bitte Seite neu laden.')),
+                    120000);
+                roh.onRuntimeInitialized = () => { clearTimeout(wecker); erfuellen(roh); };
+            });
+        });
         return cvBereit;
     }
 

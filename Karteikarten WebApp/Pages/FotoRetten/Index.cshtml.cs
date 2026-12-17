@@ -37,5 +37,13 @@ public class IndexModel(IConfiguration einstellungen) : PageModel
     /// <summary>true, wenn wasm-vips daliegt: TIFF und HEIC öffnen.</summary>
     public bool VipsDa => FotoRettenDienst.VipsDa(einstellungen);
 
-    public void OnGet() => Vorhanden = FotoRettenDienst.VorhandeneSchritte(einstellungen);
+    /// <summary>Wie viele Megabyte je Schritt beim ersten Klick geladen werden.</summary>
+    public IReadOnlyDictionary<string, int> GroessenMb { get; private set; }
+        = new Dictionary<string, int>();
+
+    public void OnGet()
+    {
+        Vorhanden = FotoRettenDienst.VorhandeneSchritte(einstellungen);
+        GroessenMb = FotoRettenDienst.GroessenMb(einstellungen);
+    }
 }

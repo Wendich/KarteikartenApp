@@ -35,13 +35,17 @@
         t.env.allowRemoteModels = false;
         t.env.allowLocalModels = true;
         t.env.localModelPath = basis + '/';
-        t.env.backends.onnx.wasm.wasmPaths = `${FR.dateiPfad}/laufzeit/`;
+        // Eigener Ordner, nicht laufzeit/: transformers.js bringt seine eigene Fassung der
+        // Rechenbibliothek mit und braucht genau die dazu passenden WebAssembly-Dateien.
+        t.env.backends.onnx.wasm.wasmPaths = `${basis}/ort/`;
         t.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated
             ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 
         const name = 'Xenova/slimsam-77-uniform';
         // dtype „q8“ waehlt die quantisierten Dateien – 13 MB statt 54 MB.
-        const modell = await t.SamModel.from_pretrained(name, { dtype: 'q8' });
+        // device „wasm“ ausdruecklich: sonst kann transformers.js den WebGPU-Bau der
+        // Rechenbibliothek anfordern, und der ist noch einmal 29 MB gross.
+        const modell = await t.SamModel.from_pretrained(name, { dtype: 'q8', device: 'wasm' });
         const verarbeiter = await t.AutoProcessor.from_pretrained(name);
         werkzeug = { t, modell, verarbeiter };
         return werkzeug;
@@ -84,15 +88,19 @@
         let beste = 0;
         for (let i = 1; i < guete.length; i++) if (guete[i] > guete[beste]) beste = i;
 
-        const maske = masken[0][0];
-        const anzahl = guete.length;
-        const l = FR.neueLeinwand(maske.width, maske.height);
+        // post_process_masks gibt einen TENSOR zurueck, kein Bild: Form [1, 3, Hoehe, Breite],
+        // Wahrheitswerte, und die drei Vorschlaege liegen HINTEREINANDER, nicht verschraenkt.
+        // (Nachgemessen: planar gelesen deckt sich die Maske auf die Zehntelprozent genau mit
+        // dem Gegenstand, verschraenkt gelesen kam Unsinn heraus.)
+        const maske = masken[0];
+        const [, , hoehe, breite] = maske.dims;
+        const flaeche = hoehe * breite;
+        const l = FR.neueLeinwand(breite, hoehe);
         const ctx = l.getContext('2d');
-        const daten = ctx.createImageData(maske.width, maske.height);
+        const daten = ctx.createImageData(breite, hoehe);
         let treffer = 0;
-        for (let p = 0; p < maske.width * maske.height; p++) {
-            // Die Werte liegen verschraenkt: je Bildpunkt erst alle drei Vorschlaege.
-            if (maske.data[anzahl * p + beste] !== 1) continue;
+        for (let p = 0; p < flaeche; p++) {
+            if (!maske.data[beste * flaeche + p]) continue;
             treffer++;
             daten.data[p * 4] = 255;
             daten.data[p * 4 + 1] = 255;
@@ -100,7 +108,7 @@
             daten.data[p * 4 + 3] = 255;
         }
         ctx.putImageData(daten, 0, 0);
-        return { leinwand: l, treffer, guete: guete[beste] };
+        return { leinwand: l, treffer, anteil: treffer / flaeche, guete: guete[beste] };
     }
 
     // ---------------------------------------------------------------- Bedienung

@@ -33,11 +33,18 @@
         // Die Werte stehen so im Paket @upscalerjs/esrgan-slim (Bauart „rdn“).
         rechner = new window.Upscaler({
             model: {
-                path: `${ordner}/x4/model.json`,
+                // Der Pfad MUSS unter _internals stehen – oben drueber ignoriert Upscaler.js
+                // ihn und bricht mit „A valid path to a model JSON file must be provided“ ab.
+                _internals: {
+                    path: `${ordner}/x4/model.json`,
+                    name: '@upscalerjs/esrgan-slim',
+                    version: '1.0.0'
+                },
                 scale: 4,
                 modelType: 'layers',
                 inputRange: [0, 255],
-                outputRange: [0, 255]
+                outputRange: [0, 255],
+                meta: { architecture: 'rdn' }
             }
         });
         return rechner;

@@ -95,11 +95,18 @@
                 @foreach (var schritt in Model.Schritte)
                 {
                     var da = Model.Vorhanden.Contains(schritt.Schluessel);
+                    var mb = Model.GroessenMb.TryGetValue(schritt.Schluessel, out var wert) ? wert : 0;
                     <button type="button" class="btn @(da ? "btn-outline-primary" : "btn-outline-secondary") fr-schritt"
                             data-schritt="@schritt.Schluessel"
                             disabled="@(!da)"
                             title="@(da ? schritt.Beschreibung : "Dieses Modell ist auf dem Server noch nicht eingerichtet.")">
                         @schritt.Knopf
+                        @* Die Größe gehört sichtbar auf den Knopf: beim ersten Klick wird sie
+                           wirklich geladen, und 72 MB fühlen sich sonst wie ein Absturz an. *@
+                        @if (da && mb > 0)
+                        {
+                            <span class="fr-groesse">@mb MB</span>
+                        }
                     </button>
                 }
                 @if (Model.SamDa)

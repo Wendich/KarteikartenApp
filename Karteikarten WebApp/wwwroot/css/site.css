@@ -2808,3 +2808,12 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
      durch die man das Bild darunter noch sieht. */
   mix-blend-mode: screen;
 }
+
+/* Ladegröße auf den Modellknöpfen von „Foto retten“. */
+.fr-groesse {
+  display: inline-block;
+  margin-left: .35rem;
+  font-size: .72rem;
+  opacity: .65;
+  font-variant-numeric: tabular-nums;
+}

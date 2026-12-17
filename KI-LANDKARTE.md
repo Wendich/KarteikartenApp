@@ -755,6 +755,22 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Kratzererkennung – und wasm-vips startet gar nicht. Das hängt daran, dass
   `cdn.jsdelivr.net` eine CORP-Kopfzeile sendet; eine zweite fremde Quelle im Layout ohne
   CORP würde auf dieser Seite stumm bleiben.
+- **Stolperfallen, alle einmal hineingetreten** (17.12.2026, nach dem ersten echten Einsatz):
+  - Die Seite stand hinter der Anmeldung. Razor Pages verlangt hier grundsätzlich ein Konto;
+    Gästeseiten müssen in `Program.cs` mit `AllowAnonymousToPage` eingetragen werden. Das gilt
+    für jede neue öffentliche Seite.
+  - `post_process_masks` von transformers.js liefert einen **Tensor**, kein Bild: Form
+    `[1, 3, Höhe, Breite]`, und die drei Vorschläge liegen **hintereinander**, nicht
+    verschränkt. Verschränkt gelesen kommt eine leere Auswahl heraus.
+  - Upscaler.js will den Modellpfad unter `_internals.path`, nicht oben im Objekt.
+  - opencv.js meldet sich je nach Bauart als Versprechen oder über
+    `onRuntimeInitialized` – beides abfangen.
+  - transformers.js braucht **seine eigene** onnxruntime-Fassung (1.31.0-dev gegen unsere
+    1.31.1), deshalb der eigene Ordner `transformers/ort/`.
+- **Ladegrößen stehen auf den Knöpfen**, und beim Laden zählt die Anzeige die Megabyte mit.
+  Kratzer entfernen ist 99 MB (72 Erkennung + 27 Füllen), Einfärben 116 MB – ohne Anzeige
+  sieht der erste Klick wie ein Absturz aus. WebGPU wird nur angefordert, wenn der Browser
+  es kennt, sonst lädt die Rechenbibliothek 29 MB statt 15 für nichts.
 - Einrichten: `bash deploy/fotoretten/einrichten.sh`. Das Skript holt onnxruntime-web aus npm
   (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle und schreibt `modelle.json`.
 

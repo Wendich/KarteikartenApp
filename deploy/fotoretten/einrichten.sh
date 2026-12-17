@@ -155,7 +155,17 @@ npm_datei wasm-vips LICENSE "$ZIEL/vips/LIZENZ-wasm-vips.txt" >/dev/null 2>&1 ||
 
 echo "[6/7] Hole transformers.js und SlimSAM (Gegenstand antippen und entfernen) …"
 npm_datei @huggingface/transformers dist/transformers.web.min.js "$ZIEL/transformers/transformers.min.js" || true
-npm_datei @huggingface/transformers dist/ort-wasm-simd-threaded.jsep.mjs "$LAUFZEIT/ort-wasm-simd-threaded.jsep.mjs" >/dev/null 2>&1 || true
+
+# transformers.js bringt seine eigene Fassung der Rechenbibliothek mit und erwartet genau
+# die dazugehoerigen WebAssembly-Dateien. Unsere unter laufzeit/ ist eine andere (1.31.1
+# gegen 1.31.0-dev) – deshalb bekommt es seinen eigenen Ordner, statt sich unsere zu teilen.
+# Die Fassung steht in der package.json von @huggingface/transformers; aendert die sich,
+# gehoert die Zeile hier mit geaendert.
+ORT_FUER_TRANSFORMERS="1.31.0-dev.20260914-8d85527a0"
+npm_datei "onnxruntime-web@$ORT_FUER_TRANSFORMERS" dist/ort-wasm-simd-threaded.mjs \
+  "$ZIEL/transformers/ort/ort-wasm-simd-threaded.mjs" || true
+npm_datei "onnxruntime-web@$ORT_FUER_TRANSFORMERS" dist/ort-wasm-simd-threaded.wasm \
+  "$ZIEL/transformers/ort/ort-wasm-simd-threaded.wasm" || true
 
 # Die Modelldateien liegen so, wie transformers.js sie bei abgeschaltetem Netz erwartet:
 # <Ordner>/<Benutzer>/<Modell>/… – genau der Name, mit dem die Seite das Modell anfordert.
