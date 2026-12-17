@@ -55,7 +55,7 @@ public static class FotoRettenDienst
         string Quelle);
 
     /// <summary>
-    /// Die vier Schritte, die die Seite anbietet, in der Reihenfolge, in der sie sinnvoll sind.
+    /// Die fuenf Schritte, die die Seite anbietet, in der Reihenfolge, in der sie sinnvoll sind.
     ///
     /// Alle Lizenzen sind bewusst freizügig (MIT, BSD, Apache). Zwei bekannte Modelle fehlen
     /// hier mit Absicht: GFPGAN (hängt an der NVIDIA-Lizenz, nur nicht kommerziell) und
@@ -66,8 +66,9 @@ public static class FotoRettenDienst
     [
         new("kratzer", "🩹 Kratzer entfernen",
             "Findet Risse und Kratzer und füllt sie mit passender Umgebung auf.",
+            // Zwei Modelle hintereinander: erst erkennen, dann fuellen. Beide MIT.
             "Microsoft-Kratzererkennung + MI-GAN", "MIT",
-            "https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life"),
+            "https://github.com/Picsart-AI-Research/MI-GAN"),
         new("rauschen", "✨ Rauschen mindern",
             "Nimmt Körnung und Scanner-Rauschen heraus, ohne die Kanten weichzuzeichnen.",
             "SCUNet", "Apache-2.0", "https://github.com/cszn/SCUNet"),

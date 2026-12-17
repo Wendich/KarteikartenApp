@@ -697,13 +697,31 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   nachjustieren geht damit **ohne** JavaScript-Änderung. Fehlt eine Datei, fehlt der Knopf.
 - **CSP**: `/fotoretten` bekommt in der Hausregel zusätzlich `'wasm-unsafe-eval'` und
   `worker-src 'self' blob:` – ohne beides lässt der Browser kein WebAssembly übersetzen.
-- Fünf Schritte: Kratzer, Rauschen, Vergrößern, Gesichter, Einfärben. Lizenzen sind bewusst
-  freizügig (MIT, BSD, Apache). **GFPGAN und CodeFormer fehlen mit Absicht** – trotz
-  Apache-Etikett hängen sie an NVIDIA- bzw. S-Lab-Bedingungen, beide nur nicht kommerziell.
-  RestoreFormer++ macht dasselbe unter Apache-2.0.
+- Fünf Schritte, alle eingerichtet (zusammen 398 MB):
+
+  | Schritt | Modell | Lizenz |
+  |---|---|---|
+  | Kratzer | Microsoft-Kratzererkennung → MI-GAN (zwei Stufen) | MIT |
+  | Rauschen | SCUNet (`color_real_psnr`) | Apache-2.0 |
+  | Vergrößern | Real-ESRGAN general x4v3 | BSD-3 |
+  | Gesichter | RestoreFormer++ (int8) | Apache-2.0 |
+  | Einfärben | DDColor tiny | Apache-2.0 |
+
+- **GFPGAN und CodeFormer fehlen mit Absicht** – trotz Apache-Etikett hängen sie an NVIDIA-
+  bzw. S-Lab-Bedingungen, beide nur nicht kommerziell. RestoreFormer++ kann dasselbe unter
+  Apache-2.0. Aus demselben Grund **kein LaMa**: die Gewichte `big-lama` stehen unter
+  CC BY-NC-SA, auch wenn einzelne Weiterverteiler sie als Apache ausweisen. MI-GAN ist MIT
+  und kommt vom Autor selbst.
+- **Die Werte in `modelle.json` sind gemessen, nicht geraten**: Name, Datentyp und Form jedes
+  Ein- und Ausgangs stehen in der ONNX-Datei selbst und wurden dort ausgelesen. Daher weiß die
+  Seite z. B., dass die Kratzererkennung **ein Graustufenbild** will (`[1,1,h,w]`), MI-GAN
+  **uint8** statt float, RestoreFormer++ seinen Bildausgang `2701` nennt und SCUNet Kanten
+  braucht, die durch 64 teilbar sind.
+- Besonderheit Einfärben: DDColor liefert nur die beiden Farbkanäle in 512×512 zurück. Das
+  JavaScript zieht sie weich auf die volle Größe und setzt sie mit der **Original-Helligkeit**
+  zusammen (sRGB↔Lab im Browser gerechnet) – so bleibt jedes Korn des alten Fotos erhalten.
 - Einrichten: `bash deploy/fotoretten/einrichten.sh`. Das Skript holt onnxruntime-web aus npm
-  (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle, schreibt `modelle.json` und
-  sagt am Ende, was noch von Hand fehlt.
+  (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle und schreibt `modelle.json`.
 
 ### ✏️ Bild bearbeiten (`/bildbearbeiten`)
 - `Pages/BildBearbeiten/`, `Services/PhotoCraftDienst.cs`. Fertiger Build aus

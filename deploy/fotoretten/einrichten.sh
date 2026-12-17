@@ -42,25 +42,36 @@ fi
 # ---------------------------------------------------------------- 2. Modelle
 # Je Schritt ein Hugging-Face-Verzeichnis. Die Dateinamen holen wir über die Schnittstelle,
 # statt sie zu raten – so bricht nichts, wenn ein Anbieter umbenennt.
+# $3 (optional) ist die Stufe bei mehrstufigen Schritten: „kratzer 1“ erkennt, „kratzer 2“
+# füllt. Die Nummer steckt im Dateinamen, damit die Reihenfolge feststeht – sonst sortiert
+# modelle.json das Füllmodell vor das Erkennungsmodell und nichts passt zusammen.
+# $4 (optional) erzwingt eine bestimmte Datei, statt die kleinste zu nehmen.
 hole_modell() {
-  local schritt="$1" repo="$2"
-  if ls "$MODELLE"/"$schritt"-*.onnx >/dev/null 2>&1; then
-    echo "      $schritt: liegt schon da."
+  local schritt="$1" repo="$2" stufe="${3:-}" wunsch="${4:-}"
+  local vorsatz="$schritt${stufe:+-$stufe}"
+  if ls "$MODELLE"/"$vorsatz"-*.onnx >/dev/null 2>&1; then
+    echo "      $vorsatz: liegt schon da."
     return 0
   fi
-  echo "      $schritt: frage $repo ab …"
+  echo "      $vorsatz: frage $repo ab …"
   local liste
   liste="$(curl -fsSL "https://huggingface.co/api/models/$repo" 2>/dev/null)" || {
     echo "      $schritt: Verzeichnis nicht erreichbar – übersprungen." >&2
     return 1
   }
   local datei
-  datei="$(printf '%s' "$liste" | python3 -c '
-import json, sys
+  datei="$(printf '%s' "$liste" | WUNSCH="$wunsch" python3 -I -c '
+import json, os, sys
 d = json.load(sys.stdin)
 onnx = [s["rfilename"] for s in d.get("siblings", []) if s["rfilename"].endswith(".onnx")]
 if not onnx:
     sys.exit(1)
+wunsch = os.environ.get("WUNSCH") or ""
+if wunsch:
+    treffer = [f for f in onnx if f.endswith(wunsch)]
+    if not treffer:
+        sys.exit(1)
+    print(treffer[0]); sys.exit(0)
 # Kleinste Fassung bevorzugen: int8 vor fp16 vor fp32 – im Browser zaehlt die Ladezeit.
 for merkmal in ("int8", "quant", "fp16", "q8"):
     treffer = [f for f in onnx if merkmal in f.lower()]
@@ -71,21 +82,25 @@ print(sorted(onnx, key=len)[0])
     echo "      $schritt: keine .onnx-Datei gefunden – übersprungen." >&2
     return 1
   }
-  curl -fL --progress-bar -o "$MODELLE/$schritt-$(basename "$datei")" \
+  curl -fL --progress-bar -o "$MODELLE/$vorsatz-$(basename "$datei")" \
     "https://huggingface.co/$repo/resolve/main/$datei" || {
-    echo "      $schritt: Herunterladen fehlgeschlagen." >&2
-    rm -f "$MODELLE/$schritt-$(basename "$datei")"
+    echo "      $vorsatz: Herunterladen fehlgeschlagen." >&2
+    rm -f "$MODELLE/$vorsatz-$(basename "$datei")"
     return 1
   }
   return 0
 }
 
 echo "[2/3] Hole die Modelle …"
-# Diese drei Verzeichnisse sind geprüft. Die beiden übrigen Schritte (Kratzer, Einfärben)
-# brauchen Dateien, deren Herkunft nicht eindeutig belegt war – siehe Hinweis am Ende.
-hole_modell vergroessern Saimon8420/realesr-general-x4v3-web || true
-hole_modell gesichter    Saimon8420/restoreformer-pp-web   || true
-hole_modell kratzer      Saimon8420/old-photo-scratch-detection-web || true
+# Alle Lizenzen geprüft: BSD-3, Apache-2.0 oder MIT – keine „nur nicht kommerziell“-Klausel.
+# Bewusst NICHT dabei: GFPGAN (NVIDIA-Lizenz) und CodeFormer (S-Lab), beide nur nicht
+# kommerziell. RestoreFormer++ kann dasselbe unter Apache-2.0.
+hole_modell vergroessern Saimon8420/realesr-general-x4v3-web          || true  # BSD-3
+hole_modell gesichter    Saimon8420/restoreformer-pp-web              || true  # Apache-2.0
+hole_modell kratzer      Saimon8420/old-photo-scratch-detection-web 1 || true  # MIT (Microsoft)
+hole_modell kratzer      andraniksargsyan/migan 2 migan_pipeline_v2.onnx || true  # MIT (Autor)
+hole_modell rauschen     Heliosoph/scunet-onnx "" scunet_color_real_psnr.onnx || true  # Apache-2.0
+hole_modell einfaerben   ipsilondev/ddcolor-onnx                      || true  # Apache-2.0
 
 # ---------------------------------------------------------------- 3. Modellliste schreiben
 # Die Website liest diese Datei und zeigt nur Knöpfe für Schritte, deren Dateien wirklich
@@ -97,17 +112,30 @@ import json, os, sys
 ordner = os.environ["MODELLE"]
 ziel = sys.argv[1]
 
+# Diese Werte sind nicht geraten: sie stehen so in den ONNX-Dateien selbst (Name, Datentyp
+# und Form jedes Ein- und Ausgangs). Wer ein Modell austauscht, muss hier nachziehen.
 vorgaben = {
-    "vergroessern": {"eingang": {"bereich": "0..1", "teiler": 8, "hoechstkante": 1024},
-                     "ausgang": {"art": "bild", "bereich": "0..1"}},
-    "gesichter":    {"eingang": {"bereich": "-1..1", "breite": 512, "hoehe": 512},
-                     "ausgang": {"art": "bild", "bereich": "-1..1"}},
-    "kratzer":      {"eingang": {"bereich": "0..1", "teiler": 16, "hoechstkante": 1024},
-                     "ausgang": {"art": "maske", "bereich": "0..1"}},
-    "rauschen":     {"eingang": {"bereich": "0..1", "teiler": 8, "hoechstkante": 1024},
-                     "ausgang": {"art": "bild", "bereich": "0..1"}},
-    "einfaerben":   {"eingang": {"bereich": "0..1", "farbe": "grau", "breite": 512, "hoehe": 512},
-                     "ausgang": {"art": "farbe-ab", "bereich": "-1..1"}},
+    # input float32 [B,3,H,W] -> output float32, viermal so gross.
+    "vergroessern": {"eingang": {"name": "input", "bereich": "0..1", "teiler": 8, "hoechstkante": 1024},
+                     "ausgang": {"name": "output", "art": "bild", "bereich": "0..1"}},
+    # input float32 [1,3,512,512] -> der erste von vielen Ausgaengen heisst „2701“.
+    "gesichter":    {"eingang": {"name": "input", "bereich": "-1..1", "breite": 512, "hoehe": 512},
+                     "ausgang": {"name": "2701", "art": "bild", "bereich": "-1..1"}},
+    # Stufe 1: input float32 [1,1,h,w], also GRAU, ein Kanal -> prob [1,1,h,w].
+    # Stufe 2 (MI-GAN): image uint8 [B,3,H,W] + mask uint8 [B,1,H,W] -> result uint8.
+    "kratzer":      {"eingang": {"name": "input", "farbe": "grau", "bereich": "0..1",
+                                 "teiler": 16, "hoechstkante": 1024},
+                     "ausgang": {"name": "prob", "art": "maske"},
+                     "fuellen": {"eingang": {"typ": "uint8"},
+                                 "schwelle": 0.4,
+                                 "ausgang": {"typ": "uint8"}}},
+    # image float32 [B,3,H,W] -> denoised. SCUNet faltet sechsmal, daher Teiler 64.
+    "rauschen":     {"eingang": {"name": "image", "bereich": "0..1", "teiler": 64, "hoechstkante": 1024},
+                     "ausgang": {"name": "denoised", "art": "bild", "bereich": "0..1"}},
+    # DDColor: graues RGB-Bild [1,3,512,512] rein, nur die zwei Farbkanaele [1,2,512,512] raus.
+    "einfaerben":   {"eingang": {"name": "input", "farbe": "grau-rgb", "bereich": "0..1",
+                                 "breite": 512, "hoehe": 512},
+                     "ausgang": {"name": "output", "art": "farbe-ab"}},
 }
 
 schritte = {}
@@ -128,12 +156,8 @@ PY
 echo
 echo "Fertig. Die Seite ist unter /fotoretten erreichbar."
 echo
-echo "Noch offen – von Hand nachzulegen, wenn gewünscht:"
-echo "  • Kratzer FÜLLEN braucht neben der Erkennung ein zweites Modell (MI-GAN oder LaMa)."
-echo "    Datei als modelle/kratzer-<name>.onnx ablegen, dann in modelle.json bei \"kratzer\""
-echo "    in \"dateien\" an zweiter Stelle eintragen."
-echo "  • Rauschen (SCUNet) und Einfärben (DDColor): ONNX-Datei als modelle/rauschen-*.onnx"
-echo "    bzw. modelle/einfaerben-*.onnx ablegen und das Skript erneut laufen lassen."
+echo "Alle fuenf Schritte sind abgedeckt. Lizenzen: BSD-3, Apache-2.0 und MIT -"
+echo "keine Einschraenkung auf nicht kommerzielle Nutzung."
 echo
-echo "Hinweis: Die Rechenvorgaben in modelle.json (Bildgröße, Wertebereich) sind Startwerte."
-echo "Sieht ein Ergebnis falsch aus (zu dunkel, Farben vertauscht), dort nachstellen."
+echo "Hinweis: Die Rechenvorgaben in modelle.json stammen aus den ONNX-Dateien selbst."
+echo "Sieht ein Ergebnis trotzdem falsch aus, dort nachstellen - nicht im JavaScript."

@@ -198,64 +198,174 @@
         return sitzung;
     }
 
+    // ---------------------------------------------------------------- Farbrechnung
+
+    // sRGB <-> Lab (D65), gleiche Zahlen wie OpenCV. Gebraucht fuer das Einfaerben:
+    // DDColor bekommt die Helligkeit und liefert nur die beiden Farbkanaele zurueck.
+    function srgbZuLab(r, g, b) {
+        const linear = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        const R = linear(r), G = linear(g), B = linear(b);
+        let X = (R * 0.412453 + G * 0.357580 + B * 0.180423) / 0.950456;
+        const Y = R * 0.212671 + G * 0.715160 + B * 0.072169;
+        let Z = (R * 0.019334 + G * 0.119193 + B * 0.950227) / 1.088754;
+        const bogen = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+        const fx = bogen(X), fy = bogen(Y), fz = bogen(Z);
+        return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    }
+
+    function labZuSrgb(L, a, b) {
+        const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+        const zurueck = t => { const t3 = t * t * t; return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787; };
+        const X = zurueck(fx) * 0.950456, Y = zurueck(fy), Z = zurueck(fz) * 1.088754;
+        const kanal = v => {
+            v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+            return Math.max(0, Math.min(255, Math.round(v * 255)));
+        };
+        return [
+            kanal(X * 3.240479 + Y * -1.537150 + Z * -0.498535),
+            kanal(X * -0.969256 + Y * 1.875992 + Z * 0.041556),
+            kanal(X * 0.055648 + Y * -0.204043 + Z * 1.057311)
+        ];
+    }
+
     // ---------------------------------------------------------------- Umrechnen Bild <-> Tensor
 
     function abmessungen(quelle, eingang) {
         let breite = quelle.width, hoehe = quelle.height;
+        if (eingang.breite && eingang.hoehe) return { breite: eingang.breite, hoehe: eingang.hoehe };
         const hoechst = eingang.hoechstkante || 0;
         if (hoechst > 0 && Math.max(breite, hoehe) > hoechst) {
             const faktor = hoechst / Math.max(breite, hoehe);
             breite = Math.round(breite * faktor);
             hoehe = Math.round(hoehe * faktor);
         }
-        if (eingang.breite && eingang.hoehe) return { breite: eingang.breite, hoehe: eingang.hoehe };
+        // Viele Netze falten das Bild mehrfach zusammen und brauchen deshalb Kantenlaengen,
+        // die durch eine bestimmte Zahl teilbar sind – sonst passt am Ende nichts aufeinander.
         const teiler = eingang.teiler || 1;
         if (teiler > 1) {
-            breite = Math.max(teiler, Math.round(breite / teiler) * teiler);
-            hoehe = Math.max(teiler, Math.round(hoehe / teiler) * teiler);
+            breite = Math.max(teiler, Math.ceil(breite / teiler) * teiler);
+            hoehe = Math.max(teiler, Math.ceil(hoehe / teiler) * teiler);
         }
         return { breite, hoehe };
     }
 
-    // Bildpunkte -> Float32 in der Form [1, Kanäle, Höhe, Breite].
-    function zuTensor(ort, bildDaten, eingang) {
+    // Bildpunkte -> Tensor [1, Kanaele, Hoehe, Breite].
+    //   farbe: "rgb" (Vorgabe) | "grau" (ein Kanal) | "grau-rgb" (Helligkeit auf drei Kanaele)
+    //   typ:   "float32" (Vorgabe) | "uint8"
+    //   bereich: "0..1" (Vorgabe) | "-1..1"   (nur bei float32)
+    function zuTensor(ort, bildDaten, vorgabe) {
         const { data, width: b, height: h } = bildDaten;
-        const minusEins = eingang.bereich === '-1..1';
-        const grau = eingang.farbe === 'grau';
-        const kanaele = grau ? 1 : 3;
-        const werte = new Float32Array(kanaele * b * h);
-        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-            if (grau) {
-                const g = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
-                werte[p] = minusEins ? g * 2 - 1 : g;
+        const farbe = vorgabe.farbe || 'rgb';
+        const kanaele = farbe === 'grau' ? 1 : 3;
+        const punkte = b * h;
+
+        if (vorgabe.typ === 'uint8') {
+            const werte = new Uint8Array(kanaele * punkte);
+            for (let i = 0, p = 0; p < punkte; i += 4, p++) {
+                for (let k = 0; k < kanaele; k++) werte[k * punkte + p] = data[i + k];
+            }
+            return new ort.Tensor('uint8', werte, [1, kanaele, h, b]);
+        }
+
+        const minusEins = vorgabe.bereich === '-1..1';
+        const werte = new Float32Array(kanaele * punkte);
+        for (let i = 0, p = 0; p < punkte; i += 4, p++) {
+            if (farbe === 'grau') {
+                const grau = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+                werte[p] = minusEins ? grau * 2 - 1 : grau;
+            } else if (farbe === 'grau-rgb') {
+                // DDColor will ein graues RGB-Bild, das aus der Lab-Helligkeit zurueckgerechnet
+                // ist – nicht den gewichteten Mittelwert. Der Unterschied ist sichtbar.
+                const [L] = srgbZuLab(data[i], data[i + 1], data[i + 2]);
+                const [r, g, bl] = labZuSrgb(L, 0, 0);
+                const grau = [r, g, bl];
+                for (let k = 0; k < 3; k++) {
+                    const wert = grau[k] / 255;
+                    werte[k * punkte + p] = minusEins ? wert * 2 - 1 : wert;
+                }
             } else {
                 for (let k = 0; k < 3; k++) {
                     const wert = data[i + k] / 255;
-                    werte[k * b * h + p] = minusEins ? wert * 2 - 1 : wert;
+                    werte[k * punkte + p] = minusEins ? wert * 2 - 1 : wert;
                 }
             }
         }
         return new ort.Tensor('float32', werte, [1, kanaele, h, b]);
     }
 
-    // [1, 3, H, B] -> Leinwand. „bereich“ sagt, wie die Zahlen gemeint sind.
-    function ausTensor(tensor, ausgang) {
+    // Tensor [1, 1|3, H, B] -> Leinwand.
+    function ausTensor(tensor, vorgabe) {
         const [, kanaele, h, b] = tensor.dims;
         const werte = tensor.data;
-        const minusEins = ausgang.bereich === '-1..1';
+        const istUint8 = vorgabe.typ === 'uint8';
+        const minusEins = vorgabe.bereich === '-1..1';
+        const punkte = b * h;
         const l = document.createElement('canvas');
         l.width = b; l.height = h;
         const ctx = l.getContext('2d', { willReadFrequently: true });
         const bildDaten = ctx.createImageData(b, h);
-        for (let p = 0; p < b * h; p++) {
+        for (let p = 0; p < punkte; p++) {
             for (let k = 0; k < 3; k++) {
-                const roh = werte[(kanaele === 1 ? 0 : k) * b * h + p];
-                const wert = minusEins ? (roh + 1) / 2 : roh;
-                bildDaten.data[p * 4 + k] = Math.max(0, Math.min(255, Math.round(wert * 255)));
+                const roh = werte[(kanaele === 1 ? 0 : k) * punkte + p];
+                let wert;
+                if (istUint8) wert = roh;
+                else wert = Math.round((minusEins ? (roh + 1) / 2 : roh) * 255);
+                bildDaten.data[p * 4 + k] = Math.max(0, Math.min(255, wert));
             }
             bildDaten.data[p * 4 + 3] = 255;
         }
         ctx.putImageData(bildDaten, 0, 0);
+        return l;
+    }
+
+    // Wahrscheinlichkeitskarte [1,1,H,B] -> Maske fuer das Fuellmodell.
+    // MI-GAN erwartet uint8: 255 fuer „behalten“, 0 fuer „neu erfinden“.
+    function zuMaske(ort, tensor, vorgabe) {
+        const [, , h, b] = tensor.dims;
+        const werte = tensor.data;
+        const schwelle = vorgabe.schwelle ?? 0.5;
+        const maske = new Uint8Array(b * h);
+        for (let p = 0; p < b * h; p++) {
+            const kratzer = werte[p] > schwelle;
+            maske[p] = kratzer ? 0 : 255;
+        }
+        return new ort.Tensor('uint8', maske, [1, 1, h, b]);
+    }
+
+    // DDColor liefert nur die beiden Farbkanaele in halber Groesse. Sie werden weich auf die
+    // volle Groesse gezogen und mit der ORIGINAL-Helligkeit zusammengesetzt – so bleibt jedes
+    // Korn des alten Fotos erhalten und nur die Farbe kommt vom Modell.
+    function farbeAusAb(tensor, quelle) {
+        const [, , th, tb] = tensor.dims;
+        const ab = tensor.data;
+        const w = quelle.width, h = quelle.height;
+        const bild = quelle.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h);
+        const l = document.createElement('canvas');
+        l.width = w; l.height = h;
+        const ctx = l.getContext('2d');
+        const ziel = ctx.createImageData(w, h);
+        const flaeche = tb * th;
+
+        for (let y = 0; y < h; y++) {
+            const fy = Math.min(th - 1, Math.max(0, (y + 0.5) * th / h - 0.5));
+            const y0 = Math.floor(fy), y1 = Math.min(th - 1, y0 + 1), gy = fy - y0;
+            for (let x = 0; x < w; x++) {
+                const fx = Math.min(tb - 1, Math.max(0, (x + 0.5) * tb / w - 0.5));
+                const x0 = Math.floor(fx), x1 = Math.min(tb - 1, x0 + 1), gx = fx - x0;
+                const i00 = y0 * tb + x0, i01 = y0 * tb + x1, i10 = y1 * tb + x0, i11 = y1 * tb + x1;
+                const mischen = (versatz) => {
+                    const o = versatz * flaeche;
+                    const oben = ab[o + i00] * (1 - gx) + ab[o + i01] * gx;
+                    const unten = ab[o + i10] * (1 - gx) + ab[o + i11] * gx;
+                    return oben * (1 - gy) + unten * gy;
+                };
+                const p = (y * w + x) * 4;
+                const [L] = srgbZuLab(bild.data[p], bild.data[p + 1], bild.data[p + 2]);
+                const [r, g, b] = labZuSrgb(L, mischen(0), mischen(1));
+                ziel.data[p] = r; ziel.data[p + 1] = g; ziel.data[p + 2] = b; ziel.data[p + 3] = 255;
+            }
+        }
+        ctx.putImageData(ziel, 0, 0);
         return l;
     }
 
@@ -272,24 +382,27 @@
 
         const { breite, hoehe } = abmessungen(aktuell, eingang);
         const klein = leinwandAus(aktuell, breite, hoehe);
-        const daten = klein.getContext('2d').getImageData(0, 0, breite, hoehe);
+        const daten = klein.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, breite, hoehe);
 
         const sitzung = await sitzungHolen(ort, plan.dateien[0]);
-        const eingabeName = eingang.name || sitzung.inputNames[0];
         const eingaben = {};
-        eingaben[eingabeName] = zuTensor(ort, daten, eingang);
+        eingaben[eingang.name || sitzung.inputNames[0]] = zuTensor(ort, daten, eingang);
         const ergebnis = await sitzung.run(eingaben);
         const ausgabe = ergebnis[ausgang.name || sitzung.outputNames[0]];
 
+        if (ausgang.art === 'farbe-ab') return farbeAusAb(ausgabe, aktuell);
+
         if (ausgang.art === 'maske') {
-            // Der zweite Durchgang fuellt die gefundenen Stellen auf (Kratzer entfernen).
+            // Zweiter Durchgang: das Fuellmodell bekommt Bild und Maske und erfindet die
+            // markierten Stellen neu. Ohne zweites Modell waere nur die Erkennung da.
             if (plan.dateien.length < 2) throw new Error('Zum Fuellen fehlt das zweite Modell.');
+            const fuellen = plan.fuellen || {};
             const fuellSitzung = await sitzungHolen(ort, plan.dateien[1]);
             const fuellEingaben = {};
-            fuellEingaben[fuellSitzung.inputNames[0]] = zuTensor(ort, daten, eingang);
-            fuellEingaben[fuellSitzung.inputNames[1]] = ausgabe;
+            fuellEingaben[fuellSitzung.inputNames[0]] = zuTensor(ort, daten, fuellen.eingang || { typ: 'uint8' });
+            fuellEingaben[fuellSitzung.inputNames[1]] = zuMaske(ort, ausgabe, fuellen);
             const gefuellt = await fuellSitzung.run(fuellEingaben);
-            return ausTensor(gefuellt[fuellSitzung.outputNames[0]], plan.fuellen || ausgang);
+            return ausTensor(gefuellt[fuellSitzung.outputNames[0]], fuellen.ausgang || { typ: 'uint8' });
         }
 
         return ausTensor(ausgabe, ausgang);
