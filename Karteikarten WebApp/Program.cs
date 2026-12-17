@@ -94,6 +94,8 @@ builder.Services.AddRazorPages(o =>
         o.Conventions.AllowAnonymousToPage("/FotoRetten/Index");
         // „Universum“ ist eine reine Linksammlung.
         o.Conventions.AllowAnonymousToPage("/Universum/Index");
+        o.Conventions.AllowAnonymousToPage("/Plaene/Index");
+        o.Conventions.AllowAnonymousToPage("/Plaene/Betrachter");
         // Alle Webspiele (alles unter /Spiele) sind ohne Anmeldung spielbar. Neue Spiele gehören in diesen Ordner;
         // ihre SignalR-Hubs bekommen beim MapHub zusätzlich .AllowAnonymous().
         o.Conventions.AllowAnonymousToFolder("/Spiele");
@@ -1202,6 +1204,26 @@ if (Directory.Exists(fotoRettenOrdner))
             // Die Seite ist kreuzherkunfts-isoliert (siehe CSP-Middleware). Dann will der
             // Browser auch von den eigenen Dateien eine Erlaubnis sehen.
             ctx.Context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        }
+    });
+}
+
+// Planbibliothek (Reiter „📐 Pläne“): die Planblätter und Aufnahmen aus einem Ordner außerhalb
+// des Projekts (einige hundert MB, nicht in Git). Reine Bilddateien, ohne Anmeldung – die Seite
+// ist auch für Gäste da. Siehe Services/PlanBibliothek.cs und deploy/plaene/einrichten.sh.
+var plaeneBilder = Karteikarten_WebApp.Services.PlanBibliothek.BilderOrdner(app.Configuration);
+if (Directory.Exists(plaeneBilder))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(plaeneBilder),
+        RequestPath = Karteikarten_WebApp.Services.PlanBibliothek.BildPfad,
+        OnPrepareResponse = ctx =>
+        {
+            // Die Bilder ändern sich nur, wenn das Einrichtskript neu läuft, und dann unter
+            // neuem Namen. 30 Tage – der zweite Besuch ist dadurch sofort da.
+            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=2592000";
+            ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         }
     });
 }

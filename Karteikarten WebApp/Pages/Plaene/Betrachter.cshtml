@@ -1,0 +1,128 @@
+@page
+@using System.Text.Json
+@model Karteikarten_WebApp.Pages.Plaene.BetrachterModel
+@{
+    ViewData["Title"] = Model.Haus.Name;
+    // Die Blätter und Aufnahmen als Daten für planbetrachter.js. Als <script type="application/json">
+    // und nicht als Attribut: So steht kein HTML in einem Attributwert, und die
+    // Sicherheitsregel der Seite braucht kein "unsafe-inline" für Skripte.
+    var bilder = new
+    {
+        blaetter = Model.Haus.Blaetter.Select(b => new
+        {
+            gross = b.Adresse, klein = b.VorschauAdresse,
+            text = b.Beschriftung, quelle = b.Quelle
+        }),
+        fotos = Model.Haus.Fotos.Select(f => new
+        {
+            gross = f.Adresse, klein = f.VorschauAdresse,
+            text = "Aufnahme des Hauses", quelle = f.Quelle
+        })
+    };
+}
+
+<div class="plan-kopf">
+    <div>
+        <h1 class="h4 mb-1">@Model.Haus.Name</h1>
+        <p class="text-secondary mb-0 small">
+            @Model.Haus.OrtZeile
+            @if (!string.IsNullOrWhiteSpace(Model.Haus.Landkreis))
+            {
+                <span>· @Model.Haus.Landkreis</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Haus.Adresse))
+            {
+                <span>· @Model.Haus.Adresse</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Haus.Kennung))
+            {
+                <span>· @Model.Haus.Kennung</span>
+            }
+        </p>
+    </div>
+    <a asp-page="/Plaene/Index" class="btn btn-outline-secondary btn-sm">← Bibliothek</a>
+</div>
+
+<div class="plan-werkzeuge" role="group" aria-label="Plan anzeigen">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="zurueck" title="Vorheriges Blatt (Pfeil links)">◀</button>
+    <span class="plan-stand" id="planStand">@Model.Blatt.Beschriftung</span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="weiter" title="Nächstes Blatt (Pfeil rechts)">▶</button>
+    <span class="plan-trenner"></span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="kleiner" title="Herauszoomen (−)">−</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="einpassen" title="Ganz zeigen (0)">einpassen</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="groesser" title="Hineinzoomen (+)">+</button>
+    <span class="plan-trenner"></span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-plan="vollbild" title="Vollbild (F)">⛶ Vollbild</button>
+    <a class="btn btn-outline-secondary btn-sm" id="planHerunterladen" href="@Model.Blatt.Adresse" download
+       title="Dieses Blatt als Bilddatei speichern">⬇ Blatt speichern</a>
+</div>
+
+<div class="plan-buehne" id="planBuehne" tabindex="0"
+     aria-label="Plan. Ziehen zum Verschieben, Mausrad zum Zoomen.">
+    <img id="planBild" class="plan-bild" src="@Model.Blatt.Adresse" alt="@Model.Blatt.Beschriftung"
+         draggable="false" decoding="async" />
+    <div class="plan-laedt" id="planLaedt" hidden>lädt …</div>
+</div>
+
+<p class="text-secondary small plan-bedienung">
+    Ziehen verschiebt, Mausrad zoomt, Doppelklick zoomt hinein. Tastatur: Pfeiltasten blättern,
+    <kbd>+</kbd> und <kbd>−</kbd> zoomen, <kbd>0</kbd> passt ein, <kbd>F</kbd> ist Vollbild.
+</p>
+
+<h2 class="h6 mt-3">Blätter</h2>
+<ul class="plan-streifen" id="planBlaetter">
+    @for (var i = 0; i < Model.Haus.Blaetter.Count; i++)
+    {
+        var blatt = Model.Haus.Blaetter[i];
+        <li>
+            <button type="button" class="plan-streifen-knopf @(i + 1 == Model.BlattPlatz ? "ausgewaehlt" : "")"
+                    data-plan-blatt="@i" title="@blatt.Beschriftung">
+                <img src="@blatt.VorschauAdresse" alt="@blatt.Beschriftung" loading="lazy" decoding="async" />
+                <span>@blatt.Nummer</span>
+            </button>
+        </li>
+    }
+</ul>
+
+@if (Model.Haus.Fotos.Count > 0)
+{
+    <h2 class="h6 mt-3">Das Haus</h2>
+    <p class="text-secondary small mb-2">
+        Aufnahmen desselben Bauwerks, von denselben Leuten gemacht wie die Zeichnungen.
+    </p>
+    <ul class="plan-streifen" id="planFotos">
+        @for (var i = 0; i < Model.Haus.Fotos.Count; i++)
+        {
+            var foto = Model.Haus.Fotos[i];
+            <li>
+                <button type="button" class="plan-streifen-knopf plan-streifen-foto" data-plan-foto="@i"
+                        title="Aufnahme des Hauses">
+                    <img src="@foto.VorschauAdresse" alt="Aufnahme von @Model.Haus.Name" loading="lazy" decoding="async" />
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+<h2 class="h6 mt-4">Herkunft</h2>
+<p class="text-secondary small">
+    @if (Model.Sammlung is not null)
+    {
+        <span>@Model.Sammlung.Name (@Model.Sammlung.Kurz), @Model.Sammlung.Herausgeber. </span>
+        <span>Lizenz: @Model.Sammlung.Lizenz. </span>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Haus.Datierung))
+    {
+        <span>@Model.Haus.Datierung. </span>
+    }
+    <a id="planQuelle" href="@Model.Blatt.Quelle" target="_blank" rel="noopener noreferrer">
+        dieses Blatt bei Wikimedia Commons
+    </a>
+</p>
+@if (!string.IsNullOrWhiteSpace(Model.Haus.Beteiligte))
+{
+    <p class="text-secondary small">Beteiligt: @Model.Haus.Beteiligte</p>
+}
+
+<script type="application/json" id="planDaten">@Html.Raw(JsonSerializer.Serialize(bilder))</script>
+<script src="~/js/planbetrachter.js" asp-append-version="true" defer></script>

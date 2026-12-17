@@ -2911,3 +2911,152 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
   justify-content: center;
 }
 .bz-luecke { flex-grow: 1; min-width: .5rem; }
+
+/* ---------------------------------------------------------------- Pläne (/plaene)
+   Planbibliothek und Planbetrachter. Der Betrachter zeigt ein grosses Bild in einem
+   festen Kasten; verschoben und vergroessert wird es mit transform (planbetrachter.js),
+   damit der Browser das auf der Grafikkarte macht. */
+.plan-suchzeile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+.plan-suchzeile input[type="search"] { flex: 1 1 16rem; min-width: 10rem; }
+.plan-suchzeile select { flex: 0 1 13rem; }
+
+.plan-gitter {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: .9rem;
+}
+.plan-karte-link {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid var(--bs-border-color, rgba(127, 127, 127, .3));
+  border-radius: .45rem;
+  overflow: hidden;
+  background: var(--bs-tertiary-bg, rgba(127, 127, 127, .08));
+}
+.plan-karte-link:hover, .plan-karte-link:focus-visible {
+  border-color: var(--bs-primary, #0d6efd);
+  box-shadow: 0 .2rem .6rem rgba(0, 0, 0, .25);
+}
+.plan-karte-bild {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #1b1b1f;
+  display: block;
+}
+.plan-karte-name { font-weight: 600; padding: .5rem .6rem 0; line-height: 1.25; }
+.plan-karte-ort { padding: .15rem .6rem 0; font-size: .85rem; opacity: .85; }
+.plan-karte-zahl { padding: .2rem .6rem .6rem; font-size: .78rem; opacity: .65; margin-top: auto; }
+
+.plan-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: .6rem;
+}
+.plan-werkzeuge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  align-items: center;
+  margin-bottom: .5rem;
+}
+.plan-stand { font-size: .85rem; opacity: .85; min-width: 7rem; text-align: center; }
+.plan-trenner { width: .6rem; }
+
+.plan-buehne {
+  position: relative;
+  overflow: hidden;
+  background: #16161a;
+  border: 1px solid var(--bs-border-color, rgba(127, 127, 127, .3));
+  border-radius: .45rem;
+  /* Hoch genug, dass ein Grundriss lesbar ist, aber der Bildschirm nicht verloren geht. */
+  height: min(72vh, 46rem);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.plan-buehne.zieht { cursor: grabbing; }
+.plan-buehne:fullscreen { height: 100%; width: 100%; border-radius: 0; }
+.plan-bild {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  max-width: none;
+  /* Beim Hineinzoomen sollen die Linien scharf bleiben und nicht verwaschen. */
+  image-rendering: auto;
+  will-change: transform;
+}
+.plan-laedt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c9c9d2;
+  font-size: .9rem;
+  pointer-events: none;
+}
+.plan-bedienung { margin-top: .4rem; }
+
+.plan-streifen {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: .4rem;
+  overflow-x: auto;
+  padding-bottom: .3rem;
+}
+.plan-streifen-knopf {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: .3rem;
+  background: #1b1b1f;
+  cursor: pointer;
+  overflow: hidden;
+  line-height: 0;
+}
+.plan-streifen-knopf img {
+  display: block;
+  width: 6.5rem;
+  height: 5rem;
+  object-fit: contain;
+  background: #fff;
+}
+.plan-streifen-foto img { object-fit: cover; }
+.plan-streifen-knopf span {
+  position: absolute;
+  right: .15rem;
+  bottom: .15rem;
+  background: rgba(0, 0, 0, .65);
+  color: #fff;
+  font-size: .7rem;
+  line-height: 1.1;
+  padding: .05rem .25rem;
+  border-radius: .2rem;
+}
+.plan-streifen-knopf:hover { border-color: rgba(127, 127, 127, .6); }
+.plan-streifen-knopf.ausgewaehlt { border-color: var(--bs-primary, #0d6efd); }
+
+@media (max-width: 575px) {
+  .plan-buehne { height: 58vh; }
+  .plan-streifen-knopf img { width: 5rem; height: 4rem; }
+}

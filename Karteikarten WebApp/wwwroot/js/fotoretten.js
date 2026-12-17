@@ -248,6 +248,10 @@
         return ortGeladen;
     }
 
+    // Hoechstdauer fuer das Vorbereiten eines Modells. Grosszuegig: das groesste Modell hier
+    // ist 115 MB, und auf einem langsamen Rechner braucht das WASM-Vorbereiten seine Zeit.
+    const VORBEREITEN_FRIST_MS = 120000;
+
     async function beschreibungenLaden() {
         if (beschreibungen) return beschreibungen;
         const antwort = await fetch(`${dateiPfad}/modelle.json`);
@@ -292,21 +296,54 @@
         return alles;
     }
 
+    /**
+     * Laesst ein Versprechen nach einer Frist scheitern, statt ewig offen zu bleiben.
+     *
+     * Gebraucht beim Vorbereiten eines Modells: Geht die Einrichtung der Grafikkarte im
+     * Inneren der Rechenbibliothek schief, loest sich deren Versprechen manchmal weder ein
+     * noch ab. Auf der Seite stand dann endlos „Das Modell wird vorbereitet …“, und nichts
+     * geschah mehr – ohne Fehlermeldung, weil es gar keinen Fehler gab.
+     */
+    function mitFrist(versprechen, dauerMs, text) {
+        let uhr;
+        const frist = new Promise((_, ablehnen) => {
+            uhr = setTimeout(() => ablehnen(new Error(text)), dauerMs);
+        });
+        return Promise.race([versprechen, frist]).finally(() => clearTimeout(uhr));
+    }
+
     async function sitzungHolen(ort, datei, rechner) {
         if (sitzungen.has(datei)) return sitzungen.get(datei);
 
         // WebGPU nur anfordern, wenn der Browser es ueberhaupt kennt. Sonst laedt die
         // Rechenbibliothek ihren grossen WebGPU-Bau (29 MB) fuer nichts – der reine
         // WASM-Bau ist 15 MB. Einzelne Modelle vertragen WebGPU ohnehin nicht (MI-GAN
-        // rechnet mit uint8); fuer die steht in modelle.json "rechner": ["wasm"].
+        // rechnet mit uint8, die Kratzererkennung hat fp16-Gewichte); fuer die steht in
+        // modelle.json "rechner": ["wasm"].
         const werkzeuge = rechner || (navigator.gpu ? ['webgpu', 'wasm'] : ['wasm']);
-
         const bytes = await modellHolen(datei);
-        arbeitAn('Das Modell wird vorbereitet …');
-        const sitzung = await ort.InferenceSession.create(bytes, {
-            executionProviders: werkzeuge,
-            graphOptimizationLevel: 'all'
-        });
+
+        const bauen = (liste) => {
+            arbeitAn('Das Modell wird vorbereitet … Bei großen Modellen dauert das bis zu einer Minute.');
+            return mitFrist(
+                ort.InferenceSession.create(bytes, {
+                    executionProviders: liste,
+                    graphOptimizationLevel: 'all'
+                }),
+                VORBEREITEN_FRIST_MS,
+                'Das Vorbereiten des Modells hat zu lange gedauert.');
+        };
+
+        let sitzung;
+        try {
+            sitzung = await bauen(werkzeuge);
+        } catch (fehler) {
+            // Ohne Grafikkarte gibt es nichts mehr, worauf wir ausweichen koennten.
+            if (!werkzeuge.includes('webgpu')) throw fehler;
+            console.warn('Foto retten: Mit der Grafikkarte ging es nicht, zweiter Anlauf ohne.', fehler);
+            arbeitAn('Mit der Grafikkarte ging es nicht – zweiter Anlauf ohne sie …');
+            sitzung = await bauen(['wasm']);
+        }
         sitzungen.set(datei, sitzung);
         return sitzung;
     }

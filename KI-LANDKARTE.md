@@ -82,6 +82,7 @@ Editor steckt hinter dem Knopf ✂️ in der Bildleiste und tauscht dann das Bil
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
 | `Pages/FotoRetten/` | Reiter „🖼️ Foto retten“ `/fotoretten`: automatische Bildrestaurierung, rechnet im Browser des Besuchers (ONNX). Ohne Anmeldung, auch für Gäste. Siehe Abschnitt „Foto retten“. |
 | `Pages/BildBearbeiten/` | Reiter „✏️ Bild bearbeiten“ `/bildbearbeiten`: Rahmenseite für PhotoCraft, aufgebaut wie `Pages/Daw/`. Nur Rahmen, kein Layout. |
+| `Pages/Plaene/` | Reiter „📐 Pläne“ `/plaene`: Planbibliothek (Übersicht mit Suche) und `/plaene/betrachter?haus=…` (ein Bauwerk zum Hineinzoomen). Ohne Anmeldung. Siehe Abschnitt „Pläne“. |
 | `Pages/Universum/` | Reiter „🌌 Universum“ `/universum`: Linksammlung (Photopea und andere im Browser, LibreOffice und andere zum Herunterladen). Nur Verweise, nichts eingebettet. |
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
@@ -111,6 +112,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 |---|---|
 | `Wetter.cs` | Wetterdaten je Ort (siehe Abschnitt „Wetter“). |
 | `WerkzeugTexte.cs` | Erklärtexte und FAQ unter jedem Werkzeug. |
+| `PlanBibliothek.cs` | Reiter „Pläne“: liest `plaene.json` neben den Bildern (gemerkt bis sich die Datei ändert), Suche und Ortsfilter. |
 | `KartenKi.cs` | KI-Karteikarten: Vorlage-Felder (`AnfrageAusFeldern`), Anweisung an Qwen, Token-Grenze pro Kartenzahl, Modell Gemma 4 26B (`gemma26b`, ganz auf der GPU), Auslesen der Zeilen „Vorderseite :: Rückseite“ (max. 300). |
 | `KartenQuellen.cs` | Online-Quellen der KI-Karteikarten: Wikidata (Fakten-Paare per SPARQL), Wiktionary (Vokabelprüfung, Zwischenspeicher), Tatoeba (Beispielsätze). |
 | `KartenKiAuftraege.cs` | KI-Karteikarten laufen als Hintergrund-Auftrag (Cloudflare bricht Anfragen nach 100 s ab); die Seite fragt per `kartenki.js` alle 5 s nach. |
@@ -166,6 +168,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `uebersetzen.js` | Knöpfe `.uebersetzen-knopf` bei den Kartenfeldern: füllt die eine Seite aus der anderen. |
 | `vereinfachen.js` | Knöpfe `.vereinfachen-knopf`: schreibt Markierung oder ganzen Text in einfache Sprache um; der Vorschlag muss erst mit „Übernehmen“ eingesetzt werden. |
 | `bild-zuschneiden.js` | `window.BildZuschneiden.oeffnen(datei)` → Versprechen auf die fertige Datei (oder `null` bei Abbruch): kleines Fenster zum Zuschneiden und Drehen vor dem Hochladen in eine Notiz. Rechnet auf einer Leinwand, lädt nichts nach. Unverändert heißt: dieselbe Datei kommt zurück, damit ein JPG nicht ohne Not neu kodiert wird. Zu große Ergebnisse gehen stufenweise auf JPEG und zuletzt auf weniger Bildpunkte, damit die 5-MB-Grenze von `NotizBildSpeicher` hält. |
+| `planbetrachter.js` | Seite `/plaene/betrachter`: Planblatt zum Zoomen und Schieben (CSS-`transform`, kein Fremdcode), Blättern mit Tasten und Vorschaustreifen, Vollbild. Die Bilder stehen als JSON in `<script id="planDaten">`. |
 | `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
@@ -745,6 +748,15 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   nach wenigen Bildern voll – dafür gibt es `mitAufraeumen()` mit `try/finally`.
 - Warum zwei Vergrößerungen: Real-ESRGAN (ONNX) holt mehr heraus und erfindet mehr;
   ESRGAN-slim (Upscaler.js) bleibt näher am Original – besser für Dokumente und Pläne.
+- **Kratzererkennung läuft auf „wasm“, nicht auf der Grafikkarte** (seit 17.12.2026, in
+  `modelle.json` als `"rechner": ["wasm"]` beim Schritt selbst, nicht nur beim Füllen). Ihre
+  Gewichte sind **fp16** – 71,7 MB der 71,9 MB der Datei; jedes andere Modell hier ist fp32
+  oder int8. Halbgenaue Zahlen rechnet WebGPU nur mit der Zusatzfähigkeit `shader-f16`, die
+  viele Grafikkarten und Browser nicht haben. Fehlt sie, bleibt
+  `InferenceSession.create` im Inneren von onnxruntime-web hängen: kein Fehler, kein Ergebnis,
+  auf der Seite stand endlos „Das Modell wird vorbereitet …“. Zusätzlich hat `sitzungHolen` in
+  `fotoretten.js` jetzt eine **Frist von 120 s** (`mitFrist`) und versucht es danach ohne
+  Grafikkarte noch einmal – damit kann kein Schritt mehr endlos hängen.
 - **🔲 Entzerren** (`fotoretten-opencv.js`): vier Punkte liegen über dem Bild, man zieht sie
   auf die Ecken des Blattes (oder tippt eine Ecke an – der nächstgelegene Punkt springt hin),
   dann rechnet `warpPerspective` die Schrägsicht heraus. Die Punkte werden **relativ**
@@ -800,7 +812,13 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   1. **Keine COOP/COEP.** PhotoCraft benutzt keinen SharedArrayBuffer. Wer sie trotzdem setzt,
      handelt sich nur CORP-Pflichten für jede Datei ein.
   2. **Kein Rückfall auf `index.html`.** Fehlende Dateien sollen 404 ergeben, sonst verdeckt
-     der Rückfall eine unvollständige Einrichtung.
+     der Rückfall eine unvollständige Einrichtung. **Aber `UseDefaultFiles` braucht es
+     trotzdem** (seit 17.12.2026): Der iframe zeigt auf `/bildbearbeiten/app/`, also auf einen
+     Ordner. `UseStaticFiles` liefert für einen Ordner nichts aus, die Anfrage fiel in die
+     Razor-Pipeline und endete bei der Anmeldung (angemeldet: 404) – im Rahmen blieb eine
+     leere Fläche. `UseDefaultFiles` schreibt nur diesen einen Pfad auf `index.html` um; alles
+     andere ergibt weiter 404. Dazu eine Umleitung von `/bildbearbeiten/app` auf denselben
+     Pfad mit Schrägstrich.
   3. **`ServeUnknownFileTypes = true`** mit `application/octet-stream`. Die WebAssembly kommt
      als `app/*.part-aa` – eine Endung, die kein Server kennt. Ohne das antwortet ASP.NET mit
      404 und nichts startet. Unverändert ausliefern ist richtig: die Teile sind schon gepackt,
@@ -825,6 +843,44 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   die offizielle Projektseite, nie auf einen Weiterverteiler.
 - Photopea steht oben, weil es als einziger Dienst seiner Art kostenlos, ohne Konto und ohne
   Hochladen arbeitet („never leave your device“). Es ist nicht quelloffen – das steht dabei.
+
+## Pläne – Planbibliothek und Planbetrachter (Stand 17. Dezember 2026)
+
+- `Pages/Plaene/Index.cshtml` (Übersicht), `Pages/Plaene/Betrachter.cshtml` (ein Bauwerk),
+  `Services/PlanBibliothek.cs`, `wwwroot/js/planbetrachter.js`, CSS-Block `.plan-*` am Ende
+  von `site.css`. Ohne Anmeldung (`AllowAnonymousToPage` für beide Seiten in `Program.cs`).
+  Der Betrachter läuft auf der **breiten** Seite (`breiteSeite` im `_Layout`), sonst wäre ein
+  Grundriss in der 56rem-Spalte unlesbar.
+- **Woher die Pläne kommen:** Historic American Buildings Survey (HABS) der Library of
+  Congress, geholt über **Wikimedia Commons**. Die Blätter sind Werke der US-Bundesregierung
+  und gemeinfrei. Nicht über loc.gov: deren Schnittstelle liegt hinter einem
+  Cloudflare-Schutz und weist automatische Abfragen mit 403 ab (geprüft 17.12.2026).
+- **Warum HABS und nichts anderes:** Es ist die einzige große Sammlung, in der zu jedem
+  Bauwerk **Pläne und Fotos desselben Hauses** liegen – und die Dateinamen auf Commons sind so
+  regelmäßig, dass sich beides automatisch zusammenfinden lässt:
+  `<Name>, <Adresse>, <Ort>, <Kreis>, <ST> HABS <Kennung> (sheet 3 of 17).tif` für ein Blatt,
+  derselbe Anfang plus laufender Nummer für eine Aufnahme. Ein Aufruf von
+  `list=allimages&aiprefix=…` liefert deshalb alles zu einem Haus auf einmal.
+- **Einrichten:** `bash deploy/plaene/einrichten.sh` (ruft `deploy/plaene/holen.py`). Vorgabe
+  36 Bauwerke, 8 Blätter und 3 Aufnahmen je Bauwerk, rund 450 MB. Argumente: `--anzahl`,
+  `--blaetter`, `--fotos`, `--staaten`, `--breite`, `--pause`. Ein zweiter Lauf lädt nur, was
+  fehlt. Commons rechnet die TIFF-Scans selbst in JPEG um (`iiurlwidth`), wir laden also keine
+  100-MB-TIFFs. **Eine Sekunde Pause zwischen den Aufrufen ist Pflicht** – mit 0,2 s antwortet
+  Commons nach kurzer Zeit mit 429; das Skript gibt bei 429 nach `Retry-After` nach.
+- **Wo die Dateien liegen:** `~/.local/share/blueprinthub/plaene` (Einstellung `Plaene:Ordner`),
+  mit `bilder/habs/<schluessel>/` und `plaene.json`. **Nicht in Git** – wie „Foto retten“ und
+  PhotoCraft. Ausgeliefert unter `/plaene/bilder` mit 30 Tagen Zwischenspeicher. Fehlt der
+  Ordner, zeigt die Seite einen Hinweis statt einer Fehlermeldung.
+- **plaene.json** hat `sammlungen` (heute nur `habs`: Name, Herausgeber, Lizenz, Text) und
+  `gebaeude` (Schlüssel, Name, Ort, Landkreis, Bundesstaat, Adresse, Kennung, Datierung,
+  Beteiligte, Lizenz, `vorschau`, `blaetter[]`, `fotos[]`). Dass `sammlungen` eine Liste von
+  Sammlungen ist und kein fester Eintrag, ist Absicht: TU Berlin (CC0), Swiss Dwellings und
+  buildingSMART (beide CC BY 4.0) sind geprüft und könnten später danebengestellt werden.
+- **Der Betrachter** rechnet nichts auf dem Server. `planbetrachter.js` setzt
+  `transform: translate(...) scale(...)` auf das `<img>`; Ziehen über Zeigerereignisse (Maus
+  und Finger in einem Weg), zwei Finger zoomen, Mausrad zoomt um den Zeiger herum, Doppelklick
+  wechselt zwischen „ganz zeigen“ und dreifach. `?blatt=7` ist teilbar und wird beim Blättern
+  nachgezogen.
 
 ## Musik erzeugen (Stand 11. Dezember 2026)
 

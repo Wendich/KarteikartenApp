@@ -1,0 +1,82 @@
+@page
+@model Karteikarten_WebApp.Pages.Plaene.IndexModel
+@{
+    ViewData["Title"] = "Pläne";
+}
+
+<h1 class="h3 mb-2">📐 Pläne</h1>
+
+@if (!Model.Verfuegbar || Model.Gesamt == 0)
+{
+    <p class="text-secondary">
+        Die Planbibliothek ist auf diesem Server noch nicht eingerichtet.
+    </p>
+    <p class="text-secondary small">
+        Einrichten mit <code>bash deploy/plaene/einrichten.sh</code>. Das Skript holt die
+        Blätter des <em>Historic American Buildings Survey</em> über Wikimedia Commons und
+        legt sie neben die Anwendung – nicht in das Projekt.
+    </p>
+    <p><a asp-page="/FotoRetten/Index">🖼️ Foto retten</a> funktioniert unabhängig davon.</p>
+}
+else
+{
+    <p class="text-secondary">
+        Vermessene Pläne fremder Häuser zum Anschauen: Grundrisse, Schnitte, Ansichten und
+        Einzelheiten – und zu jedem Haus die Aufnahmen desselben Baus.
+        @Model.Gesamt Bauwerke, @Model.BlaetterGesamt Blätter.
+    </p>
+
+    <form method="get" class="plan-suchzeile mb-3">
+        <input type="search" name="suche" value="@Model.Suche" class="form-control"
+               placeholder="Name, Ort oder Bundesstaat" aria-label="In der Planbibliothek suchen" />
+        <select name="ort" class="form-select" aria-label="Nach Bundesstaat einschränken">
+            <option value="">alle Gegenden</option>
+            @foreach (var staat in Model.Bundesstaaten)
+            {
+                <option value="@staat" selected="@(string.Equals(staat, Model.Bundesstaat, StringComparison.OrdinalIgnoreCase))">@staat</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-primary">Suchen</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Suche) || !string.IsNullOrWhiteSpace(Model.Bundesstaat))
+        {
+            <a asp-page="/Plaene/Index" class="btn btn-outline-secondary">zurücksetzen</a>
+        }
+    </form>
+
+    @if (Model.Treffer.Count == 0)
+    {
+        <p class="text-secondary">Dazu ist nichts in der Bibliothek. Probier ein kürzeres Wort.</p>
+    }
+    else
+    {
+        @if (Model.Treffer.Count != Model.Gesamt)
+        {
+            <p class="text-secondary small">@Model.Treffer.Count von @Model.Gesamt Bauwerken.</p>
+        }
+        <ul class="plan-gitter">
+            @foreach (var haus in Model.Treffer)
+            {
+                <li class="plan-karte">
+                    <a asp-page="/Plaene/Betrachter" asp-route-haus="@haus.Schluessel" class="plan-karte-link">
+                        <img src="@haus.VorschauAdresse" alt="@haus.Name" loading="lazy" decoding="async" class="plan-karte-bild" />
+                        <span class="plan-karte-name">@haus.Name</span>
+                        <span class="plan-karte-ort">@haus.OrtZeile</span>
+                        <span class="plan-karte-zahl">
+                            @haus.Blaetter.Count Blätter · @haus.Fotos.Count @(haus.Fotos.Count == 1 ? "Aufnahme" : "Aufnahmen")
+                        </span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Model.Sammlung is not null)
+    {
+        <h2 class="h5 mt-4">Woher die Pläne kommen</h2>
+        <p class="text-secondary small">
+            @Model.Sammlung.Ueber
+            Herausgeber: @Model.Sammlung.Herausgeber. Lizenz: @Model.Sammlung.Lizenz.
+            <a href="@Model.Sammlung.Quelle" target="_blank" rel="noopener noreferrer">Sammlung bei Wikimedia Commons</a>
+        </p>
+    }
+}

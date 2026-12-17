@@ -54,6 +54,27 @@ modelSpecs:
         endpoint: "Qwen Zuhause"
         model: "ggml-org/gpt-oss-120b-GGUF:MXFP4"
         reasoning_effort: "high"
+    - name: "qwen235b-zuhause"
+      label: "Qwen3 235B-A22B"
+      description: "Sehr grosses Modell (235 Mrd. Parameter, 22 Mrd. je Token). Passt gerade noch in den Arbeitsspeicher, ungefaehr so schnell wie gpt-oss. Laden dauert einige Minuten."
+      hideBadgeRow: false
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL"
+    - name: "kimi-zuhause"
+      label: "Kimi K2 Thinking 1T"
+      description: "Denkmodell mit 1 Billion Parametern. Groesser als der Arbeitsspeicher, laeuft deshalb von der SSD: Laden dauert viele Minuten, danach weniger als ein Wort je Sekunde. Fuer eine schwierige Frage, nicht fuer ein Gespraech."
+      hideBadgeRow: false
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL"
+    - name: "qwen38-zuhause"
+      label: "Qwen3.8 2.4T"
+      description: "Das groesste Modell hier (2,4 Billionen Parameter, stark verkleinert auf 1 Bit). Laeuft von der SSD und ist noch langsamer als Kimi. Nur ausprobieren, wenn Zeit keine Rolle spielt."
+      hideBadgeRow: false
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0"
     - name: "qwen-entwicklung"
       label: "Website-Entwicklung (Qwen)"
       description: "Qwen 3.5 35B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 256k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
@@ -91,6 +112,42 @@ modelSpecs:
         endpoint: "Qwen Zuhause"
         model: "ggml-org/gpt-oss-120b-GGUF:MXFP4"
         reasoning_effort: "high"
+    - name: "qwen235b-entwicklung"
+      label: "Website-Entwicklung (Qwen3 235B)"
+      description: "Qwen3 235B-A22B mit PC-Bruecke fuer ~/bh-entwicklung. 16k Kontext, sehr gross, Laden dauert Minuten. Pro Aufgabe einen neuen Chat beginnen."
+      hideBadgeRow: false
+      mcpServers:
+        - "pc-bruecke"
+      conversation_starters:
+        - "Rufe pc_info auf und zeig mir git status."
+        - "Zeig mir die letzten 5 Commits und ob der Arbeitsordner sauber ist."
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL"
+    - name: "kimi-entwicklung"
+      label: "Website-Entwicklung (Kimi K2)"
+      description: "Kimi K2 Thinking mit PC-Bruecke fuer ~/bh-entwicklung. 16k Kontext, laeuft von der SSD und ist sehr langsam – fuer eine einzelne schwierige Aufgabe. Pro Aufgabe einen neuen Chat beginnen."
+      hideBadgeRow: false
+      mcpServers:
+        - "pc-bruecke"
+      conversation_starters:
+        - "Rufe pc_info auf und zeig mir git status."
+        - "Zeig mir die letzten 5 Commits und ob der Arbeitsordner sauber ist."
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL"
+    - name: "qwen38-entwicklung"
+      label: "Website-Entwicklung (Qwen3.8 2.4T)"
+      description: "Qwen3.8 2.4T mit PC-Bruecke fuer ~/bh-entwicklung. 16k Kontext, das groesste und langsamste Modell. Pro Aufgabe einen neuen Chat beginnen."
+      hideBadgeRow: false
+      mcpServers:
+        - "pc-bruecke"
+      conversation_starters:
+        - "Rufe pc_info auf und zeig mir git status."
+        - "Zeig mir die letzten 5 Commits und ob der Arbeitsordner sauber ist."
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0"
 endpoints:
   custom:
     - name: "Qwen Zuhause"
@@ -105,6 +162,9 @@ endpoints:
           - "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
           - "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
           - "ggml-org/gpt-oss-120b-GGUF:MXFP4"
+          - "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL"
+          - "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL"
+          - "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0"
         fetch: false
       titleConvo: false
       modelDisplayLabel: "KI Zuhause (freigeschaltete Konten)"
@@ -121,6 +181,20 @@ endpoints:
           prompt: 0
           completion: 0
           context: 131072
+        # Die drei Grossen laufen mit kleinem Kontext (16k): mehr passt neben den Gewichten
+        # nicht in die 16 GB der Grafikkarte. Muss mit "ctx" in modellwechsel.py uebereinstimmen.
+        "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL":
+          prompt: 0
+          completion: 0
+          context: 16384
+        "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL":
+          prompt: 0
+          completion: 0
+          context: 16384
+        "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0":
+          prompt: 0
+          completion: 0
+          context: 16384
 webSearch:
   searchProvider: tavily
   scraperProvider: tavily

@@ -96,6 +96,117 @@ MODELS = {
         "frueher": [{"ngl": "99", "ctx": "65536", "ncmoe": "0", "mems": "1"}],
         "params": (25233142046, 25233142046),
     },
+    # ---------------------------------------------------------------- Die drei Grossen
+    # Seit 16.12.2026 liegen auf der neuen 2-TB-M.2 (/srv/models) drei sehr grosse Modelle.
+    # Zwei davon sind groesser als der gesamte Arbeitsspeicher des Rechners (152 GB) und
+    # werden beim Rechnen von der SSD nachgeladen. Das funktioniert nur, weil es
+    # Mischmodelle (MoE) sind: je Token rechnet nur ein kleiner Teil der Gewichte mit.
+    # Gemeinsam ist ihnen: "mems": "0,1" (ein Knoten reicht nicht), alle Experten auf der CPU,
+    # und ein kleiner Startkontext. Die Zahlen sind Schaetzungen aus dem Aufbau der Modelle
+    # (GGUF-Kopfdaten), nicht gemessen – nach dem ersten erfolgreichen Laden gehoeren die
+    # wirklichen Werte hierher, und der bis dahin benutzte Satz in "frueher".
+    "qwen235b": {
+        "name": "Qwen3-235B-A22B Instruct 2507 (UD-Q3_K_XL)",
+        "id": "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL",
+        "path": "/models/qwen3-235b-a22b-q3-k-xl/Qwen3-235B-A22B-Instruct-2507-UD-Q3_K_XL-00001-of-00003.gguf",
+        "files": [
+            ("Qwen3-235B-A22B-Instruct-2507-UD-Q3_K_XL-00001-of-00003.gguf", 49696044032),
+            ("Qwen3-235B-A22B-Instruct-2507-UD-Q3_K_XL-00002-of-00003.gguf", 49961779264),
+            ("Qwen3-235B-A22B-Instruct-2507-UD-Q3_K_XL-00003-of-00003.gguf", 4495103648),
+        ],
+        "manifest": ("unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF", "437d6915c5c512869e4cf8b16b840bbe3fb172bc", "UD-Q3_K_XL", [
+            "fdc97b81e974822bd6a086be65edbaaa5aeb7f9ca5d75beb4ea8520ffa48ea00",
+            "c3e2f552b584a6a5132a772d7f6f1eeb89fa4cbd71c824e2cdfcd6d37e5e3984",
+            "9d4f0e396eb1e437e37516b1d50f1e4c026e930cf8c64c195e00bb2e8ef9301a",
+        ]),
+        # 97 GiB auf der Platte – mehr als ein RAM-Knoten hat (Knoten 1: 76,5 GB), aber weniger
+        # als beide zusammen (152 GB). Dieses Modell passt also wirklich in den Speicher, wenn
+        # es beide Knoten benutzen darf; die drei Grossen stehen deshalb alle auf "0,1".
+        # 94 Schichten, 128 Experten, davon 8 je Token aktiv (22 B aktive Parameter).
+        # KV-Cache rund 188 KiB/Token (4 KV-Koepfe), bei 16k also etwa 3 GB VRAM.
+        # ncmoe 94 = alle Expertenschichten auf der CPU; auf der Grafikkarte bleiben Attention
+        # und KV. Startwerte, noch nicht gemessen – nach dem ersten Laden nachziehen.
+        "ngl": "99", "ncmoe": "94", "mems": "0,1", "ctx": "16384",
+        "frueher": [],
+        "params": (235093634560, 235093634560),
+        # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
+        "ladefrist": 2400, "test_timeout": 900,
+    },
+    "kimi1t": {
+        "name": "Kimi K2 Thinking 1T-A32B (UD-Q2_K_XL)",
+        "id": "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL",
+        "path": "/models/kimi-k2-thinking-q2-k-xl/Kimi-K2-Thinking-UD-Q2_K_XL-00001-of-00008.gguf",
+        "files": [
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00001-of-00008.gguf", 48379118944),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00002-of-00008.gguf", 47348946016),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00003-of-00008.gguf", 48198998784),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00004-of-00008.gguf", 49783198976),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00005-of-00008.gguf", 49779299584),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00006-of-00008.gguf", 49779299584),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00007-of-00008.gguf", 49784804608),
+            ("Kimi-K2-Thinking-UD-Q2_K_XL-00008-of-00008.gguf", 43293020544),
+        ],
+        "manifest": ("unsloth/Kimi-K2-Thinking-GGUF", "7e4f5d413a9bb469174b2cc9e47d457d16bc6702", "UD-Q2_K_XL", [
+            "0690916351a38d7168e33235ae0befea5f31dc99d8b0670448fdd3501e1bc387",
+            "e439052d4c4021803dde6ade3650b3e36c731bc9ac7e71f7fa5a1157bd177520",
+            "5111dd5b39e9537afae23294c673ecbe1fe5238ed51f44355f363691e9115038",
+            "4082ca8976005d203f368fa72884c5893b7fdd5980ff11e394ae6d722ae94348",
+            "cc7e1b78ec457204ecc4b5b3b734cfa2859071439e3e94fe9456135bd6f431cd",
+            "5bbac81e2bab03d26e9ae17be8a0f7a156fd3ea12dc6af0d3d33fe5c97f17113",
+            "de70a97ea80ad68501af5bdd48bd82952e20e19b47059aac3ee3f3b0f8903926",
+            "0967698517f65a7e7c1a0231ceb7e5f1e3f39eaef1028849e80a28b355baad23",
+        ]),
+        # 360 GiB auf der Platte, also weit mehr als die 152 GB Arbeitsspeicher: llama.cpp
+        # bildet die Datei in den Speicher ein (mmap) und holt sich beim Rechnen nur die Teile
+        # von der SSD, die es braucht. Das geht, weil je Token nur 8 von 384 Experten gefragt
+        # sind – kostet aber Tempo. Mit unter einem Token je Sekunde ist zu rechnen.
+        # Aufbau DeepSeek-V3 (MLA): 61 Schichten, KV-Cache nur rund 69 KiB/Token, 16k also 1,1 GB.
+        # Startwerte, noch nicht gemessen.
+        "ngl": "99", "ncmoe": "61", "mems": "0,1", "ctx": "16384",
+        "frueher": [],
+        "params": (1026408232448, 1026408232448),
+        # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
+        "ladefrist": 5400, "test_timeout": 1800,
+    },
+    "qwen38": {
+        "name": "Qwen3.8 2.4T-A95B (UD-Q1_0)",
+        "id": "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0",
+        "path": "/models/qwen38-2400b-a95b-q1-0/Qwen3.8-2.4T-A95B-UD-Q1_0-00001-of-00010.gguf",
+        "files": [
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00001-of-00010.gguf", 10943264),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00002-of-00010.gguf", 48759636544),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00003-of-00010.gguf", 49951472352),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00004-of-00010.gguf", 49054612640),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00005-of-00010.gguf", 49046553504),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00006-of-00010.gguf", 49061135392),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00007-of-00010.gguf", 48736861088),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00008-of-00010.gguf", 49046553504),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00009-of-00010.gguf", 47768863488),
+            ("Qwen3.8-2.4T-A95B-UD-Q1_0-00010-of-00010.gguf", 5819761472),
+        ],
+        "manifest": ("unsloth/Qwen3.8-2.4T-A95B-GGUF", "567d3e6ac26c5474b18311e619c04350fb9a5556", "UD-Q1_0", [
+            "b7770552b2ac24e7334c917bc92e90e218e87cfe29484db65e62e8ef2a60334d",
+            "2765517f833c736338d3ab34354e1c10eb8d79e62325f998285b435e5cf03dcd",
+            "43dc39847b3b958080aa93ecccf20fece35c953ce74d62508c8474f256d5beda",
+            "24710e6aca650cb3ed13c723dc9a02831e7f84e698e9e553f9aac9eb8e122e20",
+            "fb6b3e15cc45195f63587d038771ce3990891f96fc2b9f6a024f004c17b2541a",
+            "c1339e0cc566ae9b15da059e54d5b3c3ff4618b108e739f586d04f55f7de7927",
+            "40003ae09858a1503a37537859d07b6fbb04331fa6f601eacf1bf475148e7dc5",
+            "bcab99291940f3432a03bf93cb98a2556771611e9c126420d2cbbaf63030837d",
+            "d1a70e92fadddde2d2e40aa756718ee7f8a28eab83b3a5cae97f6b5abe579552",
+            "29778abef7a7808ea28854074b0e7c20ec4c9eb7069d9287a02e2815eea6d7f6",
+        ]),
+        # 370 GiB auf der Platte und 2,4 Billionen Parameter – das groesste Modell hier.
+        # Wie bei Kimi wird von der SSD gestroemt; je Token sind 10 von 512 Experten aktiv
+        # (95 B aktive Parameter), also mehr als bei Kimi. Entsprechend langsam.
+        # 93 Schichten, KV-Cache rund 186 KiB/Token, 16k also etwa 2,9 GB.
+        # Startwerte, noch nicht gemessen.
+        "ngl": "99", "ncmoe": "93", "mems": "0,1", "ctx": "16384",
+        "frueher": [],
+        "params": (2446182725504, 2446182725504),
+        # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
+        "ladefrist": 5400, "test_timeout": 1800,
+    },
 }
 STANDARD = "qwen35b"
 # Fruehere Modelle: nur noch als laufender Ausgangszustand eines Wechsels erkannt, nicht mehr waehlbar.
@@ -355,7 +466,10 @@ def verify_models(name, port=8081, laufend=False):
 
 
 def ready(name):
-    deadline = time.monotonic() + 1200
+    # Die grossen Modelle lesen beim Start zweistellige Gigabyte von der SSD; fuer sie steht
+    # eine eigene "ladefrist" im Modelleintrag.
+    frist = ALL[name].get("ladefrist", 1200)
+    deadline = time.monotonic() + frist
     while time.monotonic() < deadline:
         container = inspect()
         state = container["State"]
@@ -373,7 +487,7 @@ def ready(name):
             idle(8081)
             return verify_models(name)
         time.sleep(3)
-    raise Refused("Modell nach 20 Minuten nicht bereit.")
+    raise Refused(f"Modell nach {frist // 60} Minuten nicht bereit.")
 
 
 def completion(name):
@@ -383,7 +497,7 @@ def completion(name):
         "messages": [{"role": "user", "content": "Antworte nur mit dem Wort OK."}],
         "max_tokens": model.get("test_tokens", 8), "temperature": 0,
         "chat_template_kwargs": model.get("test_kwargs", {"enable_thinking": False}),
-    }, timeout=300)
+    }, timeout=model.get("test_timeout", 300))
     if result.get("model") != MODELS[name]["id"]:
         raise Refused("Antwort identifiziert ein anderes Modell.")
     content = result.get("choices", [{}])[0].get("message", {}).get("content")

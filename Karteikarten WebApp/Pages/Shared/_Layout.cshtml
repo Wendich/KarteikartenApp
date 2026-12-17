@@ -106,17 +106,18 @@
     var fotoRettenAktiv = aktuelleSeite.StartsWith("/FotoRetten", StringComparison.OrdinalIgnoreCase);
     var bildBearbeitenAktiv = aktuelleSeite.StartsWith("/BildBearbeiten", StringComparison.OrdinalIgnoreCase);
     var universumAktiv = aktuelleSeite.StartsWith("/Universum", StringComparison.OrdinalIgnoreCase);
+    var plaeneAktiv = aktuelleSeite.StartsWith("/Plaene", StringComparison.OrdinalIgnoreCase);
     var oeffentlichAktiv = aktuelleSeite.Equals("/Karten/Oeffentlich", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Lernen/Oeffentlich", StringComparison.OrdinalIgnoreCase);
     var kartenKiSichtbar = angemeldet && LokaleKiDienst.DarfNutzen(User.Identity?.Name);
-    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !umbauAktiv && !dawAktiv && !dawWolkeAktiv && !wetterAktiv && !fotoRettenAktiv && !universumAktiv;
+    var karteikartenAktiv = !statistikAktiv && !spieleAktiv && !notizenAktiv && !chatAktiv && !communityAktiv && !infoAktiv && !kartenKiAktiv && !oeffentlichAktiv && !eigenerWerkzeugReiter && !werkzeugeAktiv && !boerseAktiv && !nachrichtenAktiv && !himmelAktiv && !stemAktiv && !musikAktiv && !umbauAktiv && !dawAktiv && !dawWolkeAktiv && !wetterAktiv && !fotoRettenAktiv && !universumAktiv && !plaeneAktiv;
     // Nur auf Chat-Seiten (AI-Chat + Community) bekommt der Body eine eigene Klasse
     // für das feste Fenster-Layout (zuverlässiger als CSS :has(), funktioniert überall).
     var festeChatSeite = aktuelleSeite.Equals("/ApiChat/Index", StringComparison.OrdinalIgnoreCase)
         || aktuelleSeite.Equals("/Community/Index", StringComparison.OrdinalIgnoreCase);
     // Spiele und Chats brauchen die volle Breite, alle anderen Seiten bekommen die schmale Spalte.
     var breiteSeite = festeChatSeite || aktuelleSeite.StartsWith("/Spiele/", StringComparison.OrdinalIgnoreCase)
-        || fotoRettenAktiv;
+        || fotoRettenAktiv || plaeneAktiv;
     var bodyKlassen = (festeChatSeite ? "chat-seite " : "") + (breiteSeite ? "breite-seite" : "schmale-seite");
 }
 <body class="@bodyKlassen" data-user="@User.Identity?.Name">
@@ -273,6 +274,10 @@
                         <a class="nav-link nav-tab @(bildBearbeitenAktiv ? "active" : "")" asp-page="/BildBearbeiten/Index"
                            target="_blank" rel="noopener" id="nav-bildbearbeiten"
                            title="Bildbearbeitung von Hand (PhotoCraft)">✏️ Bild bearbeiten</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-tab @(plaeneAktiv ? "active" : "")" asp-page="/Plaene/Index"
+                           id="nav-plaene" title="Vermessene Baupläne fremder Häuser, dazu Fotos derselben Häuser">📐 Pläne</a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link nav-tab @(universumAktiv ? "active" : "")" asp-page="/Universum/Index"

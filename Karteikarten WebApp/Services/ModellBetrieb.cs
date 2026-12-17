@@ -27,6 +27,12 @@ public static class ModellBetrieb
             "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M" => "devstral24b",
             "ggml-org/gpt-oss-120b-GGUF:MXFP4" => "gptoss120b",
             "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL" => "gemma26b",
+            // Die drei Grossen von der neuen M.2. Zwei davon sind groesser als der
+            // Arbeitsspeicher und werden beim Rechnen von der SSD nachgeladen – ein Wechsel
+            // dorthin dauert entsprechend lange (siehe "ladefrist" in modellwechsel.py).
+            "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL" => "qwen235b",
+            "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL" => "kimi1t",
+            "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0" => "qwen38",
             _ => null
         };
         if (!Automatisch || ziel is null)

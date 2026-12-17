@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Uebernimmt die LibreChat-Auswahl der drei lokalen Modelle (Qwen 3.5 35B Standard, Devstral Small 2, gpt-oss-120b).
+"""Uebernimmt die LibreChat-Auswahl der lokalen Modelle (Standard: Qwen 3.5 35B).
+
+Der Name des Skripts stammt aus der Zeit, als es genau drei Modelle waren. Seit dem
+17.12.2026 sind es sechs (dazu die drei grossen von der M.2); massgeblich ist die Liste
+MODELLE unten, nicht die Zahl im Dateinamen. Ihre Reihenfolge muss der Reihenfolge der
+Vorgaben in librechat.yaml entsprechen - darauf prueft das Skript.
 
 Aufruf:  python3 drei_modelle_aktivieren.py --pruefen   (nur pruefen, nichts aendern)
          python3 drei_modelle_aktivieren.py             (Laufzeitkopie ersetzen, Freigaben setzen, LibreChat-API neu starten)
-Vorher muessen alle drei Modelle mit modellwechsel.py erfolgreich geladen worden sein.
+Vorher muessen alle Modelle mit modellwechsel.py erfolgreich geladen worden sein.
 
 Die Vorgaben "*-entwicklung" (Website-Entwicklung mit PC-Bruecke) stehen in librechat.yaml, gelangen aber
 NICHT in die Laufzeitkopie fuer alle. Nur die LibreChat-Konten in ENTWICKLER bekommen sie, ueber eine
@@ -19,10 +24,15 @@ import time
 
 from websuche_aktivieren import HOME, QUELLE, RUNTIME, neustart, speichern
 
+# Reihenfolge wie in librechat.yaml: erst die "*-zuhause"-Vorgaben, dann die
+# "*-entwicklung"-Vorgaben - beide in genau dieser Folge.
 MODELLE = [
     "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K",
     "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M",
     "ggml-org/gpt-oss-120b-GGUF:MXFP4",
+    "unsloth/Qwen3-235B-A22B-Instruct-2507-GGUF:UD-Q3_K_XL",
+    "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL",
+    "unsloth/Qwen3.8-2.4T-A95B-GGUF:UD-Q1_0",
 ]
 # LibreChat-Benutzernamen (wie von der Website-Anmeldung uebernommen), die die Entwicklungs-Vorgaben sehen.
 ENTWICKLER = ["test", "adm"]
@@ -154,9 +164,10 @@ def wirksam_pruefen():
     for name, specs in sicht.items():
         entw = [s for s in specs if s.endswith("-entwicklung")]
         normal = [s for s in specs if s.endswith("-zuhause")]
-        soll = 3 if name in ENTWICKLER else 0
-        if len(entw) != soll or len(normal) != 3 or len(specs) != len(entw) + len(normal):
-            raise RuntimeError(f"Konto {name} sieht {specs}, erwartet 3 normale und {soll} Entwicklungs-Vorgaben.")
+        soll = len(MODELLE) if name in ENTWICKLER else 0
+        if len(entw) != soll or len(normal) != len(MODELLE) or len(specs) != len(entw) + len(normal):
+            raise RuntimeError(f"Konto {name} sieht {specs}, erwartet {len(MODELLE)} normale "
+                               f"und {soll} Entwicklungs-Vorgaben.")
     return sicht
 
 
@@ -168,8 +179,8 @@ def main():
     args = parser.parse_args()
     quelle = args.quelle.read_text(encoding="utf-8")
     laufzeit, model_specs = pruefen(quelle, args.quelle.parent / "arbeitsprompt-website-entwicklung.txt")
-    print("LibreChat-Konfiguration gueltig: drei normale Vorgaben fuer alle, Endpunkt \"Qwen Zuhause\";"
-          " Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
+    print(f"LibreChat-Konfiguration gueltig: {len(MODELLE)} normale Vorgaben fuer alle, "
+          "Endpunkt \"Qwen Zuhause\"; Entwicklungs-Vorgaben nur fuer " + ", ".join(ENTWICKLER) + ".")
     if args.pruefen:
         return
     ziel = RUNTIME / "librechat.yaml"
@@ -192,7 +203,7 @@ def main():
         raise
     for name, specs in sicht.items():
         print(f"  {name}: {', '.join(specs)}")
-    print(f"Drei Modelle in LibreChat aktiv; Sicherung der alten Einstellungen: {sicherung}")
+    print(f"{len(MODELLE)} Modelle in LibreChat aktiv; Sicherung der alten Einstellungen: {sicherung}")
 
 
 if __name__ == "__main__":

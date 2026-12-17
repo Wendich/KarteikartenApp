@@ -211,8 +211,15 @@ vorgaben = {
     # Bei 1024 waere es das Vierfache. Die Aufloesung geht dabei NICHT verloren – die
     # Reparatur wird hinterher punktgenau ins grosse Bild eingesetzt (fotoretten.js).
     # MI-GAN rechnet mit uint8; das kann WebGPU kaum, deshalb fuer diesen Schritt "wasm".
+    # Dasselbe gilt fuer die Erkennung selbst, und zwar aus einem anderen Grund: ihre
+    # Gewichte sind fp16 (71,7 MB von 71,9 MB der Datei; alle anderen Modelle hier sind
+    # fp32 oder int8). Halbgenaue Zahlen rechnet WebGPU nur mit der Zusatzfaehigkeit
+    # "shader-f16", die viele Grafikkarten und Browser nicht haben. Fehlt sie, bleibt das
+    # Vorbereiten im Inneren der Rechenbibliothek haengen, ohne Fehlermeldung. Der
+    # WASM-Weg wandelt fp16 selbst nach fp32 um und laeuft ueberall.
     "kratzer":      {"eingang": {"name": "input", "farbe": "grau", "bereich": "0..1",
                                  "teiler": 16, "hoechstkante": 512},
+                     "rechner": ["wasm"],
                      "ausgang": {"name": "prob", "art": "maske"},
                      "fuellen": {"eingang": {"typ": "uint8"},
                                  "schwelle": 0.5,
