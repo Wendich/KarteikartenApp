@@ -472,10 +472,10 @@ def verify_models(name, port=8081, laufend=False):
     return meta
 
 
-def ready(name, laufend=False):
+def ready(name, laufend=False, frist=None):
     # Die grossen Modelle lesen beim Start zweistellige Gigabyte von der SSD; fuer sie steht
     # eine eigene "ladefrist" im Modelleintrag.
-    frist = ALL[name].get("ladefrist", 1200)
+    frist = frist or ALL[name].get("ladefrist", 1200)
     deadline = time.monotonic() + frist
     while time.monotonic() < deadline:
         container = inspect()
@@ -638,7 +638,10 @@ def rueckfall_bestaetigen(old, ziel):
     """
     try:
         validate(inspect(), laufend=True)
-        meta = ready(old, laufend=True)
+        # Kurze Frist mit Absicht: Das alte Modell lief eben noch, es muss in wenigen Minuten
+        # wieder da sein. Warteten wir hier die volle Ladefrist ab, bliebe die Website im
+        # schlechten Fall bis zu 20 Minuten gesperrt, statt den Fehlschlag gleich zu melden.
+        meta = ready(old, laufend=True, frist=300)
         antwort = completion(old)
         idle(8081)
     except BaseException:

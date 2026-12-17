@@ -844,6 +844,45 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 - Photopea steht oben, weil es als einziger Dienst seiner Art kostenlos, ohne Konto und ohne
   Hochladen arbeitet („never leave your device“). Es ist nicht quelloffen – das steht dabei.
 
+## Große Modelle von der M.2 (Stand 17. Dezember 2026)
+
+- Auf `/srv/models` (eigene 2-TB-M.2) liegen drei sehr große Modelle. Eingebunden in
+  `deploy/server/modellwechsel.py` (MODELS), `Services/ModellBetrieb.cs` (Kurzname je
+  Modell-ID) und `deploy/librechat/librechat.yaml`.
+  | Kurzname | Modell | Größe | in LibreChat? |
+  |---|---|---|---|
+  | `qwen235b` | Qwen3-235B-A22B Instruct 2507, UD-Q3_K_XL | 97 GiB | ja |
+  | `kimi1t` | Kimi K2 Thinking 1T-A32B, UD-Q2_K_XL | 360 GiB | ja |
+  | `qwen38` | Qwen3.8 2.4T-A95B, UD-Q1_0 | 370 GiB | **nein** |
+- **Qwen3.8 lädt mit diesem llama.cpp nicht.** Die Datei benutzt den ggml-Datentyp **66**, der
+  Container kennt nur 0 bis 43: `invalid ggml type 66. should be in [0, 44)`, der Container
+  beendet sich nach einer Sekunde. Das Modell ist in Ordnung, das Abbild ist zu alt – `IMAGE`
+  in `modellwechsel.py` ist bewusst auf eine Prüfsumme festgenagelt. Qwen3-235B und Kimi K2
+  benutzen nur bekannte Datentypen (nachgeprüft, nicht vermutet). Wer das Abbild erneuert,
+  trägt Qwen3.8 in `librechat.yaml` und in `MODELLE` von `drei_modelle_aktivieren.py` nach.
+- **Kimi und Qwen3.8 sind größer als der ganze Arbeitsspeicher** (152 GB). llama.cpp bildet
+  die Datei in den Speicher ein (mmap) und holt beim Rechnen nur die gebrauchten Teile von der
+  SSD. Das geht nur, weil je Token wenige Experten aktiv sind, kostet aber Tempo.
+- Alle drei stehen auf `"mems": "0,1"`, allen Experten auf der CPU und **Kontext 16384** – das
+  sind **Schätzungen aus den GGUF-Kopfdaten, nicht gemessen**. Nach dem ersten gelungenen
+  Laden gehören die wirklichen Werte dorthin, der bisherige Satz nach `frueher` (sonst
+  verweigert der Wechsler den Neustart), und die Kontextgröße muss in `librechat.yaml`
+  (`tokenConfig`) dieselbe sein.
+- **`ladefrist` und `test_timeout`** sind neu je Modell einstellbar: Die üblichen 20 Minuten
+  bis „bereit" und 300 s für die Testantwort reichen bei zweistelligen Gigabyte von der SSD
+  nicht (qwen235b 40 min, kimi1t und qwen38 90 min).
+- **Prüfmanifest:** `modellwechsel.py` verlangt neben der GGUF ein `manifest.json` im
+  Modellordner. Die drei kamen nicht über `modelle-herunterladen.py`, sondern über
+  `~/.local/share/blueprinthub/modelle-laden/laden.sh`. `deploy/server/manifest-aus-liste.py`
+  macht aus dessen `<name>.json` dasselbe Manifest (`--alle`, `--pruefen`).
+- **Ein gescheiterter Wechsel sperrt nicht mehr die ganze KI.** Vorher schrieb der Rückfall
+  immer `"phase": "fehlgeschlagen"` in `wechsel.json`, und `ModellBetrieb.StatusPruefenAsync`
+  weist bei jeder Phase außer `bereit`/`erfolgreich` **jede** Anfrage ab – auch die an das
+  alte Modell, das sauber wieder lief. Jetzt prüft `rueckfall_bestaetigen()` nach, ob das alte
+  Modell wirklich wieder antwortet (kurze Frist von 300 s, es lief ja eben noch), und
+  vermerkt dann `bereit`. Besteht es die Prüfung nicht, bleibt es bei `fehlgeschlagen`.
+  Zum Lösen von Hand: `python3 deploy/server/modellwechsel.py neustart`.
+
 ## Pläne – Planbibliothek und Planbetrachter (Stand 17. Dezember 2026)
 
 - `Pages/Plaene/Index.cshtml` (Übersicht), `Pages/Plaene/Betrachter.cshtml` (ein Bauwerk),
