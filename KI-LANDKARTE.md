@@ -872,8 +872,15 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 - **Kimi und Qwen3.8 sind größer als der ganze Arbeitsspeicher** (152 GB). llama.cpp bildet
   die Datei in den Speicher ein (mmap) und holt beim Rechnen nur die gebrauchten Teile von der
   SSD. Das geht nur, weil je Token wenige Experten aktiv sind, kostet aber Tempo.
-- Alle drei stehen auf `"mems": "0,1"`, allen Experten auf der CPU und **Kontext 16384** – das
-  sind **Schätzungen aus den GGUF-Kopfdaten, nicht gemessen**. Nach dem ersten gelungenen
+- **Qwen3-235B läuft (17.12.2026, vom Betreiber bestätigt: „läuft gut in einer noch angenehm
+  langsamen Geschwindigkeit").** Geladen in gut 2 Minuten, 235 093 634 560 Parameter,
+  Kontext 16384 von möglichen 262144, `-ngl 99 -ncmoe 94 -t 24`. **Grafikspeicher im Leerlauf
+  nur 8,7 GB von 17,2 GB** – rechnerisch wäre also Platz für etwa acht weitere Expertenlagen
+  auf der Karte (kleineres `ncmoe`) oder mehr Kontext. Vorsicht bei der Auslegung: Bei den
+  anderen Modellen füllte sich der Grafikspeicher während langer Eingaben ohnehin auf ~17,1 GB
+  (Speicherpool), die 8,5 GB sind also nicht sicher frei. Vor einer Änderung messen.
+- Alle drei stehen auf `"mems": "0,1"`, allen Experten auf der CPU und **Kontext 16384** – bei
+  Kimi K2 sind das weiterhin **Schätzungen aus den GGUF-Kopfdaten, nicht gemessen**. Nach dem ersten gelungenen
   Laden gehören die wirklichen Werte dorthin, der bisherige Satz nach `frueher` (sonst
   verweigert der Wechsler den Neustart), und die Kontextgröße muss in `librechat.yaml`
   (`tokenConfig`) dieselbe sein.

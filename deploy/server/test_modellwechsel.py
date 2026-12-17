@@ -205,6 +205,11 @@ class ManagerTests(unittest.TestCase):
         args = alt["Args"]
         args[args.index("-ngl") + 1] = "32"
         args[args.index("-c") + 1] = "16384"
+        # Der zugehoerige "frueher"-Eintrag stammt aus der Zeit vor dem 15.12.2026, als die
+        # Modelle noch mems "1" hatten. Ein Container mit diesen alten ngl/ctx-Werten hat
+        # also auch die alte RAM-Bindung - die Mischung aus altem ngl und heutigem mems hat
+        # es nie gegeben, und die Pruefung lehnt sie zu Recht ab.
+        alt["HostConfig"]["CpusetMems"] = "1"
         self.assertEqual(manager.validate(alt, laufend=True), "devstral24b")
         with self.assertRaises(manager.Refused):
             manager.validate(alt)
