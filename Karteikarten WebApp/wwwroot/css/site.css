@@ -2753,3 +2753,40 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
 }
 .uni-zweck { font-size: .95rem; }
 .uni-hinweis { font-size: .85rem; opacity: .75; margin-top: .15rem; }
+
+/* Werkzeuggruppen auf „Foto retten“: harmlos oben, erfindend unten. */
+.fr-gruppe { margin-top: 1rem; }
+.fr-gruppe-kopf {
+  font-size: .82rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  margin-bottom: .35rem;
+  opacity: .85;
+}
+.fr-gruppe-kopf span { font-weight: 400; opacity: .7; }
+.fr-gruppe .fr-knoepfe { margin-top: 0; }
+
+/* Rahmen zum Zuschneiden, liegt über der Leinwand. */
+.fr-schnitt {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+  background: rgba(0, 0, 0, .35);
+}
+.fr-schnitt-rahmen {
+  position: absolute;
+  border: 2px dashed #fff;
+  /* Der riesige Schatten verdunkelt alles außerhalb des Rahmens – ohne zweites Element. */
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
+.fr-schnitt-leiste {
+  position: absolute;
+  left: 50%;
+  bottom: .6rem;
+  transform: translateX(-50%);
+  display: flex;
+  gap: .5rem;
+  z-index: 2;
+}

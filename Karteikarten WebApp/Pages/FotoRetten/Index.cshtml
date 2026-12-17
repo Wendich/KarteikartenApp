@@ -7,25 +7,21 @@
 
 <h1 class="h3 mb-2">🖼️ Foto retten</h1>
 <p class="text-secondary">
-    Altes Familienfoto eingescannt? Hier verschwinden Kratzer, Rauschen und Unschärfe –
-    und Schwarzweiß bekommt Farbe. <strong>Dein Bild wird nicht hochgeladen.</strong>
-    Es bleibt auf deinem Rechner, gerechnet wird im Browser. Kein Konto nötig.
+    Altes Familienfoto eingescannt? Hier wird es gerade gerückt, zugeschnitten und aufgehellt –
+    und wenn du willst, verschwinden Kratzer und Rauschen und Schwarzweiß bekommt Farbe.
+    <strong>Dein Bild wird nicht hochgeladen.</strong> Es bleibt auf deinem Rechner,
+    gerechnet wird im Browser. Kein Konto nötig.
 </p>
 
-@if (!Model.Verfuegbar)
+@if (!Model.Verfuegbar || Model.AnzahlDa == 0)
 {
+    @* Die handfesten Werkzeuge gehen trotzdem – das muss dastehen, sonst denkt jemand,
+       die ganze Seite sei kaputt. *@
     <div class="alert alert-warning">
-        <strong>Noch nicht eingerichtet.</strong>
-        Auf diesem Server fehlen die Rechenbibliothek und die Modelle. Einrichten mit:
+        <strong>Die automatischen Schritte sind auf diesem Server noch nicht eingerichtet.</strong>
+        Drehen, Zuschneiden, Tonwerte, Weißabgleich und Nachschärfen funktionieren trotzdem –
+        die rechnet dein Browser selbst. Das Übrige nachholen mit:
         <code>bash deploy/fotoretten/einrichten.sh</code>
-    </div>
-}
-else if (Model.AnzahlDa == 0)
-{
-    <div class="alert alert-warning">
-        <strong>Es ist noch kein Modell eingerichtet.</strong>
-        Die Rechenbibliothek liegt bereit, aber es fehlen die Modelldateien.
-        Nachholen mit: <code>bash deploy/fotoretten/einrichten.sh</code>
     </div>
 }
 
@@ -52,17 +48,63 @@ else if (Model.AnzahlDa == 0)
             </div>
         </div>
 
-        <div class="fr-knoepfe">
-            @foreach (var schritt in Model.Schritte)
-            {
-                var da = Model.Vorhanden.Contains(schritt.Schluessel);
-                <button type="button" class="btn @(da ? "btn-outline-primary" : "btn-outline-secondary") fr-schritt"
-                        data-schritt="@schritt.Schluessel"
-                        disabled="@(!da)"
-                        title="@(da ? schritt.Beschreibung : "Dieses Modell ist auf dem Server noch nicht eingerichtet.")">
-                    @schritt.Knopf
-                </button>
-            }
+        @* Drei Gruppen, bewusst in dieser Reihenfolge: zuerst das, was nichts kaputt machen
+           kann, zuletzt das, was Einzelheiten erfindet. Die Beschriftung sagt das auch. *@
+
+        <div class="fr-gruppe">
+            <div class="fr-gruppe-kopf">Gerade &amp; klar <span>– reine Rechnung, erfindet nichts</span></div>
+            <div class="fr-knoepfe">
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="drehen-links"
+                        title="Eine Vierteldrehung nach links">↺ Links</button>
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="drehen-rechts"
+                        title="Eine Vierteldrehung nach rechts">↻ Rechts</button>
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="zuschneiden"
+                        title="Rahmen aufziehen und alles außerhalb wegschneiden">✂️ Zuschneiden</button>
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="tonwerte"
+                        title="Flaues Bild auf den vollen Umfang von Schwarz bis Weiß ziehen">📊 Tonwerte</button>
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="weissabgleich"
+                        title="Gelb- oder Blaustich herausrechnen (Grauwelt)">⚪ Weißabgleich</button>
+                <button type="button" class="btn btn-outline-secondary fr-werkzeug" data-werkzeug="schaerfen"
+                        title="Kanten betonen, glatte Flächen in Ruhe lassen">🔪 Nachschärfen</button>
+            </div>
+        </div>
+
+        @if (Model.OpenCvDa)
+        {
+            <div class="fr-gruppe">
+                <div class="fr-gruppe-kopf">Scan retten <span>– auch reine Rechnung, lädt beim ersten Mal 13 MB</span></div>
+                <div class="fr-knoepfe">
+                    <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="geraderuecken"
+                            title="Schieflage an den geraden Linien im Bild erkennen und ausgleichen">📐 Gerade rücken</button>
+                    <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="kontrast"
+                            title="Kontrast dort anheben, wo er fehlt – nicht im ganzen Bild gleich">🔆 Lokaler Kontrast</button>
+                    <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="staub"
+                            title="Einzelne Staubkörner und Scannerpunkte ersetzen">🌫️ Staub entfernen</button>
+                </div>
+            </div>
+        }
+
+        <div class="fr-gruppe">
+            <div class="fr-gruppe-kopf">Automatisch <span>– hier rechnet KI und erfindet Einzelheiten</span></div>
+            <div class="fr-knoepfe">
+                @foreach (var schritt in Model.Schritte)
+                {
+                    var da = Model.Vorhanden.Contains(schritt.Schluessel);
+                    <button type="button" class="btn @(da ? "btn-outline-primary" : "btn-outline-secondary") fr-schritt"
+                            data-schritt="@schritt.Schluessel"
+                            disabled="@(!da)"
+                            title="@(da ? schritt.Beschreibung : "Dieses Modell ist auf dem Server noch nicht eingerichtet.")">
+                        @schritt.Knopf
+                    </button>
+                }
+                @if (Model.UpscalerDa)
+                {
+                    <button type="button" class="btn btn-outline-primary fr-upscaler"
+                            title="Vergrößert zurückhaltender als Real-ESRGAN – besser für Dokumente und Pläne">
+                        🔍 Vergrößern (sanft)
+                    </button>
+                }
+            </div>
         </div>
 
         <div class="fr-leiste">
@@ -105,6 +147,28 @@ else if (Model.AnzahlDa == 0)
             </li>
         }
     </ul>
+    <ul class="small">
+        <li>
+            <strong>Gerade &amp; klar</strong> – drehen, zuschneiden, Tonwerte, Weißabgleich,
+            nachschärfen: rechnet der Browser selbst, ohne Bibliothek und ohne Modell.
+        </li>
+        @if (Model.OpenCvDa)
+        {
+            <li>
+                <strong>Scan retten</strong> – OpenCV, Apache-2.0
+                (<a href="https://github.com/opencv/opencv" target="_blank" rel="noopener noreferrer">Quelle</a>).
+                Auch hier erfindet nichts etwas: Schieflage, Kontrast und Störpunkte werden gerechnet.
+            </li>
+        }
+        @if (Model.UpscalerDa)
+        {
+            <li>
+                <strong>🔍 Vergrößern (sanft)</strong> – Upscaler.js mit ESRGAN-slim, MIT
+                (<a href="https://github.com/thekevinscott/UpscalerJS" target="_blank" rel="noopener noreferrer">Quelle</a>),
+                auf TensorFlow.js. Zurückhaltender als Real-ESRGAN.
+            </li>
+        }
+    </ul>
     <p class="text-secondary small">
         Für Handarbeit – einzelne Risse, störende Gegenstände, Montagen – gibt es den Reiter
         <a asp-page="/BildBearbeiten/Index" target="_blank" rel="noopener">✏️ Bild bearbeiten</a>.
@@ -112,5 +176,17 @@ else if (Model.AnzahlDa == 0)
 </details>
 
 @section Scripts {
+    @* fotoretten.js ist der Kern und muss zuerst kommen: er stellt window.FotoRetten bereit,
+       an das sich die anderen drei hängen. Keine dieser Dateien lädt von sich aus etwas
+       Großes nach – das passiert erst beim Klick auf den jeweiligen Knopf. *@
     <script src="~/js/fotoretten.js" asp-append-version="true"></script>
+    <script src="~/js/fotoretten-werkzeuge.js" asp-append-version="true"></script>
+    @if (Model.OpenCvDa)
+    {
+        <script src="~/js/fotoretten-opencv.js" asp-append-version="true"></script>
+    }
+    @if (Model.UpscalerDa)
+    {
+        <script src="~/js/fotoretten-upscaler.js" asp-append-version="true"></script>
+    }
 }

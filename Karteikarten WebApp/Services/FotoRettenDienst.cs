@@ -38,9 +38,29 @@ public static class FotoRettenDienst
     /// <summary>Beschreibt, welche Modelle da sind und wie sie zu füttern sind (schreibt das Einrichtskript).</summary>
     public static string ModellListe(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "modelle.json");
 
-    /// <summary>true, wenn die Laufzeit auf diesem Server liegt. Ohne sie geht gar nichts.</summary>
+    /// <summary>
+    /// true, wenn die Laufzeit auf diesem Server liegt. Ohne sie gibt es keine KI-Schritte.
+    ///
+    /// Achtung: Die handfesten Werkzeuge (drehen, zuschneiden, Tonwerte, Weißabgleich,
+    /// schärfen) brauchen sie NICHT – die rechnet der Browser selbst und sie sind immer da.
+    /// </summary>
     public static bool Verfuegbar(IConfiguration einstellungen)
         => File.Exists(Path.Combine(LaufzeitOrdner(einstellungen), "ort.min.js"));
+
+    /// <summary>
+    /// true, wenn opencv.js eingerichtet ist (13 MB). Davon hängen „gerade rücken“,
+    /// „lokaler Kontrast“ und „Staub entfernen“ ab – reine Rechnung, kein Modell.
+    /// </summary>
+    public static bool OpenCvDa(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(Ordner(einstellungen), "opencv", "opencv.js"));
+
+    /// <summary>
+    /// true, wenn Upscaler.js mit TensorFlow und dem ESRGAN-slim-Modell daliegt (2,4 MB):
+    /// die zurückhaltende Vergrößerung neben Real-ESRGAN.
+    /// </summary>
+    public static bool UpscalerDa(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(Ordner(einstellungen), "upscaler", "upscaler.min.js"))
+           && File.Exists(Path.Combine(Ordner(einstellungen), "upscaler", "x4", "model.json"));
 
     /// <summary>
     /// Ein Arbeitsschritt auf der Seite. „Schluessel“ ist der feste Name, an dem Seite und

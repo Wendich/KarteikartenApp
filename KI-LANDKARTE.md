@@ -720,6 +720,27 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 - Besonderheit Einfärben: DDColor liefert nur die beiden Farbkanäle in 512×512 zurück. Das
   JavaScript zieht sie weich auf die volle Größe und setzt sie mit der **Original-Helligkeit**
   zusammen (sRGB↔Lab im Browser gerechnet) – so bleibt jedes Korn des alten Fotos erhalten.
+- **Drei Knopfgruppen, bewusst in dieser Reihenfolge** – harmlos oben, erfindend unten:
+
+  | Gruppe | Knöpfe | Datei | Lädt nach |
+  |---|---|---|---|
+  | Gerade & klar | drehen, zuschneiden, Tonwerte, Weißabgleich, nachschärfen | `fotoretten-werkzeuge.js` | **nichts** |
+  | Scan retten | gerade rücken, lokaler Kontrast, Staub entfernen | `fotoretten-opencv.js` | opencv.js, 13 MB |
+  | Automatisch | die fünf Modelle + „Vergrößern (sanft)“ | `fotoretten.js`, `fotoretten-upscaler.js` | Modelle bzw. 2,4 MB |
+
+- Die ersten beiden Gruppen **erfinden nichts** – es ist Rechnung. Das steht auch so an der
+  Gruppenüberschrift, damit niemand „Gesichter schärfen“ für eine Wiederherstellung hält.
+- Die handfesten Werkzeuge gehen **auch ohne eingerichtete Modelle**. Der Warnhinweis oben auf
+  der Seite sagt das ausdrücklich, sonst hält man die ganze Seite für kaputt.
+- **Erweiterbar über `window.FotoRetten`** (in `fotoretten.js`): `leinwand()`, `anwenden()`,
+  `arbeitAn/aus()`, `sagen()`, `skriptLaden()`, `neueLeinwand()`. Zusatzwerkzeuge fassen die
+  Leinwand nur hierüber an, damit „Schritt zurück“ und „Original zeigen“ weiter stimmen.
+- **Nichts wird im Voraus geladen.** Jede große Datei kommt erst beim Klick auf ihren Knopf.
+  Wer nur zuschneidet, lädt kein einziges Megabyte.
+- Bei OpenCV muss jede `Mat` von Hand freigegeben werden, sonst läuft der WebAssembly-Speicher
+  nach wenigen Bildern voll – dafür gibt es `mitAufraeumen()` mit `try/finally`.
+- Warum zwei Vergrößerungen: Real-ESRGAN (ONNX) holt mehr heraus und erfindet mehr;
+  ESRGAN-slim (Upscaler.js) bleibt näher am Original – besser für Dokumente und Pläne.
 - Einrichten: `bash deploy/fotoretten/einrichten.sh`. Das Skript holt onnxruntime-web aus npm
   (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle und schreibt `modelle.json`.
 

@@ -160,6 +160,23 @@
 
     // ---------------------------------------------------------------- Rechenbibliothek laden
 
+    // Laedt eine Skriptdatei genau einmal nach, auch wenn mehrere Knoepfe sie brauchen.
+    // Die grossen Sachen (Rechenbibliothek, OpenCV, TensorFlow) kommen so erst, wenn jemand
+    // sie wirklich anklickt – wer nur zuschneiden will, laedt kein einziges Megabyte.
+    const geladeneSkripte = new Map();
+    function skriptLaden(adresse) {
+        if (geladeneSkripte.has(adresse)) return geladeneSkripte.get(adresse);
+        const versprechen = new Promise((erfuellen, ablehnen) => {
+            const skript = document.createElement('script');
+            skript.src = adresse;
+            skript.onload = () => erfuellen();
+            skript.onerror = () => ablehnen(new Error('Diese Datei fehlt auf dem Server: ' + adresse));
+            document.head.appendChild(skript);
+        });
+        geladeneSkripte.set(adresse, versprechen);
+        return versprechen;
+    }
+
     function ortLaden() {
         if (ortGeladen) return ortGeladen;
         ortGeladen = new Promise((erfuellen, ablehnen) => {
@@ -407,6 +424,38 @@
 
         return ausTensor(ausgabe, ausgang);
     }
+
+    // ---------------------------------------------------------------- Schnittstelle
+
+    // Die Zusatzwerkzeuge liegen in eigenen Dateien: fotoretten-werkzeuge.js (drehen,
+    // zuschneiden, Tonwerte, Weissabgleich, schaerfen – ohne jede Bibliothek),
+    // fotoretten-opencv.js und fotoretten-upscaler.js. Sie fassen die Leinwand nur hierueber
+    // an, damit „Schritt zurueck“ und „Original zeigen“ immer weiter stimmen.
+    window.FotoRetten = {
+        dateiPfad,
+        /** Die Leinwand mit dem aktuellen Stand. Nicht hineinschreiben – nur lesen. */
+        leinwand: () => aktuell,
+        hatBild: () => !!aktuell,
+        /** Das sichtbare canvas-Element (fuer Werkzeuge, die darueber etwas einblenden). */
+        anzeige: () => leinwand,
+        buehne: () => wurzel.querySelector('.fr-buehne'),
+        /** Neues Ergebnis uebernehmen und in den Verlauf legen. */
+        anwenden(neueLeinwand, meldung) {
+            if (!neueLeinwand) return;
+            verlauf.push(aktuell);
+            aktuell = neueLeinwand;
+            zeigen(aktuell);
+            knopfZurueck.disabled = false;
+            if (meldung) sagen(meldung);
+        },
+        arbeitAn, arbeitAus, sagen, skriptLaden,
+        /** Eine leere Leinwand in der gewuenschten Groesse. */
+        neueLeinwand(breite, hoehe) {
+            const l = document.createElement('canvas');
+            l.width = breite; l.height = hoehe;
+            return l;
+        }
+    };
 
     wurzel.querySelectorAll('.fr-schritt').forEach(knopf => {
         knopf.addEventListener('click', async () => {

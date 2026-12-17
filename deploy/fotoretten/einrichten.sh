@@ -21,9 +21,9 @@ echo "Ziel: $ZIEL"
 # onnxruntime-web bringt ort.min.js und die .wasm-Dateien mit. Wir nehmen sie aus dem
 # npm-Paket statt von einem CDN – auf der Seite darf nichts von fremden Servern kommen.
 if [ -f "$LAUFZEIT/ort.min.js" ]; then
-  echo "[1/3] Rechenbibliothek liegt schon da."
+  echo "[1/5] Rechenbibliothek liegt schon da."
 else
-  echo "[1/3] Hole onnxruntime-web …"
+  echo "[1/5] Hole onnxruntime-web …"
   if [ ! -x "$NODE_BIN/npm" ]; then
     echo "FEHLER: npm nicht gefunden unter $NODE_BIN" >&2
     exit 1
@@ -91,7 +91,7 @@ print(sorted(onnx, key=len)[0])
   return 0
 }
 
-echo "[2/3] Hole die Modelle …"
+echo "[2/5] Hole die Modelle …"
 # Alle Lizenzen geprüft: BSD-3, Apache-2.0 oder MIT – keine „nur nicht kommerziell“-Klausel.
 # Bewusst NICHT dabei: GFPGAN (NVIDIA-Lizenz) und CodeFormer (S-Lab), beide nur nicht
 # kommerziell. RestoreFormer++ kann dasselbe unter Apache-2.0.
@@ -106,7 +106,46 @@ hole_modell einfaerben   ipsilondev/ddcolor-onnx                      || true  #
 # Die Website liest diese Datei und zeigt nur Knöpfe für Schritte, deren Dateien wirklich
 # daliegen. Hier stehen auch die Rechenvorgaben – so lässt sich nachjustieren, ohne
 # JavaScript anzufassen (siehe wwwroot/js/fotoretten.js).
-echo "[3/3] Schreibe modelle.json …"
+# ---------------------------------------------------------------- 3. OpenCV und Upscaler.js
+# Beides sind reine Browser-Bibliotheken, die hier nur ausgeliefert werden. Sie kommen aus
+# npm statt von einem CDN: auf dieser Seite darf nichts von fremden Servern nachgeladen werden.
+npm_datei() {
+  # $1 Paket, $2 Pfad im Paket, $3 Zieldatei
+  local paket="$1" innen="$2" ziel="$3"
+  if [ -f "$ziel" ]; then
+    echo "      $(basename "$ziel"): liegt schon da."
+    return 0
+  fi
+  local ordner="$ARBEIT/npm/$(echo "$paket" | tr '/@' '__')"
+  if [ ! -d "$ordner" ]; then
+    mkdir -p "$ordner"
+    ( cd "$ordner" && PATH="$NODE_BIN:$PATH" npm pack "$paket" >/dev/null 2>&1 ) || {
+      echo "      $paket: nicht ladbar – übersprungen." >&2
+      return 1
+    }
+    tar -xzf "$ordner"/*.tgz -C "$ordner"
+  fi
+  if [ ! -e "$ordner/package/$innen" ]; then
+    echo "      $paket: $innen ist nicht im Paket – übersprungen." >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "$ziel")"
+  cp "$ordner/package/$innen" "$ziel"
+  echo "      $(basename "$ziel") abgelegt ($(du -h "$ziel" | cut -f1))."
+}
+
+echo "[3/5] Hole OpenCV (reine Rechnung: gerade rücken, Kontrast, Staub) …"
+npm_datei @techstark/opencv-js dist/opencv.js "$ZIEL/opencv/opencv.js" || true
+npm_datei @techstark/opencv-js LICENSE "$ZIEL/opencv/LIZENZ-opencv.txt" >/dev/null 2>&1 || true
+
+echo "[4/5] Hole Upscaler.js (zurückhaltende Vergrößerung) …"
+npm_datei @tensorflow/tfjs dist/tf.min.js "$ZIEL/upscaler/tf.min.js" || true
+npm_datei upscaler dist/browser/umd/upscaler.min.js "$ZIEL/upscaler/upscaler.min.js" || true
+npm_datei @upscalerjs/default-model dist/umd/index.min.js "$ZIEL/upscaler/default-model.min.js" || true
+npm_datei @upscalerjs/esrgan-slim models/x4/model.json "$ZIEL/upscaler/x4/model.json" || true
+npm_datei @upscalerjs/esrgan-slim models/x4/group1-shard1of1.bin "$ZIEL/upscaler/x4/group1-shard1of1.bin" || true
+
+echo "[5/5] Schreibe modelle.json …"
 MODELLE="$MODELLE" python3 - "$ZIEL/modelle.json" <<'PY'
 import json, os, sys
 ordner = os.environ["MODELLE"]

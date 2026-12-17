@@ -21,8 +21,14 @@ public class IndexModel(IConfiguration einstellungen) : PageModel
     /// <summary>Alle Schritte in ihrer sinnvollen Reihenfolge (auch die fehlenden).</summary>
     public IReadOnlyList<FotoRettenDienst.Schritt> Schritte => FotoRettenDienst.Schritte;
 
-    /// <summary>Anzahl der benutzbaren Schritte – damit die Seite den richtigen Hinweis zeigt.</summary>
+    /// <summary>Anzahl der benutzbaren KI-Schritte – damit die Seite den richtigen Hinweis zeigt.</summary>
     public int AnzahlDa => Vorhanden.Count;
+
+    /// <summary>true, wenn opencv.js daliegt: gerade rücken, lokaler Kontrast, Staub.</summary>
+    public bool OpenCvDa => FotoRettenDienst.OpenCvDa(einstellungen);
+
+    /// <summary>true, wenn Upscaler.js daliegt: die zurückhaltende Vergrößerung.</summary>
+    public bool UpscalerDa => FotoRettenDienst.UpscalerDa(einstellungen);
 
     public void OnGet() => Vorhanden = FotoRettenDienst.VorhandeneSchritte(einstellungen);
 }
