@@ -217,14 +217,22 @@ class ManagerTests(unittest.TestCase):
         with self.assertRaises(manager.Refused):
             manager.validate(fremd, laufend=True)
 
-    def test_numa0_belongs_to_website(self):
+    def test_ram_knoten_muss_zum_modelleintrag_passen(self):
+        # Bis zum 15.12.2026 war NUMA 0 fuer die Website reserviert und jedes Modell musste
+        # mems "1" haben. Auf Wunsch des Betreibers duerfen seitdem alle Modelle den Speicher
+        # beider Prozessoren benutzen (Commit b34d535): Linux belegt ohnehin zuerst den
+        # eigenen Knoten, und die sehr grossen Modelle passen sonst nirgends hin. Dieser Test
+        # prueft deshalb nicht mehr einen festen Wert, sondern das, was weiterhin gilt: Der
+        # Container muss genau die Bindung des Modelleintrags haben, und jede Abweichung wird
+        # abgelehnt - auch eine engere.
         for name in manager.MODELS:
-            self.assertEqual(manager.MODELS[name]["mems"], "1")
+            self.assertEqual(manager.MODELS[name]["mems"], "0,1")
         for name in ("qwen35b", "gptoss120b"):
-            falsch = container(name)
-            falsch["HostConfig"]["CpusetMems"] = "0,1"
-            with self.assertRaises(manager.Refused):
-                manager.validate(falsch)
+            for abweichend in ("0", "1"):
+                falsch = container(name)
+                falsch["HostConfig"]["CpusetMems"] = abweichend
+                with self.assertRaises(manager.Refused):
+                    manager.validate(falsch)
 
     def test_gptoss_frueherer_lauf_nur_fuer_neustart_erlaubt(self):
         alt = container("gptoss120b")

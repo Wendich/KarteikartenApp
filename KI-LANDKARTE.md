@@ -854,12 +854,21 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   | `qwen235b` | Qwen3-235B-A22B Instruct 2507, UD-Q3_K_XL | 97 GiB | ja |
   | `kimi1t` | Kimi K2 Thinking 1T-A32B, UD-Q2_K_XL | 360 GiB | ja |
   | `qwen38` | Qwen3.8 2.4T-A95B, UD-Q1_0 | 370 GiB | **nein** |
-- **Qwen3.8 lädt mit diesem llama.cpp nicht.** Die Datei benutzt den ggml-Datentyp **66**, der
-  Container kennt nur 0 bis 43: `invalid ggml type 66. should be in [0, 44)`, der Container
-  beendet sich nach einer Sekunde. Das Modell ist in Ordnung, das Abbild ist zu alt – `IMAGE`
-  in `modellwechsel.py` ist bewusst auf eine Prüfsumme festgenagelt. Qwen3-235B und Kimi K2
-  benutzen nur bekannte Datentypen (nachgeprüft, nicht vermutet). Wer das Abbild erneuert,
-  trägt Qwen3.8 in `librechat.yaml` und in `MODELLE` von `drei_modelle_aktivieren.py` nach.
+- **Qwen3.8 läuft auf diesem Server nicht, und ein neueres Abbild ändert das nicht.** Die
+  Datei benutzt den ggml-Datentyp **66**. Das Abbild `rocm-633` lehnt ihn ab
+  (`invalid ggml type 66. should be in [0, 44)`), das am selben Tag gebaute `rocm-727`
+  (llama.cpp Bau 13436) kennt ihn als Nummer, aber ohne Umsetzung
+  (`type 66 ((null)) … not a multiple of block size (0)`) – beides selbst ausprobiert.
+  Unsloth nennt den Typ **Q1_0** (UD-IQ1_XXXS, 1,1875 Bit) und verlangt dafür den eigenen
+  Zweig `iq1-narrow` (github.com/unslothai/llama.cpp, PR 61), der nicht im offiziellen
+  llama.cpp steckt. Für die **Radeon VII (gfx906)** gibt es nur fremde Abbilder
+  (`mxxm/llama-cpp-gfx906`, weil AMD gfx906 fallen gelassen hat); niemand baut daraus den
+  Unsloth-Zweig. Dazu nennt Unsloth **mindestens 450 GB Arbeitsspeicher** – der Server hat
+  152 GB. Qwen3-235B und Kimi K2 benutzen nur bekannte Datentypen (nachgeprüft). Wer es
+  trotzdem versuchen will, braucht ein anderes Quantisat (UD-IQ1_S, 508 GB, Standardtypen).
+- **Das Abbild nicht leichtfertig wechseln.** `validate()` bindet `~/rocblas-633/library` in
+  den Container – eine rocBLAS-Bibliothek passend zu ROCm 6.3.3. Ein ROCm-7-Abbild bräuchte
+  auch eine neue rocBLAS; `IMAGE` ist absichtlich eine Prüfsumme, keine Marke.
 - **Kimi und Qwen3.8 sind größer als der ganze Arbeitsspeicher** (152 GB). llama.cpp bildet
   die Datei in den Speicher ein (mmap) und holt beim Rechnen nur die gebrauchten Teile von der
   SSD. Das geht nur, weil je Token wenige Experten aktiv sind, kostet aber Tempo.

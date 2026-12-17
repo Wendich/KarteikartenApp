@@ -196,13 +196,20 @@ MODELS = {
             "d1a70e92fadddde2d2e40aa756718ee7f8a28eab83b3a5cae97f6b5abe579552",
             "29778abef7a7808ea28854074b0e7c20ec4c9eb7069d9287a02e2815eea6d7f6",
         ]),
-        # ACHTUNG, LAEUFT MIT DIESEM LLAMA.CPP NICHT (geprueft 17.12.2026): Die Datei
-        # benutzt den ggml-Datentyp 66, der Container kennt nur 0 bis 43. Der Fehler lautet
-        # "invalid ggml type 66. should be in [0, 44)", der Container beendet sich nach einer
-        # Sekunde. Das Modell ist in Ordnung, das Abbild ist zu alt – IMAGE oben ist bewusst
-        # auf eine Pruefsumme festgenagelt. Deshalb steht Qwen3.8 NICHT in librechat.yaml;
-        # der Eintrag hier bleibt, damit nach einem Abbild-Wechsel nichts neu gesucht werden
-        # muss. Die anderen beiden Grossen benutzen nur bekannte Typen.
+        # ACHTUNG, LAEUFT AUF DIESEM SERVER NICHT (geprueft 17.12.2026, zweimal):
+        # Die Datei benutzt den ggml-Datentyp 66. Das Abbild rocm-633 lehnt ihn ab
+        # ("invalid ggml type 66. should be in [0, 44)"), das taggleiche rocm-727 (llama.cpp
+        # Bau 13436) kennt ihn zwar als Nummer, aber ohne Umsetzung: "type 66 ((null)) ...
+        # not a multiple of block size (0)". Ein neueres Abbild hilft also NICHT.
+        # Grund: Unsloth nennt diesen Typ "Q1_0" (UD-IQ1_XXXS, 1,1875 Bit) und schreibt dazu,
+        # man brauche ihren eigenen Zweig – github.com/unslothai/llama.cpp, Branch
+        # "iq1-narrow", PR 61 –, der nicht im offiziellen llama.cpp steckt. Fuer die Radeon
+        # VII (gfx906) gibt es nur fremde Abbilder (mxxm/llama-cpp-gfx906); niemand baut
+        # daraus den Unsloth-Zweig. Dazu nennt Unsloth mindestens 450 GB Arbeitsspeicher –
+        # dieser Server hat 152 GB. Selbst mit passendem llama.cpp waere es also quaelend
+        # langsam. Der Eintrag bleibt stehen, damit die Suche nicht noch einmal gemacht wird;
+        # in librechat.yaml steht Qwen3.8 NICHT. Die anderen beiden Grossen benutzen nur
+        # bekannte Typen (nachgeprueft).
         # 370 GiB auf der Platte und 2,4 Billionen Parameter – das groesste Modell hier.
         # Wie bei Kimi wird von der SSD gestroemt; je Token sind 10 von 512 Experten aktiv
         # (95 B aktive Parameter), also mehr als bei Kimi. Entsprechend langsam.
