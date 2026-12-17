@@ -2781,7 +2781,8 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
   pointer-events: none;
 }
-.fr-schnitt-leiste {
+.fr-schnitt-leiste,
+.fr-ecken-leiste {
   position: absolute;
   left: 50%;
   bottom: .6rem;
@@ -2789,6 +2790,39 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
   display: flex;
   gap: .5rem;
   z-index: 2;
+}
+
+/* Entzerren: vier Punkte über dem Bild, dazwischen das Viereck. */
+.fr-ecken {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.fr-ecken-netz {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fr-ecken-netz polygon {
+  fill: rgba(255, 255, 255, .14);
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.fr-ecke {
+  position: absolute;
+  /* Fingergroß, nicht mausgroß: 28 Punkte sind auf dem Handy noch treffsicher. */
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+  pointer-events: none;
 }
 
 /* „Gegenstand antippen und entfernen“: Umrissvorschau über dem Bild. */
@@ -2817,3 +2851,63 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
   opacity: .65;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------------------------------------------------------------------
+   Zuschneiden und Drehen beim Bild-Einfügen in Notizen (bild-zuschneiden.js).
+   Ein eigenes Fenster statt eines Bootstrap-Modals: der Editor soll auch dann
+   gehen, wenn auf der Seite kein Bootstrap-JavaScript mitläuft.
+   --------------------------------------------------------------------------- */
+.bz-hinter {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;                 /* über der Bildleiste des Notizen-Editors */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, .6);
+}
+.bz-kasten {
+  background: var(--bs-body-bg, #fff);
+  color: var(--bs-body-color, #212529);
+  border-radius: .6rem;
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, .4);
+  padding: 1rem;
+  max-width: min(96vw, 1100px);
+  max-height: 94vh;
+  overflow: auto;
+  text-align: center;
+}
+.bz-kopf { font-weight: 600; margin-bottom: .6rem; }
+.bz-buehne { position: relative; display: inline-block; max-width: 100%; }
+.bz-leinwand {
+  display: block;
+  max-width: 100%;
+  max-height: 62vh;
+  width: auto;
+  height: auto;
+  background: #000;
+  border-radius: .35rem;
+}
+.bz-schnitt {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.bz-rahmen {
+  position: absolute;
+  border: 2px dashed #fff;
+  /* Verdunkelt alles außerhalb des Rahmens – ohne zweites Element. */
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
+.bz-hinweis { font-size: .85rem; opacity: .8; margin: .6rem 0 .4rem; }
+.bz-leiste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+  justify-content: center;
+}
+.bz-luecke { flex-grow: 1; min-width: .5rem; }

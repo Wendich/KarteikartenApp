@@ -146,6 +146,12 @@
             <button type="button" class="btn btn-sm btn-light" data-bildgroesse="bild-mittel">Mittel</button>
             <button type="button" class="btn btn-sm btn-light" data-bildgroesse="bild-gross">Groß</button>
             <span class="bild-leiste-trenner"></span>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                @* Braucht bild-zuschneiden.js, und das liegt nur bei angemeldeten Konten bei. *@
+                <button type="button" class="btn btn-sm btn-light" data-bildaktion="schneiden"
+                        title="Zuschneiden und drehen">✂️</button>
+            }
             <button type="button" class="btn btn-sm btn-outline-danger" data-bildaktion="weg" title="Bild entfernen">✕</button>
         </div>
         <div id="bildGriff" class="bild-griff d-none" title="Ecke ziehen, um die Größe zu ändern"></div>
@@ -207,6 +213,8 @@
 {
     @* Gehört zum Knopf „🔍 Rechtschreibung“ in der Werkzeugleiste. *@
     <script src="~/js/sprachpruefung.js" asp-append-version="true"></script>
+    @* Zuschneiden und Drehen, bevor ein Bild hochgeladen wird. Rechnet im Browser. *@
+    <script src="~/js/bild-zuschneiden.js" asp-append-version="true"></script>
     @if (darfVereinfachen)
     {
         @* Gehört zum Knopf „💬 Einfache Sprache“. *@
@@ -445,7 +453,10 @@
                 bildWaehlen(bild);
             }
 
-            function bildHochladen(datei) {
+            // beiFertig bekommt den Web-Pfad des gespeicherten Bildes. Standard ist
+            // „neu einfügen“; beim Nachträglichen Zuschneiden wird stattdessen der Pfad
+            // des schon stehenden Bildes ausgetauscht.
+            function bildHochladen(datei, beiFertig) {
                 var ziel = form.dataset.bildUrl;
                 if (!datei || !ziel) return;
                 // Dateinamen erzwingen: aus der Zwischenablage kommt oft keiner mit.
@@ -461,7 +472,8 @@
                     .then(function (r) { return r.json(); })
                     .then(function (j) {
                         if (j && j.ok) {
-                            bildEinfuegen(j.pfad);
+                            (beiFertig || bildEinfuegen)(j.pfad);
+                            if (status) { status.textContent = ''; }
                         } else {
                             if (status) { status.textContent = ''; }
                             alert((j && j.grund) || 'Das Bild konnte nicht hochgeladen werden.');
@@ -470,6 +482,66 @@
                     .catch(function () {
                         if (status) { status.textContent = ''; }
                         alert('Das Bild konnte nicht hochgeladen werden.');
+                    });
+            }
+
+            // Vor dem Hochladen zuschneiden und drehen. Das spart Platz auf dem Server und
+            // erspart den Umweg über ein Bildprogramm, wenn nur die Tischkante weg soll.
+            // GIF bleibt außen vor: eine Leinwand hätte aus der Bewegung ein Standbild gemacht.
+            function bildMitZuschnitt(datei, beiFertig) {
+                var kann = window.BildZuschneiden
+                    && /^image\/(png|jpeg|webp)$/.test(datei && datei.type || '');
+                if (!kann) { bildHochladen(datei, beiFertig); return Promise.resolve(); }
+                return window.BildZuschneiden.oeffnen(datei).then(function (fertig) {
+                    if (fertig) bildHochladen(fertig, beiFertig);
+                });
+            }
+
+            // Kommen mehrere Bilder auf einmal (ein Schwung aus dem Dateifenster oder
+            // hineingezogen), wird eines nach dem anderen gezeigt – sonst lägen vier
+            // Fenster übereinander.
+            var schlange = Promise.resolve();
+            function bildNacheinander(datei) {
+                schlange = schlange.then(function () { return bildMitZuschnitt(datei); })
+                                   .catch(function () { });
+            }
+
+            // Nachträglich zuschneiden: das Bild steht schon in der Notiz. Es wird vom
+            // eigenen Server zurückgeholt, bearbeitet und als NEUES Bild hochgeladen –
+            // das alte bleibt liegen, weil ältere Fassungen der Notiz noch darauf zeigen
+            // können. Ändert der Benutzer nichts, wird auch nichts hochgeladen.
+            function bildNachtraeglichSchneiden(bild) {
+                if (!bild || !window.BildZuschneiden) return;
+                var quelle = bild.getAttribute('src') || '';
+                if (!/^\/[^/]/.test(quelle)) {
+                    alert('Dieses Bild liegt nicht auf diesem Server – zuschneiden geht hier nicht.');
+                    return;
+                }
+                if (status) { status.textContent = 'Bild wird geholt …'; }
+                fetch(quelle, { credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) throw new Error('nicht erreichbar'); return r.blob(); })
+                    .then(function (blob) {
+                        if (status) { status.textContent = ''; }
+                        var name = quelle.split('/').pop() || 'bild.png';
+                        var datei;
+                        try { datei = new File([blob], name, { type: blob.type }); }
+                        catch (keinFile) { datei = blob; datei.name = name; }
+                        return window.BildZuschneiden.oeffnen(datei).then(function (fertig) {
+                            // Gleiche Datei zurück heißt: unverändert. Dann nichts hochladen.
+                            if (!fertig || fertig === datei) return;
+                            bildHochladen(fertig, function (pfad) {
+                                // Breite und Ausrichtung bleiben, wie der Benutzer sie gestellt hat.
+                                bild.src = pfad;
+                                markiereGeaendert();
+                                // Beim Klick in das Fenster hat der Editor das Bild abgewählt –
+                                // nach dem Austausch soll die Bildleiste wieder danebenstehen.
+                                bildWaehlen(bild);
+                            });
+                        });
+                    })
+                    .catch(function () {
+                        if (status) { status.textContent = ''; }
+                        alert('Das Bild konnte nicht geholt werden.');
                     });
             }
 
@@ -504,7 +576,7 @@
 
             if (bildFeld) {
                 bildFeld.addEventListener('change', function () {
-                    if (this.files && this.files[0]) bildHochladen(this.files[0]);
+                    if (this.files && this.files[0]) bildNacheinander(this.files[0]);
                     this.value = '';
                 });
             }
@@ -542,7 +614,7 @@
                     if (r && editor.contains(r.commonAncestorContainer)) letzterBereich = r;
                 }
                 for (var i = 0; i < dateien.length; i++) {
-                    if (dateien[i].type && dateien[i].type.indexOf('image/') === 0) bildHochladen(dateien[i]);
+                    if (dateien[i].type && dateien[i].type.indexOf('image/') === 0) bildNacheinander(dateien[i]);
                 }
             });
 
@@ -560,6 +632,9 @@
                 } else if (seite) {
                     gewaehltesBild.classList.remove('bild-links', 'bild-mitte', 'bild-rechts');
                     gewaehltesBild.classList.add(seite);
+                } else if (knopf.getAttribute('data-bildaktion') === 'schneiden') {
+                    bildNachtraeglichSchneiden(gewaehltesBild);
+                    return;
                 } else if (knopf.getAttribute('data-bildaktion') === 'weg') {
                     gewaehltesBild.remove();
                     bildAbwaehlen();

@@ -219,7 +219,14 @@
             startX = e.clientX - platz.left;
             startY = e.clientY - platz.top;
             zieht = true;
+            // Erst auf Null setzen: sonst blitzt der Rahmen vom letzten Mal auf.
+            kasten = { links: startX, oben: startY, breite: 0, hoehe: 0 };
+            rahmen.style.left = startX + 'px';
+            rahmen.style.top = startY + 'px';
+            rahmen.style.width = '0px';
+            rahmen.style.height = '0px';
             rahmen.hidden = false;
+            uebernehmen.disabled = true;
             huelle.setPointerCapture(e.pointerId);
         });
 
@@ -239,7 +246,18 @@
             uebernehmen.disabled = kasten.breite < 8 || kasten.hoehe < 8;
         });
 
-        huelle.addEventListener('pointerup', () => { zieht = false; });
+        // Ein bloßer Klick ohne Ziehen ist kein Rahmen – sonst bliebe ein unsichtbarer
+        // Nullrahmen stehen und wuerde das ganze Bild abdunkeln.
+        const ziehenAus = () => {
+            zieht = false;
+            if (!kasten || kasten.breite < 8 || kasten.hoehe < 8) {
+                kasten = null;
+                rahmen.hidden = true;
+                uebernehmen.disabled = true;
+            }
+        };
+        huelle.addEventListener('pointerup', ziehenAus);
+        huelle.addEventListener('pointercancel', ziehenAus);
 
         uebernehmen.addEventListener('click', () => {
             const quelle = FR.leinwand();

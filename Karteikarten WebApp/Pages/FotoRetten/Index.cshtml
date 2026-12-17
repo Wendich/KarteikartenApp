@@ -81,6 +81,8 @@
                 <div class="fr-knoepfe">
                     <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="geraderuecken"
                             title="Schieflage an den geraden Linien im Bild erkennen und ausgleichen">📐 Gerade rücken</button>
+                    <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="entzerren"
+                            title="Vier Ecken auf die Ecken des Blattes ziehen – schräg fotografiert wird zu gerade von vorn">🔲 Entzerren</button>
                     <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="kontrast"
                             title="Kontrast dort anheben, wo er fehlt – nicht im ganzen Bild gleich">🔆 Lokaler Kontrast</button>
                     <button type="button" class="btn btn-outline-secondary fr-opencv" data-opencv="staub"
@@ -181,7 +183,9 @@
             <li>
                 <strong>Scan retten</strong> – OpenCV, Apache-2.0
                 (<a href="https://github.com/opencv/opencv" target="_blank" rel="noopener noreferrer">Quelle</a>).
-                Auch hier erfindet nichts etwas: Schieflage, Kontrast und Störpunkte werden gerechnet.
+                Auch hier erfindet nichts etwas: Schieflage, Schrägsicht, Kontrast und Störpunkte
+                werden gerechnet. <strong>Entzerren</strong> ist das für schief abfotografierte
+                Pläne und Blätter: vier Ecken antippen, fertig.
             </li>
         }
         @if (Model.SamDa)

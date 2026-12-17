@@ -73,7 +73,10 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Suche/` | „🔎 Suche“ `/suche`: eine Suche über alle eigenen Karten und Notizen, sinngemäß und wörtlich zugleich. Siehe Abschnitt „Semantische Suche“. |
 | `Pages/Karten/Foto.cshtml` | „📷 Foto einlesen“ `/karten/foto?stapelId=…`: Bild hochladen, Text erkennen, durchsehen, Karten anlegen. Siehe Abschnitt „Texterkennung“. |
 | `Pages/Lernstatistik/` | „📊 Lern-Statistik“ `/lernstatistik`: Lerntage als Kachelgrafik, Gruppenverteilung, Fälligkeiten der nächsten sieben Tage, zähe Karten. Kein Reiter in der Leiste – verlinkt von der Startseite und aus dem Lernmodus. |
-| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. Neue Notizen starten braun (`Notiz.Farbe = "braun"`). Bleibt das Titelfeld leer, setzt `TitelErgaenzenAsync` den Vorschlag „Notiz N“ ein (N = Zahl der eigenen Notizen + 1, zaehlt weiter, falls der Name vergeben ist); derselbe Text steht als Platzhalter im Feld. Bilder: Knopf 🖼️, Einfügen aus der Zwischenablage und Hineinziehen, Handler `OnPostBildHochladen`; Auswahl zeigt `#bildLeiste` (links/mitte/rechts, drei Größen, entfernen) und `#bildGriff` (Ecke ziehen → `width` in Prozent). Beide liegen **außerhalb** des `contenteditable`, sonst stünden sie mit in der Notiz. `HtmlBereinigung` lässt `img` nur mit `src` unterhalb `/uploads/` durch. |
+| `Pages/Notizen/` | Notizen: Editor (`_Editor.cshtml`), Teilen, Verlauf, PDF, KI-Erstellung. Auch für Gäste. Neue Notizen starten braun (`Notiz.Farbe = "braun"`). Bleibt das Titelfeld leer, setzt `TitelErgaenzenAsync` den Vorschlag „Notiz N“ ein (N = Zahl der eigenen Notizen + 1, zaehlt weiter, falls der Name vergeben ist); derselbe Text steht als Platzhalter im Feld. Bilder: Knopf 🖼️, Einfügen aus der Zwischenablage und Hineinziehen, Handler `OnPostBildHochladen`; Auswahl zeigt `#bildLeiste` (links/mitte/rechts, drei Größen, entfernen) und `#bildGriff` (Ecke ziehen → `width` in Prozent). Beide liegen **außerhalb** des `contenteditable`, sonst stünden sie mit in der Notiz.
+Vor dem Hochladen (Dateifeld und Hineinziehen, **nicht** beim Einfügen aus der Zwischenablage)
+öffnet `wwwroot/js/bild-zuschneiden.js` ein kleines Fenster zum Zuschneiden und Drehen; derselbe
+Editor steckt hinter dem Knopf ✂️ in der Bildleiste und tauscht dann das Bild aus. `HtmlBereinigung` lässt `img` nur mit `src` unterhalb `/uploads/` durch. |
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
@@ -162,6 +165,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `sprachpruefung.js` | Knöpfe `.sprachpruefung-knopf`: prüft ein Feld, zeigt die Funde und setzt Vorschläge ein (auch im Notizen-Editor). |
 | `uebersetzen.js` | Knöpfe `.uebersetzen-knopf` bei den Kartenfeldern: füllt die eine Seite aus der anderen. |
 | `vereinfachen.js` | Knöpfe `.vereinfachen-knopf`: schreibt Markierung oder ganzen Text in einfache Sprache um; der Vorschlag muss erst mit „Übernehmen“ eingesetzt werden. |
+| `bild-zuschneiden.js` | `window.BildZuschneiden.oeffnen(datei)` → Versprechen auf die fertige Datei (oder `null` bei Abbruch): kleines Fenster zum Zuschneiden und Drehen vor dem Hochladen in eine Notiz. Rechnet auf einer Leinwand, lädt nichts nach. Unverändert heißt: dieselbe Datei kommt zurück, damit ein JPG nicht ohne Not neu kodiert wird. Zu große Ergebnisse gehen stufenweise auf JPEG und zuletzt auf weniger Bildpunkte, damit die 5-MB-Grenze von `NotizBildSpeicher` hält. |
 | `demo.js`, `datei-text.js`, `api-keys.js`, `passwort-anzeigen.js`, `umami-statistik.js` | Kleine Einzelaufgaben, Name sagt es. |
 
 ## 4. Wie eine Seite aufgebaut ist (Vorbild zum Nachbauen)
@@ -725,7 +729,7 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   | Gruppe | Knöpfe | Datei | Lädt nach |
   |---|---|---|---|
   | Gerade & klar | drehen, zuschneiden, Tonwerte, Weißabgleich, nachschärfen | `fotoretten-werkzeuge.js` | **nichts** |
-  | Scan retten | gerade rücken, lokaler Kontrast, Staub entfernen | `fotoretten-opencv.js` | opencv.js, 13 MB |
+  | Scan retten | gerade rücken, **entzerren**, lokaler Kontrast, Staub entfernen | `fotoretten-opencv.js` | opencv.js, 13 MB |
   | Automatisch | die fünf Modelle + „Vergrößern (sanft)“ | `fotoretten.js`, `fotoretten-upscaler.js` | Modelle bzw. 2,4 MB |
 
 - Die ersten beiden Gruppen **erfinden nichts** – es ist Rechnung. Das steht auch so an der
@@ -741,6 +745,14 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   nach wenigen Bildern voll – dafür gibt es `mitAufraeumen()` mit `try/finally`.
 - Warum zwei Vergrößerungen: Real-ESRGAN (ONNX) holt mehr heraus und erfindet mehr;
   ESRGAN-slim (Upscaler.js) bleibt näher am Original – besser für Dokumente und Pläne.
+- **🔲 Entzerren** (`fotoretten-opencv.js`): vier Punkte liegen über dem Bild, man zieht sie
+  auf die Ecken des Blattes (oder tippt eine Ecke an – der nächstgelegene Punkt springt hin),
+  dann rechnet `warpPerspective` die Schrägsicht heraus. Die Punkte werden **relativ**
+  gemerkt (0–1), damit sie auch nach einer Fensteränderung stimmen; `eckenOrdnen()` sortiert
+  sie vor dem Rechnen auf links oben → rechts oben → rechts unten → links unten, sonst
+  spiegelt oder faltet ein vertauschtes Paar das Bild. Zielgröße ist jeweils die **längere**
+  der gegenüberliegenden Kanten, damit die Auflösung der näheren Seite erhalten bleibt.
+  Unterschied zu „Gerade rücken“: dort wird nur gedreht, hier die Perspektive korrigiert.
 - **🪄 Gegenstand entfernen** (`fotoretten-sam.js`): SlimSAM über transformers.js sucht den
   Umriss zu angetippten Stellen, MI-GAN füllt die Stelle – dasselbe Modell wie beim
   Kratzerfüllen, angesprochen über `FotoRetten.stelleErsetzen()`. Das Bild wird einmal
