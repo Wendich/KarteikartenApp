@@ -1,0 +1,130 @@
+using System.Text.Json;
+
+namespace Karteikarten_WebApp.Services;
+
+/// <summary>
+/// „Foto retten“ (Reiter 🖼️): automatische Bildrestaurierung – Kratzer entfernen, vergrößern,
+/// einfärben, Gesichter schärfen.
+///
+/// Der entscheidende Unterschied zu allen fremden Diensten: Es wird NICHTS hochgeladen.
+/// Die Modelle (ONNX) und die Laufzeit (onnxruntime-web) liegen auf unserem Server, gerechnet
+/// wird im Browser des Besuchers. Darum gibt es hier auch keine Warteschlange, keine
+/// Kernbegrenzung und keine Grenze für gleichzeitige Nutzer – der Server liefert nur Dateien.
+///
+/// Die Dateien liegen außerhalb des Projekts (nicht in Git, zusammen einige hundert MB) und
+/// werden mit deploy/fotoretten/einrichten.sh geholt. Fehlen sie, zeigt die Seite einen
+/// Hinweis statt einer Fehlermeldung – genau wie bei openDAW.
+/// </summary>
+public static class FotoRettenDienst
+{
+    /// <summary>Die Seite selbst.</summary>
+    public const string Pfad = "/fotoretten";
+
+    /// <summary>Darunter liegen Laufzeit und Modelle (statische Dateien).</summary>
+    public const string DateiPfad = "/fotoretten/dateien";
+
+    /// <summary>Ordner mit „laufzeit/“, „modelle/“ und „modelle.json“. Einstellbar über FotoRetten:Ordner.</summary>
+    public static string Ordner(IConfiguration einstellungen)
+        => einstellungen["FotoRetten:Ordner"] ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local", "share", "blueprinthub", "fotoretten");
+
+    /// <summary>onnxruntime-web: ort.min.js und die zugehörigen .wasm-Dateien.</summary>
+    public static string LaufzeitOrdner(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "laufzeit");
+
+    /// <summary>Die .onnx-Dateien.</summary>
+    public static string ModellOrdner(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "modelle");
+
+    /// <summary>Beschreibt, welche Modelle da sind und wie sie zu füttern sind (schreibt das Einrichtskript).</summary>
+    public static string ModellListe(IConfiguration einstellungen) => Path.Combine(Ordner(einstellungen), "modelle.json");
+
+    /// <summary>true, wenn die Laufzeit auf diesem Server liegt. Ohne sie geht gar nichts.</summary>
+    public static bool Verfuegbar(IConfiguration einstellungen)
+        => File.Exists(Path.Combine(LaufzeitOrdner(einstellungen), "ort.min.js"));
+
+    /// <summary>
+    /// Ein Arbeitsschritt auf der Seite. „Schluessel“ ist der feste Name, an dem Seite und
+    /// JavaScript den Schritt erkennen; alles andere steht zur Anzeige da.
+    /// </summary>
+    public sealed record Schritt(
+        string Schluessel,
+        string Knopf,
+        string Beschreibung,
+        string Modell,
+        string Lizenz,
+        string Quelle);
+
+    /// <summary>
+    /// Die vier Schritte, die die Seite anbietet, in der Reihenfolge, in der sie sinnvoll sind.
+    ///
+    /// Alle Lizenzen sind bewusst freizügig (MIT, BSD, Apache). Zwei bekannte Modelle fehlen
+    /// hier mit Absicht: GFPGAN (hängt an der NVIDIA-Lizenz, nur nicht kommerziell) und
+    /// CodeFormer (S-Lab-Lizenz, ausdrücklich nur nicht kommerziell). RestoreFormer++ macht
+    /// dasselbe unter Apache-2.0.
+    /// </summary>
+    public static readonly IReadOnlyList<Schritt> Schritte =
+    [
+        new("kratzer", "🩹 Kratzer entfernen",
+            "Findet Risse und Kratzer und füllt sie mit passender Umgebung auf.",
+            "Microsoft-Kratzererkennung + MI-GAN", "MIT",
+            "https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life"),
+        new("rauschen", "✨ Rauschen mindern",
+            "Nimmt Körnung und Scanner-Rauschen heraus, ohne die Kanten weichzuzeichnen.",
+            "SCUNet", "Apache-2.0", "https://github.com/cszn/SCUNet"),
+        new("vergroessern", "🔍 Vergrößern",
+            "Rechnet das Bild auf die vierfache Kantenlänge hoch – für Druck oder Ausschnitte.",
+            "Real-ESRGAN", "BSD-3-Clause", "https://github.com/xinntao/Real-ESRGAN"),
+        new("gesichter", "🙂 Gesichter schärfen",
+            "Stellt verwaschene Gesichter wieder her. Achtung: erfindet dabei Einzelheiten.",
+            "RestoreFormer++", "Apache-2.0", "https://github.com/wzhouxiff/RestoreFormerPlusPlus"),
+        new("einfaerben", "🎨 Einfärben",
+            "Gibt einem Schwarzweißbild Farbe. Die Farben sind geraten, nicht überliefert.",
+            "DDColor", "Apache-2.0", "https://github.com/piddnad/DDColor")
+    ];
+
+    /// <summary>
+    /// Welche Schritte auf diesem Server wirklich benutzbar sind: Das Einrichtskript legt
+    /// modelle.json an und trägt dort je Schritt die Datei ein. Fehlt die Datei, fehlt der Knopf.
+    /// </summary>
+    public static IReadOnlySet<string> VorhandeneSchritte(IConfiguration einstellungen)
+    {
+        var liste = ModellListe(einstellungen);
+        if (!File.Exists(liste)) return new HashSet<string>();
+        try
+        {
+            using var strom = File.OpenRead(liste);
+            using var dokument = JsonDocument.Parse(strom);
+            if (!dokument.RootElement.TryGetProperty("schritte", out var schritte)
+                || schritte.ValueKind != JsonValueKind.Object)
+                return new HashSet<string>();
+
+            var ordner = ModellOrdner(einstellungen);
+            var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var eintrag in schritte.EnumerateObject())
+            {
+                // Ein Schritt zählt nur, wenn jede genannte Datei auch wirklich daliegt.
+                if (!eintrag.Value.TryGetProperty("dateien", out var dateien)
+                    || dateien.ValueKind != JsonValueKind.Array) continue;
+                var alleDa = true;
+                foreach (var datei in dateien.EnumerateArray())
+                {
+                    var name = datei.GetString();
+                    // Kein Pfadwechsel nach oben: es werden nur Dateien direkt im Modellordner geladen.
+                    if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\')
+                        || !File.Exists(Path.Combine(ordner, name)))
+                    {
+                        alleDa = false;
+                        break;
+                    }
+                }
+                if (alleDa) da.Add(eintrag.Name);
+            }
+            return da;
+        }
+        catch (Exception)
+        {
+            // Kaputte oder halb geschriebene Datei: lieber keine Knöpfe als eine Fehlerseite.
+            return new HashSet<string>();
+        }
+    }
+}

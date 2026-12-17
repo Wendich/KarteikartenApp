@@ -1,0 +1,55 @@
+@page
+@model Karteikarten_WebApp.Pages.Universum.IndexModel
+@{
+    ViewData["Title"] = "Universum";
+}
+
+<h1 class="h3 mb-2">🌌 Universum</h1>
+<p class="text-secondary">
+    Gute Software, die nichts kostet. Oben, was sofort im Browser läuft – unten, was du dir
+    auf den eigenen Rechner holst. Alle Verweise führen auf die offizielle Seite des jeweiligen
+    Projekts, nie auf einen Weiterverteiler.
+</p>
+
+<h2 class="h5 mt-4">Im Browser nutzen</h2>
+<p class="text-secondary small">Nichts zu installieren. Aufrufen und loslegen.</p>
+<ul class="uni-liste">
+    @foreach (var eintrag in Karteikarten_WebApp.Pages.Universum.IndexModel.ImBrowser)
+    {
+        <li class="uni-eintrag">
+            <a href="@eintrag.Adresse" target="_blank" rel="noopener noreferrer" class="uni-name">@eintrag.Name</a>
+            <span class="uni-lizenz">@eintrag.Lizenz</span>
+            <div class="uni-zweck">@eintrag.Zweck</div>
+            @if (!string.IsNullOrEmpty(eintrag.Hinweis))
+            {
+                <div class="uni-hinweis">@eintrag.Hinweis</div>
+            }
+        </li>
+    }
+</ul>
+
+<h2 class="h5 mt-4">PC einrichten – quelloffene Software</h2>
+<p class="text-secondary small">
+    Zum Herunterladen und Behalten. Alles kostenlos, ohne Abo, ohne Konto und ohne Werbung.
+</p>
+<ul class="uni-liste">
+    @foreach (var eintrag in Karteikarten_WebApp.Pages.Universum.IndexModel.AufDemRechner)
+    {
+        <li class="uni-eintrag">
+            <a href="@eintrag.Adresse" target="_blank" rel="noopener noreferrer" class="uni-name">@eintrag.Name</a>
+            <span class="uni-lizenz">@eintrag.Lizenz</span>
+            <div class="uni-zweck">@eintrag.Zweck</div>
+            @if (!string.IsNullOrEmpty(eintrag.Hinweis))
+            {
+                <div class="uni-hinweis">@eintrag.Hinweis</div>
+            }
+        </li>
+    }
+</ul>
+
+<p class="text-secondary small mt-4">
+    Auf dieser Seite wird nichts eingebettet: Erst wenn du einen Verweis anklickst, erfährt die
+    andere Seite überhaupt von dir. Eigene Werkzeuge findest du unter
+    <a asp-page="/FotoRetten/Index">🖼️ Foto retten</a> und
+    <a asp-page="/Werkzeuge/Index">🔧 Werkzeuge</a>.
+</p>

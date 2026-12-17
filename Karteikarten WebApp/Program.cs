@@ -886,6 +886,30 @@ app.Use(async (kontext, next) =>
         return;
     }
 
+    // PhotoCraft (/bildbearbeiten) ist derselbe Fall wie openDAW: Rahmenseite mit
+    // gleichherkünftigem iframe, WebAssembly, Worker aus blob:. Dazu die Isolations-Kopfzeilen,
+    // falls der Build mit mehreren Fäden rechnet (SharedArrayBuffer). Siehe PhotoCraftDienst.
+    if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.Pfad,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        h["X-Frame-Options"] = "SAMEORIGIN";
+        h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+        h["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()";
+        h["Content-Security-Policy"] =
+            "default-src 'self' blob: data:; " +
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob:; " +
+            "font-src 'self' data:; " +
+            // Alles kommt vom eigenen Server; PhotoCraft arbeitet ohnehin ohne fremde Dienste.
+            "connect-src 'self' blob: data:; " +
+            "worker-src 'self' blob:; " +
+            "frame-src 'self' blob:; " +
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+        await next();
+        return;
+    }
+
     // Die openDAW-Handbücher (/manuals) sind eine eigene kleine Anwendung aus demselben
     // Quelltext. Sie braucht keine Isolation (kein SharedArrayBuffer), aber auch nichts von
     // fremden Servern – deshalb hier eine knappe, eigene Richtlinie statt der Hausregel mit
@@ -909,6 +933,11 @@ app.Use(async (kontext, next) =>
         return;
     }
 
+    // „Foto retten“ (/fotoretten) rechnet mit WebAssembly im Browser des Besuchers
+    // (onnxruntime-web). Dafür braucht script-src 'wasm-unsafe-eval', und die Rechenfäden
+    // laufen als Worker aus blob:. Nur diese eine Seite bekommt die beiden Zusätze.
+    var fotoRetten = kontext.Request.Path.StartsWithSegments(
+        Karteikarten_WebApp.Services.FotoRettenDienst.Pfad, StringComparison.OrdinalIgnoreCase);
     var scribbleSpiel = kontext.Request.Path.StartsWithSegments("/spiele/scribble", StringComparison.OrdinalIgnoreCase);
     var einbettbar = kontext.Request.Path.Equals("/werkzeuge/rechner/index.html", StringComparison.OrdinalIgnoreCase)
         || kontext.Request.Path.Equals("/boerse/spiel/index.html", StringComparison.OrdinalIgnoreCase)
@@ -927,7 +956,8 @@ app.Use(async (kontext, next) =>
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=" + (ortErlaubt ? "(self)" : "()");
     h["Content-Security-Policy"] =
         "default-src 'self'; " +
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+            + (fotoRetten ? " 'wasm-unsafe-eval' blob:" : "") + "; " +
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
         "img-src 'self' data: blob: https:; " +
         "font-src 'self' data: https://cdn.jsdelivr.net; " +
@@ -938,6 +968,7 @@ app.Use(async (kontext, next) =>
         "connect-src 'self'" + (socketQuelle.Length > 0 ? " " + socketQuelle : "") + "; " +
         // Firefox prüft auch Blob-Downloads aus dem Spielframe gegen dessen Einbettungsrichtlinie.
         (scribbleSpiel ? "frame-src 'self' blob:; " : "") +
+        (fotoRetten ? "worker-src 'self' blob:; " : "") +
         "object-src 'none'; base-uri 'self'; form-action 'self'" +
         (libreChat.Aktiv ? " " + new Uri(libreChat.ChatUrl).GetLeftPart(UriPartial.Authority) : "") +
         "; frame-ancestors " + (einbettbar ? "'self'" : "'none'");
@@ -1116,6 +1147,79 @@ if (Directory.Exists(dawApp))
         kontext.Response.ContentType = "text/html; charset=utf-8";
         Karteikarten_WebApp.Services.OpenDawDienst.KopfzeilenSetzen(kontext.Response);
         await kontext.Response.SendFileAsync(Path.Combine(dawApp, "index.html"));
+    });
+}
+
+// „Foto retten“ (/fotoretten/dateien): Rechenbibliothek (onnxruntime-web) und die ONNX-Modelle,
+// zusammen einige hundert MB und deshalb außerhalb des Projekts (nicht in Git). Reine statische
+// Dateien, ohne Anmeldung – die Seite ist auch für Gäste da. Gerechnet wird im Browser des
+// Besuchers, der Server liefert nur aus. Siehe Services/FotoRettenDienst.cs und
+// deploy/fotoretten/einrichten.sh.
+var fotoRettenOrdner = Karteikarten_WebApp.Services.FotoRettenDienst.Ordner(app.Configuration);
+if (Directory.Exists(fotoRettenOrdner))
+{
+    var fotoTypen = new FileExtensionContentTypeProvider();
+    fotoTypen.Mappings[".wasm"] = "application/wasm";
+    fotoTypen.Mappings[".mjs"] = "text/javascript";
+    // Ohne Eintrag liefert UseStaticFiles unbekannte Endungen gar nicht aus.
+    fotoTypen.Mappings[".onnx"] = "application/octet-stream";
+    fotoTypen.Mappings[".data"] = "application/octet-stream";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(fotoRettenOrdner),
+        RequestPath = Karteikarten_WebApp.Services.FotoRettenDienst.DateiPfad,
+        ContentTypeProvider = fotoTypen,
+        OnPrepareResponse = ctx =>
+        {
+            // Laufzeit und Modelle ändern sich nur beim Einrichten. Ein Tag Zwischenspeicher
+            // erspart dem Besucher beim zweiten Mal hunderte Megabyte.
+            ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        }
+    });
+}
+
+// PhotoCraft (Reiter „Bild bearbeiten“): fertig gebaute Dateien aus einem Ordner außerhalb des
+// Projekts, genau wie openDAW. Alles unter /bildbearbeiten trägt die Isolations-Kopfzeilen –
+// ob dieser Build sie braucht, ist nicht dokumentiert; mit ihnen läuft er in beiden Fällen.
+// Siehe Services/PhotoCraftDienst.cs und deploy/photocraft/einrichten.sh.
+app.Use(async (kontext, next) =>
+{
+    if (kontext.Request.Path.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.Pfad,
+            StringComparison.OrdinalIgnoreCase))
+        Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(kontext.Response);
+    await next();
+});
+
+var photoCraftApp = Karteikarten_WebApp.Services.PhotoCraftDienst.AppOrdner(app.Configuration);
+if (Directory.Exists(photoCraftApp))
+{
+    var photoTypen = new FileExtensionContentTypeProvider();
+    photoTypen.Mappings[".wasm"] = "application/wasm";
+    photoTypen.Mappings[".mjs"] = "text/javascript";
+    photoTypen.Mappings[".pcraft"] = "application/octet-stream";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(photoCraftApp),
+        RequestPath = Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad,
+        ContentTypeProvider = photoTypen,
+        OnPrepareResponse = ctx => Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(ctx.Context.Response)
+    });
+
+    // Rückfall für die Einzelseiten-Anwendung: was es als Datei nicht gibt, beantwortet index.html.
+    app.Use(async (kontext, next) =>
+    {
+        var pfad = kontext.Request.Path;
+        if (!HttpMethods.IsGet(kontext.Request.Method)
+            || !pfad.StartsWithSegments(Karteikarten_WebApp.Services.PhotoCraftDienst.AppPfad, StringComparison.OrdinalIgnoreCase)
+            || Path.HasExtension(pfad.Value))
+        {
+            await next();
+            return;
+        }
+        kontext.Response.ContentType = "text/html; charset=utf-8";
+        Karteikarten_WebApp.Services.PhotoCraftDienst.KopfzeilenSetzen(kontext.Response);
+        await kontext.Response.SendFileAsync(Path.Combine(photoCraftApp, "index.html"));
     });
 }
 

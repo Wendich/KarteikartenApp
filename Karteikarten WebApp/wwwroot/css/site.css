@@ -2684,3 +2684,72 @@ html[data-bs-theme="dark"] .notiz-farbe-braun { --notiz-bg: #4a3a28; --notiz-tex
   cursor: nwse-resize;
   touch-action: none;
 }
+
+/* ---------------------------------------------------------------------------
+   Foto retten (/fotoretten) und Universum (/universum)
+   --------------------------------------------------------------------------- */
+
+/* Ablagefläche: große, ruhige Fläche zum Hineinziehen. */
+.fr-ablage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 14rem;
+  padding: 2rem;
+  border: 2px dashed var(--bs-border-color, #495057);
+  border-radius: .75rem;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color .15s, background-color .15s;
+}
+.fr-ablage:hover,
+.fr-ablage:focus-visible,
+.fr-ablage-aktiv {
+  border-color: var(--bh-reiter, #e8a33d);
+  background: rgba(127, 127, 127, .08);
+}
+.fr-ablage-gross { font-size: 1.15rem; font-weight: 600; margin-bottom: .25rem; }
+
+/* Bühne: das Bild, darüber bei Bedarf der Wartehinweis. */
+.fr-buehne { position: relative; display: inline-block; max-width: 100%; }
+.fr-leinwand {
+  max-width: 100%;
+  height: auto;
+  border-radius: .5rem;
+  /* Schachbrett wäre hier irreführend – die Bilder sind immer undurchsichtig. */
+  background: #000;
+}
+.fr-lauf {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .65);
+  color: #fff;
+  border-radius: .5rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.fr-knoepfe { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.fr-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
+
+/* Universum: Linksammlung. Eine Zeile je Programm, Lizenz als ruhiger Zusatz. */
+.uni-liste { list-style: none; padding-left: 0; margin-bottom: 0; }
+.uni-eintrag {
+  padding: .6rem 0;
+  border-top: 1px solid var(--bs-border-color, rgba(127, 127, 127, .3));
+}
+.uni-eintrag:first-child { border-top: 0; }
+.uni-name { font-weight: 600; text-decoration: none; }
+.uni-name:hover, .uni-name:focus { text-decoration: underline; }
+.uni-lizenz {
+  margin-left: .5rem;
+  font-size: .78rem;
+  opacity: .7;
+  white-space: nowrap;
+}
+.uni-zweck { font-size: .95rem; }
+.uni-hinweis { font-size: .85rem; opacity: .75; margin-top: .15rem; }

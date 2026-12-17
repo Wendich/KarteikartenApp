@@ -77,6 +77,9 @@ Die Adresse ergibt sich aus dem Pfad, klein geschrieben: `Pages/Stapel/Detail.cs
 | `Pages/Werkzeuge/` | ALLE Werkzeuge auf einer Seite `/werkzeuge/<slug>`. |
 | `Pages/Spiele/` | Webspiele, je Spiel ein Unterordner. Ohne Anmeldung spielbar. |
 | `Pages/Nachrichten/` | Reiter „Nachrichten“ `/nachrichten?quelle=<slug>`: Schlagzeilen der gewählten Quelle aus deren RSS-Feed (Quellenliste in `Index.cshtml.cs`, Lesen in `Services/NachrichtenFeeds.cs`). Ohne Anmeldung. |
+| `Pages/FotoRetten/` | Reiter „🖼️ Foto retten“ `/fotoretten`: automatische Bildrestaurierung, rechnet im Browser des Besuchers (ONNX). Ohne Anmeldung, auch für Gäste. Siehe Abschnitt „Foto retten“. |
+| `Pages/BildBearbeiten/` | Reiter „✏️ Bild bearbeiten“ `/bildbearbeiten`: Rahmenseite für PhotoCraft, aufgebaut wie `Pages/Daw/`. Nur Rahmen, kein Layout. |
+| `Pages/Universum/` | Reiter „🌌 Universum“ `/universum`: Linksammlung (Photopea und andere im Browser, LibreOffice und andere zum Herunterladen). Nur Verweise, nichts eingebettet. |
 | `Pages/Heute/` | Nur noch Weiterleitung von `/heute` auf `/wetter` (der Reiter „Heute“ ist dort aufgegangen). |
 | `Pages/Wetter/` | Reiter „Wetter“ `/wetter`: Datum, Warnungen, Jetzt, Radar, Sonne, Tagesliste, Stundendiagramm, Trend. Ohne Anmeldung. |
 | `Pages/Musik/` | Reiter „Musik erzeugen“ `/musik`: Beschreibung und Liedtext eingeben, der Server erzeugt daraus ein Lied (ACE-Step 1.5 XL auf der Grafikkarte). Nur angemeldet. |
@@ -674,6 +677,59 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Handbücher: Anmeldepflicht, Startseite, `/manuals/latency` und eine verschachtelte Geräteseite,
   das Markdown daneben, 404 bei Unbekanntem, der Verweis in der Leiste und ein echter Klick im
   Handbuch (er darf **nicht** nach `/daw/app/manuals/…` führen).
+
+## Foto retten, Bild bearbeiten, Universum (Stand 17. Dezember 2026)
+
+Drei Reiter in der Gruppe „Bilder & Software“ der Seitenleiste. Der Grundgedanke dahinter:
+**Ein Programm kann sich jeder selbst herunterladen – was nur der Server kann, ist einen guten
+Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und was verlinkt wird.
+
+### 🖼️ Foto retten (`/fotoretten`)
+- `Pages/FotoRetten/`, `Services/FotoRettenDienst.cs`, `wwwroot/js/fotoretten.js`.
+- **Nichts wird hochgeladen.** Laufzeit (onnxruntime-web) und Modelle (ONNX) liegen auf dem
+  Server, gerechnet wird im Browser des Besuchers. Deshalb keine Warteschlange, keine
+  Kernbegrenzung, keine Grenze für gleichzeitige Nutzer – der Server liefert nur Dateien aus.
+- Dateien außerhalb von Git in `~/.local/share/blueprinthub/fotoretten`
+  (`laufzeit/`, `modelle/`, `modelle.json`), Einstellung `FotoRetten:Ordner`.
+  Ausgeliefert unter `/fotoretten/dateien` mit einem Tag Zwischenspeicher.
+- **`modelle.json` steuert alles**: Welche Schritte es gibt, welche Datei dazugehört und wie
+  sie zu füttern ist (Bildgröße, Wertebereich, Art der Ausgabe). Ein Modell austauschen oder
+  nachjustieren geht damit **ohne** JavaScript-Änderung. Fehlt eine Datei, fehlt der Knopf.
+- **CSP**: `/fotoretten` bekommt in der Hausregel zusätzlich `'wasm-unsafe-eval'` und
+  `worker-src 'self' blob:` – ohne beides lässt der Browser kein WebAssembly übersetzen.
+- Fünf Schritte: Kratzer, Rauschen, Vergrößern, Gesichter, Einfärben. Lizenzen sind bewusst
+  freizügig (MIT, BSD, Apache). **GFPGAN und CodeFormer fehlen mit Absicht** – trotz
+  Apache-Etikett hängen sie an NVIDIA- bzw. S-Lab-Bedingungen, beide nur nicht kommerziell.
+  RestoreFormer++ macht dasselbe unter Apache-2.0.
+- Einrichten: `bash deploy/fotoretten/einrichten.sh`. Das Skript holt onnxruntime-web aus npm
+  (kein CDN) und die Modelle über die Hugging-Face-Schnittstelle, schreibt `modelle.json` und
+  sagt am Ende, was noch von Hand fehlt.
+
+### ✏️ Bild bearbeiten (`/bildbearbeiten`)
+- `Pages/BildBearbeiten/`, `Services/PhotoCraftDienst.cs`. **Aufbau eins zu eins wie openDAW**:
+  fertiger Build aus `~/.local/share/blueprinthub/photocraft/app` (Einstellung
+  `PhotoCraft:Ordner`), Rahmenseite ohne Layout, iframe auf `/bildbearbeiten/app/`,
+  Rückfall auf `index.html`, Isolations-Kopfzeilen (COOP/COEP/CORP) auf allem unter `/bildbearbeiten`.
+- Warum PhotoCraft und nicht miniPaint: Es ist der einzige selbst hostbare Browser-Editor mit
+  echten Reparaturwerkzeugen (Bereichsreparatur-Pinsel, Reparaturpinsel, Ausbessern,
+  Inhaltsbasiert verschieben) und mit PSD. Lizenz MIT oder Apache-2.0 – **keine**
+  Offenlegungspflicht wie bei openDAW, aber der Lizenztext muss mit (`lizenz.txt`).
+- **Zwei Punkte sind noch offen** und beim ersten Aufruf zu prüfen: ob die Browser-Fassung
+  Dateien laden und speichern kann, und ob sie ohne WebGPU startet. Beides steht in der
+  Projektdokumentation nirgends. Fällt einer der beiden negativ aus, taugt der Reiter nicht.
+- Einrichten: `bash deploy/photocraft/einrichten.sh` (holt `photocraft-web-*.zip` der neuesten
+  Veröffentlichung).
+
+### 🌌 Universum (`/universum`)
+- `Pages/Universum/` – eine reine Linksammlung, die Einträge stehen als Listen im Seitenmodell.
+- Zwei Teile: „Im Browser nutzen“ (zuerst **Photopea**) und „PC einrichten – quelloffene
+  Software“ (zuerst **LibreOffice**).
+- **Nichts wird eingebettet**, nur verlinkt – wie im Nachrichtenreiter. Ein eingebetteter
+  Fremddienst würde die IP jedes Besuchers schon beim Seitenaufruf abfließen lassen und die
+  CSP aufweichen. Alle Verweise mit `target="_blank" rel="noopener noreferrer"` und immer auf
+  die offizielle Projektseite, nie auf einen Weiterverteiler.
+- Photopea steht oben, weil es als einziger Dienst seiner Art kostenlos, ohne Konto und ohne
+  Hochladen arbeitet („never leave your device“). Es ist nicht quelloffen – das steht dabei.
 
 ## Musik erzeugen (Stand 11. Dezember 2026)
 

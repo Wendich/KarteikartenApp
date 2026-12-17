@@ -1,0 +1,116 @@
+@page
+@model Karteikarten_WebApp.Pages.FotoRetten.IndexModel
+@using Karteikarten_WebApp.Services
+@{
+    ViewData["Title"] = "Foto retten";
+}
+
+<h1 class="h3 mb-2">🖼️ Foto retten</h1>
+<p class="text-secondary">
+    Altes Familienfoto eingescannt? Hier verschwinden Kratzer, Rauschen und Unschärfe –
+    und Schwarzweiß bekommt Farbe. <strong>Dein Bild wird nicht hochgeladen.</strong>
+    Es bleibt auf deinem Rechner, gerechnet wird im Browser. Kein Konto nötig.
+</p>
+
+@if (!Model.Verfuegbar)
+{
+    <div class="alert alert-warning">
+        <strong>Noch nicht eingerichtet.</strong>
+        Auf diesem Server fehlen die Rechenbibliothek und die Modelle. Einrichten mit:
+        <code>bash deploy/fotoretten/einrichten.sh</code>
+    </div>
+}
+else if (Model.AnzahlDa == 0)
+{
+    <div class="alert alert-warning">
+        <strong>Es ist noch kein Modell eingerichtet.</strong>
+        Die Rechenbibliothek liegt bereit, aber es fehlen die Modelldateien.
+        Nachholen mit: <code>bash deploy/fotoretten/einrichten.sh</code>
+    </div>
+}
+
+<div id="fotoretten" class="fr-bereich"
+     data-dateipfad="@FotoRettenDienst.DateiPfad"
+     data-bereit="@(Model.Verfuegbar && Model.AnzahlDa > 0 ? "ja" : "nein")">
+
+    @* Bild auswählen: Hineinziehen, Anklicken oder Einfügen aus der Zwischenablage. *@
+    <div id="fr-ablage" class="fr-ablage" tabindex="0" role="button"
+         aria-label="Bild auswählen oder hierher ziehen">
+        <div class="fr-ablage-text">
+            <div class="fr-ablage-gross">Bild hierher ziehen</div>
+            <div class="text-secondary">oder klicken zum Auswählen &middot; JPG, PNG, WEBP</div>
+        </div>
+        <input type="file" id="fr-datei" accept="image/*" hidden />
+    </div>
+
+    <div id="fr-arbeit" class="fr-arbeit" hidden>
+        <div class="fr-buehne">
+            <canvas id="fr-leinwand" class="fr-leinwand"></canvas>
+            <div id="fr-lauf" class="fr-lauf" hidden>
+                <div class="spinner-border" role="status" aria-hidden="true"></div>
+                <div id="fr-lauf-text" class="mt-2">Einen Moment …</div>
+            </div>
+        </div>
+
+        <div class="fr-knoepfe">
+            @foreach (var schritt in Model.Schritte)
+            {
+                var da = Model.Vorhanden.Contains(schritt.Schluessel);
+                <button type="button" class="btn @(da ? "btn-outline-primary" : "btn-outline-secondary") fr-schritt"
+                        data-schritt="@schritt.Schluessel"
+                        disabled="@(!da)"
+                        title="@(da ? schritt.Beschreibung : "Dieses Modell ist auf dem Server noch nicht eingerichtet.")">
+                    @schritt.Knopf
+                </button>
+            }
+        </div>
+
+        <div class="fr-leiste">
+            <button type="button" id="fr-zurueck" class="btn btn-outline-secondary btn-sm" disabled>
+                ↩️ Schritt zurück
+            </button>
+            <button type="button" id="fr-original" class="btn btn-outline-secondary btn-sm">
+                👁️ Original zeigen
+            </button>
+            <button type="button" id="fr-neu" class="btn btn-outline-secondary btn-sm">
+                🗑️ Anderes Bild
+            </button>
+            <span class="flex-grow-1"></span>
+            <button type="button" id="fr-speichern" class="btn btn-success btn-sm">
+                💾 Herunterladen
+            </button>
+        </div>
+
+        <p id="fr-meldung" class="text-secondary small mt-2" role="status" aria-live="polite"></p>
+    </div>
+</div>
+
+<details class="mt-4">
+    <summary>Was hier rechnet – und unter welcher Lizenz</summary>
+    <p class="text-secondary small mt-2">
+        Alle Verfahren sind quelloffen und frei verwendbar. Die Modelle liegen auf diesem Server
+        und werden einmalig in deinen Browser geladen; danach bleiben sie im Zwischenspeicher.
+    </p>
+    <ul class="small">
+        @foreach (var schritt in Model.Schritte)
+        {
+            <li>
+                <strong>@schritt.Knopf</strong> – @schritt.Beschreibung<br />
+                @schritt.Modell, @schritt.Lizenz
+                (<a href="@schritt.Quelle" target="_blank" rel="noopener noreferrer">Quelle</a>)
+                @if (!Model.Vorhanden.Contains(schritt.Schluessel))
+                {
+                    <em class="text-secondary"> – auf diesem Server noch nicht eingerichtet</em>
+                }
+            </li>
+        }
+    </ul>
+    <p class="text-secondary small">
+        Für Handarbeit – einzelne Risse, störende Gegenstände, Montagen – gibt es den Reiter
+        <a asp-page="/BildBearbeiten/Index" target="_blank" rel="noopener">✏️ Bild bearbeiten</a>.
+    </p>
+</details>
+
+@section Scripts {
+    <script src="~/js/fotoretten.js" asp-append-version="true"></script>
+}
