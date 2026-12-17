@@ -62,7 +62,9 @@ else
                         <span class="plan-karte-name">@haus.Name</span>
                         <span class="plan-karte-ort">@haus.OrtZeile</span>
                         <span class="plan-karte-zahl">
-                            @haus.Blaetter.Count Blätter · @haus.Fotos.Count @(haus.Fotos.Count == 1 ? "Aufnahme" : "Aufnahmen")
+                            @haus.Blaetter.Count Blätter@(haus.Fotos.Count > 0
+                                ? $" · {haus.Fotos.Count} {(haus.Fotos.Count == 1 ? "Aufnahme" : "Aufnahmen")}"
+                                : " · nur Zeichnungen")
                         </span>
                     </a>
                 </li>

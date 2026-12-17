@@ -374,93 +374,117 @@ def main():
         }
     }
 
+    # Zwei Durchgaenge. Zu vielen Bauwerken hat Commons nur Zeichnungen und keine einzige
+    # Aufnahme (in Washington, D.C. gilt das fuer fast alle). Haeuser MIT Foto sind schoener,
+    # weil die Uebersicht dann das Haus zeigt und nicht einen Grundriss - also kommen sie
+    # zuerst. Reicht das nicht fuer die gewuenschte Zahl, fuellen die reinen Planbauwerke auf;
+    # ihre Vorschau ist dann das erste Blatt.
     gebaeude = []
     geladen_bytes = 0
-    for eintrag in reihe:
-        if len(gebaeude) >= werte.anzahl:
-            break
-        praefix = eintrag["praefix"]
-        try:
-            alle = dateien_zum_bauwerk(praefix)
-        except RuntimeError as fehler:
-            print(f"  uebersprungen ({fehler}): {eintrag['name']}")
-            continue
-        blaetter = bestes_je_blatt(alle, praefix)[:werte.blaetter]
-        fotos = fotos_finden(alle, praefix)[:werte.fotos]
-        if len(blaetter) < 3 or not fotos:
-            continue
+    zurueckgestellt = []
+    # Nicht endlos abfragen: Jede Pruefung kostet einen Aufruf bei Commons.
+    hoechstens_pruefen = max(60, werte.anzahl * 4)
+    geprueft = 0
 
-        schluessel = schluessel_aus_kennung(eintrag["kennung"], eintrag["name"])
-        unterordner = os.path.join("habs", schluessel)
-        try:
-            gross = bildangaben([b[1] for b in blaetter] + fotos, werte.breite)
-            klein = bildangaben([b[1] for b in blaetter] + fotos, 480)
-        except RuntimeError as fehler:
-            print(f"  uebersprungen ({fehler}): {eintrag['name']}")
-            continue
+    for durchgang in (1, 2):
+        quelle = reihe if durchgang == 1 else zurueckgestellt
+        for eintrag in quelle:
+            if len(gebaeude) >= werte.anzahl:
+                break
+            if durchgang == 1:
+                if geprueft >= hoechstens_pruefen:
+                    break
+                geprueft += 1
+                praefix = eintrag["praefix"]
+                try:
+                    alle = dateien_zum_bauwerk(praefix)
+                except RuntimeError as fehler:
+                    print(f"  uebersprungen ({fehler}): {eintrag['name']}", flush=True)
+                    continue
+                blaetter = bestes_je_blatt(alle, praefix)[:werte.blaetter]
+                fotos = fotos_finden(alle, praefix)[:werte.fotos]
+                if len(blaetter) < 3:
+                    continue
+                if not fotos:
+                    zurueckgestellt.append((eintrag, blaetter, []))
+                    continue
+            else:
+                eintrag, blaetter, fotos = eintrag
+                praefix = eintrag["praefix"]
 
-        blatt_liste = []
-        for nr, datei, von in blaetter:
-            g, k = gross.get(datei), klein.get(datei)
-            if not g or not k:
+            schluessel = schluessel_aus_kennung(eintrag["kennung"], eintrag["name"])
+            unterordner = os.path.join("habs", schluessel)
+            try:
+                gross = bildangaben([b[1] for b in blaetter] + fotos, werte.breite)
+                klein = bildangaben([b[1] for b in blaetter] + fotos, 480)
+            except RuntimeError as fehler:
+                print(f"  uebersprungen ({fehler}): {eintrag['name']}")
                 continue
-            ziel_gross = f"{unterordner}/blatt-{nr:02d}.jpg"
-            ziel_klein = f"{unterordner}/blatt-{nr:02d}-klein.jpg"
-            groesse = laden(g["thumburl"], os.path.join(bilder_ordner, ziel_gross))
-            if not groesse:
+
+            blatt_liste = []
+            for nr, datei, von in blaetter:
+                g, k = gross.get(datei), klein.get(datei)
+                if not g or not k:
+                    continue
+                ziel_gross = f"{unterordner}/blatt-{nr:02d}.jpg"
+                ziel_klein = f"{unterordner}/blatt-{nr:02d}-klein.jpg"
+                groesse = laden(g["thumburl"], os.path.join(bilder_ordner, ziel_gross))
+                if not groesse:
+                    continue
+                geladen_bytes += groesse
+                geladen_bytes += laden(k["thumburl"], os.path.join(bilder_ordner, ziel_klein))
+                blatt_liste.append({
+                    "nummer": nr, "vonBlaettern": von,
+                    "datei": ziel_gross, "vorschau": ziel_klein,
+                    "breite": g.get("thumbwidth", 0), "hoehe": g.get("thumbheight", 0),
+                    "quelle": g.get("descriptionurl", ""),
+                })
+
+            foto_liste = []
+            for lauf, datei in enumerate(fotos, start=1):
+                g, k = gross.get(datei), klein.get(datei)
+                if not g or not k:
+                    continue
+                ziel_gross = f"{unterordner}/foto-{lauf:02d}.jpg"
+                ziel_klein = f"{unterordner}/foto-{lauf:02d}-klein.jpg"
+                groesse = laden(g["thumburl"], os.path.join(bilder_ordner, ziel_gross))
+                if not groesse:
+                    continue
+                geladen_bytes += groesse
+                geladen_bytes += laden(k["thumburl"], os.path.join(bilder_ordner, ziel_klein))
+                foto_liste.append({
+                    "datei": ziel_gross, "vorschau": ziel_klein,
+                    "breite": g.get("thumbwidth", 0), "hoehe": g.get("thumbheight", 0),
+                    "quelle": g.get("descriptionurl", ""),
+                })
+
+            if len(blatt_liste) < 3:
                 continue
-            geladen_bytes += groesse
-            geladen_bytes += laden(k["thumburl"], os.path.join(bilder_ordner, ziel_klein))
-            blatt_liste.append({
-                "nummer": nr, "vonBlaettern": von,
-                "datei": ziel_gross, "vorschau": ziel_klein,
-                "breite": g.get("thumbwidth", 0), "hoehe": g.get("thumbheight", 0),
-                "quelle": g.get("descriptionurl", ""),
+
+            beispiel = gross.get(blaetter[0][1], {}).get("extmetadata", {})
+            gebaeude.append({
+                "schluessel": schluessel,
+                "sammlung": "habs",
+                "name": eintrag["name"],
+                "adresse": eintrag["adresse"],
+                "ort": eintrag["ort"],
+                "landkreis": eintrag["landkreis"],
+                "bundesstaat": eintrag["bundesstaat"],
+                "land": "Vereinigte Staaten",
+                "kennung": "HABS " + eintrag["kennung"],
+                "datierung": text_aus_html(beispiel.get("DateTimeOriginal", {}).get("value", "")),
+                "beteiligte": text_aus_html(beispiel.get("ImageDescription", {}).get("value", ""))[:400],
+                "lizenz": text_aus_html(beispiel.get("LicenseShortName", {}).get("value", "")) or "Gemeinfrei",
+                # Gibt es eine Aufnahme, zeigt die Uebersicht das Haus; sonst das erste Blatt.
+                "vorschau": (foto_liste[0] if foto_liste else blatt_liste[0])["vorschau"],
+                "blaetter": blatt_liste,
+                "fotos": foto_liste,
             })
-
-        foto_liste = []
-        for lauf, datei in enumerate(fotos, start=1):
-            g, k = gross.get(datei), klein.get(datei)
-            if not g or not k:
-                continue
-            ziel_gross = f"{unterordner}/foto-{lauf:02d}.jpg"
-            ziel_klein = f"{unterordner}/foto-{lauf:02d}-klein.jpg"
-            groesse = laden(g["thumburl"], os.path.join(bilder_ordner, ziel_gross))
-            if not groesse:
-                continue
-            geladen_bytes += groesse
-            geladen_bytes += laden(k["thumburl"], os.path.join(bilder_ordner, ziel_klein))
-            foto_liste.append({
-                "datei": ziel_gross, "vorschau": ziel_klein,
-                "breite": g.get("thumbwidth", 0), "hoehe": g.get("thumbheight", 0),
-                "quelle": g.get("descriptionurl", ""),
-            })
-
-        if len(blatt_liste) < 3 or not foto_liste:
-            continue
-
-        beispiel = gross.get(blaetter[0][1], {}).get("extmetadata", {})
-        gebaeude.append({
-            "schluessel": schluessel,
-            "sammlung": "habs",
-            "name": eintrag["name"],
-            "adresse": eintrag["adresse"],
-            "ort": eintrag["ort"],
-            "landkreis": eintrag["landkreis"],
-            "bundesstaat": eintrag["bundesstaat"],
-            "land": "Vereinigte Staaten",
-            "kennung": "HABS " + eintrag["kennung"],
-            "datierung": text_aus_html(beispiel.get("DateTimeOriginal", {}).get("value", "")),
-            "beteiligte": text_aus_html(beispiel.get("ImageDescription", {}).get("value", ""))[:400],
-            "lizenz": text_aus_html(beispiel.get("LicenseShortName", {}).get("value", "")) or "Gemeinfrei",
-            "vorschau": foto_liste[0]["vorschau"],
-            "blaetter": blatt_liste,
-            "fotos": foto_liste,
-        })
-        verzeichnis_schreiben(werte.ziel, sammlung, gebaeude)
-        print(f"  [{len(gebaeude):>3}/{werte.anzahl}] {eintrag['name']} ({eintrag['ort']}, "
-              f"{eintrag['bundesstaat']}) - {len(blatt_liste)} Blaetter, {len(foto_liste)} Fotos, "
-              f"bisher {geladen_bytes // 1048576} MB", flush=True)
+            verzeichnis_schreiben(werte.ziel, sammlung, gebaeude)
+            print(f"  [{len(gebaeude):>3}/{werte.anzahl}] {eintrag['name']} ({eintrag['ort']}, "
+                  f"{eintrag['bundesstaat']}) - {len(blatt_liste)} Blaetter, "
+                  f"{len(foto_liste) or 'keine'} Fotos, "
+                  f"bisher {geladen_bytes // 1048576} MB", flush=True)
 
     pfad = verzeichnis_schreiben(werte.ziel, sammlung, gebaeude)
 
