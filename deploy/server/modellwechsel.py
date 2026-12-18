@@ -28,6 +28,30 @@ PROXY = "blueprinthub-modellzugang.service"
 # "cpus"/"faeden" aufweiten; "mems" regelt davon unabhaengig die RAM-Knoten.
 KERNE_STANDARD = "48-95"
 FAEDEN_STANDARD = "24"
+# Ladeart (--load-mode): wie llama.cpp die Gewichtsdatei in den Speicher holt.
+#   none  Normal lesen. Die Daten liegen danach doppelt im Speicher, einmal im
+#         Dateizwischenspeicher des Kernels und einmal im Modellspeicher. Fuer die kleinen
+#         Modelle seit jeher so und bewaehrt - sie sind klein genug, dass das nicht stoert.
+#   dio   DirectIO: liest am Dateizwischenspeicher vorbei direkt in den Modellspeicher.
+#         Richtig fuer grosse Modelle, die gerade noch in den Arbeitsspeicher passen.
+#         Gemessen am 18.12.2026 (Neustart des Servers, Qwen3-235B mit "none"): 2 x 97 GB
+#         passen nicht in 168 GB, also raeumte der Kernel dauernd auf (kswapd ueber zwei
+#         Minuten Rechenzeit, 212 Mio. weggeworfene Speicherseiten), und 3 GB wurden auf die
+#         Platte ausgelagert - auch Teile der Website.
+#   mmap  Datei nur einblenden und beim Rechnen stueckweise von der SSD holen. Die EINZIGE
+#         Art, mit der ein Modell laufen kann, das groesser ist als der Arbeitsspeicher.
+#         Mit "none" wuerde so eines beim Laden scheitern.
+LADEART_STANDARD = "none"
+# Umordnen der Gewichte beim Laden (--repack; llama.cpp hat es von Haus aus an, "--no-repack"
+# schaltet es ab). Das Umordnen macht das spaetere Rechnen auf der CPU schneller, kostet aber
+# Ladezeit auf genau EINEM Kern - das Einlesen selbst ist in llama.cpp nicht auf mehrere Kerne
+# verteilt, "-t" gilt nur fuers Rechnen. Beim Neustart am 18.12.2026 brauchte Qwen3-235B ueber
+# 20 Minuten, davon 1177 s reine Nutzerzeit gegen nur 33 s Systemzeit: die Zeit ging also fast
+# vollstaendig in Rechenarbeit des Programms, nicht ins Lesen (die Platte stand zuletzt bei
+# 0 MB/s). Das Umordnen ist dafuer die naheliegende Erklaerung, bewiesen ist es nicht (perf
+# braucht hier root). Abschalten ist ein TAUSCH: schnelleres Laden gegen moeglicherweise
+# langsameres Antworten - vor einer Umstellung beides messen.
+UMORDNEN_STANDARD = True
 MODELS = {
     "qwen35b": {
         "name": "Qwen 3.5 35B-A3B (Q6_K)",
@@ -127,7 +151,13 @@ MODELS = {
         # ncmoe 94 = alle Expertenschichten auf der CPU; auf der Grafikkarte bleiben Attention
         # und KV. Startwerte, noch nicht gemessen – nach dem ersten Laden nachziehen.
         "ngl": "99", "ncmoe": "94", "mems": "0,1", "ctx": "16384",
+        # 97 GiB passen in die 152 GB RAM, aber nicht zweimal: deshalb DirectIO statt "none".
+        "ladeart": "dio",
         "frueher": [
+            # Bis zum 18.12.2026 wurde mit "--load-mode none" geladen. Ein so gestarteter
+            # Container darf weiterlaufen, damit der Wechselmanager ihn nicht als "veraendert"
+            # abweist; erst beim naechsten Start gilt "dio".
+            {"ngl": "99", "ctx": "16384", "ncmoe": "94", "mems": "0,1", "ladeart": "none"},
             # VERSUCH VOM 17.12.2026, RUECKGAENGIG GEMACHT - nicht noch einmal probieren:
             # Mit allen 94 Expertenlagen auf dem Prozessor war die Grafikkarte im Leerlauf nur
             # mit 8,10 von 15,98 GiB belegt. Sechs Lagen auf die Karte zu legen (ncmoe 88)
@@ -137,7 +167,7 @@ MODELS = {
             # Betreiber empfand es im Gespraech ebenfalls als langsamer. Kein Wunder: Die
             # Karte fasst nur 6 von 94 Lagen, und bei 89 % Belegung bleibt dem Speicherpool
             # fuer lange Eingaben kaum noch Luft. Geblieben ist ncmoe 94.
-            {"ngl": "99", "ctx": "16384", "ncmoe": "88", "mems": "0,1"},
+            {"ngl": "99", "ctx": "16384", "ncmoe": "88", "mems": "0,1", "ladeart": "none"},
         ],
         "params": (235093634560, 235093634560),
         # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
@@ -169,11 +199,16 @@ MODELS = {
         ]),
         # 360 GiB auf der Platte, also weit mehr als die 152 GB Arbeitsspeicher: llama.cpp
         # bildet die Datei in den Speicher ein (mmap) und holt sich beim Rechnen nur die Teile
-        # von der SSD, die es braucht. Das geht, weil je Token nur 8 von 384 Experten gefragt
+        # von der SSD, die es braucht. ACHTUNG, bis 18.12.2026 war das ein Widerspruch: der
+        # Startbefehl setzte fest "--load-mode none", also OHNE mmap - damit haette dieses
+        # Modell beim Laden scheitern muessen, weil 360 GB nicht in 152 GB RAM passen.
+        # Geladen worden ist Kimi noch nie, deshalb ist es nie aufgefallen. Jetzt steht hier
+        # "ladeart": "mmap", damit der Startbefehl zum Kommentar passt. Das geht, weil je Token nur 8 von 384 Experten gefragt
         # sind – kostet aber Tempo. Mit unter einem Token je Sekunde ist zu rechnen.
         # Aufbau DeepSeek-V3 (MLA): 61 Schichten, KV-Cache nur rund 69 KiB/Token, 16k also 1,1 GB.
         # Startwerte, noch nicht gemessen.
         "ngl": "99", "ncmoe": "61", "mems": "0,1", "ctx": "16384",
+        "ladeart": "mmap",
         "frueher": [],
         "params": (1026408232448, 1026408232448),
         # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
@@ -227,6 +262,8 @@ MODELS = {
         # 93 Schichten, KV-Cache rund 186 KiB/Token, 16k also etwa 2,9 GB.
         # Startwerte, noch nicht gemessen.
         "ngl": "99", "ncmoe": "93", "mems": "0,1", "ctx": "16384",
+        # Groesser als der Arbeitsspeicher, also wie Kimi nur mit mmap denkbar.
+        "ladeart": "mmap",
         "frueher": [],
         "params": (2446182725504, 2446182725504),
         # Einlesen von der SSD dauert; die ueblichen 20 Minuten reichen nicht.
@@ -354,12 +391,16 @@ def ctx(name):
 
 
 def varianten(name, laufend):
-    """Erlaubte (ngl, ctx, ncmoe, mems): neue Container nur die aktuelle Vorgabe, laufende auch fruehere.
-    Fehlen ncmoe/mems in einem frueheren Eintrag, gelten die aktuellen Werte."""
+    """Erlaubte (ngl, ctx, ncmoe, mems, ladeart, umordnen): neue Container nur die aktuelle
+    Vorgabe, laufende auch fruehere. Was in einem frueheren Eintrag fehlt, wird aus der
+    aktuellen Vorgabe ergaenzt."""
     model = ALL[name]
-    erlaubt = [(model["ngl"], ctx(name), model["ncmoe"], model["mems"])]
+    jetzt = (model["ngl"], ctx(name), model["ncmoe"], model["mems"],
+             model.get("ladeart", LADEART_STANDARD), model.get("umordnen", UMORDNEN_STANDARD))
+    erlaubt = [jetzt]
     if laufend:
-        erlaubt += [(v["ngl"], v["ctx"], v.get("ncmoe", model["ncmoe"]), v.get("mems", model["mems"]))
+        erlaubt += [(v["ngl"], v["ctx"], v.get("ncmoe", jetzt[2]), v.get("mems", jetzt[3]),
+                     v.get("ladeart", jetzt[4]), v.get("umordnen", jetzt[5]))
                     for v in model.get("frueher", [])]
     return erlaubt
 
@@ -419,18 +460,21 @@ def validate(container, legacy=False, laufend=False):
     args = container["Args"]
     checks = {"--api-key-file": "/secrets/api-key", "-c": "", "-ngl": "",
               "-ncmoe": "", "-t": ALL[name].get("faeden", FAEDEN_STANDARD), "-fa": "off",
-              "--load-mode": "none", "--port": "8080" if legacy else "8081",
+              "--load-mode": "", "--port": "8080" if legacy else "8081",
               "--host": "0.0.0.0" if legacy else "127.0.0.1"}
     if not legacy or name == "122b":
         checks.update({"-np": "1", "-b": "512", "-ub": "128"})
-    fest = {k: v for k, v in checks.items() if k not in ("-c", "-ngl", "-ncmoe")}
+    fest = {k: v for k, v in checks.items()
+            if k not in ("-c", "-ngl", "-ncmoe", "--load-mode")}
     if any(option(args, k) != v for k, v in fest.items()) or (
-            (option(args, "-ngl"), option(args, "-c"), option(args, "-ncmoe"), mems)
+            (option(args, "-ngl"), option(args, "-c"), option(args, "-ncmoe"), mems,
+             option(args, "--load-mode"), "--no-repack" not in args)
             not in varianten(name, laufend or legacy)):
         raise Refused("Kontext-, Slot-, Offload- oder API-Konfiguration wurde veraendert.")
     if not all(flag in args for flag in ["--jinja", "--no-mmproj"]):
         raise Refused("Erforderliche Modellargumente fehlen.")
-    expected_args = set(checks) | {"-m", "--alias", "-hf", "--jinja", "--no-mmproj"}
+    expected_args = set(checks) | {"-m", "--alias", "-hf", "--jinja", "--no-mmproj",
+                                   "--no-repack"}
     if any(arg.startswith("-") and arg not in expected_args for arg in args):
         raise Refused("Unerwartete Modellargumente; kein automatisches Ueberschreiben.")
     policy = host["RestartPolicy"]["Name"]
@@ -558,7 +602,9 @@ def create(name):
             "-ngl", model["ngl"], "-ncmoe", model["ncmoe"],
             "-t", model.get("faeden", FAEDEN_STANDARD), "-c", ctx(name),
             "-np", "1", "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
-            "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
+            "--load-mode", model.get("ladeart", LADEART_STANDARD),
+            *([] if model.get("umordnen", UMORDNEN_STANDARD) else ["--no-repack"]),
+            "--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "127.0.0.1", "--port", "8081")
 
 

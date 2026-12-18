@@ -20,7 +20,10 @@ def container(name="122b", legacy=False):
             "-ncmoe", model["ncmoe"], "-t", model.get("faeden", manager.FAEDEN_STANDARD),
             "-c", manager.ctx(name), "-np", "1",
             "-b", "512", "-ub", "128", "-fa", "off", "--no-mmproj",
-            "--load-mode", "none", "--jinja", "--api-key-file", "/secrets/api-key",
+            "--load-mode", model.get("ladeart", manager.LADEART_STANDARD)]
+    if not model.get("umordnen", manager.UMORDNEN_STANDARD):
+        args.append("--no-repack")
+    args += ["--jinja", "--api-key-file", "/secrets/api-key",
             "--host", "0.0.0.0" if legacy else "127.0.0.1",
             "--port", "8080" if legacy else "8081"]
     if legacy and name == "122b":
