@@ -431,6 +431,196 @@
         pointer-events: none;
         background: linear-gradient(to bottom, #04040a 0%, rgba(4, 4, 10, .78) 40%, rgba(4, 4, 10, 0) 100%);
     }
+
+    /* ---------- Roehre ----------
+       Ein gruen leuchtender Bildschirm hinter gewoelbtem Glas, wie die Terminals in
+       Fallout. Es ist keine zweite Meldungsliste: dieselben Eintraege wie in der
+       Liste bekommen nur ein anderes Kleid. Aufgebaut wie ein echtes Geraet:
+         - die Buehne ist das Glas (Rundung, dunkle Ecken, Hintergrundleuchten),
+         - die Ebene ist die Schrift, die darin rollt,
+         - der Schleier darueber traegt das Zeilenraster und den Eckschatten,
+         - ::after ist das Band, das langsam von oben nach unten wandert.
+       Alle Farben haengen an --phosphor; eine Zeile aendert die Roehre von Gruen
+       auf Bernstein. */
+
+    .roehre-kopf, .roehre-fuss { display: none; }
+
+    /* Rahmen um die Roehre: ein schmaler dunkler Rand, damit das runde Glas nicht
+       unmittelbar im Sternenhimmel haengt. */
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="roehre"]) {
+        padding: .4rem;
+        background: linear-gradient(#171a16, #0a0c09);
+    }
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht="roehre"]) { height: 100%; }
+
+    .meldungen-buehne[data-ansicht="roehre"] {
+        --phosphor: 77, 255, 155;
+        position: relative;
+        height: 100%;
+        overflow: hidden;
+        border-radius: 1.1rem;
+        /* Die Mitte leuchtet, zu den Raendern hin wird es schwarz: so wirkt die
+           Flaeche gewoelbt, ohne dass das Bild verzerrt werden muss. */
+        background:
+            radial-gradient(130% 115% at 50% 46%,
+                rgba(var(--phosphor), .10) 0%,
+                rgba(var(--phosphor), .04) 38%,
+                #04100a 72%,
+                #010603 100%);
+        box-shadow:
+            inset 0 0 3.5rem rgba(0, 0, 0, .85),
+            inset 0 0 .5rem rgba(var(--phosphor), .14),
+            0 0 2.5rem rgba(var(--phosphor), .07);
+        font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    }
+
+    /* Die Schrift. Der Schein kommt aus drei gestaffelten Schatten: ein enger fuer
+       die Kante, zwei weite fuer das Nachleuchten der Bildroehre. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: .9rem 1.2rem 2rem;
+        color: rgb(var(--phosphor));
+        font-size: .92em;
+        line-height: 1.5;
+        letter-spacing: .01em;
+        text-shadow:
+            0 0 .12rem rgba(var(--phosphor), .9),
+            0 0 .7rem rgba(var(--phosphor), .45),
+            0 0 1.8rem rgba(var(--phosphor), .2);
+        scrollbar-width: none;
+        animation: roehre-flimmern 7s infinite;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+
+    /* Kopf: drei Zeilen Geraeteanzeige, danach ein Strich quer ueber den Schirm. */
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss {
+        display: block;
+        font-size: .8em;
+        letter-spacing: .08em;
+        opacity: .8;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf { margin-bottom: .7rem; }
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss { margin-top: .9rem; }
+    .roehre-kopf-linie {
+        display: block;
+        height: 1px;
+        margin: .45rem 0 0;
+        background: rgb(var(--phosphor));
+        box-shadow: 0 0 .5rem rgba(var(--phosphor), .6);
+        opacity: .55;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss .roehre-kopf-linie { margin: 0 0 .45rem; }
+    /* Das blinkende Kaestchen am Zeilenende, wie es ein Terminal stehen laesst. */
+    .roehre-cursor {
+        display: inline-block;
+        width: .6em;
+        height: 1em;
+        margin-left: .35em;
+        vertical-align: -.12em;
+        background: rgb(var(--phosphor));
+        box-shadow: 0 0 .5rem rgba(var(--phosphor), .8);
+        animation: roehre-blinken 1.1s steps(1) infinite;
+    }
+
+    /* Die Meldungen: je Zeile ein Pfeil davor, wie eine Auswahlliste im Terminal. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li {
+        position: relative;
+        border: none;
+        padding: .14rem 0 .14rem 1.5em;
+        max-width: 72em;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
+        content: ">";
+        position: absolute;
+        left: .3em;
+        top: .14rem;
+        opacity: .65;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel {
+        display: inline;
+        color: rgb(var(--phosphor));
+        font-weight: 600;
+        padding: 0 .15em;
+    }
+    /* Angewaehlt wird nicht farbig hervorgehoben, sondern umgedreht: gruener Balken,
+       dunkle Schrift. Genau so markieren diese Terminals eine Zeile. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel:hover,
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel:focus {
+        background: rgb(var(--phosphor));
+        color: #02140a;
+        text-shadow: none;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-zeit {
+        color: rgba(var(--phosphor), .55) !important;
+        font-size: .78em;
+        letter-spacing: .05em;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-text {
+        color: rgba(var(--phosphor), .62) !important;
+        font-size: .8em;
+        margin-top: .1rem;
+    }
+
+    /* Der Schleier: Zeilenraster und dunkle Ecken. Liegt ueber der Schrift und
+       faengt keine Maus ab. 3 Punkte Abstand, damit das Raster auch auf feinen
+       Bildschirmen noch zu sehen ist und nicht zu Grau verschwimmt. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        border-radius: inherit;
+        background:
+            repeating-linear-gradient(to bottom,
+                rgba(0, 0, 0, .38) 0, rgba(0, 0, 0, .38) 1px,
+                rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
+            radial-gradient(135% 115% at 50% 50%,
+                rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .45) 80%, rgba(0, 0, 0, .8) 100%);
+    }
+
+    /* Das helle Band, das in echten Roehren langsam durchs Bild laeuft. */
+    .meldungen-buehne[data-ansicht="roehre"]::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 22%;
+        z-index: 2;
+        pointer-events: none;
+        background: linear-gradient(to bottom,
+            rgba(var(--phosphor), 0) 0%,
+            rgba(var(--phosphor), .055) 50%,
+            rgba(var(--phosphor), 0) 100%);
+        animation: roehre-band 8s linear infinite;
+    }
+
+    @@keyframes roehre-band {
+        from { transform: translateY(-100%); }
+        to   { transform: translateY(460%); }
+    }
+    /* Sehr zurueckhaltend: die Helligkeit sackt nur zweimal je Durchlauf kurz ab.
+       Mehr wuerde beim Lesen stoeren. */
+    @@keyframes roehre-flimmern {
+        0%, 42%, 46%, 71%, 74%, 100% { opacity: 1; }
+        44% { opacity: .9; }
+        72.5% { opacity: .95; }
+    }
+    @@keyframes roehre-blinken {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+    }
+    @@media (prefers-reduced-motion: reduce) {
+        .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene,
+        .meldungen-buehne[data-ansicht="roehre"]::after,
+        .roehre-cursor { animation: none; }
+    }
 </style>
 
 <div class="container my-4" style="max-width: 900px;">
@@ -449,6 +639,7 @@
                 <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
             </div>
 
             <div class="infasivview-fenster">
@@ -502,6 +693,18 @@
                                 *@
                                 <div class="meldungen-buehne" data-ansicht="liste">
                                     <div class="meldungen-ebene">
+                                        @*
+                                            Kopf und Fuss gehoeren allein zur Ansicht „Roehre“ und stehen
+                                            sonst auf display: none. Sie liegen bewusst IN der Ebene, also
+                                            im Rollbereich: so braucht der Kopf keine feste Hoehe, an der
+                                            sich die Polsterung darunter ausrichten muesste.
+                                        *@
+                                        <div class="roehre-kopf" aria-hidden="true">
+                                            <div>BLUEPRINTHUB RECHENWERK &#8212; EINHEIT 101</div>
+                                            <div>NACHRICHTENABRUF: @Model.Aktuell.Name.ToUpperInvariant() / @Model.Aktuell.Gruppe.ToUpperInvariant()</div>
+                                            <div>@Model.Meldungen.Count EINTR&#196;GE &#8212; STAND @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</div>
+                                            <div class="roehre-kopf-linie"></div>
+                                        </div>
                                         <ul class="meldungen-liste list-unstyled mb-0">
                                             @foreach (var m in Model.Meldungen)
                                             {
@@ -518,8 +721,14 @@
                                                 </li>
                                             }
                                         </ul>
+                                        <div class="roehre-fuss" aria-hidden="true">
+                                            <span class="roehre-kopf-linie"></span>
+                                            <div>&gt; ENDE DER LISTE<span class="roehre-cursor"></span></div>
+                                        </div>
                                     </div>
-                                    @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt. *@
+                                    @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt;
+                                       in der Roehre traegt dasselbe Feld das Zeilenraster und den Schatten
+                                       in den Ecken. *@
                                     <div class="meldungen-schleier" aria-hidden="true"></div>
                                 </div>
                             }
@@ -560,6 +769,9 @@
         Ein Tipp auf den rechten Rand der Tafel blättert vor, auf den linken zurück;
         mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
+        Oben links wählst du die Darstellung: „Liste“, „Zeitung“ in Spalten, „Sternenlauf“
+        nach hinten gekippt oder „▣ Röhre“ – ein grün leuchtender Bildschirm, wie ihn alte
+        Rechner hatten. Die gewählte Darstellung merkt sich der Browser.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters – bei Digg aus dessen
         Nachrichten-Sitemap, denn einen Feed gibt es dort nicht –, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
@@ -642,12 +854,14 @@
         }
         function adresse(i) { return eintraege[i].getAttribute("href"); }
 
-        /* ---------- Ansicht (Liste, Kacheln, Zeitung, Sternenlauf) ---------- */
+        /* ---------- Ansicht (Liste, Zeitung, Sternenlauf, Roehre) ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
             document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
             document.querySelectorAll(".meldungen-ebene").forEach(e => {
-                if (modus === "sternenlauf") { e.setAttribute("tabindex", "0"); }
+                // Sternenlauf und Roehre rollen in sich selbst statt mit der Seite;
+                // ohne tabindex liesse sich darin mit der Tastatur nicht blaettern.
+                if (modus === "sternenlauf" || modus === "roehre") { e.setAttribute("tabindex", "0"); }
                 else { e.removeAttribute("tabindex"); }
             });
             knoepfe.forEach(k => {
