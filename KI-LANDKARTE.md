@@ -459,6 +459,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
   Ebene aendern. Das Feld fuellt die ganze Tafel (`height: 100%` ueber die Kette
   `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).
+  **Vorlauf** (22.12.2026): `.meldungen-buehne[data-ansicht^="stern"] .meldungen-liste` hat
+  `margin-top: min(9.5em, 58vh)` - der Platz von rund zwei Meldungen, bevor die erste kommt,
+  damit der Strom anlaeuft statt fertig dazustehen. Bewusst am Listenanfang und nicht am
+  `padding` der Ebene: so bleibt in der Sternenroehre die Kopfzeile des Geraets oben stehen
+  und der leere Weg kommt dahinter.
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
@@ -467,8 +472,21 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `preserveAspectRatio="none"`) -
   **kein** Verzerren des Bildes, damit Schrift scharf bleibt und Links dort anklickbar sind,
   wo sie stehen. Darum `border-radius: 0` und **kein** Schlagschatten nach aussen (die Maske
-  schnitte ihn ab). `.meldungen-schleier` traegt Zeilenraster (1 px auf 3 px) und dunkle Ecken,
-  `::after` das wandernde Helligkeitsband, `.meldungen-ebene` ein leichtes Flimmern. Alle
+  schnitte ihn ab). **Die Schirmflaeche ist durchsichtig** (seit 22.12.2026): der Sternenhimmel der Seite
+  scheint durch, es gibt keinen leuchtenden Kasten mehr. `.meldungen-schleier` traegt darum
+  nur noch die dunklen Raender (in der Mitte voellig klar) und die Spiegelung; das wandernde
+  Helligkeitsband gehoerte zur Glasflaeche und ist weg. Das **Zeilenraster steckt jetzt in der
+  Schrift**: `background-clip: text` mit einem `repeating-linear-gradient` (2 px hell, 1 px
+  gedaempft) auf `.meldung-titel`, `.meldung-text`, `.meldung-zeit`, `.roehre-kopf`,
+  `.roehre-fuss` und dem `>`-Pfeil, Farben je Textsorte nur ueber `--streifen-hell` /
+  `--streifen-dunkel`. Dazu gehoert zwingend `-webkit-text-fill-color: transparent` (sonst
+  laege die Schriftfarbe darueber, und es haengelt Bootstraps `.text-muted` mit seinem
+  `!important` aus). **Merke:** keine spaetere Regel darf diesen Elementen wieder ein `color`
+  geben - genau das stand erst noch weiter unten und hat die Streifen zugedeckt. Der
+  `text-shadow`-Hof bleibt ungestreift, weil er nach der Form des Buchstabens gezeichnet wird
+  und nicht nach seiner Fuellung. Beim Ueberfahren wird auf `background-clip: border-box`
+  zurueckgeschaltet, sonst waere die umgedrehte Zeile unsichtbar.
+  `.meldungen-ebene` traegt ein leichtes Flimmern. Alle
   Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
   `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
   `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`

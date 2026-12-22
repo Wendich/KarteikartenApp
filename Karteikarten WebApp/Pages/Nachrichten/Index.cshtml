@@ -439,6 +439,19 @@
         scrollbar-width: none;
     }
     .meldungen-buehne[data-ansicht^="stern"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+    /* Vorlauf: so viel Platz, wie zwei Meldungen brauchen, bevor die erste kommt.
+       Dadurch muss man erst ein Stueck schieben - der Strom laeuft an, statt schon
+       fertig dazustehen. Die Angabe in em haengt an der Schriftgroesse der Ebene,
+       waechst also mit der Lupe mit; eine Meldung misst hier rund 4,7em
+       (Titel 1,1em mal 1,45 Zeilenabstand, zwei Zeilen Beitext zu .8em und der
+       Abstand von 1,6rem darunter). Die Deckelung bei 58vh ist fuer das Handy:
+       dort soll der Vorlauf nicht den ganzen Schirm fuellen.
+       Steht am Listenanfang und nicht am Innenabstand der Ebene, damit in der
+       Sternenroehre die Kopfzeile des Geraets oben bleibt und der Platz dahinter
+       kommt - leer sein soll der Weg zur ersten Meldung, nicht die Anzeige. */
+    .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste {
+        margin-top: min(9.5em, 58vh);
+    }
     .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste > li {
         border: none;
         padding: 0 0 1.6rem;
@@ -487,8 +500,6 @@
        fast schwarzen Schirm ab als Gruen und ermuedet beim laengeren Lesen
        weniger. Fuer Phosphorgruen die vier Zeilen austauschen gegen:
            --phosphor: 77, 255, 155;
-           --roehre-grund: #030b06;
-           --roehre-tief: #000301;
            --roehre-dunkel: #02140a;
        --phosphor steht ohne rgb() davor, damit rgba(var(--phosphor), .4) weiter
        unten funktioniert; alles andere auf dem Schirm rechnet sich daraus aus.
@@ -499,8 +510,6 @@
        haengt frei im Sternenhimmel. */
     .sechseck-inhalt:has(.meldungen-buehne[data-ansicht$="roehre"]) {
         --phosphor: 255, 176, 40;
-        --roehre-grund: #0c0702;   /* der Schirm kurz vor dem Rand */
-        --roehre-tief: #030100;    /* die aeussersten Ecken */
         --roehre-dunkel: #1a0c00;  /* Schrift auf dem hellen Balken */
         padding: 0;
     }
@@ -545,16 +554,15 @@
         mask-repeat: no-repeat;
         /* Die Mitte leuchtet, zu den Raendern hin wird es schwarz: so wirkt die
            Flaeche gewoelbt, ohne dass das Bild verzerrt werden muss. */
-        /* Frueher lag in der Mitte ein Gruenschleier von 10 Prozent - zusammen mit
-           der gruenen Schrift wurde daraus Gruen auf Gruen. Jetzt nur noch ein
-           Hauch, der Rest ist fast schwarz; das Leuchten kommt allein aus der
-           Schrift, so wie bei einer echten Bildroehre auch. */
-        background:
-            radial-gradient(130% 115% at 50% 46%,
-                rgba(var(--phosphor), .045) 0%,
-                rgba(var(--phosphor), .015) 38%,
-                var(--roehre-grund) 70%,
-                var(--roehre-tief) 100%);
+        /* Die Schirmflaeche ist durchsichtig: der Sternenhimmel der Seite steht
+           hinter der Roehre und scheint durch. Es gibt keinen leuchtenden Kasten
+           mehr - beleuchtet wird nur noch die Schrift. Das Zeilenraster liegt
+           deshalb auch nicht mehr ueber der Flaeche, sondern steckt in den
+           Buchstaben (siehe „Streifen in der Schrift“ weiter unten). Dunkel wird
+           es nur noch aussen herum, und zwar im Schleier; genau das haelt die
+           Woelbung sichtbar, denn der Lichtsaum braucht dort etwas Deckung,
+           an der er sich entlangziehen kann. */
+        background: transparent;
         /* Nur noch Schatten nach innen: ein Schein nach aussen laege ausserhalb der
            Maske und wuerde ohnehin weggeschnitten. */
         box-shadow:
@@ -639,6 +647,58 @@
         animation: roehre-blinken 1.1s steps(1) infinite;
     }
 
+    /* ---------- Streifen in der Schrift ----------
+       Die Zeilen einer Bildroehre liegen jetzt nicht mehr als Raster ueber dem
+       ganzen Schirm, sondern stecken in den Buchstaben: der Schirm selbst ist
+       durchsichtig, beleuchtet wird allein die Schrift.
+
+       Der Kniff heisst background-clip: text. Jedes Textstueck bekommt als
+       Hintergrund ein waagerecht gestreiftes Muster (2 Punkte hell, 1 Punkt
+       gedaempft, von oben nach unten durchlaufend) - und dieser Hintergrund wird
+       auf die Form der Buchstaben beschnitten. Die Schriftfarbe selbst ist
+       durchsichtig, sonst laege sie darueber; -webkit-text-fill-color braucht es
+       zusaetzlich, weil es die Schriftfarbe ueberstimmt und damit auch Bootstraps
+       .text-muted mit seinem !important aushebelt.
+       Der Schein darum herum bleibt ungestreift: text-shadow zeichnet nach der
+       Form des Buchstabens und nicht nach seiner Fuellung - genau so leuchtet
+       eine Bildroehre auch, scharf gestreift im Kern, weich im Hof.
+       Je Textsorte sind nur die beiden Farben --streifen-hell und
+       --streifen-dunkel verschieden; das Muster selbst steht einmal da.
+       Breitere oder engere Streifen: die 2px/3px aendern. */
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel,
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-text,
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit,
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss,
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
+        background-image: repeating-linear-gradient(to bottom,
+            var(--streifen-hell) 0, var(--streifen-hell) 2px,
+            var(--streifen-dunkel) 2px, var(--streifen-dunkel) 3px);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent !important;
+        -webkit-text-fill-color: transparent;
+    }
+    /* Die Meldung selbst leuchtet voll, alles Beiwerk gedaempft. */
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel,
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
+        --streifen-hell: rgb(var(--phosphor));
+        --streifen-dunkel: rgba(var(--phosphor), .2);
+    }
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-text {
+        --streifen-hell: rgba(var(--phosphor), .62);
+        --streifen-dunkel: rgba(var(--phosphor), .12);
+    }
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit {
+        --streifen-hell: rgba(var(--phosphor), .52);
+        --streifen-dunkel: rgba(var(--phosphor), .1);
+    }
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss {
+        --streifen-hell: rgba(var(--phosphor), .8);
+        --streifen-dunkel: rgba(var(--phosphor), .16);
+    }
+
     /* Die Meldungen: je Zeile ein Pfeil davor, wie eine Auswahlliste im Terminal. */
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li {
         position: relative;
@@ -655,7 +715,6 @@
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel {
         display: inline;
-        color: rgb(var(--phosphor));
         /* Share Tech Mono gibt es nur in einem Schnitt. Das fw-semibold von Bootstrap wuerde
            der Browser selbst nachbilden und die Buchstaben dabei doppelt zeichnen -
            unter dem Schein sieht das aus wie ein Druckfehler. Die Meldung hebt sich
@@ -668,24 +727,31 @@
        dunkle Schrift. Genau so markieren diese Terminals eine Zeile. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:hover,
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:focus {
-        background: rgb(var(--phosphor));
-        color: var(--roehre-dunkel);
+        /* Hier liegt die Schrift dunkel auf hellem Balken: keine Streifen, kein
+           Beschneiden, sonst bliebe die Zeile unsichtbar. */
+        background-image: none;
+        background-color: rgb(var(--phosphor));
+        -webkit-background-clip: border-box;
+        background-clip: border-box;
+        color: var(--roehre-dunkel) !important;
+        -webkit-text-fill-color: var(--roehre-dunkel);
         text-shadow: none;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit {
-        color: rgba(var(--phosphor), .5) !important;
         font-size: .82em;
         letter-spacing: .05em;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-text {
-        color: rgba(var(--phosphor), .58) !important;
         font-size: .85em;
         margin-top: .05rem;
     }
 
-    /* Der Schleier: Zeilenraster und dunkle Ecken. Liegt ueber der Schrift und
-       faengt keine Maus ab. 3 Punkte Abstand, damit das Raster auch auf feinen
-       Bildschirmen noch zu sehen ist und nicht zu Grau verschwimmt. */
+    /* Der Schleier: nur noch die dunklen Raender der Bildroehre. Das Zeilenraster
+       lag frueher hier und damit ueber dem ganzen Schirm, auch neben und unter dem
+       Text; es steckt jetzt in der Schrift selbst. Liegt ueber allem und faengt
+       keine Maus ab. In der Mitte voellig durchsichtig, damit die Sterne
+       durchkommen - nach aussen deckt er zu, und daran findet der Lichtsaum
+       die gebogene Kante. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-schleier {
         display: block;
         position: absolute;
@@ -694,32 +760,15 @@
         pointer-events: none;
         border-radius: inherit;
         background:
-            repeating-linear-gradient(to bottom,
-                rgba(0, 0, 0, .3) 0, rgba(0, 0, 0, .3) 1px,
-                rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
             /* Die Spiegelung oben links: das Einzige, was eine gewoelbte Scheibe von
                einer flachen unterscheidet, wenn man sie nicht von der Seite sieht. */
             radial-gradient(60% 45% at 26% 12%,
-                rgba(255, 242, 220, .06) 0%, rgba(255, 242, 220, .022) 55%, rgba(255, 242, 220, 0) 100%),
+                rgba(255, 242, 220, .05) 0%, rgba(255, 242, 220, .018) 55%, rgba(255, 242, 220, 0) 100%),
             radial-gradient(128% 108% at 50% 50%,
-                rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, .55) 76%, rgba(0, 0, 0, .92) 100%);
-    }
-
-    /* Das helle Band, das in echten Roehren langsam durchs Bild laeuft. */
-    .meldungen-buehne[data-ansicht$="roehre"]::after {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 0;
-        height: 22%;
-        z-index: 2;
-        pointer-events: none;
-        background: linear-gradient(to bottom,
-            rgba(var(--phosphor), 0) 0%,
-            rgba(var(--phosphor), .055) 50%,
-            rgba(var(--phosphor), 0) 100%);
-        animation: roehre-band 8s linear infinite;
+                rgba(0, 0, 0, 0) 44%,
+                rgba(0, 0, 0, .3) 72%,
+                rgba(0, 0, 0, .75) 91%,
+                rgba(0, 0, 0, .92) 100%);
     }
 
     /* ---------- Sternenroehre ----------
@@ -741,10 +790,6 @@
         padding-right: calc(.6rem + var(--roehre-einzug, .8rem));
     }
 
-    @@keyframes roehre-band {
-        from { transform: translateY(-100%); }
-        to   { transform: translateY(460%); }
-    }
     /* Sehr zurueckhaltend: die Helligkeit sackt nur zweimal je Durchlauf kurz ab.
        Mehr wuerde beim Lesen stoeren. */
     @@keyframes roehre-flimmern {
@@ -758,7 +803,6 @@
     }
     @@media (prefers-reduced-motion: reduce) {
         .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene,
-        .meldungen-buehne[data-ansicht$="roehre"]::after,
         .roehre-cursor { animation: none; }
     }
 </style>
