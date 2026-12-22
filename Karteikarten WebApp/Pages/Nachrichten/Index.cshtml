@@ -432,6 +432,30 @@
         scroll-snap-align: center;
         scroll-snap-stop: always;
     }
+
+    /* ---------- Nur laengs rollen, nie quer (22.12.2026) ----------
+       Auf dem Handy rutschte in Roehre und Block die Meldungsspalte bei einem
+       schraegen Wisch seitlich weg. Grund: die Meldungen sind raeumlich
+       gedreht, und was dem Leser entgegenkommt, wird durch den Fluchtpunkt
+       GROESSER als das Fenster. Damit ragt es seitlich hinaus, das Rollfeld
+       wird dadurch auch quer rollbar - und ein Wisch, der nicht genau senkrecht
+       lief, hat es verschoben.
+
+       Zwei Riegel dagegen:
+         overflow-x: hidden  - quer gibt es nichts zu rollen. Sichtbar
+           abgeschnitten wird dadurch nichts Neues: die Buehne beschneidet
+           ohnehin schon (`overflow: hidden`).
+         touch-action: pan-y pinch-zoom - der Browser nimmt hier nur noch
+           Laengsbewegungen entgegen. Das Zoomen mit zwei Fingern bleibt
+           ausdruecklich erlaubt; „pan-y“ allein wuerde es mit abschalten.
+       Der Wisch quer zum Zeitungswechsel merkt davon nichts: den wertet das
+       Skript selbst aus (touchstart/touchend an der Buehne) und nicht der
+       Browser. */
+    .sechseck-inhalt,
+    .meldungen-ebene {
+        overflow-x: hidden;
+        touch-action: pan-y pinch-zoom;
+    }
     .meldungen-buehne[data-ansicht="liste"] .meldungen-liste > li,
     .meldungen-buehne[data-ansicht="terminal"] .meldungen-liste > li { scroll-snap-align: start; }
 

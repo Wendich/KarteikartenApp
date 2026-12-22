@@ -714,9 +714,22 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   - `schrittScrollen()` sucht die Meldung am Bezugspunkt und faehrt die naechste an.
     Eine gemeinsame Sperre (`schrittErlaubt`) fuer Rad (230 ms) und Tastatur (120 ms):
     ein Zeigergeraet schickt sonst ein Dutzend Ereignisse je Wisch.
-  **scroll-snap ist ueberall nur `proximity`, nirgends `mandatory`.** Mandatory zwaenge den
-  Browser, immer auf einem Haltepunkt zu stehen - damit waere der **Vorlauf** vor der ersten
-  Meldung sofort weggerissen. Das Raster macht das Skript, der Browser hilft nur am Finger.
+  **scroll-snap steht seit 22.12.2026 auf `mandatory`** (vorher `proximity`): mit proximity
+  rastete der Browser nur ein, wenn er ohnehin dicht daneben stehenblieb, und am Finger lag
+  der Text deshalb meist zwischen zwei Meldungen. Dazu `scroll-snap-stop: always`, sonst
+  fliegt ein Wisch mit Schwung ueber mehrere Meldungen und „eine Meldung je Scrollbewegung“
+  gaelte nur fuer Rad und Tastatur. **`.halt-anfang` ist die Bedingung dafuer**: ein leeres
+  Element ganz oben im Rollfeld mit `scroll-snap-align: center`. Es mittig zu stellen verlangte
+  einen negativen Rollstand, der auf Null gekappt wird - damit ist Null ein gueltiger
+  Haltepunkt und der **Vorlauf** bleibt stehen, den mandatory sonst sofort weggerissen haette.
+  **Wer `.halt-anfang` entfernt, nimmt den Vorlauf mit.**
+- **Nur laengs rollen (22.12.2026)**: `.sechseck-inhalt` und `.meldungen-ebene` tragen
+  `overflow-x: hidden` und `touch-action: pan-y pinch-zoom`. Ohne das rutschte auf dem Handy in
+  Roehre und Block die Meldungsspalte bei einem schraegen Wisch seitlich weg: die Meldungen
+  sind raeumlich gedreht, und was dem Leser entgegenkommt, wird durch den Fluchtpunkt breiter
+  als das Fenster - damit wurde das Rollfeld quer rollbar. Das Zoomen mit zwei Fingern bleibt
+  erlaubt (`pan-y` allein wuerde es mit abschalten), und der Wisch quer zum Zeitungswechsel
+  merkt nichts davon: den wertet das Skript selbst aus, nicht der Browser.
 - **Am Ende der Zeitung weiter: die naechste rechts (22.12.2026)**. Steht der Strom auf der
   **letzten** Meldung **und** ist der Rollbereich unten angekommen, loest ein weiterer
   Schritt nach unten `weiter(1)` aus. Beide Bedingungen zusammen, sonst springt eine lange
