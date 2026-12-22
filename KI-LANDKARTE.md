@@ -467,34 +467,34 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
-- **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht.
-  Die `mask-image`-Maske mit dem Inline-SVG (viewBox 0 0 100 100, `preserveAspectRatio="none"`,
-  Kante durch `feGaussianBlur` weich) sitzt seit 22.12.2026 auf `.meldungen-ebene`, **nicht**
-  mehr auf der Buehne. Sie wirkt **nur oben und unten**: die Form ragt waagerecht von -20 bis
-  120 hinaus, also weit ueber das Sichtfeld 0-100 des viewBox, damit die senkrechten Kanten
-  samt ihrer Weichzeichnung draussen bleiben und die Schrift an den Seiten voll gedeckt steht.
-  Vorher lag sie rundherum und hat die Meldungen seitlich ausgegraut - der Nutzer wollte das
-  weg. **Also nie wieder Kanten innerhalb von x = 0..100 legen.** Warum nicht an der Buehne: an der Buehne schnitt sie ein sichtbares Fenster aus, dessen Form sich
-  mit dem Schieber aenderte, und genau das wollte der Nutzer nicht ("die Woelbung soll nur die
-  Schrift steuern"). Jetzt verlaeuft nur die Schrift an einer gebogenen Kante ins Nichts.
-  **Kein** Verzerren des Bildes, damit die Buchstaben scharf bleiben und Links dort anklickbar
-  sind, wo sie stehen. Damit kein Fenster uebrigbleibt, sind auch weg: der `drop-shadow`-Saum
-  auf `.nachrichten-tafel`, die `inset`-Schatten der Buehne und der ganze
-  `.meldungen-schleier` (der zuletzt nur noch dunkle Raender trug). **Die Schirmflaeche ist durchsichtig** (seit 22.12.2026): der Sternenhimmel der Seite
-  scheint durch, es gibt keinen leuchtenden Kasten mehr. `.meldungen-schleier` traegt darum
-  nur noch die dunklen Raender (in der Mitte voellig klar) und die Spiegelung; das wandernde
-  Helligkeitsband gehoerte zur Glasflaeche und ist weg. Das **Zeilenraster steckt jetzt in der
-  Schrift**: `background-clip: text` mit einem `repeating-linear-gradient` (2 px hell, 1 px
-  gedaempft) auf `.meldung-titel`, `.meldung-text`, `.meldung-zeit`, `.roehre-kopf`,
-  `.roehre-fuss` und dem `>`-Pfeil, Farben je Textsorte nur ueber `--streifen-hell` /
-  `--streifen-dunkel`. Dazu gehoert zwingend `-webkit-text-fill-color: transparent` (sonst
-  laege die Schriftfarbe darueber, und es haengelt Bootstraps `.text-muted` mit seinem
-  `!important` aus). **Merke:** keine spaetere Regel darf diesen Elementen wieder ein `color`
-  geben - genau das stand erst noch weiter unten und hat die Streifen zugedeckt. Der
-  `text-shadow`-Hof bleibt ungestreift, weil er nach der Form des Buchstabens gezeichnet wird
-  und nicht nach seiner Fuellung. Beim Ueberfahren wird auf `background-clip: border-box`
-  zurueckgeschaltet, sonst waere die umgedrehte Zeile unsichtbar.
-  `.meldungen-ebene` traegt ein leichtes Flimmern. Alle
+- **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht -
+  keine Flaeche, kein Rahmen, kein Schleier, kein Lichtsaum. Der Sternenhimmel der Seite steht
+  dahinter.
+  **Die Woelbung ist eine liegende Walze** (22.12.2026, Endstand): `.meldungen-ebene` traegt
+  `perspective: 60rem`, und `zylinderAnwenden()` im Skript kippt **jede Meldung einzeln** auf
+  einen Zylinder, dessen Achse waagerecht hinter dem Schirm laeuft. Die Meldung in der Mitte
+  des Sichtfelds liegt auf dem Scheitel und steht am weitesten vorn; nach oben und unten
+  kippen die uebrigen weg und ruecken nach hinten. Je Meldung: `d` = Abstand von der Mitte,
+  `winkel = d / halbmesser`, `translateY(halbmesser*sin(winkel) - d) translateZ(halbmesser*cos(winkel) - halbmesser) rotateX(-winkel)`.
+  Der Halbmesser ist `clientHeight * 16 / Stufe`, die Stufe kommt vom Schieber (0-32, 0 =
+  gerade Ebene). Der Winkel wird bei 1,5 gekappt, sonst klappen weit entfernte Meldungen auf
+  der Rueckseite der Walze wieder ins Bild. Neu gerechnet wird beim Rollen (`scroll` in der
+  **Einfangphase** auf `#nachrichten-bereich`, denn scroll steigt nicht auf), beim
+  Groessenwechsel und nach jedem Trommelwechsel; gedrosselt auf ein Bild.
+  **Warum kein Verzerren, keine Maske:** Der Weg dahin ging ueber vier Sackgassen, siehe den
+  Merksatz unten. Eine Maske blendet nur aus, sie biegt nichts - der Nutzer hat genau das
+  bemaengelt ("die Woelbung blendet einfach nur die Ecken aus"). Echte 3D-Drehungen rechnet
+  CSS dagegen auch fuer die Mauszeiger-Treffer mit um: die Verweise sind dort anklickbar, wo
+  sie zu sehen sind, und der Text bleibt auswaehlbar.
+  **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
+  schneidet nur weg, sie zeichnet nichts. (1) Maske an der Buehne, fast schwarzes Gehaeuse
+  dahinter - Schwarz aus Schwarz, unsichtbar. (2) Mittelgraues Gehaeuse - sichtbar, aber "der
+  graue Rahmen soll weg". (3) Kein Gehaeuse, Kante per `drop-shadow` nachgezeichnet - wieder
+  ein Rahmen, "das durch die Woelbung gesteuerte Fenster ist unerwuenscht". (4) Maske mit
+  weicher Kante auf der Schrift - "die Seiten der Meldungen sind ausgegraut". (5) Maske nur
+  noch oben und unten - "blendet einfach nur die Ecken aus". (6) **Jetzt:** gar keine Maske,
+  sondern eine echte Drehung im Raum. Wer wieder zum Maskieren greift, faengt von vorn an.
+
   Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
   `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
   `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`

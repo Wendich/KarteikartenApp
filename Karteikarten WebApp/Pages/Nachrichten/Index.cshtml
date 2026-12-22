@@ -213,8 +213,9 @@
         border-color: #ffe81f;
         background: rgba(255, 232, 31, .16);
     }
-    /* Der Schieber fuer die Woelbung der Roehre. Er steht in derselben Leiste wie
-       die Ansichtsknoepfe, zeigt sich aber nur, wenn eine Roehre gewaehlt ist. */
+    /* Der Schieber fuer die Neigung der Walze, auf der die Meldungen in der
+       Roehre liegen. Er steht in derselben Leiste wie die Ansichtsknoepfe,
+       zeigt sich aber nur, wenn eine Roehre gewaehlt ist. */
     .infasivview-regler { display: none; }
     .nachrichten-bereich[data-ansicht$="roehre"] .infasivview-regler {
         display: inline-flex;
@@ -521,31 +522,6 @@
     .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
     .meldungen-buehne[data-ansicht$="roehre"] {
-        /* Die Form, in der die Schrift steht. Sie wirkt **nur oben und unten**:
-           dort laeuft die Schrift an einer gebogenen Linie aus, in der Mitte
-           spaeter als an den Seiten - wie bei einer Bildroehre, deren Zeilen sich
-           zum Rand hin wegkruemmen. Links und rechts bleibt die Schrift voll
-           stehen; frueher lag die Maske rundherum und hat die Meldungen an den
-           Seiten ausgegraut, was nicht gewollt war.
-
-           Technisch: die Form ragt waagerecht von -20 bis 120 hinaus, also weit
-           ueber das Sichtfeld (0 bis 100) des viewBox. Die Weichzeichnung
-           (feGaussianBlur) wirkt immer senkrecht zur Kante - weil die senkrechten
-           Kanten draussen liegen, faellt dort nichts ins Bild, und an den Seiten
-           bleibt es scharf und voll gedeckt.
-
-           Es ist eine Maske, kein Verzerren des Bildes: die Buchstaben bleiben
-           scharf und gerade, und die Meldungen lassen sich weiter genau dort
-           anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
-           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster
-           an. Hier liegt die Kante an den Seiten bei 10 und in der Mitte bei 5.
-
-           Das ist nur die Vorgabe fuer den Fall, dass kein JavaScript laeuft;
-           sonst baut glasMaske() im Skript dieselbe Form aus der Stellung des
-           Schiebers. Die Raute im Farbwert und in url(#weich) muss als %23
-           geschrieben werden, sonst endet die Datenadresse dort, und das
-           Prozentzeichen als %25. */
-        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25"><feGaussianBlur stdDeviation="2.2"/></filter></defs><path d="M-20,10 L0,10 Q50,0 100,10 L120,10 L120,90 L100,90 Q50,100 0,90 L-20,90 Z" fill="%23fff" filter="url(%23weich)"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
@@ -570,22 +546,17 @@
     /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
        deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt.
 
-       Hier und nur hier wirkt die Woelbung. Die Maske sass frueher an der
-       Glasflaeche und schnitt damit ein sichtbares Fenster aus; jetzt liegt sie
-       auf der Schrift. Ihre Kante ist weich (im SVG steckt eine Weichzeichnung),
-       die Buchstaben verlaufen also am Rand ins Nichts, statt abgeschnitten zu
-       werden - und dieser Rand ist gebogen. Mehr Woelbung heisst: die Schrift
-       verliert sich an den Ecken frueher und in der Mitte spaeter. Einen Rahmen
-       gibt es dabei nicht mehr, weil nichts ausser der Schrift maskiert wird.
-       --roehre-glas setzt das Skript aus der Stellung des Schiebers; es wird von
-       der Buehne hierher vererbt. */
+       Hier steht der Fluchtpunkt fuer die Woelbung. Gebogen wird jede Meldung
+       einzeln, und zwar im Skript (biegen()): die Ebene ist der Raum, in dem das
+       geschieht. Frueher war die „Woelbung“ bloss eine Maske, die die Schrift an
+       den Raendern ausblendete - gebogen hat sich dabei nichts, und genau das
+       hat der Nutzer bemaengelt. Jetzt kippen die Meldungen wirklich: sie liegen
+       auf einem liegenden Zylinder, dessen Scheitel in der Mitte des Sichtfelds
+       steht. Je kleiner der Fluchtpunkt, desto staerker die Perspektive; 60rem
+       ist weit genug, dass die Schrift nicht verzerrt wirkt. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene {
-        -webkit-mask-image: var(--roehre-glas);
-        mask-image: var(--roehre-glas);
-        -webkit-mask-size: 100% 100%;
-        mask-size: 100% 100%;
-        -webkit-mask-repeat: no-repeat;
-        mask-repeat: no-repeat;
+        perspective: 60rem;
+        perspective-origin: 50% 50%;
         z-index: 1;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -612,16 +583,9 @@
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
         position: absolute;
         inset: 0;
-        /* Rand wegen der Woelbung: an den vier Ecken schneidet die Maske etwas
-           weg. Stuende die erste Zeile dichter am Rand, fehlten ihr dort die
-           ersten Buchstaben. --roehre-einzug setzt das Skript aus der Stellung
-           des Schiebers; der Wert hier gilt, solange es nicht laeuft. */
-        /* Oben und unten waechst der Rand mit der Woelbung, seitlich bleibt er
-           fest: dort blendet die Maske nichts mehr aus. */
-        padding:
-            calc(.7rem + var(--roehre-einzug, .75rem))
-            1.1rem
-            calc(1.7rem + var(--roehre-einzug, .75rem));
+        /* Unten etwas mehr, damit die letzte Meldung nicht an der Kante klebt,
+           wenn die Walze sie schon weggekippt hat. */
+        padding: 1.1rem 1.1rem 2rem;
         line-height: 1.3;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
@@ -675,6 +639,12 @@
        Je Textsorte sind nur die beiden Farben --streifen-hell und
        --streifen-dunkel verschieden; das Muster selbst steht einmal da.
        Breitere oder engere Streifen: die 2px/3px aendern. */
+    /* Jede Meldung wird einzeln gekippt; der Drehpunkt liegt in ihrer Mitte,
+       damit sie sich nicht verschiebt, sondern nur neigt. */
+    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-liste > li {
+        transform-origin: 50% 50%;
+    }
+
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel,
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-text,
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit,
@@ -805,13 +775,14 @@
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternroehre">✦▣ Sternenröhre</button>
                 @*
+                    Neigung der liegenden Walze, auf der die Meldungen stehen.
                     Nur sichtbar, solange eine der beiden Röhren gewählt ist – das
                     regelt CSS über data-ansicht am Bereich, nicht das Skript.
                 *@
                 <label class="infasivview-regler" for="roehre-woelbung">
-                    <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="0" max="32" step="1" value="10">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">5,0&#8239;%</span>
+                    <span>Zylinder</span>
+                    <input type="range" id="roehre-woelbung" min="0" max="32" step="1" value="8">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">14&#176;</span>
                 </label>
             </div>
 
@@ -1010,7 +981,9 @@
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
         const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung";
-        const WOELBUNG_VORGABE = 10;
+        const WOELBUNG_VORGABE = 8;
+        // Stufe der Walze, 0 = gerade Ebene, 32 = engste Kruemmung.
+        let zylinderStufe = WOELBUNG_VORGABE;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
@@ -1034,64 +1007,94 @@
         }
         function adresse(i) { return eintraege[i].getAttribute("href"); }
 
-        /* ---------- Woelbung der Roehre ----------
-           Die Form des Glases ist eine Maske aus einem SVG; der Schieber baut sie
-           neu. In CSS liesse sich das nicht rechnen: in einer Datenadresse kann
-           keine Variable stehen. Deshalb setzt das Skript --roehre-glas als
-           eigenen Stil an jede Tafel - der schlaegt die Vorgabe aus dem Stilblock.
+        /* ---------- Woelbung: die Meldungen liegen auf einem Zylinder ----------
+           Gedacht als liegende Walze, deren Achse waagerecht hinter dem Schirm
+           laeuft. Die Meldung in der Mitte des Sichtfelds steht auf dem Scheitel
+           und damit am weitesten vorn; nach oben und nach unten kippen die
+           uebrigen um die Achse weg und ruecken nach hinten. Der Schieber stellt
+           ein, wie stark die Walze gekruemmt ist - genauer: ihren Halbmesser,
+           angegeben in Vielfachen der Schirmhoehe. Ganz links ist sie unendlich
+           gross, die Meldungen stehen also in einer geraden Ebene.
 
-           Der Wert ist, wie weit die Kante oben und unten an den Seiten
-           hereinreicht, 0 bis 32. In der Mitte reicht sie nur halb so weit - das
-           ist der Bauch, hoechstens 16 Prozent. 0 heisst gerade Linie.
+           Gerechnet wird je Meldung:
+             d     = ihr Abstand von der Mitte des Sichtfelds, in Bildpunkten
+             winkel = d / halbmesser, der Winkel auf der Walze (im Bogenmass)
+             y      = halbmesser * sin(winkel)   - wo sie auf der Walze liegt
+             z      = halbmesser * cos(winkel) - halbmesser   - wie weit hinten
+           Verschoben wird nur die Differenz y - d, denn an ihrem Platz im
+           Textfluss steht die Meldung schon. Zum Schluss wird sie um -winkel
+           gekippt, damit sie flach auf der Walze aufliegt statt sie zu
+           durchstossen.
 
-           Die Form ragt waagerecht von -20 bis 120 hinaus, weit ueber das
-           Sichtfeld von 0 bis 100: dadurch liegen die senkrechten Kanten
-           ausserhalb des Bildes, und die Schrift wird an den Seiten nicht
-           angetastet. feGaussianBlur macht nur die waagerechten Kanten weich, die
-           Schrift verlaeuft dort also, statt abgeschnitten zu werden. Die Weiche
-           waechst leicht mit dem Bauch mit, sonst wirkte sie bei starker Woelbung
-           hart. */
-        function glasMaske(einzug) {
-            const o = einzug;              // obere Kante an den Seiten
-            const u = 100 - einzug;        // untere Kante an den Seiten
-            const weich = (1.6 + einzug * 0.05).toFixed(2);
-            const pfad = "M-20," + o
-                + " L0," + o
-                + " Q50,0 100," + o      // obere Kante, in der Mitte halb so tief
-                + " L120," + o
-                + " L120," + u
-                + " L100," + u
-                + " Q50,100 0," + u      // untere Kante, gespiegelt
-                + " L-20," + u + " Z";
-            // Einfache Anfuehrungszeichen aussen, doppelte im SVG. Die Raute muss
-            // als %23 geschrieben werden - sonst endet die Datenadresse dort -,
-            // und das Prozentzeichen als %25, sonst liest der Browser die zwei
-            // Zeichen dahinter als Zahl.
-            return "url('data:image/svg+xml;utf8,"
-                + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">'
-                + '<defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25">'
-                + '<feGaussianBlur stdDeviation="' + weich + '"/></filter></defs>'
-                + '<path d="' + pfad + '" fill="%23fff" filter="url(%23weich)"/></svg>' + "')";
+           Das ist eine echte Drehung im Raum, kein Ausblenden: die Buchstaben
+           bleiben Text, lassen sich auswaehlen, und die Verweise sind dort
+           anklickbar, wo sie zu sehen sind - CSS rechnet die Formen mit um.
+
+           Der Winkel wird bei 1,5 (gut 85 Grad) gekappt. Ohne das klappten
+           Meldungen, die weit ausserhalb liegen, auf der Rueckseite der Walze
+           wieder ins Bild. */
+        function zylinderAnwenden() {
+            const istRoehre = (bereich.dataset.ansicht || "").slice(-6) === "roehre";
+            document.querySelectorAll(".meldungen-ebene").forEach(ebene => {
+                const stuecke = ebene.querySelectorAll(".meldungen-liste > li");
+                if (stuecke.length === 0) return;
+                if (!istRoehre || zylinderStufe <= 0) {
+                    stuecke.forEach(li => { if (li.style.transform) li.style.transform = ""; });
+                    return;
+                }
+                const hoehe = ebene.clientHeight || 1;
+                // Stufe 1 = sehr weite Walze, Stufe 32 = enge. 16 geteilt durch
+                // die Stufe ergibt den Halbmesser in Schirmhoehen.
+                const halbmesser = hoehe * 16 / zylinderStufe;
+                const mitte = ebene.scrollTop + hoehe / 2;
+
+                // Erst alles messen, dann alles setzen: sonst muesste der Browser
+                // zwischen jedem Schritt neu rechnen.
+                const masse = [];
+                stuecke.forEach(li => {
+                    masse.push(li.offsetTop + li.offsetHeight / 2 - mitte);
+                });
+                stuecke.forEach((li, i) => {
+                    let winkel = masse[i] / halbmesser;
+                    if (winkel > 1.5) winkel = 1.5;
+                    if (winkel < -1.5) winkel = -1.5;
+                    const y = halbmesser * Math.sin(winkel) - masse[i];
+                    const z = halbmesser * Math.cos(winkel) - halbmesser;
+                    li.style.transform =
+                        "translateY(" + y.toFixed(1) + "px)"
+                        + " translateZ(" + z.toFixed(1) + "px)"
+                        + " rotateX(" + (-winkel * 180 / Math.PI).toFixed(2) + "deg)";
+                });
+            });
         }
 
+        // Beim Rollen laufen die Meldungen ueber den Scheitel, die Walze muss also
+        // neu gerechnet werden. Einmal je Bild genuegt; „scroll“ steigt nicht auf,
+        // deshalb wird es in der Einfangphase abgeholt.
+        let zylinderLaeuft = false;
+        function zylinderNachziehen() {
+            if (zylinderLaeuft) return;
+            zylinderLaeuft = true;
+            requestAnimationFrame(() => { zylinderLaeuft = false; zylinderAnwenden(); });
+        }
+        bereich.addEventListener("scroll", zylinderNachziehen, true);
+        window.addEventListener("resize", zylinderNachziehen);
+
         function woelbungAnwenden(wert, merken) {
-            let einzug = parseInt(wert, 10);
-            if (!isFinite(einzug)) einzug = WOELBUNG_VORGABE;
-            einzug = Math.min(32, Math.max(0, einzug));
-            const maske = glasMaske(einzug);
-            // Je staerker der Bauch, desto mehr Rand braucht die Schrift oben und
-            // unten - sonst verlaeuft schon die erste Zeile. Seitlich gar nichts
-            // mehr, dort tastet die Maske die Schrift nicht an.
-            const einzugRem = (0.2 + einzug * 0.055).toFixed(2) + "rem";
-            document.querySelectorAll(".meldungen-buehne").forEach(b => {
-                b.style.setProperty("--roehre-glas", maske);
-                b.style.setProperty("--roehre-einzug", einzugRem);
-            });
-            if (regler && regler.value !== String(einzug)) regler.value = String(einzug);
+            let stufe = parseInt(wert, 10);
+            if (!isFinite(stufe)) stufe = WOELBUNG_VORGABE;
+            zylinderStufe = Math.min(32, Math.max(0, stufe));
+            if (regler && regler.value !== String(zylinderStufe)) regler.value = String(zylinderStufe);
             if (reglerWert) {
-                reglerWert.textContent = (einzug / 2).toFixed(1).replace(".", ",") + "\u202f%";
+                // Angezeigt wird, um wie viel Grad die oberste und die unterste
+                // sichtbare Meldung gegen die mittlere gekippt sind - das ist
+                // anschaulicher als der Halbmesser.
+                reglerWert.textContent = zylinderStufe === 0
+                    ? "gerade"
+                    : Math.round(zylinderStufe / 32 * 180 / Math.PI) + "\u00b0";
             }
-            if (merken) { try { localStorage.setItem(WOELBUNG_SCHLUESSEL, String(einzug)); } catch { } }
+            if (merken) { try { localStorage.setItem(WOELBUNG_SCHLUESSEL, String(zylinderStufe)); } catch { } }
+            zylinderAnwenden();
         }
         function gemerkteWoelbung() {
             try {
