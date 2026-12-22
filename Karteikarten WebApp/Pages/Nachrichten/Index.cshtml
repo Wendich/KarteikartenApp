@@ -371,6 +371,27 @@
         .sechseck { transition: none; }
     }
 
+    /* ---------- Eine Meldung je Rollschritt ----------
+       Das Skript springt beim Mausrad und bei den Tasten von Meldung zu
+       Meldung; am Finger hingegen rollt der Browser selbst, und da hilft nur
+       scroll-snap. Beide muessen dasselbe Ziel ansteuern, sonst zieht der
+       Browser die Meldung hinter dem Skript wieder weg:
+         Liste und Terminal   oben   (start)  - ein Protokoll liest man von oben
+         alles Gewoelbte      Mitte  (center) - dort steht der Scheitel der Walze
+       Die Gegenstuecke im Skript heissen bezugsAnteil() und rollerVon().
+       Ueberall nur „proximity“ und nirgends „mandatory“: mandatory zwingt den
+       Browser, IMMER auf einem Haltepunkt zu stehen - damit waere der Vorlauf
+       vor der ersten Meldung (der leere Anlauf im Sternenlauf und im Zylinder)
+       sofort weggerissen, weil die erste Meldung gleich einrastete. Mit
+       proximity rastet er nur ein, wenn er ohnehin dicht daneben steht. Die
+       Schrittweite macht das Skript, nicht der Browser. */
+    .sechseck-inhalt { scroll-snap-type: y proximity; }
+    .meldungen-buehne .meldungen-ebene { scroll-snap-type: y proximity; }
+    .meldungen-liste > li { scroll-snap-align: start; }
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-liste > li,
+    .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste > li,
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li { scroll-snap-align: center; }
+
     /* ---------- Grundlage der vier Ansichten ---------- */
     .meldungen-liste > li { border-top: 1px solid var(--bs-border-color); padding: .5rem 0; }
     .meldungen-liste > li:first-child { border-top: none; }
@@ -1512,14 +1533,14 @@
                 <label class="infasivview-regler" data-fuer="zylinder" for="zylinder-neigung"
                        title="Wie stark sich die Walze wölbt – der Winkel, um den die Meldung am oberen und unteren Rand weggedreht ist. 0 Grad ist flach wie eine Liste.">
                     <span>Neigung</span>
-                    <input type="range" id="zylinder-neigung" min="0" max="60" step="1" value="34">
-                    <span class="infasivview-regler-wert" id="zylinder-neigung-wert">34&#176;</span>
+                    <input type="range" id="zylinder-neigung" min="0" max="60" step="1" value="39">
+                    <span class="infasivview-regler-wert" id="zylinder-neigung-wert">39&#176;</span>
                 </label>
                 <label class="infasivview-regler" data-fuer="roehre" for="roehre-woelbung"
                        title="Gilt für die gerade Röhre. Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
                     <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="-26" max="26" step="1" value="-12">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;6,0&#8239;%</span>
+                    <input type="range" id="roehre-woelbung" min="-20" max="20" step="1" value="-9">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;9&#8239;%</span>
                 </label>
             </div>
 
@@ -1779,16 +1800,27 @@
            ein alter Wert von frueher soll nicht als „nach aussen gewoelbt“
            wiederkommen. So bekommt jeder die umgedrehte Woelbung einmal zu sehen
            und kann sie danach einstellen, wie er mag. */
-        const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung2";
-        const WOELBUNG_VORGABE = -12;   // Minus: nach innen gewoelbt
-        const WOELBUNG_GRENZE = 26;     // der Nutzer wollte -26 bis 26
+        /* Dritter Name des Schluessels. Der Schieber zeigte bis zum 22.12.2026
+           die Haelfte seines Wertes an (-26 bis 26 ergab hoechstens 13 Prozent);
+           jetzt IST der Wert der Prozentsatz, -20 bis 20. Derselbe gemerkte
+           Wert bedeutete also etwas anderes - darum ein neuer Name statt einer
+           Umrechnung. */
+        const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung3";
+        /* -9 Prozent ist dieselbe Stellung im Schieberweg wie die bisherige
+           Vorgabe -12 von 26 (beides rund 46 Prozent nach innen) und damit
+           dasselbe Bild. Nur die Zahl daneben ist eine andere, weil sie jetzt
+           den Prozentsatz ehrlich angibt. */
+        const WOELBUNG_VORGABE = -9;    // Minus: nach innen gewoelbt
+        const WOELBUNG_GRENZE = 20;     // der Nutzer wollte -20 bis 20 Prozent
         /* Die Neigung der Walze im Zylinder, in Grad: um so viel ist die Meldung
            am oberen und unteren Rand des Fensters weggedreht. 0 heisst flach.
-           Vorher stand hier ein fester Radius von 0,85 Fensterhoehen; das sind
-           rund 34 Grad, deshalb ist das die Vorgabe - wer nichts anfasst, sieht
-           genau das Bisherige. */
-        const NEIGUNG_SCHLUESSEL = "karteikarten-nachrichten-zylinder-neigung";
-        const NEIGUNG_VORGABE = 34;
+           Ganz am Anfang stand hier ein fester Radius von 0,85 Fensterhoehen,
+           das sind rund 34 Grad. Seit dem 22.12.2026 sind es auf Wunsch des
+           Nutzers 39 Grad - der Name des Schluessels ist dafuer ein neuer,
+           sonst bekaeme er seine alten 34 aus dem Speicher zurueckgereicht und
+           saehe von der Aenderung nichts. */
+        const NEIGUNG_SCHLUESSEL = "karteikarten-nachrichten-zylinder-winkel";
+        const NEIGUNG_VORGABE = 39;
         const NEIGUNG_GRENZE = 60;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
@@ -1848,6 +1880,70 @@
         let woelbung = WOELBUNG_VORGABE;
         let neigung = NEIGUNG_VORGABE;
 
+        /* ---------- Die gemessenen Lagen, einmal gelesen ----------
+           Hier lag der Grund fuer zwei Fehler auf einmal.
+
+           (1) „Beim schnellen Scrollen wippt die ganze Seite.“ zylinderLegen()
+           hat in EINER Schleife abwechselnd gelesen (offsetTop, offsetHeight)
+           und geschrieben (style.transform). Jedes Lesen nach einem Schreiben
+           zwingt den Browser, das Layout sofort neu zu rechnen - bei dreissig
+           Meldungen dreissigmal je Bild. Das kostet so viel Zeit, dass die
+           Drehung dem Scrollstand hinterherhinkt, und genau dieses Nachziehen
+           sieht man als Wippen. Jetzt wird erst alles gelesen und dann alles
+           geschrieben.
+
+           (2) „Beim Wechsel in den Vollbildmodus stehen die Buchstaben wirr
+           verstreut.“ Der Wechsel aendert die Hoehe des Rollfelds, ohne dass
+           ein resize am Fenster anfaellt. Wurde waehrenddessen gerechnet, war
+           die Hoehe kurz winzig, der Walzenradius damit auch, und jeder Winkel
+           lief in die Begrenzung - alle Meldungen landeten uebereinander in der
+           Mitte. Danach kam nichts mehr, was das richtiggestellt haette.
+           Dagegen steht unten ein ResizeObserver an jedem Rollfeld.
+
+           Die Lagen gelten so lange, bis sich am Aufbau etwas aendert; dann
+           erhoeht masseVerwerfen() den Stand und alles wird neu gemessen.
+           offsetTop ist dafuer genau richtig: es kennt die Drehung nicht und
+           liefert die Lage im unverformten Fluss. */
+        let massStand = 0;
+        let masse = new WeakMap();
+        function masseVerwerfen() { massStand++; }
+
+        /* Abstand eines Elements von einem Vorfahren, ueber die Kette der
+           offsetParent. Im Rollmodus ist das Rollfeld selbst der offsetParent
+           und es kommt 0 heraus; in der Liste rollt dagegen .sechseck-inhalt,
+           und dann liegen noch Elemente dazwischen. */
+        function versatzBis(von, bis) {
+            let y = 0, n = von;
+            while (n && n !== bis) { y += n.offsetTop; n = n.offsetParent; }
+            return n === bis ? y : 0;
+        }
+
+        function masseHolen(ebene, roller) {
+            const alt = masse.get(ebene);
+            if (alt && alt.stand === massStand && alt.roller === roller) return alt;
+            // Ein einziger Lesedurchgang, danach wird nur noch geschrieben.
+            const stuecke = Array.from(
+                ebene.querySelectorAll(".meldungen-liste > li, .roehre-kopf, .roehre-fuss")
+            ).map(el => ({ el, oben: el.offsetTop, hoehe: el.offsetHeight }));
+            const lis = Array.from(ebene.querySelectorAll(".meldungen-liste > li"));
+            const basis = lis.length > 0 ? versatzBis(lis[0].offsetParent, roller) : 0;
+            const meldungen = lis.map(el => ({ el, oben: basis + el.offsetTop, hoehe: el.offsetHeight }));
+            const neu = { stand: massStand, roller, stuecke, meldungen, flach: false };
+            masse.set(ebene, neu);
+            return neu;
+        }
+
+        /* Jede Groessenaenderung eines Rollfelds verwirft die Lagen und rechnet
+           neu - gleich, wodurch sie kommt: Vollbild, Fenster, Lupe, Schrift.
+           Das ist der Haken, an dem der Vollbild-Fehler haengt. */
+        const groessenWache = window.ResizeObserver
+            ? new ResizeObserver(() => { masseVerwerfen(); zylinderAnstossen(null); })
+            : null;
+        function wacheSetzen() {
+            if (!groessenWache) return;
+            document.querySelectorAll(".meldungen-ebene").forEach(e => groessenWache.observe(e));
+        }
+
         // Radius (in Bildpunkten) und Richtung je Ansicht, oder null fuer flach.
         function walzenWerte(modus, hoehe) {
             if (modus === "zylinder") {
@@ -1861,10 +1957,15 @@
                 return { radius: (hoehe / 2) / (neigung * Math.PI / 180), richtung: 1 };
             }
             if (modus === "roehre") {
+                /* Der Schieber gibt Prozent an, -20 bis 20, und sein Wert ist
+                   seit dem 22.12.2026 unmittelbar der Prozentsatz (vorher war er
+                   doppelt so gross wie die Anzeige). Daraus wird der Radius:
+                   je weiter aussen der Schieber steht, desto kleiner der Radius
+                   und desto staerker die Woelbung. Flacher als beim Zylinder -
+                   hier soll man lesen, nicht staunen.
+                   Das Vorzeichen ist die Richtung: Minus woelbt nach innen. */
                 const anteil = Math.max(-1, Math.min(1, woelbung / WOELBUNG_GRENZE));
-                if (Math.abs(anteil) < 0.08) return null;   // Schieber fast auf Null: flach
-                // Flacher als beim Zylinder: hier soll man lesen, nicht staunen.
-                // Je weiter der Schieber aussen steht, desto kleiner der Radius.
+                if (Math.abs(anteil) < 0.08) return null;   // fast auf Null: flach
                 return {
                     radius: hoehe * (1.05 + 1.2 * (1 - Math.abs(anteil))),
                     richtung: anteil > 0 ? 1 : -1
@@ -1891,26 +1992,32 @@
             // so viel, dass auch die letzte den Scheitel erreicht. In Bildpunkten,
             // weil es an der Fensterhoehe haengt und die im Vollbild wechselt.
             if (liste) {
-                if (modus === "zylinder" && hoehe > 0) {
-                    // Ein Drittel des bisherigen Vorlaufs (war 0,72) - der Nutzer
-                    // wollte den Leerraum bis zur ersten Meldung kuerzer. Unten
-                    // bleibt es bei 0,55: dieser Platz ist kein Vorlauf, sondern
-                    // sorgt dafuer, dass auch die letzte Meldung noch bis auf den
-                    // Scheitel der Walze wandern kann.
-                    liste.style.paddingTop = Math.round(hoehe * 0.24) + "px";
-                    liste.style.paddingBottom = Math.round(hoehe * 0.55) + "px";
-                } else {
-                    liste.style.paddingTop = "";
-                    liste.style.paddingBottom = "";
+                // Ein Drittel des bisherigen Vorlaufs (war 0,72) - der Nutzer
+                // wollte den Leerraum bis zur ersten Meldung kuerzer. Unten
+                // bleibt es bei 0,55: dieser Platz ist kein Vorlauf, sondern
+                // sorgt dafuer, dass auch die letzte Meldung noch bis auf den
+                // Scheitel der Walze wandern kann.
+                const walze = modus === "zylinder" && hoehe > 0;
+                const oben = walze ? Math.round(hoehe * 0.24) + "px" : "";
+                const unten = walze ? Math.round(hoehe * 0.55) + "px" : "";
+                if (liste.style.paddingTop !== oben || liste.style.paddingBottom !== unten) {
+                    liste.style.paddingTop = oben;
+                    liste.style.paddingBottom = unten;
+                    masseVerwerfen();   // damit verschieben sich alle Lagen
                 }
             }
 
-            const stuecke = ebene.querySelectorAll(".meldungen-liste > li, .roehre-kopf, .roehre-fuss");
+            const mass = masseHolen(ebene, ebene);
             const werte = hoehe > 0 ? walzenWerte(modus, hoehe) : null;
             if (!werte) {
-                stuecke.forEach(st => { st.style.transform = ""; });
+                // Nur einmal zuruecksetzen und nicht bei jedem Bild erneut.
+                if (!mass.flach) {
+                    mass.stuecke.forEach(st => { st.el.style.transform = ""; });
+                    mass.flach = true;
+                }
                 return;
             }
+            mass.flach = false;
 
             const mitte = ebene.scrollTop + hoehe / 2;
             const R = werte.radius;
@@ -1925,8 +2032,10 @@
                wenigen Prozent - sie faengt nur, was ohnehin abgeschnitten ist. */
             const fluchtweite = parseFloat(getComputedStyle(ebene).perspective);
             const zGrenze = isFinite(fluchtweite) ? fluchtweite * 0.3 : Infinity;
-            stuecke.forEach(st => {
-                const s = st.offsetTop + st.offsetHeight / 2 - mitte;
+            // Ab hier wird nur noch GESCHRIEBEN. Keine Abfrage einer Lage mehr in
+            // dieser Schleife, sonst ist das Wippen sofort wieder da.
+            for (const st of mass.stuecke) {
+                const s = st.oben + st.hoehe / 2 - mitte;
                 let theta = s / R;
                 if (theta > GRENZE) theta = GRENZE;
                 if (theta < -GRENZE) theta = -GRENZE;
@@ -1934,10 +2043,10 @@
                 let z = k * R * (Math.cos(theta) - 1);
                 if (z > zGrenze) z = zGrenze;
                 const grad = -k * theta * 180 / Math.PI;
-                st.style.transform = "translateY(" + y.toFixed(1) + "px)"
+                st.el.style.transform = "translateY(" + y.toFixed(1) + "px)"
                     + " translateZ(" + z.toFixed(1) + "px)"
                     + " rotateX(" + grad.toFixed(2) + "deg)";
-            });
+            }
         }
 
         function zylinderAlleLegen() {
@@ -1965,10 +2074,10 @@
                 zylinderAnstossen(ziel);
             }
         }, true);
-        window.addEventListener("resize", () => zylinderAnstossen(null));
+        window.addEventListener("resize", () => { masseVerwerfen(); zylinderAnstossen(null); });
         // Kommt die Schrift erst spaeter an, sind alle Hoehen andere.
         if (document.fonts && document.fonts.ready) {
-            document.fonts.ready.then(() => zylinderAnstossen(null));
+            document.fonts.ready.then(() => { masseVerwerfen(); zylinderAnstossen(null); });
         }
 
         function woelbungAnwenden(wert, merken) {
@@ -1978,18 +2087,21 @@
             woelbung = einzug;             // liest walzenWerte() weiter oben
             // Je staerker die Walze gedreht ist, desto mehr Rand braucht die
             // Schrift oben und unten: die Meldungen am Scheitel ragen dann
-            // weiter vor und wuerden sonst an der Kante abgeschnitten.
-            const einzugRem = (0.2 + Math.abs(einzug) * 0.055).toFixed(2) + "rem";
+            // weiter vor und wuerden sonst an der Kante abgeschnitten. Der
+            // Faktor ist auf die neue Spanne (bis 20 statt bis 26) umgerechnet,
+            // damit der Rand am Anschlag so breit bleibt wie zuvor.
+            const einzugRem = (0.2 + Math.abs(einzug) * 0.0715).toFixed(2) + "rem";
             document.querySelectorAll(".meldungen-buehne").forEach(b => {
                 b.style.setProperty("--roehre-einzug", einzugRem);
             });
             if (regler && regler.value !== String(einzug)) regler.value = String(einzug);
             if (reglerWert) {
                 // Echtes Minuszeichen, nicht der Bindestrich der Tastatur.
-                const zahl = (Math.abs(einzug) / 2).toFixed(1).replace(".", ",");
-                reglerWert.textContent = (einzug < 0 ? "\u2212" : "") + zahl + "\u202f%";
+                reglerWert.textContent = (einzug < 0 ? "\u2212" : "") + Math.abs(einzug) + "\u202f%";
             }
             if (merken) { try { localStorage.setItem(WOELBUNG_SCHLUESSEL, String(einzug)); } catch { } }
+            // Der Innenabstand haengt am Winkel - damit verschieben sich alle Lagen.
+            masseVerwerfen();
             zylinderAnstossen(null);
         }
         function gemerkteWoelbung() {
@@ -2103,12 +2215,15 @@
             bereich.dataset.ansicht = modus;
             document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
             document.querySelectorAll(".meldungen-ebene").forEach(e => {
-                // Zylinder, Sternenlauf und Roehre rollen in sich selbst statt mit
-                // der Seite; ohne tabindex liesse sich darin mit der Tastatur nicht
-                // blaettern.
-                if (modus !== "liste") { e.setAttribute("tabindex", "0"); }
-                else { e.removeAttribute("tabindex"); }
+                /* Ohne tabindex liesse sich mit der Tastatur nicht blaettern.
+                   Seit dem schrittweisen Scrollen bekommt ihn JEDE Ansicht, auch
+                   die Liste: dort rollt zwar .sechseck-inhalt, aber der
+                   Tastaturhorcher fragt, ob der Blickpunkt in der Tafel steht. */
+                e.setAttribute("tabindex", "0");
             });
+            // Jede Ansicht hat andere Masse, und frisch gedrehte Tafeln sind neu.
+            masseVerwerfen();
+            wacheSetzen();
             knoepfe.forEach(k => {
                 const aktiv = k.dataset.ansichtKnopf === modus;
                 k.classList.toggle("ist-gewaehlt", aktiv);
@@ -2311,6 +2426,9 @@
         // den Artikel: Links und Knoepfe sind ausgenommen.
         buehne.addEventListener("click", ereignis => {
             if (ereignis.target.closest && ereignis.target.closest("a, button")) return;
+            // Nach einem Wisch kommt auf manchen Geraeten noch ein Klick hinterher;
+            // der wuerde ein zweites Mal blaettern.
+            if (gewischt) { gewischt = false; return; }
             const markiert = window.getSelection && String(window.getSelection()).length > 0;
             if (markiert) return;
             const kasten = buehne.getBoundingClientRect();
@@ -2326,6 +2444,159 @@
             weiter(ereignis.clientX < kasten.left + kasten.width / 2 ? -1 : 1);
         });
 
+        /* ============================================================
+           Eine Meldung je Griff ins Rad, je Tastendruck, je Wisch
+           ============================================================
+           Vorher lief der Rollbereich frei: ein Griff ins Mausrad schob drei
+           Zeilen weiter, mitten in eine Meldung hinein. Jetzt springt er von
+           Meldung zu Meldung.
+
+           Wer rollt, ist je nach Ansicht ein anderer: in der Liste rollt
+           .sechseck-inhalt (die Meldungen stehen im Fluss der Seite), in allen
+           uebrigen Ansichten rollt .meldungen-ebene in sich selbst. Darum
+           rollerVon().
+
+           Wo eine Meldung einrastet, ist auch verschieden: in Liste und
+           Terminal oben (ein Protokoll liest man von oben), in den gewoelbten
+           Ansichten in der Mitte - dort steht der Scheitel der Walze, und
+           genau dorthin gehoert die Meldung, die man gerade liest. Dieselben
+           Werte stehen als scroll-snap-align im Stilblock; wer einen aendert,
+           muss den anderen mitaendern, sonst zieht der Browser die Meldung
+           hinter dem Skript wieder weg. */
+        function rollerVon(b) {
+            const ebene = b.querySelector(".meldungen-ebene");
+            if (!ebene) return null;
+            return (b.dataset.ansicht || "liste") === "liste"
+                ? b.closest(".sechseck-inhalt")
+                : ebene;
+        }
+        function bezugsAnteil(modus) {
+            return (modus === "liste" || modus === "terminal") ? 0 : 0.5;
+        }
+
+        /* Eine Sperre fuer alle drei Wege. Ein Wischen am Rollrad schickt beim
+           Zeigergeraet eines Notebooks ein Dutzend Meldungen in der Sekunde;
+           ohne Sperre flaege der ganze Strom vorbei. */
+        let schrittSperre = 0;
+        function schrittErlaubt(ms) {
+            const t = Date.now();
+            if (t < schrittSperre) return false;
+            schrittSperre = t + ms;
+            return true;
+        }
+        function sanft() {
+            return ruhigGewuenscht() ? "auto" : "smooth";
+        }
+
+        function schrittScrollen(b, roller, richtung) {
+            const ebene = b.querySelector(".meldungen-ebene");
+            if (!ebene) return;
+            const anteil = bezugsAnteil(b.dataset.ansicht || "liste");
+            const punkte = masseHolen(ebene, roller).meldungen;
+            if (punkte.length === 0) return;
+
+            const hoehe = roller.clientHeight;
+            const bezug = roller.scrollTop + anteil * hoehe;
+            let jetzt = 0, naechster = Infinity;
+            for (let i = 0; i < punkte.length; i++) {
+                const lage = punkte[i].oben + anteil * punkte[i].hoehe;
+                const abstand = Math.abs(lage - bezug);
+                if (abstand < naechster) { naechster = abstand; jetzt = i; }
+            }
+
+            /* Am Ende der Zeitung weiterrollen heisst: die naechste Zeitung
+               rechts kommt nach vorn. Beide Bedingungen zusammen - letzte
+               Meldung UND unten angekommen -, damit eine lange letzte Meldung
+               den Wechsel nicht vorzeitig ausloest. Die Sperre ist laenger als
+               die Drehung der Trommel (480 ms), sonst rutscht der Strom gleich
+               in die uebernaechste Zeitung. */
+            const amEnde = roller.scrollTop + hoehe >= roller.scrollHeight - 4;
+            if (richtung > 0 && jetzt >= punkte.length - 1 && amEnde) {
+                schrittSperre = Date.now() + 900;
+                weiter(1);
+                return;
+            }
+
+            const ziel = jetzt + richtung;
+            if (ziel < 0) { roller.scrollTo({ top: 0, behavior: sanft() }); return; }
+            if (ziel > punkte.length - 1) {
+                roller.scrollTo({ top: roller.scrollHeight, behavior: sanft() });
+                return;
+            }
+            const p = punkte[ziel];
+            // Die erste Meldung oben: ganz an den Anfang, damit Promptzeile und
+            // Geraetekopf stehen bleiben statt wegzurutschen.
+            const y = (ziel === 0 && anteil === 0)
+                ? 0
+                : p.oben + anteil * p.hoehe - anteil * hoehe;
+            roller.scrollTo({ top: Math.max(0, y), behavior: sanft() });
+        }
+
+        /* Das Rad. Waagerechtes Rollen (Zeigergeraet) bleibt unangetastet. */
+        document.addEventListener("wheel", ereignis => {
+            const ziel = ereignis.target;
+            const b = ziel && ziel.closest ? ziel.closest(".meldungen-buehne") : null;
+            if (!b) return;
+            if (Math.abs(ereignis.deltaX) > Math.abs(ereignis.deltaY)) return;
+            const roller = rollerVon(b);
+            if (!roller) return;
+            ereignis.preventDefault();
+            if (!schrittErlaubt(230)) return;
+            schrittScrollen(b, roller, ereignis.deltaY > 0 ? 1 : -1);
+        }, { passive: false });
+
+        /* Die Tastatur. Sie greift nur, wenn der Blickpunkt in der Tafel steht -
+           sonst nimmt die Seite ihre Pfeiltasten nicht mehr selbst entgegen.
+           ansichtAnwenden() gibt der Ebene dafuer tabindex="0". */
+        document.addEventListener("keydown", ereignis => {
+            if (ereignis.ctrlKey || ereignis.altKey || ereignis.metaKey) return;
+            const aktiv = document.activeElement;
+            if (!aktiv || !aktiv.closest) return;
+            if (aktiv.matches("input, textarea, select")) return;
+            const b = aktiv.closest(".meldungen-buehne");
+            if (!b) return;
+            let richtung = 0;
+            if (ereignis.key === "ArrowDown" || ereignis.key === "PageDown" || ereignis.key === "j") richtung = 1;
+            else if (ereignis.key === "ArrowUp" || ereignis.key === "PageUp" || ereignis.key === "k") richtung = -1;
+            // Die Leertaste nur, wenn sie nicht gerade einen Knopf druecken soll.
+            else if (ereignis.key === " " && !aktiv.matches("a, button")) richtung = 1;
+            else return;
+            const roller = rollerVon(b);
+            if (!roller) return;
+            ereignis.preventDefault();
+            if (!schrittErlaubt(120)) return;
+            schrittScrollen(b, roller, richtung);
+        });
+
+        /* ---------- Wischen auf dem Handy ----------
+           Quer wischen wechselt die Zeitung, so wie man durch Bilder blaettert:
+           nach links gewischt holt die Zeitung von rechts herein. Laengs bleibt
+           das gewoehnliche Rollen - deshalb wird hier nichts abgefangen, es
+           wird nur am Ende der Geste geschaut, wohin der Finger lief.
+           Die 1,6 sorgen dafuer, dass ein leicht schraeges Rollen nicht schon
+           als Wisch gilt; die 700 ms schliessen das langsame Ziehen aus. */
+        let wischStart = null;
+        let gewischt = false;
+        buehne.addEventListener("touchstart", ereignis => {
+            if (ereignis.touches.length !== 1) { wischStart = null; return; }
+            const f = ereignis.touches[0];
+            wischStart = { x: f.clientX, y: f.clientY, t: Date.now() };
+        }, { passive: true });
+        buehne.addEventListener("touchend", ereignis => {
+            const start = wischStart;
+            wischStart = null;
+            if (!start || ereignis.changedTouches.length !== 1) return;
+            const f = ereignis.changedTouches[0];
+            const dx = f.clientX - start.x;
+            const dy = f.clientY - start.y;
+            if (Date.now() - start.t > 700) return;
+            if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+            // Der Klick, der nach dem Wisch noch kommt, darf nicht nochmal blaettern.
+            gewischt = true;
+            window.setTimeout(() => { gewischt = false; }, 400);
+            weiter(dx < 0 ? 1 : -1);
+        }, { passive: true });
+
         /* ---------- Handy-Modus: Vollbild ---------- */
         const vollbildKnopf = document.getElementById("vollbild-knopf");
         function vollbild(an) {
@@ -2338,6 +2609,17 @@
             }
             tiefeSetzen();
             bandEinmitten();
+            /* Der Wechsel aendert die Hoehe des Rollfelds, ohne dass am Fenster
+               ein resize anfaellt - und waehrend des Umbruchs ist sie kurz
+               falsch. Genau daher kamen die wirr verstreuten Buchstaben. Darum
+               zweimal: einmal sofort, einmal nach dem naechsten Bild, wenn der
+               Umbruch durch ist. Der ResizeObserver weiter oben faengt den Rest. */
+            masseVerwerfen();
+            zylinderAlleLegen();
+            window.requestAnimationFrame(() => {
+                masseVerwerfen();
+                zylinderAlleLegen();
+            });
         }
         if (vollbildKnopf) vollbildKnopf.addEventListener("click", () => {
             const an = !bereich.classList.contains("ist-vollbild");

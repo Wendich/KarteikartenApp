@@ -501,17 +501,23 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
   `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
   `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`
-  in der Ansichtsleiste (nur sichtbar, solange `#nachrichten-bereich` ein `data-ansicht` auf
-  `...roehre` traegt - das setzt `ansichtAnwenden()`). Er steuert allein die Walze, siehe
-  `walzenWerte()`. **Der Wert hat ein Vorzeichen: -26 bis 26** (Vorgabe **-12**, Anzeige
-  -6,0 Prozent). **Ein Schieber fuer beide Roehren**, mit einem gemerkten Wert: je einer war
-  am 22.12.2026 kurz gebaut, der Nutzer wollte ausdruecklich einen gemeinsamen. Das Markup
-  traegt dafuer `data-fuer="roehre"`, und das CSS zeigt ihn bei `[data-ansicht$="roehre"]`. Der Betrag ist die Staerke, das Vorzeichen die Richtung: **Minus** woelbt
-  nach innen, man sieht in die Bildroehre hinein; **Plus** nach aussen wie ein Fernseher;
-  unter 8 Prozent Betrag bleibt es flach. Aus dem **Betrag** kommt auch `--roehre-einzug`,
-  der Innenabstand der Schrift. Gemerkt unter `karteikarten-nachrichten-woelbung2` - **neuer
-  Schluessel**, damit ein alter Wert ohne Vorzeichen nicht als "nach aussen gewoelbt"
-  wiederkommt. Nach jedem Trommelwechsel neu angewandt.
+  in der Ansichtsleiste, sichtbar nur bei `[data-ansicht="roehre"]` (das setzt
+  `ansichtAnwenden()` am Bereich). Er steuert allein die Walze, siehe `walzenWerte()`.
+  **Seit 22.12.2026 reicht er von -20 bis 20 PROZENT**, und der Wert des Schiebers IST
+  der Prozentsatz (Vorgabe **-9**, Anzeige `-9 %`). Vorher ging er von -26 bis 26 und die
+  Anzeige zeigte die **Haelfte** davon, also hoechstens 13 Prozent - der Nutzer wollte
+  hier plus/minus 20. Gerechnet wird unveraendert
+  `anteil = wert / 20`, `radius = hoehe * (1,05 + 1,2 * (1 - |anteil|))`, unter 8 Prozent
+  Betrag flach. **Minus** woelbt nach innen, man sieht in die Bildroehre hinein; **Plus**
+  nach aussen wie ein Fernseher. Die **-9 Prozent sind dieselbe Stellung im Schieberweg
+  wie die alte Vorgabe -12 von 26** (beides rund 46 Prozent) - wer nichts anfasst, sieht
+  dasselbe Bild wie vorher, nur die Zahl daneben ist eine ehrlichere. Aus dem **Betrag**
+  kommt auch `--roehre-einzug`, der Innenabstand der Schrift (`0,2 + Betrag * 0,0715` rem,
+  auf die neue Spanne umgerechnet). Gemerkt unter
+  `karteikarten-nachrichten-woelbung3` - **dritter Schluesselname**, weil derselbe
+  gemerkte Wert in der neuen Skala etwas anderes bedeutete. Nach jedem Trommelwechsel neu
+  angewandt. **Nur noch die gerade Roehre**: die Sternenroehre hat den Schieber am
+  22.12.2026 verloren, siehe dort.
   **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
   schneidet nur weg, sie biegt nichts. (1) Maske an der Buehne, fast schwarzes Gehaeuse
   dahinter - Schwarz aus Schwarz, "keine Woelbung zu erkennen". (2) Mittelgraues Gehaeuse -
@@ -577,9 +583,14 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   seinem Betrag (`radius = hoehe * (1.05 + 1.2 * (1 - |anteil|))`, flach ab `|anteil| < 0.08`).
   **Der Zylinder hat seinen eigenen Schieber `#zylinder-neigung`** (`data-fuer="zylinder"`,
   sichtbar nur bei `[data-ansicht="zylinder"]`, gemerkt unter
-  `karteikarten-nachrichten-zylinder-neigung`, 0 bis 60 Grad, Vorgabe **34**). Er gibt **den
+  `karteikarten-nachrichten-zylinder-winkel`, 0 bis 60 Grad, Vorgabe **39**). Er gibt **den
   Winkel am Rand des Fensters** vor und nicht den Radius - das ist die Groesse, die man
-  wirklich sieht. Eine Meldung am Rand steht eine halbe Fensterhoehe von der Mitte weg, und
+  wirklich sieht. Die Vorgabe war bis zum 22.12.2026 **34** (der alte feste Radius
+  `hoehe * 0,85`); der Nutzer wollte 39, und weil ein gemerkter Wert die Vorgabe sonst
+  ueberstimmt haette, heisst der Schluessel seither `...-zylinder-winkel` statt
+  `...-zylinder-neigung`. **Merke:** jede Aenderung einer Vorgabe, die schon einmal im
+  `localStorage` gelandet ist, braucht einen neuen Schluesselnamen, sonst sieht sie
+  niemand. Eine Meldung am Rand steht eine halbe Fensterhoehe von der Mitte weg, und
   diese Strecke ist auf dem Zylinder die Bogenlaenge, also
   `radius = (hoehe / 2) / (grad im Bogenmass)`; unter 2 Grad bleibt es flach. Die 34 Grad sind
   genau der fruehere feste Wert `radius = hoehe * 0.85`, damit sich ohne Zutun nichts aendert.
@@ -657,14 +668,86 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
     mehrere Kopien der Tafel im Dokument. Der Aus-Zustand wird bewusst **nicht** gemerkt.
   - Bei `prefers-reduced-motion` ist alles Bewegte aus: Flackern, Sprung, Rauschen, Rollbalken
     und Hochlauf. Das Bild selbst bleibt vollstaendig.
+- **Eine Meldung je Rollschritt (22.12.2026)**: In **allen** Ansichten springt der
+  Meldungsstrom von Meldung zu Meldung statt frei zu rollen - ein Griff ins Mausrad, ein
+  Tastendruck (Pfeil hoch/runter, Bild hoch/runter, Leertaste, `j`/`k`), eine Meldung.
+  Drei Teile im Skript:
+  - `rollerVon(b)` sagt, **wer ueberhaupt rollt**: in der Liste `.sechseck-inhalt` (die
+    Meldungen stehen im Fluss der Seite), in allen uebrigen Ansichten `.meldungen-ebene`
+    in sich selbst. Diese Unterscheidung ist die haeufigste Fehlerquelle an dieser Stelle.
+  - `bezugsAnteil(modus)` sagt, **wo eine Meldung einrastet**: `0` (oben) in Liste und
+    CRT-Terminal, `0.5` (**Mitte**) in Zylinder, Sternenlauf, Roehre und Sternenroehre.
+    Die Mitte ist dort kein Geschmack, sondern Geometrie: die Achse der Walze liegt auf
+    halber Fensterhoehe, die Meldung **auf dem Scheitel ist die ungedrehte** - und genau
+    die soll man lesen. **Derselbe Wert steht noch einmal als `scroll-snap-align` im
+    Stilblock** (`start` bzw. `center`); wer einen aendert, muss den anderen mitaendern,
+    sonst zieht der Browser die Meldung hinter dem Skript wieder weg.
+  - `schrittScrollen()` sucht die Meldung am Bezugspunkt und faehrt die naechste an.
+    Eine gemeinsame Sperre (`schrittErlaubt`) fuer Rad (230 ms) und Tastatur (120 ms):
+    ein Zeigergeraet schickt sonst ein Dutzend Ereignisse je Wisch.
+  **scroll-snap ist ueberall nur `proximity`, nirgends `mandatory`.** Mandatory zwaenge den
+  Browser, immer auf einem Haltepunkt zu stehen - damit waere der **Vorlauf** vor der ersten
+  Meldung sofort weggerissen. Das Raster macht das Skript, der Browser hilft nur am Finger.
+- **Am Ende der Zeitung weiter: die naechste rechts (22.12.2026)**. Steht der Strom auf der
+  **letzten** Meldung **und** ist der Rollbereich unten angekommen, loest ein weiterer
+  Schritt nach unten `weiter(1)` aus. Beide Bedingungen zusammen, sonst springt eine lange
+  letzte Meldung zu frueh. Die Sperre danach ist mit 900 ms **laenger als die Drehung der
+  Trommel** (480 ms), sonst rutscht der Strom gleich in die uebernaechste Zeitung.
+  Nach oben gibt es das **nicht**: der Nutzer hat nur die Richtung nach rechts gewollt.
+- **Wischen auf dem Handy (22.12.2026)**: quer ueber die Buehne gewischt wechselt die
+  Zeitung, nach links gewischt holt die rechte herein - wie beim Blaettern durch Bilder.
+  `touchstart`/`touchend` an `#sechseck-buehne`, beide **passiv**: laengs wird nichts
+  abgefangen, dort rollt der Browser weiter. Erkannt wird ab 60 Punkten Weg, nur wenn er
+  mindestens das 1,6fache der Hoehe betraegt und die Geste unter 700 ms dauert. Danach
+  steht 400 ms lang `gewischt` - sonst blaettert der Klick, den manche Geraete nach einem
+  Wisch noch hinterherschicken, ein zweites Mal.
+- **Erst messen, dann schreiben (`masseHolen`, 22.12.2026)**: `zylinderLegen()` hat frueher
+  in EINER Schleife abwechselnd gelesen (`offsetTop`) und geschrieben (`style.transform`).
+  Jedes Lesen nach einem Schreiben zwingt den Browser zu einer sofortigen Neuberechnung des
+  Layouts - bei dreissig Meldungen dreissigmal je Bild. Daher kam das **Wippen beim schnellen
+  Scrollen**: die Drehung hing dem Scrollstand hinterher. Jetzt liegen die Lagen in einem
+  Zwischenspeicher (`masse`, eine WeakMap je Ebene), und die Schleife **schreibt nur noch**.
+  `masseVerwerfen()` erhoeht einen Stand, damit alles neu gemessen wird; das ist faellig bei
+  Fenster- und Vollbildwechsel, Ansichtswechsel, Schieberzug, Schriftankunft und jeder
+  Aenderung des Zylinder-Vorlaufs. **Wer in diese Schleife wieder eine Abfrage einer Lage
+  schreibt, holt das Wippen zurueck.**
+- **Verstreute Buchstaben beim Vollbildwechsel (behoben 22.12.2026)**: Der Wechsel aendert die
+  Hoehe des Rollfelds, **ohne dass am Fenster ein `resize` anfaellt**. Wurde waehrend des
+  Umbruchs gerechnet, war die Hoehe kurz winzig, der Walzenradius damit auch, und jeder
+  Winkel lief in die Begrenzung `GRENZE` - alle Meldungen landeten uebereinander in der
+  Mitte, und danach kam nichts mehr, was das richtiggestellt haette. Zwei Haken dagegen:
+  `vollbild()` verwirft die Lagen und rechnet zweimal (sofort und im naechsten Bild), und an
+  **jedem** `.meldungen-ebene` haengt ein `ResizeObserver` (`wacheSetzen()`, gesetzt in
+  `ansichtAnwenden()`), der jede Groessenaenderung auffaengt - gleich, wodurch sie kommt.
 - `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
   am Ende der Liste rundum. Die Pfeile sitzen auf `top: 70%` der Buehne, also 20 Prozent
   unter deren Mitte.
 - **Kein iframe:** tagesschau, ZDF, DW, Deutschlandfunk und NZZ verbieten das Einbetten
   (`X-Frame-Options`/`frame-ancestors`). Deshalb liest `Services/NachrichtenFeeds.cs` den offiziellen
   RSS-/Atom-Feed (RSS 2.0 und Atom, Vergleich über `Name.LocalName`), räumt HTML aus den Texten und legt das
-  Ergebnis 10 Minuten in einen gemeinsamen `ConcurrentDictionary`-Zwischenspeicher. Antwortet ein Anbieter nicht,
+  Ergebnis in einen gemeinsamen `ConcurrentDictionary`-Zwischenspeicher. Antwortet ein Anbieter nicht,
   bleibt der alte Stand stehen bzw. die Seite zeigt einen Hinweis – nie eine Fehlerseite.
+- **Wie die Anbieter geschont werden (22.12.2026)** – vier Dinge greifen ineinander, alle in
+  `Services/NachrichtenFeeds.cs` und `Services/NachrichtenWaermer.cs`:
+  1. **Es fragt immer nur einer.** Je Adresse ein `Eintrag` mit eigener `SemaphoreSlim`. Oeffnen
+     zwei Besucher gleichzeitig dieselbe Zeitung, holt einer und der andere bekommt dasselbe
+     Ergebnis. Vorher gingen zwei Anfragen hinaus.
+  2. **Bedingungsabruf.** `ETag` und `Last-Modified` werden gemerkt und als `If-None-Match` bzw.
+     `If-Modified-Since` mitgeschickt. Hat sich nichts getan, antwortet der Anbieter mit **304**
+     und schickt den Feed gar nicht erst – ein paar Kopfzeilen statt hundert Kilobyte.
+  3. **Wir hoeren auf den Anbieter.** Nennt er `Cache-Control: max-age`, gilt seine Frist, solange
+     sie laenger ist als unsere 10 Minuten (`Ttl`), hoechstens aber eine Stunde. Antwortet er
+     gar nicht, bekommt er zwei Minuten Ruhe (`Strafpause`) statt bei jedem Seitenaufruf ein
+     neues Anklopfen.
+  4. **Warmgehalten wird nur, was jemand liest.** `NachrichtenWaermer` (ein `BackgroundService`,
+     angemeldet in `Program.cs`) sieht **alle 8 Sekunden genau einen** faelligen Feed nach:
+     den am laengsten nicht geprueften unter denen, die in den letzten **zwei Stunden** jemand
+     geoeffnet hat (`WarmDauer`), und auch den nur, wenn er aelter als **5 Minuten** ist
+     (`WarmFrist`). **Warum nicht einfach alle Feeds alle fuenf Minuten?** Die Seite kennt rund
+     **vierzig** Quellen, und die meisten sieht an einem Tag niemand an. Alle im Takt abzufragen
+     hiesse, die Anbieter **staerker** zu belasten als heute. So kostet eine ungelesene Quelle
+     gar nichts, und mehr als siebeneinhalb Anfragen je Minute koennen insgesamt nie hinausgehen –
+     einzeln nacheinander, nie im Schub. Dass die Seite schneller aufgeht, ist der Nebeneffekt.
 - `Pages/Himmel/Index.cshtml.cs`: `Finsternisse` (festes Datum, Quelle timeanddate.de) + `Stroeme` (Sternschnuppen,
   jedes Jahr gleiches Datum, Jahr wird in `OnGet` berechnet). `OnGet` blendet Vergangenes aus und zeigt die nächsten 10
   Termine. Darunter die Liste `Seiten` mit Astronomie-Webseiten.

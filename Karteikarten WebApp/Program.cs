@@ -40,6 +40,10 @@ builder.Services.AddHttpClient<UmamiDienst>(client =>
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddHostedService<DemoSpeicherBereinigung>();
+// Haelt nur die Nachrichtenfeeds nach, die in den letzten zwei Stunden jemand gelesen hat -
+// im Fuenfminutentakt, einer nach dem anderen, und als Bedingungsabruf. Siehe die
+// ausfuehrliche Begruendung in Services/NachrichtenWaermer.cs.
+builder.Services.AddHostedService<Karteikarten_WebApp.Services.NachrichtenWaermer>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();

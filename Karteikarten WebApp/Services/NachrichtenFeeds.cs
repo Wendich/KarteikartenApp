@@ -19,7 +19,26 @@ public record Schlagzeile(string Titel, string Link, string Text, DateTimeOffset
 /// </summary>
 public static partial class NachrichtenFeeds
 {
+    /// <summary>
+    /// Untere Schranke fuer die Haltbarkeit eines Standes: so lange wird ein Feed auf
+    /// keinen Fall erneut abgerufen, auch wenn tausend Besucher die Seite oeffnen.
+    /// Nennt der Anbieter selbst eine laengere Frist (Cache-Control: max-age), gilt seine.
+    /// </summary>
     private const double Ttl = 600;              // 10 Minuten
+
+    /// <summary>
+    /// Takt, in dem der Warmhalter einen benutzten Feed nachsieht. Kuerzer als <see cref="Ttl"/>,
+    /// weil dieser Blick dank Bedingungsabruf fast immer nur „304 unveraendert“ kostet: ein paar
+    /// Kopfzeilen, kein Inhalt. Der Nutzer wollte fuenf Minuten.
+    /// </summary>
+    private const double WarmFrist = 300;        // 5 Minuten
+
+    /// <summary>Wie lange ein Feed nach dem letzten Blick eines Besuchers warmgehalten wird.</summary>
+    private const double WarmDauer = 7200;       // 2 Stunden
+
+    /// <summary>Ruhe fuer einen Anbieter, der gerade nicht antwortet.</summary>
+    private const double Strafpause = 120;       // 2 Minuten
+
     private const int MaxZeichen = 240;          // Länge der Kurzbeschreibung
     private const int AnrissGrenze = 200;        // darunter gilt die Beschreibung als blosser Einzeiler
 
@@ -33,7 +52,27 @@ public static partial class NachrichtenFeeds
     public const string KennungOhneBrowser = ".NET/8.0 (Feed-Leser)";
 
     private static readonly HttpClient Http = ErzeugeClient();
-    private static readonly ConcurrentDictionary<string, (double Ts, List<Schlagzeile> Liste)> Cache = new();
+
+    /// <summary>
+    /// Was wir von einem Feed wissen. Ein Eintrag je Adresse, von allen Besuchern gemeinsam
+    /// genutzt. Die Sperre sorgt dafuer, dass zwei gleichzeitige Besucher den Anbieter nicht
+    /// zweimal fragen: einer holt, der andere wartet und nimmt dasselbe Ergebnis mit.
+    /// </summary>
+    private sealed class Eintrag
+    {
+        public double Ts;                               // zuletzt erfolgreich nachgesehen
+        public List<Schlagzeile> Liste = new();
+        public string ETag = "";                        // Kennung des Standes beim Anbieter
+        public string Stand = "";                       // Last-Modified als Zeichenkette
+        public double Gueltig = Ttl;                    // Haltbarkeit, mindestens Ttl
+        public double Gesehen;                          // wann zuletzt jemand hierher sah
+        public double Pause;                            // bis wann dieser Anbieter Ruhe hat
+        public string Kennung = "";                     // eigene Kennung, falls noetig
+        public Func<string, List<Schlagzeile>>? Zerlegen;
+        public readonly SemaphoreSlim Sperre = new(1, 1);
+    }
+
+    private static readonly ConcurrentDictionary<string, Eintrag> Cache = new();
 
     private static HttpClient ErzeugeClient()
     {
@@ -74,35 +113,123 @@ public static partial class NachrichtenFeeds
     private static async Task<List<Schlagzeile>> HolenAsync(string url, Func<string, List<Schlagzeile>> zerlegen,
         int anzahl, string thema, string kennung, CancellationToken ct)
     {
-        if (Cache.TryGetValue(url, out var treffer) && Jetzt() - treffer.Ts < Ttl)
-            return Auswahl(treffer.Liste, thema, anzahl);
+        var e = Cache.GetOrAdd(url, _ => new Eintrag());
+        e.Gesehen = Jetzt();
+        e.Zerlegen ??= zerlegen;
+        e.Kennung = kennung;
 
-        List<Schlagzeile> liste;
+        // Stand noch haltbar, oder der Anbieter hat gerade seine Ruhe: nichts abrufen.
+        var jetzt = Jetzt();
+        if (jetzt - e.Ts < e.Gueltig || jetzt < e.Pause)
+            return Auswahl(e.Liste, thema, anzahl);
+
+        await AuffrischenAsync(url, e, ct);
+        return Auswahl(e.Liste, thema, anzahl);
+    }
+
+    /// <summary>
+    /// Sieht einen Feed beim Anbieter nach. Drei Dinge halten die Last klein:
+    /// <list type="number">
+    /// <item>Nur einer fragt. Kommen zwei Besucher gleichzeitig, wartet der zweite an der
+    /// Sperre und bekommt danach dasselbe Ergebnis, ohne eigenen Abruf.</item>
+    /// <item>Bedingungsabruf. Wir schicken die Kennung des Standes mit, den wir schon haben
+    /// (<c>If-None-Match</c> bzw. <c>If-Modified-Since</c>). Hat sich nichts getan, antwortet
+    /// der Anbieter mit „304 unveraendert“ und schickt den Feed gar nicht erst.</item>
+    /// <item>Wir hoeren auf den Anbieter. Nennt er in <c>Cache-Control</c> eine eigene Frist,
+    /// gilt sie, solange sie laenger ist als unsere zehn Minuten.</item>
+    /// </list>
+    /// </summary>
+    private static async Task AuffrischenAsync(string url, Eintrag e, CancellationToken ct)
+    {
+        var zerlegen = e.Zerlegen;
+        if (zerlegen is null) return;
+
+        try { if (!await e.Sperre.WaitAsync(TimeSpan.FromSeconds(12), ct)) return; }
+        catch (OperationCanceledException) { return; }
+
         try
         {
+            // Ein anderer war schneller und hat eben erst nachgesehen.
+            if (Jetzt() - e.Ts < 20 || Jetzt() < e.Pause) return;
+
             // Eigene Nachricht statt GetStringAsync, damit die Kennung je Feed gesetzt werden kann.
             using var anfrage = new HttpRequestMessage(HttpMethod.Get, url);
-            if (kennung.Length > 0)
+            if (e.Kennung.Length > 0)
             {
                 anfrage.Headers.UserAgent.Clear();
-                anfrage.Headers.UserAgent.ParseAdd(kennung);
+                anfrage.Headers.UserAgent.ParseAdd(e.Kennung);
             }
+            if (e.ETag.Length > 0) anfrage.Headers.TryAddWithoutValidation("If-None-Match", e.ETag);
+            else if (e.Stand.Length > 0) anfrage.Headers.TryAddWithoutValidation("If-Modified-Since", e.Stand);
+
             using var antwort = await Http.SendAsync(anfrage, ct);
+
+            if (antwort.StatusCode == HttpStatusCode.NotModified)
+            {
+                // Nichts Neues - das ist der billigste Fall fuer beide Seiten.
+                e.Ts = Jetzt();
+                FristLesen(antwort, e);
+                return;
+            }
+
             antwort.EnsureSuccessStatusCode();
             // Manche Feeds beginnen mit einem Zeilenumbruch oder einem Steuerzeichen,
             // daran scheitert der XML-Leser sonst.
             var xml = (await antwort.Content.ReadAsStringAsync(ct)).Trim().TrimStart('\uFEFF');
-            liste = zerlegen(xml);
+            var liste = zerlegen(xml);
+            if (liste.Count == 0) return;   // unbrauchbar: alten Stand behalten
+
+            e.Liste = liste;
+            e.Ts = Jetzt();
+            e.ETag = antwort.Headers.ETag?.ToString() ?? "";
+            e.Stand = antwort.Content.Headers.LastModified?.ToString("R") ?? "";
+            FristLesen(antwort, e);
         }
         catch (Exception)
         {
-            // Anbieter nicht erreichbar: alten Stand weiterverwenden, sonst leer melden.
-            return treffer.Liste is { Count: > 0 } ? Auswahl(treffer.Liste, thema, anzahl) : new List<Schlagzeile>();
+            // Anbieter nicht erreichbar: alten Stand stehen lassen und ihn eine Weile
+            // in Ruhe lassen, statt bei jedem Seitenaufruf erneut anzuklopfen.
+            e.Pause = Jetzt() + Strafpause;
+        }
+        finally
+        {
+            e.Sperre.Release();
+        }
+    }
+
+    /// <summary>Uebernimmt die Haltbarkeit, die der Anbieter selbst nennt - nie unter zehn Minuten.</summary>
+    private static void FristLesen(HttpResponseMessage antwort, Eintrag e)
+    {
+        var frist = antwort.Headers.CacheControl?.MaxAge;
+        e.Gueltig = frist is null ? Ttl : Math.Clamp(frist.Value.TotalSeconds, Ttl, 3600);
+    }
+
+    /// <summary>
+    /// Sieht hoechstens EINEN benutzten Feed nach und meldet, ob einer dran war. Der
+    /// Warmhalter (<see cref="NachrichtenWaermer"/>) ruft das im Takt von wenigen Sekunden,
+    /// sodass die Abrufe gleichmaessig verteilt sind statt in Schueben zu kommen.
+    /// „Benutzt“ heisst: jemand hat diese Zeitung in den letzten zwei Stunden angesehen.
+    /// Die uebrigen rund dreissig Quellen kosten damit gar nichts.
+    /// </summary>
+    public static async Task<bool> EinenWarmhaltenAsync(CancellationToken ct)
+    {
+        var jetzt = Jetzt();
+        string? faelligeUrl = null;
+        Eintrag? faellig = null;
+        var aeltester = double.MaxValue;
+
+        foreach (var (url, e) in Cache)
+        {
+            if (e.Zerlegen is null) continue;
+            if (jetzt - e.Gesehen > WarmDauer) continue;    // kalt: niemand sieht hin
+            if (jetzt < e.Pause) continue;                  // Anbieter hat Ruhe
+            if (jetzt - e.Ts < WarmFrist) continue;         // frisch genug
+            if (e.Ts < aeltester) { aeltester = e.Ts; faellig = e; faelligeUrl = url; }
         }
 
-        if (liste.Count > 0)
-            Cache[url] = (Jetzt(), liste);
-        return Auswahl(liste, thema, anzahl);
+        if (faellig is null || faelligeUrl is null) return false;
+        await AuffrischenAsync(faelligeUrl, faellig, ct);
+        return true;
     }
 
     /// <summary>Nimmt nur den gewuenschten Abschnitt und kuerzt auf die gewuenschte Anzahl.</summary>
