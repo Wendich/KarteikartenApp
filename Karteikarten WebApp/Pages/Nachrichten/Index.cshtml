@@ -8,6 +8,8 @@
     ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft, Technik, Film, Finanzen und auf Englisch Hacker News und Digg – umschaltbar, ohne Konto.";
 
     var stelle = Array.IndexOf(IndexModel.Alle, Model.Aktuell);
+    // Einmal gelesen, damit alle Logzeilen des CRT-Terminals dieselbe Uhr sehen.
+    var jetzt = DateTimeOffset.Now;
 }
 
 <style>
@@ -217,14 +219,17 @@
        gehoert - das Merkmal data-fuer am Schieber muss zum data-ansicht des
        Bereichs passen:
          zylinder - Neigung der Walze in Grad
-         roehre   - Woelbung, -26 bis 26, GEMEINSAM fuer beide Roehren
-       Die Woelbung teilen sich die gerade Roehre und die Sternenroehre bewusst
-       einen Schieber samt gemerktem Wert (`[data-ansicht$="roehre"]` trifft
-       beide). Kurz war hier je einer geplant; ein gemeinsamer ist dem Nutzer
-       lieber, und die Leiste bleibt damit auch schmaler. */
+         roehre   - Woelbung, -26 bis 26, NUR fuer die gerade Roehre
+       Die Sternenroehre hatte den Schieber bis zum 22.12.2026 mit, aber keiner
+       mehr: der Nutzer wollte die Woelbungseinstellung genau dort weg. Ihre
+       Ebene ist ohnehin schon nach hinten gekippt, zwei Verformungen auf einmal
+       waren zu viel. Darum trifft die Regel jetzt den genauen Wert „roehre“ und
+       nicht mehr `[data-ansicht$="roehre"]`; im Skript gibt `walzenWerte()` fuer
+       die Sternenroehre entsprechend nichts mehr zurueck. Das CRT-Terminal hat
+       bewusst gar keinen Schieber: es ist plan. */
     .infasivview-regler { display: none; }
     .nachrichten-bereich[data-ansicht="zylinder"] .infasivview-regler[data-fuer="zylinder"],
-    .nachrichten-bereich[data-ansicht$="roehre"] .infasivview-regler[data-fuer="roehre"] {
+    .nachrichten-bereich[data-ansicht="roehre"] .infasivview-regler[data-fuer="roehre"] {
         display: inline-flex;
         align-items: center;
         gap: .35rem;
@@ -967,22 +972,420 @@
        Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf „roehre“,
        also greifen beide Baukaesten von oben. Hier steht nur noch, was allein
        diese Mischung braucht. */
-    /* Dieselbe Walze wie in der geraden Roehre, nur flacher: die Ebene des
-       Sternenlaufs ist ja schon nach hinten gekippt, beides zusammen waere zu
-       viel. Fluchtpunkt und preserve-3d muessen auch hier stehen, sonst drueckt
-       der Browser die Drehung jeder Meldung flach. */
-    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-ebene {
-        perspective: 60rem;
-        perspective-origin: 50% 50%;
-    }
-    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste {
-        transform-style: preserve-3d;
-    }
+    /* Hier stand bis zum 22.12.2026 dieselbe Walze wie in der geraden Roehre,
+       nur flacher, dazu Fluchtpunkt und preserve-3d. Beides ist weg: der Nutzer
+       wollte die Woelbungseinstellung genau bei der Sternenroehre nicht mehr
+       haben, und ohne Schieber gibt es auch nichts mehr zu drehen. Uebrig
+       bleibt die gekippte Ebene des Sternenlaufs im Kleid der Roehre - genau
+       die Mischung, fuer die der Name steht. Wer die Walze zurueckholt, braucht
+       perspective UND transform-style wieder, sonst drueckt der Browser die
+       Drehung jeder Meldung flach. */
     .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel { font-size: 1.1em; }
     /* Enger als beim Sternenlauf (54em): am Rand verlaeuft die Schrift in der
        Woelbung, die Zeilen sollen in der klaren Mitte bleiben. */
     .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste > li { max-width: 46em; }
     .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf { margin-bottom: 1.1rem; }
+
+    /* ============================================================
+       ---------- CRT-Terminal (22.12.2026) ----------
+       Der sechste Modus und der einzige, der ein wirkliches Geraet
+       nachstellt statt einer Form. Vorbild ist der plane Flat-Square-
+       Schirm eines Sony Trinitron FD bzw. eines IBM 3278:
+       AUSDRUECKLICH OHNE WOELBUNG. Die Tiefe kommt allein aus Licht -
+       Eckvignette, Innenschatten, Glasreflex. Wer hier eine Walze oder
+       eine Maske einbaut, nimmt dem Modus genau das, wofuer er da ist.
+
+       Der Name faengt bewusst nicht mit „stern“ an und endet nicht auf
+       „roehre“: so erbt er weder die gekippte Ebene des Sternenlaufs
+       noch Farbe und Glas der Roehre, sondern steht ganz fuer sich.
+       Auch der Woelbungsschieber taucht hier nie auf.
+
+       DAS RASTER ist das Herz des Modus: ein Zeichen ist 16 px hoch
+       gesetzt, eine Zeile genau 1,25em = 20 px, die Spalte genau 80
+       Zeichen breit. Alle Abstaende sind Vielfache von --crt-zeile und
+       alle Breiten Vielfache von ch; wer hier eine krumme Zahl
+       einsetzt, bricht das Raster. Auf sehr breiten Schirmen wird
+       --crt-skala GANZZAHLIG verdoppelt statt die Schrift stufenlos
+       mitwachsen zu lassen - so wird eine Bitmapschrift groesser, und
+       nur so bleibt das Raster ganzzahlig. Die Lupe der uebrigen
+       Ansichten (clamp auf .sechseck-inhalt) ist hier darum
+       ueberschrieben.
+
+       SCHRIFT: IBM Plex Mono 500, dieselbe wie in der geraden Roehre
+       und bereits selbst gehostet (site.css). Eine echte Bitmapschrift
+       waere eine weitere Datei aus fremder Quelle; IBM Plex Mono ist
+       fuer Bildschirme gezeichnet und steht dem am naechsten, was ein
+       3278 zeigte. Ligaturen und Sperrung sind aus - beides verschoebe
+       die Zeichen aus dem ch-Raster.
+
+       DIE EFFEKTSCHICHTEN, in genau dieser Reihenfolge:
+         1 Phosphor-Bloom          text-shadow an der Ebene
+         2 Scanlines               3-px-Periode, ab DPR 2 vier Punkte
+         3 Aperture Grille 8 %     senkrechte Schlitze im Schleier
+         4 chrom. Aberration       ±0,4 px, erste zwei text-shadow
+         5 Flackern 0,97-1,0       crt-flackern, unregelmaessig
+         6 Netzfrequenz-Rollbalken alle 7-12 s, vom Skript angestossen
+         7 V-Hold-Sprung 1 px      crt-vhold, steps(1)
+         8 Rauschen 3 % bei 10 fps feTurbulence als Datenadresse
+         9 Vignette 35 %           nur in den Ecken
+        10 Glasreflex 4 %          eine Schraege oben links
+       Alles Ueberlagerte liegt im .meldungen-schleier und seinen beiden
+       Pseudoelementen: pointer-events: none, aria-hidden, und damit
+       weder im Weg der Maus noch im Vorlesetext. Der Text selbst bleibt
+       gewoehnliches DOM und laesst sich markieren - kein Canvas.
+       ============================================================ */
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="terminal"]) { padding: 0; }
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht="terminal"]) { height: 100%; }
+
+    .meldungen-buehne[data-ansicht="terminal"] {
+        /* --phosphor heisst wie in der Roehre und steht ohne rgb() davor,
+           damit rgba(var(--phosphor), x) geht; so nutzt das Terminal den
+           Blockcursor .roehre-cursor unveraendert mit. P3-Bernstein. */
+        --phosphor: 255, 176, 0;
+        --crt-grund: #140c02;
+        --crt-alarm: #ff2d16;      /* der eine rote Ton, sonst nichts Buntes */
+        --crt-skala: 1;
+        --crt-zeile: 1.25em;       /* 20 px bei 16 px Schrift */
+        position: relative;
+        height: 100%;
+        overflow: hidden;
+        background: var(--crt-grund);
+        /* Plan, nicht gewoelbt: 2 px Rundung wie die Kante einer
+           Flat-Square-Scheibe, dazu der Innenschatten, der die Scheibe in
+           ihre Fassung setzt. Mehr Rundung waere schon Woelbung. */
+        border-radius: 2px;
+        box-shadow:
+            inset 0 0 0 1px rgba(var(--phosphor), .07),
+            inset 0 0 2.4rem rgba(0, 0, 0, .85),
+            inset 0 0 .6rem rgba(var(--phosphor), .06);
+        font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+        font-size: calc(16px * var(--crt-skala));
+    }
+    /* Ganzzahlig verdoppeln statt stufenlos wachsen - siehe oben. 2560 Punkte
+       Fensterbreite ist die Schwelle, ab der 16 px aus Sitzabstand zu klein
+       werden; dazwischen bleibt es bei 16, damit das Raster ganzzahlig ist. */
+    @@media (min-width: 2560px) {
+        .meldungen-buehne[data-ansicht="terminal"] { --crt-skala: 2; }
+    }
+
+    /* ---- Die Ebene: der Zeichenspeicher, der im Schirm rollt ---- */
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-ebene {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        /* Unten drei Zeilen frei: darunter liegt die Statusleiste. */
+        padding: var(--crt-zeile) 2ch calc(3 * var(--crt-zeile));
+        color: rgb(var(--phosphor));
+        line-height: var(--crt-zeile);
+        letter-spacing: 0;
+        font-variant-ligatures: none;
+        font-kerning: none;
+        /* (4) chromatische Aberration ±0,4 px: ein warmer Saum links, ein
+           heller rechts - beide bleiben im Bernsteinfeld, bunt wird nichts.
+           (1) darunter der Phosphor-Bloom in drei Stufen. */
+        text-shadow:
+            -0.4px 0 0 rgba(255, 92, 0, .5),
+            0.4px 0 0 rgba(255, 226, 152, .36),
+            0 0 .09em rgba(var(--phosphor), .8),
+            0 0 .32em rgba(var(--phosphor), .4),
+            0 0 .95em rgba(var(--phosphor), .15);
+        /* (5) Flackern und (7) der 1-px-Sprung der Senkrechtablenkung.
+           steps(1) beim Sprung, damit er springt und nicht gleitet. */
+        animation: crt-flackern 6.1s linear infinite,
+                   crt-vhold 13.3s steps(1) infinite;
+        /* Fuer den Netzschalter weiter unten; die Animation ueberstimmt die
+           Ueberblendung, solange der Schirm an ist. */
+        transition: transform .26s cubic-bezier(.55, 0, .9, .35),
+                    opacity .14s .2s,
+                    filter .26s;
+    }
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+
+    /* Die Spalte ist genau 80 Zeichen breit und steht mittig. */
+    .meldungen-buehne[data-ansicht="terminal"] .crt-kopf,
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-liste,
+    .meldungen-buehne[data-ansicht="terminal"] .roehre-fuss {
+        max-width: 80ch;
+        margin-inline: auto;
+    }
+
+    /* ---- Die Promptzeile ueber dem Strom ---- */
+    .crt-kopf { display: none; }
+    .meldungen-buehne[data-ansicht="terminal"] .crt-kopf {
+        display: block;
+        margin: 0 0 var(--crt-zeile);
+        opacity: .85;
+    }
+
+    /* ---- Die Logzeilen: [Datum] SEVERITY > Titel ----
+       Das Praefix ist genau 23 Zeichen breit:
+         [dd.MM. HH:mm]   14
+         Leerzeichen       1
+         SEVERITY          5   (ALERT, WARN, INFO - per min-width gefuellt)
+         Leerzeichen       1
+         >                 1
+         Leerzeichen       1
+       Deshalb padding-left: 23ch und text-indent: -23ch - die erste Zeile
+       faengt ganz links an, jede Umbruchzeile haengt sauber unter dem Titel.
+       Wer am Datumsformat dreht, muss die 23 mitaendern. */
+    .log-praefix { display: none; }
+    .meldungen-buehne[data-ansicht="terminal"] .log-praefix { display: inline; }
+    .meldungen-buehne[data-ansicht="terminal"] .log-stufe {
+        display: inline-block;
+        min-width: 5ch;
+        text-indent: 0;
+    }
+    /* Der eine rote Ton der Anlage, und er leuchtet auch rot statt bernstein.
+       Welche Meldung welche Stufe bekommt, entscheidet der Server allein nach
+       dem Alter (siehe Index.cshtml weiter unten): frisch ist laut. */
+    .meldungen-buehne[data-ansicht="terminal"] .log-stufe[data-stufe="alert"] {
+        color: var(--crt-alarm);
+        text-shadow:
+            0 0 .09em rgba(255, 45, 22, .85),
+            0 0 .4em rgba(255, 45, 22, .45);
+    }
+    .meldungen-buehne[data-ansicht="terminal"] .log-stufe[data-stufe="warn"] { color: rgba(var(--phosphor), .95); }
+    .meldungen-buehne[data-ansicht="terminal"] .log-stufe[data-stufe="info"] { color: rgba(var(--phosphor), .6); }
+    /* Gedaempft wird ueber die FARBE und nicht ueber opacity: die Deckung eines
+       Kindes vervielfacht sich mit der des Elternteils, der rote Alarmton saesse
+       sonst hinter dem Schleier des Praefixes. */
+    .meldungen-buehne[data-ansicht="terminal"] .log-praefix { color: rgba(var(--phosphor), .72); }
+
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-liste > li {
+        border: none;
+        margin: 0;
+        padding: 0 0 0 23ch;
+        text-indent: -23ch;
+    }
+    /* Auf schmalen Schirmen faellt das Datum aus der Zeile: 23 Zeichen Vorspann
+       sind auf einem Handy mehr als die halbe Breite, da bliebe vom Titel
+       nichts mehr in der ersten Zeile stehen. Uebrig bleiben die acht Zeichen
+       „WARN  > “. Die beiden Zahlen gehoeren zusammen - wer eine aendert,
+       aendert beide. Das Datum steht weiterhin im Quelltext und im Vorlesetext,
+       es ist nur nicht mehr gesetzt. */
+    @@media (max-width: 48rem) {
+        .meldungen-buehne[data-ansicht="terminal"] .log-datum { display: none; }
+        .meldungen-buehne[data-ansicht="terminal"] .meldungen-liste > li {
+            padding-left: 8ch;
+            text-indent: -8ch;
+        }
+    }
+    /* Ein Protokoll zeigt den Eintrag, nicht den Aufsatz dazu: Beitext und
+       die zweite Datumsangabe sind hier aus, das Datum steht vorn in der
+       Zeile. Wer den Beitext wieder will, braucht fuer ihn text-indent: 0. */
+    .meldungen-buehne[data-ansicht="terminal"] .meldung-text,
+    .meldungen-buehne[data-ansicht="terminal"] .meldung-zeit { display: none; }
+    .meldungen-buehne[data-ansicht="terminal"] .meldung-titel {
+        display: inline;
+        color: rgb(var(--phosphor)) !important;
+        /* IBM Plex Mono liegt nur im Schnitt 500 vor; Bootstraps fw-semibold
+           liesse den Browser die Buchstaben nachbilden und doppelt zeichnen. */
+        font-weight: 500 !important;
+    }
+    /* Angewaehlt wird umgedreht, wie es ein Terminal macht: heller Balken,
+       dunkle Schrift. */
+    .meldungen-buehne[data-ansicht="terminal"] .meldung-titel:hover,
+    .meldungen-buehne[data-ansicht="terminal"] .meldung-titel:focus {
+        background: rgb(var(--phosphor));
+        color: var(--crt-grund) !important;
+        text-shadow: none;
+    }
+    /* Der Fuss der Roehre dient hier als zurueckkehrender Prompt mit dem
+       Blockcursor; der Strich darueber gehoert der Roehre und bleibt weg. */
+    .meldungen-buehne[data-ansicht="terminal"] .roehre-fuss {
+        display: block;
+        margin-top: var(--crt-zeile);
+        opacity: .8;
+    }
+    .meldungen-buehne[data-ansicht="terminal"] .roehre-fuss .roehre-kopf-linie { display: none; }
+
+    /* ---- Der Schleier: Schichten 2, 3, 9 und 10 ----
+       Reihenfolge von oben nach unten, wie CSS sie zeichnet: zuerst
+       Genanntes liegt vorn. */
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        background:
+            /* 10 Glasreflex 4 %: eine schraege Lichtbahn oben links. */
+            linear-gradient(116deg,
+                rgba(255, 248, 235, .04) 0%,
+                rgba(255, 248, 235, .016) 24%,
+                rgba(255, 248, 235, 0) 46%),
+            /* 9 Vignette 35 %: nur in den Ecken, und genau sie macht hier die
+               Tiefe - nicht eine Verzerrung des Bildes. */
+            radial-gradient(128% 118% at 50% 50%,
+                rgba(0, 0, 0, 0) 50%,
+                rgba(0, 0, 0, .12) 74%,
+                rgba(0, 0, 0, .35) 100%),
+            /* 3 Aperture Grille 8 %: senkrechte Schlitze im Dreierschritt. */
+            repeating-linear-gradient(to right,
+                rgba(0, 0, 0, .08) 0, rgba(0, 0, 0, .08) 1px,
+                rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
+            /* 2 Scanlines: 3-px-Periode, zwei Punkte klar, einer dunkel. */
+            repeating-linear-gradient(to bottom,
+                rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px,
+                rgba(0, 0, 0, .3) 2px, rgba(0, 0, 0, .3) 3px);
+    }
+    /* Ab doppelter Punktdichte eine 4-px-Periode: bei 3 px auf einem feinen
+       Schirm liegen die Zeilen so dicht, dass sie flirren statt zu streifen. */
+    @@media (min-resolution: 2dppx) {
+        .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier {
+            background:
+                linear-gradient(116deg,
+                    rgba(255, 248, 235, .04) 0%,
+                    rgba(255, 248, 235, .016) 24%,
+                    rgba(255, 248, 235, 0) 46%),
+                radial-gradient(128% 118% at 50% 50%,
+                    rgba(0, 0, 0, 0) 50%,
+                    rgba(0, 0, 0, .12) 74%,
+                    rgba(0, 0, 0, .35) 100%),
+                repeating-linear-gradient(to right,
+                    rgba(0, 0, 0, .08) 0, rgba(0, 0, 0, .08) 1px,
+                    rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
+                repeating-linear-gradient(to bottom,
+                    rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 3px,
+                    rgba(0, 0, 0, .3) 3px, rgba(0, 0, 0, .3) 4px);
+        }
+    }
+
+    /* 8 Das Rauschen: 3 Prozent Deckung, zehn Bilder in der Sekunde.
+       Das Korn steckt in einer SVG-Datenadresse (feTurbulence) und wird nicht
+       neu gezeichnet, sondern nur verschoben - steps(1) laesst jeden der zehn
+       Stellungen ein Zehntel einer Sekunde stehen. Ein Canvas braucht es
+       dafuer nicht, und der Text bleibt markierbar. */
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        opacity: .03;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='r'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23r)'/%3E%3C/svg%3E");
+        background-size: 120px 120px;
+        animation: crt-rauschen 1s steps(1) infinite;
+    }
+
+    /* 6 Der Netzfrequenz-Rollbalken: ein breites, sehr blasses Band, das
+       einmal durchs Bild wandert. Wann, entscheidet das Skript (7 bis 12 s,
+       gewuerfelt) - ein gleichmaessiger Takt sieht gebaut aus. Das Band ist
+       26 Prozent hoch und muss 130 Prozent der Schirmhoehe zuruecklegen, das
+       sind rund 500 Prozent seiner eigenen Hoehe; wird die Hoehe geaendert,
+       muss diese Zahl mit. */
+    .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 26%;
+        transform: translateY(-130%);
+        background: linear-gradient(to bottom,
+            rgba(var(--phosphor), 0) 0%,
+            rgba(var(--phosphor), .035) 38%,
+            rgba(var(--phosphor), .085) 72%,
+            rgba(255, 246, 228, .06) 88%,
+            rgba(var(--phosphor), 0) 100%);
+    }
+    .meldungen-buehne[data-ansicht="terminal"].rollt .meldungen-schleier::after {
+        animation: crt-rollbalken 1.25s linear;
+    }
+
+    /* ---- Die umgekehrte Statusleiste unten ----
+       Sie liegt UNTER dem Schleier (z-index 2 gegen 3), bekommt also Scanlines
+       und Raster mit ab - sie gehoert zum Bild und nicht auf das Glas. Der
+       Schleier faengt keine Maus ab, der Netzschalter bleibt also erreichbar. */
+    .crt-leiste { display: none; }
+    .meldungen-buehne[data-ansicht="terminal"] .crt-leiste {
+        display: flex;
+        align-items: center;
+        gap: 2ch;
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 2;
+        height: calc(1.5 * var(--crt-zeile));
+        padding: 0 1.5ch;
+        background: rgb(var(--phosphor));
+        color: var(--crt-grund);
+        line-height: calc(1.5 * var(--crt-zeile));
+        white-space: nowrap;
+        overflow: hidden;
+    }
+    .meldungen-buehne[data-ansicht="terminal"] .crt-leiste-rechts { margin-left: auto; }
+    .crt-schalter {
+        padding: 0 1ch;
+        border: 1px solid rgba(20, 12, 2, .55);
+        border-radius: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        line-height: calc(1.5 * var(--crt-zeile) - 2px);
+    }
+    .crt-schalter:hover,
+    .crt-schalter:focus-visible {
+        background: var(--crt-grund);
+        color: rgb(var(--phosphor));
+    }
+
+    /* ---- Der Netzschalter: Schirm aus ----
+       Das Bild faellt in einen Strich zusammen, blitzt dabei kurz auf und geht
+       dann aus - so, wie eine Bildroehre ihre Ladung loswird. Die Leiste bleibt
+       gedaempft stehen, sonst waere der Schalter nicht mehr zu finden. */
+    .meldungen-buehne[data-ansicht="terminal"].crt-ist-aus {
+        background: #050301;
+        box-shadow:
+            inset 0 0 0 1px rgba(var(--phosphor), .05),
+            inset 0 0 2.4rem rgba(0, 0, 0, .95);
+    }
+    .meldungen-buehne[data-ansicht="terminal"].crt-ist-aus .meldungen-ebene {
+        animation: none;
+        transform: scaleY(.004);
+        opacity: 0;
+        filter: brightness(2.4);
+        pointer-events: none;
+    }
+    .meldungen-buehne[data-ansicht="terminal"].crt-ist-aus .meldungen-schleier { opacity: 0; }
+    .meldungen-buehne[data-ansicht="terminal"].crt-ist-aus .crt-leiste {
+        background: rgba(var(--phosphor), .14);
+        color: rgba(var(--phosphor), .82);
+    }
+    .meldungen-buehne[data-ansicht="terminal"].crt-ist-aus .crt-schalter {
+        border-color: rgba(var(--phosphor), .55);
+    }
+
+    /* ---- Die Hochlaufmeldung ----
+       Sechs Zeilen, alle 80 ms eine, nach 900 ms ist der Spuk vorbei - das
+       Skript nimmt die Klasse dann wieder weg. Einmal je Sitzung, gemerkt im
+       sessionStorage: beim zweiten Blick auf die Seite will das keiner mehr
+       sehen. Sie liegt ueber allem (z-index 4) und ist aria-hidden. */
+    .crt-boot { display: none; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        pointer-events: none;
+        padding: var(--crt-zeile) 2ch;
+        background: var(--crt-grund);
+        color: rgb(var(--phosphor));
+        line-height: var(--crt-zeile);
+        animation: crt-bootende .9s linear forwards;
+    }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div {
+        opacity: 0;
+        animation: crt-bootzeile .01s linear forwards;
+    }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(1) { animation-delay: .02s; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(2) { animation-delay: .10s; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(3) { animation-delay: .18s; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(4) { animation-delay: .26s; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(5) { animation-delay: .34s; }
+    .meldungen-buehne[data-ansicht="terminal"].laeuft-hoch .crt-boot > div:nth-child(6) { animation-delay: .42s; }
 
     /* Das Flimmern: etwas haeufiger und etwas tiefer als zuvor, aber immer noch
        so, dass man es eher spuert als sieht. Wer es staerker will, zieht die
@@ -1013,6 +1416,73 @@
         /* Ohne Lauf soll das Band gar nicht erst im Bild stehen. */
         .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier::after { display: none; }
     }
+
+    /* ---------- Die Takte des CRT-Terminals ---------- */
+    /* 5 Flackern zwischen 0,97 und 1,0, mit ungleichen Abstaenden: ein
+       gleichmaessiges Pulsen sieht nach Leuchtreklame aus, nicht nach Roehre. */
+    @@keyframes crt-flackern {
+        0%, 11%, 23%, 37%, 52%, 68%, 83%, 100% { opacity: 1; }
+        12.5% { opacity: .974; }
+        24.5% { opacity: .991; }
+        38.5% { opacity: .968; }
+        53.5% { opacity: .985; }
+        69.5% { opacity: .972; }
+        84.5% { opacity: .994; }
+    }
+    /* 7 Der V-Hold-Sprung: zweimal im Takt rutscht das Bild um genau einen
+       Punkt und steht sofort wieder. steps(1) ist Pflicht - gleitet es, ist es
+       kein Sprung, sondern ein Wackeln. */
+    @@keyframes crt-vhold {
+        0%     { transform: translateY(0); }
+        31%    { transform: translateY(1px); }
+        32%    { transform: translateY(0); }
+        74%    { transform: translateY(1px); }
+        74.8%  { transform: translateY(0); }
+        100%   { transform: translateY(0); }
+    }
+    /* 8 Zehn Stellungen in der Sekunde: mit steps(1) steht jede ein Zehntel
+       still, das ergibt die 10 Bilder. Die Verschiebungen sind krumm, damit
+       sich kein Muster einschleicht; das Korn wiederholt sich nahtlos. */
+    @@keyframes crt-rauschen {
+        0%   { background-position: 0 0; }
+        10%  { background-position: -23px 17px; }
+        20%  { background-position: 41px -29px; }
+        30%  { background-position: -13px -47px; }
+        40%  { background-position: 57px 31px; }
+        50%  { background-position: -39px 7px; }
+        60%  { background-position: 19px -11px; }
+        70%  { background-position: -51px 43px; }
+        80%  { background-position: 33px 53px; }
+        90%  { background-position: -7px -19px; }
+    }
+    /* 6 Einmal von ganz oben ausserhalb bis ganz unten hinaus. */
+    @@keyframes crt-rollbalken {
+        from { transform: translateY(-130%); }
+        to   { transform: translateY(500%); }
+    }
+    @@keyframes crt-bootzeile {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+    /* Stehen bleibt die Meldung bis 68 Prozent von 900 ms, also gut 600 ms;
+       danach blendet sie in den restlichen knapp 300 ms weg. */
+    @@keyframes crt-bootende {
+        0%, 68% { opacity: 1; }
+        100%    { opacity: 0; }
+    }
+
+    /* Wer ruhige Bilder eingestellt hat, bekommt das Terminal ohne jede
+       Bewegung: kein Flackern, kein Sprung, kein Rauschen, kein Rollbalken,
+       kein Hochlauf. Das Bild selbst bleibt vollstaendig. */
+    @@media (prefers-reduced-motion: reduce) {
+        .meldungen-buehne[data-ansicht="terminal"] .meldungen-ebene {
+            animation: none;
+            transition: none;
+        }
+        .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier::before,
+        .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier::after { display: none; }
+        .meldungen-buehne[data-ansicht="terminal"] .crt-boot { display: none !important; }
+    }
 </style>
 
 <div class="container my-4" style="max-width: 900px;">
@@ -1033,6 +1503,7 @@
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternroehre">✦▣ Sternenröhre</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="terminal">▓ CRT-Terminal</button>
                 @*
                     Je Ansicht ein Schieber; sichtbar ist immer nur der zur gewählten
                     Ansicht. Das regelt CSS über data-ansicht am Bereich und data-fuer
@@ -1045,7 +1516,7 @@
                     <span class="infasivview-regler-wert" id="zylinder-neigung-wert">34&#176;</span>
                 </label>
                 <label class="infasivview-regler" data-fuer="roehre" for="roehre-woelbung"
-                       title="Gilt für beide Röhren. Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
+                       title="Gilt für die gerade Röhre. Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
                     <span>Wölbung</span>
                     <input type="range" id="roehre-woelbung" min="-26" max="26" step="1" value="-12">
                     <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;6,0&#8239;%</span>
@@ -1115,11 +1586,32 @@
                                             <div>@Model.Meldungen.Count EINTR&#196;GE &#8212; STAND @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</div>
                                             <div class="roehre-kopf-linie"></div>
                                         </div>
+                                        @*
+                                            Die Promptzeile des CRT-Terminals: im Rollbereich wie der
+                                            Kopf der Roehre, also ohne feste Hoehe. In allen anderen
+                                            Ansichten steht sie auf display: none.
+                                        *@
+                                        <div class="crt-kopf" aria-hidden="true">===&gt; MELDUNGEN QUELLE(@Model.Aktuell.Slug.ToUpperInvariant()) ZEILEN(@Model.Meldungen.Count)</div>
                                         <ul class="meldungen-liste list-unstyled mb-0">
                                             @foreach (var m in Model.Meldungen)
                                             {
+                                                @*
+                                                    Das Praefix der Logzeile im CRT-Terminal. Welche Stufe eine
+                                                    Meldung bekommt, haengt allein an ihrem Alter - das ist
+                                                    nachpruefbar und braucht keine Deutung des Textes:
+                                                      ALERT (rot)  juenger als 90 Minuten
+                                                      WARN         juenger als 8 Stunden
+                                                      INFO         aelter, oder ohne Zeitangabe
+                                                    Genau 23 Zeichen breit; das CSS rechnet damit (text-indent).
+                                                *@
+                                                var alter = m.Zeit is null ? (TimeSpan?)null : jetzt - m.Zeit.Value;
+                                                var stufe = alter is null ? "INFO"
+                                                    : alter.Value < TimeSpan.FromMinutes(90) ? "ALERT"
+                                                    : alter.Value < TimeSpan.FromHours(8) ? "WARN"
+                                                    : "INFO";
+                                                var marke = m.Zeit?.ToLocalTime().ToString("dd.MM. HH:mm") ?? "--.--. --:--";
                                                 <li class="meldung">
-                                                    <a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
+                                                    <span class="log-praefix"><span class="log-datum">[@marke] </span><span class="log-stufe" data-stufe="@stufe.ToLowerInvariant()">@stufe</span> <span class="log-pfeil" aria-hidden="true">&gt;</span> </span><a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
                                                     @if (m.Zeit is not null)
                                                     {
                                                         <span class="meldung-zeit text-muted small ms-2">@m.Zeit.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
@@ -1140,6 +1632,32 @@
                                        in der Roehre traegt dasselbe Feld das Zeilenraster und den Schatten
                                        in den Ecken. *@
                                     <div class="meldungen-schleier" aria-hidden="true"></div>
+                                    @*
+                                        Nur im CRT-Terminal sichtbar: die umgekehrte Statusleiste unten
+                                        und darin der Netzschalter. Die Leiste ist KEINE Ueberlagerung,
+                                        sondern Bedienung - sie bleibt deshalb anklickbar und vorlesbar.
+                                    *@
+                                    <div class="crt-leiste">
+                                        <span>80X25</span>
+                                        <span>@Model.Aktuell.Name.ToUpperInvariant()</span>
+                                        <span>@Model.Meldungen.Count ZEILEN</span>
+                                        <span>@DateTime.Now.ToString("HH:mm")</span>
+                                        <span class="crt-leiste-rechts">
+                                            <button type="button" class="crt-schalter" aria-pressed="false">&#9211; CRT AUS</button>
+                                        </span>
+                                    </div>
+                                    @*
+                                        Die Hochlaufmeldung. Sie laeuft einmal je Sitzung und unter
+                                        900 ms; das Skript setzt dafuer die Klasse „laeuft-hoch“.
+                                    *@
+                                    <div class="crt-boot" aria-hidden="true">
+                                        <div>BLUEPRINTHUB CRT-EINHEIT 101 &#8212; P3 BERNSTEIN</div>
+                                        <div>SPEICHERPR&#220;FUNG 640 KB ............... OK</div>
+                                        <div>ZEILENABLENKUNG 15,7 KHZ .............. OK</div>
+                                        <div>BILDWECHSEL 50 HZ ..................... OK</div>
+                                        <div>ZEICHENRASTER 80 X 25 ................. OK</div>
+                                        <div>NACHRICHTENABRUF .................. BEREIT</div>
+                                    </div>
                                 </div>
                             }
                         </div>
@@ -1342,21 +1860,22 @@
                 if (neigung < 2) return null;   // Schieber fast auf Null: flach
                 return { radius: (hoehe / 2) / (neigung * Math.PI / 180), richtung: 1 };
             }
-            if (modus === "roehre" || modus === "sternroehre") {
+            if (modus === "roehre") {
                 const anteil = Math.max(-1, Math.min(1, woelbung / WOELBUNG_GRENZE));
                 if (Math.abs(anteil) < 0.08) return null;   // Schieber fast auf Null: flach
                 // Flacher als beim Zylinder: hier soll man lesen, nicht staunen.
                 // Je weiter der Schieber aussen steht, desto kleiner der Radius.
-                // Die Sternenroehre bekommt dieselbe Walze, aber noch flacher
-                // (groesserer Radius): ihre Ebene ist schon nach hinten gekippt,
-                // beides in voller Staerke waere zu viel des Guten.
-                const grund = modus === "sternroehre" ? 1.7 : 1.05;
-                const spanne = modus === "sternroehre" ? 1.6 : 1.2;
                 return {
-                    radius: hoehe * (grund + spanne * (1 - Math.abs(anteil))),
+                    radius: hoehe * (1.05 + 1.2 * (1 - Math.abs(anteil))),
                     richtung: anteil > 0 ? 1 : -1
                 };
             }
+            /* Sternenroehre: keine Walze mehr (22.12.2026). Sie hatte bis dahin
+               dieselbe Drehung in flacherer Form; der Nutzer wollte die
+               Woelbungseinstellung genau dort weg, und mit dem Schieber ist auch
+               ihre Wirkung gegangen. Die Sternenroehre ist jetzt wieder allein
+               die gekippte Ebene des Sternenlaufs im Kleid der Roehre.
+               Das CRT-Terminal ist plan und steht hier erst gar nicht. */
             return null;
         }
 
@@ -1507,7 +2026,76 @@
             neigungsRegler.addEventListener("input", () => neigungAnwenden(neigungsRegler.value, true));
         }
 
-        /* ---------- Ansicht (Liste, Zylinder, Sternenlauf, Roehre, Sternenroehre) ---------- */
+        /* ---------- CRT-Terminal: Hochlauf, Rollbalken, Netzschalter ----------
+           Alles, was CSS nicht kann, weil es gewuerfelt, einmalig oder
+           umschaltbar ist. Die drei Sachen koennen alle mit mehreren Tafeln
+           umgehen: beim Weiterdrehen der Trommel haengen bis zu drei Kopien im
+           Dokument, und jede bringt ihre eigene Leiste und ihren eigenen
+           Schleier mit. Darum wird nie ein Element gemerkt, sondern jedes Mal
+           frisch gesucht, und der Schalter haengt als ein einziger Horcher am
+           Dokument statt an jedem Knopf. */
+        const CRT_BOOT_SCHLUESSEL = "karteikarten-nachrichten-crt-hochlauf";
+        const ruhigerWunsch = window.matchMedia
+            ? window.matchMedia("(prefers-reduced-motion: reduce)")
+            : null;
+        function ruhigGewuenscht() { return !!(ruhigerWunsch && ruhigerWunsch.matches); }
+
+        function crtSchirme() {
+            return document.querySelectorAll('.meldungen-buehne[data-ansicht="terminal"]');
+        }
+
+        // Der Schirm ist fuer die Dauer des Besuchs aus oder an; bewusst nicht
+        // gemerkt - ein schwarzer Schirm beim naechsten Aufruf waere ein Raetsel.
+        let crtAus = false;
+        function crtSchalten(aus) {
+            crtAus = aus;
+            document.querySelectorAll(".meldungen-buehne").forEach(b => {
+                b.classList.toggle("crt-ist-aus", aus);
+            });
+            document.querySelectorAll(".crt-schalter").forEach(k => {
+                k.setAttribute("aria-pressed", aus ? "true" : "false");
+                k.textContent = aus ? "\u23fb CRT EIN" : "\u23fb CRT AUS";
+            });
+        }
+        document.addEventListener("click", ereignis => {
+            const ziel = ereignis.target;
+            if (ziel && ziel.closest && ziel.closest(".crt-schalter")) {
+                crtSchalten(!crtAus);
+            }
+        });
+
+        /* Die Hochlaufmeldung: einmal je Sitzung, unter 900 ms. Die Dauer steht
+           im CSS (crt-bootende), hier wird nur die Klasse wieder abgeraeumt -
+           beide Zahlen muessen zusammenpassen. */
+        function crtHochlauf() {
+            if (ruhigGewuenscht()) return;
+            try {
+                if (sessionStorage.getItem(CRT_BOOT_SCHLUESSEL) === "1") return;
+                sessionStorage.setItem(CRT_BOOT_SCHLUESSEL, "1");
+            } catch { /* ohne Speicher laeuft sie eben jedes Mal */ }
+            crtSchirme().forEach(b => {
+                b.classList.add("laeuft-hoch");
+                window.setTimeout(() => b.classList.remove("laeuft-hoch"), 900);
+            });
+        }
+
+        /* Der Netzfrequenz-Rollbalken, alle 7 bis 12 Sekunden einmal durchs
+           Bild. Gewuerfelt und nicht getaktet: ein gleichmaessiger Takt verraet
+           sich sofort als gebaut. Die 1250 ms sind die Laufzeit aus dem CSS. */
+        function crtRollbalken() {
+            window.setTimeout(() => {
+                if (!ruhigGewuenscht() && !crtAus) {
+                    crtSchirme().forEach(b => {
+                        b.classList.add("rollt");
+                        window.setTimeout(() => b.classList.remove("rollt"), 1300);
+                    });
+                }
+                crtRollbalken();
+            }, 7000 + Math.random() * 5000);
+        }
+        crtRollbalken();
+
+        /* ---------- Ansicht: Liste, Zylinder, Sternenlauf, Roehre, Sternenroehre, CRT-Terminal ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
             // Am Bereich, nicht nur an den Tafeln: daran haengt im Stilblock,
@@ -1531,6 +2119,11 @@
             woelbungAnwenden(gemerkteWoelbung(), false);
             neigungAnwenden(gemerkteNeigung(), false);
             zylinderAlleLegen();
+            // Dasselbe fuer das Terminal: die Kopie weiss nicht, ob der Schirm
+            // gerade aus ist. Der Hochlauf kommt nur beim ersten Mal, dafuer
+            // sorgt der sessionStorage in crtHochlauf().
+            crtSchalten(crtAus);
+            if (modus === "terminal") crtHochlauf();
             if (merken) { try { localStorage.setItem(ANSICHT_SCHLUESSEL, modus); } catch { } }
         }
         function gemerkteAnsicht() {

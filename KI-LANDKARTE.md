@@ -450,7 +450,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
   alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.
-- **Fuenf Anzeigemodi**: `liste` (Vorgabe), `zylinder`, `sternenlauf`, `roehre`, `sternroehre`. Die Meldungen
+- **Sechs Anzeigemodi**: `liste` (Vorgabe), `zylinder`, `sternenlauf`, `roehre`, `sternroehre`,
+  `terminal`. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
@@ -604,6 +605,58 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `[data-ansicht="roehre"]`. Weil der Roehren-Abschnitt **nach** dem Sternenlauf-Abschnitt
   steht, gewinnt bei gleicher Spezifitaet das Gruen. **Achtung:** jeder neue Modusname, der mit
   `stern` anfaengt oder auf `roehre` endet, erbt hier ungefragt mit.
+  **Keine Woelbung mehr (22.12.2026):** die Sternenroehre teilte sich den Schieber `#roehre-woelbung`
+  mit der geraden Roehre; der Nutzer wollte die Einstellung **genau dort** weg. Weg sind damit
+  dreierlei: die Sichtbarkeitsregel steht jetzt auf dem genauen Wert
+  `[data-ansicht="roehre"]` statt auf `[data-ansicht$="roehre"]`, `walzenWerte()` kennt nur noch
+  `"roehre"`, und `perspective`/`transform-style` an ihrer Ebene und ihrer Liste sind gestrichen
+  (die brauchte allein die Walze). Uebrig bleibt die gekippte Ebene des Sternenlaufs im Kleid der
+  Roehre. Wer die Walze zurueckholt, braucht **beide** 3D-Eigenschaften wieder.
+- **`terminal` - der CRT-Terminal-Reiter (22.12.2026)**: steht in der Leiste **unter** der
+  Sternenroehre und ist der einzige Modus, der ein wirkliches **Geraet** nachstellt statt einer
+  Form. Vorbild ist der **plane** Flat-Square-Schirm (Sony Trinitron FD, IBM 3278):
+  **ausdruecklich ohne Woelbung** - die Tiefe kommt allein aus Licht (Eckvignette 35 %,
+  Innenschatten, Glasreflex 4 %). Wer hier eine Walze oder eine Maske einbaut, nimmt dem Modus
+  genau das, wofuer er da ist. Der Name faengt bewusst **nicht** mit `stern` an und endet
+  **nicht** auf `roehre`, erbt also weder die gekippte Ebene noch Glas und Farbe der Roehre;
+  alles steht fuer sich im eigenen Abschnitt von `Pages/Nachrichten/Index.cshtml`.
+  - **Farbe:** P3-Bernstein `#ffb000` auf `#140c02`, dazu **ein** roter Alarmton
+    (`--crt-alarm: #ff2d16`), sonst nichts Buntes. `--phosphor` heisst wie in der Roehre und
+    steht ohne `rgb()` davor - so nutzt das Terminal den Blockcursor `.roehre-cursor` und den
+    Fuss `.roehre-fuss` unveraendert mit.
+  - **Raster:** Schrift fest **16 px**, Zeile `--crt-zeile: 1.25em` = 20 px, Spalte **80 ch**.
+    Alle Abstaende sind Vielfache von `--crt-zeile`, alle Breiten Vielfache von `ch`. Die Lupe
+    der uebrigen Ansichten (`clamp` auf `.sechseck-inhalt`) ist hier ueberschrieben; ab 2560 px
+    Fensterbreite wird `--crt-skala` **ganzzahlig** auf 2 verdoppelt - so wird eine Bitmapschrift
+    groesser, und nur so bleibt das Raster ganzzahlig. Schrift ist **IBM Plex Mono 500** (schon
+    selbst gehostet); eine echte Bitmapschrift waere eine weitere Datei aus fremder Quelle.
+  - **Logzeilen** `[Datum] SEVERITY > Titel`, vom Server gesetzt (`.log-praefix` mit
+    `.log-datum`, `.log-stufe`, `.log-pfeil`), in allen anderen Ansichten `display: none`.
+    Die Stufe haengt **allein am Alter** der Meldung und nicht an ihrem Text: unter 90 Minuten
+    `ALERT` (rot), unter 8 Stunden `WARN`, sonst `INFO`. Das Praefix ist genau **23 Zeichen**
+    breit, darum `padding-left: 23ch` und `text-indent: -23ch`; **wer am Datumsformat dreht,
+    muss die 23 mitaendern.** Unter 48 rem faellt `.log-datum` weg und es sind 8 Zeichen -
+    beide Zahlen gehoeren zusammen. Beitext und zweite Zeitangabe sind hier aus: ein Protokoll
+    zeigt den Eintrag, nicht den Aufsatz dazu.
+  - **Die zehn Effektschichten**, in dieser Reihenfolge und an diesen Stellen: Phosphor-Bloom und
+    chromatische Aberration ±0,4 px als `text-shadow` an der Ebene; Scanlines mit 3-px-Periode
+    (ab `min-resolution: 2dppx` **4 px**), Aperture Grille 8 %, Vignette 35 % und Glasreflex 4 %
+    als vier Lagen im `background` des `.meldungen-schleier`; Rauschen 3 % bei 10 fps als
+    `feTurbulence`-Datenadresse im `::before` (`steps(1)`, zehn Stellungen je Sekunde);
+    Netzfrequenz-Rollbalken im `::after`; Flackern 0,97-1,0 (`crt-flackern`) und 1-px-V-Hold-
+    Sprung (`crt-vhold`, **`steps(1)` ist Pflicht**, sonst wackelt es statt zu springen) als
+    zwei Animationen an der Ebene. Alles Ueberlagerte: `pointer-events: none` + `aria-hidden`.
+    **Kein Canvas** - der Text bleibt gewoehnliches, markierbares DOM.
+  - **Im Skript** steht nur, was CSS nicht kann: der **Rollbalken** alle **7-12 s** gewuerfelt
+    (Klasse `rollt`, 1250 ms Laufzeit - die Zahl steht doppelt, in CSS und Skript), der
+    **Hochlauf** unter **900 ms** und **einmal je Sitzung** (`sessionStorage`,
+    `karteikarten-nachrichten-crt-hochlauf`, Klasse `laeuft-hoch`; die 900 ms stehen ebenfalls
+    doppelt), und der **Netzschalter** `.crt-schalter` in der umgekehrten Statusleiste
+    `.crt-leiste` (Klasse `crt-ist-aus`: das Bild faellt in einen Strich zusammen). Der Schalter
+    haengt als **ein** Horcher am Dokument, nicht an jedem Knopf - beim Trommelwechsel haengen
+    mehrere Kopien der Tafel im Dokument. Der Aus-Zustand wird bewusst **nicht** gemerkt.
+  - Bei `prefers-reduced-motion` ist alles Bewegte aus: Flackern, Sprung, Rauschen, Rollbalken
+    und Hochlauf. Das Bild selbst bleibt vollstaendig.
 - `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
   am Ende der Liste rundum. Die Pfeile sitzen auf `top: 70%` der Buehne, also 20 Prozent
   unter deren Mitte.
