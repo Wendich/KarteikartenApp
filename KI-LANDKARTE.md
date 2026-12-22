@@ -365,6 +365,29 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `#nachrichten-bereich` umfasst oben die Tafel `.infasivview` und darunter die Bühne
   `.sechseck-buehne`. Alles Weitere steht darunter ausserhalb davon, damit der Vollbildmodus
   nur diese beiden Teile mitnimmt.
+- **Ladegewicht der Seite (gemessen am 22.12.2026)**: ein Besuch kostete **rund 700 kB**.
+  Davon waren **414 kB allein das Hintergrundbild** (59 Prozent) und **165 kB dreimal dieselbe
+  Seite** - einmal echt und zweimal als vorgeladene Nachbarzeitung. Kompression ist **nicht**
+  das Problem: Cloudflare liefert die 187 kB HTML als 55 kB zstd aus (Caddy steht mit
+  `encode zstd gzip` bereit, laeuft aber nicht; oeffentlich geht alles durch den
+  Cloudflare-Tunnel auf 127.0.0.1:5000). Behoben wurde beides:
+  1. **Das Bild in drei Groessen** (siehe unten): auf dem Handy 45 statt 414 kB.
+  2. **Das Vorladen holt nur noch das Tafelstueck**: `Pages/Nachrichten/_Tafel.cshtml`, geliefert
+     ueber `?teil=tafel` in `OnGetAsync` (`return Partial("_Tafel", this)`). Vorher zog
+     `tafelHolen()` die **ganze** Nachbarseite mit Kopf, Fuss, 70 kB Stilblock und 47 kB Skript
+     und warf alles bis auf `#nachrichten-tafel` weg - zweimal je Besuch. Den Seitentitel traegt
+     das Stueck als `data-titel` mit, denn ein `<title>` hat es nicht; er kommt aus
+     `IndexModel.Seitentitel`, damit Seite und Teilstueck denselben nennen.
+  **Merke:** wer am Aufbau der Tafel etwas aendert, aendert `_Tafel.cshtml` - in `Index.cshtml`
+  steht an ihrer Stelle nur noch `<partial name="_Tafel" model="Model" />`.
+- **Zur Laufzeit** wurden am selben Tag zwei Bremsen geloest: `zylinderLegen()` dreht nur noch,
+  was im Bild liegt oder knapp daneben (jede gedrehte Meldung kostet den Browser eine eigene
+  Ebene im Bildspeicher; dreissig davon waren auf dem Handy der Hauptgrund fuers Ruckeln -
+  Schranke ist neun Zehntel der Fensterhoehe, und zwar **im Fluss UND nach der Drehung**, weil
+  eine starke Woelbung ein Stueck von weit unten wieder heranholt). Und das Rauschen des
+  CRT-Terminals wandert jetzt per `transform` statt per `background-position`: das erledigt die
+  Grafikkarte, waehrend eine Hintergrundverschiebung zehnmal in der Sekunde den ganzen Schirm
+  neu zeichnen liess.
 - **Hintergrund**: `wwwroot/images/hubble-ultra-deep-field.webp` (2400 x 2400, 405 kB) liegt
   hinter der Tafel, der Buehne, dem Sternenlauf-Feld und dem Vollbildrand, jeweils mit einem
   dunklen Verlauf darueber (Tafel .58, Buehne .25, Sternenlauf .45, Vollbild .35), damit die
@@ -372,6 +395,14 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   S. Beckwith (STScI) sowie das HUDF-Team), der Nachweis steht unten auf der Seite. Die
   Vorlage war eine 115-MB-TIFF-Datei und liegt bewusst **nicht** im Projekt; umgerechnet wurde
   mit `ffmpeg -vf scale=2400:2400:flags=lanczos -c:v libwebp -quality 78`.
+  **Seit 22.12.2026 in drei Groessen**, nach Fensterbreite gestaffelt im Stilblock von
+  `Index.cshtml`: bis 768 Punkte `-800.webp` (45 kB), bis 1600 `-1200.webp` (81 kB), darueber
+  die volle Fassung (414 kB). Die kleinen sind aus der grossen gerechnet
+  (`-quality 76`); dass dabei ein zweites Mal verlustbehaftet umgerechnet wird, faellt bei
+  halber Kantenlaenge und unter dem Schleier `rgba(4, 4, 10, .5)` nicht auf. Der Grund ist
+  nicht nur die Leitung: 2400 x 2400 x 4 Byte sind **23 MB Punktraster im Speicher**, auf dem
+  Handy der groesste Posten der ganzen Seite. Gebraucht wird das nie - ausserhalb des
+  Vollbilds ist die Flaeche hoechstens 900 Punkte breit.
 - **„Infasivview“**: eine einzige schwarze Tafel oben, die beides zusammenfasst. Oben das
   Wischband mit allen zwoelf Quellen (echte Links mit `aria-current`, `rotateX(17deg)`,
   `scroll-snap`), darunter durch eine duenne Linie getrennt die Schalter fuer die vier

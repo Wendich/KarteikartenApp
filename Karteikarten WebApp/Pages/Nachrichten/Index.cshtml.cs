@@ -206,6 +206,16 @@ public class IndexModel : PageModel
 
     public IReadOnlyList<Schlagzeile> Meldungen { get; private set; } = Array.Empty<Schlagzeile>();
 
+    /// <summary>
+    /// Der Titel dieser Zeitung, ohne den Zusatz des Rahmens. Steht hier und nicht in der
+    /// Seite, weil ihn auch das Teilstueck braucht: beim Drehen der Trommel laedt das Skript
+    /// nur die Tafel nach, findet darin kein &lt;title&gt; und nimmt den Titel aus deren
+    /// Merkmal <c>data-titel</c>.
+    /// </summary>
+    public string Seitentitel => Aktuell.Slug == "tagesschau"
+        ? "Nachrichten: alle Meldungen und Wissenschaft"
+        : "Nachrichten: " + Aktuell.Name;
+
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         if (!string.IsNullOrEmpty(Gewaehlt))
@@ -222,6 +232,12 @@ public class IndexModel : PageModel
         Meldungen = Aktuell.Art == Feedart.Karte
             ? await NachrichtenFeeds.HolenAusKarteAsync(Aktuell.Feed, Aktuell.Thema, 30, ct)
             : await NachrichtenFeeds.HolenAsync(Aktuell.Feed, 30, ct, Aktuell.Kennung);
+
+        // Nur das Tafelstueck? Dann ohne Rahmen, Stilblock und Skript antworten. Das Skript
+        // der Nachrichtenseite holt damit die Nachbarzeitungen vor: frueher lud es dafuer
+        // zweimal die ganze Seite (je rund 187 kB), jetzt sind es ein paar Kilobyte.
+        if (Request.Query["teil"] == "tafel") return Partial("_Tafel", this);
+
         return Page();
     }
 }

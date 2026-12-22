@@ -1,0 +1,129 @@
+@using Karteikarten_WebApp.Pages.Nachrichten
+@model Karteikarten_WebApp.Pages.Nachrichten.IndexModel
+@{
+    // Einmal gelesen, damit alle Logzeilen des CRT-Terminals dieselbe Uhr sehen.
+    var jetzt = DateTimeOffset.Now;
+}
+@*
+    Die Tafel einer Zeitung - der einzige Teil der Seite, der sich beim Drehen
+    der Trommel aendert.
+
+    Sie steht in einer eigenen Datei, weil das Skript sie einzeln nachlaedt:
+    `/nachrichten?quelle=...&teil=tafel` liefert genau dieses Stueck und sonst
+    nichts (siehe OnGetAsync). Vorher holte es dafuer die GANZE Nachbarseite,
+    rund 187 kB mit Kopf, Fuss, Stilblock und Skript, und warf alles bis auf
+    diesen Ausschnitt weg - und das zweimal je Besuch, fuer die Zeitung links
+    und die rechts. Jetzt sind es ein paar Kilobyte.
+
+    data-titel traegt den Seitentitel mit: im Teilstueck gibt es kein <title>,
+    und das Skript schreibt ihn beim Wechsel in die Titelzeile des Browsers.
+*@
+<div id="nachrichten-tafel" class="nachrichten-tafel" data-quelle="@Model.Aktuell.Slug"
+     data-titel="@(Model.Seitentitel) - BlueprintHub">
+    @if (Model.Meldungen.Count == 0)
+    {
+        <p class="mb-0">
+            Die Meldungen von @Model.Aktuell.Name sind gerade nicht abrufbar.
+            <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer">Direkt auf der Webseite nachsehen</a>
+            oder oben eine andere Quelle wählen.
+        </p>
+    }
+    else
+    {
+        @*
+            Die Meldungen stehen genau einmal im HTML. Die Ansicht wird nur über
+            das Merkmal data-ansicht umgeschaltet, den Rest erledigt CSS. Das hält
+            die Seite barrierefrei und für Suchmaschinen lesbar.
+        *@
+        <div class="meldungen-buehne" data-ansicht="liste">
+            <div class="meldungen-ebene">
+                @* Der Haltepunkt bei Null - ohne ihn risse das feste
+                   Einrasten den Vorlauf weg, siehe Stilblock oben. *@
+                <div class="halt-anfang" aria-hidden="true"></div>
+                @*
+                    Kopf und Fuss gehoeren allein zur Ansicht „Roehre“ und stehen
+                    sonst auf display: none. Sie liegen bewusst IN der Ebene, also
+                    im Rollbereich: so braucht der Kopf keine feste Hoehe, an der
+                    sich die Polsterung darunter ausrichten muesste.
+                *@
+                <div class="roehre-kopf" aria-hidden="true">
+                    <div>BLUEPRINTHUB RECHENWERK &#8212; EINHEIT 101</div>
+                    <div>NACHRICHTENABRUF: @Model.Aktuell.Name.ToUpperInvariant() / @Model.Aktuell.Gruppe.ToUpperInvariant()</div>
+                    <div>@Model.Meldungen.Count EINTR&#196;GE &#8212; STAND @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</div>
+                    <div class="roehre-kopf-linie"></div>
+                </div>
+                @*
+                    Die Promptzeile des CRT-Terminals: im Rollbereich wie der
+                    Kopf der Roehre, also ohne feste Hoehe. In allen anderen
+                    Ansichten steht sie auf display: none.
+                *@
+                <div class="crt-kopf" aria-hidden="true">===&gt; MELDUNGEN QUELLE(@Model.Aktuell.Slug.ToUpperInvariant()) ZEILEN(@Model.Meldungen.Count)</div>
+                <ul class="meldungen-liste list-unstyled mb-0">
+                    @foreach (var m in Model.Meldungen)
+                    {
+                        @*
+                            Das Praefix der Logzeile im CRT-Terminal. Welche Stufe eine
+                            Meldung bekommt, haengt allein an ihrem Alter - das ist
+                            nachpruefbar und braucht keine Deutung des Textes:
+                              ALERT (rot)  juenger als 90 Minuten
+                              WARN         juenger als 8 Stunden
+                              INFO         aelter, oder ohne Zeitangabe
+                            Genau 23 Zeichen breit; das CSS rechnet damit (text-indent).
+                        *@
+                        var alter = m.Zeit is null ? (TimeSpan?)null : jetzt - m.Zeit.Value;
+                        var stufe = alter is null ? "INFO"
+                            : alter.Value < TimeSpan.FromMinutes(90) ? "ALERT"
+                            : alter.Value < TimeSpan.FromHours(8) ? "WARN"
+                            : "INFO";
+                        var marke = m.Zeit?.ToLocalTime().ToString("dd.MM. HH:mm") ?? "--.--. --:--";
+                        <li class="meldung">
+                            <span class="log-praefix"><span class="log-datum">[@marke] </span><span class="log-stufe" data-stufe="@stufe.ToLowerInvariant()">@stufe</span> <span class="log-pfeil" aria-hidden="true">&gt;</span> </span><a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
+                            @if (m.Zeit is not null)
+                            {
+                                <span class="meldung-zeit text-muted small ms-2">@m.Zeit.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                            }
+                            @if (m.Text.Length > 0)
+                            {
+                                <div class="meldung-text text-muted small">@m.Text</div>
+                            }
+                        </li>
+                    }
+                </ul>
+                <div class="roehre-fuss" aria-hidden="true">
+                    <span class="roehre-kopf-linie"></span>
+                    <div>&gt; ENDE DER LISTE<span class="roehre-cursor"></span></div>
+                </div>
+            </div>
+            @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt;
+               in der Roehre traegt dasselbe Feld das Zeilenraster und den Schatten
+               in den Ecken. *@
+            <div class="meldungen-schleier" aria-hidden="true"></div>
+            @*
+                Nur im CRT-Terminal sichtbar: die umgekehrte Statusleiste unten
+                und darin der Netzschalter. Die Leiste ist KEINE Ueberlagerung,
+                sondern Bedienung - sie bleibt deshalb anklickbar und vorlesbar.
+            *@
+            <div class="crt-leiste">
+                <span>80X25</span>
+                <span>@Model.Aktuell.Name.ToUpperInvariant()</span>
+                <span>@Model.Meldungen.Count ZEILEN</span>
+                <span>@DateTime.Now.ToString("HH:mm")</span>
+                <span class="crt-leiste-rechts">
+                    <button type="button" class="crt-schalter" aria-pressed="false">&#9211; CRT AUS</button>
+                </span>
+            </div>
+            @*
+                Die Hochlaufmeldung. Sie laeuft einmal je Sitzung und unter
+                900 ms; das Skript setzt dafuer die Klasse „laeuft-hoch“.
+            *@
+            <div class="crt-boot" aria-hidden="true">
+                <div>BLUEPRINTHUB CRT-EINHEIT 101 &#8212; P3 BERNSTEIN</div>
+                <div>SPEICHERPR&#220;FUNG 640 KB ............... OK</div>
+                <div>ZEILENABLENKUNG 15,7 KHZ .............. OK</div>
+                <div>BILDWECHSEL 50 HZ ..................... OK</div>
+                <div>ZEICHENRASTER 80 X 25 ................. OK</div>
+                <div>NACHRICHTENABRUF .................. BEREIT</div>
+            </div>
+        </div>
+    }
+</div>

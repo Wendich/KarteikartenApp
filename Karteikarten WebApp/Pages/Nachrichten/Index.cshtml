@@ -2,14 +2,10 @@
 @using Karteikarten_WebApp.Pages.Nachrichten
 @model Karteikarten_WebApp.Pages.Nachrichten.IndexModel
 @{
-    ViewData["Title"] = Model.Aktuell.Slug == "tagesschau"
-        ? "Nachrichten: alle Meldungen und Wissenschaft"
-        : "Nachrichten: " + Model.Aktuell.Name;
+    ViewData["Title"] = Model.Seitentitel;
     ViewData["Description"] = "Alle Meldungen der tagesschau und weiterer Nachrichtenseiten, dazu Wissenschaft, Technik, Film, Finanzen und auf Englisch Hacker News und Digg – umschaltbar, ohne Konto.";
 
     var stelle = Array.IndexOf(IndexModel.Alle, Model.Aktuell);
-    // Einmal gelesen, damit alle Logzeilen des CRT-Terminals dieselbe Uhr sehen.
-    var jetzt = DateTimeOffset.Now;
 }
 
 <style>
@@ -37,10 +33,35 @@
         border-radius: .55rem;
         overflow: hidden;
         background-color: #04040a;
-        background-image: url("/images/hubble-ultra-deep-field.webp");
+        /* Drei Groessen desselben Bildes (22.12.2026). Vorher kam ueberall die
+           2400er Fassung mit 414 kB - allein 59 Prozent von allem, was diese
+           Seite laedt, und als Punktraster 2400 x 2400 x 4 Byte = 23 MB im
+           Speicher, auf dem Handy der groesste Posten ueberhaupt.
+           Gebraucht wird das nie: ausserhalb des Vollbilds ist die Flaeche
+           hoechstens 900 Punkte breit, und ueber dem Bild liegt ohnehin ein
+           Schleier aus rgba(4, 4, 10, .5). Darum nach Fensterbreite gestaffelt:
+             bis  768 Punkte   800er Fassung,   45 kB
+             bis 1600 Punkte  1200er Fassung,   81 kB
+             darueber          2400er Fassung, 414 kB (grosser Schirm, Vollbild)
+           Erzeugt aus der 2400er mit
+           `ffmpeg -vf scale=N:N:flags=lanczos -c:v libwebp -quality 76`.
+           Die 115-MB-TIFF-Vorlage liegt bewusst nicht im Projekt; beim zweiten
+           Verlustbehaftet-Umrechnen faellt bei halber Kantenlaenge nichts auf,
+           was durch den Schleier noch zu sehen waere. */
+        background-image: url("/images/hubble-ultra-deep-field-1200.webp");
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
+    }
+    @@media (max-width: 48rem) {
+        .nachrichten-bereich {
+            background-image: url("/images/hubble-ultra-deep-field-800.webp");
+        }
+    }
+    @@media (min-width: 1600px) {
+        .nachrichten-bereich {
+            background-image: url("/images/hubble-ultra-deep-field.webp");
+        }
     }
 
     /* ---------- Handy-Modus: der Bereich füllt den Bildschirm ---------- */
@@ -379,21 +400,38 @@
          Liste und Terminal   oben   (start)  - ein Protokoll liest man von oben
          alles Gewoelbte      Mitte  (center) - dort steht der Scheitel der Walze
        Die Gegenstuecke im Skript heissen bezugsAnteil() und rollerVon().
-       Ueberall nur „proximity“ und nirgends „mandatory“: mandatory zwingt den
-       Browser, IMMER auf einem Haltepunkt zu stehen - damit waere der Vorlauf
-       vor der ersten Meldung (der leere Anlauf im Sternenlauf und im Zylinder)
-       sofort weggerissen, weil die erste Meldung gleich einrastete. Mit
-       proximity rastet er nur ein, wenn er ohnehin dicht daneben steht. Die
-       Schrittweite macht das Skript, nicht der Browser. */
-    .sechseck-inhalt { scroll-snap-type: y proximity; }
-    .meldungen-buehne .meldungen-ebene { scroll-snap-type: y proximity; }
+       „mandatory“ und nicht „proximity“ (22.12.2026): mit proximity rastet der
+       Browser nur ein, wenn er ohnehin dicht daneben zum Stehen kommt - am
+       Finger blieb der Text deshalb meist irgendwo zwischen zwei Meldungen
+       liegen („auf dem Handy verrutscht der Text“). Mandatory zwingt ihn, immer
+       auf einem Haltepunkt zu stehen.
+       Dafuer brauchte es `.halt-anfang`: mandatory haette sonst gleich beim
+       Oeffnen die erste Meldung herangezogen und damit den Vorlauf
+       weggerissen, den der Nutzer ausdruecklich wollte. Das leere Element ganz
+       oben im Rollfeld ist ein Haltepunkt bei Null - es mittig zu stellen
+       verlangte einen negativen Rollstand, und der wird auf Null gekappt.
+       Dazu `scroll-snap-stop: always` an jeder Meldung: ohne das fliegt ein
+       Wisch mit Schwung ueber mehrere Meldungen hinweg, und „eine Meldung je
+       Scrollbewegung“ gaelte nur fuer Rad und Tastatur. */
+    .sechseck-inhalt { scroll-snap-type: y mandatory; }
+    .meldungen-buehne .meldungen-ebene { scroll-snap-type: y mandatory; }
+    /* Ein Punkt ohne Hoehe: der negative Rand hebt das eine Bildpunkt wieder
+       auf, damit er im Fluss nichts verschiebt. */
+    .halt-anfang {
+        height: 1px;
+        margin-bottom: -1px;
+        scroll-snap-align: center;
+    }
     /* Die Mitte ist die Regel: ueberall, wo etwas gewoelbt oder gekippt ist,
        steht in der Mitte des Fensters die UNVERFORMTE Meldung - die Achse der
        Walze liegt auf halber Hoehe, und genau die Meldung dort soll man lesen.
        Nur Liste und CRT-Terminal rasten oben ein: ein Protokoll liest man von
        oben nach unten. Genau diese Fallunterscheidung steht im Skript noch
        einmal in bezugsAnteil(); beide muessen zusammenpassen. */
-    .meldungen-liste > li { scroll-snap-align: center; }
+    .meldungen-liste > li {
+        scroll-snap-align: center;
+        scroll-snap-stop: always;
+    }
     .meldungen-buehne[data-ansicht="liste"] .meldungen-liste > li,
     .meldungen-buehne[data-ansicht="terminal"] .meldungen-liste > li { scroll-snap-align: start; }
 
@@ -1207,11 +1245,18 @@
     .meldungen-buehne[data-ansicht="terminal"] .meldungen-schleier::before {
         content: "";
         position: absolute;
-        inset: 0;
+        /* Groesser als der Schirm, damit beim Verschieben an keiner Kante eine
+           Luecke aufgeht - verschoben wird hoechstens um 60 Punkte. */
+        inset: -80px;
         opacity: .03;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='r'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23r)'/%3E%3C/svg%3E");
         background-size: 120px 120px;
+        /* Verschoben wird das Korn mit transform und nicht mit
+           background-position: transform erledigt die Grafikkarte, eine
+           Hintergrundverschiebung zwingt den Browser dagegen, die ganze Flaeche
+           neu zu zeichnen - zehnmal in der Sekunde ueber den ganzen Schirm. */
         animation: crt-rauschen 1s steps(1) infinite;
+        will-change: transform;
     }
 
     /* 6 Der Netzfrequenz-Rollbalken: ein breites, sehr blasses Band, das
@@ -1389,16 +1434,16 @@
        still, das ergibt die 10 Bilder. Die Verschiebungen sind krumm, damit
        sich kein Muster einschleicht; das Korn wiederholt sich nahtlos. */
     @@keyframes crt-rauschen {
-        0%   { background-position: 0 0; }
-        10%  { background-position: -23px 17px; }
-        20%  { background-position: 41px -29px; }
-        30%  { background-position: -13px -47px; }
-        40%  { background-position: 57px 31px; }
-        50%  { background-position: -39px 7px; }
-        60%  { background-position: 19px -11px; }
-        70%  { background-position: -51px 43px; }
-        80%  { background-position: 33px 53px; }
-        90%  { background-position: -7px -19px; }
+        0%   { transform: translate3d(0, 0, 0); }
+        10%  { transform: translate3d(-23px, 17px, 0); }
+        20%  { transform: translate3d(41px, -29px, 0); }
+        30%  { transform: translate3d(-13px, -47px, 0); }
+        40%  { transform: translate3d(57px, 31px, 0); }
+        50%  { transform: translate3d(-39px, 7px, 0); }
+        60%  { transform: translate3d(19px, -11px, 0); }
+        70%  { transform: translate3d(-51px, 43px, 0); }
+        80%  { transform: translate3d(33px, 53px, 0); }
+        90%  { transform: translate3d(-7px, -19px, 0); }
     }
     /* 6 Einmal von ganz oben ausserhalb bis ganz unten hinaus. */
     @@keyframes crt-rollbalken {
@@ -1509,111 +1554,9 @@
                 <div class="sechseck-seite hat-inhalt" style="--seite: 0">
                     <div class="sechseck-inhalt">
 
-                        <div id="nachrichten-tafel" class="nachrichten-tafel" data-quelle="@Model.Aktuell.Slug">
-                            @if (Model.Meldungen.Count == 0)
-                            {
-                                <p class="mb-0">
-                                    Die Meldungen von @Model.Aktuell.Name sind gerade nicht abrufbar.
-                                    <a href="@Model.Aktuell.Seite" target="_blank" rel="noopener noreferrer">Direkt auf der Webseite nachsehen</a>
-                                    oder oben eine andere Quelle wählen.
-                                </p>
-                            }
-                            else
-                            {
-                                @*
-                                    Die Meldungen stehen genau einmal im HTML. Die Ansicht wird nur über
-                                    das Merkmal data-ansicht umgeschaltet, den Rest erledigt CSS. Das hält
-                                    die Seite barrierefrei und für Suchmaschinen lesbar.
-                                *@
-                                <div class="meldungen-buehne" data-ansicht="liste">
-                                    <div class="meldungen-ebene">
-                                        @*
-                                            Kopf und Fuss gehoeren allein zur Ansicht „Roehre“ und stehen
-                                            sonst auf display: none. Sie liegen bewusst IN der Ebene, also
-                                            im Rollbereich: so braucht der Kopf keine feste Hoehe, an der
-                                            sich die Polsterung darunter ausrichten muesste.
-                                        *@
-                                        <div class="roehre-kopf" aria-hidden="true">
-                                            <div>BLUEPRINTHUB RECHENWERK &#8212; EINHEIT 101</div>
-                                            <div>NACHRICHTENABRUF: @Model.Aktuell.Name.ToUpperInvariant() / @Model.Aktuell.Gruppe.ToUpperInvariant()</div>
-                                            <div>@Model.Meldungen.Count EINTR&#196;GE &#8212; STAND @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</div>
-                                            <div class="roehre-kopf-linie"></div>
-                                        </div>
-                                        @*
-                                            Die Promptzeile des CRT-Terminals: im Rollbereich wie der
-                                            Kopf der Roehre, also ohne feste Hoehe. In allen anderen
-                                            Ansichten steht sie auf display: none.
-                                        *@
-                                        <div class="crt-kopf" aria-hidden="true">===&gt; MELDUNGEN QUELLE(@Model.Aktuell.Slug.ToUpperInvariant()) ZEILEN(@Model.Meldungen.Count)</div>
-                                        <ul class="meldungen-liste list-unstyled mb-0">
-                                            @foreach (var m in Model.Meldungen)
-                                            {
-                                                @*
-                                                    Das Praefix der Logzeile im CRT-Terminal. Welche Stufe eine
-                                                    Meldung bekommt, haengt allein an ihrem Alter - das ist
-                                                    nachpruefbar und braucht keine Deutung des Textes:
-                                                      ALERT (rot)  juenger als 90 Minuten
-                                                      WARN         juenger als 8 Stunden
-                                                      INFO         aelter, oder ohne Zeitangabe
-                                                    Genau 23 Zeichen breit; das CSS rechnet damit (text-indent).
-                                                *@
-                                                var alter = m.Zeit is null ? (TimeSpan?)null : jetzt - m.Zeit.Value;
-                                                var stufe = alter is null ? "INFO"
-                                                    : alter.Value < TimeSpan.FromMinutes(90) ? "ALERT"
-                                                    : alter.Value < TimeSpan.FromHours(8) ? "WARN"
-                                                    : "INFO";
-                                                var marke = m.Zeit?.ToLocalTime().ToString("dd.MM. HH:mm") ?? "--.--. --:--";
-                                                <li class="meldung">
-                                                    <span class="log-praefix"><span class="log-datum">[@marke] </span><span class="log-stufe" data-stufe="@stufe.ToLowerInvariant()">@stufe</span> <span class="log-pfeil" aria-hidden="true">&gt;</span> </span><a href="@m.Link" target="_blank" rel="noopener noreferrer" class="meldung-titel fw-semibold text-decoration-none">@m.Titel</a>
-                                                    @if (m.Zeit is not null)
-                                                    {
-                                                        <span class="meldung-zeit text-muted small ms-2">@m.Zeit.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
-                                                    }
-                                                    @if (m.Text.Length > 0)
-                                                    {
-                                                        <div class="meldung-text text-muted small">@m.Text</div>
-                                                    }
-                                                </li>
-                                            }
-                                        </ul>
-                                        <div class="roehre-fuss" aria-hidden="true">
-                                            <span class="roehre-kopf-linie"></span>
-                                            <div>&gt; ENDE DER LISTE<span class="roehre-cursor"></span></div>
-                                        </div>
-                                    </div>
-                                    @* Verlauf, der die Schrift am Fluchtpunkt verschwinden lässt;
-                                       in der Roehre traegt dasselbe Feld das Zeilenraster und den Schatten
-                                       in den Ecken. *@
-                                    <div class="meldungen-schleier" aria-hidden="true"></div>
-                                    @*
-                                        Nur im CRT-Terminal sichtbar: die umgekehrte Statusleiste unten
-                                        und darin der Netzschalter. Die Leiste ist KEINE Ueberlagerung,
-                                        sondern Bedienung - sie bleibt deshalb anklickbar und vorlesbar.
-                                    *@
-                                    <div class="crt-leiste">
-                                        <span>80X25</span>
-                                        <span>@Model.Aktuell.Name.ToUpperInvariant()</span>
-                                        <span>@Model.Meldungen.Count ZEILEN</span>
-                                        <span>@DateTime.Now.ToString("HH:mm")</span>
-                                        <span class="crt-leiste-rechts">
-                                            <button type="button" class="crt-schalter" aria-pressed="false">&#9211; CRT AUS</button>
-                                        </span>
-                                    </div>
-                                    @*
-                                        Die Hochlaufmeldung. Sie laeuft einmal je Sitzung und unter
-                                        900 ms; das Skript setzt dafuer die Klasse „laeuft-hoch“.
-                                    *@
-                                    <div class="crt-boot" aria-hidden="true">
-                                        <div>BLUEPRINTHUB CRT-EINHEIT 101 &#8212; P3 BERNSTEIN</div>
-                                        <div>SPEICHERPR&#220;FUNG 640 KB ............... OK</div>
-                                        <div>ZEILENABLENKUNG 15,7 KHZ .............. OK</div>
-                                        <div>BILDWECHSEL 50 HZ ..................... OK</div>
-                                        <div>ZEICHENRASTER 80 X 25 ................. OK</div>
-                                        <div>NACHRICHTENABRUF .................. BEREIT</div>
-                                    </div>
-                                </div>
-                            }
-                        </div>
+                        @* Das Tafelstueck steht in _Tafel.cshtml, weil das Skript
+                           genau dieses Stueck einzeln nachlaedt. *@
+                        <partial name="_Tafel" model="Model" />
 
                     </div>
                 </div>
@@ -1971,7 +1914,7 @@
             if (!werte) {
                 // Nur einmal zuruecksetzen und nicht bei jedem Bild erneut.
                 if (!mass.flach) {
-                    mass.stuecke.forEach(st => { st.el.style.transform = ""; });
+                    mass.stuecke.forEach(st => { st.el.style.transform = ""; st.ruht = true; });
                     mass.flach = true;
                 }
                 return;
@@ -1991,14 +1934,34 @@
                wenigen Prozent - sie faengt nur, was ohnehin abgeschnitten ist. */
             const fluchtweite = parseFloat(getComputedStyle(ebene).perspective);
             const zGrenze = isFinite(fluchtweite) ? fluchtweite * 0.3 : Infinity;
-            // Ab hier wird nur noch GESCHRIEBEN. Keine Abfrage einer Lage mehr in
-            // dieser Schleife, sonst ist das Wippen sofort wieder da.
+            /* Ab hier wird nur noch GESCHRIEBEN. Keine Abfrage einer Lage mehr in
+               dieser Schleife, sonst ist das Wippen sofort wieder da.
+
+               Gedreht wird nur, was im Bild liegt oder knapp daneben. Eine
+               gedrehte Meldung bekommt vom Browser eine eigene Ebene im
+               Bildspeicher (raeumliche Drehung plus backface-visibility); bei
+               dreissig Meldungen sind das dreissig Ebenen, die er bei jedem
+               Bild zusammensetzt - auf dem Handy der Hauptgrund fuers Ruckeln.
+               Wer weit draussen steht, bekommt gar keine Drehung und damit auch
+               keine Ebene. „Weit draussen“ heisst: im Fluss UND nach der
+               Drehung mehr als neun Zehntel der Fensterhoehe von der Mitte weg.
+               Beides zusammen ist noetig, denn eine starke Woelbung holt ein
+               Stueck von weit unten wieder dichter heran; sichtbar ist nur,
+               was naeher als eine halbe Fensterhoehe steht, die Schranke laesst
+               also reichlich Luft. */
+            const weitDraussen = hoehe * 0.9;
             for (const st of mass.stuecke) {
                 const s = st.oben + st.hoehe / 2 - mitte;
                 let theta = s / R;
                 if (theta > GRENZE) theta = GRENZE;
                 if (theta < -GRENZE) theta = -GRENZE;
-                const y = R * Math.sin(theta) - s;
+                const lage = R * Math.sin(theta);
+                if (Math.abs(s) > weitDraussen && Math.abs(lage) > weitDraussen) {
+                    if (!st.ruht) { st.el.style.transform = ""; st.ruht = true; }
+                    continue;
+                }
+                st.ruht = false;
+                const y = lage - s;
                 let z = k * R * (Math.cos(theta) - 1);
                 if (z > zGrenze) z = zGrenze;
                 const grad = -k * theta * 180 / Math.PI;
@@ -2265,17 +2228,25 @@
         /* ---------- Nachbarn vorab holen ----------
            Nur die Zeitung links und die rechts daneben. Alles andere wird erst
            geholt, wenn es gebraucht wird; einmal geholt, bleibt es gemerkt. */
+        /* Holt die Tafel einer Zeitung - und zwar NUR die Tafel.
+           „&teil=tafel“ laesst den Server den Rahmen weg: kein Kopf, kein Fuss,
+           kein Stilblock, kein Skript. Vorher kam hier die ganze Seite mit rund
+           187 kB herein, von der alles bis auf diesen einen Ausschnitt sofort
+           weggeworfen wurde - und das zweimal bei jedem Besuch, fuer die
+           Zeitung links und die rechts. Den Titel traegt das Stueck in seinem
+           Merkmal data-titel mit, denn ein <title> hat es nicht mehr. */
         async function tafelHolen(platz) {
             if (tafeln.has(platz)) return true;
             try {
-                const antwort = await fetch(adresse(platz), { credentials: "same-origin" });
+                const ziel = adresse(platz) + (adresse(platz).indexOf("?") < 0 ? "?" : "&") + "teil=tafel";
+                const antwort = await fetch(ziel, { credentials: "same-origin" });
                 if (!antwort.ok) return false;
                 const geladen = new DOMParser().parseFromString(await antwort.text(), "text/html");
                 const tafel = geladen.getElementById("nachrichten-tafel");
                 if (!tafel) return false;
                 tafel.removeAttribute("id");   // im Dokument darf es die Kennung nur einmal geben
                 tafeln.set(platz, tafel);
-                titel.set(platz, geladen.title);
+                titel.set(platz, tafel.dataset.titel || geladen.title);
                 return true;
             } catch {
                 return false;
