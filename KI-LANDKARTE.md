@@ -464,17 +464,24 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   damit schon nach zwei Meldungen zum Punkt zusammen.
 - **`roehre` (Dezember 2026)**: ein Fallout-Terminal. `.meldungen-buehne` ist das Glas, die
   Woelbung kommt aus einer `mask-image`-Maske mit einem Inline-SVG (viewBox 0 0 100 100,
-  `preserveAspectRatio="none"`, vier Kanten als `Q`-Bogen gut ein Prozent nach aussen) -
+  `preserveAspectRatio="none"`, Kanten an den Ecken bei 6, in der Mitte bei 3, also drei
+  Prozent Bauch) -
   **kein** Verzerren des Bildes, damit Schrift scharf bleibt und Links dort anklickbar sind,
   wo sie stehen. Darum `border-radius: 0` und **kein** Schlagschatten nach aussen (die Maske
   schnitte ihn ab). `.meldungen-schleier` traegt Zeilenraster (1 px auf 3 px) und dunkle Ecken,
   `::after` das wandernde Helligkeitsband, `.meldungen-ebene` ein leichtes Flimmern. Alle
-  Gruentoene haengen an `--phosphor` (als `R, G, B` ohne `rgb()`, damit `rgba(var(--phosphor), x)`
-  geht) - **eine Zeile** macht daraus Bernstein. Schrift ist **VT323** (SIL OFL, selbst gehostet
-  in `wwwroot/fonts/vt323-latin*.woff2`, `@font-face` in `site.css` mit `unicode-range`, laedt
-  nur wer die Ansicht benutzt). Sie hat **keinen Fettschnitt**, deshalb steht auf `.meldung-titel`
-  ein `font-weight: 400 !important` gegen Bootstraps `fw-semibold`; der Unterschied kommt
-  ueber die Helligkeit. VT323 zeichnet klein: `1.3em` statt der `.92em` der anderen Ansichten.
+  Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
+  `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
+  `--roehre-dunkel`. Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
+  fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
+  Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen. Schrift ist
+  **Share Tech Mono** (SIL OFL, 13 kB, selbst gehostet in
+  `wwwroot/fonts/share-tech-mono-latin.woff2`, `@font-face` in `site.css` mit `unicode-range`,
+  laedt nur wer die Ansicht benutzt; **kein** latin-ext, osteuropaeische Zeichen faellt die
+  Systemschrift auf). Sie hat **keinen Fettschnitt**, deshalb steht auf `.meldung-titel` ein
+  `font-weight: 400 !important` gegen Bootstraps `fw-semibold`; der Unterschied kommt ueber die
+  Helligkeit. Davor stand hier VT323 (DEC-Terminal, `1.3em` noetig) - zu duennstrichig, sie
+  verschwamm unter dem Leuchtschein mit dem Hintergrund.
   Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
   keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
 - **`sternroehre`**: Sternenlauf **in** der Roehre, ohne dass etwas doppelt geschrieben wird.

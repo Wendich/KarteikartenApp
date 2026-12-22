@@ -453,8 +453,9 @@
          - die Ebene ist die Schrift, die darin rollt,
          - der Schleier darueber traegt das Zeilenraster und den Eckschatten,
          - ::after ist das Band, das langsam von oben nach unten wandert.
-       Alle Farben haengen an --phosphor; eine Zeile aendert die Roehre von Gruen
-       auf Bernstein. */
+       Alle Farben haengen an den vier Variablen ganz oben in
+       .meldungen-buehne[data-ansicht$="roehre"]; damit wird aus Bernstein in vier
+       Zeilen wieder Phosphorgruen. */
 
     .roehre-kopf, .roehre-fuss { display: none; }
 
@@ -463,21 +464,39 @@
     .sechseck-inhalt:has(.meldungen-buehne[data-ansicht$="roehre"]) {
         /* Etwas mehr Luft als bei einem geraden Schirm: die Woelbung drueckt die
            Kanten in der Mitte nach aussen, davor soll noch Rahmen stehen. */
-        padding: .6rem;
+        padding: .75rem;
         background: linear-gradient(#171a16, #0a0c09);
     }
     .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
     .meldungen-buehne[data-ansicht$="roehre"] {
-        --phosphor: 77, 255, 155;
+        /* ---- Die Leuchtfarbe der Roehre, an einer einzigen Stelle ----
+           Bernstein, wie die Monitore der achtziger Jahre. Sie hebt sich besser
+           vom fast schwarzen Schirm ab als Gruen und ermuedet beim laengeren
+           Lesen weniger. Fuer Phosphorgruen die vier Zeilen austauschen gegen:
+               --phosphor: 77, 255, 155;
+               --roehre-grund: #030b06;
+               --roehre-tief: #000301;
+               --roehre-dunkel: #02140a;
+           --phosphor steht ohne rgb() davor, damit rgba(var(--phosphor), .4)
+           weiter unten funktioniert; alles andere auf dem Schirm rechnet sich
+           daraus aus. */
+        --phosphor: 255, 176, 40;
+        --roehre-grund: #0c0702;   /* der Schirm kurz vor dem Rand */
+        --roehre-tief: #030100;    /* die aeussersten Ecken */
+        --roehre-dunkel: #1a0c00;  /* Schrift auf dem hellen Balken */
         /* Die Form des Glases: ein Rechteck mit runden Ecken, dessen vier Kanten in
            der Mitte um gut ein Prozent nach aussen bauchen - eine Bildroehre ist
            nirgends gerade. Es ist eine Maske, kein Verzerren des Bildes: die Schrift
            bleibt scharf und gerade, und die Meldungen lassen sich weiter genau dort
            anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
            (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster an.
-           Weniger Bauch: die 0 in den Q-Angaben naeher an 3 bzw. 97 ruecken. */
-        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M9,3 Q50,0 91,3 Q100,0 97,9 Q100,50 97,91 Q100,100 91,97 Q50,100 9,97 Q0,100 3,91 Q0,50 3,9 Q0,0 9,3 Z" fill="%23fff"/></svg>');
+           Die Kanten stehen an den Ecken bei 6 und in der Mitte bei 3 - der Bauch
+           betraegt also drei Prozent der Breite bzw. Hoehe. Staerker woelben: die 6
+           erhoehen (und 94 um denselben Betrag senken); flacher: beide naeher an 0
+           bzw. 100. Die Zielpunkte der Q-Angaben liegen immer auf 0 oder 100, das
+           ist der aeusserste Punkt des Bauchs. */
+        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M11,6 Q50,0 89,6 Q100,0 94,11 Q100,50 94,89 Q100,100 89,94 Q50,100 11,94 Q0,100 6,89 Q0,50 6,11 Q0,0 11,6 Z" fill="%23fff"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
@@ -490,21 +509,26 @@
         mask-repeat: no-repeat;
         /* Die Mitte leuchtet, zu den Raendern hin wird es schwarz: so wirkt die
            Flaeche gewoelbt, ohne dass das Bild verzerrt werden muss. */
+        /* Frueher lag in der Mitte ein Gruenschleier von 10 Prozent - zusammen mit
+           der gruenen Schrift wurde daraus Gruen auf Gruen. Jetzt nur noch ein
+           Hauch, der Rest ist fast schwarz; das Leuchten kommt allein aus der
+           Schrift, so wie bei einer echten Bildroehre auch. */
         background:
             radial-gradient(130% 115% at 50% 46%,
-                rgba(var(--phosphor), .10) 0%,
-                rgba(var(--phosphor), .04) 38%,
-                #04100a 72%,
-                #010603 100%);
+                rgba(var(--phosphor), .045) 0%,
+                rgba(var(--phosphor), .015) 38%,
+                var(--roehre-grund) 70%,
+                var(--roehre-tief) 100%);
         /* Nur noch Schatten nach innen: ein Schein nach aussen laege ausserhalb der
            Maske und wuerde ohnehin weggeschnitten. */
         box-shadow:
             inset 0 0 3.5rem rgba(0, 0, 0, .85),
             inset 0 0 .5rem rgba(var(--phosphor), .14);
-        /* VT323 (siehe site.css): die Schrift eines DEC-Terminals, mit den kantigen
-           Buchstabenformen, die eine Bildroehre erzeugt. Dahinter die gewoehnliche
-           Schreibmaschinenschrift des Geraets, falls die Datei nicht ankommt. */
-        font-family: "VT323", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+        /* Share Tech Mono (siehe site.css): eckige Rechnerschrift der achtziger
+           Jahre, kraeftig genug, um unter dem Leuchtschein zu bestehen. Dahinter
+           die gewoehnliche Schreibmaschinenschrift des Geraets, falls die Datei
+           nicht ankommt oder ein Zeichen darin fehlt. */
+        font-family: "Share Tech Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     }
 
     /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
@@ -514,11 +538,12 @@
         overflow-y: auto;
         overscroll-behavior: contain;
         color: rgb(var(--phosphor));
-        /* VT323 zeichnet kleiner als gewoehnliche Schriften: bei gleicher Angabe
-           stuenden die Buchstaben etwa ein Viertel niedriger da. Deshalb 1,3em
-           statt der 0,92em, mit denen die uebrigen Ansichten rechnen. */
-        font-size: 1.3em;
-        letter-spacing: .02em;
+        /* Share Tech Mono zeichnet schmal, aber in gewoehnlicher Hoehe - anders als
+           VT323 vorher, die ein Viertel zu klein kam und 1,3em brauchte. Etwas
+           Sperrung dazu: eine Schreibmaschinenschrift steht auf einem Terminal
+           nie eng. */
+        font-size: 1.05em;
+        letter-spacing: .035em;
         /* Enger Schein. Vorher lag ein 1,8rem breiter Hof um jeden Buchstaben -
            bei den duennen Strichen dieser Schrift verwischt das die Woerter,
            statt sie leuchten zu lassen. */
@@ -535,7 +560,10 @@
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
         position: absolute;
         inset: 0;
-        padding: .9rem 1.2rem 2rem;
+        /* Reichlich Rand, und zwar wegen der Woelbung: an den vier Ecken schneidet
+           die Maske bis zu sechs Prozent weg. Stuende die erste Zeile dichter am
+           Rand, fehlten ihr dort die ersten Buchstaben. */
+        padding: 1.5rem 1.9rem 2.5rem;
         line-height: 1.3;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
@@ -588,7 +616,7 @@
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel {
         display: inline;
         color: rgb(var(--phosphor));
-        /* VT323 gibt es nur in einem Schnitt. Das fw-semibold von Bootstrap wuerde
+        /* Share Tech Mono gibt es nur in einem Schnitt. Das fw-semibold von Bootstrap wuerde
            der Browser selbst nachbilden und die Buchstaben dabei doppelt zeichnen -
            unter dem Schein sieht das aus wie ein Druckfehler. Die Meldung hebt sich
            stattdessen durch volle Helligkeit vom gedimmten Beitext ab, wie auf einem
@@ -601,7 +629,7 @@
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:hover,
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:focus {
         background: rgb(var(--phosphor));
-        color: #02140a;
+        color: var(--roehre-dunkel);
         text-shadow: none;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit {
@@ -632,9 +660,9 @@
             /* Die Spiegelung oben links: das Einzige, was eine gewoelbte Scheibe von
                einer flachen unterscheidet, wenn man sie nicht von der Seite sieht. */
             radial-gradient(60% 45% at 26% 12%,
-                rgba(220, 255, 235, .055) 0%, rgba(220, 255, 235, .02) 55%, rgba(220, 255, 235, 0) 100%),
-            radial-gradient(132% 112% at 50% 50%,
-                rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, .5) 78%, rgba(0, 0, 0, .88) 100%);
+                rgba(255, 242, 220, .06) 0%, rgba(255, 242, 220, .022) 55%, rgba(255, 242, 220, 0) 100%),
+            radial-gradient(128% 108% at 50% 50%,
+                rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, .55) 76%, rgba(0, 0, 0, .92) 100%);
     }
 
     /* Das helle Band, das in echten Roehren langsam durchs Bild laeuft. */
@@ -656,7 +684,7 @@
 
     /* ---------- Sternenroehre ----------
        Beides verrechnet: Fluchtpunkt und nach hinten gekippte Ebene kommen vom
-       Sternenlauf, Glas, Zeilenraster und Phosphorschrift von der Roehre. Moeglich
+       Sternenlauf, Glas, Zeilenraster und Bernsteinschrift von der Roehre. Moeglich
        macht das der Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf
        „roehre“, also greifen beide Baukaesten von oben. Hier steht nur noch, was
        allein diese Mischung braucht. */
@@ -836,7 +864,7 @@
         mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
         Oben links wählst du die Darstellung: „Liste“, „Zeitung“ in Spalten, „✦ Sternenlauf“
-        nach hinten gekippt, „▣ Röhre“ – ein grün leuchtender Bildschirm, wie ihn alte
+        nach hinten gekippt, „▣ Röhre“ – ein bernsteingelb leuchtender Bildschirm, wie ihn alte
         Rechner hatten – oder „✦▣ Sternenröhre“, beides zusammen: der Nachrichtenstrom
         läuft nach hinten weg, und zwar hinter dem gewölbten Glas der Röhre.
         Die gewählte Darstellung merkt sich der Browser.
