@@ -357,10 +357,23 @@
     /* ---------- Sternenlauf ----------
        Die Bühne steht still und gibt die Fluchtlinie vor; darin liegt eine Ebene,
        die nach hinten gekippt ist und in sich gescrollt wird. Keine Animation:
-       es bewegt sich nur, was von Hand geschoben wird. */
-    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="sternenlauf"]) { padding: 0; }
-    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht="sternenlauf"]) { height: 100%; }
-    .meldungen-buehne[data-ansicht="sternenlauf"] {
+       es bewegt sich nur, was von Hand geschoben wird.
+
+       Die Regeln hier sind in zwei Sorten geteilt, damit die Ansicht
+       „Sternenröhre“ beide Baukästen benutzen kann, ohne dass irgendetwas
+       doppelt geschrieben werden muss:
+         [data-ansicht^="stern"]  - trifft „sternenlauf“ UND „sternroehre“:
+                                    alles, was die FORM ausmacht (gekippte Ebene,
+                                    Fluchtpunkt, Zeilenbreite).
+         [data-ansicht="sternenlauf"] - nur der Sternenlauf: alles GELBE.
+       Weiter unten greift derselbe Kniff mit [data-ansicht$="roehre"], das
+       „roehre“ und „sternroehre“ trifft. Weil der Röhren-Abschnitt nach diesem
+       steht, gewinnt bei der Sternenröhre im Zweifel das Grün über das Gelb.
+       Wichtig beim Ändern: ein neuer Name, der mit „stern“ anfängt oder auf
+       „roehre“ endet, erbt hier ungefragt mit. */
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht^="stern"]) { padding: 0; }
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht^="stern"]) { height: 100%; }
+    .meldungen-buehne[data-ansicht^="stern"] {
         position: relative;
         height: 100%;
         overflow: hidden;
@@ -370,7 +383,7 @@
            laesst deren Sternenhimmel durchscheinen, sonst waere es ein Fenster im Fenster. */
         background: none;
     }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-ebene {
+    .meldungen-buehne[data-ansicht^="stern"] .meldungen-ebene {
         /* Die Ebene kippt um ihre Unterkante nach hinten. Dabei rutscht ihre Oberkante
            um die Hoehe mal (1 - cos der Neigung) nach unten - das war die leere Flaeche
            zwischen Zeitungsband und erster Meldung. Macht man die Ebene um 1 / cos der
@@ -401,8 +414,8 @@
         line-height: 1.45;
         scrollbar-width: none;
     }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-liste > li {
+    .meldungen-buehne[data-ansicht^="stern"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+    .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste > li {
         border: none;
         padding: 0 0 1.6rem;
         /* Frueher 36em, dann 43,2em; nochmal ein Viertel mehr. Die Zeilen laufen
@@ -422,7 +435,7 @@
         font-size: .8em;
         margin-top: .2rem;
     }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-zeit { display: none; }
+    .meldungen-buehne[data-ansicht^="stern"] .meldung-zeit { display: none; }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-schleier {
         display: block;
         position: absolute;
@@ -447,18 +460,34 @@
 
     /* Rahmen um die Roehre: ein schmaler dunkler Rand, damit das runde Glas nicht
        unmittelbar im Sternenhimmel haengt. */
-    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="roehre"]) {
-        padding: .4rem;
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht$="roehre"]) {
+        /* Etwas mehr Luft als bei einem geraden Schirm: die Woelbung drueckt die
+           Kanten in der Mitte nach aussen, davor soll noch Rahmen stehen. */
+        padding: .6rem;
         background: linear-gradient(#171a16, #0a0c09);
     }
-    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht="roehre"]) { height: 100%; }
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
-    .meldungen-buehne[data-ansicht="roehre"] {
+    .meldungen-buehne[data-ansicht$="roehre"] {
         --phosphor: 77, 255, 155;
+        /* Die Form des Glases: ein Rechteck mit runden Ecken, dessen vier Kanten in
+           der Mitte um gut ein Prozent nach aussen bauchen - eine Bildroehre ist
+           nirgends gerade. Es ist eine Maske, kein Verzerren des Bildes: die Schrift
+           bleibt scharf und gerade, und die Meldungen lassen sich weiter genau dort
+           anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
+           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster an.
+           Weniger Bauch: die 0 in den Q-Angaben naeher an 3 bzw. 97 ruecken. */
+        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M9,3 Q50,0 91,3 Q100,0 97,9 Q100,50 97,91 Q100,100 91,97 Q50,100 9,97 Q0,100 3,91 Q0,50 3,9 Q0,0 9,3 Z" fill="%23fff"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
-        border-radius: 1.1rem;
+        /* Die Rundung der Ecken steckt in der Maske, nicht mehr in border-radius. */
+        -webkit-mask-image: var(--roehre-glas);
+        mask-image: var(--roehre-glas);
+        -webkit-mask-size: 100% 100%;
+        mask-size: 100% 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
         /* Die Mitte leuchtet, zu den Raendern hin wird es schwarz: so wirkt die
            Flaeche gewoelbt, ohne dass das Bild verzerrt werden muss. */
         background:
@@ -467,45 +496,60 @@
                 rgba(var(--phosphor), .04) 38%,
                 #04100a 72%,
                 #010603 100%);
+        /* Nur noch Schatten nach innen: ein Schein nach aussen laege ausserhalb der
+           Maske und wuerde ohnehin weggeschnitten. */
         box-shadow:
             inset 0 0 3.5rem rgba(0, 0, 0, .85),
-            inset 0 0 .5rem rgba(var(--phosphor), .14),
-            0 0 2.5rem rgba(var(--phosphor), .07);
-        font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+            inset 0 0 .5rem rgba(var(--phosphor), .14);
+        /* VT323 (siehe site.css): die Schrift eines DEC-Terminals, mit den kantigen
+           Buchstabenformen, die eine Bildroehre erzeugt. Dahinter die gewoehnliche
+           Schreibmaschinenschrift des Geraets, falls die Datei nicht ankommt. */
+        font-family: "VT323", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     }
 
-    /* Die Schrift. Der Schein kommt aus drei gestaffelten Schatten: ein enger fuer
-       die Kante, zwei weite fuer das Nachleuchten der Bildroehre. */
-    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
-        position: absolute;
-        inset: 0;
+    /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
+       deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt. */
+    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene {
         z-index: 1;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: .9rem 1.2rem 2rem;
         color: rgb(var(--phosphor));
-        font-size: .92em;
-        line-height: 1.5;
-        letter-spacing: .01em;
+        /* VT323 zeichnet kleiner als gewoehnliche Schriften: bei gleicher Angabe
+           stuenden die Buchstaben etwa ein Viertel niedriger da. Deshalb 1,3em
+           statt der 0,92em, mit denen die uebrigen Ansichten rechnen. */
+        font-size: 1.3em;
+        letter-spacing: .02em;
+        /* Enger Schein. Vorher lag ein 1,8rem breiter Hof um jeden Buchstaben -
+           bei den duennen Strichen dieser Schrift verwischt das die Woerter,
+           statt sie leuchten zu lassen. */
         text-shadow:
-            0 0 .12rem rgba(var(--phosphor), .9),
-            0 0 .7rem rgba(var(--phosphor), .45),
-            0 0 1.8rem rgba(var(--phosphor), .2);
+            0 0 .08rem rgba(var(--phosphor), .85),
+            0 0 .5rem rgba(var(--phosphor), .4),
+            0 0 1.4rem rgba(var(--phosphor), .12);
         scrollbar-width: none;
         animation: roehre-flimmern 7s infinite;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+
+    /* Nur die gerade Roehre: die Schrift fuellt den Schirm flach aus. Die
+       Sternenroehre laesst diese Regel aus und behaelt ihre gekippte Ebene. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
+        position: absolute;
+        inset: 0;
+        padding: .9rem 1.2rem 2rem;
+        line-height: 1.3;
+    }
+    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
 
     /* Kopf: drei Zeilen Geraeteanzeige, danach ein Strich quer ueber den Schirm. */
-    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf,
-    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss {
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss {
         display: block;
-        font-size: .8em;
+        font-size: .9em;
         letter-spacing: .08em;
-        opacity: .8;
+        opacity: .78;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf { margin-bottom: .7rem; }
-    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss { margin-top: .9rem; }
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf { margin-bottom: .7rem; }
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss { margin-top: .9rem; }
     .roehre-kopf-linie {
         display: block;
         height: 1px;
@@ -514,7 +558,7 @@
         box-shadow: 0 0 .5rem rgba(var(--phosphor), .6);
         opacity: .55;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss .roehre-kopf-linie { margin: 0 0 .45rem; }
+    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss .roehre-kopf-linie { margin: 0 0 .45rem; }
     /* Das blinkende Kaestchen am Zeilenende, wie es ein Terminal stehen laesst. */
     .roehre-cursor {
         display: inline-block;
@@ -541,35 +585,40 @@
         top: .14rem;
         opacity: .65;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel {
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel {
         display: inline;
         color: rgb(var(--phosphor));
-        font-weight: 600;
+        /* VT323 gibt es nur in einem Schnitt. Das fw-semibold von Bootstrap wuerde
+           der Browser selbst nachbilden und die Buchstaben dabei doppelt zeichnen -
+           unter dem Schein sieht das aus wie ein Druckfehler. Die Meldung hebt sich
+           stattdessen durch volle Helligkeit vom gedimmten Beitext ab, wie auf einem
+           echten Terminal. */
+        font-weight: 400 !important;
         padding: 0 .15em;
     }
     /* Angewaehlt wird nicht farbig hervorgehoben, sondern umgedreht: gruener Balken,
        dunkle Schrift. Genau so markieren diese Terminals eine Zeile. */
-    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel:hover,
-    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel:focus {
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:hover,
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel:focus {
         background: rgb(var(--phosphor));
         color: #02140a;
         text-shadow: none;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .meldung-zeit {
-        color: rgba(var(--phosphor), .55) !important;
-        font-size: .78em;
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit {
+        color: rgba(var(--phosphor), .5) !important;
+        font-size: .82em;
         letter-spacing: .05em;
     }
-    .meldungen-buehne[data-ansicht="roehre"] .meldung-text {
-        color: rgba(var(--phosphor), .62) !important;
-        font-size: .8em;
-        margin-top: .1rem;
+    .meldungen-buehne[data-ansicht$="roehre"] .meldung-text {
+        color: rgba(var(--phosphor), .58) !important;
+        font-size: .85em;
+        margin-top: .05rem;
     }
 
     /* Der Schleier: Zeilenraster und dunkle Ecken. Liegt ueber der Schrift und
        faengt keine Maus ab. 3 Punkte Abstand, damit das Raster auch auf feinen
        Bildschirmen noch zu sehen ist und nicht zu Grau verschwimmt. */
-    .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier {
+    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-schleier {
         display: block;
         position: absolute;
         inset: 0;
@@ -578,14 +627,18 @@
         border-radius: inherit;
         background:
             repeating-linear-gradient(to bottom,
-                rgba(0, 0, 0, .38) 0, rgba(0, 0, 0, .38) 1px,
+                rgba(0, 0, 0, .3) 0, rgba(0, 0, 0, .3) 1px,
                 rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
-            radial-gradient(135% 115% at 50% 50%,
-                rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .45) 80%, rgba(0, 0, 0, .8) 100%);
+            /* Die Spiegelung oben links: das Einzige, was eine gewoelbte Scheibe von
+               einer flachen unterscheidet, wenn man sie nicht von der Seite sieht. */
+            radial-gradient(60% 45% at 26% 12%,
+                rgba(220, 255, 235, .055) 0%, rgba(220, 255, 235, .02) 55%, rgba(220, 255, 235, 0) 100%),
+            radial-gradient(132% 112% at 50% 50%,
+                rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, .5) 78%, rgba(0, 0, 0, .88) 100%);
     }
 
     /* Das helle Band, das in echten Roehren langsam durchs Bild laeuft. */
-    .meldungen-buehne[data-ansicht="roehre"]::after {
+    .meldungen-buehne[data-ansicht$="roehre"]::after {
         content: "";
         position: absolute;
         left: 0;
@@ -600,6 +653,18 @@
             rgba(var(--phosphor), 0) 100%);
         animation: roehre-band 8s linear infinite;
     }
+
+    /* ---------- Sternenroehre ----------
+       Beides verrechnet: Fluchtpunkt und nach hinten gekippte Ebene kommen vom
+       Sternenlauf, Glas, Zeilenraster und Phosphorschrift von der Roehre. Moeglich
+       macht das der Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf
+       „roehre“, also greifen beide Baukaesten von oben. Hier steht nur noch, was
+       allein diese Mischung braucht. */
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel { font-size: 1.1em; }
+    /* Enger als beim Sternenlauf (54em): Woelbung und dunkle Ecken des Glases
+       nehmen den Rand weg, die Zeilen sollen in der klaren Mitte bleiben. */
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste > li { max-width: 46em; }
+    .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf { margin-bottom: 1.1rem; }
 
     @@keyframes roehre-band {
         from { transform: translateY(-100%); }
@@ -617,8 +682,8 @@
         50%, 100% { opacity: 0; }
     }
     @@media (prefers-reduced-motion: reduce) {
-        .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene,
-        .meldungen-buehne[data-ansicht="roehre"]::after,
+        .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene,
+        .meldungen-buehne[data-ansicht$="roehre"]::after,
         .roehre-cursor { animation: none; }
     }
 </style>
@@ -640,6 +705,7 @@
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternroehre">✦▣ Sternenröhre</button>
             </div>
 
             <div class="infasivview-fenster">
@@ -769,9 +835,11 @@
         Ein Tipp auf den rechten Rand der Tafel blättert vor, auf den linken zurück;
         mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
-        Oben links wählst du die Darstellung: „Liste“, „Zeitung“ in Spalten, „Sternenlauf“
-        nach hinten gekippt oder „▣ Röhre“ – ein grün leuchtender Bildschirm, wie ihn alte
-        Rechner hatten. Die gewählte Darstellung merkt sich der Browser.
+        Oben links wählst du die Darstellung: „Liste“, „Zeitung“ in Spalten, „✦ Sternenlauf“
+        nach hinten gekippt, „▣ Röhre“ – ein grün leuchtender Bildschirm, wie ihn alte
+        Rechner hatten – oder „✦▣ Sternenröhre“, beides zusammen: der Nachrichtenstrom
+        läuft nach hinten weg, und zwar hinter dem gewölbten Glas der Röhre.
+        Die gewählte Darstellung merkt sich der Browser.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters – bei Digg aus dessen
         Nachrichten-Sitemap, denn einen Feed gibt es dort nicht –, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
@@ -854,14 +922,14 @@
         }
         function adresse(i) { return eintraege[i].getAttribute("href"); }
 
-        /* ---------- Ansicht (Liste, Zeitung, Sternenlauf, Roehre) ---------- */
+        /* ---------- Ansicht (Liste, Zeitung, Sternenlauf, Roehre, Sternenroehre) ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
             document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
             document.querySelectorAll(".meldungen-ebene").forEach(e => {
                 // Sternenlauf und Roehre rollen in sich selbst statt mit der Seite;
                 // ohne tabindex liesse sich darin mit der Tastatur nicht blaettern.
-                if (modus === "sternenlauf" || modus === "roehre") { e.setAttribute("tabindex", "0"); }
+                if (modus !== "liste" && modus !== "zeitung") { e.setAttribute("tabindex", "0"); }
                 else { e.removeAttribute("tabindex"); }
             });
             knoepfe.forEach(k => {

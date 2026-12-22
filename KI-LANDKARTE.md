@@ -436,7 +436,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Handy-Modus**: Der Knopf `#vollbild-knopf` setzt `.ist-vollbild` auf `#nachrichten-bereich`
   (`position: fixed; inset: 0`), sperrt das Scrollen des Rumpfes und laesst die Buehne den Rest
   der Hoehe fuellen. Darin bleiben **nur Zeitungsband und Tafel**: Ansichtsschalter
-  (`.infasivview-leiste` (steht **ueber** dem Band, linksbuendig: ganz links der Vollbildknopf, daneben die drei Ansichten)), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
+  (`.infasivview-leiste` (steht **ueber** dem Band, linksbuendig: ganz links der Vollbildknopf, daneben die fuenf Ansichten)), Quellenkopf (`.tafel-kopf`) und Hinweiszeile sind ausgeblendet, zum
   Beenden gibt es `#vollbild-schliessen` oben rechts, dazu Escape. **Die Seite oeffnet im
   Vollbild**; wer es schliesst, bekommt es nicht wieder vorgesetzt (`localStorage`,
   `karteikarten-nachrichten-vollbild`). Die Schrift waechst dort mit der Fensterbreite:
@@ -450,7 +450,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
   alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.
-- **Vier Anzeigemodi**: `liste` (Vorgabe), `zeitung`, `sternenlauf`. Die Meldungen
+- **Fuenf Anzeigemodi**: `liste` (Vorgabe), `zeitung`, `sternenlauf`, `roehre`, `sternroehre`. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
@@ -462,6 +462,29 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
+- **`roehre` (Dezember 2026)**: ein Fallout-Terminal. `.meldungen-buehne` ist das Glas, die
+  Woelbung kommt aus einer `mask-image`-Maske mit einem Inline-SVG (viewBox 0 0 100 100,
+  `preserveAspectRatio="none"`, vier Kanten als `Q`-Bogen gut ein Prozent nach aussen) -
+  **kein** Verzerren des Bildes, damit Schrift scharf bleibt und Links dort anklickbar sind,
+  wo sie stehen. Darum `border-radius: 0` und **kein** Schlagschatten nach aussen (die Maske
+  schnitte ihn ab). `.meldungen-schleier` traegt Zeilenraster (1 px auf 3 px) und dunkle Ecken,
+  `::after` das wandernde Helligkeitsband, `.meldungen-ebene` ein leichtes Flimmern. Alle
+  Gruentoene haengen an `--phosphor` (als `R, G, B` ohne `rgb()`, damit `rgba(var(--phosphor), x)`
+  geht) - **eine Zeile** macht daraus Bernstein. Schrift ist **VT323** (SIL OFL, selbst gehostet
+  in `wwwroot/fonts/vt323-latin*.woff2`, `@font-face` in `site.css` mit `unicode-range`, laedt
+  nur wer die Ansicht benutzt). Sie hat **keinen Fettschnitt**, deshalb steht auf `.meldung-titel`
+  ein `font-weight: 400 !important` gegen Bootstraps `fw-semibold`; der Unterschied kommt
+  ueber die Helligkeit. VT323 zeichnet klein: `1.3em` statt der `.92em` der anderen Ansichten.
+  Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
+  keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
+- **`sternroehre`**: Sternenlauf **in** der Roehre, ohne dass etwas doppelt geschrieben wird.
+  Der Name macht es: Regeln zur **Form** treffen `[data-ansicht^="stern"]` (also `sternenlauf`
+  und `sternroehre`), Regeln zum **Glas und zur Farbe** treffen `[data-ansicht$="roehre"]`
+  (also `roehre` und `sternroehre`). Die gelben Regeln des Sternenlaufs stehen weiter auf dem
+  genauen Wert `[data-ansicht="sternenlauf"]`, die Masse der geraden Roehre auf
+  `[data-ansicht="roehre"]`. Weil der Roehren-Abschnitt **nach** dem Sternenlauf-Abschnitt
+  steht, gewinnt bei gleicher Spezifitaet das Gruen. **Achtung:** jeder neue Modusname, der mit
+  `stern` anfaengt oder auf `roehre` endet, erbt hier ungefragt mit.
 - `Index.cshtml.cs` liefert zusaetzlich `Vorherige`/`Naechste` fuer die beiden Pfeile; sie laufen
   am Ende der Liste rundum. Die Pfeile sitzen auf `top: 70%` der Buehne, also 20 Prozent
   unter deren Mitte.
