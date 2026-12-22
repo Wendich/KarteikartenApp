@@ -450,7 +450,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
   alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.
-- **Fuenf Anzeigemodi**: `liste` (Vorgabe), `zeitung`, `sternenlauf`, `roehre`, `sternroehre`. Die Meldungen
+- **Fuenf Anzeigemodi**: `liste` (Vorgabe), `zylinder`, `sternenlauf`, `roehre`, `sternroehre`. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
@@ -467,6 +467,25 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
+- **`zylinder` (22.12.2026)**: steht seit diesem Tag an der Stelle des frueheren `zeitung`
+  (Text in Spalten, Georgia) - der Nutzer wollte dafuer "ein weiteres Fenster". Es ist der
+  Sternenlauf, aber **nicht** als eine schraege Ebene, sondern als **liegende Walze**: jede
+  Meldung ist ein eigenes Brett auf einem waagerechten Zylinder. Die Meldung in der Mitte
+  des Fensters sitzt auf dem Scheitel, steht flach vor dem Leser und ist am groessten; nach
+  oben und unten drehen sich die Meldungen um die Achse weg, ruecken nach hinten und werden
+  kleiner. Gerechnet wird das im Skript (`zylinderLegen`, siehe unten) - der Winkel haengt am
+  Scrollstand, und den kennt CSS nicht.
+  **Der Fluchtpunkt (`perspective: 40rem`, `perspective-origin: 50% 50%`) gehoert an
+  `.meldungen-ebene` und nicht an die Buehne.** `perspective` wirkt nur auf die
+  **unmittelbaren** Kinder; die gedrehten `li` haengen an der Ebene ueber die Liste, die
+  dafuer `transform-style: preserve-3d` traegt. Stand er eine Stufe zu hoch, blieb die
+  Drehung ein blosses Zusammenquetschen ohne Tiefe - die Meldungen oben und unten waren
+  **nicht** kleiner, und genau darum geht es hier. Genau dieser Fehler war beim ersten
+  Versuch drin.
+  Die Farben kommen vom Sternenlauf: die gelben Regeln stehen jetzt auf
+  `[data-ansicht="sternenlauf"], [data-ansicht="zylinder"]`. Der Name faengt bewusst **nicht**
+  mit `stern` an und endet **nicht** auf `roehre`, damit er weder die gekippte Ebene noch das
+  Glas ungefragt erbt.
 - **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht.
   Die `mask-image`-Maske mit dem Inline-SVG (viewBox 0 0 100 100, `preserveAspectRatio="none"`,
   Kante durch `feGaussianBlur` weich) sitzt seit 22.12.2026 auf `.meldungen-ebene`, **nicht**
@@ -480,14 +499,23 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Kein** Verzerren des Bildes, damit die Buchstaben scharf bleiben und Links dort anklickbar
   sind, wo sie stehen. Damit kein Fenster uebrigbleibt, sind auch weg: der `drop-shadow`-Saum
   auf `.nachrichten-tafel`, die `inset`-Schatten der Buehne und der ganze
-  `.meldungen-schleier` (der zuletzt nur noch dunkle Raender trug). **Die Schirmflaeche ist durchsichtig** (seit 22.12.2026): der Sternenhimmel der Seite
-  scheint durch, es gibt keinen leuchtenden Kasten mehr. `.meldungen-schleier` traegt darum
-  nur noch die dunklen Raender (in der Mitte voellig klar) und die Spiegelung; das wandernde
-  Helligkeitsband gehoerte zur Glasflaeche und ist weg. Das **Zeilenraster steckt jetzt in der
-  Schrift**: `background-clip: text` mit einem `repeating-linear-gradient` (2 px hell, 1 px
-  gedaempft) auf `.meldung-titel`, `.meldung-text`, `.meldung-zeit`, `.roehre-kopf`,
-  `.roehre-fuss` und dem `>`-Pfeil, Farben je Textsorte nur ueber `--streifen-hell` /
-  `--streifen-dunkel`. Dazu gehoert zwingend `-webkit-text-fill-color: transparent` (sonst
+  `.meldungen-schleier` (der zuletzt nur noch dunkle Raender trug). **Der Schirm war am 22.12.2026 kurzzeitig durchsichtig und ist seit demselben Tag
+  wieder zu** - der Nutzer wollte "einen echten Roehrenbildschirm ... mit einer Schriftart,
+  die sich vom Hintergrund in guter Aufloesung unterscheidet". Durchsichtig standen helle
+  Sterne hinter duenner Leuchtschrift, und jeder Buchstabe war mal gut und mal gar nicht zu
+  lesen. Jetzt traegt `[data-ansicht="roehre"]` einen `radial-gradient` in fast schwarzem
+  Bernsteinbraun (Mitte eine Spur heller) plus `inset`-Schatten, und `.meldungen-schleier`
+  ist dort wieder an: **Zeilenraster** (`repeating-linear-gradient`, 2 px klar / 1 px
+  `rgba(0,0,0,.24)`), Spiegelung oben links und dunkler Rand ringsum. **Nur die gerade
+  Roehre** - die Sternenroehre bleibt durchsichtig, das ist ja ihr Witz.
+  Das Zeilenraster liegt damit wieder **ueber** dem Schirm statt **in** den Buchstaben. Das
+  `background-clip: text` mit dem `repeating-linear-gradient` (2 px hell, 1 px gedaempft) auf
+  `.meldung-titel`, `.meldung-text`, `.meldung-zeit`, `.roehre-kopf`, `.roehre-fuss` gilt
+  deshalb **nur noch fuer `[data-ansicht="sternroehre"]`**: es frisst rund ein Drittel jedes
+  Striches weg, was auf dem durchsichtigen Schirm der Reiz war und auf dem geschlossenen nur
+  noch Schaerfe kostet. Die gerade Roehre setzt dafuer `color` ausdruecklich je Textsorte
+  (noetig, weil Bootstraps `.text-muted` ein `!important` traegt). Farben je Textsorte sonst
+  nur ueber `--streifen-hell` / `--streifen-dunkel`. Dazu gehoert zwingend `-webkit-text-fill-color: transparent` (sonst
   laege die Schriftfarbe darueber, und es haengelt Bootstraps `.text-muted` mit seinem
   `!important` aus). **Merke:** keine spaetere Regel darf diesen Elementen wieder ein `color`
   geben - genau das stand erst noch weiter unten und hat die Streifen zugedeckt. Der
@@ -501,11 +529,17 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   in der Ansichtsleiste (nur sichtbar, solange `#nachrichten-bereich` ein `data-ansicht` auf
   `...roehre` traegt - das setzt `ansichtAnwenden()`). `glasMaske(einzug)` baut das SVG neu und
   setzt es als eigenen Stil `--roehre-glas` an jede `.meldungen-buehne`; in CSS ginge das nicht,
-  in einer Datenadresse kann keine Variable stehen. Der Wert 0-16 ist der Einzug der Kanten an
-  den Ecken, 0-32, der Bauch ist die Haelfte davon in Prozent (Vorgabe 10 = 5 Prozent,
-  Hoechstwert 16 Prozent, 0 = flach).
-  Daraus kommt auch `--roehre-einzug`, der Innenabstand der Schrift. Gemerkt unter
-  `karteikarten-nachrichten-woelbung`, nach jedem Trommelwechsel neu angewandt.
+  in einer Datenadresse kann keine Variable stehen. **Der Wert hat seit 22.12.2026 ein Vorzeichen: -32 bis 32** (Vorgabe **-12**, Anzeige
+  -6,0 Prozent). Der Betrag ist die Tiefe der Kante an den Seiten, der Bauch in der Mitte ist
+  halb so gross (Hoechstwert 16 Prozent, 0 = flach). **Plus** bauscht die Kante nach aussen
+  wie frueher, **Minus** laesst sie in der Mitte durchhaengen - die "reversed kurved", die der
+  Nutzer wollte. Gerechnet wird beides mit einer Formel: bei einer quadratischen Kurve liegt
+  die Mitte auf einem Viertel Anfang, der Haelfte Kontrollpunkt und einem Viertel Ende, fuer
+  einen Bauch von b muss der Kontrollpunkt also um `2*b` neben der Verbindungslinie liegen.
+  Daraus kommt auch `--roehre-einzug` (aus dem **Betrag**), der Innenabstand der Schrift.
+  Gemerkt unter `karteikarten-nachrichten-woelbung2` - **neuer Schluessel**, damit ein alter
+  Wert ohne Vorzeichen nicht als "nach aussen gewoelbt" wiederkommt. Nach jedem
+  Trommelwechsel neu angewandt.
   **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
   schneidet nur weg, sie zeichnet nichts; sichtbar wird der Bauch also nur, wenn sich das
   Weggeschnittene vom Grund dahinter abhebt. (1) Fast schwarzes Gehaeuse dahinter - Schwarz
@@ -516,16 +550,49 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Schrift. Wer hier wieder etwas hinter die Schrift legt, faengt von vorn an.
   Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
   fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
-  Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen. Schrift ist
+  Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen.
+  **Schrift der geraden Roehre seit 22.12.2026: IBM Plex Mono im Schnitt 500** (SIL OFL,
+  14 + 13 kB, selbst gehostet in `wwwroot/fonts/ibm-plex-mono-500-latin.woff2` und
+  `-latin-ext.woff2`, `@font-face` in `site.css` mit `unicode-range`). Sie ist fuer
+  Bildschirme gezeichnet - offene Punzen, unterscheidbare Null, Eins und I - und kraeftig
+  genug, dass sie auf dem geschlossenen Schirm bei jeder Groesse klar steht. Dazu
+  `letter-spacing: .012em` statt der `.035em` der Ebene (die Sperrung ist fuer die schmale
+  Share Tech Mono gedacht) und ein engerer `text-shadow`. Auf `.meldung-titel` steht
+  `font-weight: 500 !important` gegen Bootstraps `fw-semibold`, damit der Browser nichts
+  nachbildet.
+  Die **Sternenroehre** behaelt
   **Share Tech Mono** (SIL OFL, 13 kB, selbst gehostet in
   `wwwroot/fonts/share-tech-mono-latin.woff2`, `@font-face` in `site.css` mit `unicode-range`,
   laedt nur wer die Ansicht benutzt; **kein** latin-ext, osteuropaeische Zeichen faellt die
-  Systemschrift auf). Sie hat **keinen Fettschnitt**, deshalb steht auf `.meldung-titel` ein
-  `font-weight: 400 !important` gegen Bootstraps `fw-semibold`; der Unterschied kommt ueber die
-  Helligkeit. Davor stand hier VT323 (DEC-Terminal, `1.3em` noetig) - zu duennstrichig, sie
-  verschwamm unter dem Leuchtschein mit dem Hintergrund.
+  Systemschrift auf). Beide haben **keinen Fettschnitt**, der Unterschied zwischen Meldung und
+  Beitext kommt ueber die Helligkeit. Davor stand hier VT323 (DEC-Terminal, `1.3em` noetig) -
+  zu duennstrichig, sie verschwamm unter dem Leuchtschein mit dem Hintergrund; Share Tech
+  Mono hatte auf dem durchsichtigen Schirm dasselbe Problem.
   Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
   keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
+- **Die echte Woelbung der Roehre (`zylinderLegen`, 22.12.2026)**: zur Maske kommt seitdem
+  eine **raeumliche** Woelbung. Dieselbe Funktion traegt `zylinder` und `roehre`; sie dreht
+  jedes Stueck (`.meldungen-liste > li`, `.roehre-kopf`, `.roehre-fuss`) einzeln um eine
+  waagerechte Achse auf halber Fensterhoehe. Geometrie: eine Meldung, die im ungedrehten
+  Fluss `s` Punkte unter der Mitte steht, liegt um `theta = s / R` herum; ihr Platz ist
+  `y = R*sin(theta)`, `z = k*R*(cos(theta)-1)`, gekippt um `-k*theta`. `k = 1` woelbt nach
+  vorn (Zylinder: Rand kleiner), `k = -1` nach innen (Roehre: Rand kommt entgegen, man sieht
+  **in** die Bildroehre). Verschoben wird nur um `y - s`, weil die Meldung im Fluss schon bei
+  `s` steht. `offsetTop`/`offsetHeight` sind dafuer genau richtig: sie liefern die Lage
+  **ohne** die Drehung, sonst beisst sich die Rechnung in den Schwanz.
+  Die **Richtung der Roehre kommt aus dem Vorzeichen des Woelbungsschiebers**, die Staerke aus
+  seinem Betrag (`radius = hoehe * (1.05 + 1.2 * (1 - |anteil|))`, flach ab `|anteil| < 0.08`).
+  Der Zylinder steht fest auf `radius = hoehe * 0.85`.
+  **Zwei Fallen, beide schon hineingetreten:** (1) `perspective` gehoert an die
+  `.meldungen-ebene`, nicht an die Buehne (siehe `zylinder` oben). (2) Nach innen gewoelbt
+  waechst ein Stueck ins Unendliche, je naeher es dem Fluchtpunkt kommt - weit ausserhalb des
+  Bildes kam so der **zehnfache** Massstab heraus. Deshalb `z` bei drei Zehnteln der
+  Fluchtpunktweite abfangen (`getComputedStyle(ebene).perspective`); im sichtbaren Bereich
+  greift die Schranke nie.
+  Gerechnet wird in `requestAnimationFrame`, angestossen von einem `scroll`-Horcher in der
+  **Fangphase** an `document` (ein inneres Feld laesst `scroll` nicht aufsteigen, und die
+  Ebenen werden beim Trommelwechsel ausgetauscht), dazu `resize`, `document.fonts.ready`,
+  jeder Schieberzug und jedes `ansichtAnwenden()`.
 - **`sternroehre`**: Sternenlauf **in** der Roehre, ohne dass etwas doppelt geschrieben wird.
   Der Name macht es: Regeln zur **Form** treffen `[data-ansicht^="stern"]` (also `sternenlauf`
   und `sternroehre`), Regeln zum **Glas und zur Farbe** treffen `[data-ansicht$="roehre"]`

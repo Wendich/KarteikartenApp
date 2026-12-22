@@ -79,6 +79,41 @@
     U+FEFF, U+FFFD;
 }
 
+/* IBM Plex Mono - dieselbe Familie wie die Oberflächenschrift, nur mit festem
+   Schrittmaß. Sie traegt die Ansicht „Roehre“ auf der Nachrichtenseite.
+   Vorher stand dort Share Tech Mono; die ist altertuemlicher, aber duennstrichig
+   und lief auf dem durchsichtigen Schirm mit dem Sternenhimmel zusammen. Diese
+   hier ist im Schnitt 500 (Medium) gezeichnet, also kraeftig genug, dass sich
+   jeder Buchstabe auch unter dem Leuchtschein klar vom dunklen Schirm abhebt,
+   und sie ist fuer Bildschirme entworfen: offene Punzen, unterscheidbare
+   Null, Eins und I. Share Tech Mono bleibt und traegt weiter die Sternenroehre.
+   Von IBM, frei unter der SIL Open Font License 1.1 - derselbe Lizenztext wie
+   bei IBM Plex Sans, siehe wwwroot/fonts/lizenzen/.
+   Zwei Dateien: der lateinische Grundsatz und die Erweiterung fuer osteuropaeische
+   Sonderzeichen. Der Browser holt immer nur die, aus der er wirklich ein Zeichen
+   braucht - das regelt unicode-range. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-500-latin-ext.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   /* Oberflächenschrift. Der Name --bh-schrift bleibt, damit alle
      bestehenden Regeln weiter greifen; der Inhalt ist jetzt die Grotesk. */
