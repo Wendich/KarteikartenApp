@@ -450,8 +450,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Tafel das Bild (Hoehenkette `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`,
   alle auf 100 Prozent, sonst greift die Prozenthoehe nicht). Bewusst kein `requestFullscreen`: das kann iOS auf dem
   iPhone fuer beliebige Elemente nicht.
-- **Sechs Anzeigemodi**: `liste` (Vorgabe), `zylinder`, `sternenlauf`, `roehre`, `sternroehre`,
-  `terminal`. Die Meldungen
+- **Sechs Anzeigemodi**: `liste` (Vorgabe), `zylinder`, `sternenlauf`, `roehre`, `blockroehre`
+  (Knopf „Block“), `terminal`. Die **Sternenroehre ist am 22.12.2026 entfernt** worden; ein
+  gemerkter Modusname, den es nicht mehr gibt, faellt in `ansichtAnwenden()` auf `liste`
+  zurueck. Die Meldungen
   stehen **nur einmal** im HTML; umgeschaltet wird allein `data-ansicht` an `.meldungen-buehne`,
   den Rest macht CSS. Die Wahl liegt in `localStorage` unter `karteikarten-nachrichten-ansicht`
   und wird nach jedem Trommelwechsel erneut auf die frische Tafel angewandt.
@@ -462,13 +464,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).
   **Vorlauf** (22.12.2026): der Platz vor der ersten Meldung, damit der Strom anlaeuft statt
   fertig dazustehen. Bewusst am Listenanfang (`margin-top` der `.meldungen-liste`) und nicht am
-  `padding` der Ebene: so bleibt in der Sternenroehre die Kopfzeile des Geraets oben stehen
-  und der leere Weg kommt dahinter. Ausgangswert war `min(9.5em, 58vh)`, rund zwei Meldungen;
-  der Nutzer hat beide Ansichten einzeln gekuerzt, darum stehen sie **nicht** mehr gemeinsam
-  auf `^="stern"`, sondern getrennt:
-  `[data-ansicht="sternenlauf"]` die **Haelfte**, `min(4.75em, 29vh)`;
-  `[data-ansicht="sternroehre"]` **zwei Fuenftel**, `min(3.8em, 23.2vh)`.
-  **Merke:** beide Zahlen eines Paares immer im selben Verhaeltnis aendern, sonst springt der
+  `padding` der Ebene: leer sein soll der Weg zur ersten Meldung, nicht die Anzeige darueber.
+  Ausgangswert war `min(9.5em, 58vh)`, rund zwei Meldungen; der Nutzer hat auf die **Haelfte**
+  gekuerzt, `[data-ansicht="sternenlauf"] .meldungen-liste { margin-top: min(4.75em, 29vh) }`.
+  **Merke:** beide Zahlen immer im selben Verhaeltnis aendern, sonst springt der
   Vorlauf zwischen Handy und PC. Der Zylinder hat seinen eigenen Vorlauf, der steht im Skript
   in Bildpunkten (siehe dort).
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
@@ -504,20 +503,19 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   in der Ansichtsleiste, sichtbar nur bei `[data-ansicht="roehre"]` (das setzt
   `ansichtAnwenden()` am Bereich). Er steuert allein die Walze, siehe `walzenWerte()`.
   **Seit 22.12.2026 reicht er von -20 bis 20 PROZENT**, und der Wert des Schiebers IST
-  der Prozentsatz (Vorgabe **-9**, Anzeige `-9 %`). Vorher ging er von -26 bis 26 und die
-  Anzeige zeigte die **Haelfte** davon, also hoechstens 13 Prozent - der Nutzer wollte
-  hier plus/minus 20. Gerechnet wird unveraendert
-  `anteil = wert / 20`, `radius = hoehe * (1,05 + 1,2 * (1 - |anteil|))`, unter 8 Prozent
-  Betrag flach. **Minus** woelbt nach innen, man sieht in die Bildroehre hinein; **Plus**
-  nach aussen wie ein Fernseher. Die **-9 Prozent sind dieselbe Stellung im Schieberweg
-  wie die alte Vorgabe -12 von 26** (beides rund 46 Prozent) - wer nichts anfasst, sieht
-  dasselbe Bild wie vorher, nur die Zahl daneben ist eine ehrlichere. Aus dem **Betrag**
-  kommt auch `--roehre-einzug`, der Innenabstand der Schrift (`0,2 + Betrag * 0,0715` rem,
-  auf die neue Spanne umgerechnet). Gemerkt unter
-  `karteikarten-nachrichten-woelbung3` - **dritter Schluesselname**, weil derselbe
-  gemerkte Wert in der neuen Skala etwas anderes bedeutete. Nach jedem Trommelwechsel neu
-  angewandt. **Nur noch die gerade Roehre**: die Sternenroehre hat den Schieber am
-  22.12.2026 verloren, siehe dort.
+  der Prozentsatz. Vorher ging er von -26 bis 26 und die Anzeige zeigte die **Haelfte**
+  davon, also hoechstens 13 Prozent - der Nutzer wollte plus/minus 20. Gerechnet wird
+  unveraendert `anteil = wert / 20`, `radius = hoehe * (1,05 + 1,2 * (1 - |anteil|))`,
+  unter 8 Prozent Betrag flach. **Minus** woelbt nach innen, man sieht in die Bildroehre
+  hinein; **Plus** nach aussen wie ein Fernseher. Aus dem **Betrag** kommt auch
+  `--roehre-einzug`, der Innenabstand der Schrift (`0,2 + Betrag * 0,0715` rem, auf die
+  neue Spanne umgerechnet).
+  **Ein Schieber, zwei gemerkte Werte** (Vorgaben **-20** fuer die Roehre, **+20** fuer den
+  Block): `WOELBUNG_VORGABEN`, `woelbungFuer(modus)`, Speicherplatz
+  `karteikarten-nachrichten-woelbung-<modus>`. Welcher Wert gilt, haengt an
+  `aktuelleAnsicht`; `woelbungZeigen()` stellt Schieber, Anzeige und Einzug nach jedem
+  Ansichts- und Trommelwechsel neu, `woelbungSetzen()` nimmt den Zug am Schieber entgegen
+  und schreibt ihn **nur der gerade gewaehlten Roehre** gut.
   **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
   schneidet nur weg, sie biegt nichts. (1) Maske an der Buehne, fast schwarzes Gehaeuse
   dahinter - Schwarz aus Schwarz, "keine Woelbung zu erkennen". (2) Mittelgraues Gehaeuse -
@@ -535,18 +533,15 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `-latin-ext.woff2`, `@font-face` in `site.css` mit `unicode-range`). Sie ist fuer
   Bildschirme gezeichnet - offene Punzen, unterscheidbare Null, Eins und I - und kraeftig
   genug, dass sie auf dem geschlossenen Schirm bei jeder Groesse klar steht. Dazu
-  `letter-spacing: .012em` statt der `.035em` der Ebene (die Sperrung ist fuer die schmale
-  Share Tech Mono gedacht) und ein engerer `text-shadow`. Auf `.meldung-titel` steht
+  `letter-spacing: .012em` statt der `.035em` der Ebene (die gelten der Ersatzschrift des
+  Geraets) und ein engerer `text-shadow`. Auf `.meldung-titel` steht
   `font-weight: 500 !important` gegen Bootstraps `fw-semibold`, damit der Browser nichts
-  nachbildet.
-  Die **Sternenroehre** behaelt
-  **Share Tech Mono** (SIL OFL, 13 kB, selbst gehostet in
-  `wwwroot/fonts/share-tech-mono-latin.woff2`, `@font-face` in `site.css` mit `unicode-range`,
-  laedt nur wer die Ansicht benutzt; **kein** latin-ext, osteuropaeische Zeichen faellt die
-  Systemschrift auf). Beide haben **keinen Fettschnitt**, der Unterschied zwischen Meldung und
-  Beitext kommt ueber die Helligkeit. Davor stand hier VT323 (DEC-Terminal, `1.3em` noetig) -
-  zu duennstrichig, sie verschwamm unter dem Leuchtschein mit dem Hintergrund; Share Tech
-  Mono hatte auf dem durchsichtigen Schirm dasselbe Problem.
+  nachbildet. **Kein Fettschnitt**: der Unterschied zwischen Meldung und Beitext kommt ueber
+  die Helligkeit.
+  Hier standen nacheinander VT323 (DEC-Terminal, `1.3em` noetig) und Share Tech Mono - beide
+  zu duennstrichig, sie verschwammen unter dem Leuchtschein mit dem Hintergrund. **Share Tech
+  Mono ist am 22.12.2026 ganz gegangen**, mit `@font-face` und `.woff2`-Datei: sie trug nur
+  noch die Sternenroehre, und die gibt es nicht mehr.
   Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
   keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
   **Zwischen den Meldungen eine volle Leerzeile** (22.12.2026): `margin-bottom: 1.45em` auf
@@ -568,9 +563,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Dazu flimmert es etwas haeufiger und tiefer. Alles Bewegte haengt in
   `prefers-reduced-motion`, das Band wird dort ganz ausgeblendet.
 - **Die Woelbung der Roehre (`zylinderLegen`, 22.12.2026)**: die einzige Woelbung, die es
-  noch gibt. Dieselbe Funktion traegt `zylinder`, `roehre` und `sternroehre`
-  (letztere mit groesserem Radius, weil ihre Ebene ohnehin schon gekippt ist; Fluchtpunkt und
-  `preserve-3d` stehen dafuer eigens an ihrer Ebene und ihrer Liste); sie dreht
+  noch gibt. Dieselbe Funktion traegt `zylinder`, `roehre` und `blockroehre`; sie dreht
   jedes Stueck (`.meldungen-liste > li`, `.roehre-kopf`, `.roehre-fuss`) einzeln um eine
   waagerechte Achse auf halber Fensterhoehe. Geometrie: eine Meldung, die im ungedrehten
   Fluss `s` Punkte unter der Mitte steht, liegt um `theta = s / R` herum; ihr Platz ist
@@ -608,23 +601,26 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Fangphase** an `document` (ein inneres Feld laesst `scroll` nicht aufsteigen, und die
   Ebenen werden beim Trommelwechsel ausgetauscht), dazu `resize`, `document.fonts.ready`,
   jeder Schieberzug und jedes `ansichtAnwenden()`.
-- **`sternroehre`**: Sternenlauf **in** der Roehre, ohne dass etwas doppelt geschrieben wird.
-  Der Name macht es: Regeln zur **Form** treffen `[data-ansicht^="stern"]` (also `sternenlauf`
-  und `sternroehre`), Regeln zum **Glas und zur Farbe** treffen `[data-ansicht$="roehre"]`
-  (also `roehre` und `sternroehre`). Die gelben Regeln des Sternenlaufs stehen weiter auf dem
-  genauen Wert `[data-ansicht="sternenlauf"]`, die Masse der geraden Roehre auf
-  `[data-ansicht="roehre"]`. Weil der Roehren-Abschnitt **nach** dem Sternenlauf-Abschnitt
-  steht, gewinnt bei gleicher Spezifitaet das Gruen. **Achtung:** jeder neue Modusname, der mit
-  `stern` anfaengt oder auf `roehre` endet, erbt hier ungefragt mit.
-  **Keine Woelbung mehr (22.12.2026):** die Sternenroehre teilte sich den Schieber `#roehre-woelbung`
-  mit der geraden Roehre; der Nutzer wollte die Einstellung **genau dort** weg. Weg sind damit
-  dreierlei: die Sichtbarkeitsregel steht jetzt auf dem genauen Wert
-  `[data-ansicht="roehre"]` statt auf `[data-ansicht$="roehre"]`, `walzenWerte()` kennt nur noch
-  `"roehre"`, und `perspective`/`transform-style` an ihrer Ebene und ihrer Liste sind gestrichen
-  (die brauchte allein die Walze). Uebrig bleibt die gekippte Ebene des Sternenlaufs im Kleid der
-  Roehre. Wer die Walze zurueckholt, braucht **beide** 3D-Eigenschaften wieder.
-- **`terminal` - der CRT-Terminal-Reiter (22.12.2026)**: steht in der Leiste **unter** der
-  Sternenroehre und ist der einzige Modus, der ein wirkliches **Geraet** nachstellt statt einer
+- **`blockroehre` - der Knopf heisst „Block“ (22.12.2026)**: ein **Klon der Roehre ohne eine
+  einzige doppelte Zeile**. Er steht da, wo bis zu diesem Tag die Sternenroehre stand.
+  Moeglich macht das der Name: er **endet auf `roehre`**, und seit dem Umbau stehen **alle**
+  Regeln der Roehre auf `[data-ansicht$="roehre"]` - vorher war ein Teil auf dem genauen Wert
+  `[data-ansicht="roehre"]`, weil sich die Sternenroehre sonst Dinge geholt haette, die ihr
+  nicht zustanden. Mit deren Wegfall ist die Unterscheidung hinfaellig geworden, und aus dem
+  Familienselektor wird der Bauplan fuer den Zwilling.
+  **Der einzige Unterschied zwischen beiden ist der Woelbungswert**: die Roehre steht ab Werk
+  auf **-20 Prozent** (nach innen, man sieht in die Bildroehre hinein), der Block auf
+  **+20** (nach aussen wie ein Fernseher). **Ein Schieber in der Leiste, zwei gemerkte Werte**:
+  `WOELBUNG_VORGABEN = { roehre: -20, blockroehre: 20 }`, gemerkt unter
+  `karteikarten-nachrichten-woelbung-<modus>`, nachgeschlagen von `woelbungFuer(modus)`, und
+  welcher gilt, haengt an `aktuelleAnsicht` (schreibt `ansichtAnwenden()`). `woelbungZeigen()`
+  stellt Schieber, Anzeige und `--roehre-einzug` nach jedem Ansichts- und Trommelwechsel neu.
+  **Achtung:** jeder weitere Modusname, der auf `roehre` endet, ist damit automatisch noch ein
+  Klon - gewollt bei einem dritten Bildschirm, eine Falle bei allem anderen. Umgekehrt steht
+  der Sternenlauf seit dem 22.12.2026 wieder auf seinem **genauen** Namen statt auf
+  `^="stern"`: ein Anfangsvergleich mit nur noch einem Treffer ist eine Falle ohne Nutzen.
+- **`terminal` - der CRT-Terminal-Reiter (22.12.2026)**: steht in der Leiste als letzter
+  und ist der einzige Modus, der ein wirkliches **Geraet** nachstellt statt einer
   Form. Vorbild ist der **plane** Flat-Square-Schirm (Sony Trinitron FD, IBM 3278):
   **ausdruecklich ohne Woelbung** - die Tiefe kommt allein aus Licht (Eckvignette 35 %,
   Innenschatten, Glasreflex 4 %). Wer hier eine Walze oder eine Maske einbaut, nimmt dem Modus
@@ -676,12 +672,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
     Meldungen stehen im Fluss der Seite), in allen uebrigen Ansichten `.meldungen-ebene`
     in sich selbst. Diese Unterscheidung ist die haeufigste Fehlerquelle an dieser Stelle.
   - `bezugsAnteil(modus)` sagt, **wo eine Meldung einrastet**: `0` (oben) in Liste und
-    CRT-Terminal, `0.5` (**Mitte**) in Zylinder, Sternenlauf, Roehre und Sternenroehre.
+    CRT-Terminal, `0.5` (**Mitte**) in allem Uebrigen - Zylinder, Sternenlauf, Roehre, Block.
     Die Mitte ist dort kein Geschmack, sondern Geometrie: die Achse der Walze liegt auf
     halber Fensterhoehe, die Meldung **auf dem Scheitel ist die ungedrehte** - und genau
-    die soll man lesen. **Derselbe Wert steht noch einmal als `scroll-snap-align` im
-    Stilblock** (`start` bzw. `center`); wer einen aendert, muss den anderen mitaendern,
-    sonst zieht der Browser die Meldung hinter dem Skript wieder weg.
+    die soll man lesen. Im Stilblock steht dieselbe Fallunterscheidung noch einmal als
+    `scroll-snap-align`, und zwar **genauso herum**: `center` fuer alle, `start` nur fuer
+    Liste und Terminal. Wer eine aendert, muss die andere mitaendern, sonst zieht der
+    Browser die Meldung hinter dem Skript wieder weg.
   - `schrittScrollen()` sucht die Meldung am Bezugspunkt und faehrt die naechste an.
     Eine gemeinsame Sperre (`schrittErlaubt`) fuer Rad (230 ms) und Tastatur (120 ms):
     ein Zeigergeraet schickt sonst ein Dutzend Ereignisse je Wisch.

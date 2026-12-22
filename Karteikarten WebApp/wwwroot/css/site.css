@@ -54,31 +54,6 @@
   font-display: swap;
 }
 
-/* Share Tech Mono - eckige Rechnerschrift im Stil der achtziger Jahre, von
-   Carrois Apostrophe, frei unter der SIL Open Font License. Nur die Ansichten
-   „Roehre“ und „Sternenroehre“ auf der Nachrichtenseite benutzen sie; geladen
-   wird sie daher auch nur dort, denn eine Schrift holt der Browser erst, wenn
-   sie wirklich gebraucht wird.
-   Vorher stand hier VT323, die Nachbildung eines DEC-Terminals. Die war
-   authentischer, aber zu duennstrichig: unter dem Leuchtschein verschwamm sie
-   mit dem Hintergrund. Diese hier ist genauso kantig und alt, zeichnet aber
-   kraeftiger.
-   Es gibt sie nur in einem Schnitt - fett wuerde der Browser selbst nachbilden
-   und dabei verschmieren, deshalb steht in der Roehre ueberall font-weight: 400.
-   Nur der lateinische Satz, also keine osteuropaeischen Sonderzeichen; fuer die
-   springt die Schreibmaschinenschrift des Geraets ein, was bei einzelnen
-   Buchstaben in Namen nicht auffaellt. */
-@font-face {
-  font-family: "Share Tech Mono";
-  src: url("../fonts/share-tech-mono-latin.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
-    U+FEFF, U+FFFD;
-}
-
 /* IBM Plex Mono - dieselbe Familie wie die Oberflächenschrift, nur mit festem
    Schrittmaß. Sie traegt die Ansicht „Roehre“ auf der Nachrichtenseite.
    Vorher stand dort Share Tech Mono; die ist altertuemlicher, aber duennstrichig
@@ -86,7 +61,9 @@
    hier ist im Schnitt 500 (Medium) gezeichnet, also kraeftig genug, dass sich
    jeder Buchstabe auch unter dem Leuchtschein klar vom dunklen Schirm abhebt,
    und sie ist fuer Bildschirme entworfen: offene Punzen, unterscheidbare
-   Null, Eins und I. Share Tech Mono bleibt und traegt weiter die Sternenroehre.
+   Null, Eins und I. Sie traegt beide Roehren und das CRT-Terminal.
+   Hier lag bis zum 22.12.2026 daneben noch Share Tech Mono fuer die Ansicht
+   „Sternenroehre“; mit der Ansicht ist auch die Schrift gegangen, samt Datei.
    Von IBM, frei unter der SIL Open Font License 1.1 - derselbe Lizenztext wie
    bei IBM Plex Sans, siehe wwwroot/fonts/lizenzen/.
    Zwei Dateien: der lateinische Grundsatz und die Erweiterung fuer osteuropaeische
