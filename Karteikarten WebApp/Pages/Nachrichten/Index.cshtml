@@ -224,8 +224,8 @@
        deshalb wieder `[data-ansicht$="roehre"]`. Ein Schieber in der Leiste,
        aber ZWEI gemerkte Werte: welcher gilt, haengt an der gerade gewaehlten
        Ansicht (siehe `woelbungFuer()` im Skript). Die Roehre steht ab Werk auf
-       -20 Prozent (nach innen), der Block auf +20 (nach aussen) - genau darin
-       unterscheiden sich die beiden.
+       +15 Prozent, der Block auf -17 - genau darin unterscheiden sich die
+       beiden.
        Das CRT-Terminal hat bewusst gar keinen Schieber: es ist plan. */
     .infasivview-regler { display: none; }
     .nachrichten-bereich[data-ansicht="zylinder"] .infasivview-regler[data-fuer="zylinder"],
@@ -1453,7 +1453,7 @@
                     Stilblock oben alle Regeln der Röhre ([data-ansicht$="roehre"]),
                     und so ist es ein Klon ohne eine einzige doppelte Zeile.
                     Unterschieden werden die beiden allein durch ihren gemerkten
-                    Wölbungswert – Röhre ab Werk −20, Block +20.
+                    Wölbungswert – Röhre ab Werk +15, Block −17.
                 *@
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="blockroehre">▥ Block</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="terminal">▓ CRT-Terminal</button>
@@ -1471,8 +1471,8 @@
                 <label class="infasivview-regler" data-fuer="roehre" for="roehre-woelbung"
                        title="Gilt für die gerade Röhre. Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
                     <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="-20" max="20" step="1" value="-9">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;9&#8239;%</span>
+                    <input type="range" id="roehre-woelbung" min="-20" max="20" step="1" value="15">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">15&#8239;%</span>
                 </label>
             </div>
 
@@ -1655,8 +1655,8 @@
         größten, die darüber und darunter drehen sich weg und werden kleiner;
         „✦ Sternenlauf“ nach hinten gekippt; „▣ Röhre“ – ein bernsteingelb leuchtender
         Bildschirm, wie ihn alte Rechner hatten, mit echter Wölbung: die Zeilen stehen
-        räumlich auf der Bildröhre, nach innen gewölbt, man sieht also hinein;
-        „▥ Block“ – derselbe Bildschirm, aber nach außen gewölbt wie ein Fernseher;
+        räumlich auf der Bildröhre;
+        „▥ Block“ – derselbe Bildschirm, nur anders herum gewölbt;
         oder „▓ CRT-Terminal“ – ein planer Bernsteinschirm, auf dem die Meldungen als
         Protokollzeilen stehen.
         Zu jeder gewölbten Darstellung gehört ein Schieber, und zu sehen ist immer nur
@@ -1739,16 +1739,18 @@
         /* ---------- Die Woelbung der beiden Roehren ----------
            EIN Schieber in der Leiste, aber ZWEI gemerkte Werte: „roehre“ und
            „blockroehre“ sind derselbe Bildschirm, und sie unterscheiden sich
-           ausschliesslich durch diesen Wert. Ab Werk ist die Roehre ganz nach
-           innen gewoelbt (man sieht in die Bildroehre hinein), der Block ganz
-           nach aussen (wie ein Fernseher der achtziger Jahre).
+           ausschliesslich durch diesen Wert. Ab Werk steht die Roehre auf
+           **+15 Prozent** (nach aussen gewoelbt wie ein Fernseher der achtziger
+           Jahre) und der Block auf **-17** (nach innen, man sieht in die
+           Bildroehre hinein). So hat der Nutzer sie eingestellt; die Namen
+           sagen also nichts ueber die Richtung, der Wert tut es.
            Welcher Wert gerade gilt, haengt an der gewaehlten Ansicht; darum
            traegt jeder seinen eigenen Platz im Speicher und der Schieber wird
            bei jedem Ansichtswechsel neu gestellt.
            Ein neuer Schluesselname war ohnehin faellig: der Schieber zeigte
            frueher die Haelfte seines Wertes an (-26 bis 26 ergab hoechstens
            13 Prozent), jetzt IST sein Wert der Prozentsatz. */
-        const WOELBUNG_VORGABEN = { roehre: -20, blockroehre: 20 };
+        const WOELBUNG_VORGABEN = { roehre: 15, blockroehre: -17 };
         const WOELBUNG_GRENZE = 20;     // der Nutzer wollte -20 bis 20 Prozent
         function woelbungSchluessel(modus) {
             return "karteikarten-nachrichten-woelbung-" + modus;

@@ -510,7 +510,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   hinein; **Plus** nach aussen wie ein Fernseher. Aus dem **Betrag** kommt auch
   `--roehre-einzug`, der Innenabstand der Schrift (`0,2 + Betrag * 0,0715` rem, auf die
   neue Spanne umgerechnet).
-  **Ein Schieber, zwei gemerkte Werte** (Vorgaben **-20** fuer die Roehre, **+20** fuer den
+  **Ein Schieber, zwei gemerkte Werte** (Vorgaben **+15** fuer die Roehre, **-17** fuer den
   Block): `WOELBUNG_VORGABEN`, `woelbungFuer(modus)`, Speicherplatz
   `karteikarten-nachrichten-woelbung-<modus>`. Welcher Wert gilt, haengt an
   `aktuelleAnsicht`; `woelbungZeigen()` stellt Schieber, Anzeige und Einzug nach jedem
@@ -609,9 +609,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   nicht zustanden. Mit deren Wegfall ist die Unterscheidung hinfaellig geworden, und aus dem
   Familienselektor wird der Bauplan fuer den Zwilling.
   **Der einzige Unterschied zwischen beiden ist der Woelbungswert**: die Roehre steht ab Werk
-  auf **-20 Prozent** (nach innen, man sieht in die Bildroehre hinein), der Block auf
-  **+20** (nach aussen wie ein Fernseher). **Ein Schieber in der Leiste, zwei gemerkte Werte**:
-  `WOELBUNG_VORGABEN = { roehre: -20, blockroehre: 20 }`, gemerkt unter
+  auf **+15 Prozent** (nach aussen wie ein Fernseher), der Block auf **-17** (nach innen, man
+  sieht in die Bildroehre hinein) - so hat der Nutzer sie eingestellt, die Namen sagen also
+  nichts ueber die Richtung. **Ein Schieber in der Leiste, zwei gemerkte Werte**:
+  `WOELBUNG_VORGABEN = { roehre: 15, blockroehre: -17 }`, gemerkt unter
   `karteikarten-nachrichten-woelbung-<modus>`, nachgeschlagen von `woelbungFuer(modus)`, und
   welcher gilt, haengt an `aktuelleAnsicht` (schreibt `ansichtAnwenden()`). `woelbungZeigen()`
   stellt Schieber, Anzeige und `--roehre-einzug` nach jedem Ansichts- und Trommelwechsel neu.
