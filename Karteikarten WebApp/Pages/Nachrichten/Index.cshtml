@@ -513,45 +513,33 @@
         --roehre-dunkel: #1a0c00;  /* Schrift auf dem hellen Balken */
         padding: 0;
     }
-    /* Der Lichtsaum. Vorher lag hinter dem Glas ein graues Gehaeuse, und nur weil
-       die Maske an den Ecken etwas davon freischnitt, war die Woelbung ueberhaupt
-       zu sehen - der Rahmen hat gestoert, also ist er weg. Stattdessen legt
-       drop-shadow einen Schein um die Tafel, und drop-shadow richtet sich nach der
-       wirklichen Form des Bildes, nicht nach seinem Rechteck: der Schein folgt
-       also genau der gebogenen Kante der Maske und zeichnet sie nach. Zwei
-       Schatten, ein scharfer fuer die Kante und ein weicher fuer das Leuchten.
-       Deshalb steht er hier an der Tafel und nicht an der Buehne: am eigenen
-       Element waere er vom Maskieren mit abgeschnitten. */
-    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) {
-        height: 100%;
-        filter:
-            drop-shadow(0 0 1px rgba(var(--phosphor), .5))
-            drop-shadow(0 0 .9rem rgba(var(--phosphor), .2));
-    }
+    /* Kein Lichtsaum und kein Schleier mehr: beide zeichneten die Kante der Maske
+       nach und ergaben damit ein Fenster, dessen Form sich mit dem Schieber
+       aenderte. Genau das war unerwuenscht - die Woelbung soll allein die Schrift
+       begrenzen, sonst nichts. Es bleibt eine leere Flaeche, durch die der
+       Sternenhimmel der Seite kommt. */
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
     .meldungen-buehne[data-ansicht$="roehre"] {
-        /* Die Form des Glases: ein Rechteck mit runden Ecken, dessen vier Kanten in
-           der Mitte um gut ein Prozent nach aussen bauchen - eine Bildroehre ist
-           nirgends gerade. Es ist eine Maske, kein Verzerren des Bildes: die Schrift
-           bleibt scharf und gerade, und die Meldungen lassen sich weiter genau dort
-           anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
-           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster an.
-           Die Kanten stehen an den Ecken bei 6 und in der Mitte bei 3 - der Bauch
-           betraegt also drei Prozent der Breite bzw. Hoehe. Staerker woelben: die 6
-           erhoehen (und 94 um denselben Betrag senken); flacher: beide naeher an 0
-           bzw. 100. Die Zielpunkte der Q-Angaben liegen immer auf 0 oder 100, das
-           ist der aeusserste Punkt des Bauchs. */
-        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M11,6 Q50,0 89,6 Q100,0 94,11 Q100,50 94,89 Q100,100 89,94 Q50,100 11,94 Q0,100 6,89 Q0,50 6,11 Q0,0 11,6 Z" fill="%23fff"/></svg>');
+        /* Die Form, in der die Schrift steht: ein Rechteck mit runden Ecken, dessen
+           vier Kanten in der Mitte nach aussen bauchen - eine Bildroehre ist
+           nirgends gerade. Es ist eine Maske, kein Verzerren des Bildes: die
+           Buchstaben bleiben scharf und gerade, und die Meldungen lassen sich
+           weiter genau dort anklicken, wo sie stehen. feGaussianBlur macht die
+           Kante weich, damit die Schrift am Rand verlaeuft, statt abgeschnitten
+           zu werden. Das SVG wird auf die volle Groesse gezogen
+           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster
+           an. Die Kanten stehen hier an den Ecken bei 10 und in der Mitte bei 5 -
+           der Bauch betraegt also fuenf Prozent. Die Zielpunkte der Q-Angaben
+           liegen immer auf 0 oder 100, das ist der aeusserste Punkt des Bauchs.
+           Das hier ist nur die Vorgabe fuer den Fall, dass kein JavaScript laeuft;
+           sonst baut glasMaske() im Skript dieselbe Form aus der Stellung des
+           Schiebers. Die Raute im Farbwert und in url(#weich) muss als %23
+           geschrieben werden, sonst endet die Datenadresse dort. */
+        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25"><feGaussianBlur stdDeviation="2.2"/></filter></defs><path d="M15,10 Q50,0 85,10 Q100,0 90,15 Q100,50 90,85 Q100,100 85,90 Q50,100 15,90 Q0,100 10,85 Q0,50 10,15 Q0,0 15,10 Z" fill="%23fff" filter="url(%23weich)"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
-        /* Die Rundung der Ecken steckt in der Maske, nicht mehr in border-radius. */
-        -webkit-mask-image: var(--roehre-glas);
-        mask-image: var(--roehre-glas);
-        -webkit-mask-size: 100% 100%;
-        mask-size: 100% 100%;
-        -webkit-mask-repeat: no-repeat;
-        mask-repeat: no-repeat;
         /* Die Mitte leuchtet, zu den Raendern hin wird es schwarz: so wirkt die
            Flaeche gewoelbt, ohne dass das Bild verzerrt werden muss. */
         /* Die Schirmflaeche ist durchsichtig: der Sternenhimmel der Seite steht
@@ -563,11 +551,6 @@
            Woelbung sichtbar, denn der Lichtsaum braucht dort etwas Deckung,
            an der er sich entlangziehen kann. */
         background: transparent;
-        /* Nur noch Schatten nach innen: ein Schein nach aussen laege ausserhalb der
-           Maske und wuerde ohnehin weggeschnitten. */
-        box-shadow:
-            inset 0 0 3.5rem rgba(0, 0, 0, .85),
-            inset 0 0 .5rem rgba(var(--phosphor), .14);
         /* Share Tech Mono (siehe site.css): eckige Rechnerschrift der achtziger
            Jahre, kraeftig genug, um unter dem Leuchtschein zu bestehen. Dahinter
            die gewoehnliche Schreibmaschinenschrift des Geraets, falls die Datei
@@ -576,8 +559,24 @@
     }
 
     /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
-       deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt. */
+       deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt.
+
+       Hier und nur hier wirkt die Woelbung. Die Maske sass frueher an der
+       Glasflaeche und schnitt damit ein sichtbares Fenster aus; jetzt liegt sie
+       auf der Schrift. Ihre Kante ist weich (im SVG steckt eine Weichzeichnung),
+       die Buchstaben verlaufen also am Rand ins Nichts, statt abgeschnitten zu
+       werden - und dieser Rand ist gebogen. Mehr Woelbung heisst: die Schrift
+       verliert sich an den Ecken frueher und in der Mitte spaeter. Einen Rahmen
+       gibt es dabei nicht mehr, weil nichts ausser der Schrift maskiert wird.
+       --roehre-glas setzt das Skript aus der Stellung des Schiebers; es wird von
+       der Buehne hierher vererbt. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene {
+        -webkit-mask-image: var(--roehre-glas);
+        mask-image: var(--roehre-glas);
+        -webkit-mask-size: 100% 100%;
+        mask-size: 100% 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
         z-index: 1;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -746,52 +745,28 @@
         margin-top: .05rem;
     }
 
-    /* Der Schleier: nur noch die dunklen Raender der Bildroehre. Das Zeilenraster
-       lag frueher hier und damit ueber dem ganzen Schirm, auch neben und unter dem
-       Text; es steckt jetzt in der Schrift selbst. Liegt ueber allem und faengt
-       keine Maus ab. In der Mitte voellig durchsichtig, damit die Sterne
-       durchkommen - nach aussen deckt er zu, und daran findet der Lichtsaum
-       die gebogene Kante. */
-    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-schleier {
-        display: block;
-        position: absolute;
-        inset: 0;
-        z-index: 3;
-        pointer-events: none;
-        border-radius: inherit;
-        background:
-            /* Die Spiegelung oben links: das Einzige, was eine gewoelbte Scheibe von
-               einer flachen unterscheidet, wenn man sie nicht von der Seite sieht. */
-            radial-gradient(60% 45% at 26% 12%,
-                rgba(255, 242, 220, .05) 0%, rgba(255, 242, 220, .018) 55%, rgba(255, 242, 220, 0) 100%),
-            radial-gradient(128% 108% at 50% 50%,
-                rgba(0, 0, 0, 0) 44%,
-                rgba(0, 0, 0, .3) 72%,
-                rgba(0, 0, 0, .75) 91%,
-                rgba(0, 0, 0, .92) 100%);
-    }
+    /* Der Schleier bleibt in der Roehre aus. Er trug zuletzt nur noch die dunklen
+       Raender, und auch die waren ein Fenster um die Schrift herum. */
 
     /* ---------- Sternenroehre ----------
        Beides verrechnet: Fluchtpunkt und nach hinten gekippte Ebene kommen vom
-       Sternenlauf, Glas, Zeilenraster und Bernsteinschrift von der Roehre. Moeglich
-       macht das der Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf
-       „roehre“, also greifen beide Baukaesten von oben. Hier steht nur noch, was
-       allein diese Mischung braucht. */
+       Sternenlauf, Schrift und Streifen von der Roehre. Moeglich macht das der
+       Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf „roehre“,
+       also greifen beide Baukaesten von oben. Hier steht nur noch, was allein
+       diese Mischung braucht. */
     .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel { font-size: 1.1em; }
-    /* Enger als beim Sternenlauf (54em): Woelbung und dunkle Ecken des Glases
-       nehmen den Rand weg, die Zeilen sollen in der klaren Mitte bleiben. */
+    /* Enger als beim Sternenlauf (54em): am Rand verlaeuft die Schrift in der
+       Woelbung, die Zeilen sollen in der klaren Mitte bleiben. */
     .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste > li { max-width: 46em; }
     .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf { margin-bottom: 1.1rem; }
     /* Der Sternenlauf gibt der Ebene seitlich nur .6rem; bei starker Woelbung
-       schnitte die Maske den Zeilen die Enden ab. Darum hier derselbe Einzug
-       wie in der geraden Roehre. */
+       verloeren die Zeilen dort ihre Enden. Darum derselbe Einzug wie in der
+       geraden Roehre. */
     .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-ebene {
-        padding-left: calc(.6rem + var(--roehre-einzug, .8rem));
-        padding-right: calc(.6rem + var(--roehre-einzug, .8rem));
+        padding-left: calc(.6rem + var(--roehre-einzug, .6rem));
+        padding-right: calc(.6rem + var(--roehre-einzug, .6rem));
     }
 
-    /* Sehr zurueckhaltend: die Helligkeit sackt nur zweimal je Durchlauf kurz ab.
-       Mehr wuerde beim Lesen stoeren. */
     @@keyframes roehre-flimmern {
         0%, 42%, 46%, 71%, 74%, 100% { opacity: 1; }
         44% { opacity: .9; }
@@ -831,8 +806,8 @@
                 *@
                 <label class="infasivview-regler" for="roehre-woelbung">
                     <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="0" max="16" step="1" value="8">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">4,0&#8239;%</span>
+                    <input type="range" id="roehre-woelbung" min="0" max="32" step="1" value="10">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">5,0&#8239;%</span>
                 </label>
             </div>
 
@@ -1031,7 +1006,7 @@
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
         const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung";
-        const WOELBUNG_VORGABE = 8;
+        const WOELBUNG_VORGABE = 10;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
@@ -1061,15 +1036,20 @@
            keine Variable stehen. Deshalb setzt das Skript --roehre-glas als
            eigenen Stil an jede Tafel - der schlaegt die Vorgabe aus dem Stilblock.
 
-           Der Wert ist der Einzug der Kanten an den Ecken, 0 bis 16. Die Kante
+           Der Wert ist der Einzug der Kanten an den Ecken, 0 bis 32. Die Kante
            laeuft von dort auf 0 bzw. 100 zu, erreicht in der Mitte aber nur die
            Haelfte des Weges - der Bauch betraegt also die Haelfte des Wertes in
-           Prozent. 0 heisst flache Scheibe. */
+           Prozent, hoechstens 16. 0 heisst flache Scheibe.
+
+           feGaussianBlur macht die Kante weich: die Schrift verlaeuft am Rand,
+           statt abgeschnitten zu werden. Die Weiche waechst leicht mit dem Bauch
+           mit, sonst wirkte sie bei starker Woelbung hart. */
         function glasMaske(einzug) {
             const a = einzug;              // Kante an den Ecken
             const b = 100 - einzug;        // dasselbe auf der anderen Seite
             const c = Math.max(einzug + 5, 11);   // wie weit die Ecke gerundet ist
             const d = 100 - c;
+            const weich = (1.6 + einzug * 0.05).toFixed(2);
             const pfad = "M" + c + "," + a
                 + " Q50,0 " + d + "," + a
                 + " Q100,0 " + b + "," + c
@@ -1079,20 +1059,26 @@
                 + " Q0,100 " + a + "," + d
                 + " Q0,50 " + a + "," + c
                 + " Q0,0 " + c + "," + a + " Z";
-            // Einfache Anfuehrungszeichen aussen, doppelte im SVG; die Raute im
-            // Farbwert muss als %23 geschrieben werden.
+            // Einfache Anfuehrungszeichen aussen, doppelte im SVG. Die Raute muss
+            // als %23 geschrieben werden - sonst endet die Datenadresse dort -,
+            // und das Prozentzeichen als %25, sonst liest der Browser die zwei
+            // Zeichen dahinter als Zahl.
             return "url('data:image/svg+xml;utf8,"
                 + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">'
-                + '<path d="' + pfad + '" fill="%23fff"/></svg>' + "')";
+                + '<defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25">'
+                + '<feGaussianBlur stdDeviation="' + weich + '"/></filter></defs>'
+                + '<path d="' + pfad + '" fill="%23fff" filter="url(%23weich)"/></svg>' + "')";
         }
 
         function woelbungAnwenden(wert, merken) {
             let einzug = parseInt(wert, 10);
             if (!isFinite(einzug)) einzug = WOELBUNG_VORGABE;
-            einzug = Math.min(16, Math.max(0, einzug));
+            einzug = Math.min(32, Math.max(0, einzug));
             const maske = glasMaske(einzug);
-            // Je staerker der Bauch, desto mehr Rand braucht die Schrift.
-            const einzugRem = (0.45 + einzug * 0.13).toFixed(2) + "rem";
+            // Je staerker der Bauch, desto mehr Rand braucht die Schrift - sonst
+            // verlaeuft schon die erste Zeile. Flacher als frueher, weil die Kante
+            // jetzt weich ist und nicht mehr hart abschneidet.
+            const einzugRem = (0.2 + einzug * 0.055).toFixed(2) + "rem";
             document.querySelectorAll(".meldungen-buehne").forEach(b => {
                 b.style.setProperty("--roehre-glas", maske);
                 b.style.setProperty("--roehre-einzug", einzugRem);

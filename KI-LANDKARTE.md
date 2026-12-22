@@ -467,12 +467,16 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
-- **`roehre` (Dezember 2026)**: ein Fallout-Terminal. `.meldungen-buehne` ist das Glas, die
-  Woelbung kommt aus einer `mask-image`-Maske mit einem Inline-SVG (viewBox 0 0 100 100,
-  `preserveAspectRatio="none"`) -
-  **kein** Verzerren des Bildes, damit Schrift scharf bleibt und Links dort anklickbar sind,
-  wo sie stehen. Darum `border-radius: 0` und **kein** Schlagschatten nach aussen (die Maske
-  schnitte ihn ab). **Die Schirmflaeche ist durchsichtig** (seit 22.12.2026): der Sternenhimmel der Seite
+- **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht.
+  Die `mask-image`-Maske mit dem Inline-SVG (viewBox 0 0 100 100, `preserveAspectRatio="none"`,
+  Kante durch `feGaussianBlur` weich) sitzt seit 22.12.2026 auf `.meldungen-ebene`, **nicht**
+  mehr auf der Buehne: an der Buehne schnitt sie ein sichtbares Fenster aus, dessen Form sich
+  mit dem Schieber aenderte, und genau das wollte der Nutzer nicht ("die Woelbung soll nur die
+  Schrift steuern"). Jetzt verlaeuft nur die Schrift an einer gebogenen Kante ins Nichts.
+  **Kein** Verzerren des Bildes, damit die Buchstaben scharf bleiben und Links dort anklickbar
+  sind, wo sie stehen. Damit kein Fenster uebrigbleibt, sind auch weg: der `drop-shadow`-Saum
+  auf `.nachrichten-tafel`, die `inset`-Schatten der Buehne und der ganze
+  `.meldungen-schleier` (der zuletzt nur noch dunkle Raender trug). **Die Schirmflaeche ist durchsichtig** (seit 22.12.2026): der Sternenhimmel der Seite
   scheint durch, es gibt keinen leuchtenden Kasten mehr. `.meldungen-schleier` traegt darum
   nur noch die dunklen Raender (in der Mitte voellig klar) und die Spiegelung; das wandernde
   Helligkeitsband gehoerte zur Glasflaeche und ist weg. Das **Zeilenraster steckt jetzt in der
@@ -494,19 +498,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `...roehre` traegt - das setzt `ansichtAnwenden()`). `glasMaske(einzug)` baut das SVG neu und
   setzt es als eigenen Stil `--roehre-glas` an jede `.meldungen-buehne`; in CSS ginge das nicht,
   in einer Datenadresse kann keine Variable stehen. Der Wert 0-16 ist der Einzug der Kanten an
-  den Ecken, der Bauch ist die Haelfte davon in Prozent (Vorgabe 8 = 4 Prozent, 0 = flach).
+  den Ecken, 0-32, der Bauch ist die Haelfte davon in Prozent (Vorgabe 10 = 5 Prozent,
+  Hoechstwert 16 Prozent, 0 = flach).
   Daraus kommt auch `--roehre-einzug`, der Innenabstand der Schrift. Gemerkt unter
   `karteikarten-nachrichten-woelbung`, nach jedem Trommelwechsel neu angewandt.
-  **Merke (22.12.2026, zweimal daran vorbeigelaufen):** Eine Maske schneidet nur weg, sie
-  zeichnet nichts. Der Bauch ist deshalb nur zu sehen, wenn sich das Weggeschnittene vom
-  Grund dahinter abhebt. Erst stand dort ein fast schwarzes Gehaeuse - Schwarz aus Schwarz,
-  unsichtbar. Dann ein mittelgraues - sichtbar, aber der Nutzer wollte keinen Rahmen. Jetzt
-  **gar kein Gehaeuse** (`padding: 0`, die Roehre haengt frei im Sternenhimmel), und die Kante
-  zeichnet ein `filter: drop-shadow(...)` auf `.nachrichten-tafel:has(...)` nach: drop-shadow
-  richtet sich nach der wirklichen Form, nicht nach dem Rechteck, folgt also dem Bogen. Er
-  steht an der **Tafel**, nicht an der Buehne - am maskierten Element selbst wuerde er
-  mitabgeschnitten. Darum stehen auch die vier Farbvariablen auf `.sechseck-inhalt:has(...)`
-  und nicht mehr an der Buehne: der Saum erbt sie von dort.
+  **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
+  schneidet nur weg, sie zeichnet nichts; sichtbar wird der Bauch also nur, wenn sich das
+  Weggeschnittene vom Grund dahinter abhebt. (1) Fast schwarzes Gehaeuse dahinter - Schwarz
+  aus Schwarz, unsichtbar, Rueckmeldung "keine Woelbung zu erkennen". (2) Mittelgraues
+  Gehaeuse - sichtbar, aber "der graue Rahmen soll weg". (3) Kein Gehaeuse, Kante per
+  `drop-shadow` nachgezeichnet - wieder ein Rahmen, "das durch die Woelbung gesteuerte Fenster
+  ist unerwuenscht". (4) **Jetzt:** gar kein Fenster, die Maske liegt mit weicher Kante auf der
+  Schrift. Wer hier wieder etwas hinter die Schrift legt, faengt von vorn an.
   Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
   fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
   Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen. Schrift ist
