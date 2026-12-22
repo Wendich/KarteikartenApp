@@ -464,15 +464,27 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   damit schon nach zwei Meldungen zum Punkt zusammen.
 - **`roehre` (Dezember 2026)**: ein Fallout-Terminal. `.meldungen-buehne` ist das Glas, die
   Woelbung kommt aus einer `mask-image`-Maske mit einem Inline-SVG (viewBox 0 0 100 100,
-  `preserveAspectRatio="none"`, Kanten an den Ecken bei 6, in der Mitte bei 3, also drei
-  Prozent Bauch) -
+  `preserveAspectRatio="none"`) -
   **kein** Verzerren des Bildes, damit Schrift scharf bleibt und Links dort anklickbar sind,
   wo sie stehen. Darum `border-radius: 0` und **kein** Schlagschatten nach aussen (die Maske
   schnitte ihn ab). `.meldungen-schleier` traegt Zeilenraster (1 px auf 3 px) und dunkle Ecken,
   `::after` das wandernde Helligkeitsband, `.meldungen-ebene` ein leichtes Flimmern. Alle
   Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
   `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
-  `--roehre-dunkel`. Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
+  `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`
+  in der Ansichtsleiste (nur sichtbar, solange `#nachrichten-bereich` ein `data-ansicht` auf
+  `...roehre` traegt - das setzt `ansichtAnwenden()`). `glasMaske(einzug)` baut das SVG neu und
+  setzt es als eigenen Stil `--roehre-glas` an jede `.meldungen-buehne`; in CSS ginge das nicht,
+  in einer Datenadresse kann keine Variable stehen. Der Wert 0-16 ist der Einzug der Kanten an
+  den Ecken, der Bauch ist die Haelfte davon in Prozent (Vorgabe 6 = 3 Prozent, 0 = flach).
+  Daraus kommt auch `--roehre-einzug`, der Innenabstand der Schrift. Gemerkt unter
+  `karteikarten-nachrichten-woelbung`, nach jedem Trommelwechsel neu angewandt.
+  **Merke:** Der Bauch ist nur vor dem **hellen** Gehaeuse zu sehen
+  (`.sechseck-inhalt:has(...)`, `linear-gradient(#43483f, #20231d 55%, #14160f)`). Die Maske
+  schneidet das Glas an den Ecken weg, und was durchkommt, ist dieser Grund. Solange er fast
+  schwarz war (`#171a16`), schnitt sich Schwarz aus Schwarz: die Woelbung war da, aber
+  unsichtbar - genau diese Rueckmeldung kam am 22.12.2026.
+  Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
   fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
   Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen. Schrift ist
   **Share Tech Mono** (SIL OFL, 13 kB, selbst gehostet in
