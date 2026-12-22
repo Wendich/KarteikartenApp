@@ -486,68 +486,32 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `[data-ansicht="sternenlauf"], [data-ansicht="zylinder"]`. Der Name faengt bewusst **nicht**
   mit `stern` an und endet **nicht** auf `roehre`, damit er weder die gekippte Ebene noch das
   Glas ungefragt erbt.
-- **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht.
-  Die `mask-image`-Maske mit dem Inline-SVG (viewBox 0 0 100 100, `preserveAspectRatio="none"`,
-  Kante durch `feGaussianBlur` weich) sitzt seit 22.12.2026 auf `.meldungen-ebene`, **nicht**
-  mehr auf der Buehne. Sie wirkt **nur oben und unten**: die Form ragt waagerecht von -20 bis
-  120 hinaus, also weit ueber das Sichtfeld 0-100 des viewBox, damit die senkrechten Kanten
-  samt ihrer Weichzeichnung draussen bleiben und die Schrift an den Seiten voll gedeckt steht.
-  Vorher lag sie rundherum und hat die Meldungen seitlich ausgegraut - der Nutzer wollte das
-  weg. **Also nie wieder Kanten innerhalb von x = 0..100 legen.** Warum nicht an der Buehne: an der Buehne schnitt sie ein sichtbares Fenster aus, dessen Form sich
-  mit dem Schieber aenderte, und genau das wollte der Nutzer nicht ("die Woelbung soll nur die
-  Schrift steuern"). Jetzt verlaeuft nur die Schrift an einer gebogenen Kante ins Nichts.
-  **Kein** Verzerren des Bildes, damit die Buchstaben scharf bleiben und Links dort anklickbar
-  sind, wo sie stehen. Damit kein Fenster uebrigbleibt, sind auch weg: der `drop-shadow`-Saum
-  auf `.nachrichten-tafel`, die `inset`-Schatten der Buehne und der ganze
-  `.meldungen-schleier` (der zuletzt nur noch dunkle Raender trug). **Der Schirm war am 22.12.2026 kurzzeitig durchsichtig und ist seit demselben Tag
-  wieder zu** - der Nutzer wollte "einen echten Roehrenbildschirm ... mit einer Schriftart,
-  die sich vom Hintergrund in guter Aufloesung unterscheidet". Durchsichtig standen helle
-  Sterne hinter duenner Leuchtschrift, und jeder Buchstabe war mal gut und mal gar nicht zu
-  lesen. Jetzt traegt `[data-ansicht="roehre"]` einen `radial-gradient` in fast schwarzem
-  Bernsteinbraun (Mitte eine Spur heller) plus `inset`-Schatten, und `.meldungen-schleier`
-  ist dort wieder an: **Zeilenraster** (`repeating-linear-gradient`, 2 px klar / 1 px
-  `rgba(0,0,0,.24)`), Spiegelung oben links und dunkler Rand ringsum. **Nur die gerade
-  Roehre** - die Sternenroehre bleibt durchsichtig, das ist ja ihr Witz.
-  Das Zeilenraster liegt damit wieder **ueber** dem Schirm statt **in** den Buchstaben. Das
-  `background-clip: text` mit dem `repeating-linear-gradient` (2 px hell, 1 px gedaempft) auf
-  `.meldung-titel`, `.meldung-text`, `.meldung-zeit`, `.roehre-kopf`, `.roehre-fuss` gilt
-  deshalb **nur noch fuer `[data-ansicht="sternroehre"]`**: es frisst rund ein Drittel jedes
-  Striches weg, was auf dem durchsichtigen Schirm der Reiz war und auf dem geschlossenen nur
-  noch Schaerfe kostet. Die gerade Roehre setzt dafuer `color` ausdruecklich je Textsorte
-  (noetig, weil Bootstraps `.text-muted` ein `!important` traegt). Farben je Textsorte sonst
-  nur ueber `--streifen-hell` / `--streifen-dunkel`. Dazu gehoert zwingend `-webkit-text-fill-color: transparent` (sonst
-  laege die Schriftfarbe darueber, und es haengelt Bootstraps `.text-muted` mit seinem
-  `!important` aus). **Merke:** keine spaetere Regel darf diesen Elementen wieder ein `color`
-  geben - genau das stand erst noch weiter unten und hat die Streifen zugedeckt. Der
-  `text-shadow`-Hof bleibt ungestreift, weil er nach der Form des Buchstabens gezeichnet wird
-  und nicht nach seiner Fuellung. Beim Ueberfahren wird auf `background-clip: border-box`
-  zurueckgeschaltet, sonst waere die umgedrehte Zeile unsichtbar.
+- **`roehre` (Dezember 2026)**: ein Fallout-Terminal. **Es gibt darin keine Maske mehr**
+  (seit 22.12.2026, Endstand). Die Woelbung macht allein die Walze `zylinderLegen()` weiter
+  unten, also eine wirkliche Drehung im Raum. Weg sind damit auch `glasMaske()`,
+  `--roehre-glas` und jedes `mask-image`.
   `.meldungen-ebene` traegt ein leichtes Flimmern. Alle
   Farben haengen an vier Variablen ganz oben in der Regel: `--phosphor` (als `R, G, B` **ohne**
   `rgb()`, damit `rgba(var(--phosphor), x)` geht), `--roehre-grund`, `--roehre-tief`,
   `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`
   in der Ansichtsleiste (nur sichtbar, solange `#nachrichten-bereich` ein `data-ansicht` auf
-  `...roehre` traegt - das setzt `ansichtAnwenden()`). `glasMaske(einzug)` baut das SVG neu und
-  setzt es als eigenen Stil `--roehre-glas` an jede `.meldungen-buehne`; in CSS ginge das nicht,
-  in einer Datenadresse kann keine Variable stehen. **Der Wert hat seit 22.12.2026 ein Vorzeichen: -32 bis 32** (Vorgabe **-12**, Anzeige
-  -6,0 Prozent). Der Betrag ist die Tiefe der Kante an den Seiten, der Bauch in der Mitte ist
-  halb so gross (Hoechstwert 16 Prozent, 0 = flach). **Plus** bauscht die Kante nach aussen
-  wie frueher, **Minus** laesst sie in der Mitte durchhaengen - die "reversed kurved", die der
-  Nutzer wollte. Gerechnet wird beides mit einer Formel: bei einer quadratischen Kurve liegt
-  die Mitte auf einem Viertel Anfang, der Haelfte Kontrollpunkt und einem Viertel Ende, fuer
-  einen Bauch von b muss der Kontrollpunkt also um `2*b` neben der Verbindungslinie liegen.
-  Daraus kommt auch `--roehre-einzug` (aus dem **Betrag**), der Innenabstand der Schrift.
-  Gemerkt unter `karteikarten-nachrichten-woelbung2` - **neuer Schluessel**, damit ein alter
-  Wert ohne Vorzeichen nicht als "nach aussen gewoelbt" wiederkommt. Nach jedem
-  Trommelwechsel neu angewandt.
+  `...roehre` traegt - das setzt `ansichtAnwenden()`). Er steuert allein die Walze, siehe
+  `walzenWerte()`. **Der Wert hat ein Vorzeichen: -32 bis 32** (Vorgabe **-12**, Anzeige
+  -6,0 Prozent). Der Betrag ist die Staerke, das Vorzeichen die Richtung: **Minus** woelbt
+  nach innen, man sieht in die Bildroehre hinein; **Plus** nach aussen wie ein Fernseher;
+  unter 8 Prozent Betrag bleibt es flach. Aus dem **Betrag** kommt auch `--roehre-einzug`,
+  der Innenabstand der Schrift. Gemerkt unter `karteikarten-nachrichten-woelbung2` - **neuer
+  Schluessel**, damit ein alter Wert ohne Vorzeichen nicht als "nach aussen gewoelbt"
+  wiederkommt. Nach jedem Trommelwechsel neu angewandt.
   **Merke - der ganze Weg am 22.12.2026, damit ihn niemand nochmal geht:** Eine Maske
-  schneidet nur weg, sie zeichnet nichts; sichtbar wird der Bauch also nur, wenn sich das
-  Weggeschnittene vom Grund dahinter abhebt. (1) Fast schwarzes Gehaeuse dahinter - Schwarz
-  aus Schwarz, unsichtbar, Rueckmeldung "keine Woelbung zu erkennen". (2) Mittelgraues
-  Gehaeuse - sichtbar, aber "der graue Rahmen soll weg". (3) Kein Gehaeuse, Kante per
-  `drop-shadow` nachgezeichnet - wieder ein Rahmen, "das durch die Woelbung gesteuerte Fenster
-  ist unerwuenscht". (4) **Jetzt:** gar kein Fenster, die Maske liegt mit weicher Kante auf der
-  Schrift. Wer hier wieder etwas hinter die Schrift legt, faengt von vorn an.
+  schneidet nur weg, sie biegt nichts. (1) Maske an der Buehne, fast schwarzes Gehaeuse
+  dahinter - Schwarz aus Schwarz, "keine Woelbung zu erkennen". (2) Mittelgraues Gehaeuse -
+  sichtbar, aber "der graue Rahmen soll weg". (3) Kein Gehaeuse, Kante per `drop-shadow`
+  nachgezeichnet - wieder ein Rahmen, "das durch die Woelbung gesteuerte Fenster ist
+  unerwuenscht". (4) Maske mit weicher Kante auf der Schrift - "die Seiten der Meldungen sind
+  ausgegraut". (5) Maske nur noch oben und unten - "blendet einfach nur die Ecken aus".
+  (6) **Endstand:** gar keine Maske, sondern `zylinderLegen()` - eine echte Drehung im Raum.
+  Wer wieder zum Maskieren greift, faengt von vorn an.
   Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
   fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
   Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen.
@@ -570,8 +534,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Mono hatte auf dem durchsichtigen Schirm dasselbe Problem.
   Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
   keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
-- **Die echte Woelbung der Roehre (`zylinderLegen`, 22.12.2026)**: zur Maske kommt seitdem
-  eine **raeumliche** Woelbung. Dieselbe Funktion traegt `zylinder` und `roehre`; sie dreht
+- **Die Woelbung der Roehre (`zylinderLegen`, 22.12.2026)**: die einzige Woelbung, die es
+  noch gibt. Dieselbe Funktion traegt `zylinder`, `roehre` und `sternroehre`
+  (letztere mit groesserem Radius, weil ihre Ebene ohnehin schon gekippt ist; Fluchtpunkt und
+  `preserve-3d` stehen dafuer eigens an ihrer Ebene und ihrer Liste); sie dreht
   jedes Stueck (`.meldungen-liste > li`, `.roehre-kopf`, `.roehre-fuss`) einzeln um eine
   waagerechte Achse auf halber Fensterhoehe. Geometrie: eine Meldung, die im ungedrehten
   Fluss `s` Punkte unter der Mitte steht, liegt um `theta = s / R` herum; ihr Platz ist

@@ -585,31 +585,6 @@
     .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
     .meldungen-buehne[data-ansicht$="roehre"] {
-        /* Die Form, in der die Schrift steht. Sie wirkt **nur oben und unten**:
-           dort laeuft die Schrift an einer gebogenen Linie aus, in der Mitte
-           spaeter als an den Seiten - wie bei einer Bildroehre, deren Zeilen sich
-           zum Rand hin wegkruemmen. Links und rechts bleibt die Schrift voll
-           stehen; frueher lag die Maske rundherum und hat die Meldungen an den
-           Seiten ausgegraut, was nicht gewollt war.
-
-           Technisch: die Form ragt waagerecht von -20 bis 120 hinaus, also weit
-           ueber das Sichtfeld (0 bis 100) des viewBox. Die Weichzeichnung
-           (feGaussianBlur) wirkt immer senkrecht zur Kante - weil die senkrechten
-           Kanten draussen liegen, faellt dort nichts ins Bild, und an den Seiten
-           bleibt es scharf und voll gedeckt.
-
-           Es ist eine Maske, kein Verzerren des Bildes: die Buchstaben bleiben
-           scharf und gerade, und die Meldungen lassen sich weiter genau dort
-           anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
-           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster
-           an. Hier liegt die Kante an den Seiten bei 10 und in der Mitte bei 5.
-
-           Das ist nur die Vorgabe fuer den Fall, dass kein JavaScript laeuft;
-           sonst baut glasMaske() im Skript dieselbe Form aus der Stellung des
-           Schiebers. Die Raute im Farbwert und in url(#weich) muss als %23
-           geschrieben werden, sonst endet die Datenadresse dort, und das
-           Prozentzeichen als %25. */
-        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25"><feGaussianBlur stdDeviation="2.2"/></filter></defs><path d="M-20,10 L0,10 Q50,0 100,10 L120,10 L120,90 L100,90 Q50,100 0,90 L-20,90 Z" fill="%23fff" filter="url(%23weich)"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
@@ -659,22 +634,13 @@
     /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
        deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt.
 
-       Hier und nur hier wirkt die Woelbung. Die Maske sass frueher an der
-       Glasflaeche und schnitt damit ein sichtbares Fenster aus; jetzt liegt sie
-       auf der Schrift. Ihre Kante ist weich (im SVG steckt eine Weichzeichnung),
-       die Buchstaben verlaufen also am Rand ins Nichts, statt abgeschnitten zu
-       werden - und dieser Rand ist gebogen. Mehr Woelbung heisst: die Schrift
-       verliert sich an den Ecken frueher und in der Mitte spaeter. Einen Rahmen
-       gibt es dabei nicht mehr, weil nichts ausser der Schrift maskiert wird.
-       --roehre-glas setzt das Skript aus der Stellung des Schiebers; es wird von
-       der Buehne hierher vererbt. */
+       Hier wirkte frueher eine Maske mit weicher, gebogener Kante: sie hat die
+       Schrift an den Raendern ausgeblendet. Gebogen hat sich dabei nichts, und
+       genau das hat der Nutzer bemaengelt ("die Woelbung blendet einfach nur die
+       Ecken aus"). Sie ist ersatzlos weg - die Woelbung macht jetzt allein die
+       Walze weiter unten, also eine wirkliche Drehung im Raum. Wer hier wieder
+       zum Maskieren greift, faengt von vorn an. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene {
-        -webkit-mask-image: var(--roehre-glas);
-        mask-image: var(--roehre-glas);
-        -webkit-mask-size: 100% 100%;
-        mask-size: 100% 100%;
-        -webkit-mask-repeat: no-repeat;
-        mask-repeat: no-repeat;
         z-index: 1;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -939,6 +905,17 @@
        Name selbst - „sternroehre“ faengt mit „stern“ an und endet auf „roehre“,
        also greifen beide Baukaesten von oben. Hier steht nur noch, was allein
        diese Mischung braucht. */
+    /* Dieselbe Walze wie in der geraden Roehre, nur flacher: die Ebene des
+       Sternenlaufs ist ja schon nach hinten gekippt, beides zusammen waere zu
+       viel. Fluchtpunkt und preserve-3d muessen auch hier stehen, sonst drueckt
+       der Browser die Drehung jeder Meldung flach. */
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-ebene {
+        perspective: 60rem;
+        perspective-origin: 50% 50%;
+    }
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste {
+        transform-style: preserve-3d;
+    }
     .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel { font-size: 1.1em; }
     /* Enger als beim Sternenlauf (54em): am Rand verlaeuft die Schrift in der
        Woelbung, die Zeilen sollen in der klaren Mitte bleiben. */
@@ -1263,13 +1240,18 @@
                 // der Mitte - deutlich zu sehen und trotzdem noch gut zu lesen.
                 return { radius: hoehe * 0.85, richtung: 1 };
             }
-            if (modus === "roehre") {
+            if (modus === "roehre" || modus === "sternroehre") {
                 const anteil = Math.max(-1, Math.min(1, woelbung / WOELBUNG_GRENZE));
                 if (Math.abs(anteil) < 0.08) return null;   // Schieber fast auf Null: flach
                 // Flacher als beim Zylinder: hier soll man lesen, nicht staunen.
                 // Je weiter der Schieber aussen steht, desto kleiner der Radius.
+                // Die Sternenroehre bekommt dieselbe Walze, aber noch flacher
+                // (groesserer Radius): ihre Ebene ist schon nach hinten gekippt,
+                // beides in voller Staerke waere zu viel des Guten.
+                const grund = modus === "sternroehre" ? 1.7 : 1.05;
+                const spanne = modus === "sternroehre" ? 1.6 : 1.2;
                 return {
-                    radius: hoehe * (1.05 + 1.2 * (1 - Math.abs(anteil))),
+                    radius: hoehe * (grund + spanne * (1 - Math.abs(anteil))),
                     richtung: anteil > 0 ? 1 : -1
                 };
             }
@@ -1363,76 +1345,16 @@
             document.fonts.ready.then(() => zylinderAnstossen(null));
         }
 
-        /* ---------- Woelbung der Roehre ----------
-           Die Form des Glases ist eine Maske aus einem SVG; der Schieber baut sie
-           neu. In CSS liesse sich das nicht rechnen: in einer Datenadresse kann
-           keine Variable stehen. Deshalb setzt das Skript --roehre-glas als
-           eigenen Stil an jede Tafel - der schlaegt die Vorgabe aus dem Stilblock.
-
-           Der Wert ist, wie weit die Kante oben und unten an den Seiten
-           hereinreicht, und er hat jetzt ein VORZEICHEN, von -32 bis 32.
-           Der Betrag ist die Tiefe an den Seiten, der Bauch in der Mitte ist
-           halb so gross, also hoechstens 16 Prozent. 0 heisst gerade Linie.
-
-           Plus heisst: die Kante bauscht in der Mitte nach aussen, die Schrift
-           reicht dort weiter nach oben als an den Seiten - eine Scheibe, die
-           einem entgegenkommt.
-           Minus heisst umgekehrt: die Kante haengt in der Mitte durch, dort
-           verlaeuft die Schrift frueher als an den Seiten. Zusammen mit der
-           raeumlichen Drehung der Zeilen (zylinderLegen) sieht man damit in die
-           Bildroehre hinein statt auf sie darauf. Das ist die Vorgabe.
-           Gerechnet wird beides mit derselben Formel: bei einer quadratischen
-           Kurve liegt die Mitte auf einem Viertel Anfang, der Haelfte
-           Kontrollpunkt und einem Viertel Ende - fuer einen Bauch von b muss der
-           Kontrollpunkt also um 2*b neben der Verbindungslinie liegen.
-
-           Die Form ragt waagerecht von -20 bis 120 hinaus, weit ueber das
-           Sichtfeld von 0 bis 100: dadurch liegen die senkrechten Kanten
-           ausserhalb des Bildes, und die Schrift wird an den Seiten nicht
-           angetastet. feGaussianBlur macht nur die waagerechten Kanten weich, die
-           Schrift verlaeuft dort also, statt abgeschnitten zu werden. Die Weiche
-           waechst leicht mit dem Bauch mit, sonst wirkte sie bei starker Woelbung
-           hart. */
-        function glasMaske(einzug) {
-            const tiefe = Math.abs(einzug);
-            const o = tiefe;               // obere Kante an den Seiten
-            const u = 100 - tiefe;         // untere Kante an den Seiten
-            // Kontrollpunkte der beiden Kanten. Plus: nach aussen (0 bzw. 100).
-            // Minus: um denselben Betrag nach innen durchhaengend.
-            const ko = einzug >= 0 ? 0 : 2 * tiefe;
-            const ku = einzug >= 0 ? 100 : 100 - 2 * tiefe;
-            const weich = (1.6 + tiefe * 0.05).toFixed(2);
-            const pfad = "M-20," + o
-                + " L0," + o
-                + " Q50," + ko + " 100," + o   // obere Kante
-                + " L120," + o
-                + " L120," + u
-                + " L100," + u
-                + " Q50," + ku + " 0," + u     // untere Kante, gespiegelt
-                + " L-20," + u + " Z";
-            // Einfache Anfuehrungszeichen aussen, doppelte im SVG. Die Raute muss
-            // als %23 geschrieben werden - sonst endet die Datenadresse dort -,
-            // und das Prozentzeichen als %25, sonst liest der Browser die zwei
-            // Zeichen dahinter als Zahl.
-            return "url('data:image/svg+xml;utf8,"
-                + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">'
-                + '<defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25">'
-                + '<feGaussianBlur stdDeviation="' + weich + '"/></filter></defs>'
-                + '<path d="' + pfad + '" fill="%23fff" filter="url(%23weich)"/></svg>' + "')";
-        }
-
         function woelbungAnwenden(wert, merken) {
             let einzug = parseInt(wert, 10);
             if (!isFinite(einzug)) einzug = WOELBUNG_VORGABE;
             einzug = Math.min(WOELBUNG_GRENZE, Math.max(-WOELBUNG_GRENZE, einzug));
-            woelbung = einzug;             // merkt sich zylinderLegen weiter unten
-            const maske = glasMaske(einzug);
-            // Je staerker der Bauch, desto mehr Rand braucht die Schrift oben und
-            // unten - sonst verlaeuft schon die erste Zeile. Seitlich gar nichts
-            // mehr, dort tastet die Maske die Schrift nicht an.
+            woelbung = einzug;             // liest walzenWerte() weiter oben
+            // Je staerker die Walze gedreht ist, desto mehr Rand braucht die
+            // Schrift oben und unten: die Meldungen am Scheitel ragen dann
+            // weiter vor und wuerden sonst an der Kante abgeschnitten.
             const einzugRem = (0.2 + Math.abs(einzug) * 0.055).toFixed(2) + "rem";
             document.querySelectorAll(".meldungen-buehne").forEach(b => {
-                b.style.setProperty("--roehre-glas", maske);
                 b.style.setProperty("--roehre-einzug", einzugRem);
             });
             if (regler && regler.value !== String(einzug)) regler.value = String(einzug);
