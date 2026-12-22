@@ -213,10 +213,18 @@
         border-color: #ffe81f;
         background: rgba(255, 232, 31, .16);
     }
-    /* Der Schieber fuer die Woelbung der Roehre. Er steht in derselben Leiste wie
-       die Ansichtsknoepfe, zeigt sich aber nur, wenn eine Roehre gewaehlt ist. */
+    /* Zwei Schieber, und zu sehen ist immer nur der, zu dessen Ansicht er
+       gehoert - das Merkmal data-fuer am Schieber muss zum data-ansicht des
+       Bereichs passen:
+         zylinder - Neigung der Walze in Grad
+         roehre   - Woelbung, -26 bis 26, GEMEINSAM fuer beide Roehren
+       Die Woelbung teilen sich die gerade Roehre und die Sternenroehre bewusst
+       einen Schieber samt gemerktem Wert (`[data-ansicht$="roehre"]` trifft
+       beide). Kurz war hier je einer geplant; ein gemeinsamer ist dem Nutzer
+       lieber, und die Leiste bleibt damit auch schmaler. */
     .infasivview-regler { display: none; }
-    .nachrichten-bereich[data-ansicht$="roehre"] .infasivview-regler {
+    .nachrichten-bereich[data-ansicht="zylinder"] .infasivview-regler[data-fuer="zylinder"],
+    .nachrichten-bereich[data-ansicht$="roehre"] .infasivview-regler[data-fuer="roehre"] {
         display: inline-flex;
         align-items: center;
         gap: .35rem;
@@ -504,9 +512,19 @@
        dort soll der Vorlauf nicht den ganzen Schirm fuellen.
        Steht am Listenanfang und nicht am Innenabstand der Ebene, damit in der
        Sternenroehre die Kopfzeile des Geraets oben bleibt und der Platz dahinter
-       kommt - leer sein soll der Weg zur ersten Meldung, nicht die Anzeige. */
-    .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste {
-        margin-top: min(9.5em, 58vh);
+       kommt - leer sein soll der Weg zur ersten Meldung, nicht die Anzeige.
+
+       Die beiden Ansichten haben verschiedene Vorlaeufe, weil der Nutzer sie
+       einzeln gekuerzt hat. Ausgangswert war einmal min(9.5em, 58vh):
+         Sternenlauf  - die Haelfte davon, min(4.75em, 29vh)
+         Sternenroehre - zwei Fuenftel davon, min(3.8em, 23.2vh)
+       Wer das wieder aendert: beide Zahlen eines Paares im selben Verhaeltnis,
+       sonst springt der Vorlauf zwischen Handy und PC. */
+    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-liste {
+        margin-top: min(4.75em, 29vh);
+    }
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste {
+        margin-top: min(3.8em, 23.2vh);
     }
     .meldungen-buehne[data-ansicht^="stern"] .meldungen-liste > li {
         border: none;
@@ -709,9 +727,14 @@
        Unterschied zwischen Schrift und Grund macht die Lesbarkeit, nicht das
        Leuchten. Ein breiter Hof wuerde die Buchstaben nur wieder zukleistern. */
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
+        /* Der dritte Schatten ist neu: eine warme Schliere einen Hauch UNTER dem
+           Buchstaben, wie sie eine Roehre mit leicht verstellter Konvergenz
+           zieht. Sie ist nach unten versetzt und nicht zur Seite, damit die
+           Buchstabenkante seitlich scharf bleibt und nichts doppelt wirkt. */
         text-shadow:
             0 0 .05rem rgba(var(--phosphor), .55),
-            0 0 .45rem rgba(var(--phosphor), .22);
+            0 0 .45rem rgba(var(--phosphor), .22),
+            0 .045em .06rem rgba(255, 94, 0, .3);
         /* Die Sperrung von .035em ist fuer die schmale Share Tech Mono gedacht.
            IBM Plex Mono steht von Haus aus breiter; so viel Luft dazwischen
            liesse die Woerter auseinanderfallen. */
@@ -822,13 +845,18 @@
         color: rgba(var(--phosphor), .85);
     }
 
-    /* Die Meldungen: je Zeile ein Pfeil davor, wie eine Auswahlliste im Terminal. */
+    /* Die Meldungen: je Zeile ein Pfeil davor, wie eine Auswahlliste im Terminal.
+       Dazwischen eine volle Leerzeile (1,45em ist genau der Zeilenabstand der
+       Ebene) - vorher standen die Meldungen dicht an dicht und liefen beim Lesen
+       ineinander. In em und nicht in rem, damit die Zeile mit der Lupe mitwaechst. */
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li {
         position: relative;
         border: none;
         padding: .14rem 0 .14rem 1.5em;
+        margin-bottom: 1.45em;
         max-width: 72em;
     }
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li:last-child { margin-bottom: 0; }
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
         content: ">";
         position: absolute;
@@ -887,16 +915,50 @@
         z-index: 3;
         pointer-events: none;
         background:
+            /* 1. Das Zeilenraster: waagerechte Zeilen, 2 Punkte klar, 1 Punkt
+                  dunkel. Kraeftiger als zuvor (.24 -> .34), weil der Nutzer mehr
+                  Retro wollte; viel weiter darf es nicht, sonst frisst es die
+                  Unterlaengen. */
             repeating-linear-gradient(to bottom,
                 rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px,
-                rgba(0, 0, 0, .24) 2px, rgba(0, 0, 0, .24) 3px),
+                rgba(0, 0, 0, .34) 2px, rgba(0, 0, 0, .34) 3px),
+            /* 2. Die Streifenmaske: senkrechte Spalten im Dreierschritt, wie die
+                  Schlitzmaske eines Trinitron. Sie ist das zweite halbe Zeichen
+                  einer Bildroehre - waagerechte Zeilen allein sehen nach
+                  Fernseher aus, erst das Kreuzmuster sieht nach Monitor aus.
+                  Sehr schwach (.1), sonst flirrt es auf feinen Schirmen. */
+            repeating-linear-gradient(to right,
+                rgba(0, 0, 0, .1) 0, rgba(0, 0, 0, .1) 1px,
+                rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
+            /* 3. Die Spiegelung oben links auf der Scheibe. */
             radial-gradient(58% 42% at 26% 13%,
                 rgba(255, 243, 222, .055) 0%, rgba(255, 243, 222, .02) 55%, rgba(255, 243, 222, 0) 100%),
+            /* 4. Der dunkle Rand ringsum. */
             radial-gradient(130% 110% at 50% 50%,
                 rgba(0, 0, 0, 0) 46%,
                 rgba(0, 0, 0, .32) 74%,
                 rgba(0, 0, 0, .78) 93%,
                 rgba(0, 0, 0, .94) 100%);
+    }
+    /* Das wandernde Band: ein breiter, sehr schwacher Lichtstreifen, der langsam
+       von oben nach unten laeuft. So sieht es aus, wenn die Bildwiederholung der
+       Roehre nicht zur Kamera passt - und genau dieses Band kennt jeder von alten
+       Aufnahmen. Es sitzt im Schleier, liegt also ueber der Schrift, faengt aber
+       keine Maus ab und ist so blass, dass sich darunter weiterlesen laesst. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: -30%;
+        height: 30%;
+        background: linear-gradient(to bottom,
+            rgba(var(--phosphor), 0) 0%,
+            rgba(var(--phosphor), .03) 40%,
+            rgba(var(--phosphor), .07) 74%,
+            rgba(255, 248, 232, .05) 90%,
+            rgba(var(--phosphor), 0) 100%);
+        animation: roehre-bandlauf 7.5s linear infinite;
     }
 
     /* ---------- Sternenroehre ----------
@@ -922,10 +984,23 @@
     .meldungen-buehne[data-ansicht="sternroehre"] .meldungen-liste > li { max-width: 46em; }
     .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf { margin-bottom: 1.1rem; }
 
+    /* Das Flimmern: etwas haeufiger und etwas tiefer als zuvor, aber immer noch
+       so, dass man es eher spuert als sieht. Wer es staerker will, zieht die
+       Werte unter 1 weiter herunter - unter .8 wird es beim Lesen laestig. */
     @@keyframes roehre-flimmern {
-        0%, 42%, 46%, 71%, 74%, 100% { opacity: 1; }
-        44% { opacity: .9; }
-        72.5% { opacity: .95; }
+        0%, 17%, 20%, 42%, 46%, 58%, 61%, 71%, 74%, 100% { opacity: 1; }
+        18.5% { opacity: .93; }
+        44% { opacity: .86; }
+        59.5% { opacity: .96; }
+        72.5% { opacity: .91; }
+    }
+    /* Von ganz oben ausserhalb bis ganz unten ausserhalb: das Band ist 30 Prozent
+       der Schirmhoehe hoch und startet um seine eigene Hoehe ueber dem Bild, muss
+       also 130 Prozent der Schirmhoehe zuruecklegen - das sind 433 Prozent
+       seiner eigenen Hoehe. */
+    @@keyframes roehre-bandlauf {
+        from { transform: translateY(0); }
+        to { transform: translateY(433%); }
     }
     @@keyframes roehre-blinken {
         0%, 49% { opacity: 1; }
@@ -933,7 +1008,10 @@
     }
     @@media (prefers-reduced-motion: reduce) {
         .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene,
+        .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier::after,
         .roehre-cursor { animation: none; }
+        /* Ohne Lauf soll das Band gar nicht erst im Bild stehen. */
+        .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier::after { display: none; }
     }
 </style>
 
@@ -956,13 +1034,20 @@
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternroehre">✦▣ Sternenröhre</button>
                 @*
-                    Nur sichtbar, solange eine der beiden Röhren gewählt ist – das
-                    regelt CSS über data-ansicht am Bereich, nicht das Skript.
+                    Je Ansicht ein Schieber; sichtbar ist immer nur der zur gewählten
+                    Ansicht. Das regelt CSS über data-ansicht am Bereich und data-fuer
+                    am Schieber, nicht das Skript.
                 *@
-                <label class="infasivview-regler" for="roehre-woelbung"
-                       title="Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
+                <label class="infasivview-regler" data-fuer="zylinder" for="zylinder-neigung"
+                       title="Wie stark sich die Walze wölbt – der Winkel, um den die Meldung am oberen und unteren Rand weggedreht ist. 0 Grad ist flach wie eine Liste.">
+                    <span>Neigung</span>
+                    <input type="range" id="zylinder-neigung" min="0" max="60" step="1" value="34">
+                    <span class="infasivview-regler-wert" id="zylinder-neigung-wert">34&#176;</span>
+                </label>
+                <label class="infasivview-regler" data-fuer="roehre" for="roehre-woelbung"
+                       title="Gilt für beide Röhren. Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
                     <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="-32" max="32" step="1" value="-12">
+                    <input type="range" id="roehre-woelbung" min="-26" max="26" step="1" value="-12">
                     <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;6,0&#8239;%</span>
                 </label>
             </div>
@@ -1101,10 +1186,13 @@
         Bildschirm, wie ihn alte Rechner hatten, mit echter Wölbung: die Zeilen stehen
         räumlich auf der Bildröhre; oder „✦▣ Sternenröhre“, beides zusammen: der
         Nachrichtenstrom läuft nach hinten weg, und zwar hinter dem Glas der Röhre.
-        Bei beiden Röhren erscheint der Schieber „Wölbung“: im Minus wölbt sie sich nach
-        innen, man sieht also in die Bildröhre hinein, im Plus nach außen wie bei einem
-        Fernseher, bei Null ist sie flach.
-        Die gewählte Darstellung merkt sich der Browser.
+        Zu jeder gewölbten Darstellung gehört ein Schieber, und zu sehen ist immer nur
+        der passende: beim Zylinder „Neigung“ – der Winkel, um den die oberste und die
+        unterste Meldung weggedreht sind, 0 Grad ist flach; bei beiden Röhren „Wölbung“
+        von −26 bis +26 – im Minus wölbt sie sich nach innen, man sieht also in die
+        Bildröhre hinein, im Plus nach außen wie bei einem Fernseher, bei Null ist sie
+        flach. Beide Einstellungen merkt sich der Browser, genau wie die Darstellung
+        selbst.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters – bei Digg aus dessen
         Nachrichten-Sitemap, denn einen Feed gibt es dort nicht –, für alle Besucher
         gemeinsam höchstens alle 10 Minuten neu geladen. Texte und Rechte liegen beim Anbieter.
@@ -1165,6 +1253,8 @@
 
         const regler = document.getElementById("roehre-woelbung");
         const reglerWert = document.getElementById("roehre-woelbung-wert");
+        const neigungsRegler = document.getElementById("zylinder-neigung");
+        const neigungsWert = document.getElementById("zylinder-neigung-wert");
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
         /* Neuer Name des Schluessels: der Schieber hat jetzt ein Vorzeichen, und
@@ -1173,7 +1263,15 @@
            und kann sie danach einstellen, wie er mag. */
         const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung2";
         const WOELBUNG_VORGABE = -12;   // Minus: nach innen gewoelbt
-        const WOELBUNG_GRENZE = 32;
+        const WOELBUNG_GRENZE = 26;     // der Nutzer wollte -26 bis 26
+        /* Die Neigung der Walze im Zylinder, in Grad: um so viel ist die Meldung
+           am oberen und unteren Rand des Fensters weggedreht. 0 heisst flach.
+           Vorher stand hier ein fester Radius von 0,85 Fensterhoehen; das sind
+           rund 34 Grad, deshalb ist das die Vorgabe - wer nichts anfasst, sieht
+           genau das Bisherige. */
+        const NEIGUNG_SCHLUESSEL = "karteikarten-nachrichten-zylinder-neigung";
+        const NEIGUNG_VORGABE = 34;
+        const NEIGUNG_GRENZE = 60;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
@@ -1230,15 +1328,19 @@
            liefern die Lage OHNE die Drehung, sonst wuerde sich die Rechnung
            selbst in den Schwanz beissen. */
         let woelbung = WOELBUNG_VORGABE;
+        let neigung = NEIGUNG_VORGABE;
 
         // Radius (in Bildpunkten) und Richtung je Ansicht, oder null fuer flach.
         function walzenWerte(modus, hoehe) {
             if (modus === "zylinder") {
-                // Fest und kraeftig: knapp eine Fensterhoehe Radius, nach vorn.
-                // Zusammen mit dem Fluchtpunkt von 40rem ist die Meldung am
-                // oberen und unteren Rand rund ein Siebtel kleiner als die in
-                // der Mitte - deutlich zu sehen und trotzdem noch gut zu lesen.
-                return { radius: hoehe * 0.85, richtung: 1 };
+                /* Der Schieber gibt den Winkel am Rand des Fensters vor, nicht
+                   den Radius - das ist die Groesse, die man wirklich sieht. Eine
+                   Meldung am Rand steht eine halbe Fensterhoehe von der Mitte
+                   weg; bei einem Zylinder ist diese Strecke die Bogenlaenge, also
+                   gilt Winkel = (hoehe / 2) / Radius und damit
+                   Radius = (hoehe / 2) / Winkel im Bogenmass. */
+                if (neigung < 2) return null;   // Schieber fast auf Null: flach
+                return { radius: (hoehe / 2) / (neigung * Math.PI / 180), richtung: 1 };
             }
             if (modus === "roehre" || modus === "sternroehre") {
                 const anteil = Math.max(-1, Math.min(1, woelbung / WOELBUNG_GRENZE));
@@ -1271,7 +1373,12 @@
             // weil es an der Fensterhoehe haengt und die im Vollbild wechselt.
             if (liste) {
                 if (modus === "zylinder" && hoehe > 0) {
-                    liste.style.paddingTop = Math.round(hoehe * 0.72) + "px";
+                    // Ein Drittel des bisherigen Vorlaufs (war 0,72) - der Nutzer
+                    // wollte den Leerraum bis zur ersten Meldung kuerzer. Unten
+                    // bleibt es bei 0,55: dieser Platz ist kein Vorlauf, sondern
+                    // sorgt dafuer, dass auch die letzte Meldung noch bis auf den
+                    // Scheitel der Walze wandern kann.
+                    liste.style.paddingTop = Math.round(hoehe * 0.24) + "px";
                     liste.style.paddingBottom = Math.round(hoehe * 0.55) + "px";
                 } else {
                     liste.style.paddingTop = "";
@@ -1374,6 +1481,32 @@
         }
         if (regler) regler.addEventListener("input", () => woelbungAnwenden(regler.value, true));
 
+        /* ---------- Neigung der Walze im Zylinder ----------
+           Gebaut wie die Woelbung daneben, nur einfacher: hier gibt es nichts zu
+           maskieren und nichts umzurechnen, der Wert geht als Winkel in Grad
+           geradewegs an walzenWerte(). */
+        function neigungAnwenden(wert, merken) {
+            let grad = parseInt(wert, 10);
+            if (!isFinite(grad)) grad = NEIGUNG_VORGABE;
+            grad = Math.min(NEIGUNG_GRENZE, Math.max(0, grad));
+            neigung = grad;                // liest walzenWerte() weiter oben
+            if (neigungsRegler && neigungsRegler.value !== String(grad)) {
+                neigungsRegler.value = String(grad);
+            }
+            if (neigungsWert) neigungsWert.textContent = grad + "\u00b0";
+            if (merken) { try { localStorage.setItem(NEIGUNG_SCHLUESSEL, String(grad)); } catch { } }
+            zylinderAnstossen(null);
+        }
+        function gemerkteNeigung() {
+            try {
+                const v = localStorage.getItem(NEIGUNG_SCHLUESSEL);
+                return v === null ? NEIGUNG_VORGABE : v;
+            } catch { return NEIGUNG_VORGABE; }
+        }
+        if (neigungsRegler) {
+            neigungsRegler.addEventListener("input", () => neigungAnwenden(neigungsRegler.value, true));
+        }
+
         /* ---------- Ansicht (Liste, Zylinder, Sternenlauf, Roehre, Sternenroehre) ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
@@ -1396,6 +1529,7 @@
             // Frisch gedrehte Tafeln sind Kopien aus dem Netz und kennen die
             // eingestellte Woelbung noch nicht.
             woelbungAnwenden(gemerkteWoelbung(), false);
+            neigungAnwenden(gemerkteNeigung(), false);
             zylinderAlleLegen();
             if (merken) { try { localStorage.setItem(ANSICHT_SCHLUESSEL, modus); } catch { } }
         }

@@ -459,11 +459,17 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   wird in sich gescrollt. Flacher oder steiler: nur diese beiden Werte plus das `padding` der
   Ebene aendern. Das Feld fuellt die ganze Tafel (`height: 100%` ueber die Kette
   `.sechseck-inhalt` -> `.nachrichten-tafel` -> `.meldungen-buehne`, Innenabstand dann 0).
-  **Vorlauf** (22.12.2026): `.meldungen-buehne[data-ansicht^="stern"] .meldungen-liste` hat
-  `margin-top: min(9.5em, 58vh)` - der Platz von rund zwei Meldungen, bevor die erste kommt,
-  damit der Strom anlaeuft statt fertig dazustehen. Bewusst am Listenanfang und nicht am
+  **Vorlauf** (22.12.2026): der Platz vor der ersten Meldung, damit der Strom anlaeuft statt
+  fertig dazustehen. Bewusst am Listenanfang (`margin-top` der `.meldungen-liste`) und nicht am
   `padding` der Ebene: so bleibt in der Sternenroehre die Kopfzeile des Geraets oben stehen
-  und der leere Weg kommt dahinter.
+  und der leere Weg kommt dahinter. Ausgangswert war `min(9.5em, 58vh)`, rund zwei Meldungen;
+  der Nutzer hat beide Ansichten einzeln gekuerzt, darum stehen sie **nicht** mehr gemeinsam
+  auf `^="stern"`, sondern getrennt:
+  `[data-ansicht="sternenlauf"]` die **Haelfte**, `min(4.75em, 29vh)`;
+  `[data-ansicht="sternroehre"]` **zwei Fuenftel**, `min(3.8em, 23.2vh)`.
+  **Merke:** beide Zahlen eines Paares immer im selben Verhaeltnis aendern, sonst springt der
+  Vorlauf zwischen Handy und PC. Der Zylinder hat seinen eigenen Vorlauf, der steht im Skript
+  in Bildpunkten (siehe dort).
   **Merke:** Fluchtpunkt und Winkel haengen an der Hoehe des Feldes. Als es noch
   `min(58vh, 34rem)` hoch war, passten 26rem und 38 Grad; bei ueber 300vh liefe die Schrift
   damit schon nach zwei Meldungen zum Punkt zusammen.
@@ -496,8 +502,10 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `--roehre-dunkel`. **Die Woelbung stellt der Nutzer selbst ein**: Schieber `#roehre-woelbung`
   in der Ansichtsleiste (nur sichtbar, solange `#nachrichten-bereich` ein `data-ansicht` auf
   `...roehre` traegt - das setzt `ansichtAnwenden()`). Er steuert allein die Walze, siehe
-  `walzenWerte()`. **Der Wert hat ein Vorzeichen: -32 bis 32** (Vorgabe **-12**, Anzeige
-  -6,0 Prozent). Der Betrag ist die Staerke, das Vorzeichen die Richtung: **Minus** woelbt
+  `walzenWerte()`. **Der Wert hat ein Vorzeichen: -26 bis 26** (Vorgabe **-12**, Anzeige
+  -6,0 Prozent). **Ein Schieber fuer beide Roehren**, mit einem gemerkten Wert: je einer war
+  am 22.12.2026 kurz gebaut, der Nutzer wollte ausdruecklich einen gemeinsamen. Das Markup
+  traegt dafuer `data-fuer="roehre"`, und das CSS zeigt ihn bei `[data-ansicht$="roehre"]`. Der Betrag ist die Staerke, das Vorzeichen die Richtung: **Minus** woelbt
   nach innen, man sieht in die Bildroehre hinein; **Plus** nach aussen wie ein Fernseher;
   unter 8 Prozent Betrag bleibt es flach. Aus dem **Betrag** kommt auch `--roehre-einzug`,
   der Innenabstand der Schrift. Gemerkt unter `karteikarten-nachrichten-woelbung2` - **neuer
@@ -534,6 +542,24 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Mono hatte auf dem durchsichtigen Schirm dasselbe Problem.
   Die Kopf- und Fusszeilen (`.roehre-kopf`, `.roehre-fuss`) stehen **im** Rollbereich, damit
   keine feste Hoehe eingerechnet werden muss, und sind sonst `display: none`.
+  **Zwischen den Meldungen eine volle Leerzeile** (22.12.2026): `margin-bottom: 1.45em` auf
+  `[data-ansicht="roehre"] .meldungen-liste > li`, das letzte auf 0. 1,45em ist genau der
+  `line-height` der Ebene; in em und nicht in rem, damit es mit der Lupe mitwaechst.
+  **Die Retro-Optik** steckt an vier Stellen, alle am 22.12.2026 auf Wunsch verstaerkt:
+  (1) das waagerechte Zeilenraster im `.meldungen-schleier`, 2 Punkte klar / 1 Punkt dunkel,
+  Deckung `.34` (von `.24` herauf; viel weiter frisst es die Unterlaengen).
+  (2) **neu** eine senkrechte Streifenmaske im selben Schleier, 1 von 3 Punkten mit `.1`
+  Deckung - wie die Schlitzmaske eines Trinitron. Waagerechte Zeilen allein sehen nach
+  Fernseher aus, erst das Kreuzmuster sieht nach Monitor aus. Schwach halten, sonst flirrt es.
+  (3) **neu** das wandernde Band: `.meldungen-schleier::after`, 30 Prozent hoch, startet um
+  seine eigene Hoehe ueber dem Bild und laeuft in 7,5 s durch (`roehre-bandlauf`, `433%` =
+  130 Prozent Schirmhoehe geteilt durch 30 Prozent Bandhoehe - wird die Hoehe geaendert, muss
+  diese Zahl mit).
+  (4) **neu** eine warme Schliere unter jedem Buchstaben (dritter `text-shadow`,
+  `0 .045em .06rem rgba(255,94,0,.3)`), wie bei leicht verstellter Konvergenz. Bewusst nach
+  unten und nicht zur Seite, damit die Buchstabenkante seitlich scharf bleibt.
+  Dazu flimmert es etwas haeufiger und tiefer. Alles Bewegte haengt in
+  `prefers-reduced-motion`, das Band wird dort ganz ausgeblendet.
 - **Die Woelbung der Roehre (`zylinderLegen`, 22.12.2026)**: die einzige Woelbung, die es
   noch gibt. Dieselbe Funktion traegt `zylinder`, `roehre` und `sternroehre`
   (letztere mit groesserem Radius, weil ihre Ebene ohnehin schon gekippt ist; Fluchtpunkt und
@@ -548,7 +574,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **ohne** die Drehung, sonst beisst sich die Rechnung in den Schwanz.
   Die **Richtung der Roehre kommt aus dem Vorzeichen des Woelbungsschiebers**, die Staerke aus
   seinem Betrag (`radius = hoehe * (1.05 + 1.2 * (1 - |anteil|))`, flach ab `|anteil| < 0.08`).
-  Der Zylinder steht fest auf `radius = hoehe * 0.85`.
+  **Der Zylinder hat seinen eigenen Schieber `#zylinder-neigung`** (`data-fuer="zylinder"`,
+  sichtbar nur bei `[data-ansicht="zylinder"]`, gemerkt unter
+  `karteikarten-nachrichten-zylinder-neigung`, 0 bis 60 Grad, Vorgabe **34**). Er gibt **den
+  Winkel am Rand des Fensters** vor und nicht den Radius - das ist die Groesse, die man
+  wirklich sieht. Eine Meldung am Rand steht eine halbe Fensterhoehe von der Mitte weg, und
+  diese Strecke ist auf dem Zylinder die Bogenlaenge, also
+  `radius = (hoehe / 2) / (grad im Bogenmass)`; unter 2 Grad bleibt es flach. Die 34 Grad sind
+  genau der fruehere feste Wert `radius = hoehe * 0.85`, damit sich ohne Zutun nichts aendert.
+  Der **Vorlauf des Zylinders** steht ebenfalls im Skript, in Bildpunkten, weil er an der
+  Fensterhoehe haengt: oben `hoehe * 0.24` (ein Drittel des urspruenglichen 0,72 - der Nutzer
+  wollte ihn kuerzer), unten unveraendert `hoehe * 0.55`. Das untere ist **kein** Vorlauf,
+  sondern der Platz, den die letzte Meldung braucht, um noch auf den Scheitel zu kommen.
   **Zwei Fallen, beide schon hineingetreten:** (1) `perspective` gehoert an die
   `.meldungen-ebene`, nicht an die Buehne (siehe `zylinder` oben). (2) Nach innen gewoelbt
   waechst ein Stueck ins Unendliche, je naeher es dem Fluchtpunkt kommt - weit ausserhalb des
