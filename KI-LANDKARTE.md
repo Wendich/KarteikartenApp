@@ -470,7 +470,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **`roehre` (Dezember 2026)**: ein Fallout-Terminal, das aus **nichts als Schrift** besteht.
   Die `mask-image`-Maske mit dem Inline-SVG (viewBox 0 0 100 100, `preserveAspectRatio="none"`,
   Kante durch `feGaussianBlur` weich) sitzt seit 22.12.2026 auf `.meldungen-ebene`, **nicht**
-  mehr auf der Buehne: an der Buehne schnitt sie ein sichtbares Fenster aus, dessen Form sich
+  mehr auf der Buehne. Sie wirkt **nur oben und unten**: die Form ragt waagerecht von -20 bis
+  120 hinaus, also weit ueber das Sichtfeld 0-100 des viewBox, damit die senkrechten Kanten
+  samt ihrer Weichzeichnung draussen bleiben und die Schrift an den Seiten voll gedeckt steht.
+  Vorher lag sie rundherum und hat die Meldungen seitlich ausgegraut - der Nutzer wollte das
+  weg. **Also nie wieder Kanten innerhalb von x = 0..100 legen.** Warum nicht an der Buehne: an der Buehne schnitt sie ein sichtbares Fenster aus, dessen Form sich
   mit dem Schieber aenderte, und genau das wollte der Nutzer nicht ("die Woelbung soll nur die
   Schrift steuern"). Jetzt verlaeuft nur die Schrift an einer gebogenen Kante ins Nichts.
   **Kein** Verzerren des Bildes, damit die Buchstaben scharf bleiben und Links dort anklickbar
