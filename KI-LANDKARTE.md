@@ -476,14 +476,19 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `...roehre` traegt - das setzt `ansichtAnwenden()`). `glasMaske(einzug)` baut das SVG neu und
   setzt es als eigenen Stil `--roehre-glas` an jede `.meldungen-buehne`; in CSS ginge das nicht,
   in einer Datenadresse kann keine Variable stehen. Der Wert 0-16 ist der Einzug der Kanten an
-  den Ecken, der Bauch ist die Haelfte davon in Prozent (Vorgabe 6 = 3 Prozent, 0 = flach).
+  den Ecken, der Bauch ist die Haelfte davon in Prozent (Vorgabe 8 = 4 Prozent, 0 = flach).
   Daraus kommt auch `--roehre-einzug`, der Innenabstand der Schrift. Gemerkt unter
   `karteikarten-nachrichten-woelbung`, nach jedem Trommelwechsel neu angewandt.
-  **Merke:** Der Bauch ist nur vor dem **hellen** Gehaeuse zu sehen
-  (`.sechseck-inhalt:has(...)`, `linear-gradient(#43483f, #20231d 55%, #14160f)`). Die Maske
-  schneidet das Glas an den Ecken weg, und was durchkommt, ist dieser Grund. Solange er fast
-  schwarz war (`#171a16`), schnitt sich Schwarz aus Schwarz: die Woelbung war da, aber
-  unsichtbar - genau diese Rueckmeldung kam am 22.12.2026.
+  **Merke (22.12.2026, zweimal daran vorbeigelaufen):** Eine Maske schneidet nur weg, sie
+  zeichnet nichts. Der Bauch ist deshalb nur zu sehen, wenn sich das Weggeschnittene vom
+  Grund dahinter abhebt. Erst stand dort ein fast schwarzes Gehaeuse - Schwarz aus Schwarz,
+  unsichtbar. Dann ein mittelgraues - sichtbar, aber der Nutzer wollte keinen Rahmen. Jetzt
+  **gar kein Gehaeuse** (`padding: 0`, die Roehre haengt frei im Sternenhimmel), und die Kante
+  zeichnet ein `filter: drop-shadow(...)` auf `.nachrichten-tafel:has(...)` nach: drop-shadow
+  richtet sich nach der wirklichen Form, nicht nach dem Rechteck, folgt also dem Bogen. Er
+  steht an der **Tafel**, nicht an der Buehne - am maskierten Element selbst wuerde er
+  mitabgeschnitten. Darum stehen auch die vier Farbvariablen auf `.sechseck-inhalt:has(...)`
+  und nicht mehr an der Buehne: der Saum erbt sie von dort.
   Seit 22.12.2026 **Bernstein** (`255, 176, 40`) statt Phosphorgruen: gegen den
   fast schwarzen Schirm liest es sich besser, und Bernsteinmonitore gab es damals genauso.
   Die gruenen Werte stehen als Kommentar daneben, Umstellen sind vier Zeilen. Schrift ist

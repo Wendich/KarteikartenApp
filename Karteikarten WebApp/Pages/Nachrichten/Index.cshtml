@@ -477,43 +477,50 @@
          - die Ebene ist die Schrift, die darin rollt,
          - der Schleier darueber traegt das Zeilenraster und den Eckschatten,
          - ::after ist das Band, das langsam von oben nach unten wandert.
-       Alle Farben haengen an den vier Variablen ganz oben in
-       .meldungen-buehne[data-ansicht$="roehre"]; damit wird aus Bernstein in vier
-       Zeilen wieder Phosphorgruen. */
+       Alle Farben haengen an den vier Variablen auf .sechseck-inhalt gleich
+       darunter; damit wird aus Bernstein in vier Zeilen wieder Phosphorgruen. */
 
     .roehre-kopf, .roehre-fuss { display: none; }
 
-    /* Rahmen um die Roehre: ein schmaler dunkler Rand, damit das runde Glas nicht
-       unmittelbar im Sternenhimmel haengt. */
-    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht$="roehre"]) {
-        /* Etwas mehr Luft als bei einem geraden Schirm: die Woelbung drueckt die
-           Kanten in der Mitte nach aussen, davor soll noch Rahmen stehen.
-           WICHTIG: Dieses Grau ist das Gehaeuse, und nur davor sieht man die
-           Woelbung ueberhaupt. Die Maske schneidet das Glas an den Ecken weg,
-           und was dort durchkommt, ist genau dieser Grund. War er wie frueher
-           fast schwarz, schnitt sich Schwarz aus Schwarz - der Bauch war da,
-           aber unsichtbar. Also hell genug lassen. */
-        padding: .75rem;
-        background: linear-gradient(#43483f, #20231d 55%, #14160f);
-    }
-    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
+    /* ---- Die Leuchtfarbe der Roehre, an einer einzigen Stelle ----
+       Bernstein, wie die Monitore der achtziger Jahre. Sie hebt sich besser vom
+       fast schwarzen Schirm ab als Gruen und ermuedet beim laengeren Lesen
+       weniger. Fuer Phosphorgruen die vier Zeilen austauschen gegen:
+           --phosphor: 77, 255, 155;
+           --roehre-grund: #030b06;
+           --roehre-tief: #000301;
+           --roehre-dunkel: #02140a;
+       --phosphor steht ohne rgb() davor, damit rgba(var(--phosphor), .4) weiter
+       unten funktioniert; alles andere auf dem Schirm rechnet sich daraus aus.
+       Die Werte stehen hier oben und nicht an der Buehne, weil auch der
+       Lichtsaum eine Zeile tiefer sie braucht und sie von hier aus erbt.
 
-    .meldungen-buehne[data-ansicht$="roehre"] {
-        /* ---- Die Leuchtfarbe der Roehre, an einer einzigen Stelle ----
-           Bernstein, wie die Monitore der achtziger Jahre. Sie hebt sich besser
-           vom fast schwarzen Schirm ab als Gruen und ermuedet beim laengeren
-           Lesen weniger. Fuer Phosphorgruen die vier Zeilen austauschen gegen:
-               --phosphor: 77, 255, 155;
-               --roehre-grund: #030b06;
-               --roehre-tief: #000301;
-               --roehre-dunkel: #02140a;
-           --phosphor steht ohne rgb() davor, damit rgba(var(--phosphor), .4)
-           weiter unten funktioniert; alles andere auf dem Schirm rechnet sich
-           daraus aus. */
+       Kein Rahmen und kein Gehaeuse: die Roehre fuellt die Tafel ganz aus und
+       haengt frei im Sternenhimmel. */
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht$="roehre"]) {
         --phosphor: 255, 176, 40;
         --roehre-grund: #0c0702;   /* der Schirm kurz vor dem Rand */
         --roehre-tief: #030100;    /* die aeussersten Ecken */
         --roehre-dunkel: #1a0c00;  /* Schrift auf dem hellen Balken */
+        padding: 0;
+    }
+    /* Der Lichtsaum. Vorher lag hinter dem Glas ein graues Gehaeuse, und nur weil
+       die Maske an den Ecken etwas davon freischnitt, war die Woelbung ueberhaupt
+       zu sehen - der Rahmen hat gestoert, also ist er weg. Stattdessen legt
+       drop-shadow einen Schein um die Tafel, und drop-shadow richtet sich nach der
+       wirklichen Form des Bildes, nicht nach seinem Rechteck: der Schein folgt
+       also genau der gebogenen Kante der Maske und zeichnet sie nach. Zwei
+       Schatten, ein scharfer fuer die Kante und ein weicher fuer das Leuchten.
+       Deshalb steht er hier an der Tafel und nicht an der Buehne: am eigenen
+       Element waere er vom Maskieren mit abgeschnitten. */
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) {
+        height: 100%;
+        filter:
+            drop-shadow(0 0 1px rgba(var(--phosphor), .5))
+            drop-shadow(0 0 .9rem rgba(var(--phosphor), .2));
+    }
+
+    .meldungen-buehne[data-ansicht$="roehre"] {
         /* Die Form des Glases: ein Rechteck mit runden Ecken, dessen vier Kanten in
            der Mitte um gut ein Prozent nach aussen bauchen - eine Bildroehre ist
            nirgends gerade. Es ist eine Maske, kein Verzerren des Bildes: die Schrift
@@ -780,8 +787,8 @@
                 *@
                 <label class="infasivview-regler" for="roehre-woelbung">
                     <span>Wölbung</span>
-                    <input type="range" id="roehre-woelbung" min="0" max="16" step="1" value="6">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">3,0&#8239;%</span>
+                    <input type="range" id="roehre-woelbung" min="0" max="16" step="1" value="8">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">4,0&#8239;%</span>
                 </label>
             </div>
 
@@ -980,7 +987,7 @@
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
         const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung";
-        const WOELBUNG_VORGABE = 6;
+        const WOELBUNG_VORGABE = 8;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
