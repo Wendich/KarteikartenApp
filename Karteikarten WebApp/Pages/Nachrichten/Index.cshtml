@@ -213,9 +213,8 @@
         border-color: #ffe81f;
         background: rgba(255, 232, 31, .16);
     }
-    /* Der Schieber fuer die Neigung der Walze, auf der die Meldungen in der
-       Roehre liegen. Er steht in derselben Leiste wie die Ansichtsknoepfe,
-       zeigt sich aber nur, wenn eine Roehre gewaehlt ist. */
+    /* Der Schieber fuer die Woelbung der Roehre. Er steht in derselben Leiste wie
+       die Ansichtsknoepfe, zeigt sich aber nur, wenn eine Roehre gewaehlt ist. */
     .infasivview-regler { display: none; }
     .nachrichten-bereich[data-ansicht$="roehre"] .infasivview-regler {
         display: inline-flex;
@@ -364,20 +363,76 @@
     .meldungen-liste > li:first-child { border-top: none; }
     .meldungen-schleier { display: none; }
 
-    /* ---------- Zeitung ---------- */
-    .meldungen-buehne[data-ansicht="zeitung"] .meldungen-liste {
-        column-width: 17rem;
-        column-gap: 2.5rem;
-        font-family: Georgia, "Times New Roman", serif;
+    /* ---------- Zylinder ----------
+       Steht an der Stelle, an der frueher die Ansicht „Zeitung“ (Text in Spalten)
+       stand. Es ist der Sternenlauf, aber nicht als EINE schraege Ebene, sondern
+       als eine liegende Walze: jede Meldung ist ein eigenes kleines Brett auf
+       einem waagerecht liegenden Zylinder.
+
+       Die Meldung in der Mitte des Fensters sitzt auf dem vordersten Punkt der
+       Woelbung und steht dem Leser flach gegenueber - sie ist am groessten.
+       Je weiter eine Meldung davon weg ist, um so weiter ist sie um die
+       Zylinderachse herumgedreht; dadurch rueckt sie nach hinten und erscheint
+       durch den Fluchtpunkt kleiner. Die oberste und die unterste Meldung im Bild
+       sind also kleiner als die auf der vorderen Woelbung, und beim Scrollen
+       rollt der ganze Strom ueber die Walze hinweg.
+
+       Wo welche Meldung liegt, kann CSS nicht wissen - das haengt am Scrollstand.
+       Gerechnet wird es deshalb im Skript, Funktion „zylinderLegen“. Hier steht
+       nur die Buehne mit dem Fluchtpunkt in der Mitte; die Buehne beim
+       Sternenlauf setzt ihn dagegen an die Oberkante, weil dort alles nach oben
+       wegfliegt. */
+    .sechseck-inhalt:has(.meldungen-buehne[data-ansicht="zylinder"]) { padding: 0; }
+    .nachrichten-tafel:has(.meldungen-buehne[data-ansicht="zylinder"]) { height: 100%; }
+    .meldungen-buehne[data-ansicht="zylinder"] {
+        position: relative;
+        height: 100%;
+        overflow: hidden;
+        /* Kein eigener Grund: der Sternenhimmel der Tafel scheint durch. */
+        background: none;
     }
-    .meldungen-buehne[data-ansicht="zeitung"] .meldungen-liste > li {
-        break-inside: avoid;
-        border-top: none;
-        border-bottom: 1px solid var(--bs-border-color);
-        padding: .1rem 0 .6rem;
-        margin-bottom: .6rem;
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-ebene {
+        position: absolute;
+        inset: 0;
+        /* Der Fluchtpunkt gehoert HIERHER und nicht an die Buehne: perspective
+           wirkt nur auf die unmittelbaren Kinder, und die gedrehten Meldungen
+           haengen an dieser Ebene (ueber die Liste, die dafuer preserve-3d
+           bekommt). Steht er eine Stufe zu hoch, wird aus der Drehung ein
+           blosses Zusammenquetschen ohne Tiefe - dann sind die Meldungen oben
+           und unten eben NICHT kleiner, und genau darum geht es hier.
+           Die Achse der Walze liegt auf halber Hoehe, also auch der Fluchtpunkt. */
+        perspective: 40rem;
+        perspective-origin: 50% 50%;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0 .6rem;
+        text-align: center;
+        font-size: 1.3em;
+        line-height: 1.45;
+        scrollbar-width: none;
     }
-    .meldungen-buehne[data-ansicht="zeitung"] .meldung-titel { font-size: 1.05rem; line-height: 1.3; }
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
+    /* preserve-3d ist der entscheidende Punkt: ohne das drueckt der Browser die
+       Liste flach, und aus der Drehung jeder Meldung wuerde ein blosses
+       Zusammenquetschen ohne Tiefe. Der Vorlauf oben und unten - damit die erste
+       und die letzte Meldung bis auf den Scheitel der Walze wandern koennen -
+       setzt das Skript in Bildpunkten, denn er richtet sich nach der Fensterhoehe. */
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-liste {
+        transform-style: preserve-3d;
+        margin: 0;
+    }
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-liste > li {
+        border: none;
+        padding: 0;
+        /* Enger als beim Sternenlauf (54em): auf der Walze soll eine Meldung als
+           ein Brett wirken und nicht als lange Zeile, die sich quer wegdreht. */
+        max-width: 40em;
+        margin: 0 auto 2.4rem;
+        /* Die Rueckseite eines Bretts, das sich ueber den Rand wegdreht, braucht
+           niemand zu sehen. Bewusst OHNE will-change: eine lange Liste haette
+           damit fuer jede Meldung eine eigene Ebene im Speicher. */
+        backface-visibility: hidden;
+    }
 
     /* ---------- Sternenlauf ----------
        Die Bühne steht still und gibt die Fluchtlinie vor; darin liegt eine Ebene,
@@ -461,20 +516,28 @@
         max-width: 54em;
         margin: 0 auto;
     }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel {
+    /* Das Gelb teilen sich Sternenlauf und Zylinder: beide stehen im
+       Sternenhimmel, nur die Form darunter ist verschieden. */
+    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldung-titel {
         color: #ffe81f;
         font-size: 1.1em;
         text-shadow: 0 0 .4rem rgba(255, 232, 31, .25);
     }
     .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel:hover,
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel:focus { color: #fff6b0; }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-text {
+    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-titel:focus,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldung-titel:hover,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldung-titel:focus { color: #fff6b0; }
+    .meldungen-buehne[data-ansicht="sternenlauf"] .meldung-text,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldung-text {
         color: #e3d49a !important;
         font-size: .8em;
         margin-top: .2rem;
     }
-    .meldungen-buehne[data-ansicht^="stern"] .meldung-zeit { display: none; }
-    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-schleier {
+    .meldungen-buehne[data-ansicht^="stern"] .meldung-zeit,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldung-zeit { display: none; }
+    .meldungen-buehne[data-ansicht="sternenlauf"] .meldungen-schleier,
+    .meldungen-buehne[data-ansicht="zylinder"] .meldungen-schleier {
         display: block;
         position: absolute;
         inset: 0 0 auto 0;
@@ -522,6 +585,31 @@
     .nachrichten-tafel:has(.meldungen-buehne[data-ansicht$="roehre"]) { height: 100%; }
 
     .meldungen-buehne[data-ansicht$="roehre"] {
+        /* Die Form, in der die Schrift steht. Sie wirkt **nur oben und unten**:
+           dort laeuft die Schrift an einer gebogenen Linie aus, in der Mitte
+           spaeter als an den Seiten - wie bei einer Bildroehre, deren Zeilen sich
+           zum Rand hin wegkruemmen. Links und rechts bleibt die Schrift voll
+           stehen; frueher lag die Maske rundherum und hat die Meldungen an den
+           Seiten ausgegraut, was nicht gewollt war.
+
+           Technisch: die Form ragt waagerecht von -20 bis 120 hinaus, also weit
+           ueber das Sichtfeld (0 bis 100) des viewBox. Die Weichzeichnung
+           (feGaussianBlur) wirkt immer senkrecht zur Kante - weil die senkrechten
+           Kanten draussen liegen, faellt dort nichts ins Bild, und an den Seiten
+           bleibt es scharf und voll gedeckt.
+
+           Es ist eine Maske, kein Verzerren des Bildes: die Buchstaben bleiben
+           scharf und gerade, und die Meldungen lassen sich weiter genau dort
+           anklicken, wo sie stehen. Das SVG wird auf die volle Groesse gezogen
+           (preserveAspectRatio="none"), die Woelbung passt sich also jedem Fenster
+           an. Hier liegt die Kante an den Seiten bei 10 und in der Mitte bei 5.
+
+           Das ist nur die Vorgabe fuer den Fall, dass kein JavaScript laeuft;
+           sonst baut glasMaske() im Skript dieselbe Form aus der Stellung des
+           Schiebers. Die Raute im Farbwert und in url(#weich) muss als %23
+           geschrieben werden, sonst endet die Datenadresse dort, und das
+           Prozentzeichen als %25. */
+        --roehre-glas: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25"><feGaussianBlur stdDeviation="2.2"/></filter></defs><path d="M-20,10 L0,10 Q50,0 100,10 L120,10 L120,90 L100,90 Q50,100 0,90 L-20,90 Z" fill="%23fff" filter="url(%23weich)"/></svg>');
         position: relative;
         height: 100%;
         overflow: hidden;
@@ -537,26 +625,56 @@
            an der er sich entlangziehen kann. */
         background: transparent;
         /* Share Tech Mono (siehe site.css): eckige Rechnerschrift der achtziger
-           Jahre, kraeftig genug, um unter dem Leuchtschein zu bestehen. Dahinter
-           die gewoehnliche Schreibmaschinenschrift des Geraets, falls die Datei
-           nicht ankommt oder ein Zeichen darin fehlt. */
+           Jahre. Sie traegt noch die Sternenroehre; die gerade Roehre hat seit dem
+           Umbau zum wirklichen Geraet IBM Plex Mono, siehe unten. Dahinter die
+           gewoehnliche Schreibmaschinenschrift des Geraets, falls die Datei nicht
+           ankommt oder ein Zeichen darin fehlt. */
         font-family: "Share Tech Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    }
+
+    /* ---------- Die gerade Roehre ist ein Geraet, keine Scheibe ----------
+       Vorher war der Schirm durchsichtig und der Sternenhimmel stand dahinter.
+       Das sah nach Glas aus, aber nicht nach einem Bildschirm, und vor allem:
+       helle Sterne hinter duenner Leuchtschrift - da war jeder Buchstabe mal gut
+       und mal gar nicht zu lesen. Jetzt ist der Schirm zu, in fast schwarzem
+       Bernsteinbraun, in der Mitte eine Spur heller als am Rand, wie der
+       Phosphor einer Bildroehre, die gerade laeuft. Die Schrift hat damit
+       ueberall denselben dunklen Grund unter sich und hebt sich sauber ab.
+       Die Sternenroehre bleibt durchsichtig - das ist ja gerade ihr Witz. */
+    .meldungen-buehne[data-ansicht="roehre"] {
+        background:
+            radial-gradient(118% 92% at 50% 44%,
+                #1d1407 0%, #130d05 46%, #0a0602 79%, #050301 100%);
+        box-shadow:
+            inset 0 0 4rem rgba(0, 0, 0, .9),
+            inset 0 0 .7rem rgba(var(--phosphor), .1);
+        /* IBM Plex Mono im Schnitt 500 (siehe site.css): fuer Bildschirme
+           gezeichnet, mit offenen Punzen und unterscheidbarer Null, Eins und I,
+           und kraeftig genug, dass sie auf dem dunklen Schirm bei jeder
+           Groesse klar steht. Share Tech Mono war altertuemlicher, aber so
+           duennstrichig, dass sie unter dem Leuchtschein verlief. */
+        font-family: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     }
 
     /* Die Schrift: Farbe, Schein und Flimmern - gilt auch fuer die Sternenroehre,
        deren Ebene gekippt ist und ihre Masse vom Sternenlauf bekommt.
 
-       Hier steht der Fluchtpunkt fuer die Woelbung. Gebogen wird jede Meldung
-       einzeln, und zwar im Skript (biegen()): die Ebene ist der Raum, in dem das
-       geschieht. Frueher war die „Woelbung“ bloss eine Maske, die die Schrift an
-       den Raendern ausblendete - gebogen hat sich dabei nichts, und genau das
-       hat der Nutzer bemaengelt. Jetzt kippen die Meldungen wirklich: sie liegen
-       auf einem liegenden Zylinder, dessen Scheitel in der Mitte des Sichtfelds
-       steht. Je kleiner der Fluchtpunkt, desto staerker die Perspektive; 60rem
-       ist weit genug, dass die Schrift nicht verzerrt wirkt. */
+       Hier und nur hier wirkt die Woelbung. Die Maske sass frueher an der
+       Glasflaeche und schnitt damit ein sichtbares Fenster aus; jetzt liegt sie
+       auf der Schrift. Ihre Kante ist weich (im SVG steckt eine Weichzeichnung),
+       die Buchstaben verlaufen also am Rand ins Nichts, statt abgeschnitten zu
+       werden - und dieser Rand ist gebogen. Mehr Woelbung heisst: die Schrift
+       verliert sich an den Ecken frueher und in der Mitte spaeter. Einen Rahmen
+       gibt es dabei nicht mehr, weil nichts ausser der Schrift maskiert wird.
+       --roehre-glas setzt das Skript aus der Stellung des Schiebers; es wird von
+       der Buehne hierher vererbt. */
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene {
-        perspective: 60rem;
-        perspective-origin: 50% 50%;
+        -webkit-mask-image: var(--roehre-glas);
+        mask-image: var(--roehre-glas);
+        -webkit-mask-size: 100% 100%;
+        mask-size: 100% 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
         z-index: 1;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -578,15 +696,60 @@
         animation: roehre-flimmern 7s infinite;
     }
 
-    /* Nur die gerade Roehre: die Schrift fuellt den Schirm flach aus. Die
-       Sternenroehre laesst diese Regel aus und behaelt ihre gekippte Ebene. */
+    /* Nur die gerade Roehre: die Schrift fuellt den Schirm aus. Die
+       Sternenroehre laesst diese Regel aus und behaelt ihre gekippte Ebene.
+
+       ---------- Die Woelbung ist jetzt eine echte ----------
+       Bisher war die Roehre flach und nur ihr Rand gebogen. Hier steht der
+       Fluchtpunkt, durch den die Schrift wirklich raeumlich ueber eine liegende
+       Walze laeuft: jede Zeile ist einzeln um die waagerechte Achse gedreht, die
+       auf halber Schirmhoehe liegt. Welche Zeile wie weit, rechnet das Skript
+       (zylinderLegen), denn das haengt am Scrollstand.
+
+       Die Richtung gibt der Schieber: ein MINUS woelbt nach innen - die Mitte
+       des Schirms liegt dann hinten und die Zeilen oben und unten kommen auf
+       den Leser zu, man sieht also in die Bildroehre hinein. Das ist die
+       umgekehrte Woelbung und die neue Vorgabe. Ein PLUS woelbt wie ein
+       Fernseher nach aussen.
+
+       preserve-3d an der Liste ist Pflicht: ohne das drueckt der Browser die
+       Zeilen flach und aus der Drehung wuerde ein Zusammenquetschen ohne Tiefe.
+       Der Fluchtpunkt steht bewusst weit weg (52rem): so bleibt die Drehung
+       deutlich sichtbar, ohne dass die Buchstaben am Rand unscharf werden. */
     .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
         position: absolute;
         inset: 0;
-        /* Unten etwas mehr, damit die letzte Meldung nicht an der Kante klebt,
-           wenn die Walze sie schon weggekippt hat. */
-        padding: 1.1rem 1.1rem 2rem;
-        line-height: 1.3;
+        perspective: 52rem;
+        perspective-origin: 50% 50%;
+        /* Rand wegen der Woelbung: an den vier Ecken schneidet die Maske etwas
+           weg. Stuende die erste Zeile dichter am Rand, fehlten ihr dort die
+           ersten Buchstaben. --roehre-einzug setzt das Skript aus der Stellung
+           des Schiebers; der Wert hier gilt, solange es nicht laeuft. */
+        /* Oben und unten waechst der Rand mit der Woelbung, seitlich bleibt er
+           fest: dort blendet die Maske nichts mehr aus. */
+        padding:
+            calc(.7rem + var(--roehre-einzug, .75rem))
+            1.1rem
+            calc(1.7rem + var(--roehre-einzug, .75rem));
+        line-height: 1.45;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste { transform-style: preserve-3d; }
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li,
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss {
+        backface-visibility: hidden;
+    }
+    /* Enger Schein. Auf dem geschlossenen Schirm darf er knapp sein: der
+       Unterschied zwischen Schrift und Grund macht die Lesbarkeit, nicht das
+       Leuchten. Ein breiter Hof wuerde die Buchstaben nur wieder zukleistern. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-ebene {
+        text-shadow:
+            0 0 .05rem rgba(var(--phosphor), .55),
+            0 0 .45rem rgba(var(--phosphor), .22);
+        /* Die Sperrung von .035em ist fuer die schmale Share Tech Mono gedacht.
+           IBM Plex Mono steht von Haus aus breiter; so viel Luft dazwischen
+           liesse die Woerter auseinanderfallen. */
+        letter-spacing: .012em;
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldungen-ebene::-webkit-scrollbar { width: 0; height: 0; }
 
@@ -639,18 +802,11 @@
        Je Textsorte sind nur die beiden Farben --streifen-hell und
        --streifen-dunkel verschieden; das Muster selbst steht einmal da.
        Breitere oder engere Streifen: die 2px/3px aendern. */
-    /* Jede Meldung wird einzeln gekippt; der Drehpunkt liegt in ihrer Mitte,
-       damit sie sich nicht verschiebt, sondern nur neigt. */
-    .meldungen-buehne[data-ansicht$="roehre"] .meldungen-liste > li {
-        transform-origin: 50% 50%;
-    }
-
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel,
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-text,
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit,
-    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf,
-    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss,
-    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel,
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-text,
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-zeit,
+    .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht="sternroehre"] .roehre-fuss {
         background-image: repeating-linear-gradient(to bottom,
             var(--streifen-hell) 0, var(--streifen-hell) 2px,
             var(--streifen-dunkel) 2px, var(--streifen-dunkel) 3px);
@@ -660,23 +816,44 @@
         -webkit-text-fill-color: transparent;
     }
     /* Die Meldung selbst leuchtet voll, alles Beiwerk gedaempft. */
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel,
-    .meldungen-buehne[data-ansicht="roehre"] .meldungen-liste > li::before {
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-titel {
         --streifen-hell: rgb(var(--phosphor));
         --streifen-dunkel: rgba(var(--phosphor), .2);
     }
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-text {
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-text {
         --streifen-hell: rgba(var(--phosphor), .62);
         --streifen-dunkel: rgba(var(--phosphor), .12);
     }
-    .meldungen-buehne[data-ansicht$="roehre"] .meldung-zeit {
+    .meldungen-buehne[data-ansicht="sternroehre"] .meldung-zeit {
         --streifen-hell: rgba(var(--phosphor), .52);
         --streifen-dunkel: rgba(var(--phosphor), .1);
     }
-    .meldungen-buehne[data-ansicht$="roehre"] .roehre-kopf,
-    .meldungen-buehne[data-ansicht$="roehre"] .roehre-fuss {
+    .meldungen-buehne[data-ansicht="sternroehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht="sternroehre"] .roehre-fuss {
         --streifen-hell: rgba(var(--phosphor), .8);
         --streifen-dunkel: rgba(var(--phosphor), .16);
+    }
+
+    /* In der geraden Roehre steht die Schrift jetzt voll gefuellt da, ohne die
+       Streifen in den Buchstaben. Die haben rund ein Drittel jedes Striches
+       weggenommen - auf dem alten durchsichtigen Schirm war das der Reiz, auf
+       dem geschlossenen ist es nur noch Verlust an Schaerfe. Das Zeilenraster
+       liegt dafuer wieder dort hin, wo es bei einer Bildroehre hingehoert:
+       ueber den ganzen Schirm, in den Schleier (siehe unten).
+       Die Farben muessen hier ausdruecklich stehen, weil Bootstrap seinem
+       .text-muted ein !important mitgibt. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-titel {
+        color: rgb(var(--phosphor)) !important;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-text {
+        color: rgba(var(--phosphor), .68) !important;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .meldung-zeit {
+        color: rgba(var(--phosphor), .56) !important;
+    }
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-kopf,
+    .meldungen-buehne[data-ansicht="roehre"] .roehre-fuss {
+        color: rgba(var(--phosphor), .85);
     }
 
     /* Die Meldungen: je Zeile ein Pfeil davor, wie eine Auswahlliste im Terminal. */
@@ -695,12 +872,13 @@
     }
     .meldungen-buehne[data-ansicht$="roehre"] .meldung-titel {
         display: inline;
-        /* Share Tech Mono gibt es nur in einem Schnitt. Das fw-semibold von Bootstrap wuerde
-           der Browser selbst nachbilden und die Buchstaben dabei doppelt zeichnen -
+        /* Beide Schriften gibt es nur in je einem Schnitt. Das fw-semibold von Bootstrap
+           wuerde der Browser selbst nachbilden und die Buchstaben dabei doppelt zeichnen -
            unter dem Schein sieht das aus wie ein Druckfehler. Die Meldung hebt sich
            stattdessen durch volle Helligkeit vom gedimmten Beitext ab, wie auf einem
-           echten Terminal. */
-        font-weight: 400 !important;
+           echten Terminal. 500 ist der Schnitt, den IBM Plex Mono mitbringt; die
+           Sternenroehre mit ihrer Share Tech Mono bekommt davon deren einzigen. */
+        font-weight: 500 !important;
         padding: 0 .15em;
     }
     /* Angewaehlt wird nicht farbig hervorgehoben, sondern umgedreht: gruener Balken,
@@ -726,8 +904,34 @@
         margin-top: .05rem;
     }
 
-    /* Der Schleier bleibt in der Roehre aus. Er trug zuletzt nur noch die dunklen
-       Raender, und auch die waren ein Fenster um die Schrift herum. */
+    /* ---------- Der Schleier: das Zeilenraster der Bildroehre ----------
+       Jetzt, wo der Schirm zu ist, liegt es wieder dort, wo es hingehoert: als
+       feines waagerechtes Streifenmuster ueber der GANZEN Flaeche, nicht in den
+       Buchstaben. Das ist der entscheidende Unterschied fuer die Lesbarkeit -
+       ein Raster ueber allem laesst die Buchstabenform unangetastet, ein Raster
+       in den Buchstaben frisst die Striche an.
+       Drei Lagen uebereinander: das Zeilenraster, die Spiegelung oben links auf
+       der Scheibe und der dunkle Rand ringsum, der die Woelbung des Glases
+       andeutet. Der Schleier liegt ueber allem und faengt keine Maus ab.
+       Nur die gerade Roehre - die Sternenroehre laesst ihn weiterhin aus. */
+    .meldungen-buehne[data-ansicht="roehre"] .meldungen-schleier {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        background:
+            repeating-linear-gradient(to bottom,
+                rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px,
+                rgba(0, 0, 0, .24) 2px, rgba(0, 0, 0, .24) 3px),
+            radial-gradient(58% 42% at 26% 13%,
+                rgba(255, 243, 222, .055) 0%, rgba(255, 243, 222, .02) 55%, rgba(255, 243, 222, 0) 100%),
+            radial-gradient(130% 110% at 50% 50%,
+                rgba(0, 0, 0, 0) 46%,
+                rgba(0, 0, 0, .32) 74%,
+                rgba(0, 0, 0, .78) 93%,
+                rgba(0, 0, 0, .94) 100%);
+    }
 
     /* ---------- Sternenroehre ----------
        Beides verrechnet: Fluchtpunkt und nach hinten gekippte Ebene kommen vom
@@ -770,19 +974,19 @@
                 <button type="button" class="infasivview-knopf" id="vollbild-knopf" aria-pressed="false">⛶ Vollbild</button>
                 <span class="infasivview-trenner" aria-hidden="true"></span>
                 <button type="button" class="infasivview-knopf ist-gewaehlt" aria-pressed="true" data-ansicht-knopf="liste">Liste</button>
-                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zeitung">Zeitung</button>
+                <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="zylinder">◎ Zylinder</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternenlauf">✦ Sternenlauf</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="roehre">▣ Röhre</button>
                 <button type="button" class="infasivview-knopf" aria-pressed="false" data-ansicht-knopf="sternroehre">✦▣ Sternenröhre</button>
                 @*
-                    Neigung der liegenden Walze, auf der die Meldungen stehen.
                     Nur sichtbar, solange eine der beiden Röhren gewählt ist – das
                     regelt CSS über data-ansicht am Bereich, nicht das Skript.
                 *@
-                <label class="infasivview-regler" for="roehre-woelbung">
-                    <span>Zylinder</span>
-                    <input type="range" id="roehre-woelbung" min="0" max="32" step="1" value="8">
-                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">14&#176;</span>
+                <label class="infasivview-regler" for="roehre-woelbung"
+                       title="Minus wölbt nach innen – man sieht in die Bildröhre hinein. Plus wölbt nach außen wie ein Fernseher. Null ist flach.">
+                    <span>Wölbung</span>
+                    <input type="range" id="roehre-woelbung" min="-32" max="32" step="1" value="-12">
+                    <span class="infasivview-regler-wert" id="roehre-woelbung-wert">&#8722;6,0&#8239;%</span>
                 </label>
             </div>
 
@@ -913,10 +1117,16 @@
         Ein Tipp auf den rechten Rand der Tafel blättert vor, auf den linken zurück;
         mit der Maus geht das auch mit der rechten Taste.
         Ein Klick auf eine Meldung öffnet den Artikel beim Anbieter in einem neuen Tab.
-        Oben links wählst du die Darstellung: „Liste“, „Zeitung“ in Spalten, „✦ Sternenlauf“
-        nach hinten gekippt, „▣ Röhre“ – ein bernsteingelb leuchtender Bildschirm, wie ihn alte
-        Rechner hatten – oder „✦▣ Sternenröhre“, beides zusammen: der Nachrichtenstrom
-        läuft nach hinten weg, und zwar hinter dem gewölbten Glas der Röhre.
+        Oben links wählst du die Darstellung: „Liste“; „◎ Zylinder“ – jede Meldung liegt
+        auf einer quer liegenden Walze, die Meldung in der Mitte steht vorn und ist am
+        größten, die darüber und darunter drehen sich weg und werden kleiner;
+        „✦ Sternenlauf“ nach hinten gekippt; „▣ Röhre“ – ein bernsteingelb leuchtender
+        Bildschirm, wie ihn alte Rechner hatten, mit echter Wölbung: die Zeilen stehen
+        räumlich auf der Bildröhre; oder „✦▣ Sternenröhre“, beides zusammen: der
+        Nachrichtenstrom läuft nach hinten weg, und zwar hinter dem Glas der Röhre.
+        Bei beiden Röhren erscheint der Schieber „Wölbung“: im Minus wölbt sie sich nach
+        innen, man sieht also in die Bildröhre hinein, im Plus nach außen wie bei einem
+        Fernseher, bei Null ist sie flach.
         Die gewählte Darstellung merkt sich der Browser.
         Meldungen aus dem offiziellen Nachrichten-Feed des Anbieters – bei Digg aus dessen
         Nachrichten-Sitemap, denn einen Feed gibt es dort nicht –, für alle Besucher
@@ -980,10 +1190,13 @@
         const reglerWert = document.getElementById("roehre-woelbung-wert");
 
         const ANSICHT_SCHLUESSEL = "karteikarten-nachrichten-ansicht";
-        const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung";
-        const WOELBUNG_VORGABE = 8;
-        // Stufe der Walze, 0 = gerade Ebene, 32 = engste Kruemmung.
-        let zylinderStufe = WOELBUNG_VORGABE;
+        /* Neuer Name des Schluessels: der Schieber hat jetzt ein Vorzeichen, und
+           ein alter Wert von frueher soll nicht als „nach aussen gewoelbt“
+           wiederkommen. So bekommt jeder die umgedrehte Woelbung einmal zu sehen
+           und kann sie danach einstellen, wie er mag. */
+        const WOELBUNG_SCHLUESSEL = "karteikarten-nachrichten-woelbung2";
+        const WOELBUNG_VORGABE = -12;   // Minus: nach innen gewoelbt
+        const WOELBUNG_GRENZE = 32;
         const VOLLBILD_SCHLUESSEL = "karteikarten-nachrichten-vollbild";
         const moegliche = knoepfe.map(k => k.dataset.ansichtKnopf);
         const ANZAHL = eintraege.length;     // Quellen im Band
@@ -1007,94 +1220,229 @@
         }
         function adresse(i) { return eintraege[i].getAttribute("href"); }
 
-        /* ---------- Woelbung: die Meldungen liegen auf einem Zylinder ----------
-           Gedacht als liegende Walze, deren Achse waagerecht hinter dem Schirm
-           laeuft. Die Meldung in der Mitte des Sichtfelds steht auf dem Scheitel
-           und damit am weitesten vorn; nach oben und nach unten kippen die
-           uebrigen um die Achse weg und ruecken nach hinten. Der Schieber stellt
-           ein, wie stark die Walze gekruemmt ist - genauer: ihren Halbmesser,
-           angegeben in Vielfachen der Schirmhoehe. Ganz links ist sie unendlich
-           gross, die Meldungen stehen also in einer geraden Ebene.
+        /* ---------- Die liegende Walze ----------
+           Dieselbe Rechnung traegt zwei Ansichten:
 
-           Gerechnet wird je Meldung:
-             d     = ihr Abstand von der Mitte des Sichtfelds, in Bildpunkten
-             winkel = d / halbmesser, der Winkel auf der Walze (im Bogenmass)
-             y      = halbmesser * sin(winkel)   - wo sie auf der Walze liegt
-             z      = halbmesser * cos(winkel) - halbmesser   - wie weit hinten
-           Verschoben wird nur die Differenz y - d, denn an ihrem Platz im
-           Textfluss steht die Meldung schon. Zum Schluss wird sie um -winkel
-           gekippt, damit sie flach auf der Walze aufliegt statt sie zu
-           durchstossen.
+             „Zylinder“ - der Sternenlauf, aber jede Meldung ist ein eigenes
+               Brett auf einer waagerecht liegenden Walze. Die Meldung in der
+               Mitte des Fensters steht auf dem Scheitel und ist am groessten;
+               nach oben und unten drehen sich die Meldungen um die Achse weg,
+               ruecken dadurch nach hinten und werden kleiner.
 
-           Das ist eine echte Drehung im Raum, kein Ausblenden: die Buchstaben
-           bleiben Text, lassen sich auswaehlen, und die Verweise sind dort
-           anklickbar, wo sie zu sehen sind - CSS rechnet die Formen mit um.
+             „Roehre“ - dasselbe, nur in die andere Richtung und viel flacher:
+               die Mitte des Schirms liegt hinten, die Zeilen oben und unten
+               kommen auf den Leser zu. Man sieht in die Bildroehre hinein.
+               Welche Richtung, sagt das Vorzeichen des Woelbungsschiebers.
 
-           Der Winkel wird bei 1,5 (gut 85 Grad) gekappt. Ohne das klappten
-           Meldungen, die weit ausserhalb liegen, auf der Rueckseite der Walze
-           wieder ins Bild. */
-        function zylinderAnwenden() {
-            const istRoehre = (bereich.dataset.ansicht || "").slice(-6) === "roehre";
-            document.querySelectorAll(".meldungen-ebene").forEach(ebene => {
-                const stuecke = ebene.querySelectorAll(".meldungen-liste > li");
-                if (stuecke.length === 0) return;
-                if (!istRoehre || zylinderStufe <= 0) {
-                    stuecke.forEach(li => { if (li.style.transform) li.style.transform = ""; });
-                    return;
+           Die Geometrie: die Achse der Walze liegt waagerecht auf halber
+           Fensterhoehe, der Abstand bis zur Oberflaeche ist R. Eine Meldung,
+           die im ungedrehten Fluss s Punkte unter der Mitte steht, liegt auf
+           der Walze um den Winkel theta = s / R herum (Bogenlaenge geteilt
+           durch Radius). Ihr Platz auf der Walze ist dann
+               hoch   y = R * sin(theta)
+               tief   z = R * (cos(theta) - 1)
+           und sie muss um theta gekippt werden, damit sie flach auf der
+           Oberflaeche liegt und nicht quer durch sie hindurch. Weil sie im
+           Fluss schon bei s steht, verschiebt das Skript sie nur noch um die
+           Differenz y - s. Das Vorzeichen k dreht die Walze um: k = 1 woelbt
+           nach vorn, k = -1 nach innen.
+
+           Gerechnet wird in Bildpunkten und bei jedem Scrollen neu - der Winkel
+           einer Meldung haengt davon ab, wo sie gerade steht, und das weiss CSS
+           nicht. offsetTop und offsetHeight sind dafuer genau richtig: sie
+           liefern die Lage OHNE die Drehung, sonst wuerde sich die Rechnung
+           selbst in den Schwanz beissen. */
+        let woelbung = WOELBUNG_VORGABE;
+
+        // Radius (in Bildpunkten) und Richtung je Ansicht, oder null fuer flach.
+        function walzenWerte(modus, hoehe) {
+            if (modus === "zylinder") {
+                // Fest und kraeftig: knapp eine Fensterhoehe Radius, nach vorn.
+                // Zusammen mit dem Fluchtpunkt von 40rem ist die Meldung am
+                // oberen und unteren Rand rund ein Siebtel kleiner als die in
+                // der Mitte - deutlich zu sehen und trotzdem noch gut zu lesen.
+                return { radius: hoehe * 0.85, richtung: 1 };
+            }
+            if (modus === "roehre") {
+                const anteil = Math.max(-1, Math.min(1, woelbung / WOELBUNG_GRENZE));
+                if (Math.abs(anteil) < 0.08) return null;   // Schieber fast auf Null: flach
+                // Flacher als beim Zylinder: hier soll man lesen, nicht staunen.
+                // Je weiter der Schieber aussen steht, desto kleiner der Radius.
+                return {
+                    radius: hoehe * (1.05 + 1.2 * (1 - Math.abs(anteil))),
+                    richtung: anteil > 0 ? 1 : -1
+                };
+            }
+            return null;
+        }
+
+        function zylinderLegen(ebene) {
+            const b = ebene.closest(".meldungen-buehne");
+            if (!b) return;
+            const modus = b.dataset.ansicht || "";
+            const liste = ebene.querySelector(".meldungen-liste");
+            const hoehe = ebene.clientHeight;
+
+            // Vorlauf im Zylinder: oben so viel Luft, dass die erste Meldung
+            // unterhalb des Scheitels anfaengt und erst hinaufrollen muss; unten
+            // so viel, dass auch die letzte den Scheitel erreicht. In Bildpunkten,
+            // weil es an der Fensterhoehe haengt und die im Vollbild wechselt.
+            if (liste) {
+                if (modus === "zylinder" && hoehe > 0) {
+                    liste.style.paddingTop = Math.round(hoehe * 0.72) + "px";
+                    liste.style.paddingBottom = Math.round(hoehe * 0.55) + "px";
+                } else {
+                    liste.style.paddingTop = "";
+                    liste.style.paddingBottom = "";
                 }
-                const hoehe = ebene.clientHeight || 1;
-                // Stufe 1 = sehr weite Walze, Stufe 32 = enge. 16 geteilt durch
-                // die Stufe ergibt den Halbmesser in Schirmhoehen.
-                const halbmesser = hoehe * 16 / zylinderStufe;
-                const mitte = ebene.scrollTop + hoehe / 2;
+            }
 
-                // Erst alles messen, dann alles setzen: sonst muesste der Browser
-                // zwischen jedem Schritt neu rechnen.
-                const masse = [];
-                stuecke.forEach(li => {
-                    masse.push(li.offsetTop + li.offsetHeight / 2 - mitte);
-                });
-                stuecke.forEach((li, i) => {
-                    let winkel = masse[i] / halbmesser;
-                    if (winkel > 1.5) winkel = 1.5;
-                    if (winkel < -1.5) winkel = -1.5;
-                    const y = halbmesser * Math.sin(winkel) - masse[i];
-                    const z = halbmesser * Math.cos(winkel) - halbmesser;
-                    li.style.transform =
-                        "translateY(" + y.toFixed(1) + "px)"
-                        + " translateZ(" + z.toFixed(1) + "px)"
-                        + " rotateX(" + (-winkel * 180 / Math.PI).toFixed(2) + "deg)";
-                });
+            const stuecke = ebene.querySelectorAll(".meldungen-liste > li, .roehre-kopf, .roehre-fuss");
+            const werte = hoehe > 0 ? walzenWerte(modus, hoehe) : null;
+            if (!werte) {
+                stuecke.forEach(st => { st.style.transform = ""; });
+                return;
+            }
+
+            const mitte = ebene.scrollTop + hoehe / 2;
+            const R = werte.radius;
+            const k = werte.richtung;
+            const GRENZE = 1.3;   // rund 75 Grad; weiter herum sieht man nichts mehr
+            /* Nach innen gewoelbt kommen die Meldungen am Rand auf den Leser zu,
+               und je naeher etwas dem Fluchtpunkt kommt, desto groesser wird es -
+               dicht davor ins Unendliche. Weit ausserhalb des Bildes faende der
+               Browser also riesige Flaechen zu zeichnen. Deshalb eine Schranke bei
+               drei Zehnteln der Fluchtpunktweite: mehr als rund das Anderthalbfache
+               wird nichts. Im sichtbaren Bereich greift sie nie, dort bleibt es bei
+               wenigen Prozent - sie faengt nur, was ohnehin abgeschnitten ist. */
+            const fluchtweite = parseFloat(getComputedStyle(ebene).perspective);
+            const zGrenze = isFinite(fluchtweite) ? fluchtweite * 0.3 : Infinity;
+            stuecke.forEach(st => {
+                const s = st.offsetTop + st.offsetHeight / 2 - mitte;
+                let theta = s / R;
+                if (theta > GRENZE) theta = GRENZE;
+                if (theta < -GRENZE) theta = -GRENZE;
+                const y = R * Math.sin(theta) - s;
+                let z = k * R * (Math.cos(theta) - 1);
+                if (z > zGrenze) z = zGrenze;
+                const grad = -k * theta * 180 / Math.PI;
+                st.style.transform = "translateY(" + y.toFixed(1) + "px)"
+                    + " translateZ(" + z.toFixed(1) + "px)"
+                    + " rotateX(" + grad.toFixed(2) + "deg)";
             });
         }
 
-        // Beim Rollen laufen die Meldungen ueber den Scheitel, die Walze muss also
-        // neu gerechnet werden. Einmal je Bild genuegt; „scroll“ steigt nicht auf,
-        // deshalb wird es in der Einfangphase abgeholt.
-        let zylinderLaeuft = false;
-        function zylinderNachziehen() {
-            if (zylinderLaeuft) return;
-            zylinderLaeuft = true;
-            requestAnimationFrame(() => { zylinderLaeuft = false; zylinderAnwenden(); });
+        function zylinderAlleLegen() {
+            document.querySelectorAll(".meldungen-ebene").forEach(zylinderLegen);
         }
-        bereich.addEventListener("scroll", zylinderNachziehen, true);
-        window.addEventListener("resize", zylinderNachziehen);
+
+        // Beim Scrollen hoechstens einmal je Bild rechnen, sonst ruckelt es.
+        let walzeWartet = false;
+        function zylinderAnstossen(ebene) {
+            if (walzeWartet) return;
+            walzeWartet = true;
+            window.requestAnimationFrame(() => {
+                walzeWartet = false;
+                if (ebene && ebene.isConnected) zylinderLegen(ebene);
+                else zylinderAlleLegen();
+            });
+        }
+
+        // In der Fangphase, weil scroll von einem inneren Feld nicht nach oben
+        // steigt - und die Ebenen werden beim Weiterdrehen der Trommel
+        // ausgetauscht, ein Horcher an jeder einzelnen waere also hinfaellig.
+        document.addEventListener("scroll", ereignis => {
+            const ziel = ereignis.target;
+            if (ziel && ziel.classList && ziel.classList.contains("meldungen-ebene")) {
+                zylinderAnstossen(ziel);
+            }
+        }, true);
+        window.addEventListener("resize", () => zylinderAnstossen(null));
+        // Kommt die Schrift erst spaeter an, sind alle Hoehen andere.
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => zylinderAnstossen(null));
+        }
+
+        /* ---------- Woelbung der Roehre ----------
+           Die Form des Glases ist eine Maske aus einem SVG; der Schieber baut sie
+           neu. In CSS liesse sich das nicht rechnen: in einer Datenadresse kann
+           keine Variable stehen. Deshalb setzt das Skript --roehre-glas als
+           eigenen Stil an jede Tafel - der schlaegt die Vorgabe aus dem Stilblock.
+
+           Der Wert ist, wie weit die Kante oben und unten an den Seiten
+           hereinreicht, und er hat jetzt ein VORZEICHEN, von -32 bis 32.
+           Der Betrag ist die Tiefe an den Seiten, der Bauch in der Mitte ist
+           halb so gross, also hoechstens 16 Prozent. 0 heisst gerade Linie.
+
+           Plus heisst: die Kante bauscht in der Mitte nach aussen, die Schrift
+           reicht dort weiter nach oben als an den Seiten - eine Scheibe, die
+           einem entgegenkommt.
+           Minus heisst umgekehrt: die Kante haengt in der Mitte durch, dort
+           verlaeuft die Schrift frueher als an den Seiten. Zusammen mit der
+           raeumlichen Drehung der Zeilen (zylinderLegen) sieht man damit in die
+           Bildroehre hinein statt auf sie darauf. Das ist die Vorgabe.
+           Gerechnet wird beides mit derselben Formel: bei einer quadratischen
+           Kurve liegt die Mitte auf einem Viertel Anfang, der Haelfte
+           Kontrollpunkt und einem Viertel Ende - fuer einen Bauch von b muss der
+           Kontrollpunkt also um 2*b neben der Verbindungslinie liegen.
+
+           Die Form ragt waagerecht von -20 bis 120 hinaus, weit ueber das
+           Sichtfeld von 0 bis 100: dadurch liegen die senkrechten Kanten
+           ausserhalb des Bildes, und die Schrift wird an den Seiten nicht
+           angetastet. feGaussianBlur macht nur die waagerechten Kanten weich, die
+           Schrift verlaeuft dort also, statt abgeschnitten zu werden. Die Weiche
+           waechst leicht mit dem Bauch mit, sonst wirkte sie bei starker Woelbung
+           hart. */
+        function glasMaske(einzug) {
+            const tiefe = Math.abs(einzug);
+            const o = tiefe;               // obere Kante an den Seiten
+            const u = 100 - tiefe;         // untere Kante an den Seiten
+            // Kontrollpunkte der beiden Kanten. Plus: nach aussen (0 bzw. 100).
+            // Minus: um denselben Betrag nach innen durchhaengend.
+            const ko = einzug >= 0 ? 0 : 2 * tiefe;
+            const ku = einzug >= 0 ? 100 : 100 - 2 * tiefe;
+            const weich = (1.6 + tiefe * 0.05).toFixed(2);
+            const pfad = "M-20," + o
+                + " L0," + o
+                + " Q50," + ko + " 100," + o   // obere Kante
+                + " L120," + o
+                + " L120," + u
+                + " L100," + u
+                + " Q50," + ku + " 0," + u     // untere Kante, gespiegelt
+                + " L-20," + u + " Z";
+            // Einfache Anfuehrungszeichen aussen, doppelte im SVG. Die Raute muss
+            // als %23 geschrieben werden - sonst endet die Datenadresse dort -,
+            // und das Prozentzeichen als %25, sonst liest der Browser die zwei
+            // Zeichen dahinter als Zahl.
+            return "url('data:image/svg+xml;utf8,"
+                + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">'
+                + '<defs><filter id="weich" x="-25%25" y="-25%25" width="150%25" height="150%25">'
+                + '<feGaussianBlur stdDeviation="' + weich + '"/></filter></defs>'
+                + '<path d="' + pfad + '" fill="%23fff" filter="url(%23weich)"/></svg>' + "')";
+        }
 
         function woelbungAnwenden(wert, merken) {
-            let stufe = parseInt(wert, 10);
-            if (!isFinite(stufe)) stufe = WOELBUNG_VORGABE;
-            zylinderStufe = Math.min(32, Math.max(0, stufe));
-            if (regler && regler.value !== String(zylinderStufe)) regler.value = String(zylinderStufe);
+            let einzug = parseInt(wert, 10);
+            if (!isFinite(einzug)) einzug = WOELBUNG_VORGABE;
+            einzug = Math.min(WOELBUNG_GRENZE, Math.max(-WOELBUNG_GRENZE, einzug));
+            woelbung = einzug;             // merkt sich zylinderLegen weiter unten
+            const maske = glasMaske(einzug);
+            // Je staerker der Bauch, desto mehr Rand braucht die Schrift oben und
+            // unten - sonst verlaeuft schon die erste Zeile. Seitlich gar nichts
+            // mehr, dort tastet die Maske die Schrift nicht an.
+            const einzugRem = (0.2 + Math.abs(einzug) * 0.055).toFixed(2) + "rem";
+            document.querySelectorAll(".meldungen-buehne").forEach(b => {
+                b.style.setProperty("--roehre-glas", maske);
+                b.style.setProperty("--roehre-einzug", einzugRem);
+            });
+            if (regler && regler.value !== String(einzug)) regler.value = String(einzug);
             if (reglerWert) {
-                // Angezeigt wird, um wie viel Grad die oberste und die unterste
-                // sichtbare Meldung gegen die mittlere gekippt sind - das ist
-                // anschaulicher als der Halbmesser.
-                reglerWert.textContent = zylinderStufe === 0
-                    ? "gerade"
-                    : Math.round(zylinderStufe / 32 * 180 / Math.PI) + "\u00b0";
+                // Echtes Minuszeichen, nicht der Bindestrich der Tastatur.
+                const zahl = (Math.abs(einzug) / 2).toFixed(1).replace(".", ",");
+                reglerWert.textContent = (einzug < 0 ? "\u2212" : "") + zahl + "\u202f%";
             }
-            if (merken) { try { localStorage.setItem(WOELBUNG_SCHLUESSEL, String(zylinderStufe)); } catch { } }
-            zylinderAnwenden();
+            if (merken) { try { localStorage.setItem(WOELBUNG_SCHLUESSEL, String(einzug)); } catch { } }
+            zylinderAnstossen(null);
         }
         function gemerkteWoelbung() {
             try {
@@ -1104,7 +1452,7 @@
         }
         if (regler) regler.addEventListener("input", () => woelbungAnwenden(regler.value, true));
 
-        /* ---------- Ansicht (Liste, Zeitung, Sternenlauf, Roehre, Sternenroehre) ---------- */
+        /* ---------- Ansicht (Liste, Zylinder, Sternenlauf, Roehre, Sternenroehre) ---------- */
         function ansichtAnwenden(modus, merken) {
             if (moegliche.indexOf(modus) < 0) modus = moegliche[0];
             // Am Bereich, nicht nur an den Tafeln: daran haengt im Stilblock,
@@ -1112,9 +1460,10 @@
             bereich.dataset.ansicht = modus;
             document.querySelectorAll(".meldungen-buehne").forEach(b => { b.dataset.ansicht = modus; });
             document.querySelectorAll(".meldungen-ebene").forEach(e => {
-                // Sternenlauf und Roehre rollen in sich selbst statt mit der Seite;
-                // ohne tabindex liesse sich darin mit der Tastatur nicht blaettern.
-                if (modus !== "liste" && modus !== "zeitung") { e.setAttribute("tabindex", "0"); }
+                // Zylinder, Sternenlauf und Roehre rollen in sich selbst statt mit
+                // der Seite; ohne tabindex liesse sich darin mit der Tastatur nicht
+                // blaettern.
+                if (modus !== "liste") { e.setAttribute("tabindex", "0"); }
                 else { e.removeAttribute("tabindex"); }
             });
             knoepfe.forEach(k => {
@@ -1125,6 +1474,7 @@
             // Frisch gedrehte Tafeln sind Kopien aus dem Netz und kennen die
             // eingestellte Woelbung noch nicht.
             woelbungAnwenden(gemerkteWoelbung(), false);
+            zylinderAlleLegen();
             if (merken) { try { localStorage.setItem(ANSICHT_SCHLUESSEL, modus); } catch { } }
         }
         function gemerkteAnsicht() {
