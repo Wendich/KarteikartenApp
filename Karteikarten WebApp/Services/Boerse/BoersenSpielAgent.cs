@@ -178,6 +178,22 @@ public sealed partial class BoersenSpiel
         return (BoersenLernAgent.Schaetzen(modell, kerzen, kerzen.Count - 1), modell, null);
     }
 
+    /// <summary>
+    /// Der Einsatz für einen Kauf nach dieser Regel, in der Spielwährung. Ein Satz kann einen festen
+    /// Betrag nennen („für 200 Euro kaufen“) oder einen Anteil des eigenen Bestands, zum aktuellen
+    /// Kurs bewertet („nachkaufen von 50 Prozent des Bestands“). Hält der Agent noch nichts, gilt
+    /// der Einsatz je Stufe – sonst käme die erste Stufe nie zustande.
+    /// </summary>
+    private static double AgentEinsatz(BoersenAgent a, BoersenAgentRegel? r, double kurs)
+    {
+        if (r?.EinsatzAnteil is double anteil && a.HeldQty > Eps && kurs > 0)
+        {
+            var wert = a.HeldQty * kurs * anteil / 100.0;
+            if (wert >= 1) return Math.Round(wert, 2);
+        }
+        return r?.Einsatz ?? a.Amount;
+    }
+
     /// <summary>Durchschnittlicher Einstand des Agenten je Stück (Gebühr eingeschlossen).</summary>
     private static double? AgentEinstand(BoersenAgent a) =>
         a.HeldQty > Eps ? a.HeldCost / a.HeldQty : null;
@@ -238,6 +254,7 @@ public sealed partial class BoersenSpiel
                     satz = r.Satz, ok = true, klartext = r.Klartext, side = r.Side, mass = r.Mass,
                     massName = BoersenAgentSatz.MassName(r.Mass), hoch = r.Hoch, wert = r.Wert,
                     absolut = r.Absolut, anteil = r.Anteil, einsatz = r.Einsatz,
+                    einsatzAnteil = r.EinsatzAnteil,
                 });
             }
             catch (BoersenFehler f)
@@ -764,7 +781,7 @@ public sealed partial class BoersenSpiel
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
                     && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt) is { } schritt)
                 {
-                    var einsatz = schritt.Regel?.Einsatz ?? a.Amount;
+                    var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
                     var anteil = schritt.Regel is { Side: "sell" } rr ? rr.Anteil : 100;
                     if (schritt.Regel is { } getroffen)
                     {

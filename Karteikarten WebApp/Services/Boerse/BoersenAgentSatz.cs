@@ -17,7 +17,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 ///                     Zeitraum („in den letzten 3 Tagen“), Jahreshoch/-tief oder ein fester Kurs
 ///   3. Wohin        – über/plus oder unter/minus
 ///   4. Wie viel     – Prozent oder ein Kurs; beim Verkauf zusätzlich der Anteil („die Hälfte“),
-///                     beim Kauf der Einsatz („für 200 Euro“)
+///                     beim Kauf der Einsatz („für 200 Euro“) oder ein Anteil des eigenen
+///                     Bestands („nachkaufen von 50 Prozent des Bestands“)
 /// </summary>
 public static partial class BoersenAgentSatz
 {
@@ -39,6 +40,7 @@ public static partial class BoersenAgentSatz
         "Kaufen, wenn der Kurs in der letzten Stunde 2 Prozent verliert",
         "Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt",
         "Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt",
+        "Nachkaufen von 50 Prozent des Bestands, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt",
         "Verkaufen, wenn der Kurs über 180 liegt",
         "Kaufen, wenn der Kurs unter 120 fällt",
         "Kaufen, wenn die Zuversicht über 60 Prozent liegt",
@@ -209,6 +211,17 @@ public static partial class BoersenAgentSatz
         }
         else
         {
+            // Zuerst der Anteil am eigenen Bestand („von 50 Prozent des Bestands“) – er ist die
+            // genauere Angabe und seine Zahl darf nicht als Schwelle durchgehen.
+            var am = AnteilProzent().Match(rest);
+            if (am.Success)
+            {
+                var anteil = Zahl(am.Groups[1].Value);
+                if (anteil is < 1 or > 500)
+                    throw new BoersenFehler("Beim Nachkaufen muss der Anteil des Bestands zwischen 1 und 500 Prozent liegen");
+                regel.EinsatzAnteil = anteil;
+                rest = rest.Remove(am.Index, am.Length);
+            }
             var em = Einsatz().Match(rest);
             if (em.Success)
             {
@@ -319,7 +332,9 @@ public static partial class BoersenAgentSatz
     {
         var was = r.Side == "sell"
             ? (r.Anteil >= 99.95 ? "Verkauft alles" : $"Verkauft {Pct(r.Anteil)} Prozent des eigenen Bestands")
-            : (r.Einsatz is double e ? $"Kauft für {Pct(e)} je Stufe" : "Kauft eine Stufe");
+            : r.EinsatzAnteil is double ea
+                ? $"Kauft für {Pct(ea)} Prozent des eigenen Bestands nach (vor dem ersten Kauf: Einsatz je Stufe)"
+                : r.Einsatz is double e ? $"Kauft für {Pct(e)} je Stufe" : "Kauft eine Stufe";
         var wohin = r.Hoch ? "über" : "unter";
         var wann = r.Mass switch
         {

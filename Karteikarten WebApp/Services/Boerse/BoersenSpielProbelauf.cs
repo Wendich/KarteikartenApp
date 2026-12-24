@@ -317,7 +317,7 @@ public sealed partial class BoersenSpiel
                 if (schritt.Seite == "buy")
                 {
                     if (regel?.Mass == "zuversicht") signale.Add(i);
-                    var einsatz = regel?.Einsatz ?? agent.Amount;
+                    var einsatz = AgentEinsatz(agent, regel, kurs);
                     var stueck = AgentStueck(s, einsatz, kurs, meta.Type);
                     var brutto = stueck * kurs;
                     var gebuehr = Gebuehr(s, brutto);

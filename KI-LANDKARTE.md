@@ -865,6 +865,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Verkaufssätze als Notbremse** (`AgentSchritt` prüft sie zuerst), Kaufsätze ruhen; Einsatz je Stufe
   und `MaxSteps` gelten weiter. Tagebuch und Vorschläge nennen die erkannte Lage und die drei Q-Werte.
   Die Tabellen liegen im statischen `QModelle`-Speicher, nie im Spielstand.
+- **Einsatz eines Kaufsatzes** (`AgentEinsatz` in `BoersenSpielAgent.cs`, von Motor und Probelauf
+  genutzt): fester Betrag (`BoersenAgentRegel.Einsatz`, „für 200 Euro kaufen“), Anteil des eigenen
+  Bestands (`EinsatzAnteil`, 1–500 %, „nachkaufen von 50 Prozent des Bestands“, bewertet mit
+  `HeldQty * Kurs`) oder sonst `BoersenAgent.Amount`. Ohne Bestand greift immer `Amount`, sonst käme
+  die erste Stufe nie zustande.
 - **Satzbaukasten** (`agent.js`, `baukasten`/`bauSatz`): Pflichtfelder je Maß, daraus wird der Satz
   erzeugt, den `BoersenAgentSatz.Lesen` sicher versteht – damit niemand den Wortschatz auswendig lernen
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):

@@ -163,8 +163,14 @@ public sealed class BoersenAgentRegel
     public bool Absolut { get; set; }
     /// <summary>Verkauf: wie viel Prozent des eigenen Bestands (100 = alles).</summary>
     public double Anteil { get; set; } = 100;
-    /// <summary>Kauf: Einsatz statt des allgemeinen Einsatzes je Stufe.</summary>
+    /// <summary>Kauf: fester Einsatz statt des allgemeinen Einsatzes je Stufe.</summary>
     public double? Einsatz { get; set; }
+    /// <summary>
+    /// Kauf: Einsatz als Prozentsatz des eigenen Bestands dieses Agenten, zum aktuellen Kurs
+    /// bewertet („nachkaufen von 50 Prozent des Bestands“). Hält er noch nichts, gilt der
+    /// Einsatz je Stufe – sonst käme die erste Stufe nie zustande.
+    /// </summary>
+    public double? EinsatzAnteil { get; set; }
     public bool Aktiv { get; set; } = true;
     /// <summary>Wie oft dieser Satz schon gegriffen hat.</summary>
     public int Treffer { get; set; }

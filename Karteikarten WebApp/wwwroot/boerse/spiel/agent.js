@@ -296,6 +296,7 @@
     'Kaufen, wenn der Kurs in der letzten Stunde 2 Prozent verliert',
     'Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt',
     'Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt',
+    'Nachkaufen von 50 Prozent des Bestands, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt',
     'Verkaufen, wenn der Kurs über 180 liegt',
     'Kaufen, wenn die Zuversicht über 60 Prozent liegt',
     'Verkaufen, wenn die Zuversicht unter 40 Prozent liegt',
@@ -371,9 +372,15 @@
       ? `<label class="field"><span>Wie viel verkaufen?</span><select id="${id}BauAnteil">
           <option value="alles">alles</option><option value="haelfte">die Hälfte</option>
           <option value="drittel">ein Drittel</option><option value="viertel">ein Viertel</option></select></label>`
-      : `<label class="field"><span>Einsatz für diesen Satz (leer = Einsatz je Stufe)</span>
-          <div class="input-row"><input id="${id}BauEinsatz" type="text" inputmode="decimal" value="" placeholder="z. B. 200">
-          <span class="unit">${esc(cs(base()))}</span></div></label>`;
+      : `<label class="field"><span>Wie viel kaufen?</span><select id="${id}BauEinsatzArt">
+          <option value="stufe">Einsatz je Stufe (Vorgabe)</option>
+          <option value="fest">Fester Betrag</option>
+          <option value="anteil">Prozent des eigenen Bestands (nachkaufen)</option>
+        </select></label>
+        <label class="field" id="${id}BauEinsatzFeld" hidden><span>Wie viel genau?</span>
+          <div class="input-row"><input id="${id}BauEinsatz" type="text" inputmode="decimal" value="">
+          <span class="unit" id="${id}BauEinsatzEinheit">${esc(cs(base()))}</span></div>
+          <small class="hint" id="${id}BauEinsatzHinweis"></small></label>`;
   }
 
   /* Aus den Feldern einen Satz bauen. Gibt { satz } oder { fehlt } zurück. */
@@ -399,11 +406,14 @@
       else if (anteil === 'drittel') vorn = 'Ein Drittel verkaufen';
       else if (anteil === 'viertel') vorn = 'Ein Viertel verkaufen';
     } else {
-      const e = g('Einsatz').value.trim();
-      if (e) {
+      const art = g('EinsatzArt')?.value || 'stufe';
+      if (art !== 'stufe') {
+        const e = (g('Einsatz')?.value || '').trim();
         const v = parseNum(e);
-        if (isNaN(v) || v < 1) return { fehlt: 'Der Einsatz muss eine Zahl ab 1 sein – oder leer bleiben.' };
-        vorn = `Für ${e} ${cs(base())} kaufen`;
+        if (!e || isNaN(v) || v < 1)
+          return { fehlt: art === 'anteil' ? 'Bitte den Prozentsatz des Bestands eintragen (ab 1).' : 'Bitte den festen Betrag eintragen (ab 1).' };
+        if (art === 'anteil' && v > 500) return { fehlt: 'Höchstens 500 Prozent des Bestands.' };
+        vorn = art === 'anteil' ? `Nachkaufen von ${e} Prozent des Bestands` : `Für ${e} ${cs(base())} kaufen`;
       }
     }
 
@@ -429,8 +439,22 @@
       if (r.fehlt) { el.innerHTML = `<span class="neg">${esc(r.fehlt)}</span>`; knopf.disabled = true; }
       else { el.innerHTML = `Daraus wird: <b>„${esc(r.satz)}“</b>`; knopf.disabled = false; }
     };
-    const binden = () => $$(`#${id}BauFelder input, #${id}BauFelder select, #${id}BauZusatz input, #${id}BauZusatz select`)
-      .forEach(el => { el.oninput = vorschau; el.onchange = vorschau; });
+    const einsatzFeld = () => {
+      const wahl = $('#' + id + 'BauEinsatzArt');
+      if (!wahl) return;
+      const art = wahl.value;
+      const feld = $('#' + id + 'BauEinsatzFeld');
+      feld.hidden = art === 'stufe';
+      $('#' + id + 'BauEinsatzEinheit').textContent = art === 'anteil' ? '%' : cs(base());
+      $('#' + id + 'BauEinsatzHinweis').textContent = art === 'anteil'
+        ? 'Prozent des Bestands, den dieser Agent selbst hält, zum aktuellen Kurs bewertet. Vor dem ersten Kauf gilt der Einsatz je Stufe.'
+        : 'Fester Betrag für diesen einen Satz, Gebühr eingeschlossen.';
+    };
+    const binden = () => {
+      $$(`#${id}BauFelder input, #${id}BauFelder select, #${id}BauZusatz input, #${id}BauZusatz select`)
+        .forEach(el => { el.oninput = () => { einsatzFeld(); vorschau(); }; el.onchange = () => { einsatzFeld(); vorschau(); }; });
+      einsatzFeld();
+    };
     $('#' + id + 'BauMass').onchange = zeichnen;
     $('#' + id + 'BauWas').onchange = zeichnen;
     $('#' + id + 'BauNehmen').onclick = () => {
