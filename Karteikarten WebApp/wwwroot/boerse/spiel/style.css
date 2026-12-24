@@ -264,7 +264,45 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .agent-vorschau > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
 .agent-vorschau > div.neg { display: block; margin-top: 6px; }
 
+/* KI-Agent: die Sätze in der Tabelle */
+#agentTable .regeln { font-size: 12px; line-height: 1.45; min-width: 260px; }
+#agentTable .regel { border-left: 3px solid var(--border); padding: 2px 0 2px 8px; margin-bottom: 5px; }
+#agentTable .regel:last-child { margin-bottom: 0; }
+#agentTable .regel.kauf { border-left-color: var(--green); }
+#agentTable .regel.verkauf { border-left-color: var(--red); }
+#agentTable .regel.ruht { opacity: .5; }
+#agentTable .regel.faellig { background: rgba(245,185,66,.12); }
+#agentTable .regel .w { font-weight: 600; }
+#agentTable .regel .satz { color: var(--muted); font-style: italic; white-space: normal; }
+
+.chips.links { justify-content: flex-start; margin-top: 8px; }
+.chips.links .chip { font-size: 12px; padding: 4px 10px; }
+.field textarea { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel2); outline: none; color: var(--text); font: inherit; resize: vertical; }
+.field textarea:focus { border-color: var(--accent); }
+
+/* „So verstehe ich das“ */
+.satz-deutung { margin: 10px 0 14px; font-size: 13px; }
+.satz-deutung > div { display: flex; gap: 8px; padding: 4px 0; }
+.satz-ok .haken { color: var(--green); font-weight: 700; }
+.satz-fehler .haken { color: var(--red); font-weight: 700; }
+
+/* Probelauf */
+#probeForm .row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+#probeForm .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.probe-kopf { margin: 16px 0 10px; }
+.probe-kopf h3 { margin: 0 0 2px; font-size: 16px; }
+.probe-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.probe-karte { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.probe-karte .t { font-size: 12px; color: var(--muted); font-weight: 600; }
+.probe-karte .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.probe-karte .sub { font-size: 12px; color: var(--muted); }
+.probe-h3 { font-size: 14px; margin: 18px 0 8px; }
+.probe-handel { max-height: 420px; overflow-y: auto; }
+.vorschlag-satz { font-size: 13px; font-style: italic; margin-bottom: 2px; }
+
 @media (max-width: 760px) {
-  #agentTable .schwellen { white-space: normal; }
+  #agentTable .regeln { min-width: 0; }
   .vorschlag-zahlen { gap: 8px; flex-direction: column; }
+  #probeForm .row2 { grid-template-columns: 1fr; }
 }

@@ -819,18 +819,34 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
 - Reiter **„KI-Agent“** (`wwwroot/boerse/spiel/agent.js`, Server `Services/Boerse/BoersenSpielAgent.cs`,
-  `partial class BoersenSpiel`): handelt EIN Wertpapier nach drei Schwellen in Prozent, die der Nutzer
-  einstellt – kein Sprachmodell, eine nachvollziehbare Regel. Gemessen wird ab `RefPrice` (beim Anlegen
-  eingepegelt, nach jedem Verkauf neu). Kaufschwelle → Market-Kauf für `Amount`; weitere Käufe erst,
-  wenn der Kurs erneut um denselben Abstand unter den letzten Kauf fällt, höchstens `MaxSteps` mal.
-  Gewinnmitnahme/Verlustgrenze messen gegen den eigenen Einstand (`HeldCost/HeldQty`) und verkaufen alles.
+  Satzübersetzer `Services/Boerse/BoersenAgentSatz.cs`, Probelauf `Services/Boerse/BoersenSpielProbelauf.cs`,
+  alle `partial class BoersenSpiel`): handelt EIN Wertpapier nach **Sätzen, die der Nutzer schreibt** –
+  kein Sprachmodell, sondern ein fester Wortschatz, der jeden Satz in eine `BoersenAgentRegel` übersetzt
+  und ihn in `Klartext` zurückerklärt („So verstehe ich das“, API `/boerse/api/agent/saetze`).
+  Ein Satz hat vier Teile: kaufen/verkaufen · woran gemessen wird (`Mass`: `einstand`, `bezug`,
+  `letzterkauf`, `tag` = Tagesveränderung, `hoch52`, `tief52`, `kurs` = fester Kurs) · über oder unter
+  (`Hoch`) · Prozent oder Kurs; beim Verkauf zusätzlich `Anteil` („die Hälfte“), beim Kauf `Einsatz`
+  („für 200 Euro“). Höchstens 8 Sätze je Agent. **Verkaufssätze haben Vorrang**, innerhalb einer Seite
+  gilt der erste Satz (`AgentSchritt` → `RegelGrund`); der auslösende Satz steht wörtlich im Tagebuch.
+  `RefPrice` wird beim Anlegen eingepegelt und nach vollständigem Verkauf neu gesetzt; Teilverkäufe
+  lassen die Runde weiterlaufen. `MaxSteps` begrenzt die Nachkäufe wie bisher.
   Betriebsart `ask` (Vorgabe) legt nur einen Vorschlag vor (30 min gültig, `Pending`), `auto` handelt selbst.
   Eigene Buchhaltung: der Agent verkauft nie mehr Stücke, als er selbst gekauft hat; `AgentNachtragen`
   hält sie mit der echten Position in Deckung und bucht Orders nach, die erst zur Börsenöffnung liefen
   (`OpenOrders`). Solange eine eigene Order offen ist oder ein Vorschlag wartet, legt er nichts Neues an.
   Höchstens 10 Agenten, einer je Wertpapier. Alles liegt im JSON-Spielstand (`BoersenStand.Agents`),
-  keine Schemaänderung. API: `/boerse/api/agent`, `/agent/loeschen`, `/agent/pegeln`, `/agent/vorschlag`.
-  Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
+  keine Schemaänderung; **alte Agenten ohne Sätze** bekommen beim Laden aus ihren drei alten Prozentfeldern
+  drei Sätze (`BoersenAgentSatz.Nachruesten`, aufgerufen in `BoersenSpiel.EintragAsync`/`AlleLadenAsync`).
+  API: `/boerse/api/agent`, `/agent/loeschen`, `/agent/pegeln`, `/agent/vorschlag`, `/agent/saetze`,
+  `/agent/probelauf`. Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
+- **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
+  dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
+  mit `period1`/`period2`; Takt 5m/15m/60m – nur die jüngste Vergangenheit – oder 1d/1wk/1mo beliebig weit zurück).
+  **Kein Blick in die Zukunft:** je Takt wird ein `Kurs`-Schnappschuss nur aus den Kerzen 0..i gebaut
+  (Schlusskurs, Tagesveränderung gegen den letzten Schluss eines früheren Tages, 52-Wochen-Hoch/-Tief
+  aus dem gesehenen Fenster), damit entscheidet derselbe `AgentSchritt` wie im Ernstfall; gehandelt wird
+  zum Schlusskurs desselben Takts. Ergebnis: Endwert, Rendite gegen „nur halten“, größter Rückschlag,
+  Treffer je Satz, jeder einzelne Handel mit Begründung, Depotkurve. Ändert und speichert nichts.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

@@ -1,0 +1,338 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace Karteikarten_WebApp.Services.Boerse;
+
+// Probelauf des KI-Agenten auf alten Kursen („Rückspiel“, Reiter „KI-Agent“).
+//
+// Der Agent bekommt denselben Code zu sehen wie im Ernstfall: AgentSchritt prüft seine Sätze,
+// Stück für Stück. Nur die Kurse kommen aus der Vergangenheit.
+//
+// ───── Warum der Agent nicht in die Zukunft sehen kann ─────
+// Entscheidend ist, dass das Ergebnis nicht geschönt wird. Deshalb bekommt der Agent nie die
+// Kursreihe in die Hand, sondern je Takt genau einen zusammengebauten Kurs-Schnappschuss
+// (BoersenKurse.Kurs), der ausschließlich aus den Kerzen 0..i stammt:
+//
+//   • Kurs            = Schlusskurs der Kerze i (mehr weiß er nicht, auch nicht Hoch/Tief danach)
+//   • Tagesveränderung= gegen den letzten Schlusskurs eines früheren Kalendertags
+//   • 52-Wochen-Hoch/-Tief = Höchst-/Tiefstwert der bereits gesehenen Kerzen der letzten 365 Tage
+//
+// Gehandelt wird zum Schlusskurs derselben Kerze – also zu dem Kurs, den der Agent im Moment der
+// Entscheidung vor sich hatte. Kein einziger Wert aus der Zukunft geht in eine Entscheidung ein.
+//
+// ───── Taktung ─────
+// Einmal je Kerze wird der Agent gefragt. Der Takt ist der Kerzenabstand und steht im Ergebnis:
+// „1 Tag“ heißt einmal je Börsentag zum Schlusskurs, „5 Minuten“ alle fünf Minuten. Im laufenden
+// Spiel fragt ihn der Motor alle 20 Sekunden; feiner als fünf Minuten gibt es historisch aber
+// keine Kurse, deshalb ist 5 Minuten der feinste Probelauf.
+//
+// Der Probelauf rührt das Depot nicht an: Er legt weder Orders an noch speichert er etwas. Der
+// Spielstand wird nur gelesen, um mit denselben Gebühren und derselben Währung zu rechnen.
+
+public sealed partial class BoersenSpiel
+{
+    /// <summary>Takt des Probelaufs: Anzeigename, Yahoo-Intervall, wie weit er zurückreicht (Tage).</summary>
+    private static readonly Dictionary<string, (string Name, string Intervall, int MaxTageZurueck)> Takte = new()
+    {
+        ["5m"] = ("5 Minuten", "5m", 55),
+        ["15m"] = ("15 Minuten", "15m", 55),
+        ["60m"] = ("1 Stunde", "60m", 700),
+        ["1d"] = ("1 Tag", "1d", 100_000),
+        ["1wk"] = ("1 Woche", "1wk", 100_000),
+        ["1mo"] = ("1 Monat", "1mo", 100_000),
+    };
+
+    private const int MaxKerzen = 20_000;
+    private const int MaxPunkte = 400;
+    private const int MaxHandel = 300;
+
+    /// <summary>Ein Handel im Probelauf – genau wie eine Zeile im Tagebuch, nur eben rückblickend.</summary>
+    private sealed class ProbeHandel
+    {
+        public double Ts { get; init; }
+        public string Side { get; init; } = "";
+        public double Price { get; init; }
+        public double Qty { get; init; }
+        public double Amount { get; init; }
+        public double Fee { get; init; }
+        public double? Round { get; init; }
+        public string Satz { get; init; } = "";
+        public string Reason { get; init; } = "";
+        public int Step { get; init; }
+    }
+
+    /// <summary>
+    /// Lässt die Sätze eines Agenten auf einem alten Zeitraum laufen und gibt zurück, was dabei
+    /// herausgekommen wäre. Verändert nichts.
+    /// </summary>
+    public async Task<object> ProbelaufAsync(string nutzer, JsonObject d)
+    {
+        var (_, s) = await SpielAsync(nutzer);
+        var waehrung = s.Settings.Currency;
+
+        // ── Eingaben ──
+        var regeln = BoersenAgentSatz.LesenAlle(d["saetze"] switch
+        {
+            JsonArray arr => arr.Select(x => x?.GetValue<string>() ?? "").ToList(),
+            JsonValue v when v.TryGetValue<string>(out var text) => text.Split('\n').ToList(),
+            _ => [],
+        });
+        var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
+        var betrag = Pflicht(d["amount"], "Einsatz je Stufe");
+        if (betrag is < 1 or > 1e9) throw new BoersenFehler("Der Einsatz je Stufe muss zwischen 1 und 1.000.000.000 liegen");
+        var start = Zahl(d["start"], "Startguthaben", pflicht: false) ?? Math.Max(betrag * 4, 10000);
+        if (start is < 1 or > 1e9) throw new BoersenFehler("Das Startguthaben muss zwischen 1 und 1.000.000.000 liegen");
+        var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
+        if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
+
+        var taktSchluessel = Text(d, "takt") ?? "1d";
+        if (!Takte.TryGetValue(taktSchluessel, out var takt))
+            throw new BoersenFehler("Takt: 5m, 15m, 60m, 1d, 1wk oder 1mo");
+
+        var von = Datum(d, "von") ?? DateTimeOffset.UtcNow.AddYears(-1);
+        var bis = Datum(d, "bis") ?? DateTimeOffset.UtcNow;
+        if (bis <= von) throw new BoersenFehler("Das Ende des Zeitraums muss nach dem Anfang liegen");
+        if (von < new DateTimeOffset(1970, 1, 2, 0, 0, 0, TimeSpan.Zero))
+            throw new BoersenFehler("So weit zurück gibt es keine Kurse");
+        if (bis > DateTimeOffset.UtcNow) bis = DateTimeOffset.UtcNow;
+        var tageZurueck = (DateTimeOffset.UtcNow - von).TotalDays;
+        if (tageZurueck > takt.MaxTageZurueck)
+            throw new BoersenFehler($"Im Takt „{takt.Name}“ reicht der Kursdienst nur rund "
+                + $"{takt.MaxTageZurueck} Tage zurück. Für ältere Zeiträume den Takt „1 Tag“, „1 Woche“ oder „1 Monat“ wählen.");
+
+        // ── Kurse holen (einmal, danach sieht sie nur noch die Schleife) ──
+        List<Kerze> kerzen;
+        BoersenMeta meta;
+        try
+        {
+            (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym, von.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
+        }
+        catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
+        if (kerzen.Count < 5)
+            throw new BoersenFehler("Für diesen Zeitraum und Takt gibt es zu wenige Kurse – längeren Zeitraum oder gröberen Takt wählen");
+        if (kerzen.Count > MaxKerzen) kerzen = kerzen.Skip(kerzen.Count - MaxKerzen).ToList();
+        var fx = await BoersenKurse.FxAsync(meta.Currency, waehrung);
+
+        // ── Der Agent, wie er in diesem Probelauf gelebt hätte ──
+        var agent = new BoersenAgent
+        {
+            Id = "probe", Symbol = sym, Name = meta.Name, Currency = meta.Currency,
+            Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
+            Regeln = regeln, RefPrice = kerzen[0].Close * fx, RefAt = kerzen[0].Ts,
+        };
+
+        var geld = start;
+        var gebuehren = 0.0;
+        var handel = new List<ProbeHandel>();
+        var punkte = new List<double[]>();          // [Ts, Depotwert, Kurs]
+        var runden = new List<double>();
+        var uebersprungen = 0;
+        string? letzterHinweis = null;
+
+        double hoch52 = 0, tief52 = 0;
+        var fenster = new Queue<Kerze>();           // nur gesehene Kerzen der letzten 365 Tage
+        double? vortagSchluss = null;
+        var vortagTag = DateTimeOffset.FromUnixTimeSeconds((long)kerzen[0].Ts).UtcDateTime.Date;
+        var bruch = s.Settings.Fractional || meta.Type == "CRYPTOCURRENCY";
+
+        for (var i = 0; i < kerzen.Count; i++)
+        {
+            var k = kerzen[i];
+            var kurs = k.Close * fx;
+            if (kurs <= 0) continue;
+
+            // 52-Wochen-Fenster: ausschließlich aus bereits gesehenen Kerzen
+            fenster.Enqueue(k);
+            while (fenster.Count > 0 && k.Ts - fenster.Peek().Ts > 365 * 86400) fenster.Dequeue();
+            hoch52 = fenster.Max(x => x.High);
+            tief52 = fenster.Min(x => x.Low);
+
+            // Tagesveränderung: gegen den letzten Schlusskurs eines früheren Kalendertags
+            var tag = DateTimeOffset.FromUnixTimeSeconds((long)k.Ts).UtcDateTime.Date;
+            if (tag != vortagTag)
+            {
+                vortagSchluss = i > 0 ? kerzen[i - 1].Close : null;
+                vortagTag = tag;
+            }
+            else if (i == 0) vortagSchluss = null;
+
+            var q = new Kurs
+            {
+                Symbol = sym, Name = meta.Name, Currency = meta.Currency, Type = meta.Type,
+                Price = k.Close, PriceBase = kurs, Fx = fx, Open = true, Time = k.Ts,
+                PrevClose = vortagSchluss,
+                Change = vortagSchluss is double vs ? k.Close - vs : null,
+                ChangePct = vortagSchluss is double vs2 && vs2 != 0 ? (k.Close - vs2) / vs2 * 100 : null,
+                W52h = hoch52 > 0 ? hoch52 : null,
+                W52l = tief52 > 0 ? tief52 : null,
+            };
+
+            // Genau dieselbe Prüfung wie im Ernstfall
+            if (AgentSchritt(s, agent, kurs, q) is { } schritt)
+            {
+                var regel = schritt.Regel;
+                regel.Treffer++;
+                regel.Zuletzt = k.Ts;
+                if (schritt.Seite == "buy")
+                {
+                    var einsatz = regel.Einsatz ?? agent.Amount;
+                    var stueck = AgentStueck(s, einsatz, kurs, meta.Type);
+                    var brutto = stueck * kurs;
+                    var gebuehr = Gebuehr(s, brutto);
+                    if (stueck <= Eps)
+                    {
+                        uebersprungen++;
+                        letzterHinweis = bruch ? "Einsatz deckt die Gebühr nicht"
+                            : "Einsatz reichte nicht für ein ganzes Stück (Bruchstücke in den Einstellungen erlauben)";
+                    }
+                    else if (brutto + gebuehr > geld + 0.005)
+                    {
+                        uebersprungen++;
+                        letzterHinweis = "Guthaben reichte für einen Nachkauf nicht aus";
+                    }
+                    else
+                    {
+                        geld -= brutto + gebuehr;
+                        gebuehren += gebuehr;
+                        agent.HeldQty += stueck;
+                        agent.HeldCost += brutto + gebuehr;
+                        agent.LastBuyPrice = kurs;
+                        agent.Steps++;
+                        agent.Buys++;
+                        if (handel.Count < MaxHandel)
+                            handel.Add(new ProbeHandel
+                            {
+                                Ts = k.Ts, Side = "buy", Price = kurs, Qty = stueck, Amount = brutto + gebuehr,
+                                Fee = gebuehr, Satz = regel.Satz, Reason = schritt.Grund, Step = agent.Steps,
+                            });
+                    }
+                }
+                else
+                {
+                    var gewollt = agent.HeldQty * Math.Clamp(regel.Anteil, 1, 100) / 100.0;
+                    if (agent.HeldQty - gewollt <= Eps) gewollt = agent.HeldQty;
+                    var menge = bruch ? Math.Floor(gewollt * 1e6) / 1e6 : Math.Floor(gewollt);
+                    if (menge <= Eps) { uebersprungen++; letzterHinweis = "Der Anteil ergab weniger als ein ganzes Stück"; }
+                    else
+                    {
+                        var brutto = menge * kurs;
+                        var gebuehr = Gebuehr(s, brutto);
+                        var erloes = brutto - gebuehr;
+                        var kosten = agent.HeldCost * Math.Min(1, menge / agent.HeldQty);
+                        var runde = erloes - kosten;
+                        geld += erloes;
+                        gebuehren += gebuehr;
+                        agent.Realized += runde;
+                        agent.HeldQty -= menge;
+                        agent.HeldCost -= kosten;
+                        agent.Sells++;
+                        runden.Add(runde);
+                        if (agent.HeldQty <= Eps)
+                        {
+                            agent.HeldQty = 0; agent.HeldCost = 0; agent.Steps = 0;
+                            agent.LastBuyPrice = null; agent.RefPrice = kurs; agent.RefAt = k.Ts;
+                        }
+                        if (handel.Count < MaxHandel)
+                            handel.Add(new ProbeHandel
+                            {
+                                Ts = k.Ts, Side = "sell", Price = kurs, Qty = menge, Amount = erloes,
+                                Fee = gebuehr, Round = runde, Satz = regel.Satz, Reason = schritt.Grund,
+                            });
+                    }
+                }
+            }
+
+            punkte.Add([k.Ts, geld + agent.HeldQty * kurs, kurs]);
+        }
+
+        // ── Auswertung ──
+        if (punkte.Count == 0) throw new BoersenFehler("Für diesen Zeitraum gibt es keine brauchbaren Kurse");
+        var letzter = punkte[^1];
+        var endwert = letzter[1];
+        var ersterKurs = punkte[0][2];
+        var letzterKurs = letzter[2];
+        // Nur-Halten zum Vergleich: am ersten Takt alles hinein, Gebühr wie üblich, bis zum Ende liegen lassen
+        var haltenStueck = (start - Gebuehr(s, start)) / ersterKurs;
+        var haltenEnde = haltenStueck * letzterKurs;
+
+        // Größter Rückschlag der Depotkurve
+        double spitze = punkte[0][1], rueckschlag = 0;
+        foreach (var pkt in punkte)
+        {
+            spitze = Math.Max(spitze, pkt[1]);
+            if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - pkt[1]) / spitze * 100);
+        }
+
+        return new
+        {
+            symbol = sym,
+            name = meta.Name,
+            currency = waehrung,
+            handelswaehrung = meta.Currency,
+            fx,
+            takt = takt.Name,
+            taktSchluessel,
+            von = punkte[0][0],
+            bis = letzter[0],
+            schritte = punkte.Count,
+            // So wurde gerechnet – gehört zum Ergebnis, damit niemand es für einen Blick in die Zukunft hält
+            hinweis = $"Der Agent wurde {punkte.Count:N0} Mal gefragt (einmal je {takt.Name}) und sah dabei "
+                + "immer nur die Kurse bis zum jeweiligen Zeitpunkt. Gehandelt wurde zum Schlusskurs des Takts, "
+                + "Gebühren und Währung nach deinen Einstellungen. Dein Depot bleibt unberührt.",
+            start,
+            endwert,
+            rendite = start > 0 ? (endwert - start) / start * 100 : 0,
+            halten = haltenEnde,
+            haltenRendite = start > 0 ? (haltenEnde - start) / start * 100 : 0,
+            kursRendite = ersterKurs > 0 ? (letzterKurs - ersterKurs) / ersterKurs * 100 : 0,
+            geld,
+            bestand = agent.HeldQty,
+            bestandWert = agent.HeldQty * letzterKurs,
+            einstand = agent.HeldQty > Eps ? agent.HeldCost / agent.HeldQty : (double?)null,
+            realisiert = agent.Realized,
+            kaeufe = agent.Buys,
+            verkaeufe = agent.Sells,
+            gebuehren,
+            uebersprungen,
+            letzterHinweis,
+            rueckschlag,
+            runden = runden.Count,
+            gewinnRunden = runden.Count(x => x > 0),
+            besteRunde = runden.Count > 0 ? runden.Max() : (double?)null,
+            schlechtesteRunde = runden.Count > 0 ? runden.Min() : (double?)null,
+            regeln = agent.Regeln.Select(r => new
+            {
+                satz = r.Satz, klartext = r.Klartext, side = r.Side, treffer = r.Treffer,
+            }),
+            handel = handel.Select(h => new
+            {
+                ts = h.Ts, side = h.Side, price = h.Price, qty = h.Qty, amount = h.Amount,
+                fee = h.Fee, round = h.Round, satz = h.Satz, reason = h.Reason, step = h.Step,
+            }),
+            handelGekuerzt = agent.Buys + agent.Sells > handel.Count,
+            punkte = Ausduennen(punkte),
+        };
+    }
+
+    /// <summary>Die Depotkurve auf höchstens <see cref="MaxPunkte"/> Punkte eindampfen.</summary>
+    private static List<double[]> Ausduennen(List<double[]> punkte)
+    {
+        if (punkte.Count <= MaxPunkte) return punkte;
+        var schritt = (double)punkte.Count / MaxPunkte;
+        var aus = new List<double[]>(MaxPunkte + 1);
+        for (var i = 0; i < MaxPunkte; i++) aus.Add(punkte[(int)(i * schritt)]);
+        aus.Add(punkte[^1]);
+        return aus;
+    }
+
+    /// <summary>Ein Datum „JJJJ-MM-TT“ aus der Anfrage.</summary>
+    private static DateTimeOffset? Datum(JsonObject d, string name)
+    {
+        var text = Text(d, name);
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (!DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t))
+            throw new BoersenFehler($"„{text}“ ist kein Datum in der Form JJJJ-MM-TT");
+        return new DateTimeOffset(t, TimeSpan.Zero);
+    }
+}

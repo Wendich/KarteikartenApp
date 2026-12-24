@@ -1491,7 +1491,13 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => { await s.SparplanLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
     boerse.MapPost("/sparplan/jetzt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.SparplanJetztAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
-    // KI-Agent (Services/Boerse/BoersenSpielAgent.cs): handelt nach selbst eingestellten Schwellen
+    // KI-Agent (Services/Boerse/BoersenSpielAgent.cs): handelt nach Sätzen, die der Nutzer schreibt
+    boerse.MapPost("/agent/saetze", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel _s) =>
+        BoerseAusfuehren(c, async _ =>
+            Karteikarten_WebApp.Services.Boerse.BoersenSpiel.SaetzePruefen(await BoerseDaten(c))));
+    // Probelauf auf alten Kursen (Services/Boerse/BoersenSpielProbelauf.cs), ohne Blick in die Zukunft
+    boerse.MapPost("/agent/probelauf", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.ProbelaufAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

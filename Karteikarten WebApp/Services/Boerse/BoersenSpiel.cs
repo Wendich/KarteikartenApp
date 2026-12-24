@@ -55,7 +55,12 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var zeile = await db.BoersenDepots.AsNoTracking().FirstOrDefaultAsync(d => d.UserId == nutzer);
-            e = new Eintrag { Stand = zeile is null ? null : JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json) };
+            e = new Eintrag
+            {
+                // Nachruesten: Agenten aus der Zeit vor den Sätzen bekommen ihre Sätze.
+                Stand = zeile is null ? null
+                    : BoersenAgentSatz.Nachruesten(JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json)),
+            };
             _cache[nutzer] = e;
             return e;
         }
@@ -76,7 +81,10 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 if (_cache.ContainsKey(zeile.UserId)) continue;
                 try
                 {
-                    _cache[zeile.UserId] = new Eintrag { Stand = JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json) };
+                    _cache[zeile.UserId] = new Eintrag
+                    {
+                        Stand = BoersenAgentSatz.Nachruesten(JsonSerializer.Deserialize<BoersenStand>(zeile.Daten, Json)),
+                    };
                 }
                 catch (JsonException ex)
                 {

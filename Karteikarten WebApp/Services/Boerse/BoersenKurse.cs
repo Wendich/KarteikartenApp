@@ -359,27 +359,60 @@ public static partial class BoersenKurse
         var m = r.TryGetProperty("meta", out var mm) ? mm : default;
         var meta = MetaLesen(sym, m);
         var div = meta.Div;
-        var aus = new List<Kerze>();
-        if (r.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.Array
-            && r.TryGetProperty("indicators", out var ind) && ind.TryGetProperty("quote", out var qa)
-            && qa.ValueKind == JsonValueKind.Array && qa.GetArrayLength() > 0)
-        {
-            var q = qa[0];
-            double? Wert(string feld, int i) =>
-                q.TryGetProperty(feld, out var a) && a.ValueKind == JsonValueKind.Array && i < a.GetArrayLength()
-                && a[i].ValueKind == JsonValueKind.Number ? a[i].GetDouble() : null;
-            for (var i = 0; i < ts.GetArrayLength(); i++)
-            {
-                if (Wert("open", i) is not double o || Wert("high", i) is not double h
-                    || Wert("low", i) is not double l || Wert("close", i) is not double cl) continue;
-                aus.Add(new Kerze(ts[i].GetDouble(), o / div, h / div, l / div, cl / div));
-            }
-        }
+        var aus = KerzenLesen(r, div);
         KerzenCache[schluessel] = (jetzt, aus);
         MetaCache[sym] = (jetzt, meta);
         PreisAusMeta(sym, m, div, jetzt, ueberschreiben: true);
         return aus;
     }
+
+    /// <summary>Die OHLC-Reihe aus einer Chart-Antwort. Lücken (null-Werte) werden übersprungen.</summary>
+    private static List<Kerze> KerzenLesen(JsonElement r, double div)
+    {
+        var aus = new List<Kerze>();
+        if (!r.TryGetProperty("timestamp", out var ts) || ts.ValueKind != JsonValueKind.Array
+            || !r.TryGetProperty("indicators", out var ind) || !ind.TryGetProperty("quote", out var qa)
+            || qa.ValueKind != JsonValueKind.Array || qa.GetArrayLength() == 0) return aus;
+        var q = qa[0];
+        double? Wert(string feld, int i) =>
+            q.TryGetProperty(feld, out var a) && a.ValueKind == JsonValueKind.Array && i < a.GetArrayLength()
+            && a[i].ValueKind == JsonValueKind.Number ? a[i].GetDouble() : null;
+        for (var i = 0; i < ts.GetArrayLength(); i++)
+        {
+            if (Wert("open", i) is not double o || Wert("high", i) is not double h
+                || Wert("low", i) is not double l || Wert("close", i) is not double cl) continue;
+            aus.Add(new Kerze(ts[i].GetDouble(), o / div, h / div, l / div, cl / div));
+        }
+        return aus;
+    }
+
+    /// <summary>
+    /// Kerzen eines frei gewählten, auch lange zurückliegenden Zeitraums – die Grundlage des
+    /// Probelaufs. <paramref name="von"/> und <paramref name="bis"/> sind Unix-Sekunden,
+    /// <paramref name="intervall"/> ist eines von 5m, 15m, 60m, 1d, 1wk, 1mo. Yahoo liefert
+    /// Intraday-Takte nur für die jüngste Vergangenheit; dann kommt eine leere Liste zurück.
+    /// </summary>
+    public static async Task<(List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufAsync(
+        string sym, double von, double bis, string intervall)
+    {
+        var schluessel = $"{sym}|{intervall}|{(long)von}|{(long)bis}";
+        var jetzt = Jetzt();
+        if (VerlaufCache.TryGetValue(schluessel, out var c) && jetzt - c.Ts < 600) return (c.Kerzen, c.Meta);
+        var d = await HoleJsonAsync($"{Basis}/v8/finance/chart/{Uri.EscapeDataString(sym)}"
+            + $"?interval={intervall}&period1={(long)von}&period2={(long)bis}&includePrePost=false");
+        if (!d.TryGetProperty("chart", out var chart) || !chart.TryGetProperty("result", out var res)
+            || res.ValueKind != JsonValueKind.Array || res.GetArrayLength() == 0)
+            throw new ArgumentException($"Keine Kursdaten für {sym} in diesem Zeitraum");
+        var r = res[0];
+        var m = r.TryGetProperty("meta", out var mm) ? mm : default;
+        var meta = MetaLesen(sym, m);
+        var kerzen = KerzenLesen(r, meta.Div);
+        VerlaufCache[schluessel] = (jetzt, kerzen, meta);
+        if (VerlaufCache.Count > 60) VerlaufCache.Clear();
+        return (kerzen, meta);
+    }
+
+    private static readonly ConcurrentDictionary<string, (double Ts, List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufCache = new();
 
     public static async Task<object> ChartAsync(string sym, string? zeitraum)
     {

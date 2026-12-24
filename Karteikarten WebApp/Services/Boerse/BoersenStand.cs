@@ -51,6 +51,10 @@ public sealed class BoersenAgentVorschlag
     public double Price { get; set; }
     /// <summary>Einsatz in der Spielwährung (nur beim Kauf, inkl. Gebühr).</summary>
     public double Amount { get; set; }
+    /// <summary>Wie viel Prozent des eigenen Bestands verkauft werden sollen (nur beim Verkauf).</summary>
+    public double Anteil { get; set; } = 100;
+    /// <summary>Der Satz, aus dem der Vorschlag entstanden ist.</summary>
+    public string Satz { get; set; } = "";
     public string Reason { get; set; } = "";
 }
 
@@ -61,6 +65,38 @@ public sealed class BoersenAgentNotiz
     /// <summary>„buy“, „sell“, „ask“, „skip“ oder „info“ – nur zum Einfärben.</summary>
     public string Kind { get; set; } = "info";
     public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// Eine Regel des KI-Agenten, geschrieben als deutscher Satz („wenn der Kurs aktuell über 5 Prozent
+/// plus steht, verkaufen“). <c>BoersenAgentSatz.Lesen</c> übersetzt den Satz in diese Felder;
+/// gespeichert wird beides, damit der Nutzer seinen eigenen Wortlaut wiederfindet.
+/// </summary>
+public sealed class BoersenAgentRegel
+{
+    public string Id { get; set; } = "";
+    /// <summary>Der Satz, wie der Nutzer ihn geschrieben hat.</summary>
+    public string Satz { get; set; } = "";
+    /// <summary>So hat der Agent den Satz verstanden – in einem geraden Satz zum Gegenlesen.</summary>
+    public string Klartext { get; set; } = "";
+    /// <summary>„buy“ oder „sell“.</summary>
+    public string Side { get; set; } = "sell";
+    /// <summary>Woran gemessen wird: tag, einstand, bezug, letzterkauf, kurs, hoch52, tief52.</summary>
+    public string Mass { get; set; } = "einstand";
+    /// <summary>true: der Kurs muss über der Schwelle liegen, false: darunter.</summary>
+    public bool Hoch { get; set; } = true;
+    /// <summary>Prozentsatz oder – bei <see cref="Absolut"/> – ein Kurs in der Spielwährung.</summary>
+    public double Wert { get; set; }
+    /// <summary>true: <see cref="Wert"/> ist ein fester Kurs, kein Prozentsatz.</summary>
+    public bool Absolut { get; set; }
+    /// <summary>Verkauf: wie viel Prozent des eigenen Bestands (100 = alles).</summary>
+    public double Anteil { get; set; } = 100;
+    /// <summary>Kauf: Einsatz statt des allgemeinen Einsatzes je Stufe.</summary>
+    public double? Einsatz { get; set; }
+    public bool Aktiv { get; set; } = true;
+    /// <summary>Wie oft dieser Satz schon gegriffen hat.</summary>
+    public int Treffer { get; set; }
+    public double? Zuletzt { get; set; }
 }
 
 /// <summary>
@@ -76,11 +112,19 @@ public sealed class BoersenAgent
     public string? Currency { get; set; }
     /// <summary>Einsatz je Kaufstufe in der Spielwährung, Gebühr eingeschlossen.</summary>
     public double Amount { get; set; }
-    /// <summary>Kaufen, sobald der Kurs um so viel Prozent unter den Bezugskurs fällt.</summary>
+    /// <summary>
+    /// Die Sätze, nach denen der Agent handelt. Verkaufssätze haben immer Vorrang vor Kaufsätzen;
+    /// innerhalb einer Seite gilt der erste Satz, der greift.
+    /// </summary>
+    public List<BoersenAgentRegel> Regeln { get; set; } = [];
+
+    // Die drei festen Bemaßungen von früher. Sie werden nur noch gelesen: alte Spielstände ohne
+    // Sätze bekommen daraus beim ersten Laden ihre drei Sätze (BoersenAgentSatz.Nachruesten).
+    /// <summary>Alt: kaufen, sobald der Kurs um so viel Prozent unter den Bezugskurs fällt.</summary>
     public double BuyDropPct { get; set; } = 3;
-    /// <summary>Verkaufen, sobald der Kurs um so viel Prozent ueber dem eigenen Einstand liegt.</summary>
+    /// <summary>Alt: verkaufen, sobald der Kurs um so viel Prozent über dem eigenen Einstand liegt.</summary>
     public double TakeProfitPct { get; set; } = 6;
-    /// <summary>Verkaufen, sobald der Kurs um so viel Prozent unter den Einstand fällt. 0 = aus.</summary>
+    /// <summary>Alt: verkaufen, sobald der Kurs um so viel Prozent unter den Einstand fällt. 0 = aus.</summary>
     public double StopLossPct { get; set; } = 10;
     /// <summary>Wie oft der Agent höchstens nachkauft, bevor er auf den Verkauf wartet (1–10).</summary>
     public int MaxSteps { get; set; } = 3;

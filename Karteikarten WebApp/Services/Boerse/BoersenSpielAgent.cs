@@ -4,23 +4,29 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 // KI-Agent des Börsenspiels (Reiter „KI-Agent“, wwwroot/boerse/spiel/agent.js).
 //
-// Der Agent ist kein Sprachmodell, sondern eine Regel, die der Nutzer selbst einpegelt: Er misst
-// alles vom Bezugskurs aus (RefPrice) und handelt nach drei Bemaßungen in Prozent –
-// Kaufschwelle, Gewinnmitnahme, Verlustgrenze. Deshalb ist jede Entscheidung nachvollziehbar
-// und steht wörtlich im Tagebuch des Agenten.
+// Der Agent ist kein Sprachmodell, sondern eine Handvoll Sätze, die der Nutzer selbst schreibt:
 //
-// Ablauf einer Runde:
-//   1. Kurs fällt um BuyDropPct unter den Bezugskurs   → Kauf für Amount (Stufe 1).
-//   2. Kurs fällt erneut um BuyDropPct unter den letzten Kaufkurs → nächste Stufe, bis MaxSteps.
-//   3. Kurs steht TakeProfitPct über dem eigenen Einstand → alles verkaufen, Runde zu Ende.
-//      Oder: Kurs steht StopLossPct unter dem Einstand → alles verkaufen, Runde zu Ende.
-//   4. Nach dem Verkauf wird der Bezugskurs auf den Verkaufskurs neu eingepegelt.
+//     „Wenn der Kurs aktuell über 5 Prozent plus steht, verkaufen“
+//     „Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt“
+//
+// BoersenAgentSatz.Lesen übersetzt jeden Satz in eine Regel und schreibt zurück, wie er ihn
+// verstanden hat; der Nutzer liest gegen, bevor der Agent loslegt. Alle 20 Sekunden – einmal je
+// Motordurchlauf – holt der Agent den Kurs und geht seine Sätze durch. Verkaufssätze haben Vorrang
+// vor Kaufsätzen, innerhalb einer Seite gilt der erste Satz, der greift. Jede Entscheidung steht
+// mitsamt dem auslösenden Satz und den Zahlen im Tagebuch.
+//
+// Gemessen wird je nach Satz am eigenen Einstand, am Bezugskurs, am letzten eigenen Kauf, an der
+// Tagesveränderung, am 52-Wochen-Hoch/-Tief oder an einem festen Kurs. „Stufen“ begrenzt weiterhin,
+// wie oft der Agent in einer Runde nachkauft; nach dem vollständigen Verkauf wird der Bezugskurs
+// auf den Verkaufskurs neu eingepegelt und die nächste Runde beginnt.
 //
 // Betriebsart „ask“ (Vorgabe): Der Agent handelt nicht selbst, sondern legt einen Vorschlag vor,
 // den der Nutzer im Reiter bestätigt oder verwirft. Betriebsart „auto“: Er legt die Order selbst an.
 //
 // Der Agent führt eigene Buchhaltung (HeldQty/HeldCost) und verkauft nie mehr Stücke, als er
 // selbst gekauft hat – eine von Hand aufgebaute Position im selben Wertpapier bleibt unangetastet.
+//
+// Den Probelauf auf alte Kurse (ohne Blick in die Zukunft) hat BoersenSpielProbelauf.cs.
 
 public sealed partial class BoersenSpiel
 {
@@ -50,14 +56,71 @@ public sealed partial class BoersenSpiel
     /// Stückzahl für eine Kaufstufe. <paramref name="kursBasis"/> ist der Kurs in der Spielwährung
     /// (Kurs.PriceBase), nicht in der Handelswährung – deshalb hier KEIN zweites Mal mit Fx rechnen.
     /// </summary>
-    private static double AgentStueck(BoersenStand s, BoersenAgent a, double kursBasis, string typ)
+    private static double AgentStueck(BoersenStand s, double betrag, double kursBasis, string typ)
     {
-        var netto = a.Amount - Gebuehr(s, a.Amount);
+        var netto = betrag - Gebuehr(s, betrag);
         if (netto <= 0 || kursBasis <= 0) return 0;
         var bruch = s.Settings.Fractional || typ == "CRYPTOCURRENCY";
         // kleiner Puffer (0,5 %) für die Kursbewegung bis zur Ausführung
         var stueck = netto / (kursBasis * 1.005);
         return bruch ? Math.Floor(stueck * 1e6) / 1e6 : Math.Floor(stueck);
+    }
+
+    /// <summary>
+    /// Liest die Sätze aus dem Anfragekörper – als Liste oder als ein Textfeld mit Zeilenumbrüchen.
+    /// Gibt null zurück, wenn gar kein Feld „saetze“ geschickt wurde (dann bleibt alles, wie es ist).
+    /// </summary>
+    private static List<BoersenAgentRegel>? SaetzeLesen(JsonNode? knoten)
+    {
+        var zeilen = knoten switch
+        {
+            JsonArray arr => arr.Select(x => x?.GetValue<string>() ?? "").ToList(),
+            JsonValue v when v.TryGetValue<string>(out var text) => text.Split('\n').ToList(),
+            _ => null,
+        };
+        return zeilen is null ? null : BoersenAgentSatz.LesenAlle(zeilen);
+    }
+
+    /// <summary>
+    /// Sätze nur prüfen und zurückerklären, ohne etwas zu ändern – dahinter steht das Feld
+    /// „So verstehe ich das“ im Reiter.
+    /// </summary>
+    public static object SaetzePruefen(JsonObject d)
+    {
+        var zeilen = d["saetze"] switch
+        {
+            JsonArray arr => arr.Select(x => x?.GetValue<string>() ?? "").ToList(),
+            JsonValue v when v.TryGetValue<string>(out var text) => text.Split('\n').ToList(),
+            _ => new List<string>(),
+        };
+        var aus = new List<object>();
+        var verkauf = false;
+        var fehler = false;
+        foreach (var z in zeilen)
+        {
+            if (string.IsNullOrWhiteSpace(z)) continue;
+            try
+            {
+                var r = BoersenAgentSatz.Lesen(z);
+                if (r.Side == "sell") verkauf = true;
+                aus.Add(new
+                {
+                    satz = r.Satz, ok = true, klartext = r.Klartext, side = r.Side, mass = r.Mass,
+                    massName = BoersenAgentSatz.MassName(r.Mass), hoch = r.Hoch, wert = r.Wert,
+                    absolut = r.Absolut, anteil = r.Anteil, einsatz = r.Einsatz,
+                });
+            }
+            catch (BoersenFehler f)
+            {
+                fehler = true;
+                aus.Add(new { satz = z.Trim(), ok = false, fehler = f.Message });
+            }
+        }
+        var hinweis = aus.Count == 0 ? "Noch kein Satz geschrieben."
+            : fehler ? null
+            : !verkauf ? "Es fehlt ein Satz zum Verkaufen – sonst kauft der Agent nur und steigt nie aus."
+            : null;
+        return new { regeln = aus, hinweis, beispiele = BoersenAgentSatz.Beispiele };
     }
 
     // ───────────────────────────── Einstellen („einpegeln“) ─────────────────────────────
@@ -72,12 +135,11 @@ public sealed partial class BoersenSpiel
         if (betrag < 1) throw new BoersenFehler("Der Einsatz je Stufe muss mindestens 1 betragen");
         if (betrag > 1e9) throw new BoersenFehler("Der Einsatz ist zu groß");
 
-        var kaufen = Pflicht(d["buyDropPct"], "Kaufschwelle");
-        if (kaufen is < 0.1 or > 90) throw new BoersenFehler("Kaufschwelle: 0,1 bis 90 Prozent");
-        var gewinn = Pflicht(d["takeProfitPct"], "Gewinnmitnahme");
-        if (gewinn is < 0.1 or > 500) throw new BoersenFehler("Gewinnmitnahme: 0,1 bis 500 Prozent");
-        var verlust = Zahl(d["stopLossPct"], "Verlustgrenze", pflicht: false, positiv: false) ?? 0;
-        if (verlust != 0 && verlust is < 0.1 or > 90) throw new BoersenFehler("Verlustgrenze: 0,1 bis 90 Prozent (oder 0 für aus)");
+        // Die Sätze. Fehlen sie, bleiben die bisherigen stehen (die Tabelle schickt beim Pausieren
+        // nur die Felder, nicht die Sätze mit).
+        var regeln = SaetzeLesen(d["saetze"]);
+        if (id is null && regeln is null)
+            throw new BoersenFehler("Schreibe dem Agenten mindestens einen Satz, zum Beispiel: " + BoersenAgentSatz.Beispiele[0]);
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var art = Text(d, "mode") == "auto" ? "auto" : "ask";
@@ -116,12 +178,24 @@ public sealed partial class BoersenSpiel
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt");
+                AgentNotiz(agent, "info", "Sätze: " + string.Join(" / ", regeln!.Select(r => r.Satz)));
             }
             else agent = s.Agents.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Agent nicht gefunden");
 
             var warAktiv = agent.Active;
-            (agent.Amount, agent.BuyDropPct, agent.TakeProfitPct, agent.StopLossPct, agent.MaxSteps, agent.Mode, agent.Active)
-                = (Math.Round(betrag, 2), kaufen, gewinn, verlust, stufen, art, aktiv);
+            (agent.Amount, agent.MaxSteps, agent.Mode, agent.Active)
+                = (Math.Round(betrag, 2), stufen, art, aktiv);
+            if (regeln is not null)
+            {
+                var vorher = string.Join(" | ", agent.Regeln.Select(r => r.Satz));
+                agent.Regeln = regeln;
+                if (id is not null && vorher != string.Join(" | ", regeln.Select(r => r.Satz)))
+                {
+                    AgentNotiz(agent, "info", "Sätze geändert: " + string.Join(" / ", regeln.Select(r => r.Satz)));
+                    // Offene Vorschläge stammen noch aus den alten Sätzen.
+                    agent.Pending.Clear();
+                }
+            }
             if (id is not null && warAktiv != aktiv)
                 AgentNotiz(agent, "info", aktiv ? "Fortgesetzt" : "Pausiert");
             auftrag = Vormerken(e);
@@ -220,7 +294,9 @@ public sealed partial class BoersenSpiel
             }
             else
             {
-                meldung = AgentHandeln(s, agent, v.Side, kurs, q, v.Reason) ?? "Ausgeführt";
+                meldung = AgentHandeln(s, agent, v.Side, kurs, q, v.Reason,
+                    v.Side == "buy" && v.Amount > 0 ? v.Amount : agent.Amount,
+                    v.Anteil > 0 ? v.Anteil : 100) ?? "Ausgeführt";
                 getan = true;
             }
             Kuerzen(s);
@@ -236,7 +312,8 @@ public sealed partial class BoersenSpiel
     /// Legt die Order des Agenten an und schreibt seine eigene Buchhaltung fort.
     /// Gibt die Meldung zurück, die im Tagebuch steht. Aufruf immer unter lock(e).
     /// </summary>
-    private static string? AgentHandeln(BoersenStand s, BoersenAgent a, string seite, double kurs, Kurs q, string grund)
+    private static string? AgentHandeln(BoersenStand s, BoersenAgent a, string seite, double kurs, Kurs q,
+        string grund, double einsatz, double anteilPct)
     {
         var waehrung = s.Settings.Currency;
         if (a.OpenOrders.Count > 0)
@@ -254,7 +331,7 @@ public sealed partial class BoersenSpiel
         }
         if (seite == "buy")
         {
-            var stueck = AgentStueck(s, a, kurs, q.Type ?? "");
+            var stueck = AgentStueck(s, einsatz, kurs, q.Type ?? "");
             var verfuegbar = s.Cash - ReserviertesGeld(s);
             if (stueck <= 0)
             {
@@ -264,20 +341,20 @@ public sealed partial class BoersenSpiel
                 AgentNotiz(a, "skip", text);
                 return text;
             }
-            if (a.Amount > verfuegbar + 0.005)
+            if (einsatz > verfuegbar + 0.005)
             {
-                var text = $"Nicht genug Guthaben ({Fmt(a.Amount)} {waehrung} nötig, {Fmt(verfuegbar)} frei)";
+                var text = $"Nicht genug Guthaben ({Fmt(einsatz)} {waehrung} nötig, {Fmt(verfuegbar)} frei)";
                 AgentNotiz(a, "skip", text);
                 return text;
             }
-            var o = NeueOrder(a.Symbol, a.Name, q.Currency, "buy", "market", stueck, reserviert: a.Amount);
+            var o = NeueOrder(a.Symbol, a.Name, q.Currency, "buy", "market", stueck, reserviert: einsatz);
             o.Agent = a.Id;
             s.Orders.Add(o);
             if (q.Open || s.Settings.AfterHours)
                 OrderVerarbeiten(s, o, [new Kerze(BoersenKurse.Jetzt(), handel, handel, handel, handel, Pseudo: true)], q.Fx);
             if (o.Status == "filled")
             {
-                var text = AgentKaufBuchen(s, a, o) + $" – {grund}";
+                var text = AgentKaufBuchen(s, a, o, einsatz) + $" – {grund}";
                 AgentNotiz(a, "buy", text);
                 return text;
             }
@@ -298,10 +375,14 @@ public sealed partial class BoersenSpiel
         // Verkaufen: nie mehr als die eigenen Stücke und nie mehr, als tatsächlich frei ist
         var frei = s.Positions.TryGetValue(a.Symbol, out var pos)
             ? Math.Max(0, pos.Qty - ReservierteStuecke(s, a.Symbol)) : 0;
-        var menge = Math.Min(a.HeldQty, frei);
+        var gewollt = a.HeldQty * Math.Clamp(anteilPct, 1, 100) / 100.0;
+        // Teilverkauf nur, wenn danach noch etwas übrig bleibt; sonst lieber ganz raus.
+        if (a.HeldQty - gewollt <= Eps) gewollt = a.HeldQty;
+        var menge = Math.Min(gewollt, frei);
+        if (!s.Settings.Fractional && q.Type != "CRYPTOCURRENCY") menge = Math.Floor(menge);
         if (menge <= Eps)
         {
-            var text = "Nichts zu verkaufen – die Stücke sind bereits weg oder in einer anderen Order gebunden";
+            var text = "Nichts zu verkaufen – die Stücke sind bereits weg, in einer anderen Order gebunden oder der Anteil ergäbe weniger als 1 Stück";
             AgentNotiz(a, "skip", text);
             return text;
         }
@@ -329,10 +410,10 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Einen ausgeführten Kauf des Agenten in seine eigene Buchhaltung übernehmen.</summary>
-    private static string AgentKaufBuchen(BoersenStand s, BoersenAgent a, BoersenOrder o)
+    private static string AgentKaufBuchen(BoersenStand s, BoersenAgent a, BoersenOrder o, double? einsatz = null)
     {
         var t = s.Transactions.LastOrDefault(x => x.OrderId == o.Id);
-        var bezahlt = t?.Total ?? a.Amount;
+        var bezahlt = t?.Total ?? einsatz ?? a.Amount;
         var kursBasis = t is not null ? t.Price * t.Fx : a.RefPrice;
         a.HeldQty += o.Qty;
         a.HeldCost += bezahlt;
@@ -356,11 +437,15 @@ public sealed partial class BoersenSpiel
         a.HeldQty -= menge;
         a.HeldCost -= einsatz;
         if (a.HeldQty <= Eps) { a.HeldQty = 0; a.HeldCost = 0; }
+        a.Sells++;
+        if (a.HeldQty > Eps)
+            // Teilverkauf: die Runde läuft weiter, Stufen und Bezugskurs bleiben stehen.
+            return $"Teilverkauf von {Fmt(menge, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {w}, "
+                + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück";
         a.Steps = 0;
         a.LastBuyPrice = null;
         a.RefPrice = kursBasis;              // Runde zu Ende: hier wird neu eingepegelt
         a.RefAt = BoersenKurse.Jetzt();
-        a.Sells++;
         return $"Verkauft zu {Fmt(kursBasis)} {w}, Runde {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}"
             + $"; neu eingepegelt bei {Fmt(kursBasis)} {w}";
     }
@@ -432,29 +517,38 @@ public sealed partial class BoersenSpiel
                 if (e.Stand is not { } s || e.Geloescht) continue;
                 var a = s.Agents.FirstOrDefault(x => x.Id == agentId);
                 if (a is null || !a.Active) continue;
-                var vorher = (a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count);
+                var vorher = (a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count,
+                    Treffer: a.Regeln.Sum(r => r.Treffer));
 
                 AgentNachtragen(s, a);
                 // Abgelaufene Vorschläge wegräumen
                 if (a.Pending.RemoveAll(v => jetzt > v.Until) > 0)
                     AgentNotiz(a, "skip", "Vorschlag abgelaufen – der Kurs hat sich weiterbewegt");
 
-                if (a.Pending.Count == 0 && a.OpenOrders.Count == 0 && AgentSchwelle(s, a, kurs) is { } schritt)
+                if (a.Pending.Count == 0 && a.OpenOrders.Count == 0 && AgentSchritt(s, a, kurs, q) is { } schritt)
                 {
-                    if (a.Mode == "auto") AgentHandeln(s, a, schritt.Seite, kurs, q, schritt.Grund);
+                    var einsatz = schritt.Regel.Einsatz ?? a.Amount;
+                    var anteil = schritt.Regel.Side == "sell" ? schritt.Regel.Anteil : 100;
+                    schritt.Regel.Treffer++;
+                    schritt.Regel.Zuletzt = jetzt;
+                    if (a.Mode == "auto") AgentHandeln(s, a, schritt.Seite, kurs, q, schritt.Grund, einsatz, anteil);
                     else
                     {
-                        var stueck = schritt.Seite == "buy" ? AgentStueck(s, a, kurs, q.Type ?? "") : a.HeldQty;
+                        var stueck = schritt.Seite == "buy"
+                            ? AgentStueck(s, einsatz, kurs, q.Type ?? "")
+                            : a.HeldQty * anteil / 100.0;
                         a.Pending.Add(new BoersenAgentVorschlag
                         {
                             Id = NeueId(8), Ts = jetzt, Until = jetzt + VorschlagGueltig, Side = schritt.Seite,
-                            Qty = stueck, Price = kurs, Amount = schritt.Seite == "buy" ? a.Amount : 0, Reason = schritt.Grund,
+                            Qty = stueck, Price = kurs, Amount = schritt.Seite == "buy" ? einsatz : 0,
+                            Anteil = anteil, Satz = schritt.Regel.Satz, Reason = schritt.Grund,
                         });
                         AgentNotiz(a, "ask", $"Vorschlag: {(schritt.Seite == "buy" ? "kaufen" : "verkaufen")} zu {Fmt(kurs)} {basis} – {schritt.Grund}");
                     }
                 }
                 // Nur speichern, wenn sich wirklich etwas getan hat – der Motor läuft alle 20 Sekunden.
-                if ((a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count) != vorher)
+                if ((a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count,
+                    Treffer: a.Regeln.Sum(r => r.Treffer)) != vorher)
                 {
                     a.LastRun = jetzt;
                     Kuerzen(s);
@@ -466,30 +560,74 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
-    /// Prüft die drei Bemaßungen gegen den aktuellen Kurs. Gibt den fälligen Schritt zurück
-    /// oder null, wenn gerade nichts zu tun ist. Verkaufen hat immer Vorrang vor Kaufen.
+    /// Der Wert, gegen den ein Satz misst – immer in der Spielwährung. null heißt: Dieser Satz kann
+    /// gerade nicht greifen (zum Beispiel „über dem Einstand“, solange nichts gekauft ist).
     /// </summary>
-    private static (string Seite, string Grund)? AgentSchwelle(BoersenStand s, BoersenAgent a, double kurs)
+    private static double? RegelBezug(BoersenAgent a, BoersenAgentRegel r, Kurs q) => r.Mass switch
+    {
+        "einstand" => AgentEinstand(a),
+        "bezug" => a.RefPrice > 0 ? a.RefPrice : null,
+        "letzterkauf" => a.HeldQty > Eps && a.LastBuyPrice is double lb && lb > 0 ? lb
+            : a.RefPrice > 0 ? a.RefPrice : null,
+        // W52h/W52l stehen in der Handelswährung, deshalb hier mit Fx in die Spielwährung
+        "hoch52" => q.W52h is > 0 ? q.W52h * q.Fx : null,
+        "tief52" => q.W52l is > 0 ? q.W52l * q.Fx : null,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Prüft einen einzelnen Satz gegen den aktuellen Kurs. Gibt den Grund zurück, der ins Tagebuch
+    /// kommt – oder null, wenn der Satz gerade nicht greift.
+    /// </summary>
+    private static string? RegelGrund(BoersenStand s, BoersenAgent a, BoersenAgentRegel r, double kurs, Kurs q)
     {
         var w = s.Settings.Currency;
-        if (AgentEinstand(a) is double einstand)
+        if (r.Mass == "tag")
         {
-            var ziel = einstand * (1 + a.TakeProfitPct / 100.0);
-            if (kurs >= ziel)
-                return ("sell", $"Gewinnmitnahme: {Fmt(kurs)} ≥ {Fmt(ziel)} {w} (+{Fmt(a.TakeProfitPct)} % auf den Einstand {Fmt(einstand)})");
-            if (a.StopLossPct > 0)
+            if (q.ChangePct is not double tag) return null;
+            var ziel = r.Hoch ? r.Wert : -r.Wert;
+            if (r.Hoch ? tag < ziel : tag > ziel) return null;
+            return $"„{r.Satz}“: heute {(tag >= 0 ? "+" : "−")}{Fmt(Math.Abs(tag))} % "
+                + $"(Schwelle {(r.Hoch ? "+" : "−")}{Fmt(r.Wert)} %, Kurs {Fmt(kurs)} {w})";
+        }
+
+        double schwelle;
+        string woher;
+        if (r.Absolut)
+        {
+            schwelle = r.Wert;
+            woher = "fester Kurs aus dem Satz";
+        }
+        else
+        {
+            if (RegelBezug(a, r, q) is not double bezug || bezug <= 0) return null;
+            schwelle = bezug * (1 + (r.Hoch ? r.Wert : -r.Wert) / 100.0);
+            woher = $"{(r.Hoch ? "+" : "−")}{Fmt(r.Wert)} % auf {BoersenAgentSatz.MassName(r.Mass)} {Fmt(bezug)}";
+        }
+        if (r.Hoch ? kurs < schwelle : kurs > schwelle) return null;
+        return $"„{r.Satz}“: {Fmt(kurs)} {(r.Hoch ? "≥" : "≤")} {Fmt(schwelle)} {w} ({woher})";
+    }
+
+    /// <summary>
+    /// Geht die Sätze des Agenten durch und gibt den fälligen Schritt zurück – oder null, wenn
+    /// gerade nichts zu tun ist. Verkaufen hat immer Vorrang vor Kaufen, und innerhalb einer Seite
+    /// gilt der erste Satz, der greift (die Reihenfolge im Textfeld ist also die Rangfolge).
+    /// </summary>
+    private static (string Seite, string Grund, BoersenAgentRegel Regel)? AgentSchritt(
+        BoersenStand s, BoersenAgent a, double kurs, Kurs q)
+    {
+        foreach (var seite in Seiten)
+        {
+            if (seite == "sell" && a.HeldQty <= Eps) continue;      // nichts zu verkaufen
+            if (seite == "buy" && a.Steps >= a.MaxSteps) continue;  // alle Stufen gezogen
+            foreach (var r in a.Regeln)
             {
-                var grenze = einstand * (1 - a.StopLossPct / 100.0);
-                if (kurs <= grenze)
-                    return ("sell", $"Verlustgrenze: {Fmt(kurs)} ≤ {Fmt(grenze)} {w} (−{Fmt(a.StopLossPct)} % auf den Einstand {Fmt(einstand)})");
+                if (!r.Aktiv || r.Side != seite) continue;
+                if (RegelGrund(s, a, r, kurs, q) is { } grund) return (seite, grund, r);
             }
         }
-        if (a.Steps >= a.MaxSteps) return null;
-        var bezug = a.HeldQty > Eps && a.LastBuyPrice is double lb ? lb : a.RefPrice;
-        if (bezug <= 0) return null;
-        var schwelle = bezug * (1 - a.BuyDropPct / 100.0);
-        if (kurs > schwelle) return null;
-        var woher = a.HeldQty > Eps ? "den letzten Kauf" : "den Bezugskurs";
-        return ("buy", $"Kaufschwelle: {Fmt(kurs)} ≤ {Fmt(schwelle)} {w} (−{Fmt(a.BuyDropPct)} % auf {woher} {Fmt(bezug)})");
+        return null;
     }
+
+    private static readonly string[] Seiten = ["sell", "buy"];
 }
