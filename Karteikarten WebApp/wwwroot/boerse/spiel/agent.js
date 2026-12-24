@@ -509,6 +509,32 @@
   /* ───────── Q-Lerner: Einstellungsblock ───────── */
   const QVORGABE = { lernfenster: 500, episoden: 150, neuAlle: 20 };
 
+  // Fertige Einstellungen für den Q-Lerner. Die Zahlen stammen aus Probeläufen auf echten
+  // SOL-USD-Kursen seit 2021 (34 rollende Halbjahre im Tagestakt, 23 Fenster im Stundentakt);
+  // „Median“ ist der mittlere Halbjahresertrag, „schlechtestes“ das schlechteste dieser Halbjahre.
+  const QPROFILE = [
+    {
+      id: 'vorsichtig', name: 'Solana – vorsichtig (Kapitalerhalt)', lernfenster: 250, episoden: 100, neuAlle: 20,
+      text: 'Schlechtestes Halbjahr −10 %, größter Rückschlag 13 %. Schlug „nur halten“ in 62 % der Halbjahre und '
+        + 'war in 65 % im Plus. Median +2,4 %. Die ruhigste der vier – gut, wenn dich Einbrüche mehr stören als entgangener Gewinn.',
+    },
+    {
+      id: 'ausgewogen', name: 'Solana – ausgewogen (Empfehlung)', lernfenster: 180, episoden: 100, neuAlle: 20,
+      text: 'Bester mittlerer Ertrag der vier: Median +5,9 %, in 65 % der Halbjahre im Plus, größter Rückschlag 16 %. '
+        + 'Schlechtestes Halbjahr −28 %. Guter Ausgleich zwischen Mitgehen und Aussteigen.',
+    },
+    {
+      id: 'trend', name: 'Solana – mutig (Trends mitnehmen)', lernfenster: 80, episoden: 40, neuAlle: 20,
+      text: 'Kurzes Gedächtnis, reagiert schnell: im Schnitt +27 % je Halbjahr, bestes Fenster +882 % (Hausse 2021). '
+        + 'Dafür nur in 44 % der Halbjahre im Plus und schlechtestes Halbjahr −43 %. Nur mit Verlustgrenze als Notbremse.',
+    },
+    {
+      id: 'kurz', name: 'Solana – Stundentakt (nur Probelauf)', lernfenster: 800, episoden: 40, neuAlle: 60,
+      text: 'Einzige Einstellung, die im Stundentakt nicht verloren hat: Median +0,1 %, größter Rückschlag 6 % statt 47 % '
+        + 'beim Halten, nur 111 Handel. Verdient nichts – sie bremst nur das Risiko. Im Stundentakt frisst die Gebühr den Gewinn.',
+    },
+  ];
+
   function qBlock(id, q = {}) {
     const v = { ...QVORGABE, ...(q || {}) };
     return `<div class="lernbox" id="${id}Box">
@@ -517,6 +543,13 @@
         360 mögliche Lagen) und merkt sich zu jeder drei Zahlen: wie gut halten, kaufen und verkaufen dort bisher waren.
         Gelernt wird durch vielfaches Durchspielen des Lernfensters, <b>die Gebühr jedes Handels wird dabei abgezogen</b> –
         deshalb lernt er von allein, dass ständiges Hin und Her Geld kostet. Kennt er eine Lage nicht, hält er.</p>
+      <label class="field"><span>Fertige Einstellung (für Solana durchgerechnet)</span>
+        <select id="${id}Profil">
+          <option value="">eigene Werte</option>
+          ${QPROFILE.map(p => `<option value="${p.id}"${p.lernfenster === v.lernfenster && p.episoden === v.episoden
+            ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}
+        </select>
+        <small class="hint" id="${id}ProfilText"></small></label>
       <div class="row2">
         <label class="field"><span>Lernfenster in Takten</span>
           <input id="${id}Fenster" type="text" inputmode="numeric" value="${v.lernfenster}"></label>
@@ -528,6 +561,36 @@
       <small class="hint">Mehr Durchgänge heißt gründlicher, aber auch länger und eher auswendig gelernt.
         Im laufenden Spiel wird einmal je Stunde auf Tageskerzen gelernt – ein Takt ist dort ein Börsentag.</small>
     </div>`;
+  }
+
+  // Die Auswahl füllt die drei Felder; tippt man danach selbst, springt sie auf „eigene Werte“.
+  function qProfileVerdrahten(id) {
+    const wahl = $('#' + id + 'Profil');
+    if (!wahl) return;
+    const zeigen = () => {
+      const p = QPROFILE.find(x => x.id === wahl.value);
+      $('#' + id + 'ProfilText').textContent = p ? p.text
+        : 'Eigene Zahlen. Die fertigen Einstellungen oben sind auf echten Solana-Kursen seit 2021 durchgerechnet.';
+    };
+    wahl.onchange = () => {
+      const p = QPROFILE.find(x => x.id === wahl.value);
+      if (p) {
+        $('#' + id + 'Fenster').value = p.lernfenster;
+        $('#' + id + 'Episoden').value = p.episoden;
+        $('#' + id + 'NeuAlle').value = p.neuAlle;
+      }
+      zeigen();
+    };
+    ['Fenster', 'Episoden', 'NeuAlle'].forEach(f => {
+      const el = $('#' + id + f);
+      if (el) el.oninput = () => {
+        const p = QPROFILE.find(x => x.id === wahl.value);
+        if (p && (parseNum($('#' + id + 'Fenster').value) !== p.lernfenster
+          || parseNum($('#' + id + 'Episoden').value) !== p.episoden
+          || parseNum($('#' + id + 'NeuAlle').value) !== p.neuAlle)) { wahl.value = ''; zeigen(); }
+      };
+    });
+    zeigen();
   }
 
   const qLesen = id => ({
@@ -661,6 +724,8 @@
       };
     }
 
+    qProfileVerdrahten('agQ');
+
     $('#agProbe').onclick = () => {
       const daten = {
         symbol, name: symName, saetze: $('#agSaetze').value,
@@ -731,6 +796,7 @@
     if (d.q) {
       probeQ = { ...QVORGABE, ...d.q };
       $('#pbQBox').outerHTML = qBlock('pbQ', probeQ);
+      qProfileVerdrahten('pbQ');
     }
     if (d.art) { probeArt = d.art; $('#pbArt').value = d.art; probeArtHinweis(); }
     probeKopf();
@@ -816,6 +882,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
     $('#pbArt').value = probeArt;
     $('#pbArt').onchange = probeArtHinweis;
     probeArtHinweis();
+    qProfileVerdrahten('pbQ');
 
     $$('#pbZeitraeume .chip').forEach(b => b.onclick = () => {
       const [, von, bis, takt] = ZEITRAEUME[+b.dataset.z];

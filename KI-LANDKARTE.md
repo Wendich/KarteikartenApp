@@ -870,6 +870,14 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Bestands (`EinsatzAnteil`, 1–500 %, „nachkaufen von 50 Prozent des Bestands“, bewertet mit
   `HeldQty * Kurs`) oder sonst `BoersenAgent.Amount`. Ohne Bestand greift immer `Amount`, sonst käme
   die erste Stufe nie zustande.
+- **Q-Profile** (`QPROFILE` in `agent.js`): vier fertige Einstellungen, auf echten SOL-USD-Kursen
+  seit 2021 durchgerechnet (Rechenstand war ein eigenes Konsolenprogramm, das `BoersenQAgent`
+  einbindet und die Probelauf-Schleife nachspielt; 34 rollende Halbjahre im Tagestakt, 23 Fenster
+  im Stundentakt). Ergebnis in Kürze: Der Q-Lerner **senkt das Risiko, statt den Ertrag zu steigern**
+  – Rückschlag 13–19 % statt 78 % beim Halten, aber die großen Haussen nimmt er nicht mit. Im
+  **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
+  Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
+  Einstellungs-Übersicht in `index.html`.
 - **Satzbaukasten** (`agent.js`, `baukasten`/`bauSatz`): Pflichtfelder je Maß, daraus wird der Satz
   erzeugt, den `BoersenAgentSatz.Lesen` sicher versteht – damit niemand den Wortschatz auswendig lernen
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
