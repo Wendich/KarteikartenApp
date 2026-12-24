@@ -27,8 +27,12 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 public sealed partial class BoersenSpiel
 {
-    /// <summary>Die Einstellungen, die das Schnell-Training durchprobiert (Lernfenster, Durchgänge).</summary>
-    private static readonly (string Name, int Lernfenster, int Episoden)[] TrainingKandidaten =
+    /// <summary>
+    /// Die Einstellungen, die das Schnell-Training im <b>Tagestakt</b> durchprobiert.
+    /// Ausgesucht aus einer Rastersuche auf echten Kursen: In diesem Bereich liegen die
+    /// brauchbaren Werte, darunter wird er hektisch, darüber verschläft er die Wende.
+    /// </summary>
+    private static readonly (string Name, int Lernfenster, int Episoden)[] TrainingKandidatenTag =
     [
         ("kurzes Gedächtnis, schnell",        80, 40),
         ("kurzes Gedächtnis, gründlich",     120, 100),
@@ -40,6 +44,31 @@ public sealed partial class BoersenSpiel
         ("sehr langes Gedächtnis, gründlich", 500, 150),
     ];
 
+    /// <summary>
+    /// Dieselbe Liste für den <b>Stundentakt</b> – und zwar eine ganz andere. Gemessen auf echten
+    /// Stundenkursen gilt hier umgekehrt: je länger das Gedächtnis und je weniger Handel, desto
+    /// besser. Der Grund ist die Gebühr: Bei 200 Handeln im Fenster frisst sie jeden Vorteil auf.
+    /// Kurze Lernfenster (unter 300 Takten) verlieren im Stundentakt verlässlich und fehlen deshalb.
+    /// </summary>
+    private static readonly (string Name, int Lernfenster, int Episoden)[] TrainingKandidatenStunde =
+    [
+        ("kurzes Gedächtnis (gut 1 Monat)",      800, 40),
+        ("mittleres Gedächtnis",                1200, 70),
+        ("mittleres Gedächtnis, gründlich",     1200, 120),
+        ("langes Gedächtnis, sparsam",          2000, 40),
+        ("langes Gedächtnis",                   2000, 70),
+        ("langes Gedächtnis, gründlich",        2000, 120),
+        ("sehr langes Gedächtnis, sparsam",     3000, 25),
+        ("sehr langes Gedächtnis (gut 4 Monate)", 3000, 70),
+    ];
+
+    /// <summary>Takt des Schnell-Trainings: Anzeigename, Yahoo-Intervall, Kalenderzeit je Takt, Reichweite.</summary>
+    private static readonly Dictionary<string, (string Name, string Intervall, double KalenderSek, int MaxTageZurueck, int MaxLernen)> TrainingTakte = new()
+    {
+        ["1d"] = ("1 Tag", "1d", 120_960, 100_000, 60),
+        ["60m"] = ("1 Stunde", "60m", 12_350, 700, 40),
+    };
+
     /// <summary>Ergebnis eines einzelnen Trainingslaufs.</summary>
     private readonly record struct TrainingLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen);
@@ -49,7 +78,8 @@ public sealed partial class BoersenSpiel
     /// richtig hält – und immer dann, wenn die Verlustgrenze reißt. Gibt nur Zahlen zurück.
     /// </summary>
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ)
+        BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
+        int maxLernen = 60, double verkaufAnteil = 100)
     {
         var gebuehrAnteil = GebuehrAnteil(s);
         var geld = start;
@@ -58,9 +88,10 @@ public sealed partial class BoersenSpiel
         BoersenQModell? modell = null;
         var zuletzt = int.MinValue;
         var takte = bis - von;
-        // Höchstens 60 Lerndurchgänge je Abschnitt – sonst dauert ein Training Minuten statt Sekunden.
+        // Begrenzte Zahl an Lerndurchgängen je Abschnitt – sonst dauert ein Training Minuten statt
+        // Sekunden. Im Stundentakt sind es weniger, weil dort viel mehr Takte zusammenkommen.
         var neuAlle = Math.Clamp(q.NeuAlle, 1, 250);
-        if (takte / neuAlle > 60) neuAlle = (int)Math.Ceiling(takte / 60.0);
+        if (takte / neuAlle > maxLernen) neuAlle = (int)Math.Ceiling((double)takte / maxLernen);
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, lagen = 0;
         double spitze = start, rueckschlag = 0;
 
@@ -80,9 +111,8 @@ public sealed partial class BoersenSpiel
             // Notbremse zuerst – genau wie im echten Agenten, wo Verkaufssätze Vorrang haben
             if (menge > Eps && verlustPct > 0 && kurs <= kosten / menge * (1 - verlustPct / 100))
             {
-                var bruttoN = menge * kurs;
-                geld += bruttoN - Gebuehr(s, bruttoN);
-                menge = 0; kosten = 0; stufe = 0; verkaeufe++; notbremsen++;
+                Verkaufen();
+                notbremsen++;
             }
             else if (modell is not null)
             {
@@ -103,18 +133,31 @@ public sealed partial class BoersenSpiel
                             stufe++; kaeufe++;
                         }
                     }
-                    else if (ent.Aktion == 2 && menge > Eps)
-                    {
-                        var brutto = menge * kurs;
-                        geld += brutto - Gebuehr(s, brutto);
-                        menge = 0; kosten = 0; stufe = 0; verkaeufe++;
-                    }
+                    else if (ent.Aktion == 2 && menge > Eps) Verkaufen();
                 }
             }
 
             var wert = geld + menge * kurs;
             spitze = Math.Max(spitze, wert);
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
+            continue;
+
+            // Verkauf nach dem eingestellten Anteil. Bleibt nur ein Krümel übrig, ist die Runde
+            // trotzdem zu Ende – genau wie im echten Agenten.
+            void Verkaufen()
+            {
+                var teil = menge * Math.Clamp(verkaufAnteil, 1, 100) / 100.0;
+                if (menge - teil <= Eps) teil = menge;
+                var bruttoV = teil * kurs;
+                geld += bruttoV - Gebuehr(s, bruttoV);
+                var kostenAnteil = kosten * Math.Min(1, teil / menge);
+                var vorherMenge = menge;
+                menge -= teil;
+                kosten -= kostenAnteil;
+                if (menge <= Eps) { menge = 0; kosten = 0; }
+                if (menge <= vorherMenge * 0.05) stufe = 0;
+                verkaeufe++;
+            }
         }
 
         var haltenStueck = (start - Gebuehr(s, start)) / kerzen[von].Close;
@@ -138,25 +181,58 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Der Einsatz muss mindestens 4 betragen und darf das Startguthaben nicht übersteigen");
         var verlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
         if (verlust is < 1 or > 90) throw new BoersenFehler("Die Verlustgrenze muss zwischen 1 und 90 Prozent liegen");
+        var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
+        if (verkaufAnteil is < 1 or > 100)
+            throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         var charakter = Text(d, "charakter") ?? "auto";
+        var taktSchluessel = Text(d, "takt") == "60m" ? "60m" : "1d";
+        var takt = TrainingTakte[taktSchluessel];
+        var kandidatenListe = taktSchluessel == "60m" ? TrainingKandidatenStunde : TrainingKandidatenTag;
 
         const int stufen = 4;                       // der Einsatz wird immer auf vier Stufen verteilt
         var einsatz = Math.Round(gesamt / stufen, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
 
-        // Kurse: Tageskerzen, davor so viel Vorlauf, wie das größte Lernfenster braucht
+        // Kurse holen: davor so viel Vorlauf, wie das größte Lernfenster braucht. Im Stundentakt
+        // reicht der Kursdienst nur rund zwei Jahre zurück – dann wird der Zeitraum gekürzt statt
+        // abgelehnt, und das steht als Hinweis im Ergebnis.
         var bis = DateTimeOffset.UtcNow;
         var von = bis.AddDays(-jahre * 365);
-        var vorlaufTakte = BoersenQAgent.Vorlauf + TrainingKandidaten.Max(k => k.Lernfenster) + 1;
+        // Wunsch: so viel Vorlauf, dass das größte Lernfenster vom ersten Takt an voll ist.
+        // Muss: die 61 Takte, die der Lerner zum Erkennen der Lage braucht, plus etwas Luft. Reicht
+        // der Kursdienst nicht so weit, wird nur das Muss erzwungen – das Lernfenster wächst dann
+        // in den ersten Wochen eben mit, statt den ganzen Zeitraum zusammenzustreichen.
+        var wunschVorlauf = (BoersenQAgent.Vorlauf + kandidatenListe.Max(k => k.Lernfenster) + 1) * takt.KalenderSek;
+        var mindestVorlauf = (BoersenQAgent.Vorlauf + 120) * takt.KalenderSek;
+        var frueheste = bis.AddDays(-takt.MaxTageZurueck);
+        string? hinweis = null;
+        var holenAb = von.AddSeconds(-wunschVorlauf);
+        if (holenAb < frueheste)
+        {
+            holenAb = frueheste;
+            // Bleibt nach dem Mindestvorlauf zu wenig übrig, rückt auch der Start nach hinten.
+            var frueherStart = frueheste.AddSeconds(mindestVorlauf);
+            if (von < frueherStart)
+            {
+                von = frueherStart;
+                hinweis = $"Im Takt „{takt.Name}“ reicht der Kursdienst nur rund {takt.MaxTageZurueck} Tage zurück – "
+                    + "und davor braucht der Lerner noch seinen Vorlauf. Der Zeitraum wurde deshalb auf "
+                    + $"{Fmt((bis - von).TotalDays, 0)} Tage gekürzt.";
+            }
+        }
+        if (von >= bis.AddDays(-20))
+            throw new BoersenFehler($"Im Takt „{takt.Name}“ bleibt für diesen Zeitraum zu wenig übrig – "
+                + "kürzeren Zeitraum oder den Takt „1 Tag“ wählen");
         List<Kerze> kerzen;
         BoersenMeta meta;
         try
         {
             (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym,
-                von.AddDays(-vorlaufTakte * 1.45).ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), "1d");
+                holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
+        if (kerzen.Count > 25_000) kerzen = kerzen.Skip(kerzen.Count - 25_000).ToList();
 
         var fx = await BoersenKurse.FxAsync(meta.Currency, s.Settings.Currency);
         if (fx != 1)
@@ -165,22 +241,27 @@ public sealed partial class BoersenSpiel
         var vonTs = von.ToUnixTimeSeconds();
         var beginn = kerzen.FindIndex(k => k.Ts >= vonTs);
         if (beginn < 0) beginn = 0;
+        // Ohne Vorlauf kann der Lerner die Lage nicht bestimmen – dann ein Stück später anfangen.
+        if (beginn < BoersenQAgent.Vorlauf) beginn = Math.Min(BoersenQAgent.Vorlauf, Math.Max(0, kerzen.Count - 1));
         var handelbar = kerzen.Count - beginn;
         if (handelbar < 60)
-            throw new BoersenFehler("Für dieses Wertpapier gibt es zu wenige Tageskurse – längeren Zeitraum wählen");
+            throw new BoersenFehler($"Für dieses Wertpapier gibt es im Takt „{takt.Name}“ zu wenige Kurse – "
+                + "längeren Zeitraum oder gröberen Takt wählen");
 
         // Zwei Drittel lernen, ein Drittel prüfen
         var grenze = beginn + handelbar * 2 / 3;
 
         // ── Lernteil: alle Einstellungen durchprobieren (oder nur die gewählte) ──
+        // „vorsichtig“ heißt langes Gedächtnis, „mutig“ kurzes – die Grenzen hängen am Takt.
+        var mitte = kandidatenListe[kandidatenListe.Length / 2].Lernfenster;
         var kandidaten = charakter switch
         {
-            "vorsichtig" => TrainingKandidaten.Where(k => k.Lernfenster >= 250).ToArray(),
-            "ausgewogen" => TrainingKandidaten.Where(k => k.Lernfenster is >= 150 and <= 220).ToArray(),
-            "mutig" => TrainingKandidaten.Where(k => k.Lernfenster <= 120).ToArray(),
-            _ => TrainingKandidaten,
+            "vorsichtig" => kandidatenListe.Where(k => k.Lernfenster > mitte).ToArray(),
+            "ausgewogen" => kandidatenListe.Where(k => k.Lernfenster == mitte).ToArray(),
+            "mutig" => kandidatenListe.Where(k => k.Lernfenster < mitte).ToArray(),
+            _ => kandidatenListe,
         };
-        if (kandidaten.Length == 0) kandidaten = TrainingKandidaten;
+        if (kandidaten.Length == 0) kandidaten = kandidatenListe;
 
         var ergebnisse = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[kandidaten.Length];
         Parallel.For(0, kandidaten.Length, idx =>
@@ -188,14 +269,16 @@ public sealed partial class BoersenSpiel
             var k = kandidaten[idx];
             var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
             ergebnisse[idx] = (k.Name, k.Lernfenster, k.Episoden,
-                TrainingSpielen(s, kerzen, beginn, grenze, q, start, einsatz, stufen, verlust, meta.Type ?? ""));
+                TrainingSpielen(s, kerzen, beginn, grenze, q, start, einsatz, stufen, verlust, meta.Type ?? "",
+                    takt.MaxLernen, verkaufAnteil));
         });
 
         var beste = ergebnisse.OrderByDescending(e => e.Lauf.Endwert).First();
         var gewaehlt = new BoersenQLernen { Lernfenster = beste.Lernfenster, Episoden = beste.Episoden, NeuAlle = 20 };
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
-        var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "");
+        var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
+            meta.Type ?? "", takt.MaxLernen, verkaufAnteil);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(beste.Lauf.Endwert, start);
@@ -217,10 +300,21 @@ public sealed partial class BoersenSpiel
 
         var satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt";
 
+        // Der Stundentakt hat im Test über alle Einstellungen hinweg bestenfalls die Null gehalten –
+        // das gehört dazugesagt, sonst liest man ein gutes Ergebnis als Versprechen.
+        if (taktSchluessel == "60m")
+            hinweis = (hinweis is null ? "" : hinweis + " ")
+                + "Im Stundentakt kostet jeder Handel Gebühr, und es wird viel öfter gehandelt. In meinen "
+                + "Messungen hat dort keine Einstellung verlässlich Geld verdient – sie haben nur den Rückschlag "
+                + "klein gehalten. Der Lerner im laufenden Spiel rechnet ohnehin mit Tageskerzen.";
+
         return new
         {
             symbol = sym,
             name = meta.Name,
+            takt = taktSchluessel,
+            taktName = takt.Name,
+            hinweis,
             waehrung = s.Settings.Currency,
             typ = meta.Type,
             von = kerzen[beginn].Ts,
@@ -233,6 +327,7 @@ public sealed partial class BoersenSpiel
             gesamt = einsatz * stufen,
             stufen,
             verlust,
+            verkaufAnteil,
             satz,
             // Die gewählte Einstellung – genau diese Zahlen übernimmt der Agent
             gewaehlt = new { name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20 },

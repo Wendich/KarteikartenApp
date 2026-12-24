@@ -293,6 +293,9 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Schreibe dem Agenten mindestens einen Satz, zum Beispiel: " + BoersenAgentSatz.Beispiele[0]);
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
+        var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false);
+        if (verkaufAnteil is < 1 or > 100)
+            throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var art = Text(d, "mode") == "auto" ? "auto" : "ask";
         var aktiv = Wahr(d, "active") ?? true;
 
@@ -343,6 +346,14 @@ public sealed partial class BoersenSpiel
             var warAktiv = agent.Active;
             (agent.Amount, agent.MaxSteps, agent.Mode, agent.Active)
                 = (Math.Round(betrag, 2), stufen, art, aktiv);
+            if (verkaufAnteil is double va)
+            {
+                if (id is not null && Math.Abs(agent.VerkaufAnteil - va) > 0.001)
+                    AgentNotiz(agent, "info", va >= 100
+                        ? "Verkaufsanteil: wieder der ganze Bestand"
+                        : $"Verkaufsanteil: Ein Verkauf umfasst nur noch {Fmt(va)} Prozent des Bestands");
+                agent.VerkaufAnteil = va;
+            }
             if (regeln is not null)
             {
                 var vorher = string.Join(" | ", agent.Regeln.Select(r => r.Satz));
@@ -617,6 +628,7 @@ public sealed partial class BoersenSpiel
         var t = s.Transactions.LastOrDefault(x => x.OrderId == o.Id);
         var kursBasis = t is not null ? t.Price * t.Fx : a.RefPrice;
         var erloes = t?.Total ?? menge * kursBasis;
+        var vorher = a.HeldQty;
         var anteil = a.HeldQty > Eps ? Math.Min(1, menge / a.HeldQty) : 1;
         var einsatz = a.HeldCost * anteil;
         var runde = erloes - einsatz;
@@ -625,7 +637,10 @@ public sealed partial class BoersenSpiel
         a.HeldCost -= einsatz;
         if (a.HeldQty <= Eps) { a.HeldQty = 0; a.HeldCost = 0; }
         a.Sells++;
-        if (a.HeldQty > Eps)
+        // Bleibt nur noch ein Krümel übrig (unter einem Zwanzigstel), gilt die Runde als beendet:
+        // Sonst würde ein Satz wie „99 Prozent verkaufen“ den Agenten mit gezogenen Stufen stehen
+        // lassen, und er könnte nie wieder kaufen. Der Rest bleibt natürlich liegen.
+        if (a.HeldQty > Eps && a.HeldQty > vorher * RundenRest)
             // Teilverkauf: die Runde läuft weiter, Stufen und Bezugskurs bleiben stehen.
             return $"Teilverkauf von {Fmt(menge, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {w}, "
                 + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück";
@@ -633,8 +648,9 @@ public sealed partial class BoersenSpiel
         a.LastBuyPrice = null;
         a.RefPrice = kursBasis;              // Runde zu Ende: hier wird neu eingepegelt
         a.RefAt = BoersenKurse.Jetzt();
+        var rest = a.HeldQty > Eps ? $"; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück liegen" : "";
         return $"Verkauft zu {Fmt(kursBasis)} {w}, Runde {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}"
-            + $"; neu eingepegelt bei {Fmt(kursBasis)} {w}";
+            + $"{rest}; neu eingepegelt bei {Fmt(kursBasis)} {w}";
     }
 
     /// <summary>
@@ -782,7 +798,10 @@ public sealed partial class BoersenSpiel
                     && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt) is { } schritt)
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
-                    var anteil = schritt.Regel is { Side: "sell" } rr ? rr.Anteil : 100;
+                    // Der Satz hat Vorrang; sagt er nichts (oder entscheidet der Q-Lerner), gilt
+                    // der Verkaufsanteil des Agenten.
+                    var anteil = schritt.Regel is { Side: "sell" } rr && rr.Anteil < 100
+                        ? rr.Anteil : Math.Clamp(a.VerkaufAnteil, 1, 100);
                     if (schritt.Regel is { } getroffen)
                     {
                         getroffen.Treffer++;
@@ -936,6 +955,9 @@ public sealed partial class BoersenSpiel
             return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
         return null;
     }
+
+    /// <summary>Bleibt nach einem Verkauf weniger als dieser Anteil übrig, gilt die Runde als beendet.</summary>
+    private const double RundenRest = 0.05;
 
     private static readonly string[] Seiten = ["sell", "buy"];
 }

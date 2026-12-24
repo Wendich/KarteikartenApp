@@ -878,6 +878,12 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
   Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
   Einstellungs-Übersicht in `index.html`.
+- **Verkaufsanteil** (`BoersenAgent.VerkaufAnteil`, 1–100, Vorgabe 100): gilt, wenn der Satz selbst
+  keinen Anteil nennt – und für den Q-Lerner, der ohne Sätze entscheidet. Ein Satz mit eigenem
+  Anteil (`Regel.Anteil < 100`) hat Vorrang. **Wichtig:** Nach jedem Verkauf, der weniger als
+  `RundenRest` (5 %) übrig lässt, gilt die Runde als beendet (`Steps = 0`, neu eingepegelt), auch
+  wenn noch Stücke liegen – sonst bliebe ein Agent mit „99 Prozent verkaufen“ mit gezogenen Stufen
+  für immer stehen. Dieselbe Regel in `BoersenSpielProbelauf` und `BoersenSpielTraining`.
 - **Satzbaukasten** (`agent.js`, `baukasten`/`bauSatz`): Pflichtfelder je Maß, daraus wird der Satz
   erzeugt, den `BoersenAgentSatz.Lesen` sicher versteht – damit niemand den Wortschatz auswendig lernen
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
@@ -885,9 +891,12 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   dort nachziehen.**
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
-  Sechs Felder (Wertpapier, Zeitraum, Startguthaben, Einsatz, Verlustgrenze, Charakter); der Rest
+  Acht Felder (Wertpapier, Zeitraum, **Takt 1d/60m**, Startguthaben, Einsatz, Verlustgrenze,
+  Verkaufsanteil, Charakter); der Rest
   wird gesucht. Der Zeitraum wird geteilt: **zwei Drittel Lernteil**, auf dem alle acht
-  `TrainingKandidaten` laufen und die beste nach Endwert gewinnt, und **ein Drittel Prüfteil**, auf
+  Kandidaten laufen und die beste nach Endwert gewinnt (`TrainingKandidatenTag` bzw.
+  `TrainingKandidatenStunde` – im Stundentakt gelten **ganz andere Werte**: langes Gedächtnis,
+  wenig Handel, sonst frisst die Gebühr alles), und **ein Drittel Prüfteil**, auf
   dem nur die Gewinnerin einmal läuft – diese Zahl ist die ehrliche. Fällt sie ab, liefert die
   Antwort eine `warnung`. `TrainingSpielen` ist eine schlanke eigene Schleife (kein `AgentSchritt`):
   Q-Lerner entscheidet, die Verlustgrenze ist direkt eingebaut und hat Vorrang – inhaltlich dasselbe

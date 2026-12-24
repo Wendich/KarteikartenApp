@@ -41,6 +41,8 @@ public static partial class BoersenAgentSatz
         "Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt",
         "Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt",
         "Nachkaufen von 50 Prozent des Bestands, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt",
+        "Verkaufen, wenn der Kurs in den letzten 3 Stunden um 2 Prozent gestiegen ist",
+        "Wenn im Zeitraum von 3 Stunden 2 Prozent plus, verkaufen",
         "Verkaufen, wenn der Kurs über 180 liegt",
         "Kaufen, wenn der Kurs unter 120 fällt",
         "Kaufen, wenn die Zuversicht über 60 Prozent liegt",
@@ -73,8 +75,11 @@ public static partial class BoersenAgentSatz
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:prozent|%)\s*(?:des|vom|der)\s*(?:bestand\w*|position|stuecke|anteile)")]
     private static partial Regex AnteilProzent();
 
-    /// <summary>„in den letzten 3 Tagen“, „seit 2 Wochen“, „innerhalb von 30 Minuten“, „in der letzten Stunde“.</summary>
-    [GeneratedRegex(@"\b(?:in|seit|binnen|innerhalb|waehrend)\b\s*(?:von\s+)?(?:den|der|dem|des|einer|einem|eine|ein)?\s*(?:letzten|letzte|vergangenen|vorigen)?\s*(\d+(?:[.,]\d+)?|einer|einem|eine|ein|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|elf|zwoelf)?\s*(sekunden|sekunde|minuten|minute|stunden|stunde|tagen|tage|tag|wochen|woche|monaten|monate|monat|jahren|jahre|jahr)\b")]
+    /// <summary>
+    /// „in den letzten 3 Tagen“, „seit 2 Wochen“, „innerhalb von 30 Minuten“, „in der letzten Stunde“,
+    /// „im Zeitraum von drei Stunden“, „über einen Zeitraum von 2 Tagen“.
+    /// </summary>
+    [GeneratedRegex(@"\b(?:in|im|seit|binnen|innerhalb|waehrend|ueber)\b\s*(?:(?:einen|einem|eine|den|dem)\s+)?(?:zeitraum\s+)?(?:von\s+)?(?:den|der|dem|des|einer|einem|eine|ein)?\s*(?:letzten|letzte|vergangenen|vorigen)?\s*(\d+(?:[.,]\d+)?|einer|einem|eine|ein|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|elf|zwoelf)?\s*(sekunden|sekunde|minuten|minute|stunden|stunde|tagen|tage|tag|wochen|woche|monaten|monate|monat|jahren|jahre|jahr)\b")]
     private static partial Regex Zeitfenster();
 
     /// <summary>Zahlwörter, wie sie in „in zwei Wochen“ vorkommen.</summary>
@@ -114,6 +119,18 @@ public static partial class BoersenAgentSatz
         };
         var n = sekunden / teiler;
         return Math.Abs(n - 1) < 1e-9 ? ein : $"{n.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))} {viele}";
+    }
+
+    /// <summary>
+    /// Dasselbe als Zeitangabe mit Artikel: „den letzten 3 Stunden“, „der letzten Stunde“,
+    /// „dem letzten Tag“ – damit im Klartext nicht „in den letzten einer Stunde“ steht.
+    /// </summary>
+    public static string FensterTextLetzte(double sekunden)
+    {
+        var text = FensterText(sekunden);
+        if (text.StartsWith("einer ", StringComparison.Ordinal)) return "der letzten " + text[6..];
+        if (text.StartsWith("einem ", StringComparison.Ordinal)) return "dem letzten " + text[6..];
+        return "den letzten " + text;
     }
 
     /// <summary>Woran gemessen wird – die Reihenfolge ist die Rangfolge im Satz.</summary>
@@ -339,7 +356,7 @@ public static partial class BoersenAgentSatz
         var wann = r.Mass switch
         {
             "tag" => $"die Tagesveränderung bei {(r.Hoch ? "+" : "−")}{Pct(r.Wert)} Prozent oder {(r.Hoch ? "darüber" : "darunter")} steht",
-            "zeitraum" => $"der Kurs in den letzten {FensterText(r.Fenster)} um {Pct(r.Wert)} Prozent oder mehr {(r.Hoch ? "gestiegen" : "gefallen")} ist",
+            "zeitraum" => $"der Kurs in {FensterTextLetzte(r.Fenster)} um {Pct(r.Wert)} Prozent oder mehr {(r.Hoch ? "gestiegen" : "gefallen")} ist",
             "zuversicht" => $"die Zuversicht des Lern-Agenten {(r.Hoch ? "über" : "unter")} {Pct(r.Wert)} Prozent liegt (dafür muss das Lernen eingeschaltet sein)",
             "kurs" => $"der Kurs {wohin} {Pct(r.Wert)} liegt",
             "einstand" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem eigenen Einstand liegt",

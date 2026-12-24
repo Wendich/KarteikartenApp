@@ -7,9 +7,16 @@
    base, cs, nf, dt, S). */
 (() => {
   const T = {
-    symbol: 'SOL-USD', name: 'Solana USD', jahre: 2, charakter: 'auto',
+    symbol: 'SOL-USD', name: 'Solana USD', jahre: 2, charakter: 'auto', takt: '1d',
     laeuft: false, ergebnis: null,
   };
+
+  const TAKTE = [
+    ['1d', '1 Tag', 'So lernt der Agent auch im laufenden Spiel. Beliebig weit zurück. Empfohlen.'],
+    ['60m', '1 Stunde', 'Reicht nur rund zwei Jahre zurück. Es wird viel öfter gehandelt – und jeder Handel '
+      + 'kostet Gebühr. In meinen Messungen hat im Stundentakt keine Einstellung verlässlich Geld verdient, '
+      + 'sie haben nur den Rückschlag klein gehalten.'],
+  ];
 
   const CHARAKTER = [
     ['auto', 'Selbst suchen', 'Probiert alle acht Einstellungen durch und nimmt die beste. Empfohlen.'],
@@ -47,24 +54,37 @@
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
           <div class="chips links" id="trJahre">${JAHRE.map(([j, n]) =>
             `<button type="button" class="chip" data-j="${j}">${esc(n)}</button>`).join('')}</div>
-          <small class="hint">Immer im Tagestakt – genauso lernt der Agent später im Spiel.</small></label>
+          <small class="hint" id="trJahreInfo"></small></label>
+
+        <label class="field"><span>3. Wie oft soll er gefragt werden? (Takt)</span>
+          <div class="chips links" id="trTakt">${TAKTE.map(([w, n]) =>
+            `<button type="button" class="chip" data-t="${w}">${esc(n)}</button>`).join('')}</div>
+          <small class="hint" id="trTaktInfo"></small></label>
 
         <div class="row2">
-          <label class="field"><span>3. Startguthaben</span>
+          <label class="field"><span>4. Startguthaben</span>
             <div class="input-row"><input id="trStart" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div></label>
-          <label class="field"><span>4. Wie viel Geld darf er einsetzen?</span>
+          <label class="field"><span>5. Wie viel Geld darf er einsetzen?</span>
             <div class="input-row"><input id="trEinsatz" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div>
             <small class="hint">Wird auf vier Stufen verteilt, er kauft also gestaffelt nach.</small></label>
         </div>
 
         <div class="row2">
-          <label class="field"><span>5. Verlustgrenze (Notbremse)</span>
+          <label class="field"><span>6. Verlustgrenze (Notbremse)</span>
             <div class="input-row"><input id="trVerlust" type="text" inputmode="decimal" value="15">
               <span class="unit">%</span></div>
             <small class="hint">Fällt der Kurs so weit unter seinen Einstand, wird verkauft – egal was der Lerner meint.</small></label>
-          <label class="field"><span>6. Charakter</span>
+          <label class="field"><span>7. Beim Verkaufen höchstens</span>
+            <div class="input-row"><input id="trVerkaufAnteil" type="text" inputmode="decimal" value="100">
+              <span class="unit">% des Bestands</span></div>
+            <small class="hint">100 heißt: ganz raus. 99 heißt: Es bleibt immer ein Rest liegen – die Runde gilt
+              trotzdem als beendet, er darf also wieder von vorn kaufen.</small></label>
+        </div>
+
+        <div class="row2">
+          <label class="field"><span>8. Charakter</span>
             <select id="trCharakter">${CHARAKTER.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
@@ -97,6 +117,7 @@
     };
 
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
+    $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     $('#trStart2').onclick = starten;
   }
@@ -104,6 +125,11 @@
   function waehlen() {
     $('#trGewaehlt').textContent = T.symbol ? `Gewählt: ${T.name} (${T.symbol})` : 'Noch nichts gewählt';
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
+    $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
+    $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
+    $('#trJahreInfo').textContent = T.takt === '60m' && T.jahre > 1.8
+      ? 'Im Stundentakt gibt es nur rund zwei Jahre Kurse – der Zeitraum wird dann von selbst gekürzt.'
+      : 'Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.';
     $('#trCharakter').value = T.charakter;
     $('#trCharakterInfo').textContent = (CHARAKTER.find(c => c[0] === T.charakter) || [])[2] || '';
   }
@@ -117,9 +143,10 @@
       durchgespielt. Das dauert ein paar Sekunden.</p></div>`;
     try {
       const r = await api.post('/api/agent/training', {
-        symbol: T.symbol, jahre: T.jahre, charakter: T.charakter,
+        symbol: T.symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt,
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
+        verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
       });
       T.ergebnis = r;
       zeigen(r);
@@ -154,12 +181,15 @@
     $('#trErgebnis').innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Ergebnis für ${esc(r.name || r.symbol)}</h2>
-        <span class="muted">${esc(r.symbol)} · Tagestakt · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+        <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+
+      ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zum Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 
       <div class="probe-kopf">
         <b>Gewählt wurde: ${esc(g.name)}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
         ${nf(0).format(g.episoden)} Durchgänge. Einsatz ${money(r.einsatz, r.waehrung)} je Stufe,
-        ${r.stufen} Stufen, Notbremse bei ${p1(r.verlust)} % Verlust.
+        ${r.stufen} Stufen, Notbremse bei ${p1(r.verlust)} % Verlust${
+          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}.
       </div>
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
@@ -188,13 +218,24 @@
 
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
-        <button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>
+        ${r.takt === '60m'
+          ? '<button class="btn" id="trTagesTakt">Mit Tagestakt neu rechnen</button>'
+          : '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'}
       </div>
-      <small class="hint">Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst,
-        wenn du das im Reiter „KI-Agent“ umstellst.</small>
+      <small class="hint">${r.takt === '60m'
+        ? 'Übernehmen geht nur aus dem Tagestakt: Der Agent im laufenden Spiel lernt immer auf Tageskerzen. '
+          + `Ein Lernfenster von ${nf(0).format(r.gewaehlt.lernfenster)} Takten wären dort ${nf(0).format(r.gewaehlt.lernfenster)} `
+          + 'Börsentage statt Stunden – also etwas ganz anderes. Der Stundentakt ist zum Ausprobieren da.'
+        : 'Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst, '
+          + 'wenn du das im Reiter „KI-Agent“ umstellst.'}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
-    $('#trUebernehmen').onclick = uebernehmen;
+    if ($('#trUebernehmen')) $('#trUebernehmen').onclick = uebernehmen;
+    if ($('#trTagesTakt')) $('#trTagesTakt').onclick = () => {
+      T.takt = '1d';
+      waehlen();
+      starten();
+    };
   }
 
   async function uebernehmen() {
@@ -206,6 +247,7 @@
         saetze: [r.satz],
         amount: r.einsatz,
         maxSteps: r.stufen,
+        verkaufAnteil: r.verkaufAnteil,
         mode: 'ask',
         active: true,
         art: 'q',

@@ -208,6 +208,14 @@ public sealed class BoersenAgent
     public BoersenLernen Lernen { get; set; } = new();
 
     /// <summary>
+    /// Wie viel Prozent des Bestands ein Verkauf höchstens umfasst, wenn der Satz selbst nichts
+    /// anderes sagt (1–100). Gilt auch für den Q-Lerner, der keine Sätze benutzt. 99 heißt also:
+    /// Es bleibt immer ein Rest liegen. Bleibt weniger als ein Zwanzigstel übrig, gilt die Runde
+    /// trotzdem als beendet – sonst wäre der Agent mit gezogenen Stufen blockiert.
+    /// </summary>
+    public double VerkaufAnteil { get; set; } = 100;
+
+    /// <summary>
     /// Betriebsart der Entscheidung: „saetze“ (Vorgabe) oder „q“ – dann entscheidet der Q-Lerner,
     /// und von den Sätzen bleiben nur die Verkaufssätze als Notbremse aktiv.
     /// </summary>

@@ -294,6 +294,9 @@
     'Verkaufen, wenn der Kurs in den letzten 3 Tagen um 5 Prozent gestiegen ist',
     'Kaufen, wenn der Kurs in den letzten 2 Wochen um 10 Prozent gefallen ist',
     'Kaufen, wenn der Kurs in der letzten Stunde 2 Prozent verliert',
+    'Verkaufen, wenn der Kurs in den letzten 3 Stunden um 2 Prozent gestiegen ist',
+    'Wenn im Zeitraum von 3 Stunden 2 Prozent plus, verkaufen',
+    '99 Prozent des Bestands verkaufen, wenn der Kurs 5 Prozent über meinem Einstand liegt',
     'Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt',
     'Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt',
     'Nachkaufen von 50 Prozent des Bestands, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt',
@@ -371,7 +374,13 @@
     $('#' + id + 'BauZusatz').innerHTML = was === 'verkaufen'
       ? `<label class="field"><span>Wie viel verkaufen?</span><select id="${id}BauAnteil">
           <option value="alles">alles</option><option value="haelfte">die Hälfte</option>
-          <option value="drittel">ein Drittel</option><option value="viertel">ein Viertel</option></select></label>`
+          <option value="drittel">ein Drittel</option><option value="viertel">ein Viertel</option>
+          <option value="prozent">Prozentsatz selbst angeben</option></select></label>
+        <label class="field" id="${id}BauAnteilFeld" hidden><span>Wie viel Prozent des Bestands?</span>
+          <div class="input-row"><input id="${id}BauAnteilPct" type="text" inputmode="decimal" value="99">
+          <span class="unit">%</span></div>
+          <small class="hint">1 bis 100. Bleibt danach weniger als ein Zwanzigstel übrig, gilt die Runde
+            als beendet – der Agent darf also wieder von vorn kaufen.</small></label>`
       : `<label class="field"><span>Wie viel kaufen?</span><select id="${id}BauEinsatzArt">
           <option value="stufe">Einsatz je Stufe (Vorgabe)</option>
           <option value="fest">Fester Betrag</option>
@@ -405,6 +414,12 @@
       if (anteil === 'haelfte') vorn = 'Die Hälfte verkaufen';
       else if (anteil === 'drittel') vorn = 'Ein Drittel verkaufen';
       else if (anteil === 'viertel') vorn = 'Ein Viertel verkaufen';
+      else if (anteil === 'prozent') {
+        const a = (g('AnteilPct')?.value || '').trim();
+        const v = parseNum(a);
+        if (!a || isNaN(v) || v < 1 || v > 100) return { fehlt: 'Der Anteil muss zwischen 1 und 100 Prozent liegen.' };
+        vorn = `${a} Prozent des Bestands verkaufen`;
+      }
     } else {
       const art = g('EinsatzArt')?.value || 'stufe';
       if (art !== 'stufe') {
@@ -439,6 +454,11 @@
       if (r.fehlt) { el.innerHTML = `<span class="neg">${esc(r.fehlt)}</span>`; knopf.disabled = true; }
       else { el.innerHTML = `Daraus wird: <b>„${esc(r.satz)}“</b>`; knopf.disabled = false; }
     };
+    const anteilFeld = () => {
+      const wahl = $('#' + id + 'BauAnteil');
+      if (!wahl) return;
+      $('#' + id + 'BauAnteilFeld').hidden = wahl.value !== 'prozent';
+    };
     const einsatzFeld = () => {
       const wahl = $('#' + id + 'BauEinsatzArt');
       if (!wahl) return;
@@ -452,8 +472,12 @@
     };
     const binden = () => {
       $$(`#${id}BauFelder input, #${id}BauFelder select, #${id}BauZusatz input, #${id}BauZusatz select`)
-        .forEach(el => { el.oninput = () => { einsatzFeld(); vorschau(); }; el.onchange = () => { einsatzFeld(); vorschau(); }; });
+        .forEach(el => {
+          el.oninput = () => { einsatzFeld(); anteilFeld(); vorschau(); };
+          el.onchange = () => { einsatzFeld(); anteilFeld(); vorschau(); };
+        });
       einsatzFeld();
+      anteilFeld();
     };
     $('#' + id + 'BauMass').onchange = zeichnen;
     $('#' + id + 'BauWas').onchange = zeichnen;
@@ -637,6 +661,13 @@
         <label class="field"><span>Stufen (wie oft nachkaufen)</span><select id="agStufen">${
           Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === (a.maxSteps || 3) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
+      <label class="field"><span>Beim Verkaufen höchstens … Prozent des Bestands</span>
+        <div class="input-row"><input id="agVerkaufAnteil" type="text" inputmode="decimal"
+          value="${inNum(a.verkaufAnteil ?? 100)}"><span class="unit">%</span></div>
+        <small class="hint">Gilt, wenn der Satz selbst nichts anderes sagt – und für den Q-Lerner, der keine Sätze
+          benutzt. 99 heißt: Es bleibt immer ein Rest liegen. Sagt ein Satz etwas Eigenes („die Hälfte verkaufen“),
+          gilt der Satz. Bleibt nach einem Verkauf weniger als ein Zwanzigstel übrig, gilt die Runde trotzdem als
+          beendet – sonst könnte der Agent nie wieder von vorn anfangen.</small></label>
       <label class="field"><span>Wie soll er handeln?</span>
         <select id="agModus">
           <option value="ask" ${(a.mode || 'ask') === 'ask' ? 'selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
@@ -730,6 +761,7 @@
       const daten = {
         symbol, name: symName, saetze: $('#agSaetze').value,
         amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
+        verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
         art: $('#agArt').value, lernen: lernLesen('agLern'), q: qLesen('agQ'),
       };
       closeModal();
@@ -746,6 +778,7 @@
           saetze: $('#agSaetze').value.split('\n').map(z => z.trim()).filter(Boolean),
           amount: parseNum($('#agBetrag').value),
           maxSteps: +$('#agStufen').value,
+          verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
           mode: art, active: a.active ?? true,
           art: $('#agArt').value,
           lernen: lernLesen('agLern'),
@@ -789,6 +822,7 @@
     if (d.saetze != null) $('#pbSaetze').value = Array.isArray(d.saetze) ? d.saetze.join('\n') : d.saetze;
     if (d.amount) $('#pbBetrag').value = inNum(d.amount);
     if (d.maxSteps) $('#pbStufen').value = d.maxSteps;
+    if (d.verkaufAnteil) $('#pbVerkaufAnteil').value = inNum(d.verkaufAnteil);
     if (d.lernen) {
       probeLern = { ...LERNVORGABE, ...d.lernen };
       $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern);
@@ -857,6 +891,9 @@
         <label class="field"><span>Einsatz je Stufe in ${esc(w)}</span><input id="pbBetrag" type="text" inputmode="decimal" value="1.000"></label>
         <label class="field"><span>Stufen</span><select id="pbStufen">${
           Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field"><span>Verkauf höchstens … % des Bestands</span>
+          <div class="input-row"><input id="pbVerkaufAnteil" type="text" inputmode="decimal" value="100">
+          <span class="unit">%</span></div></label>
       </div>
       <label class="field"><span>Wer entscheidet?</span>
         <select id="pbArt">
@@ -923,6 +960,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           amount: parseNum($('#pbBetrag').value),
           start: parseNum($('#pbStart').value),
           maxSteps: +$('#pbStufen').value,
+          verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
           von: $('#pbVon').value, bis: $('#pbBis').value, takt: $('#pbTakt').value,
           art: $('#pbArt').value,
           lernen: lernLesen('pbLern'),

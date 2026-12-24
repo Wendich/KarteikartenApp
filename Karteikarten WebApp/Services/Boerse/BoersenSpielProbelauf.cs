@@ -154,6 +154,7 @@ public sealed partial class BoersenSpiel
             Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
             Regeln = regeln, RefPrice = kerzen[beginn].Close * fx, RefAt = kerzen[beginn].Ts,
             Lernen = lernen, Art = art, Q = qEin,
+            VerkaufAnteil = Math.Clamp(Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100, 1, 100),
         };
 
         // Rollendes Lernen: Das Modell wird alle „NeuAlle“ Takte neu gelernt – immer nur an Proben,
@@ -351,8 +352,10 @@ public sealed partial class BoersenSpiel
                 }
                 else
                 {
-                    var gewollt = agent.HeldQty * Math.Clamp(regel?.Anteil ?? 100, 1, 100) / 100.0;
+                    var anteilPct = regel is { Anteil: < 100 } ? regel.Anteil : Math.Clamp(agent.VerkaufAnteil, 1, 100);
+                    var gewollt = agent.HeldQty * anteilPct / 100.0;
                     if (agent.HeldQty - gewollt <= Eps) gewollt = agent.HeldQty;
+                    var vorherQty = agent.HeldQty;
                     var menge = bruch ? Math.Floor(gewollt * 1e6) / 1e6 : Math.Floor(gewollt);
                     if (menge <= Eps) { uebersprungen++; letzterHinweis = "Der Anteil ergab weniger als ein ganzes Stück"; }
                     else
@@ -369,9 +372,11 @@ public sealed partial class BoersenSpiel
                         agent.HeldCost -= kosten;
                         agent.Sells++;
                         runden.Add(runde);
-                        if (agent.HeldQty <= Eps)
+                        // Wie im Ernstfall: Bleibt weniger als ein Zwanzigstel übrig, ist die Runde zu Ende.
+                        if (agent.HeldQty <= Eps || agent.HeldQty <= vorherQty * RundenRest)
                         {
-                            agent.HeldQty = 0; agent.HeldCost = 0; agent.Steps = 0;
+                            if (agent.HeldQty <= Eps) { agent.HeldQty = 0; agent.HeldCost = 0; }
+                            agent.Steps = 0;
                             agent.LastBuyPrice = null; agent.RefPrice = kurs; agent.RefAt = k.Ts;
                         }
                         if (handel.Count < MaxHandel)
