@@ -1,0 +1,201 @@
+namespace Karteikarten_WebApp.Services.Boerse;
+
+// Q-Lerner: die dritte Betriebsart des KI-Agenten. Er sagt keinen Kurs voraus, sondern lernt eine
+// Gewohnheit – in welcher Lage sich Kaufen, Halten oder Verkaufen bisher ausgezahlt hat.
+//
+// ───── Wie er lernt ─────
+// Die Lage wird grob eingeteilt (Trend der letzten 5 Takte, Schwankungsbreite, Lage in der Spanne
+// der letzten 60 Takte, hält er gerade etwas, steht er damit im Plus oder Minus) – das ergibt 360
+// unterscheidbare Lagen. Zu jeder Lage merkt er sich drei Zahlen: Wie gut war bisher halten, wie gut
+// kaufen, wie gut verkaufen. Diese Zahlen heißen Q-Werte, daher der Name.
+//
+// Gelernt wird durch Durchspielen: Er geht das Lernfenster viele Male durch, würfelt am Anfang oft
+// (um alles einmal auszuprobieren) und immer seltener, und bekommt nach jedem Takt als Belohnung die
+// Wertänderung seines Depots – die Gebühr jedes Handels wird dabei direkt abgezogen. Deshalb lernt
+// er von allein, dass ständiges Hin und Her Geld kostet. Das ist der eigentliche Unterschied zum
+// Lern-Agenten: Der schätzt eine Wahrscheinlichkeit, dieser hier entscheidet sich für eine Handlung.
+//
+// ───── Warum er nicht in die Zukunft sieht ─────
+// Das Lernfenster endet immer beim Takt VOR der Entscheidung. Jede Belohnung, die er beim Lernen
+// bekommen hat, stammt aus einer Kursbewegung, die zum Entscheidungszeitpunkt längst vorbei war.
+// Das Modell wird mitgeschoben und regelmäßig neu gelernt, nie einmal auf der ganzen Reihe.
+//
+// ───── Was er NICHT kann ─────
+// Im Training handelt er der Einfachheit halber immer die ganze Position; draußen gelten weiter dein
+// Einsatz je Stufe und die Stufenzahl. Und er bleibt, was er ist: eine Tabelle aus Erfahrungen eines
+// einzigen Kurses. Der Probelauf stellt ihm deshalb wie allen anderen „nur halten“ gegenüber.
+
+/// <summary>Eine gelernte Gewohnheitstabelle. Liegt nur im Arbeitsspeicher, nie im Spielstand.</summary>
+public sealed class BoersenQModell
+{
+    /// <summary>Q-Werte: [Lage, Handlung].</summary>
+    public double[,] Q { get; init; } = new double[0, 0];
+    /// <summary>Wie oft jede Lage beim Lernen vorkam – ungesehene Lagen sind nichts wert.</summary>
+    public int[] Besuche { get; init; } = [];
+    public int Episoden { get; init; }
+    public int Schritte { get; init; }
+    public int Lagen { get; init; }
+    public double Gelernt { get; init; }
+}
+
+public static class BoersenQAgent
+{
+    public const int Aktionen = 3;
+    public static readonly string[] AktionNamen = ["halten", "kaufen", "verkaufen"];
+
+    /// <summary>So viele Takte Vorlauf braucht die Lagebestimmung (wie beim Lern-Agenten).</summary>
+    public const int Vorlauf = BoersenLernAgent.Vorlauf;
+
+    private const int TrendKlassen = 5, VolaKlassen = 3, LageKlassen = 3, GewinnKlassen = 4;
+    public const int Lagen = TrendKlassen * VolaKlassen * LageKlassen * 2 * GewinnKlassen;
+
+    private const double Lernrate = 0.1;
+    private const double Abzinsung = 0.95;
+    private const double NeugierStart = 0.35;
+    private const double NeugierEnde = 0.03;
+
+    /// <summary>
+    /// Die Lage des Takts <paramref name="i"/> als eine Zahl von 0 bis 359 – nur aus Kerzen bis
+    /// einschließlich <paramref name="i"/> und dem eigenen Bestand. null bei zu wenig Verlauf.
+    /// </summary>
+    public static int? Lage(IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct)
+    {
+        if (BoersenLernAgent.Merkmale(k, i) is not double[] m) return null;
+        var trend = m[1] switch { < -3 => 0, < -1 => 1, < 1 => 2, < 3 => 3, _ => 4 };
+        var vola = m[3] switch { < 1 => 0, < 2.5 => 1, _ => 2 };
+        var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
+        var gewinn = !haelt ? 0 : gewinnPct switch { < -3 => 1, < 3 => 2, _ => 3 };
+        return ((((trend * VolaKlassen + vola) * LageKlassen + spanne) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
+    }
+
+    /// <summary>Dieselbe Lage in Worten – damit im Tagebuch steht, warum er so entschieden hat.</summary>
+    public static string LageText(int lage)
+    {
+        var gewinn = lage % GewinnKlassen;
+        var rest = lage / GewinnKlassen;
+        var haelt = rest % 2 == 1;
+        rest /= 2;
+        var spanne = rest % LageKlassen;
+        rest /= LageKlassen;
+        var vola = rest % VolaKlassen;
+        var trend = rest / VolaKlassen;
+        string[] trendText = ["stark gefallen", "gefallen", "seitwärts", "gestiegen", "stark gestiegen"];
+        string[] volaText = ["ruhig", "normal bewegt", "sehr bewegt"];
+        string[] spanneText = ["im unteren Drittel der Spanne", "in der Mitte der Spanne", "im oberen Drittel der Spanne"];
+        string[] gewinnText = ["kein Bestand", "Bestand im Minus", "Bestand etwa bei null", "Bestand im Plus"];
+        return $"{trendText[trend]}, {volaText[vola]}, {spanneText[spanne]}, "
+            + (haelt ? gewinnText[gewinn] : "kein Bestand");
+    }
+
+    /// <summary>
+    /// Lernt die Gewohnheitstabelle für den Entscheidungstakt <paramref name="jetzt"/>. Das
+    /// Lernfenster endet beim Takt davor. <paramref name="gebuehrAnteil"/> ist die Gebühr als Anteil
+    /// eines Handels (0,002 = 0,2 Prozent). null heißt: zu wenig Verlauf zum Lernen.
+    /// </summary>
+    /// <param name="weiter">
+    /// Ein Modell vom vorigen Mal: Dann wird darauf aufgebaut (nachgelernt) statt bei null anzufangen –
+    /// das ist der Sinn des rollenden Lernens und spart im Probelauf viel Rechenzeit.
+    /// </param>
+    /// <param name="episodenUeberschreiben">Weniger Durchgänge beim Nachlernen.</param>
+    public static BoersenQModell? Lernen(IReadOnlyList<Kerze> k, int jetzt, BoersenQLernen e,
+        double gebuehrAnteil, double zeit, BoersenQModell? weiter = null, int? episodenUeberschreiben = null)
+    {
+        var letzte = Math.Min(jetzt - 1, k.Count - 1);
+        var erste = Math.Max(Vorlauf, letzte - Math.Clamp(e.Lernfenster, 60, 4000) + 1);
+        if (letzte - erste < 40) return null;
+
+        var episoden = Math.Clamp(episodenUeberschreiben ?? e.Episoden, 1, 1000);
+        var q = new double[Lagen, Aktionen];
+        var besuche = new int[Lagen];
+        if (weiter is not null)
+        {
+            Array.Copy(weiter.Q, q, q.Length);
+            Array.Copy(weiter.Besuche, besuche, besuche.Length);
+        }
+        var zufall = new Random(12345);        // fester Startwert: derselbe Lauf gibt dasselbe Ergebnis
+        var schritte = weiter?.Schritte ?? 0;
+
+        for (var ep = 0; ep < episoden; ep++)
+        {
+            // Neugier fällt von 35 % auf 3 % – erst ausprobieren, dann ausnutzen
+            var anfang = weiter is null ? NeugierStart : (NeugierStart + NeugierEnde) / 2;
+            var neugier = anfang + (NeugierEnde - anfang) * ep / Math.Max(1, episoden - 1.0);
+            var haelt = false;
+            double stueck = 0, geld = 1, einstand = 0;
+
+            for (var i = erste; i < letzte; i++)
+            {
+                var kurs = k[i].Close;
+                if (kurs <= 0) continue;
+                var wertVorher = geld + stueck * kurs;
+                if (wertVorher <= 0) break;
+                var gewinnPct = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
+                if (Lage(k, i, haelt, gewinnPct) is not int lage) continue;
+
+                var aktion = zufall.NextDouble() < neugier
+                    ? zufall.Next(Aktionen)
+                    : Beste(q, lage);
+
+                // Handeln – im Training immer die ganze Position, Gebühr sofort abgezogen
+                if (aktion == 1 && !haelt)
+                {
+                    stueck = geld * (1 - gebuehrAnteil) / kurs;
+                    geld = 0;
+                    einstand = kurs * (1 + gebuehrAnteil);
+                    haelt = true;
+                }
+                else if (aktion == 2 && haelt)
+                {
+                    geld = stueck * kurs * (1 - gebuehrAnteil);
+                    stueck = 0;
+                    einstand = 0;
+                    haelt = false;
+                }
+
+                var naechsterKurs = k[i + 1].Close;
+                if (naechsterKurs <= 0) continue;
+                var wertNachher = geld + stueck * naechsterKurs;
+                var belohnung = (wertNachher - wertVorher) / wertVorher * 100;
+
+                var gewinnNeu = haelt && einstand > 0 ? (naechsterKurs - einstand) / einstand * 100 : 0;
+                var naechsteLage = Lage(k, i + 1, haelt, gewinnNeu);
+                var zukunft = naechsteLage is int nl ? Math.Max(q[nl, 0], Math.Max(q[nl, 1], q[nl, 2])) : 0;
+
+                q[lage, aktion] += Lernrate * (belohnung + Abzinsung * zukunft - q[lage, aktion]);
+                besuche[lage]++;
+                schritte++;
+            }
+        }
+
+        if (schritte < 200) return null;
+        var neuGelernt = schritte - (weiter?.Schritte ?? 0);
+        if (neuGelernt < 1 && weiter is null) return null;
+        return new BoersenQModell
+        {
+            Q = q, Besuche = besuche, Episoden = episoden, Schritte = schritte,
+            Lagen = besuche.Count(b => b > 0), Gelernt = zeit,
+        };
+    }
+
+    private static int Beste(double[,] q, int lage)
+    {
+        var beste = 0;
+        for (var a = 1; a < Aktionen; a++) if (q[lage, a] > q[lage, beste]) beste = a;
+        return beste;
+    }
+
+    /// <summary>
+    /// Die Entscheidung für den Takt <paramref name="i"/>: Handlung, die drei Q-Werte und die Lage
+    /// in Worten. <c>Besuche</c> sagt, wie oft diese Lage beim Lernen überhaupt vorkam – bei 0 hat
+    /// der Agent keine Erfahrung und es wird gehalten.
+    /// </summary>
+    public static (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? Entscheiden(
+        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct)
+    {
+        if (Lage(k, i, haelt, gewinnPct) is not int lage) return null;
+        var werte = new[] { m.Q[lage, 0], m.Q[lage, 1], m.Q[lage, 2] };
+        var besuche = m.Besuche[lage];
+        var aktion = besuche > 0 ? Beste(m.Q, lage) : 0;
+        return (aktion, werte, lage, LageText(lage), besuche);
+    }
+}

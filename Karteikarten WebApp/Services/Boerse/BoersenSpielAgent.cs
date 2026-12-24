@@ -38,6 +38,9 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BoersenLernModell> LernModelle = new();
 
+    /// <summary>Dasselbe für die Gewohnheitstabellen des Q-Lerners.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BoersenQModell> QModelle = new();
+
     /// <summary>So lange gilt ein gelerntes Modell, danach wird neu gelernt (Tageskurse ändern sich langsam).</summary>
     private const double ModellGueltig = 3600;
 
@@ -80,6 +83,59 @@ public sealed partial class BoersenSpiel
         e.NeuAlle = (int)(Zahl(d["neuAlle"], "Neu lernen", pflicht: false) ?? 20);
         if (e.NeuAlle is < 1 or > 250) throw new BoersenFehler("Neu lernen: alle 1 bis 250 Takte");
         return e;
+    }
+
+    /// <summary>Liest die Einstellungen des Q-Lerners. null, wenn kein Feld „q“ geschickt wurde.</summary>
+    public static BoersenQLernen? QLesen(JsonNode? knoten)
+    {
+        if (knoten is not JsonObject d) return null;
+        var e = new BoersenQLernen
+        {
+            Lernfenster = (int)(Zahl(d["lernfenster"], "Lernfenster", pflicht: false) ?? 500),
+            Episoden = (int)(Zahl(d["episoden"], "Episoden", pflicht: false) ?? 150),
+            NeuAlle = (int)(Zahl(d["neuAlle"], "Neu lernen", pflicht: false) ?? 20),
+        };
+        if (e.Lernfenster is < 60 or > 4000) throw new BoersenFehler("Lernfenster: 60 bis 4000 Takte");
+        if (e.Episoden is < 10 or > 1000) throw new BoersenFehler("Durchgänge: 10 bis 1000");
+        if (e.NeuAlle is < 1 or > 250) throw new BoersenFehler("Neu lernen: alle 1 bis 250 Takte");
+        return e;
+    }
+
+    /// <summary>Die Gebühr als Anteil eines Handels – so lernt der Q-Lerner mit deinen Gebühren.</summary>
+    private static double GebuehrAnteil(BoersenStand s)
+    {
+        const double probe = 1000;
+        return Math.Clamp(Gebuehr(s, probe) / probe, 0, 0.05);
+    }
+
+    /// <summary>
+    /// Lernt (oder holt aus dem Speicher) die Gewohnheitstabelle und entscheidet für jetzt.
+    /// Gelernt wird auf Tageskerzen; ein Takt ist also ein Börsentag.
+    /// </summary>
+    private async Task<(BoersenQModell? Modell, List<Kerze>? Kerzen, string? Hinweis)> QModellAsync(
+        string agentId, string sym, BoersenQLernen e, double gebuehrAnteil)
+    {
+        List<Kerze> kerzen;
+        try { kerzen = await BoersenKurse.TageskerzenAsync(sym); }
+        catch (KursdienstPause) { throw; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Börsenspiel: Tageskurse für Q-Lerner {Symbol} nicht verfügbar.", sym);
+            return (null, null, "Tageskurse gerade nicht verfügbar");
+        }
+        if (kerzen.Count < BoersenQAgent.Vorlauf + 60)
+            return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Tage)");
+
+        var schluessel = $"q|{agentId}|{e.Lernfenster}|{e.Episoden}";
+        var jetzt = BoersenKurse.Jetzt();
+        if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > ModellGueltig)
+        {
+            modell = BoersenQAgent.Lernen(kerzen, kerzen.Count - 1, e, gebuehrAnteil, jetzt);
+            if (modell is null) return (null, kerzen, "Zu wenige Lernschritte möglich");
+            QModelle[schluessel] = modell;
+            if (QModelle.Count > 200) QModelle.Clear();
+        }
+        return (modell, kerzen, null);
     }
 
     /// <summary>Eine eigene Abschrift der Lerneinstellungen, um außerhalb der Sperre damit zu rechnen.</summary>
@@ -144,7 +200,7 @@ public sealed partial class BoersenSpiel
     /// Liest die Sätze aus dem Anfragekörper – als Liste oder als ein Textfeld mit Zeilenumbrüchen.
     /// Gibt null zurück, wenn gar kein Feld „saetze“ geschickt wurde (dann bleibt alles, wie es ist).
     /// </summary>
-    private static List<BoersenAgentRegel>? SaetzeLesen(JsonNode? knoten)
+    private static List<BoersenAgentRegel>? SaetzeLesen(JsonNode? knoten, bool pflicht = true)
     {
         var zeilen = knoten switch
         {
@@ -152,7 +208,7 @@ public sealed partial class BoersenSpiel
             JsonValue v when v.TryGetValue<string>(out var text) => text.Split('\n').ToList(),
             _ => null,
         };
-        return zeilen is null ? null : BoersenAgentSatz.LesenAlle(zeilen);
+        return zeilen is null ? null : BoersenAgentSatz.LesenAlle(zeilen, pflicht);
     }
 
     /// <summary>
@@ -211,9 +267,12 @@ public sealed partial class BoersenSpiel
 
         // Die Sätze. Fehlen sie, bleiben die bisherigen stehen (die Tabelle schickt beim Pausieren
         // nur die Felder, nicht die Sätze mit).
-        var regeln = SaetzeLesen(d["saetze"]);
+        // Betriebsart: „saetze“ (Vorgabe) oder „q“. Fehlt das Feld, bleibt sie, wie sie ist.
+        var artWunsch = Text(d, "art") switch { "q" => "q", "saetze" => "saetze", _ => null };
+        var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
-        if (id is null && regeln is null)
+        var qEin = QLesen(d["q"]);
+        if (id is null && regeln is null && artWunsch != "q")
             throw new BoersenFehler("Schreibe dem Agenten mindestens einen Satz, zum Beispiel: " + BoersenAgentSatz.Beispiele[0]);
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
@@ -249,12 +308,16 @@ public sealed partial class BoersenSpiel
                 agent = new BoersenAgent
                 {
                     Id = NeueId(), Symbol = sym!, Name = name!, Currency = waehrung,
-                    Created = jetzt, RefPrice = bezug, RefAt = jetzt,
+                    Created = jetzt, RefPrice = bezug, RefAt = jetzt, Art = artWunsch ?? "saetze",
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt");
-                AgentNotiz(agent, "info", "Sätze: " + string.Join(" / ", regeln!.Select(r => r.Satz)));
-                if (regeln.Any(r => r.Mass == "zuversicht") && !(lernen?.Aktiv ?? false))
+                if (agent.Art == "q")
+                    AgentNotiz(agent, "info", "Betriebsart: Q-Lerner entscheidet"
+                        + (regeln is { Count: > 0 } ? " – mit Verkaufssätzen als Notbremse" : " – ohne Notbremse"));
+                if (regeln is { Count: > 0 })
+                    AgentNotiz(agent, "info", "Sätze: " + string.Join(" / ", regeln.Select(r => r.Satz)));
+                if ((regeln?.Any(r => r.Mass == "zuversicht") ?? false) && !(lernen?.Aktiv ?? false))
                     AgentNotiz(agent, "info", "Achtung: Ein Satz spricht von der Zuversicht, das Lernen ist aber aus – "
                         + "dieser Satz greift nie, bis du das Lernen einschaltest.");
             }
@@ -273,6 +336,21 @@ public sealed partial class BoersenSpiel
                     // Offene Vorschläge stammen noch aus den alten Sätzen.
                     agent.Pending.Clear();
                 }
+            }
+            if (artWunsch is not null && artWunsch != agent.Art)
+            {
+                agent.Art = artWunsch;
+                if (id is not null)
+                    AgentNotiz(agent, "info", artWunsch == "q"
+                        ? "Betriebsart: Q-Lerner entscheidet – deine Verkaufssätze bleiben als Notbremse aktiv, Kaufsätze ruhen"
+                        : "Betriebsart: Es entscheiden wieder deine Sätze");
+            }
+            if (qEin is not null)
+            {
+                var altQ = agent.Q;
+                qEin.Gelernt = altQ.Gelernt; qEin.Lagen = altQ.Lagen; qEin.Schritte = altQ.Schritte;
+                qEin.Lage = altQ.Lage; qEin.Aktion = altQ.Aktion; qEin.Werte = altQ.Werte; qEin.Besuche = altQ.Besuche;
+                agent.Q = qEin;
             }
             if (lernen is not null)
             {
@@ -582,7 +660,7 @@ public sealed partial class BoersenSpiel
     {
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
-            double[] Fenster, BoersenLernen? Lernen)>();
+            double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -591,11 +669,15 @@ public sealed partial class BoersenSpiel
                     offen.Add((nutzer, e, a.Id, a.Symbol, s.Settings.Currency,
                         [.. a.Regeln.Where(r => r.Aktiv && r.Mass == "zeitraum").Select(r => r.Fenster).Distinct()],
                         a.Lernen.Aktiv && a.Regeln.Any(r => r.Aktiv && r.Mass == "zuversicht")
-                            ? LernAbschrift(a.Lernen) : null));
+                            ? LernAbschrift(a.Lernen) : null,
+                        a.Art == "q" ? new BoersenQLernen
+                        {
+                            Lernfenster = a.Q.Lernfenster, Episoden = a.Q.Episoden, NeuAlle = a.Q.NeuAlle,
+                        } : null));
             }
         if (offen.Count == 0) return;
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -625,6 +707,21 @@ public sealed partial class BoersenSpiel
             (double? Zuversicht, BoersenLernModell? Modell, string? Hinweis) lern = (null, null, null);
             if (lernen is not null) lern = await ZuversichtAsync(agentId, sym, lernen);
 
+            // Q-Lerner: Gewohnheitstabelle lernen beziehungsweise aus dem Speicher holen.
+            BoersenQModell? qModell = null;
+            List<Kerze>? qKerzen = null;
+            string? qHinweis = null;
+            if (qEin is not null)
+            {
+                double gebuehr;
+                lock (e)
+                {
+                    if (e.Stand is not { } st || e.Geloescht) continue;
+                    gebuehr = GebuehrAnteil(st);
+                }
+                (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr);
+            }
+
             (string, long)? auftrag = null;
             lock (e)
             {
@@ -647,24 +744,45 @@ public sealed partial class BoersenSpiel
                 if (a.Pending.RemoveAll(v => jetzt > v.Until) > 0)
                     AgentNotiz(a, "skip", "Vorschlag abgelaufen – der Kurs hat sich weiterbewegt");
 
-                if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f)) is { } schritt)
+                // Die Entscheidung des Q-Lerners für die jetzige Lage – mit dem wirklichen Bestand.
+                (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null;
+                if (qEin is not null)
                 {
-                    var einsatz = schritt.Regel.Einsatz ?? a.Amount;
-                    var anteil = schritt.Regel.Side == "sell" ? schritt.Regel.Anteil : 100;
-                    schritt.Regel.Treffer++;
-                    schritt.Regel.Zuletzt = jetzt;
+                    a.Q.Hinweis = qHinweis;
+                    if (qModell is not null && qKerzen is not null)
+                    {
+                        var haelt = a.HeldQty > Eps;
+                        var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
+                        qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qKerzen.Count - 1, haelt, gewinn);
+                        (a.Q.Gelernt, a.Q.Lagen, a.Q.Schritte) = (qModell.Gelernt, qModell.Lagen, qModell.Schritte);
+                        if (qEnt is { } x)
+                            (a.Q.Lage, a.Q.Aktion, a.Q.Werte, a.Q.Besuche)
+                                = (x.Text, BoersenQAgent.AktionNamen[x.Aktion], x.Werte, x.Besuche);
+                    }
+                }
+
+                if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
+                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt) is { } schritt)
+                {
+                    var einsatz = schritt.Regel?.Einsatz ?? a.Amount;
+                    var anteil = schritt.Regel is { Side: "sell" } rr ? rr.Anteil : 100;
+                    if (schritt.Regel is { } getroffen)
+                    {
+                        getroffen.Treffer++;
+                        getroffen.Zuletzt = jetzt;
+                    }
                     if (a.Mode == "auto") AgentHandeln(s, a, schritt.Seite, kurs, q, schritt.Grund, einsatz, anteil);
                     else
                     {
                         var stueck = schritt.Seite == "buy"
                             ? AgentStueck(s, einsatz, kurs, q.Type ?? "")
                             : a.HeldQty * anteil / 100.0;
+                        var satzText = schritt.Regel?.Satz ?? "Q-Lerner";
                         a.Pending.Add(new BoersenAgentVorschlag
                         {
                             Id = NeueId(8), Ts = jetzt, Until = jetzt + VorschlagGueltig, Side = schritt.Seite,
                             Qty = stueck, Price = kurs, Amount = schritt.Seite == "buy" ? einsatz : 0,
-                            Anteil = anteil, Satz = schritt.Regel.Satz, Reason = schritt.Grund,
+                            Anteil = anteil, Satz = satzText, Reason = schritt.Grund,
                         });
                         AgentNotiz(a, "ask", $"Vorschlag: {(schritt.Seite == "buy" ? "kaufen" : "verkaufen")} zu {Fmt(kurs)} {basis} – {schritt.Grund}");
                     }
@@ -769,14 +887,17 @@ public sealed partial class BoersenSpiel
     /// gerade nichts zu tun ist. Verkaufen hat immer Vorrang vor Kaufen, und innerhalb einer Seite
     /// gilt der erste Satz, der greift (die Reihenfolge im Textfeld ist also die Rangfolge).
     /// </summary>
-    private static (string Seite, string Grund, BoersenAgentRegel Regel)? AgentSchritt(
-        BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?>? kursVor = null)
+    private static (string Seite, string Grund, BoersenAgentRegel? Regel)? AgentSchritt(
+        BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?>? kursVor = null,
+        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null)
     {
-        (string, string, BoersenAgentRegel)? treffer = null;
+        var nurNotbremse = a.Art == "q";                         // im Q-Betrieb ruhen die Kaufsätze
+        (string, string, BoersenAgentRegel?)? treffer = null;
         foreach (var seite in Seiten)
         {
             var darf = seite == "sell" ? a.HeldQty > Eps        // nichts zu verkaufen
                 : a.Steps < a.MaxSteps;                          // alle Stufen gezogen
+            if (nurNotbremse && seite == "buy") darf = false;
             foreach (var r in a.Regeln)
             {
                 if (!r.Aktiv || r.Side != seite) continue;
@@ -786,7 +907,17 @@ public sealed partial class BoersenSpiel
                 if (grund is not null && darf) treffer ??= (seite, grund, r);
             }
         }
-        return treffer;
+        if (treffer is { } t) return t;                          // ein Satz hat gegriffen
+        if (!nurNotbremse || qEnt is not { } ent) return null;
+
+        // Der Q-Lerner entscheidet. Bei 0 Besuchen kennt er die Lage nicht und hält.
+        var werte = $"halten {Fmt(ent.Werte[0], 3)} / kaufen {Fmt(ent.Werte[1], 3)} / verkaufen {Fmt(ent.Werte[2], 3)}";
+        var kopf = $"Q-Lerner: Lage „{ent.Text}“";
+        if (ent.Aktion == 1 && a.Steps < a.MaxSteps)
+            return ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
+        if (ent.Aktion == 2 && a.HeldQty > Eps)
+            return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
+        return null;
     }
 
     private static readonly string[] Seiten = ["sell", "buy"];

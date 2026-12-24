@@ -839,8 +839,8 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Höchstens 10 Agenten, einer je Wertpapier. Alles liegt im JSON-Spielstand (`BoersenStand.Agents`),
   keine Schemaänderung; **alte Agenten ohne Sätze** bekommen beim Laden aus ihren drei alten Prozentfeldern
   drei Sätze (`BoersenAgentSatz.Nachruesten`, aufgerufen in `BoersenSpiel.EintragAsync`/`AlleLadenAsync`).
-  API: `/boerse/api/agent`, `/agent/loeschen`, `/agent/pegeln`, `/agent/vorschlag`, `/agent/saetze`,
-  `/agent/probelauf`. Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
+  API: `/boerse/api/agent` (Felder u. a. `saetze`, `art`, `lernen`, `q`), `/agent/loeschen`,
+  `/agent/pegeln`, `/agent/vorschlag`, `/agent/saetze`, `/agent/probelauf`. Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
 - **Lern-Agent** (`Services/Boerse/BoersenLernAgent.cs`, Einstellungen `BoersenAgent.Lernen`): bildet aus
   den Kerzen bis zum jetzigen Takt sechs Merkmale (Rendite 1/5/20 Takte, Schwankungsbreite, Lage in der
   60-Takte-Spanne, Abstand zum 20er-Schnitt) und lernt an der eigenen Vergangenheit, wie oft danach das
@@ -853,6 +853,23 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `LernModelle`-Speicher, NIE im Spielstand); im Probelauf alle `NeuAlle` Takte neu.
   Der Probelauf stellt der Trefferquote der Signale die **Grundrate** gegenüber und nennt die Spanne,
   in der die Zuversicht lag – ohne diese Gegenrechnung ist die Trefferquote wertlos.
+- **Q-Lerner** (`Services/Boerse/BoersenQAgent.cs`, Einstellungen `BoersenAgent.Q`, aktiv bei
+  `BoersenAgent.Art == "q"`): dritte Betriebsart – tabellarisches Q-Learning statt Vorhersage. Die Lage
+  wird in 360 Klassen eingeteilt (Trend 5 × Schwankung 3 × Lage in der Spanne 3 × hält/hält nicht ×
+  Gewinnklasse 4); zu jeder Lage drei Q-Werte für halten/kaufen/verkaufen. Gelernt wird durch
+  Durchspielen des Lernfensters (ε-greedy von 0,35 auf 0,03, α 0,1, γ 0,95), **Belohnung ist die
+  Wertänderung des Depots abzüglich der Gebühren des Spielstands** – dadurch lernt er Handelskosten von
+  selbst. Das Lernfenster endet beim Takt vor der Entscheidung; im Probelauf wird mit `weiter:` nach-
+  statt neugelernt (höchstens 60 Durchgänge je Lauf, sonst zu langsam – ein voller Durchgang ≈ 350 ms).
+  Kennt er eine Lage nicht (`Besuche == 0`), hält er. Im Q-Betrieb wirken von den Sätzen nur die
+  **Verkaufssätze als Notbremse** (`AgentSchritt` prüft sie zuerst), Kaufsätze ruhen; Einsatz je Stufe
+  und `MaxSteps` gelten weiter. Tagebuch und Vorschläge nennen die erkannte Lage und die drei Q-Werte.
+  Die Tabellen liegen im statischen `QModelle`-Speicher, nie im Spielstand.
+- **Satzbaukasten** (`agent.js`, `baukasten`/`bauSatz`): Pflichtfelder je Maß, daraus wird der Satz
+  erzeugt, den `BoersenAgentSatz.Lesen` sicher versteht – damit niemand den Wortschatz auswendig lernen
+  muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
+  eine Tabelle je Agent mit jeder Einstellung und ihrer Wirkung. **Bei Änderungen an Einstellungen
+  dort nachziehen.**
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
   mit `period1`/`period2`; Takt 5m/15m/60m – nur die jüngste Vergangenheit – oder 1d/1wk/1mo beliebig weit zurück).

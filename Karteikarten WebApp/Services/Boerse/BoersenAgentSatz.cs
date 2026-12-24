@@ -291,7 +291,7 @@ public static partial class BoersenAgentSatz
     }
 
     /// <summary>Liest eine ganze Liste und sagt, in welcher Zeile es hakt.</summary>
-    public static List<BoersenAgentRegel> LesenAlle(IEnumerable<string> saetze)
+    public static List<BoersenAgentRegel> LesenAlle(IEnumerable<string> saetze, bool pflicht = true)
     {
         var aus = new List<BoersenAgentRegel>();
         var nr = 0;
@@ -303,6 +303,7 @@ public static partial class BoersenAgentSatz
             try { aus.Add(Lesen(s)); }
             catch (BoersenFehler f) { throw new BoersenFehler($"Satz {nr} („{s.Trim()}“): {f.Message}"); }
         }
+        if (!pflicht) return aus;        // Q-Lerner: Sätze sind dort nur die Notbremse
         if (aus.Count == 0) throw new BoersenFehler("Schreibe dem Agenten mindestens einen Satz – zum Beispiel: " + Beispiele[0]);
         if (!aus.Any(r => r.Side == "sell"))
             throw new BoersenFehler("Es fehlt ein Satz zum Verkaufen – sonst kauft der Agent nur und steigt nie aus");

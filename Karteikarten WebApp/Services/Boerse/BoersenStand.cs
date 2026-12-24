@@ -105,6 +105,36 @@ public sealed class BoersenLernen
 }
 
 /// <summary>
+/// Einstellungen des Q-Lerners (Services/Boerse/BoersenQAgent.cs). Die gelernte Tabelle selbst steht
+/// hier nicht – sie wird aus dem Kursverlauf immer wieder neu gelernt und liegt nur im Arbeitsspeicher.
+/// </summary>
+public sealed class BoersenQLernen
+{
+    /// <summary>Wie viele Takte Vergangenheit durchgespielt werden (60–4000).</summary>
+    public int Lernfenster { get; set; } = 500;
+    /// <summary>Wie oft das Lernfenster beim Lernen durchlaufen wird (10–1000).</summary>
+    public int Episoden { get; set; } = 150;
+    /// <summary>Im Probelauf: alle so viele Takte wird neu gelernt und mitgeschoben.</summary>
+    public int NeuAlle { get; set; } = 20;
+
+    // Nur zum Nachlesen in der Oberfläche
+    public double? Gelernt { get; set; }
+    /// <summary>Wie viele der 360 Lagen beim Lernen überhaupt vorkamen.</summary>
+    public int Lagen { get; set; }
+    /// <summary>Wie viele Lernschritte der letzte Durchgang hatte.</summary>
+    public int Schritte { get; set; }
+    /// <summary>Die zuletzt erkannte Lage in Worten.</summary>
+    public string? Lage { get; set; }
+    /// <summary>Die zuletzt empfohlene Handlung: halten, kaufen oder verkaufen.</summary>
+    public string? Aktion { get; set; }
+    /// <summary>Die drei Q-Werte zur zuletzt erkannten Lage (halten, kaufen, verkaufen).</summary>
+    public double[]? Werte { get; set; }
+    /// <summary>Wie oft diese Lage beim Lernen vorkam – bei 0 fehlt ihm die Erfahrung.</summary>
+    public int Besuche { get; set; }
+    public string? Hinweis { get; set; }
+}
+
+/// <summary>
 /// Eine Regel des KI-Agenten, geschrieben als deutscher Satz („wenn der Kurs aktuell über 5 Prozent
 /// plus steht, verkaufen“). <c>BoersenAgentSatz.Lesen</c> übersetzt den Satz in diese Felder;
 /// gespeichert wird beides, damit der Nutzer seinen eigenen Wortlaut wiederfindet.
@@ -170,6 +200,15 @@ public sealed class BoersenAgent
     /// wieder Sätze schreiben lassen („Kaufen, wenn die Zuversicht über 60 Prozent liegt“).
     /// </summary>
     public BoersenLernen Lernen { get; set; } = new();
+
+    /// <summary>
+    /// Betriebsart der Entscheidung: „saetze“ (Vorgabe) oder „q“ – dann entscheidet der Q-Lerner,
+    /// und von den Sätzen bleiben nur die Verkaufssätze als Notbremse aktiv.
+    /// </summary>
+    public string Art { get; set; } = "saetze";
+
+    /// <summary>Einstellungen des Q-Lerners.</summary>
+    public BoersenQLernen Q { get; set; } = new();
 
     // Die drei festen Bemaßungen von früher. Sie werden nur noch gelesen: alte Spielstände ohne
     // Sätze bekommen daraus beim ersten Laden ihre drei Sätze (BoersenAgentSatz.Nachruesten).

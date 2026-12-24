@@ -111,7 +111,16 @@
     if (!a.active) return { text: 'pausiert', cls: 'muted' };
     if (a.openOrders?.length) return { text: 'eigene Order offen – wartet auf die Börsenöffnung', cls: '' };
     if (a.pending?.length) return { text: 'wartet auf deine Entscheidung', cls: '' };
-    const regeln = a.regeln || [];
+    const regeln = a.art === 'q' ? (a.regeln || []).filter(r => r.side === 'sell') : (a.regeln || []);
+    if (a.art === 'q') {
+      const akt = a.q?.aktion;
+      const notbremse = regeln.find(r => faellig(a, r));
+      if (notbremse) return { text: 'Notbremse greift – Verkauf fällig', cls: 'neg' };
+      if (!akt) return { text: 'lernt noch', cls: 'muted' };
+      if (akt === 'kaufen' && a.steps < a.maxSteps) return { text: 'Q-Lerner will kaufen', cls: 'pos' };
+      if (akt === 'verkaufen' && a.heldQty > 1e-9) return { text: 'Q-Lerner will verkaufen', cls: '' };
+      return { text: `Q-Lerner hält (${esc(a.q.lage || '')})`, cls: 'muted' };
+    }
     const faellige = regeln.filter(r => faellig(a, r));
     if (faellige.length) {
       const r = faellige.find(x => x.side === 'sell') || faellige[0];
@@ -179,15 +188,24 @@
     const w = base();
     $('#agentInfo').textContent = liste.length ? `${liste.length} von 10` : '';
     $('#agentTable').innerHTML = liste.length
-      ? `<tr><th>Wertpapier</th><th class="r">Kurs</th><th class="r">Bezug</th><th>Seine Sätze</th><th class="r">Bestand</th>
-         <th class="r">Runden</th><th>Betriebsart</th><th>Nächstes</th><th></th></tr>`
+      ? `<tr><th>Wertpapier</th><th class="r">Kurs</th><th class="r">Bezug</th><th>Wer entscheidet</th><th class="r">Bestand</th>
+         <th class="r">Runden</th><th>Handelsweise</th><th>Nächstes</th><th></th></tr>`
       + liste.map(a => {
         const k = kurs(a), n = naechstes(a), ein = einstand(a);
         return `<tr data-id="${esc(a.id)}" class="${a.active ? '' : 'aus'}">
           <td class="click-sym" data-s="${esc(a.symbol)}" style="cursor:pointer"><div class="name">${esc(a.name)}</div><div class="sub">${esc(a.symbol)}</div></td>
           <td class="r">${k == null ? '–' : px(k, w)}</td>
           <td class="r">${px(a.refPrice, w)}<div class="sub">${dt(a.refAt, false)}</div></td>
-          <td class="regeln">${(a.regeln || []).map(r => regelZeile(a, r)).join('') || '<span class="muted">keine Sätze</span>'}</td>
+          <td class="regeln">${a.art === 'q' ? `<div class="regel q">
+              <span class="w">Q-Lerner entscheidet</span>
+              ${a.q?.aktion ? `<b>jetzt: ${esc(a.q.aktion)}</b>` : '<span class="muted">noch nicht gelernt</span>'}
+              ${a.q?.hinweis ? `<span class="neg">${esc(a.q.hinweis)}</span>` : ''}
+              <div class="satz">${esc(a.q?.lage || '')}${a.q?.werte ? ` · ${a.q.werte.map(x => nf(2, 3).format(x)).join(' / ')}`
+                + ` · ${nf(0).format(a.q.besuche || 0)} Besuche` : ''}</div>
+              <div class="satz">${nf(0).format(a.q?.lagen || 0)} Lagen gelernt${a.q?.gelernt ? ', zuletzt ' + dt(a.q.gelernt, false) : ''}</div>
+            </div>${(a.regeln || []).filter(r => r.side === 'sell').length ? '<div class="sub muted">Notbremse:</div>' : ''}
+            ${(a.regeln || []).filter(r => r.side === 'sell').map(r => regelZeile(a, r)).join('')}`
+            : ((a.regeln || []).map(r => regelZeile(a, r)).join('') || '<span class="muted">keine Sätze</span>')}</td>
           <td class="r">${a.heldQty > 1e-9 ? `${qf(a.heldQty)}<div class="sub">Einstand ${px(ein, w)}</div>` : '<span class="muted">leer</span>'}
             <div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div></td>
           <td class="r"><span class="${cls(a.realized)}">${signed(a.realized)}</span><div class="sub">${a.buys} Käufe, ${a.sells} Verkäufe</div></td>
@@ -221,7 +239,7 @@
             const r = await api.post('/api/agent/pegeln', { id: a.id });
             toast('Neu eingepegelt', `Bezugskurs ${px(r.refPrice, base())}`, 'ok');
           } else {
-            await api.post('/api/agent', { id: a.id, amount: a.amount, maxSteps: a.maxSteps, mode: a.mode, active: !a.active });
+            await api.post('/api/agent', { id: a.id, amount: a.amount, maxSteps: a.maxSteps, mode: a.mode, art: a.art, active: !a.active });
             toast(a.active ? 'Agent pausiert' : 'Agent fortgesetzt', a.name, 'ok');
           }
           await refresh();
@@ -293,6 +311,139 @@
     });
   }
 
+  /* ───────── Satzbaukasten: Vorgaben ausfüllen statt Wortschatz auswendig lernen ─────────
+     Erzeugt genau die Sätze, die BoersenAgentSatz.Lesen sicher versteht. Jedes Pflichtfeld muss
+     gefüllt sein, sonst bleibt „Satz übernehmen“ gesperrt. */
+  const EINHEITEN = [['minuten', 'Minuten'], ['stunden', 'Stunden'], ['tagen', 'Tagen'], ['wochen', 'Wochen'], ['monaten', 'Monaten']];
+  const BAUMASSE = [
+    ['zeitraum', 'Kursdifferenz über einen Zeitraum'],
+    ['einstand', 'Abstand zu meinem Einstand'],
+    ['letzterkauf', 'Abstand zum letzten eigenen Kauf'],
+    ['bezug', 'Abstand zum Bezugskurs'],
+    ['tag', 'Tagesveränderung (heute)'],
+    ['kurs', 'Fester Kurs'],
+    ['zuversicht', 'Zuversicht des Lern-Agenten'],
+  ];
+
+  function baukasten(id) {
+    return `<details class="baukasten" id="${id}BauBox">
+      <summary>Satz zusammenklicken – alle Felder ausfüllen, dann übernehmen</summary>
+      <div class="row2">
+        <label class="field"><span>Was soll er tun?</span><select id="${id}BauWas">
+          <option value="verkaufen">Verkaufen</option><option value="kaufen">Kaufen</option></select></label>
+        <label class="field"><span>Woran soll er das messen?</span><select id="${id}BauMass">
+          ${BAUMASSE.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select></label>
+      </div>
+      <div id="${id}BauFelder" class="row2"></div>
+      <div id="${id}BauZusatz" class="row2"></div>
+      <div class="bau-vorschau" id="${id}BauVorschau"></div>
+      <div class="btns"><button type="button" class="btn small" id="${id}BauNehmen">Satz übernehmen</button></div>
+    </details>`;
+  }
+
+  /* Felder je Maß – „pflicht“ heißt: ohne Eingabe geht es nicht weiter. */
+  function bauFelder(id) {
+    const mass = $('#' + id + 'BauMass').value;
+    const zahl = (feld, titel, wert, einheit = '') =>
+      `<label class="field"><span>${esc(titel)}</span><div class="input-row">
+        <input id="${id}Bau${feld}" type="text" inputmode="decimal" value="${wert}" data-pflicht="1">
+        ${einheit ? `<span class="unit">${esc(einheit)}</span>` : ''}</div></label>`;
+    const richtung = (hoch, runter) => `<label class="field"><span>In welche Richtung?</span>
+      <select id="${id}BauRichtung"><option value="hoch">${esc(hoch)}</option><option value="tief">${esc(runter)}</option></select></label>`;
+
+    $('#' + id + 'BauFelder').innerHTML =
+      mass === 'zeitraum'
+        ? zahl('Anzahl', 'Wie lang ist der Zeitraum?', '3')
+          + `<label class="field"><span>Einheit</span><select id="${id}BauEinheit">
+             ${EINHEITEN.map(([w, n], i) => `<option value="${w}" ${i === 2 ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`
+          + zahl('Prozent', 'Um wie viel Prozent?', '5', '%')
+          + richtung('gestiegen', 'gefallen')
+      : mass === 'kurs'
+        ? zahl('Kurs', 'Bei welchem Kurs?', '100', cs(base())) + richtung('darüber', 'darunter')
+      : mass === 'tag'
+        ? zahl('Prozent', 'Um wie viel Prozent heute?', '5', '%') + richtung('im Plus', 'im Minus')
+      : mass === 'zuversicht'
+        ? zahl('Prozent', 'Ab welcher Zuversicht? (0 bis 100)', '60', '%') + richtung('darüber', 'darunter')
+      : zahl('Prozent', 'Um wie viel Prozent?', '6', '%') + richtung('darüber', 'darunter');
+
+    const was = $('#' + id + 'BauWas').value;
+    $('#' + id + 'BauZusatz').innerHTML = was === 'verkaufen'
+      ? `<label class="field"><span>Wie viel verkaufen?</span><select id="${id}BauAnteil">
+          <option value="alles">alles</option><option value="haelfte">die Hälfte</option>
+          <option value="drittel">ein Drittel</option><option value="viertel">ein Viertel</option></select></label>`
+      : `<label class="field"><span>Einsatz für diesen Satz (leer = Einsatz je Stufe)</span>
+          <div class="input-row"><input id="${id}BauEinsatz" type="text" inputmode="decimal" value="" placeholder="z. B. 200">
+          <span class="unit">${esc(cs(base()))}</span></div></label>`;
+  }
+
+  /* Aus den Feldern einen Satz bauen. Gibt { satz } oder { fehlt } zurück. */
+  function bauSatz(id) {
+    const g = f => $('#' + id + 'Bau' + f);
+    const was = g('Was').value, mass = g('Mass').value;
+    const hoch = g('Richtung')?.value === 'hoch';
+    const zahlen = {};
+    for (const f of ['Anzahl', 'Prozent', 'Kurs']) {
+      const el = g(f);
+      if (!el) continue;
+      const v = parseNum(el.value);
+      if (isNaN(v) || v <= 0) return { fehlt: 'Bitte alle Felder ausfüllen (Zahlen größer als 0).' };
+      zahlen[f] = el.value.trim();
+    }
+    if (mass === 'zuversicht' && parseNum(g('Prozent').value) >= 100)
+      return { fehlt: 'Die Zuversicht liegt zwischen 0 und 100 Prozent.' };
+
+    let vorn = was === 'verkaufen' ? 'Verkaufen' : 'Kaufen';
+    if (was === 'verkaufen') {
+      const anteil = g('Anteil').value;
+      if (anteil === 'haelfte') vorn = 'Die Hälfte verkaufen';
+      else if (anteil === 'drittel') vorn = 'Ein Drittel verkaufen';
+      else if (anteil === 'viertel') vorn = 'Ein Viertel verkaufen';
+    } else {
+      const e = g('Einsatz').value.trim();
+      if (e) {
+        const v = parseNum(e);
+        if (isNaN(v) || v < 1) return { fehlt: 'Der Einsatz muss eine Zahl ab 1 sein – oder leer bleiben.' };
+        vorn = `Für ${e} ${cs(base())} kaufen`;
+      }
+    }
+
+    const einheit = g('Einheit')?.value;
+    const satz =
+      mass === 'zeitraum' ? `${vorn}, wenn der Kurs in den letzten ${zahlen.Anzahl} ${einheit} um ${zahlen.Prozent} Prozent ${hoch ? 'gestiegen' : 'gefallen'} ist`
+      : mass === 'kurs' ? `${vorn}, wenn der Kurs ${hoch ? 'über' : 'unter'} ${zahlen.Kurs} liegt`
+      : mass === 'tag' ? `${vorn}, wenn der Kurs heute ${zahlen.Prozent} Prozent ${hoch ? 'plus' : 'minus'} macht`
+      : mass === 'zuversicht' ? `${vorn}, wenn die Zuversicht ${hoch ? 'über' : 'unter'} ${zahlen.Prozent} Prozent liegt`
+      : mass === 'einstand' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem Einstand liegt`
+      : mass === 'letzterkauf' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem letzten Kauf liegt`
+      : `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem Bezugskurs liegt`;
+    return { satz };
+  }
+
+  /* Baukasten verdrahten: Felder neu zeichnen, Vorschau, übernehmen. */
+  function baukastenVerdrahten(id, textfeld, nachher) {
+    const zeichnen = () => { bauFelder(id); binden(); vorschau(); };
+    const vorschau = () => {
+      const r = bauSatz(id);
+      const el = $('#' + id + 'BauVorschau');
+      const knopf = $('#' + id + 'BauNehmen');
+      if (r.fehlt) { el.innerHTML = `<span class="neg">${esc(r.fehlt)}</span>`; knopf.disabled = true; }
+      else { el.innerHTML = `Daraus wird: <b>„${esc(r.satz)}“</b>`; knopf.disabled = false; }
+    };
+    const binden = () => $$(`#${id}BauFelder input, #${id}BauFelder select, #${id}BauZusatz input, #${id}BauZusatz select`)
+      .forEach(el => { el.oninput = vorschau; el.onchange = vorschau; });
+    $('#' + id + 'BauMass').onchange = zeichnen;
+    $('#' + id + 'BauWas').onchange = zeichnen;
+    $('#' + id + 'BauNehmen').onclick = () => {
+      const r = bauSatz(id);
+      if (r.fehlt) return;
+      const alt = textfeld.value.trim();
+      textfeld.value = (alt ? alt + '\n' : '') + r.satz;
+      nachher();
+      toast('Satz übernommen', r.satz, 'ok');
+    };
+    zeichnen();
+  }
+
   /* ───────── Lern-Agent: Einstellungsblock (Dialog und Probelauf teilen ihn sich) ───────── */
   const LERNVORGABE = { aktiv: false, verfahren: 'regression', horizont: 5, ziel: 2, lernfenster: 500, nachbarn: 25, neuAlle: 20 };
 
@@ -331,6 +482,36 @@
     </details>`;
   }
 
+  /* ───────── Q-Lerner: Einstellungsblock ───────── */
+  const QVORGABE = { lernfenster: 500, episoden: 150, neuAlle: 20 };
+
+  function qBlock(id, q = {}) {
+    const v = { ...QVORGABE, ...(q || {}) };
+    return `<div class="lernbox" id="${id}Box">
+      <p class="muted" style="font-size:12.5px;margin-top:0">Der Q-Lerner sagt keinen Kurs voraus, sondern lernt eine
+        <b>Gewohnheit</b>: Er teilt die Lage grob ein (Trend, Schwankung, Lage in der Spanne, Bestand im Plus oder Minus –
+        360 mögliche Lagen) und merkt sich zu jeder drei Zahlen: wie gut halten, kaufen und verkaufen dort bisher waren.
+        Gelernt wird durch vielfaches Durchspielen des Lernfensters, <b>die Gebühr jedes Handels wird dabei abgezogen</b> –
+        deshalb lernt er von allein, dass ständiges Hin und Her Geld kostet. Kennt er eine Lage nicht, hält er.</p>
+      <div class="row2">
+        <label class="field"><span>Lernfenster in Takten</span>
+          <input id="${id}Fenster" type="text" inputmode="numeric" value="${v.lernfenster}"></label>
+        <label class="field"><span>Durchgänge (wie oft das Fenster durchgespielt wird)</span>
+          <input id="${id}Episoden" type="text" inputmode="numeric" value="${v.episoden}"></label>
+        <label class="field"><span>Neu lernen alle … Takte (nur im Probelauf)</span>
+          <input id="${id}NeuAlle" type="text" inputmode="numeric" value="${v.neuAlle}"></label>
+      </div>
+      <small class="hint">Mehr Durchgänge heißt gründlicher, aber auch länger und eher auswendig gelernt.
+        Im laufenden Spiel wird einmal je Stunde auf Tageskerzen gelernt – ein Takt ist dort ein Börsentag.</small>
+    </div>`;
+  }
+
+  const qLesen = id => ({
+    lernfenster: parseNum($('#' + id + 'Fenster').value),
+    episoden: parseNum($('#' + id + 'Episoden').value),
+    neuAlle: parseNum($('#' + id + 'NeuAlle').value),
+  });
+
   const lernLesen = id => ({
     aktiv: $('#' + id + 'An').checked,
     verfahren: $('#' + id + 'Verfahren').value,
@@ -350,10 +531,18 @@
       ${a.symbol ? `<p><b>${esc(a.name || a.symbol)}</b> <span class="muted">${esc(a.symbol)}</span></p>`
         : `<label class="field"><span>Wertpapier</span><div class="search-box"><input id="agSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. MSCI World" autocomplete="off"><div class="search-results" id="agTreffer"></div></div></label>
            <p class="muted" id="agGewaehlt">Noch nichts gewählt.</p>`}
+      <label class="field"><span>Wer entscheidet?</span>
+        <select id="agArt">
+          <option value="saetze" ${(a.art || 'saetze') !== 'q' ? 'selected' : ''}>Deine Sätze (Satz-Agent)</option>
+          <option value="q" ${a.art === 'q' ? 'selected' : ''}>Der Q-Lerner – deine Verkaufssätze bleiben als Notbremse</option>
+        </select>
+        <small class="hint" id="agArtInfo"></small>
+      </label>
       <label class="field"><span>Seine Sätze – ein Satz je Zeile</span>
         <textarea id="agSaetze" rows="5" spellcheck="false" placeholder="Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt&#10;Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt">${esc(saetze)}</textarea>
         <small class="hint">Verkaufssätze haben Vorrang. Greifen mehrere Sätze derselben Seite, gilt der oberste.</small>
       </label>
+      ${baukasten('ag')}
       <div class="chips links" id="agBeispiele">${beispielKnoepfe('agSaetze')}</div>
       <div class="satz-deutung" id="agDeutung"></div>
       <div class="row2">
@@ -361,14 +550,18 @@
         <label class="field"><span>Stufen (wie oft nachkaufen)</span><select id="agStufen">${
           Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === (a.maxSteps || 3) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
-      <label class="field"><span>Betriebsart</span>
-        <select id="agArt">
+      <label class="field"><span>Wie soll er handeln?</span>
+        <select id="agModus">
           <option value="ask" ${(a.mode || 'ask') === 'ask' ? 'selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
           <option value="auto" ${a.mode === 'auto' ? 'selected' : ''}>Selbst handeln – ohne Rückfrage</option>
         </select>
         <small class="hint" id="agArtHinweis"></small>
       </label>
       ${lernBlock('agLern', a.lernen)}
+      <details class="lernbox" id="agQBox" ${a.art === 'q' ? 'open' : ''}>
+        <summary>Q-Lerner – Einstellungen</summary>
+        ${qBlock('agQ', a.q)}
+      </details>
       <div class="agent-vorschau" id="agVorschau"></div>
       <div class="btns">
         <button class="btn ghost" data-close>Abbrechen</button>
@@ -379,11 +572,20 @@
     let symbol = a.symbol || null, symName = a.name || null, vorschauKurs = neu ? null : a.refPrice;
 
     const artHinweis = () => {
-      $('#agArtHinweis').textContent = $('#agArt').value === 'auto'
+      $('#agArtHinweis').textContent = $('#agModus').value === 'auto'
         ? 'Der Agent legt die Order selbst an. Lies die Sätze vorher genau gegen – am besten nach einem Probelauf.'
         : 'Empfohlen zum Ausprobieren: Der Agent rührt nichts an, sondern legt dir jeden Handel vor.';
     };
-    $('#agArt').onchange = artHinweis; artHinweis();
+    $('#agModus').onchange = artHinweis; artHinweis();
+
+    const werHinweis = () => {
+      const q = $('#agArt').value === 'q';
+      $('#agArtInfo').textContent = q
+        ? 'Der Q-Lerner entscheidet über Kauf und Verkauf. Deine Verkaufssätze gelten weiter als Notbremse (zum Beispiel eine Verlustgrenze), deine Kaufsätze ruhen.'
+        : 'Es gelten allein deine Sätze. Die Zuversicht des Lern-Agenten kannst du in einem Satz verwenden, wenn du das Lernen einschaltest.';
+      $('#agQBox').open = q || $('#agQBox').open;
+    };
+    $('#agArt').onchange = werHinweis; werHinweis();
 
     let timerSatz;
     const deuten = () => {
@@ -393,6 +595,7 @@
     $('#agSaetze').oninput = deuten;
     deuten();
     beispieleVerdrahten($('#agBeispiele'), $('#agSaetze'), deuten);
+    baukastenVerdrahten('ag', $('#agSaetze'), deuten);
 
     function vorschau() {
       const b = parseNum($('#agBetrag').value), st = +$('#agStufen').value;
@@ -438,7 +641,7 @@
       const daten = {
         symbol, name: symName, saetze: $('#agSaetze').value,
         amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
-        lernen: lernLesen('agLern'),
+        art: $('#agArt').value, lernen: lernLesen('agLern'), q: qLesen('agQ'),
       };
       closeModal();
       probeFuellen(daten);
@@ -446,8 +649,8 @@
 
     $('#agSpeichern').onclick = async () => {
       if (!symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-      const art = $('#agArt').value;
-      if (art === 'auto' && !confirm('Der Agent handelt dann ohne Rückfrage nach deinen Sätzen. Wirklich so?')) return;
+      const art = $('#agModus').value;
+      if (art === 'auto' && !confirm('Der Agent handelt dann ohne Rückfrage. Wirklich so?')) return;
       try {
         const r = await api.post('/api/agent', {
           id: a.id, symbol,
@@ -455,7 +658,9 @@
           amount: parseNum($('#agBetrag').value),
           maxSteps: +$('#agStufen').value,
           mode: art, active: a.active ?? true,
+          art: $('#agArt').value,
           lernen: lernLesen('agLern'),
+          q: qLesen('agQ'),
         });
         closeModal();
         toast(neu ? 'Agent angelegt' : 'Agent gespeichert', neu ? 'Eingepegelt bei ' + px(r.refPrice, base()) : symName || '', 'ok');
@@ -479,7 +684,7 @@
   const TAGE = t => new Date(Date.now() + t * 86400000).toISOString().slice(0, 10);
   const datum = v => (typeof v === 'number' ? TAGE(v) : v);
 
-  let probeSymbol = null, probeName = null, probeLern = { ...LERNVORGABE };
+  let probeSymbol = null, probeName = null, probeLern = { ...LERNVORGABE }, probeQ = { ...QVORGABE }, probeArt = 'saetze';
 
   let probeGebaut = false;
   function probeSicherstellen() {
@@ -499,6 +704,11 @@
       probeLern = { ...LERNVORGABE, ...d.lernen };
       $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern);
     }
+    if (d.q) {
+      probeQ = { ...QVORGABE, ...d.q };
+      $('#pbQBox').outerHTML = qBlock('pbQ', probeQ);
+    }
+    if (d.art) { probeArt = d.art; $('#pbArt').value = d.art; probeArtHinweis(); }
     probeKopf();
     probeDeuten();
     if (view !== 'agent') setView('agent');
@@ -514,6 +724,14 @@
     $('#pbGewaehlt').innerHTML = probeSymbol
       ? `Wertpapier: <b>${esc(probeName || probeSymbol)}</b> <span class="muted">${esc(probeSymbol)}</span>`
       : '<span class="muted">Noch kein Wertpapier gewählt.</span>';
+  }
+
+  function probeArtHinweis() {
+    const q = $('#pbArt').value === 'q';
+    $('#pbQWrap').open = q || $('#pbQWrap').open;
+    $('#pbArtInfo').textContent = q
+      ? 'Der Q-Lerner entscheidet; deine Verkaufssätze wirken als Notbremse, Kaufsätze ruhen. Ohne Sätze entscheidet er allein.'
+      : 'Es gelten allein deine Sätze.';
   }
 
   let probeTimer;
@@ -550,19 +768,30 @@
         <label class="field"><span>Stufen</span><select id="pbStufen">${
           Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
+      <label class="field"><span>Wer entscheidet?</span>
+        <select id="pbArt">
+          <option value="saetze">Deine Sätze (Satz-Agent)</option>
+          <option value="q">Der Q-Lerner – Verkaufssätze bleiben als Notbremse</option>
+        </select><small class="hint" id="pbArtInfo"></small></label>
       <label class="field"><span>Die Sätze – ein Satz je Zeile</span>
         <textarea id="pbSaetze" rows="4" spellcheck="false">Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt
 Verkaufen, wenn der Kurs 10 Prozent unter dem Einstand liegt
 Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <div class="chips links" id="pbBeispiele">${beispielKnoepfe('pbSaetze')}</div>
+      ${baukasten('pb')}
       <div class="satz-deutung" id="pbDeutung"></div>
       ${lernBlock('pbLern', probeLern)}
+      <details class="lernbox" id="pbQWrap"><summary>Q-Lerner – Einstellungen</summary>${qBlock('pbQ', probeQ)}</details>
       <div class="btns"><button class="btn" id="pbStarten">Probelauf starten</button></div>`;
 
     probeKopf();
     $('#pbSaetze').oninput = probeDeuten;
     probeDeuten();
     beispieleVerdrahten($('#pbBeispiele'), $('#pbSaetze'), probeDeuten);
+    baukastenVerdrahten('pb', $('#pbSaetze'), probeDeuten);
+    $('#pbArt').value = probeArt;
+    $('#pbArt').onchange = probeArtHinweis;
+    probeArtHinweis();
 
     $$('#pbZeitraeume .chip').forEach(b => b.onclick = () => {
       const [, von, bis, takt] = ZEITRAEUME[+b.dataset.z];
@@ -604,7 +833,9 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           start: parseNum($('#pbStart').value),
           maxSteps: +$('#pbStufen').value,
           von: $('#pbVon').value, bis: $('#pbBis').value, takt: $('#pbTakt').value,
+          art: $('#pbArt').value,
           lernen: lernLesen('pbLern'),
+          q: qLesen('pbQ'),
         });
         probeErgebnis(r);
       } catch (e) {
@@ -638,6 +869,23 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
         bei einer Grundrate von ${p2(l.grundrateLernen)} % – beides nur im Rückblick auf die Lerndaten.</p>`;
   }
 
+  /* Was der Q-Lerner gelernt und getan hat. */
+  function qErgebnis(q) {
+    const karte = (t, v, sub = '') => `<div class="probe-karte"><div class="t">${t}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
+    const summe = q.gehalten + q.gekauft + q.verkauft || 1;
+    return `<h3 class="probe-h3">Q-Lerner</h3>
+      <div class="probe-karten">
+        ${karte('Gelernt', `${nf(0).format(q.durchgaenge)}×`, `Fenster ${q.lernfenster} Takte, ${q.episoden} Durchgänge, neu alle ${q.neuAlle} Takte`)}
+        ${karte('Erkannte Lagen', `${nf(0).format(q.lagenGelernt)} von ${nf(0).format(q.lagenGesamt)}`, `${nf(0).format(q.schritte)} Lernschritte`)}
+        ${karte('Seine Entscheidungen', `${Math.round(q.gehalten / summe * 100)} % halten`,
+          `${nf(0).format(q.gekauft)}× kaufen, ${nf(0).format(q.verkauft)}× verkaufen`)}
+        ${karte('Ohne Erfahrung', nf(0).format(q.ohneErfahrung), 'Lage unbekannt – dann hält er')}
+        ${karte('Zuletzt erkannte Lage', esc(q.letzteAktion || '–'), esc(q.letzteLage || ''))}
+        ${karte('Q-Werte dazu', q.letzteWerte ? q.letzteWerte.map(x => nf(2, 3).format(x)).join(' / ') : '–', 'halten / kaufen / verkaufen')}
+      </div>
+      <p class="muted hinweis">${esc(q.hinweis)}</p>`;
+  }
+
   function probeErgebnis(r) {
     const w = r.currency;
     const karte = (t, v, sub = '') => `<div class="probe-karte"><div class="t">${t}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
@@ -663,6 +911,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
         ${r.uebersprungen ? ` ${r.uebersprungen} Mal wurde ein Satz übersprungen${r.letzterHinweis ? ': ' + esc(r.letzterHinweis) : ''}.` : ''}</p>
       <div class="chart" id="probeChart"></div>
       ${r.lernen ? lernErgebnis(r.lernen) : ''}
+      ${r.q ? qErgebnis(r.q) : ''}
       <h3 class="probe-h3">Was welcher Satz bewirkt hat</h3>
       <div class="table-wrap"><table class="tbl">
         <tr><th>Satz</th><th>Seite</th><th class="r">Ausgelöst</th><th>So verstanden</th></tr>

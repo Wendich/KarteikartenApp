@@ -82,7 +82,7 @@ public sealed partial class BoersenSpiel
             JsonArray arr => arr.Select(x => x?.GetValue<string>() ?? "").ToList(),
             JsonValue v when v.TryGetValue<string>(out var text) => text.Split('\n').ToList(),
             _ => [],
-        });
+        }, pflicht: Text(d, "art") != "q");
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
         var betrag = Pflicht(d["amount"], "Einsatz je Stufe");
         if (betrag is < 1 or > 1e9) throw new BoersenFehler("Der Einsatz je Stufe muss zwischen 1 und 1.000.000.000 liegen");
@@ -91,6 +91,8 @@ public sealed partial class BoersenSpiel
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
 
+        var art = Text(d, "art") == "q" ? "q" : "saetze";
+        var qEin = QLesen(d["q"]) ?? new BoersenQLernen();
         var lernen = LernenLesen(d["lernen"]) ?? new BoersenLernen();
         var lernSaetze = regeln.Any(r => r.Mass == "zuversicht");
         if (lernSaetze && !lernen.Aktiv)
@@ -112,6 +114,8 @@ public sealed partial class BoersenSpiel
         var lernTakte = lernen.Aktiv
             ? BoersenLernAgent.Vorlauf + Math.Clamp(lernen.Lernfenster, 60, 4000) + Math.Clamp(lernen.Horizont, 1, 60)
             : 0;
+        if (art == "q")
+            lernTakte = Math.Max(lernTakte, BoersenQAgent.Vorlauf + Math.Clamp(qEin.Lernfenster, 60, 4000) + 1);
         var lernVorlauf = lernTakte * takt.KalenderSek;
         vorlauf = Math.Max(vorlauf, lernVorlauf);
         var holenAb = von.AddSeconds(-vorlauf);
@@ -149,7 +153,7 @@ public sealed partial class BoersenSpiel
             Id = "probe", Symbol = sym, Name = meta.Name, Currency = meta.Currency,
             Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
             Regeln = regeln, RefPrice = kerzen[beginn].Close * fx, RefAt = kerzen[beginn].Ts,
-            Lernen = lernen,
+            Lernen = lernen, Art = art, Q = qEin,
         };
 
         // Rollendes Lernen: Das Modell wird alle „NeuAlle“ Takte neu gelernt – immer nur an Proben,
@@ -158,6 +162,17 @@ public sealed partial class BoersenSpiel
         if (lernen.Aktiv && (kerzen.Count - beginn) / neuAlle > 500)
             neuAlle = (int)Math.Ceiling((kerzen.Count - beginn) / 500.0);
         BoersenLernModell? modell = null;
+        BoersenQModell? qModell = null;
+        var qZuletztGelernt = int.MinValue;
+        // Rechenzeit im Griff behalten: höchstens 60 Lerndurchgänge je Probelauf. Einmal wird voll
+        // gelernt, danach nur noch nachgelernt (das Modell wird mitgeschoben, nicht neu gebaut).
+        var qNeuAlle = Math.Clamp(qEin.NeuAlle, 1, 250);
+        if (art == "q" && (kerzen.Count - beginn) / qNeuAlle > 60)
+            qNeuAlle = (int)Math.Ceiling((kerzen.Count - beginn) / 60.0);
+        var qDurchgaenge = 0;
+        var qGebuehr = GebuehrAnteil(s);
+        var qAktionen = new int[BoersenQAgent.Aktionen];
+        var qOhneErfahrung = 0;
         var zuletztGelernt = int.MinValue;
         var lernDurchgaenge = 0;
         double grundrateSumme = 0, genauigkeitSumme = 0;
@@ -264,16 +279,45 @@ public sealed partial class BoersenSpiel
                 }
             }
 
+            // Q-Lerner: Tabelle mitschieben und für genau diese Lage entscheiden
+            (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null;
+            if (art == "q")
+            {
+                if (qModell is null || i - qZuletztGelernt >= qNeuAlle)
+                {
+                    var neuQ = BoersenQAgent.Lernen(kerzen, i, qEin, qGebuehr, k.Ts,
+                        weiter: qModell, episodenUeberschreiben: qModell is null ? null : Math.Max(5, qEin.Episoden / 8));
+                    qZuletztGelernt = i;
+                    if (neuQ is not null) { qModell = neuQ; qDurchgaenge++; }
+                }
+                if (qModell is not null)
+                {
+                    var haelt = agent.HeldQty > Eps;
+                    var gewinn = haelt && agent.HeldQty > 0 ? (kurs - agent.HeldCost / agent.HeldQty) / (agent.HeldCost / agent.HeldQty) * 100 : 0;
+                    qEnt = BoersenQAgent.Entscheiden(qModell, kerzen, i, haelt, gewinn);
+                    if (qEnt is { } qx)
+                    {
+                        qAktionen[qx.Aktion]++;
+                        if (qx.Besuche == 0) qOhneErfahrung++;
+                        (agent.Q.Lage, agent.Q.Aktion, agent.Q.Werte, agent.Q.Besuche)
+                            = (qx.Text, BoersenQAgent.AktionNamen[qx.Aktion], qx.Werte, qx.Besuche);
+                    }
+                }
+            }
+
             // Genau dieselbe Prüfung wie im Ernstfall
-            if (AgentSchritt(s, agent, kurs, q, KursVor) is { } schritt)
+            if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt) is { } schritt)
             {
                 var regel = schritt.Regel;
-                regel.Treffer++;
-                regel.Zuletzt = k.Ts;
+                if (regel is not null)
+                {
+                    regel.Treffer++;
+                    regel.Zuletzt = k.Ts;
+                }
                 if (schritt.Seite == "buy")
                 {
-                    if (regel.Mass == "zuversicht") signale.Add(i);
-                    var einsatz = regel.Einsatz ?? agent.Amount;
+                    if (regel?.Mass == "zuversicht") signale.Add(i);
+                    var einsatz = regel?.Einsatz ?? agent.Amount;
                     var stueck = AgentStueck(s, einsatz, kurs, meta.Type);
                     var brutto = stueck * kurs;
                     var gebuehr = Gebuehr(s, brutto);
@@ -301,13 +345,13 @@ public sealed partial class BoersenSpiel
                             handel.Add(new ProbeHandel
                             {
                                 Ts = k.Ts, Side = "buy", Price = kurs, Qty = stueck, Amount = brutto + gebuehr,
-                                Fee = gebuehr, Satz = regel.Satz, Reason = schritt.Grund, Step = agent.Steps,
+                                Fee = gebuehr, Satz = regel?.Satz ?? "Q-Lerner", Reason = schritt.Grund, Step = agent.Steps,
                             });
                     }
                 }
                 else
                 {
-                    var gewollt = agent.HeldQty * Math.Clamp(regel.Anteil, 1, 100) / 100.0;
+                    var gewollt = agent.HeldQty * Math.Clamp(regel?.Anteil ?? 100, 1, 100) / 100.0;
                     if (agent.HeldQty - gewollt <= Eps) gewollt = agent.HeldQty;
                     var menge = bruch ? Math.Floor(gewollt * 1e6) / 1e6 : Math.Floor(gewollt);
                     if (menge <= Eps) { uebersprungen++; letzterHinweis = "Der Anteil ergab weniger als ein ganzes Stück"; }
@@ -334,7 +378,7 @@ public sealed partial class BoersenSpiel
                             handel.Add(new ProbeHandel
                             {
                                 Ts = k.Ts, Side = "sell", Price = kurs, Qty = menge, Amount = erloes,
-                                Fee = gebuehr, Round = runde, Satz = regel.Satz, Reason = schritt.Grund,
+                                Fee = gebuehr, Round = runde, Satz = regel?.Satz ?? "Q-Lerner", Reason = schritt.Grund,
                             });
                     }
                 }
@@ -405,6 +449,28 @@ public sealed partial class BoersenSpiel
             };
         }
 
+        object? qErgebnis = art != "q" ? null : new
+        {
+            lernfenster = qEin.Lernfenster,
+            episoden = qEin.Episoden,
+            neuAlle = qNeuAlle,
+            durchgaenge = qDurchgaenge,
+            lagenGesamt = BoersenQAgent.Lagen,
+            lagenGelernt = qModell?.Lagen ?? 0,
+            schritte = qModell?.Schritte ?? 0,
+            gehalten = qAktionen[0],
+            gekauft = qAktionen[1],
+            verkauft = qAktionen[2],
+            ohneErfahrung = qOhneErfahrung,
+            letzteLage = agent.Q.Lage,
+            letzteAktion = agent.Q.Aktion,
+            letzteWerte = agent.Q.Werte,
+            hinweis = "Der Q-Lerner hat keine Vorhersage gelernt, sondern eine Gewohnheit: zu jeder Lage drei "
+                + "Zahlen, wie gut halten, kaufen und verkaufen dort bisher waren – Gebühren schon abgezogen. "
+                + "Kannte er eine Lage nicht (Spalte „ohne Erfahrung“), hat er gehalten. Je mehr Lagen bei wenig "
+                + "Kursverlauf gelernt werden, desto eher merkt er sich Zufall; vergleiche daher immer mit „nur halten“.",
+        };
+
         return new
         {
             symbol = sym,
@@ -455,7 +521,9 @@ public sealed partial class BoersenSpiel
                 fee = h.Fee, round = h.Round, satz = h.Satz, reason = h.Reason, step = h.Step,
             }),
             handelGekuerzt = agent.Buys + agent.Sells > handel.Count,
+            art,
             lernen = lernErgebnis,
+            q = qErgebnis,
             punkte = Ausduennen(punkte),
         };
     }

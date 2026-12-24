@@ -240,13 +240,75 @@
         <b>Verkaufssätze haben Vorrang</b> vor Kaufsätzen; greifen mehrere Sätze derselben Seite, gilt der oberste.
         <b>Stufen</b> begrenzt, wie oft er in einer Runde nachkauft. Verkauft er alles, pegelt er sich auf den Verkaufskurs
         neu ein. Positionen, die du von Hand aufgebaut hast, rührt er nicht an.<br>
-        <b>Betriebsart:</b> „Nur vorschlagen“ legt dir jede Entscheidung zur Bestätigung vor (Vorgabe) – „Selbst handeln“
+        <b>Handelsweise:</b> „Nur vorschlagen“ legt dir jede Entscheidung zur Bestätigung vor (Vorgabe) – „Selbst handeln“
         legt die Order ohne Rückfrage an. Geprüft wird alle 20 Sekunden, solange das Spiel läuft.<br>
+        <b>Q-Lerner:</b> Statt deiner Sätze kann auch er entscheiden – er lernt aus der Vergangenheit eine Gewohnheit
+        („in dieser Lage hat sich kaufen gelohnt“), Gebühren schon eingerechnet. Deine Verkaufssätze bleiben dann als
+        Notbremse aktiv, deine Kaufsätze ruhen.<br>
         <b>Lern-Agent:</b> Zusätzlich kann der Agent aus dem bisherigen Kursverlauf selbst eine <b>Zuversicht</b> von 0 bis 100
         bilden (sechs Merkmale, gelernt an der eigenen Vergangenheit – immer nur an Proben, deren Ausgang damals schon
         feststand). Darüber schreibst du dann wieder Sätze: <i>„Kaufen, wenn die Zuversicht über 60 Prozent liegt“</i>.
         Erwarte davon wenig: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt der Trefferquote deshalb
         immer die <b>Grundrate</b> gegenüber – wie oft das Ziel auch ohne jedes Modell erreicht worden wäre.</p>
+    <div class="panel">
+      <details id="agentHilfe">
+        <summary><b>Alle Einstellungen im Überblick</b> – was jeder Agent kann und was jedes Feld bedeutet</summary>
+
+        <h3 class="hilfe-h3">1. Satz-Agent <span class="muted">(Vorgabe – entscheidet nach deinen Sätzen)</span></h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
+          <tr><td>Wertpapier</td><td>Was er beobachtet. Ein Agent je Wertpapier, höchstens 10 Agenten.</td></tr>
+          <tr><td>Seine Sätze</td><td>Was er tun soll, ein Satz je Zeile, höchstens 8. <b>Verkaufssätze haben Vorrang</b> vor Kaufsätzen; greifen mehrere Sätze derselben Seite, gilt der oberste. Ohne Verkaufssatz wird nicht gespeichert.</td></tr>
+          <tr><td>Satz zusammenklicken</td><td>Der Baukasten: Felder ausfüllen (alle sind Pflicht), daraus wird der fertige Satz gebaut und mit „Satz übernehmen“ eingefügt. So musst du dir keine Wörter merken.</td></tr>
+          <tr><td>Einsatz je Stufe</td><td>Wie viel Geld ein einzelner Kauf kostet, Gebühr eingeschlossen. Ein Satz kann einen eigenen Einsatz nennen („für 200 Euro kaufen“).</td></tr>
+          <tr><td>Stufen (1–10)</td><td>Wie oft er in einer Runde höchstens nachkauft. Höchster Einsatz = Einsatz je Stufe × Stufen.</td></tr>
+          <tr><td>Wer entscheidet</td><td>Deine Sätze oder der Q-Lerner (siehe Punkt 3).</td></tr>
+          <tr><td>Wie soll er handeln</td><td>„Nur vorschlagen“ legt dir jeden Handel zur Bestätigung vor (Vorgabe, 30 Minuten gültig). „Selbst handeln“ legt die Order ohne Rückfrage an.</td></tr>
+          <tr><td>Bezugskurs / Neu einpegeln</td><td>Der Nullpunkt für Sätze, die am Bezugskurs messen. Wird beim Anlegen auf den aktuellen Kurs gesetzt und nach jedem vollständigen Verkauf neu – oder von Hand mit „Neu einpegeln“.</td></tr>
+          <tr><td>Pausieren / Löschen</td><td>Pausieren hält ihn an, ohne etwas zu verkaufen. Löschen entfernt ihn; gekaufte Stücke bleiben in deinem Depot, offene Orders werden gestrichen.</td></tr>
+        </table>
+        <p class="muted">Woran ein Satz messen kann: eigener <b>Einstand</b> · <b>Bezugskurs</b> · <b>letzter eigener Kauf</b> ·
+          <b>Tagesveränderung</b> („heute“, „aktuell“) · <b>Zeitraum</b> („in den letzten 3 Tagen um 5 Prozent“, 5 Minuten bis 3 Jahre) ·
+          <b>Jahreshoch/-tief</b> · <b>fester Kurs</b> · <b>Zuversicht</b> des Lern-Agenten.
+          Beim Verkaufen geht ein Teil („die Hälfte verkaufen“), beim Kaufen ein eigener Einsatz.</p>
+
+        <h3 class="hilfe-h3">2. Lern-Agent <span class="muted">(Zusatz – liefert dem Satz-Agenten eine Zuversicht)</span></h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
+          <tr><td>Lernen einschalten</td><td>Erst dann bildet er eine Zuversicht von 0 bis 100 und Sätze über die Zuversicht greifen.</td></tr>
+          <tr><td>Verfahren</td><td><b>Gewichtete Merkmale</b>: eine Rechnung über sechs Merkmale, deren Gewichte angezeigt werden – du siehst, worauf er schaut. <b>Ähnlichste Lagen</b>: er sucht die ähnlichsten Lagen von früher und zählt, wie oft es danach aufwärts ging.</td></tr>
+          <tr><td>Horizont in Takten</td><td>Wie weit vorausgeschaut wird, ob das Ziel erreicht wird. 5 heißt: innerhalb der nächsten 5 Takte.</td></tr>
+          <tr><td>Ziel in Prozent</td><td>Welcher Anstieg innerhalb des Horizonts als Erfolg zählt. Kleiner heißt häufiger, aber weniger wert.</td></tr>
+          <tr><td>Lernfenster in Takten</td><td>Wie viel Vergangenheit gelernt wird. Groß heißt mehr Proben, aber auch ältere Marktphasen.</td></tr>
+          <tr><td>Ähnliche Lagen</td><td>Nur beim zweiten Verfahren: wie viele ähnliche Lagen befragt werden (3–100).</td></tr>
+          <tr><td>Neu lernen alle … Takte</td><td>Nur im Probelauf: wie oft das Modell mitgeschoben wird. Kleiner heißt gründlicher und langsamer.</td></tr>
+        </table>
+        <p class="muted">Ein Takt ist im laufenden Spiel ein <b>Börsentag</b>, im Probelauf der dort gewählte Takt.
+          Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand – der Blick in die Zukunft ist ausgeschlossen.</p>
+
+        <h3 class="hilfe-h3">3. Q-Lerner <span class="muted">(dritte Betriebsart – entscheidet selbst)</span></h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
+          <tr><td>Lernfenster in Takten</td><td>Welcher Abschnitt der Vergangenheit durchgespielt wird.</td></tr>
+          <tr><td>Durchgänge</td><td>Wie oft dieses Fenster beim Lernen durchlaufen wird (10–1000). Mehr heißt gründlicher, aber länger – und eher auswendig gelernt.</td></tr>
+          <tr><td>Neu lernen alle … Takte</td><td>Nur im Probelauf: wie oft nachgelernt wird. Im Spiel lernt er einmal je Stunde nach.</td></tr>
+          <tr><td>Deine Verkaufssätze</td><td>Bleiben als <b>Notbremse</b> aktiv und haben Vorrang (zum Beispiel eine Verlustgrenze). Deine Kaufsätze ruhen – über Käufe entscheidet er.</td></tr>
+          <tr><td>Einsatz je Stufe / Stufen</td><td>Gelten weiter: Er entscheidet nur, <i>ob</i> gekauft wird, nicht mit wie viel.</td></tr>
+        </table>
+        <p class="muted">Er lernt keine Vorhersage, sondern eine Gewohnheit: zu jeder von 360 groben Lagen drei Zahlen –
+          wie gut halten, kaufen und verkaufen dort bisher waren, <b>Gebühren schon abgezogen</b>. Kennt er eine Lage nicht, hält er.
+          Im Tagebuch steht zu jeder Entscheidung die erkannte Lage und die drei Zahlen.</p>
+
+        <h3 class="hilfe-h3">4. Probelauf <span class="muted">(für alle drei Betriebsarten)</span></h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
+          <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen bekannte Abschnitte.</td></tr>
+          <tr><td>Takt</td><td>Wie oft der Agent gefragt wird. 5/15 Minuten gibt es nur für die letzten rund 55 Tage, 1 Stunde für rund 2 Jahre, 1 Tag/Woche/Monat beliebig weit zurück.</td></tr>
+          <tr><td>Startguthaben</td><td>Womit er anfängt. Davon wird auch „nur halten“ zum Vergleich gerechnet.</td></tr>
+          <tr><td>Einsatz je Stufe / Stufen</td><td>Wie im Spiel – mit deinen Gebühren und deiner Währung.</td></tr>
+        </table>
+      </details>
+    </div>
     <div class="panel" id="agentVorschlaegePanel">
       <div class="panel-head"><h2>Offene Vorschläge</h2><span class="muted">Ein Vorschlag gilt 30 Minuten – danach ist der Kurs ein anderer.</span></div>
       <div id="agentVorschlaege"></div>
