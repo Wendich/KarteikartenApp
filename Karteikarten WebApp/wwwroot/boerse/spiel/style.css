@@ -243,3 +243,28 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 #modal select, #modal input[type=date] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); }
 #planTable td:first-child, #openGroups td:first-child { white-space: normal; min-width: 180px; max-width: 280px; }
 #planTable .acts { flex-wrap: wrap; justify-content: flex-end; }
+
+/* ───────── Reiter KI-Agent (agent.js) ───────── */
+#agentTable tr.aus td { opacity: .55; }
+#agentTable td:first-child { white-space: normal; min-width: 150px; max-width: 240px; }
+#agentTable .acts { flex-wrap: wrap; justify-content: flex-end; }
+#agentTable .schwellen { font-size: 12px; line-height: 1.5; white-space: nowrap; }
+#agentTable .schwellen b { font-weight: 600; }
+
+.vorschlag { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.vorschlag:last-child { margin-bottom: 0; }
+.vorschlag-kopf { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.vorschlag-kopf .seite { font-weight: 700; }
+.vorschlag-text { font-size: 13px; margin-bottom: 6px; }
+.vorschlag-zahlen { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; margin-bottom: 8px; }
+.vorschlag .btns { display: flex; gap: 8px; justify-content: flex-end; }
+
+.agent-vorschau { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; font-size: 13px; }
+.agent-vorschau h3 { font-size: 13px; margin: 0 0 6px; }
+.agent-vorschau > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.agent-vorschau > div.neg { display: block; margin-top: 6px; }
+
+@media (max-width: 760px) {
+  #agentTable .schwellen { white-space: normal; }
+  .vorschlag-zahlen { gap: 8px; flex-direction: column; }
+}

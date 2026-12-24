@@ -287,7 +287,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
 - **Git-Abgleich** (`deploy/git-abgleich.sh`, läuft am Ende von `backup-usb.sh`): spult `~/bh-entwicklung` auf main vor
   (nur wenn sauber) und schiebt main + entwicklung zu GitHub (nie --force). Test: `py:git_abgleich_test`.
 - **Börse Zusatzfunktionen** (`wwwroot/boerse/spiel/extras.js`): Aufteilung (Kreisdiagramm), Dividenden-Tabelle,
-  Reiter „Sparpläne“ und „Rangliste & Gruppen“. Server: Sparpläne/Dividenden in `BoersenSpiel` (Motor, alle 20 s bzw.
+  Reiter „Sparpläne“ und „Rangliste & Gruppen“ (Reiter „KI-Agent“ liegt in `agent.js`, siehe unten). Server: Sparpläne/Dividenden in `BoersenSpiel` (Motor, alle 20 s bzw.
   Dividenden stündlich, Yahoo `events=div`, Gutschrift am Ex-Tag), Rangliste/Gruppen in `BoersenGemeinschaft`
   (Tabelle `BoersenGruppen`, JSON). Rangliste nur mit Einwilligung (`settings.ranking`); Gruppenwertung „seit Beitritt“.
 - **Börse „Heute“** (`BoersenSpiel.TagesAenderung`): seit Sitzungsbeginn; heute gekaufte Stücke ab Kaufpreis, verkaufte bis Verkaufspreis.
@@ -818,6 +818,19 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
+- Reiter **„KI-Agent“** (`wwwroot/boerse/spiel/agent.js`, Server `Services/Boerse/BoersenSpielAgent.cs`,
+  `partial class BoersenSpiel`): handelt EIN Wertpapier nach drei Schwellen in Prozent, die der Nutzer
+  einstellt – kein Sprachmodell, eine nachvollziehbare Regel. Gemessen wird ab `RefPrice` (beim Anlegen
+  eingepegelt, nach jedem Verkauf neu). Kaufschwelle → Market-Kauf für `Amount`; weitere Käufe erst,
+  wenn der Kurs erneut um denselben Abstand unter den letzten Kauf fällt, höchstens `MaxSteps` mal.
+  Gewinnmitnahme/Verlustgrenze messen gegen den eigenen Einstand (`HeldCost/HeldQty`) und verkaufen alles.
+  Betriebsart `ask` (Vorgabe) legt nur einen Vorschlag vor (30 min gültig, `Pending`), `auto` handelt selbst.
+  Eigene Buchhaltung: der Agent verkauft nie mehr Stücke, als er selbst gekauft hat; `AgentNachtragen`
+  hält sie mit der echten Position in Deckung und bucht Orders nach, die erst zur Börsenöffnung liefen
+  (`OpenOrders`). Solange eine eigene Order offen ist oder ein Vorschlag wartet, legt er nichts Neues an.
+  Höchstens 10 Agenten, einer je Wertpapier. Alles liegt im JSON-Spielstand (`BoersenStand.Agents`),
+  keine Schemaänderung. API: `/boerse/api/agent`, `/agent/loeschen`, `/agent/pegeln`, `/agent/vorschlag`.
+  Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

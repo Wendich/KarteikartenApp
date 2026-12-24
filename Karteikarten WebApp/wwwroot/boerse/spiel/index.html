@@ -24,6 +24,7 @@
   <button data-view="watch">Watchlist</button>
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
+  <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
   <button data-view="stufe1">Stufe 1</button>
@@ -222,6 +223,35 @@
     </div>
   </section>
 
+  <!-- KI-AGENT -->
+  <section class="view" id="v-agent">
+    <div class="panel">
+      <div class="panel-head"><h2>KI-Agent</h2><button class="btn small" id="newAgentBtn">+ Neuer Agent</button></div>
+      <p class="muted hinweis">Ein Agent beobachtet ein Wertpapier und handelt nach drei Schwellen, die du selbst einstellst.
+        Gemessen wird ab dem <b>Bezugskurs</b>, den du beim Anlegen einpegelst.<br>
+        <b>Kaufschwelle</b>: fällt der Kurs um so viel Prozent unter den Bezugskurs, wird für deinen Einsatz gekauft.
+        Fällt er noch einmal um denselben Abstand unter den letzten Kauf, kauft der Agent die nächste <b>Stufe</b> nach –
+        höchstens so oft, wie du erlaubst.<br>
+        <b>Gewinnmitnahme</b> und <b>Verlustgrenze</b> messen gegen den eigenen Einstand des Agenten. Greift eine davon,
+        verkauft er alles, was er selbst gekauft hat, und pegelt sich auf den Verkaufskurs neu ein. Positionen, die du von
+        Hand aufgebaut hast, rührt er nicht an.<br>
+        <b>Betriebsart:</b> „Nur vorschlagen“ legt dir jede Entscheidung zur Bestätigung vor (Vorgabe) – „Selbst handeln“
+        legt die Order ohne Rückfrage an. Geprüft wird alle 20 Sekunden, solange das Spiel läuft.</p>
+    </div>
+    <div class="panel" id="agentVorschlaegePanel">
+      <div class="panel-head"><h2>Offene Vorschläge</h2><span class="muted">Ein Vorschlag gilt 30 Minuten – danach ist der Kurs ein anderer.</span></div>
+      <div id="agentVorschlaege"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Meine Agenten</h2><span class="muted" id="agentInfo"></span></div>
+      <div class="table-wrap"><table class="tbl" id="agentTable"></table></div>
+    </div>
+    <div class="panel" id="agentLogPanel">
+      <div class="panel-head"><h2>Tagebuch</h2><span class="muted">Was die Agenten zuletzt getan haben – und warum</span></div>
+      <div class="table-wrap"><table class="tbl" id="agentLog"></table></div>
+    </div>
+  </section>
+
   <!-- RANGLISTE & GRUPPEN -->
   <section class="view" id="v-rank">
     <div class="panel">
@@ -275,5 +305,6 @@
 <script src="app.js"></script>
 <script src="markt.js"></script>
 <script src="extras.js"></script>
+<script src="agent.js"></script>
 </body>
 </html>

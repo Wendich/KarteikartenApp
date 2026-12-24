@@ -37,6 +37,86 @@ public sealed class BoersenSparplan
     public int Runs { get; set; }
 }
 
+/// <summary>Ein Vorschlag des KI-Agenten, der auf die Bestätigung des Nutzers wartet (Betriebsart „ask“).</summary>
+public sealed class BoersenAgentVorschlag
+{
+    public string Id { get; set; } = "";
+    public double Ts { get; set; }
+    /// <summary>Verfällt zu diesem Zeitpunkt, weil sich der Kurs weiterbewegt.</summary>
+    public double Until { get; set; }
+    /// <summary>„buy“ oder „sell“.</summary>
+    public string Side { get; set; } = "buy";
+    public double Qty { get; set; }
+    /// <summary>Kurs in der Spielwährung, bei dem der Vorschlag entstand.</summary>
+    public double Price { get; set; }
+    /// <summary>Einsatz in der Spielwährung (nur beim Kauf, inkl. Gebühr).</summary>
+    public double Amount { get; set; }
+    public string Reason { get; set; } = "";
+}
+
+/// <summary>Eine Zeile im Tagebuch des KI-Agenten.</summary>
+public sealed class BoersenAgentNotiz
+{
+    public double Ts { get; set; }
+    /// <summary>„buy“, „sell“, „ask“, „skip“ oder „info“ – nur zum Einfärben.</summary>
+    public string Kind { get; set; } = "info";
+    public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// KI-Agent: kauft und verkauft ein Wertpapier selbsttätig nach Schwellen („Bemaßungen“), die der
+/// Nutzer einstellt. Alles wird vom Bezugskurs aus gemessen, den der Nutzer beim Speichern einpegelt.
+/// In der Betriebsart „ask“ handelt der Agent nicht selbst, sondern legt einen Vorschlag vor.
+/// </summary>
+public sealed class BoersenAgent
+{
+    public string Id { get; set; } = "";
+    public string Symbol { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Currency { get; set; }
+    /// <summary>Einsatz je Kaufstufe in der Spielwährung, Gebühr eingeschlossen.</summary>
+    public double Amount { get; set; }
+    /// <summary>Kaufen, sobald der Kurs um so viel Prozent unter den Bezugskurs fällt.</summary>
+    public double BuyDropPct { get; set; } = 3;
+    /// <summary>Verkaufen, sobald der Kurs um so viel Prozent ueber dem eigenen Einstand liegt.</summary>
+    public double TakeProfitPct { get; set; } = 6;
+    /// <summary>Verkaufen, sobald der Kurs um so viel Prozent unter den Einstand fällt. 0 = aus.</summary>
+    public double StopLossPct { get; set; } = 10;
+    /// <summary>Wie oft der Agent höchstens nachkauft, bevor er auf den Verkauf wartet (1–10).</summary>
+    public int MaxSteps { get; set; } = 3;
+    /// <summary>„auto“ = handelt selbst, „ask“ = schlägt nur vor.</summary>
+    public string Mode { get; set; } = "ask";
+    public bool Active { get; set; } = true;
+
+    /// <summary>Eingepegelter Bezugskurs in der Spielwährung: Grundlage der ersten Kaufschwelle.</summary>
+    public double RefPrice { get; set; }
+    /// <summary>Wann zuletzt eingepegelt wurde.</summary>
+    public double RefAt { get; set; }
+    /// <summary>Kurs des letzten eigenen Kaufs – Grundlage der Schwelle fuer die nächste Stufe.</summary>
+    public double? LastBuyPrice { get; set; }
+    /// <summary>Stücke, die dieser Agent selbst hält (nie mehr verkaufen als das).</summary>
+    public double HeldQty { get; set; }
+    /// <summary>Was diese Stücke gekostet haben, Gebühr eingeschlossen.</summary>
+    public double HeldCost { get; set; }
+    /// <summary>Wie viele Kaufstufen in der laufenden Runde schon gezogen sind.</summary>
+    public int Steps { get; set; }
+
+    public double Created { get; set; }
+    public double? LastRun { get; set; }
+    public string? LastNote { get; set; }
+    public int Buys { get; set; }
+    public int Sells { get; set; }
+    /// <summary>Summe aller abgeschlossenen Runden dieses Agenten in der Spielwährung.</summary>
+    public double Realized { get; set; }
+    public List<BoersenAgentVorschlag> Pending { get; set; } = [];
+    /// <summary>
+    /// Eigene Orders, die noch offen sind (Börse zu). Sobald eine ausgeführt ist, trägt
+    /// <c>AgentNachtragen</c> sie in HeldQty/HeldCost nach – sonst würde der Agent sie nie bemerken.
+    /// </summary>
+    public List<string> OpenOrders { get; set; } = [];
+    public List<BoersenAgentNotiz> Log { get; set; } = [];
+}
+
 /// <summary>Gutgeschriebene Dividende (am Ex-Tag, ohne Steuern).</summary>
 public sealed class BoersenDividende
 {
@@ -103,6 +183,8 @@ public sealed class BoersenOrder
     public double? ClosedAt { get; set; }
     /// <summary>Von einem Sparplan erzeugt (Id des Plans).</summary>
     public string? Plan { get; set; }
+    /// <summary>Von einem KI-Agenten erzeugt (Id des Agenten).</summary>
+    public string? Agent { get; set; }
 }
 
 public sealed class BoersenTransaktion
@@ -138,6 +220,7 @@ public sealed class BoersenStand
     /// <summary>Depotwert-Verlauf als [Zeit, Wert].</summary>
     public List<double[]> History { get; set; } = [];
     public List<BoersenSparplan> Plans { get; set; } = [];
+    public List<BoersenAgent> Agents { get; set; } = [];
     public List<BoersenDividende> Dividends { get; set; } = [];
     /// <summary>Je Symbol: bis zu welchem Ex-Tag Dividenden schon geprüft sind.</summary>
     public Dictionary<string, double> DivChecked { get; set; } = [];

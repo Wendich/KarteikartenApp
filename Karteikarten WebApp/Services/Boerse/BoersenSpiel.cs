@@ -16,7 +16,7 @@ public sealed class BoersenFehler(string nachricht) : Exception(nachricht);
 /// nach jeder Änderung als JSON in der Tabelle „BoersenDepots“ gesichert. Der <see cref="BoersenMotor"/>
 /// prüft offene Orders aller Nutzer alle 20 Sekunden anhand der 1-Minuten-Kerzen.
 /// </summary>
-public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpiel> logger)
+public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpiel> logger)
 {
     private const double Eps = 1e-9;
     private const double VerlaufAbstand = 300;    // Depotwert-Schnappschuss alle 5 Minuten
@@ -394,6 +394,9 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
         try { await SparplaeneAusfuehrenAsync(); }
         catch (KursdienstPause) { }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Sparpläne fehlgeschlagen."); }
+        try { await AgentenAusfuehrenAsync(); }
+        catch (KursdienstPause) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: KI-Agenten fehlgeschlagen."); }
         try { await DividendenPruefenAsync(); }
         catch (KursdienstPause) { }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Dividenden fehlgeschlagen."); }
@@ -1110,7 +1113,10 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
         var basis = s.Settings.Currency;
         var heuteGrenze = BoersenKurse.Jetzt() - 36 * 3600;
         var symbole = s.Positions.Keys.Concat(s.Watchlist).Concat(s.Orders.Where(o => o.Status == "open").Select(o => o.Symbol))
-            .Concat(s.Transactions.Where(t => t.Ts >= heuteGrenze).Select(t => t.Symbol));
+            .Concat(s.Transactions.Where(t => t.Ts >= heuteGrenze).Select(t => t.Symbol))
+            // Der Reiter „KI-Agent“ zeigt zu jedem Agenten den aktuellen Kurs – auch solange er
+            // noch nichts gekauft hat und das Wertpapier sonst nirgends vorkommt.
+            .Concat(s.Agents.Select(a => a.Symbol));
         var kurse = await BoersenKurse.KurseAsync(symbole, basis);
         double posWert = 0;
         var positionen = new List<(BoersenPosition P, Kurs Q, double Wert)>();
@@ -1152,7 +1158,7 @@ public sealed class BoersenSpiel(IServiceScopeFactory scopes, ILogger<BoersenSpi
             transactions = s.Transactions.OrderByDescending(t => t.Ts),
             watchlist = s.Watchlist.Select(w => kurse.GetValueOrDefault(w) ?? new Kurs { Symbol = w, Error = "?" }),
             quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
-            plans = s.Plans, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
+            plans = s.Plans, agents = s.Agents, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
             playerName = AnzeigeName(nutzer, s),
         };
     }

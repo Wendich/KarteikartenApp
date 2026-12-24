@@ -1491,6 +1491,20 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => { await s.SparplanLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
     boerse.MapPost("/sparplan/jetzt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.SparplanJetztAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
+    // KI-Agent (Services/Boerse/BoersenSpielAgent.cs): handelt nach selbst eingestellten Schwellen
+    boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.AgentLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
+    boerse.MapPost("/agent/pegeln", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.AgentPegelnAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
+    boerse.MapPost("/agent/vorschlag", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            return await s.AgentVorschlagAsync(n, d["id"]?.GetValue<string>(), d["vorschlag"]?.GetValue<string>(),
+                d["ok"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var b) && b);
+        }));
     // Rangliste und Gruppen (Services/Boerse/BoersenGemeinschaft.cs)
     boerse.MapGet("/rangliste", (string? zeitraum, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft g) =>
         BoerseAusfuehren(c, async n => await g.RanglisteAsync(n, zeitraum)));

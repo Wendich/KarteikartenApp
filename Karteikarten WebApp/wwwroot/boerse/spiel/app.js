@@ -103,6 +103,7 @@ function renderHeader() {
   const n = S.orders.filter(o => o.status === 'open').length;
   $('#openCount').textContent = n || '';
   $('#unitAmtBtn').textContent = cs(base());
+  if (window.agentBadge) window.agentBadge();   // Zahl der offenen Agenten-Vorschläge am Reiter
 }
 
 // Woraus sich Gewinn/Verlust zusammensetzt (Tooltip in der Kopfzeile)
@@ -137,7 +138,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', agent: 'KI-Agent', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -172,6 +173,7 @@ function renderView() {
   else if (view === 'watch') renderWatch();
   else if (view === 'tx') renderTx();
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
+  if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
 }
 
 /* ───────── Chart (SVG) ───────── */
@@ -684,10 +686,11 @@ function orderInfo(o) {
     const teile = [(t.side === 'buy' ? 'Bezahlt ' : 'Erlös ') + money(t.total)];
     if (t.fee) teile.push('Gebühr ' + money(t.fee));
     if (t.realized != null) teile.push(`<span class="${cls(t.realized)}">G/V ${signed(t.realized)}</span>`);
-    return (o.plan ? '🔁 Sparplan · ' : '') + teile.join(' · ');
+    return (o.plan ? '🔁 Sparplan · ' : o.agent ? '🤖 KI-Agent · ' : '') + teile.join(' · ');
   }
   if (o.reason) return esc(o.reason);
   if (o.plan && o.status === 'open') return '🔁 Sparplan – wird zur Börsenöffnung ausgeführt';
+  if (o.agent && o.status === 'open') return '🤖 KI-Agent – wird zur Börsenöffnung ausgeführt';
   return { cancelled: 'Von dir gestrichen', expired: 'Gültigkeit abgelaufen', rejected: 'Abgelehnt' }[o.status] || '';
 }
 function bindOrderActs(sel) {
