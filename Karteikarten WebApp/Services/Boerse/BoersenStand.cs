@@ -287,6 +287,8 @@ public sealed class BoersenVorlage
     public string Mode { get; set; } = "ask";
     public BoersenLernen Lernen { get; set; } = new();
     public BoersenQLernen Q { get; set; } = new();
+    /// <summary>Startguthaben des Probelaufs bzw. des Schnell-Trainings (0 = nicht gespeichert).</summary>
+    public double Start { get; set; }
     /// <summary>Takt des Probelaufs, mit dem sie entstanden ist („1d“).</summary>
     public string? Takt { get; set; }
     /// <summary>Zeitraum des Probelaufs als Datum „2024-01-31“ – nur zum Wiederholen desselben Laufs.</summary>

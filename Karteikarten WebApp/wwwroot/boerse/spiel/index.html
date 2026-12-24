@@ -300,7 +300,9 @@
           ob der Vorschlag die fertige Einstellung wirklich schlägt – im <i>Prüfteil</i>, nicht im Lernteil.
           Die mutige Einstellung (Lernfenster 80) nur <b>mit</b> Notbremse.
           <br>Wer lieber geführt wird: Der Reiter <b>Schnell-Training</b> macht genau diese Runde in sechs Feldern –
-          er probiert acht Einstellungen durch und legt den Q-Lerner am Ende selbst an.</p>
+          er probiert acht Einstellungen durch und legt den Q-Lerner am Ende selbst an. Von seinem Ergebnis aus
+          geht es mit einem Knopf weiter in den Probelauf – am besten <b>nur mit dem Prüfteil</b>, den die Auswahl
+          nie gesehen hat.</p>
 
         <h3 class="hilfe-h3">Runde 3 – Lern-Agent</h3>
         <p class="muted">Neuer Agent → Karte <b>Lern-Agent</b>. Startwerte: Verfahren <b>Ähnlichste Lagen</b>,
@@ -454,6 +456,17 @@
           <tr><td>Wie viel darf er einsetzen</td><td>Eine Zahl statt „Einsatz je Stufe“ und „Stufen“ – sie wird auf vier Stufen verteilt.</td></tr>
           <tr><td>Verlustgrenze</td><td>Die Notbremse in Prozent unter dem Einstand. Sie gilt im Training und wird beim Übernehmen zum Satz „Verkaufen, wenn der Kurs x Prozent unter dem Einstand liegt“.</td></tr>
           <tr><td>Charakter</td><td>„Selbst suchen“ probiert alle acht Einstellungen durch und nimmt die beste; vorsichtig/ausgewogen/mutig schränken die Auswahl auf langes, mittleres oder kurzes Gedächtnis ein.</td></tr>
+          <tr><td>Im Probelauf nachrechnen<br><span class="muted">(zwei Knöpfe unter dem Ergebnis)</span></td>
+            <td>Übergibt die gefundene Einstellung an den <b>Probelauf</b> im Reiter „KI-Agent“ – mit Wertpapier,
+            Lernfenster, Durchgängen, Einsatz, Stufen, Verkaufsanteil, Notbremse, Takt und Zeitraum. Der Unterschied
+            zum Training: Dieses rechnet aus Geschwindigkeitsgründen mit einer <b>schlanken Nachbildung</b>, der
+            Probelauf lässt den <b>richtigen Agenten</b> laufen – denselben, der auch im Spiel entscheidet – und zeigt
+            jeden einzelnen Handel mit Begründung. <b>Weichen beide ab, gilt der Probelauf.</b> „Prüfteil“ nimmt nur
+            das letzte Drittel, das die Auswahl nie gesehen hat (die ehrliche Zahl), „ganzer Zeitraum“ alles.
+            Im Probelauf lässt sich der Zeitraum danach frei verschieben – etwa auf Jahre, mit denen gar nicht
+            trainiert wurde – und aus dem Ergebnis heraus wird der Agent angelegt oder die Einstellung als Vorlage
+            aufgehoben. So ermittelst du für ein bestimmtes Wertpapier belastbare Werte, statt dem ersten
+            Trainingsergebnis zu glauben.</td></tr>
         </table>
         <p class="muted">Warum zwei Abschnitte: Die beste Einstellung auf einem Zeitraum ist oft die, die sich diesen
           Zeitraum am besten <b>gemerkt</b> hat. Deshalb entscheidet nur der Lernteil über die Wahl, und die gewählte
@@ -497,6 +510,13 @@
             Art, Wertpapier, Ergebnis und alle Sätze.</td></tr>
           <tr><td>✕ neben dem Namen</td><td>Löscht die Vorlage nach einer Rückfrage. Schon angelegte Agenten bleiben,
             wie sie sind.</td></tr>
+          <tr><td>Im Schnell-Training</td><td>Dieselbe Zeile steht auch dort ganz oben im Formular, dazu ein Knopf
+            unter dem Ergebnis. <b>Gespeichert</b> wird die <i>gefundene</i> Einstellung, sobald ein Ergebnis zum
+            gewählten Wertpapier vorliegt – mit Lernfenster, Durchgängen und dem Ergebnis des Prüfteils als Notiz;
+            vorher das, was in den Feldern steht. <b>Geladen</b> wird daraus, was es dort gibt: Wertpapier, Takt,
+            Startguthaben, Einsatz, Notbremse, Verkaufsanteil und – aus dem Zeitraum der Vorlage – die Jahre.
+            Lernfenster und Durchgänge sucht das Training wieder selbst; benutzt werden sie genau so im Probelauf
+            und im Agenten-Dialog.</td></tr>
         </table>
       </details>
     </div>

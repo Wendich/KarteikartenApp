@@ -1029,6 +1029,19 @@ deployen, dann mergen.
   Antwort eine `warnung`. `TrainingSpielen` ist eine schlanke eigene Schleife (kein `AgentSchritt`):
   Q-Lerner entscheidet, die Verlustgrenze ist direkt eingebaut und hat Vorrang – inhaltlich dasselbe
   wie der Satz, den „Als echten Agenten übernehmen“ danach anlegt (Betriebsart `q`, Modus `ask`).
+  Weil `TrainingSpielen` eben **nicht** der echte Agent ist, gibt es unter dem Ergebnis zwei Knöpfe
+  „Im Probelauf nachrechnen“ (`probelauf()` in `training.js`): Sie geben Wertpapier, Lernfenster,
+  Durchgänge, Einsatz, Stufen, Verkaufsanteil, Notbremsen-Satz, Takt und Zeitraum über
+  `window.probelaufFuellen` an den Probelauf im Reiter „KI-Agent“ – einmal nur der **Prüfteil**
+  (ab `grenze`, die ehrliche Probe) und einmal der ganze Zeitraum. **Kein zweites Formular im
+  Schnell-Training:** Der Probelauf steht einmal in `agent.js`, von dort geht es weiter zu „Agent
+  anlegen“ und „als Vorlage speichern“. Weichen die Zahlen ab, gilt der Probelauf (echter
+  `AgentSchritt` statt schlanker Nachbildung). **Vorlagen** gibt es dort ebenfalls (Zeile oben im
+  Formular, Knopf unter dem Ergebnis): Gespeichert wird die gefundene Einstellung, sobald ein
+  Ergebnis zum gewählten Wertpapier vorliegt (mit Lernfenster, Durchgängen und dem Prüfteil als
+  Notiz), sonst der Stand der Felder; geladen wird nur, was es im Schnell-Training gibt
+  (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
+  Lernfenster und Durchgänge sucht es wieder selbst.
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
   mit `period1`/`period2`; Takt über `BoersenTakt` – 5m/15m/60m und eigene Stundenzahlen nur für die
@@ -1060,9 +1073,15 @@ deployen, dann mergen.
   nicht am Gerät hängen. Höchstens 40; **gleicher Name überschreibt**, damit nicht zehn ähnliche
   entstehen. Nichts Gelerntes wird mitgespeichert (`Stand`, `Gelernt`, `Lage`, `Werte` werden
   geleert), und `Lernen.Aktiv` richtet sich immer nach `Typ`. Die Zeile `vorlagenZeile(praefix)`
-  steht an zwei Stellen („ag“ im Dialog, „pb“ im Probelauf); **was eine Vorlage dort füllt und was
-  gelesen wird, hinterlegt jede Seite selbst** in `VORLAGEN[praefix] = { lesen, anwenden }` –
-  deshalb gibt es keine dritte Stelle, die wissen müsste, wie die Felder heißen.
+  steht an drei Stellen („ag“ im Dialog, „pb“ im Probelauf, „tr“ im Schnell-Training); **was eine
+  Vorlage dort füllt und was gelesen wird, hinterlegt jede Seite selbst** in
+  `VORLAGEN[praefix] = { lesen, anwenden }` – deshalb muss keine andere Stelle wissen, wie die
+  Felder der jeweiligen Seite heißen. Für Reiter außerhalb von `agent.js` ist das Nötige unter
+  `window.vorlagen` ausgelegt (`moeglich`, `zeile`, `verdrahten`, `alle`, `speichern`, `schwelle`);
+  `schwelle(saetze, art)` liest eine Schwelle über `SATZBAU` aus fertigen Sätzen, damit niemand
+  anfängt, Sätze mit einem eigenen Suchmuster zu zerlegen. Solange `/state` kein Feld `vorlagen`
+  liefert (Oberfläche schon live, Serverteil noch nicht ausgeliefert), bleibt die Zeile überall weg
+  statt Knöpfe anzubieten, die nur eine Fehlermeldung bringen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

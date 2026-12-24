@@ -1727,6 +1727,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
           mode: probeHerkunft?.mode || 'ask',
           lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' }, q: qLesen('pbQ'),
+          start: parseNum($('#pbStart').value),
           takt: taktWert('pbTakt'), von: $('#pbVon').value, bis: $('#pbBis').value,
           symbol: probeSymbol, symbolName: probeName,
         };
@@ -1734,6 +1735,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       v => {
         probeFuellen({
           saetze: v.saetze || [], amount: v.amount, maxSteps: v.maxSteps, verkaufAnteil: v.verkaufAnteil,
+          start: v.start || 0,
           art: v.typ === 'q' ? 'q' : 'saetze',
           lernen: { ...(v.lernen || {}), aktiv: v.typ === 'lernen' }, q: v.q,
           takt: v.takt || '1d',
@@ -1964,6 +1966,20 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
   }
 
   /* ───────── Einstieg aus app.js ───────── */
+  /* Vorlagen für andere Reiter (training.js): dieselbe Zeile, dieselbe Liste, derselbe Server.
+     „schwelle“ liest eine Schwelle aus fertigen Sätzen – damit auch dort niemand anfängt, Sätze
+     mit einem eigenen Suchmuster zu zerlegen. */
+  window.vorlagen = {
+    moeglich: vorlagenMoeglich,
+    zeile: vorlagenZeile,
+    verdrahten: vorlagenVerdrahten,
+    alle: vorlagenAlle,
+    speichern: vorlageSpeichern,
+    schwelle: (saetze, art) => {
+      const z = (saetze || []).map(x => String(x).trim()).find(x => x && SATZBAU[art]?.ist(x));
+      return z ? satzProzent(z) : 0;
+    },
+  };
   window.agentDialog = agentDialog;
   window.probelaufFuellen = probeFuellen;
   $('#newAgentBtn').onclick = () => agentDialog();

@@ -45,6 +45,8 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
 
         var takt = d["takt"] is null ? null : BoersenTakt.Lesen(Text(d, "takt")).Schluessel;
+        var startGeld = Zahl(d["start"], "Startguthaben", pflicht: false) ?? 0;
+        if (startGeld is < 0 or > 1e12) throw new BoersenFehler("Das Startguthaben ist zu groß");
         var vorlage = new BoersenVorlage
         {
             Name = name, Typ = typ, Saetze = saetze,
@@ -52,7 +54,7 @@ public sealed partial class BoersenSpiel
             Mode = Text(d, "mode") == "auto" ? "auto" : "ask",
             Lernen = LernenLesen(d["lernen"]) ?? new BoersenLernen(),
             Q = QLesen(d["q"]) ?? new BoersenQLernen(),
-            Takt = takt,
+            Start = Math.Round(startGeld, 2), Takt = takt,
             Von = Datum(Text(d, "von")), Bis = Datum(Text(d, "bis")),
             Symbol = Text(d, "symbol") is string sym && sym.Length is > 0 and <= 40 ? sym : null,
             SymbolName = Kurz(Text(d, "symbolName"), 80),

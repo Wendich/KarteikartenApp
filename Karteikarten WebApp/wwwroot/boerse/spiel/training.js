@@ -56,6 +56,7 @@
         wie gut sich eine Einstellung die Vergangenheit merken konnte.</p>
 
       <form id="trForm" autocomplete="off" onsubmit="return false">
+        ${window.vorlagen?.moeglich() ? window.vorlagen.zeile('tr') : ''}
         <label class="field"><span>1. Wertpapier</span>
           <div class="search-box">
             <input id="trSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. Solana" autocomplete="off">
@@ -132,6 +133,57 @@
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     $('#trStart2').onclick = starten;
+    vorlagenVerdrahten();
+  }
+
+  /* ───────── Vorlagen ─────────
+     Dieselben Vorlagen wie im Agenten-Dialog und im Probelauf; die Zeile und der Server dazu stehen
+     in agent.js (window.vorlagen). Gespeichert wird die *gefundene* Einstellung, sobald ein Ergebnis
+     zum gewählten Wertpapier vorliegt – sonst das, was in den Feldern steht. Geladen wird
+     umgekehrt nur, was es hier gibt: Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil und (aus dem
+     Zeitraum der Vorlage) die Jahre. Lernfenster und Durchgänge sucht das Training wieder selbst. */
+  const vDatum = ts => new Date(ts * 1000).toISOString().slice(0, 10);
+
+  function vorlagenVerdrahten() {
+    if (!window.vorlagen?.moeglich()) return;
+    window.vorlagen.verdrahten('tr',
+      () => {
+        // Das Ergebnis zählt nur, wenn es zu dem gehört, was gerade oben steht.
+        const r = T.ergebnis && T.ergebnis.symbol === T.symbol ? T.ergebnis : null;
+        const verlust = parseNum($('#trVerlust').value) || 15;
+        const gesamt = parseNum($('#trEinsatz').value) || 10000;
+        const heute = new Date().toISOString().slice(0, 10);
+        return {
+          typ: 'q',
+          saetze: [r ? r.satz : `Verkaufen, wenn der Kurs ${inNum(verlust)} Prozent unter dem Einstand liegt`],
+          amount: r ? r.einsatz : Math.max(1, Math.round(gesamt / 4 * 100) / 100),
+          maxSteps: r ? r.stufen : 4,
+          verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
+          start: parseNum($('#trStart').value),
+          mode: 'ask',
+          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle } : undefined,
+          takt: T.takt,
+          von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
+          bis: r ? vDatum(r.bis) : heute,
+          symbol: T.symbol, symbolName: T.name,
+          notiz: r ? `Schnell-Training ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
+            + `nur halten ${proz(r.pruefung.haltenErtrag)}` : null,
+        };
+      },
+      v => {
+        if (v.symbol) { T.symbol = v.symbol; T.name = v.symbolName || v.symbol; }
+        if (v.takt && TAKTE.some(x => x[0] === v.takt)) T.takt = v.takt;
+        if (v.von && v.bis) {
+          const jahre = (Date.parse(v.bis) - Date.parse(v.von)) / 31557600000;
+          T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
+        }
+        if (v.start > 0) $('#trStart').value = inNum(v.start);
+        if (v.amount > 0 && v.maxSteps > 0) $('#trEinsatz').value = inNum(v.amount * v.maxSteps);
+        const verlust = window.vorlagen.schwelle(v.saetze, 'verlust');
+        if (verlust > 0) $('#trVerlust').value = inNum(verlust);
+        if (v.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(v.verkaufAnteil);
+        waehlen();
+      });
   }
 
   function waehlen() {
@@ -228,8 +280,21 @@
           dann nimm lieber die mit dem kleineren Rückschlag.</small>
       </details>
 
+      <h3 class="probe-h3">Die gefundenen Werte nachrechnen</h3>
+      <p class="muted" style="margin:-6px 0 10px">Das Training rechnet schnell und deshalb mit einer schlanken
+        Nachbildung. Der <b>Probelauf</b> im Reiter „KI-Agent“ nimmt dieselben Werte und lässt den
+        <b>richtigen Agenten</b> darüberlaufen – mit jedem einzelnen Handel. Dort kannst du den Zeitraum auch
+        verschieben und aus dem Ergebnis heraus den Agenten anlegen.</p>
+      <div class="btns">
+        <button class="btn" id="trProbePruef">Prüfteil im Probelauf nachrechnen</button>
+        <button class="btn ghost" id="trProbeAlles">Ganzen Zeitraum nachrechnen</button>
+      </div>
+      <small class="hint"><b>Nimm den Prüfteil</b> – diesen Abschnitt hat die Auswahl nie gesehen. Weichen die
+        Zahlen vom Prüfteil oben ab, gilt die aus dem Probelauf: Sie stammt aus der genaueren Rechnung.</small>
+
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
+        ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trVorlage">Als Vorlage speichern</button>' : ''}
         ${r.taktTag
           ? '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'
           : '<button class="btn" id="trTagesTakt">Mit Tagestakt neu rechnen</button>'}
@@ -243,12 +308,34 @@
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
+    if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
+    $('#trProbePruef').onclick = () => probelauf(true);
+    $('#trProbeAlles').onclick = () => probelauf(false);
     if ($('#trUebernehmen')) $('#trUebernehmen').onclick = uebernehmen;
     if ($('#trTagesTakt')) $('#trTagesTakt').onclick = () => {
       T.takt = TAKT_UEBERNEHMBAR;
       waehlen();
       starten();
     };
+  }
+
+  /* Dieselben Werte in den Probelauf des Reiters „KI-Agent“ geben. Dort steht das Formular schon –
+     ein zweites hier wäre dieselbe Sache ein zweites Mal, mit allen Gelegenheiten, auseinanderzulaufen.
+     Die Felder füllt agent.js über window.probelaufFuellen und wechselt selbst den Reiter. */
+  function probelauf(nurPruefteil) {
+    const r = T.ergebnis;
+    if (!r) return;
+    if (!window.probelaufFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
+    window.probelaufFuellen({
+      symbol: r.symbol, name: r.name,
+      saetze: [r.satz],                       // die Notbremse – im Q-Betrieb der einzige wirksame Satz
+      amount: r.einsatz, maxSteps: r.stufen, verkaufAnteil: r.verkaufAnteil, start: r.start,
+      von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
+      art: 'q',
+      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
+    });
+    toast('Werte in den Probelauf übernommen',
+      (nurPruefteil ? 'Nur der Prüfteil' : 'Der ganze Zeitraum') + ' – unten auf „Probelauf starten“ drücken', 'ok');
   }
 
   async function uebernehmen() {
