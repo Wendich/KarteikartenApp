@@ -1,0 +1,441 @@
+using System.Diagnostics;
+
+namespace Karteikarten_WebApp.Services.Boerse;
+
+// Der Satz-Mischer: „Antrainieren“ in groß.
+//
+// Statt nur drei Schwellen durchzuprobieren, mischt er alles, was an einem Satz-Agenten einstellbar
+// ist, kreuzweise durch – bei feinem Raster über 700.000 vollständige Pläne – und macht aus dem
+// Ergebnis eine fertige Vorlage zum Übernehmen: Sätze, Stufen und Verkaufsanteil in einem Stück.
+//
+// ───── Was gemischt wird ─────
+//   • Gewinnziel über dem Einstand                      3 … 25 Prozent
+//   • Verlustgrenze unter dem Einstand                  aus, 8 … 40 Prozent
+//   • Nachkauf-Abstand                                  1 … 10 Prozent
+//   • Gemessen am letzten Kauf oder am Bezugskurs       zwei Möglichkeiten
+//   • Nachkauf-Einsatz: feste Stufe oder Anteil am Bestand  (0 / 50 / 100 Prozent)
+//   • Schnellverkauf nach einem Anstieg im Zeitraum     aus oder drei Stärken
+//   • Stufen (wie oft nachgekauft wird)                 1 … 8
+//   • Verkaufsanteil                                    100 / 99 / 75 / 50 Prozent
+//
+// ───── Wie die Rechenleistung genutzt wird ─────
+// Jeder Plan ist eine eigene, von allen anderen unabhängige Rechnung. Deshalb läuft die ganze
+// Mischung über Parallel.For auf allen Kernen des Servers (zwei bleiben für die Website frei). Wie
+// fein das Raster sein darf, wird vorher aus der Kernzahl und der Länge des Zeitraums ausgerechnet:
+// Ein Durchlauf soll ein paar Sekunden dauern, nicht Minuten. Takte × Pläne ist das Maß dafür.
+//
+// ───── Warum eine feine Mischung allein nichts wert ist ─────
+// Je mehr Pläne durchprobiert werden, desto sicherer findet sich einer, der genau zu den Launen
+// dieses einen Zeitraums passt – und sonst zu nichts. Dagegen stehen hier drei Dinge:
+//
+//   1. Geteilt wird wie überall: Die ersten zwei Drittel suchen den Plan aus, auf dem letzten
+//      Drittel wird er einmal nachgerechnet. Nur diese zweite Zahl zählt.
+//   2. Der Lernteil wird zusätzlich in drei gleiche Stücke zerlegt und jeder Plan in jedem Stück
+//      einzeln gemessen. Empfohlen wird nicht der Plan mit dem größten Ertrag, sondern der, der im
+//      schlechtesten seiner drei Stücke am besten dasteht („zuverlässigste Vorlage“).
+//   3. Angezeigt wird, was die hundert besten Pläne gemeinsam haben. Steht dort „58 von 100“, ist
+//      die Entscheidung ein Münzwurf – das sieht man dann und glaubt der einen Zahl nicht mehr.
+
+public sealed partial class BoersenSpiel
+{
+    /// <summary>Ein vollständiger Plan: alles, was ein Satz-Agent einstellbar hat.</summary>
+    /// <param name="Verlust">0 = keine Verlustgrenze.</param>
+    /// <param name="AufLetztenKauf">true: Nachkauf misst am letzten Kauf, false: am Bezugskurs.</param>
+    /// <param name="NachkaufAnteil">0 = fester Einsatz je Stufe, sonst Prozent des eigenen Bestands.</param>
+    /// <param name="SchnellProzent">0 = kein Schnellverkauf.</param>
+    private readonly record struct MischPlan(
+        double Ziel, double Verlust, double Nachkauf, bool AufLetztenKauf, double NachkaufAnteil,
+        double SchnellProzent, double SchnellSek, string SchnellText, int SchnellTakte,
+        int Stufen, double VerkaufAnteil);
+
+    /// <summary>Ergebnis eines Plans auf einem Abschnitt.</summary>
+    /// <param name="MaxImMarkt">Wie viel Geld höchstens gleichzeitig im Markt war – das eigentliche Risiko.</param>
+    private readonly record struct MischLauf(
+        double Endwert, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Schnell,
+        double MaxImMarkt);
+
+    /// <summary>
+    /// Das Raster, aus dem die Pläne entstehen. Die Pläne selbst werden nie alle gleichzeitig im
+    /// Speicher gehalten, sondern aus ihrer laufenden Nummer ausgerechnet (Stellenwertsystem) –
+    /// bei 700.000 Plänen spart das einige hundert Megabyte.
+    /// </summary>
+    private sealed class MischRaster
+    {
+        public required string Name { get; init; }
+        public required double[] Ziel { get; init; }
+        public required double[] Verlust { get; init; }
+        public required double[] Nachkauf { get; init; }
+        public required double[] NachkaufAnteil { get; init; }
+        public required double[] VerkaufAnteil { get; init; }
+        public required int[] Stufen { get; init; }
+        /// <summary>
+        /// Schnellverkauf: Anstieg in Prozent innerhalb von so vielen Sekunden, dazu der Wortlaut
+        /// für den fertigen Satz. Prozent 0 = aus. Der Wortlaut steht hier ausgeschrieben, damit der
+        /// Satz-Übersetzer genau denselben Zeitraum wieder herausliest („den letzten 24 Stunden“
+        /// statt „dem letzten Tag“).
+        /// </summary>
+        public required (double Prozent, double Sek, string Text)[] Schnell { get; init; }
+        /// <summary>Wie viele Sekunden ein Takt im gemessenen Kursverlauf wirklich dauert.</summary>
+        public required double SekJeTakt { get; init; }
+
+        public long Anzahl => (long)Ziel.Length * Verlust.Length * Nachkauf.Length * NachkaufAnteil.Length
+            * VerkaufAnteil.Length * Stufen.Length * Schnell.Length * 2;
+
+        /// <summary>Den Plan mit der laufenden Nummer <paramref name="i"/> zusammensetzen.</summary>
+        public MischPlan Plan(long i)
+        {
+            var ziel = Ziel[i % Ziel.Length]; i /= Ziel.Length;
+            var verlust = Verlust[i % Verlust.Length]; i /= Verlust.Length;
+            var nachkauf = Nachkauf[i % Nachkauf.Length]; i /= Nachkauf.Length;
+            var anteil = NachkaufAnteil[i % NachkaufAnteil.Length]; i /= NachkaufAnteil.Length;
+            var verkauf = VerkaufAnteil[i % VerkaufAnteil.Length]; i /= VerkaufAnteil.Length;
+            var stufen = Stufen[i % Stufen.Length]; i /= Stufen.Length;
+            var (sp, ss, st) = Schnell[i % Schnell.Length]; i /= Schnell.Length;
+            var aufKauf = i % 2 == 0;
+            return new MischPlan(ziel, verlust, nachkauf, aufKauf, anteil, sp, ss, st,
+                sp > 0 ? Math.Max(1, (int)Math.Round(ss / Math.Max(1, SekJeTakt))) : 0, stufen, verkauf);
+        }
+    }
+
+    /// <summary>Die drei Raster – vom feinsten zum gröbsten. Genommen wird das feinste, das in die Zeit passt.</summary>
+    private static MischRaster[] MischRaster_Bauen(bool feinerTakt, double sekJeTakt)
+    {
+        // Der Schnellverkauf misst in Kalenderzeit, weil der fertige Satz das auch tut
+        // („in den letzten 3 Tagen“). Im Stundentakt sind kurze Zeiträume sinnvoll, im Tagestakt lange.
+        (double, double, string)[] schnellFein = feinerTakt
+            ? [(0, 0, ""), (2, 3 * 3600, "den letzten 3 Stunden"), (4, 12 * 3600, "den letzten 12 Stunden"),
+               (6, 24 * 3600, "den letzten 24 Stunden")]
+            : [(0, 0, ""), (3, 3 * 86400, "den letzten 3 Tagen"), (6, 7 * 86400, "den letzten 7 Tagen"),
+               (10, 14 * 86400, "den letzten 14 Tagen")];
+        (double, double, string)[] schnellMittel = [schnellFein[0], schnellFein[1], schnellFein[3]];
+        (double, double, string)[] schnellGrob = [schnellFein[0], schnellFein[2]];
+
+        return
+        [
+            // Das feinste Raster: knapp drei Millionen vollständige Pläne. Auf einem Server mit
+            // vielen Kernen ist das eine Sache von Sekunden – siehe die Budget-Rechnung unten.
+            new MischRaster
+            {
+                Name = "sehr fein", SekJeTakt = sekJeTakt, Schnell = schnellFein,
+                Ziel = [3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 25],
+                Verlust = [0, 6, 8, 10, 11, 12, 14, 16, 20, 25, 30, 40],
+                Nachkauf = [0.75, 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 7, 10],
+                NachkaufAnteil = [0, 33, 50, 100],
+                Stufen = [1, 2, 3, 4, 5, 6, 8],
+                VerkaufAnteil = [100, 99, 90, 75, 50],
+            },
+            new MischRaster
+            {
+                Name = "fein", SekJeTakt = sekJeTakt, Schnell = schnellFein,
+                Ziel = [3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25],
+                Verlust = [0, 8, 10, 12, 14, 16, 20, 25, 30, 40],
+                Nachkauf = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10],
+                NachkaufAnteil = [0, 50, 100],
+                Stufen = [1, 2, 3, 4, 6, 8],
+                VerkaufAnteil = [100, 99, 75, 50],
+            },
+            new MischRaster
+            {
+                Name = "mittel", SekJeTakt = sekJeTakt, Schnell = schnellMittel,
+                Ziel = [3, 5, 6, 8, 10, 12, 16, 20, 25],
+                Verlust = [0, 10, 12, 16, 20, 30],
+                Nachkauf = [1.5, 2, 3, 4, 5, 7],
+                NachkaufAnteil = [0, 100],
+                Stufen = [1, 3, 4, 6],
+                VerkaufAnteil = [100, 99, 75],
+            },
+            new MischRaster
+            {
+                Name = "grob", SekJeTakt = sekJeTakt, Schnell = schnellGrob,
+                Ziel = [4, 6, 10, 15, 25],
+                Verlust = [0, 12, 20, 30],
+                Nachkauf = [2, 3, 5, 10],
+                NachkaufAnteil = [0, 100],
+                Stufen = [1, 3, 6],
+                VerkaufAnteil = [100, 75],
+            },
+        ];
+    }
+
+    /// <summary>Nur das Nötigste je Plan – bei Hunderttausenden Plänen zählt jedes Byte.</summary>
+    private readonly record struct MischPunkt(long Nummer, double Endwert, double Schlechtestes, float Rueckschlag);
+
+    /// <summary>
+    /// Spielt einen vollständigen Plan auf dem Abschnitt <paramref name="von"/>..<paramref name="bis"/>
+    /// durch. Dieselbe Rechnung wie im Ernstfall, nur ohne Parser: Verkaufssätze zuerst (Gewinnziel,
+    /// dann Verlustgrenze, dann Schnellverkauf), danach der Nachkauf.
+    /// </summary>
+    private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
+        in MischPlan p, double start, double einsatz, string typ)
+    {
+        var geld = start;
+        double menge = 0, kosten = 0;
+        double? letzterKauf = null;
+        var bezug = kerzen[von].Close;
+        var stufe = 0;
+        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, schnell = 0;
+        double spitze = start, rueckschlag = 0, maxImMarkt = 0;
+
+        for (var i = von; i < bis; i++)
+        {
+            var kurs = kerzen[i].Close;
+            if (kurs <= 0) continue;
+
+            if (menge > Eps)
+            {
+                var einstand = kosten / menge;
+                var grund = 0;                                        // 1 = Ziel, 2 = Verlust, 3 = schnell
+                if (kurs >= einstand * (1 + p.Ziel / 100)) grund = 1;
+                else if (p.Verlust > 0 && kurs <= einstand * (1 - p.Verlust / 100)) grund = 2;
+                else if (p.SchnellTakte > 0 && i - p.SchnellTakte >= 0
+                    && kerzen[i - p.SchnellTakte].Close > 0
+                    && kurs >= kerzen[i - p.SchnellTakte].Close * (1 + p.SchnellProzent / 100)) grund = 3;
+
+                if (grund > 0)
+                {
+                    var teil = menge * p.VerkaufAnteil / 100.0;
+                    if (menge - teil <= Eps) teil = menge;
+                    var brutto = teil * kurs;
+                    geld += brutto - Gebuehr(s, brutto);
+                    kosten -= kosten * Math.Min(1, teil / menge);
+                    var vorher = menge;
+                    menge -= teil;
+                    if (menge <= Eps) { menge = 0; kosten = 0; }
+                    // Bleibt weniger als ein Zwanzigstel liegen, gilt die Runde als beendet.
+                    if (menge <= vorher * 0.05) { stufe = 0; letzterKauf = null; bezug = kurs; }
+                    verkaeufe++;
+                    if (grund == 2) notbremsen++;
+                    else if (grund == 3) schnell++;
+                    goto Bewerten;
+                }
+            }
+
+            if (stufe < p.Stufen)
+            {
+                var messlatte = p.AufLetztenKauf ? letzterKauf ?? bezug : bezug;
+                if (messlatte > 0 && kurs <= messlatte * (1 - p.Nachkauf / 100))
+                {
+                    // Anteil am Bestand nur, wenn schon etwas da ist – sonst käme die erste Stufe nie.
+                    var betrag = p.NachkaufAnteil > 0 && menge > Eps
+                        ? menge * kurs * p.NachkaufAnteil / 100.0 : einsatz;
+                    var stueck = AgentStueck(s, betrag, kurs, typ);
+                    var brutto = stueck * kurs;
+                    var gebuehr = Gebuehr(s, brutto);
+                    if (stueck > Eps && brutto + gebuehr <= geld + 0.005)
+                    {
+                        geld -= brutto + gebuehr;
+                        menge += stueck;
+                        kosten += brutto + gebuehr;
+                        letzterKauf = kurs;
+                        stufe++; kaeufe++;
+                        if (kosten > maxImMarkt) maxImMarkt = kosten;
+                    }
+                }
+            }
+
+        Bewerten:
+            var wert = geld + menge * kurs;
+            if (wert > spitze) spitze = wert;
+            if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
+        }
+        return new MischLauf(geld + menge * kerzen[bis - 1].Close, rueckschlag, kaeufe, verkaeufe,
+            notbremsen, schnell, maxImMarkt);
+    }
+
+    /// <summary>Die Sätze, die aus einem Plan werden – genau so, wie der Parser sie wieder liest.</summary>
+    private static string[] MischSaetze(in MischPlan p)
+    {
+        var aus = new List<string>(4)
+        {
+            $"Verkaufen, wenn der Kurs {Fmt(p.Ziel)} Prozent über meinem Einstand liegt",
+        };
+        if (p.Verlust > 0)
+            aus.Add($"Verkaufen, wenn der Kurs {Fmt(p.Verlust)} Prozent unter dem Einstand liegt");
+        if (p.SchnellProzent > 0)
+            aus.Add($"Verkaufen, wenn der Kurs in {p.SchnellText} um {Fmt(p.SchnellProzent)} Prozent gestiegen ist");
+        var woran = p.AufLetztenKauf ? "dem letzten Kauf" : "dem Bezugskurs";
+        aus.Add(p.NachkaufAnteil > 0
+            ? $"Nachkaufen von {Fmt(p.NachkaufAnteil)} Prozent des Bestands, wenn der Kurs {Fmt(p.Nachkauf)} Prozent unter {woran} liegt"
+            : $"Kaufen, wenn der Kurs {Fmt(p.Nachkauf)} Prozent unter {woran} liegt");
+        return [.. aus];
+    }
+
+    /// <summary>
+    /// Mischt alle Einstellungen kreuzweise durch und macht aus dem Ergebnis drei fertige Vorlagen.
+    /// Rechnet nur – ändert weder Depot noch Agent.
+    /// </summary>
+    private object MischVorschlag(BoersenStand s, List<Kerze> kerzen, int beginn, int grenze,
+        double start, double einsatz, string typ, BoersenTakt.Info takt)
+    {
+        var uhr = Stopwatch.StartNew();
+        // Zwei Kerne bleiben für die Website frei – sonst steht sie, solange hier gerechnet wird.
+        var kerne = Math.Max(1, Environment.ProcessorCount - 2);
+        var takteLern = grenze - beginn;
+
+        // Wie viele Sekunden ein Takt in diesen Kursen wirklich hat (Wochenenden eingerechnet) –
+        // damit „in den letzten 3 Tagen“ im Satz und in der Rechnung dasselbe bedeutet.
+        var sekJeTakt = kerzen.Count > 1
+            ? Math.Max(1, (kerzen[^1].Ts - kerzen[0].Ts) / (kerzen.Count - 1))
+            : takt.KalenderSek;
+
+        // Das feinste Raster nehmen, dessen Rechenaufwand in ein paar Sekunden passt. Maß ist
+        // „Pläne × Takte“; jeder Plan wird zweimal gerechnet (ganzer Lernteil und drei Drittel).
+        // Gemessen auf diesem Server: rund 15 Milliarden Takt-Schritte je Sekunde über alle Kerne.
+        // 400 Millionen je Kern sind damit ungefähr fünf Sekunden Rechenzeit im schlimmsten Fall.
+        var budget = (long)kerne * 400_000_000L;
+        var raster = MischRaster_Bauen(takt.Fein, sekJeTakt);
+        var gewaehltesRaster = raster[^1];
+        foreach (var r in raster)
+            if (r.Anzahl * takteLern * 2 <= budget) { gewaehltesRaster = r; break; }
+        var anzahl = (int)Math.Min(gewaehltesRaster.Anzahl, int.MaxValue);
+
+        // Drei gleich lange Stücke des Lernteils – jeder Plan muss in jedem einzeln bestehen.
+        var drittel = takteLern / 3;
+        var stuecke = new (int Von, int Bis)[]
+        {
+            (beginn, beginn + drittel),
+            (beginn + drittel, beginn + 2 * drittel),
+            (beginn + 2 * drittel, grenze),
+        };
+
+        var punkte = new MischPunkt[anzahl];
+        Parallel.For(0, anzahl, new ParallelOptions { MaxDegreeOfParallelism = kerne }, i =>
+        {
+            var plan = gewaehltesRaster.Plan(i);
+            var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ);
+            var schlechtestes = double.MaxValue;
+            foreach (var (v, b) in stuecke)
+            {
+                if (b - v < 5) continue;
+                var teil = MischSpielen(s, kerzen, v, b, plan, start, einsatz, typ);
+                schlechtestes = Math.Min(schlechtestes, teil.Endwert);
+            }
+            punkte[i] = new MischPunkt(i, ganz.Endwert,
+                schlechtestes == double.MaxValue ? ganz.Endwert : schlechtestes, (float)ganz.Rueckschlag);
+        });
+
+        // ── Die drei Vorlagen aussuchen ──
+        // Bei Millionen Plänen wird nicht sortiert, sondern durchgezählt: Sortieren würde die
+        // Liste ein zweites Mal in den Speicher legen.
+        var beste = punkte[0];
+        var zuverlaessig = punkte[0];
+        foreach (var x in punkte)
+        {
+            if (x.Endwert > beste.Endwert) beste = x;
+            if (x.Schlechtestes > zuverlaessig.Schlechtestes
+                || (x.Schlechtestes == zuverlaessig.Schlechtestes && x.Endwert > zuverlaessig.Endwert))
+                zuverlaessig = x;
+        }
+        // Ruhigste unter den guten: höchstens ein Viertel weniger Gewinn, aber kleinster Rückschlag.
+        var schwelle = beste.Endwert > start ? start + (beste.Endwert - start) * 0.75 : beste.Endwert;
+        var ruhig = beste;
+        foreach (var x in punkte)
+            if (x.Endwert >= schwelle && x.Rueckschlag < ruhig.Rueckschlag) ruhig = x;
+
+        // Die hundert besten – für die Tabelle und für „was haben sie gemeinsam“.
+        var spitzen = new List<MischPunkt>(400);
+        var untergrenze = double.NegativeInfinity;
+        foreach (var x in punkte)
+        {
+            if (spitzen.Count >= 100 && x.Endwert <= untergrenze) continue;
+            spitzen.Add(x);
+            if (spitzen.Count == 400)
+            {
+                spitzen.Sort((a, b) => b.Endwert.CompareTo(a.Endwert));
+                spitzen.RemoveRange(100, spitzen.Count - 100);
+                untergrenze = spitzen[^1].Endwert;
+            }
+        }
+        spitzen.Sort((a, b) => b.Endwert.CompareTo(a.Endwert));
+        if (spitzen.Count > 100) spitzen.RemoveRange(100, spitzen.Count - 100);
+
+        var prozent = (double w) => start > 0 ? (w / start - 1) * 100 : 0;
+
+        object Vorlage(MischPunkt pk, string warum)
+        {
+            var plan = gewaehltesRaster.Plan(pk.Nummer);
+            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ);
+            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ);
+            return new
+            {
+                warum,
+                saetze = MischSaetze(plan),
+                stufen = plan.Stufen,
+                verkaufAnteil = plan.VerkaufAnteil,
+                ziel = plan.Ziel,
+                verlust = plan.Verlust,
+                nachkauf = plan.Nachkauf,
+                nachkaufAnteil = plan.NachkaufAnteil,
+                aufLetztenKauf = plan.AufLetztenKauf,
+                schnell = plan.SchnellProzent > 0
+                    ? $"+{Fmt(plan.SchnellProzent)} % in {plan.SchnellText}" : null,
+                lernErtrag = prozent(lern.Endwert), lernRueckschlag = lern.Rueckschlag,
+                lernHandel = lern.Kaeufe + lern.Verkaeufe, lernNotbremsen = lern.Notbremsen, lernSchnell = lern.Schnell,
+                // Wie viel Geld höchstens gleichzeitig im Markt war – Pläne mit vielen Stufen
+                // verdienen mehr, weil sie mehr einsetzen. Das gehört nebeneinander.
+                maxImMarkt = Math.Max(lern.MaxImMarkt, pruef.MaxImMarkt),
+                schlechtestesDrittel = prozent(pk.Schlechtestes),
+                pruefErtrag = prozent(pruef.Endwert), pruefRueckschlag = pruef.Rueckschlag,
+                pruefHandel = pruef.Kaeufe + pruef.Verkaeufe, pruefNotbremsen = pruef.Notbremsen,
+                pruefSchnell = pruef.Schnell,
+            };
+        }
+
+        // ── Was die hundert besten Pläne gemeinsam haben ──
+        var hundert = spitzen.Select(x => gewaehltesRaster.Plan(x.Nummer)).ToArray();
+        string Mehrheit(Func<MischPlan, bool> pruefung, string jaText, string neinText)
+        {
+            var ja = hundert.Count(pruefung);
+            return ja * 2 >= hundert.Length
+                ? $"{jaText} ({ja} von {hundert.Length})"
+                : $"{neinText} ({hundert.Length - ja} von {hundert.Length})";
+        }
+        double Mitte(Func<MischPlan, double> wahl)
+        {
+            var sortiert = hundert.Select(wahl).OrderBy(x => x).ToArray();
+            return sortiert[sortiert.Length / 2];
+        }
+
+        return new
+        {
+            gerechnet = anzahl,
+            raster = gewaehltesRaster.Name,
+            kerne,
+            dauerMs = (int)uhr.ElapsedMilliseconds,
+            start,
+            empfohlen = Vorlage(zuverlaessig, "In jedem Drittel des Lernteils am besten – die Vorlage, der ich am ehesten traue."),
+            besteErtrag = Vorlage(beste, "Größter Ertrag im Lernteil. Genau diese Vorlage ist am ehesten auf die Vergangenheit zugeschnitten."),
+            ruhigste = Vorlage(ruhig, "Fast so viel Ertrag, aber der kleinste Rückschlag zwischendurch."),
+            gleich = new
+            {
+                besteGleichEmpfohlen = beste.Nummer == zuverlaessig.Nummer,
+                ruhigGleichEmpfohlen = ruhig.Nummer == zuverlaessig.Nummer,
+                ruhigGleichBeste = ruhig.Nummer == beste.Nummer,
+            },
+            gemeinsam = new[]
+            {
+                Mehrheit(p => p.AufLetztenKauf, "Nachkauf misst am letzten Kauf", "Nachkauf misst am Bezugskurs"),
+                Mehrheit(p => p.NachkaufAnteil > 0, "Nachkauf als Anteil des Bestands", "Nachkauf mit festem Einsatz je Stufe"),
+                Mehrheit(p => p.Verlust > 0, "Verlustgrenze eingeschaltet", "Keine Verlustgrenze"),
+                Mehrheit(p => p.SchnellProzent > 0, "Schnellverkauf nach schnellem Anstieg", "Kein Schnellverkauf"),
+                Mehrheit(p => p.VerkaufAnteil >= 100, "Verkauft wird immer alles", "Es bleibt ein Rest liegen"),
+                $"Gewinnziel meist um {Fmt(Mitte(p => p.Ziel))} Prozent",
+                $"Nachkauf-Abstand meist um {Fmt(Mitte(p => p.Nachkauf))} Prozent",
+                $"Stufen meist {Fmt(Mitte(p => p.Stufen))}",
+            },
+            // Die zwölf besten zum Gegenlesen – liegen sie dicht beieinander, ist die Zahl Zufall.
+            tabelle = spitzen.Take(12).Select(x =>
+            {
+                var p = gewaehltesRaster.Plan(x.Nummer);
+                return new
+                {
+                    ziel = p.Ziel, verlust = p.Verlust, nachkauf = p.Nachkauf,
+                    anteil = p.NachkaufAnteil, aufLetztenKauf = p.AufLetztenKauf,
+                    schnell = p.SchnellProzent, stufen = p.Stufen, verkaufAnteil = p.VerkaufAnteil,
+                    ertrag = prozent(x.Endwert), rueckschlag = (double)x.Rueckschlag,
+                    schlechtestesDrittel = prozent(x.Schlechtestes),
+                };
+            }).ToList(),
+        };
+    }
+}

@@ -216,7 +216,7 @@
           <td class="${n.cls}">${esc(n.text)}</td>
           <td><div class="acts">
             <button class="btn small ghost" data-act="toggle">${a.active ? 'Pausieren' : 'Fortsetzen'}</button>
-            <button class="btn small ghost" data-act="probe" title="Diese Sätze auf alte Kurse anwenden">Probelauf</button>
+            <button class="btn small ghost" data-act="probe" title="Diesen Agenten vollständig auf alte Kurse anwenden – mit Sätzen, Einsatz, Stufen, Verkaufsanteil und beiden Lernern">Probelauf</button>
             <button class="btn small ghost" data-act="pegeln" title="Bezugskurs auf den aktuellen Kurs setzen">Neu einpegeln</button>
             <button class="btn small ghost" data-act="edit">Sätze ändern</button>
             <button class="btn small danger" data-act="del">Löschen</button></div></td></tr>`;
@@ -691,12 +691,11 @@
             <option value="0.5">Letztes halbes Jahr</option><option value="1">Letztes Jahr</option>
             <option value="2" selected>Letzte 2 Jahre</option><option value="3">Letzte 3 Jahre</option>
             <option value="5">Letzte 5 Jahre</option></select></label>
-          <label class="field"><span>Takt</span><select id="agTrainTakt">
-            <option value="1d" selected>1 Tag</option><option value="60m">1 Stunde (nur rund 2 Jahre zurück)</option>
-          </select></label>
+          ${taktFeld('agTrainTakt', '1d', 'Takt')}
         </div>
         <div class="chips links">
-          <button type="button" class="chip" data-train="saetze">Sätze antrainieren</button>
+          <button type="button" class="chip" data-train="mix">Alles durchmischen – Vorlage rechnen</button>
+          <button type="button" class="chip" data-train="saetze">Nur die drei Schwellen</button>
           <button type="button" class="chip" data-train="q">Q-Lerner antrainieren</button>
           <button type="button" class="chip" data-train="lernen">Lern-Agent antrainieren</button>
         </div>
@@ -778,6 +777,7 @@
     }
 
     qProfileVerdrahten('agQ');
+    taktVerdrahten('agTrainTakt');
     trainVerdrahten();
 
     function trainVerdrahten() {
@@ -788,12 +788,13 @@
         knoepfe.forEach(x => { x.disabled = true; });
         const alt = b.textContent;
         b.textContent = 'Rechnet …';
-        $('#agTrainErgebnis').innerHTML = '<div class="muted" style="margin-top:10px">Viele Durchläufe – '
-          + 'das dauert ein paar Sekunden.</div>';
+        $('#agTrainErgebnis').innerHTML = `<div class="muted" style="margin-top:10px">${art === 'mix'
+          ? 'Millionen vollständige Pläne auf allen Kernen des Servers – das dauert ein paar Sekunden.'
+          : 'Viele Durchläufe – das dauert ein paar Sekunden.'}</div>`;
         try {
           const r = await api.post('/api/agent/antrainieren', {
             symbol, art,
-            jahre: +$('#agTrainJahre').value, takt: $('#agTrainTakt').value,
+            jahre: +$('#agTrainJahre').value, takt: taktWert('agTrainTakt'),
             amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
             verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
           });
@@ -832,10 +833,70 @@
         gebracht</p>${r.hinweis ? `<p class="neg" style="margin:0 0 6px">${esc(r.hinweis)}</p>` : ''}`;
     }
 
+    /* Eine fertige Vorlage aus dem Mischer: Sätze, Stufen und Verkaufsanteil in einem Stück. */
+    function mixVorlage(titel, v, id, empfohlen) {
+      if (!v) return '';
+      const w = base();
+      return `<h3 class="probe-h3">${empfohlen ? '★ ' : ''}${esc(titel)}</h3>
+        <p class="muted" style="margin:0 0 6px">${esc(v.warum)}</p>
+        <div class="probe-karten">
+          ${tkarte('Prüfteil – zählt', tp(v.pruefErtrag),
+            `Rückschlag ${nf(1, 1).format(v.pruefRueckschlag)} %, ${v.pruefHandel} Handel`, tcls(v.pruefErtrag))}
+          ${tkarte('Lernteil', tp(v.lernErtrag),
+            `Rückschlag ${nf(1, 1).format(v.lernRueckschlag)} %, ${v.lernHandel} Handel`, tcls(v.lernErtrag))}
+          ${tkarte('Schlechtestes Drittel', tp(v.schlechtestesDrittel),
+            'jedes Drittel des Lernteils einzeln', tcls(v.schlechtestesDrittel))}
+          ${tkarte('Stufen', nf(0).format(v.stufen), `höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
+          ${tkarte('Verkauf', nf(0).format(v.verkaufAnteil) + ' %',
+            v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
+        </div>
+        <div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>
+        <div class="btns links">
+          <button type="button" class="btn small" data-uebernehmen="mix-${id}">Diese Vorlage übernehmen</button>
+          <button type="button" class="btn small ghost" data-uebernehmen="mixprobe-${id}">Im Probelauf nachrechnen</button>
+        </div>`;
+    }
+
     function trainZeigen(r) {
       const e = r.ergebnis || {};
       let html = trainKopf(r);
-      if (r.art === 'saetze') {
+      if (r.art === 'mix') {
+        const g = e.gleich || {};
+        html += `<p class="muted" style="margin:10px 0 0"><b>${nf(0).format(e.gerechnet)}</b> vollständige Pläne
+            (Raster „${esc(e.raster)}“) auf ${nf(0).format(e.kerne)} Kernen gerechnet, in
+            ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Jeder Plan ist eine eigene Rechnung mit eigenem
+            Gewinnziel, eigener Verlustgrenze, eigenem Nachkauf, eigener Stufenzahl und eigenem Verkaufsanteil –
+            alle mit demselben Startguthaben von ${money(e.start, base())}, damit sie vergleichbar sind.</p>
+          <p class="neg" style="margin:6px 0 0">Je mehr Pläne durchprobiert werden, desto sicherer ist einer dabei,
+            der nur zufällig zu diesem Zeitraum passt. Deshalb zählt allein die Spalte „Prüfteil“ – und am ehesten
+            die erste Vorlage, die in <i>jedem</i> Drittel des Lernteils bestanden hat.</p>`
+          + trainWarnung(e.empfohlen.lernErtrag, e.empfohlen.pruefErtrag, r.haltenPruef)
+          + mixVorlage('Empfohlene Vorlage – die zuverlässigste', e.empfohlen, 'empfohlen', true)
+          + (g.besteGleichEmpfohlen ? '' : mixVorlage('Größter Ertrag im Lernteil', e.besteErtrag, 'beste'))
+          + (g.ruhigGleichEmpfohlen || g.ruhigGleichBeste ? '' : mixVorlage('Die ruhigste unter den guten', e.ruhigste, 'ruhig'))
+          + `<h3 class="probe-h3">Was die 100 besten Pläne gemeinsam haben</h3>
+            <p class="muted" style="margin:0 0 6px">Steht hinter einer Zeile „52 von 100“, ist die Sache ein
+              Münzwurf. Erst ab etwa 80 von 100 hat der Zeitraum wirklich etwas dazu zu sagen.</p>
+            <ul class="mix-gemeinsam">${(e.gemeinsam || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+            <details class="lernbox"><summary>Die zwölf besten Pläne im Lernteil</summary>
+              <div class="table-wrap"><table class="tbl">
+                <tr><th class="r">Ziel</th><th class="r">Verlust</th><th class="r">Nachkauf</th><th>gemessen an</th>
+                  <th class="r">Schnellverkauf</th><th class="r">Stufen</th><th class="r">Verkauf</th>
+                  <th class="r">Ertrag</th><th class="r">schlecht. Drittel</th><th class="r">Rückschlag</th></tr>
+                ${(e.tabelle || []).map(x => `<tr>
+                  <td class="r">${nf(1, 1).format(x.ziel)} %</td>
+                  <td class="r">${x.verlust > 0 ? nf(1, 1).format(x.verlust) + ' %' : '–'}</td>
+                  <td class="r">${nf(2, 2).format(x.nachkauf)} %${x.anteil > 0
+                    ? `<div class="sub">${nf(0).format(x.anteil)} % des Bestands</div>` : ''}</td>
+                  <td>${x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
+                  <td class="r">${x.schnell > 0 ? '+' + nf(0).format(x.schnell) + ' %' : '–'}</td>
+                  <td class="r">${nf(0).format(x.stufen)}</td>
+                  <td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
+                  <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
+                  <td class="r ${tcls(x.schlechtestesDrittel)}">${tp(x.schlechtestesDrittel)}</td>
+                  <td class="r">${nf(1, 1).format(x.rueckschlag)} %</td></tr>`).join('')}
+              </table></div></details>`;
+      } else if (r.art === 'saetze') {
         const block = (titel, v, id) => `<h3 class="probe-h3">${esc(titel)}</h3>
           <div class="probe-karten">
             ${tkarte('Lernteil', tp(v.lernErtrag), `Rückschlag ${nf(1, 1).format(v.lernRueckschlag)} %, ${v.lernHandel} Handel`, tcls(v.lernErtrag))}
@@ -914,8 +975,32 @@
       $$('#agTrainErgebnis [data-uebernehmen]').forEach(b => b.onclick = () => trainUebernehmen(b.dataset.uebernehmen, r));
     }
 
+    /* Vorlage aus dem Mischer: füllt Sätze, Stufen und Verkaufsanteil – oder geht damit in den Probelauf. */
+    function mixUebernehmen(welches, r) {
+      const e = r.ergebnis || {};
+      const [was, id] = welches.split('-');
+      const v = id === 'beste' ? e.besteErtrag : id === 'ruhig' ? e.ruhigste : e.empfohlen;
+      if (!v) return;
+      if (was === 'mixprobe') {
+        const daten = {
+          symbol, name: symName, saetze: v.saetze, art: 'saetze',
+          amount: parseNum($('#agBetrag').value), maxSteps: v.stufen, verkaufAnteil: v.verkaufAnteil,
+          start: e.start, von: r.von, bis: r.bis, takt: r.takt,
+        };
+        closeModal();
+        probeFuellen(daten);
+        return;
+      }
+      $('#agSaetze').value = v.saetze.join('\n');
+      $('#agStufen').value = v.stufen;
+      $('#agVerkaufAnteil').value = inNum(v.verkaufAnteil);
+      deuten();
+      toast('Vorlage eingesetzt', 'Sätze, Stufen und Verkaufsanteil – noch nicht gespeichert', 'ok');
+    }
+
     function trainUebernehmen(welches, r) {
       const e = r.ergebnis || {};
+      if (welches.startsWith('mix')) { mixUebernehmen(welches, r); return; }
       if (welches === 'beste' || welches === 'ruhig') {
         const v = welches === 'beste' ? e.besteErtrag : e.ruhigste;
         $('#agSaetze').value = v.saetze.join('\n');
@@ -985,6 +1070,80 @@
     };
   }
 
+  /* ───────── Takt („Aktualisierungsrate“) ─────────
+     Dieselbe Auswahl im Probelauf und beim Antrainieren. Neben den festen Abständen des
+     Kursdienstes geht auch eine eigene Zahl: „4h“ = alle vier Stunden, „3d“ = alle drei Tage.
+     Der Server setzt solche Takte aus Stunden- bzw. Tageskerzen zusammen
+     (Services/Boerse/BoersenTakt.cs). */
+  const TAKT_OPTIONEN = [
+    ['5m', 'alle 5 Minuten – nur die letzten ~55 Tage'],
+    ['15m', 'alle 15 Minuten – nur die letzten ~55 Tage'],
+    ['60m', 'jede Stunde – nur die letzten ~2 Jahre'],
+    ['2h', 'alle 2 Stunden – nur die letzten ~2 Jahre'],
+    ['4h', 'alle 4 Stunden – nur die letzten ~2 Jahre'],
+    ['12h', 'alle 12 Stunden – nur die letzten ~2 Jahre'],
+    ['1d', 'jeden Börsentag zum Schlusskurs'],
+    ['2d', 'alle 2 Börsentage'],
+    ['3d', 'alle 3 Börsentage'],
+    ['1wk', 'jede Woche'],
+    ['1mo', 'jeden Monat'],
+    ['xh', 'eigene Zahl: alle … Stunden'],
+    ['xd', 'eigene Zahl: alle … Börsentage'],
+  ];
+
+  function taktFeld(id, wert = '1d', etikett = 'Takt – so oft wird der Agent gefragt') {
+    return `<label class="field"><span>${esc(etikett)}</span>
+      <div class="input-row">
+        <select id="${id}">${TAKT_OPTIONEN.map(([k, n]) =>
+          `<option value="${k}" ${k === wert ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <input id="${id}Zahl" type="number" min="1" max="90" value="4" style="max-width:5.5em;display:none">
+      </div>
+      <small class="hint" id="${id}Info"></small></label>`;
+  }
+
+  /* Der Wert, der an den Server geht: „1d“, „60m“ – oder „7h“/„5d“ aus dem Zahlenfeld. */
+  function taktWert(id) {
+    const v = $('#' + id).value;
+    if (v !== 'xh' && v !== 'xd') return v;
+    const n = Math.max(1, Math.min(v === 'xh' ? 72 : 90, Math.round(+$('#' + id + 'Zahl').value || 1)));
+    return n + (v === 'xh' ? 'h' : 'd');
+  }
+
+  function taktVerdrahten(id, beiWechsel) {
+    const sel = $('#' + id), zahl = $('#' + id + 'Zahl'), info = $('#' + id + 'Info');
+    const zeigen = () => {
+      const eigen = sel.value === 'xh' || sel.value === 'xd';
+      zahl.style.display = eigen ? '' : 'none';
+      zahl.max = sel.value === 'xh' ? 72 : 90;
+      info.textContent = eigen
+        ? (sel.value === 'xh'
+          ? 'Eigene Zahl in Stunden (1 bis 72). Der Server fasst dafür Stundenkerzen zusammen.'
+          : 'Eigene Zahl in Börsentagen (1 bis 90). Der Server fasst dafür Tageskerzen zusammen.')
+        : (TAKT_OPTIONEN.find(x => x[0] === sel.value) || ['', ''])[1];
+      if (eigen || /^(2h|4h|12h|2d|3d)$/.test(sel.value))
+        info.textContent += ' Gezählt werden Kerzen, nicht Uhrzeit: Bei Aktien dauert ein Börsentag nur gut '
+          + 'sechs Stunden, „alle 4 Stunden“ heißt dort also knapp zweimal am Tag. Bei Kryptowährungen stimmt es auf die Stunde.';
+      if (beiWechsel) beiWechsel();
+    };
+    sel.onchange = zeigen;
+    zahl.oninput = () => { if (beiWechsel) beiWechsel(); };
+    zeigen();
+  }
+
+  /* Takt im Auswahlfeld setzen – auch eine eigene Zahl wie „6h“. */
+  function taktSetzen(id, wert) {
+    const sel = $('#' + id);
+    if (!sel) return;
+    if ([...sel.options].some(o => o.value === wert)) sel.value = wert;
+    else {
+      const m = /^(\d+)(h|d)$/.exec(wert || '');
+      if (!m) return;
+      sel.value = m[2] === 'h' ? 'xh' : 'xd';
+      $('#' + id + 'Zahl').value = m[1];
+    }
+    sel.onchange?.();
+  }
+
   /* ───────── Probelauf auf alte Kurse ─────────
      Der Agent sieht dabei immer nur die Kurse bis zum jeweiligen Zeitpunkt – siehe
      Services/Boerse/BoersenSpielProbelauf.cs. Das Depot bleibt unberührt. */
@@ -995,6 +1154,8 @@
     ['Corona-Absturz 2020', '2020-01-02', '2020-12-31', '1d'],
     ['Zinswende 2022', '2022-01-03', '2022-12-30', '1d'],
     ['Letzter Monat (stündlich)', -30, 0, '60m'],
+    ['Letztes Jahr (alle 4 Stunden)', -365, 0, '4h'],
+    ['Letzte 3 Jahre (alle 3 Tage)', -1096, 0, '3d'],
   ];
   const TAGE = t => new Date(Date.now() + t * 86400000).toISOString().slice(0, 10);
   const datum = v => (typeof v === 'number' ? TAGE(v) : v);
@@ -1016,6 +1177,11 @@
     if (d.amount) $('#pbBetrag').value = inNum(d.amount);
     if (d.maxSteps) $('#pbStufen').value = d.maxSteps;
     if (d.verkaufAnteil) $('#pbVerkaufAnteil').value = inNum(d.verkaufAnteil);
+    if (d.start) $('#pbStart').value = inNum(Math.round(d.start));
+    // Zeitraum und Takt kommen als Unix-Sekunden bzw. als Takt-Schlüssel („1d“, „4h“) herein.
+    if (d.von) $('#pbVon').value = new Date(d.von * 1000).toISOString().slice(0, 10);
+    if (d.bis) $('#pbBis').value = new Date(d.bis * 1000).toISOString().slice(0, 10);
+    if (d.takt) taktSetzen('pbTakt', d.takt);
     if (d.lernen) {
       probeLern = { ...LERNVORGABE, ...d.lernen };
       $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern);
@@ -1032,10 +1198,18 @@
     $('#probePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  const probeUebernehmen = a => probeFuellen({
-    symbol: a.symbol, name: a.name, saetze: (a.regeln || []).map(r => r.satz),
-    amount: a.amount, maxSteps: a.maxSteps,
-  });
+  /* Einen angelegten Agenten vollständig in den Probelauf übernehmen: Sätze, Einsatz, Stufen,
+     Verkaufsanteil, Betriebsart und beide Lerner. Nur so prüft der Probelauf wirklich diesen Agenten
+     und nicht bloß seine Sätze. Das Startguthaben wird so gewählt, dass alle Stufen bezahlbar sind. */
+  const probeUebernehmen = a => {
+    probeFuellen({
+      symbol: a.symbol, name: a.name, saetze: (a.regeln || []).map(r => r.satz),
+      amount: a.amount, maxSteps: a.maxSteps, verkaufAnteil: a.verkaufAnteil ?? 100,
+      start: Math.max(10000, Math.ceil(a.amount * (a.maxSteps || 1) * 1.05)),
+      art: a.art || 'saetze', lernen: a.lernen, q: a.q,
+    });
+    toast('Agent übernommen', `„${a.name}“ – Zeitraum wählen und Probelauf starten`, 'ok');
+  };
 
   function probeKopf() {
     $('#pbGewaehlt').innerHTML = probeSymbol
@@ -1069,15 +1243,7 @@
       <div class="row2">
         <label class="field"><span>Von</span><input id="pbVon" type="date" value="${TAGE(-365)}" max="${TAGE(0)}"></label>
         <label class="field"><span>Bis</span><input id="pbBis" type="date" value="${TAGE(0)}" max="${TAGE(0)}"></label>
-        <label class="field"><span>Takt – so oft wird der Agent gefragt</span>
-          <select id="pbTakt">
-            <option value="5m">alle 5 Minuten (nur die letzten ~55 Tage)</option>
-            <option value="15m">alle 15 Minuten (nur die letzten ~55 Tage)</option>
-            <option value="60m">jede Stunde (nur die letzten ~2 Jahre)</option>
-            <option value="1d" selected>jeden Börsentag zum Schluss</option>
-            <option value="1wk">jede Woche</option>
-            <option value="1mo">jeden Monat</option>
-          </select></label>
+        ${taktFeld('pbTakt', '1d')}
       </div>
       <div class="row2">
         <label class="field"><span>Startguthaben in ${esc(w)}</span><input id="pbStart" type="text" inputmode="decimal" value="10.000"></label>
@@ -1109,6 +1275,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
     probeDeuten();
     beispieleVerdrahten($('#pbBeispiele'), $('#pbSaetze'), probeDeuten);
     baukastenVerdrahten('pb', $('#pbSaetze'), probeDeuten);
+    taktVerdrahten('pbTakt');
     $('#pbArt').value = probeArt;
     $('#pbArt').onchange = probeArtHinweis;
     probeArtHinweis();
@@ -1118,7 +1285,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       const [, von, bis, takt] = ZEITRAEUME[+b.dataset.z];
       $('#pbVon').value = datum(von);
       $('#pbBis').value = datum(bis);
-      $('#pbTakt').value = takt;
+      taktSetzen('pbTakt', takt);
     });
 
     let timer;
@@ -1154,7 +1321,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           start: parseNum($('#pbStart').value),
           maxSteps: +$('#pbStufen').value,
           verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
-          von: $('#pbVon').value, bis: $('#pbBis').value, takt: $('#pbTakt').value,
+          von: $('#pbVon').value, bis: $('#pbBis').value, takt: taktWert('pbTakt'),
           art: $('#pbArt').value,
           lernen: lernLesen('pbLern'),
           q: qLesen('pbQ'),
@@ -1247,7 +1414,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <div class="table-wrap probe-handel"><table class="tbl">
         <tr><th>Zeitpunkt</th><th>Was</th><th class="r">Kurs</th><th class="r">Stück</th><th class="r">Betrag</th><th class="r">Runde</th><th>Weil</th></tr>
         ${r.handel.length ? r.handel.map(h => `<tr>
-          <td>${dt(h.ts, r.taktSchluessel !== '1d' && r.taktSchluessel !== '1wk' && r.taktSchluessel !== '1mo')}</td>
+          <td>${dt(h.ts, !!r.taktFein)}</td>
           <td class="${h.side === 'buy' ? 'pos' : ''}">${h.side === 'buy' ? 'Kauf' + (h.step ? ' (Stufe ' + h.step + ')' : '') : 'Verkauf'}</td>
           <td class="r">${px(h.price, w)}</td>
           <td class="r">${qf(h.qty)}</td>

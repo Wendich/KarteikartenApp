@@ -26,28 +26,17 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //
 // ───── Taktung ─────
 // Einmal je Kerze wird der Agent gefragt. Der Takt ist der Kerzenabstand und steht im Ergebnis:
-// „1 Tag“ heißt einmal je Börsentag zum Schlusskurs, „5 Minuten“ alle fünf Minuten. Im laufenden
-// Spiel fragt ihn der Motor alle 20 Sekunden; feiner als fünf Minuten gibt es historisch aber
-// keine Kurse, deshalb ist 5 Minuten der feinste Probelauf.
+// „1 Tag“ heißt einmal je Börsentag zum Schlusskurs, „5 Minuten“ alle fünf Minuten. Neben den
+// festen Abständen des Kursdienstes sind auch eigene Zahlen möglich („4h“, „3d“) – die baut
+// BoersenTakt.Buendeln aus mehreren Kerzen zusammen. Im laufenden Spiel fragt der Motor den
+// Agenten alle 20 Sekunden; feiner als fünf Minuten gibt es historisch keine Kurse, deshalb ist
+// 5 Minuten der feinste Probelauf.
 //
 // Der Probelauf rührt das Depot nicht an: Er legt weder Orders an noch speichert er etwas. Der
 // Spielstand wird nur gelesen, um mit denselben Gebühren und derselben Währung zu rechnen.
 
 public sealed partial class BoersenSpiel
 {
-    /// <summary>Takt des Probelaufs: Anzeigename, Yahoo-Intervall, wie weit er zurückreicht (Tage).</summary>
-    private static readonly Dictionary<string, (string Name, string Intervall, int MaxTageZurueck, double KalenderSek)> Takte = new()
-    {
-        // KalenderSek: wie viel Kalenderzeit ein Takt im Schnitt verbraucht (Nächte und Wochenenden
-        // eingerechnet) – nötig, um den Vorlauf des Lern-Agenten in einen Zeitraum umzurechnen.
-        ["5m"] = ("5 Minuten", "5m", 55, 1110),
-        ["15m"] = ("15 Minuten", "15m", 55, 3330),
-        ["60m"] = ("1 Stunde", "60m", 700, 12350),
-        ["1d"] = ("1 Tag", "1d", 100_000, 120_960),
-        ["1wk"] = ("1 Woche", "1wk", 100_000, 604_800),
-        ["1mo"] = ("1 Monat", "1mo", 100_000, 2_629_800),
-    };
-
     private const int MaxKerzen = 20_000;
     private const int MaxPunkte = 400;
     private const int MaxHandel = 300;
@@ -98,9 +87,9 @@ public sealed partial class BoersenSpiel
         if (lernSaetze && !lernen.Aktiv)
             throw new BoersenFehler("Ein Satz spricht von der Zuversicht – dafür muss das Lernen eingeschaltet sein");
 
-        var taktSchluessel = Text(d, "takt") ?? "1d";
-        if (!Takte.TryGetValue(taktSchluessel, out var takt))
-            throw new BoersenFehler("Takt: 5m, 15m, 60m, 1d, 1wk oder 1mo");
+        // Der Takt kommt aus Services/Boerse/BoersenTakt.cs – auch eigene Zahlen wie „4h“ oder „3d“.
+        var takt = BoersenTakt.Lesen(Text(d, "takt"));
+        var taktSchluessel = takt.Schluessel;
 
         var von = Datum(d, "von") ?? DateTimeOffset.UtcNow.AddYears(-1);
         var bis = Datum(d, "bis") ?? DateTimeOffset.UtcNow;
@@ -137,7 +126,12 @@ public sealed partial class BoersenSpiel
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
         if (kerzen.Count < 5)
             throw new BoersenFehler("Für diesen Zeitraum und Takt gibt es zu wenige Kurse – längeren Zeitraum oder gröberen Takt wählen");
-        if (kerzen.Count > MaxKerzen) kerzen = kerzen.Skip(kerzen.Count - MaxKerzen).ToList();
+        if (kerzen.Count > MaxKerzen * takt.Buendel) kerzen = kerzen.Skip(kerzen.Count - MaxKerzen * takt.Buendel).ToList();
+        // Eigener Takt („alle 4 Stunden“): mehrere Kerzen des Kursdienstes zu einer zusammenfassen.
+        kerzen = BoersenTakt.Buendeln(kerzen, takt.Buendel);
+        if (kerzen.Count < 5)
+            throw new BoersenFehler($"Im Takt „{takt.Name}“ bleiben für diesen Zeitraum zu wenige Kurse übrig – "
+                + "längeren Zeitraum oder kleineren Takt wählen");
         var fx = await BoersenKurse.FxAsync(meta.Currency, waehrung);
 
         // Ab hier wird gehandelt; davor liegt nur der Vorlauf, den die Zeitraum-Sätze brauchen.
@@ -485,6 +479,7 @@ public sealed partial class BoersenSpiel
             fx,
             takt = takt.Name,
             taktSchluessel,
+            taktFein = takt.Fein,
             von = punkte[0][0],
             bis = letzter[0],
             schritte = punkte.Count,

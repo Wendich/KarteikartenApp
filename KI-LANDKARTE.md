@@ -889,9 +889,41 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
   eine Tabelle je Agent mit jeder Einstellung und ihrer Wirkung. **Bei Änderungen an Einstellungen
   dort nachziehen.**
+- **Takt / Aktualisierungsrate** (`Services/Boerse/BoersenTakt.cs`): **eine** Stelle für Probelauf,
+  Schnell-Training und Antrainieren. `BoersenTakt.Lesen` kennt die festen Abstände des Kursdienstes
+  (5m, 15m, 60m, 1d, 1wk, 1mo) **und eigene Zahlen**: `"4h"` = alle vier Stunden (1–72), `"3d"` = alle
+  drei Börsentage (1–90). Solche Takte baut `BoersenTakt.Buendeln` aus mehreren Kerzen zusammen
+  (Eröffnung der ersten, Schluss der letzten, Hoch/Tief aus allen) – **vom Ende her gezählt**, damit das
+  jüngste Bündel vollständig ist und das angebrochene am Anfang wegfällt. `Info` liefert `Intervall`
+  (was beim Kursdienst geholt wird), `Buendel`, `KalenderSek` (für den Vorlauf der Lerner),
+  `MaxTageZurueck`, `MaxLernen` und `Tagesliste` (welche Kandidatenliste passt); `Fein` heißt „feiner
+  als ein Börsentag“ und entscheidet über Uhrzeiten in der Anzeige und über die Gebührenwarnung.
+  Gebündelt werden **Kerzen, nicht Kalenderzeit** – bei Aktien ist „alle 4 Stunden“ deshalb knapp
+  zweimal am Tag. Oberfläche: `taktFeld`/`taktWert`/`taktVerdrahten`/`taktSetzen` in `agent.js`
+  (Auswahlfeld plus Zahlenfeld für die eigene Zahl), Chips in `training.js`.
+- **Satz-Mischer** (`Services/Boerse/BoersenSpielMischer.cs`, Betriebsart `mix` von „Antrainieren“):
+  mischt **alles** kreuzweise durch, was ein Satz-Agent hat – Gewinnziel, Verlustgrenze (auch „aus“),
+  Nachkauf-Abstand, Messlatte (letzter Kauf **oder** Bezugskurs), Nachkauf-Einsatz (fest **oder**
+  Anteil des Bestands), Schnellverkauf nach einem Anstieg im Zeitraum, Stufenzahl und Verkaufsanteil.
+  Drei Raster (`sehr fein` ≈ 2,9 Mio Pläne, `fein` ≈ 726 000, `grob` ≈ 3 800); genommen wird das
+  feinste, dessen Aufwand (`Pläne × Takte × 2`) in das Budget `(Kerne − 2) × 400 Mio` passt.
+  `Parallel.For` mit `MaxDegreeOfParallelism = ProcessorCount − 2` (zwei Kerne bleiben für die
+  Website). Die Pläne stehen nie alle im Speicher: `MischRaster.Plan(i)` rechnet den Plan aus seiner
+  laufenden Nummer aus (Stellenwertsystem), gespeichert wird nur `MischPunkt` je Plan, und statt zu
+  sortieren wird in drei linearen Durchgängen ausgewählt (plus eine Top-100-Liste mit Untergrenze).
+  **Gegen das Einbilden:** zusätzlich zum Prüfteil wird der Lernteil gedrittelt und jeder Plan in
+  jedem Drittel einzeln gemessen; **empfohlen wird der mit dem besten schlechtesten Drittel**, nicht
+  der mit dem größten Ertrag. Dazu die Gemeinsamkeiten der 100 besten Pläne („84 von 100“) und der
+  höchste gleichzeitig eingesetzte Betrag (`MaxImMarkt`), weil Pläne mit mehr Stufen mehr Geld
+  einsetzen. `MischSaetze` erzeugt die fertigen Sätze; **jede erzeugte Satzform ist gegen
+  `BoersenAgentSatz.Lesen` gegengeprüft** (25 Sätze, Zeitraum-Wortlaut ausgeschrieben: „den letzten
+  24 Stunden“ statt „dem letzten Tag“). Gemessen: 2,9 Mio Pläne auf 190 Kernen in 0,7 s (2 Jahre
+  Tagestakt) bis 4,0 s (2 Jahre Stundentakt).
 - **Antrainieren** (`Services/Boerse/BoersenSpielAntrainieren.cs`, Route
   `/boerse/api/agent/antrainieren`, Oberfläche im Agenten-Dialog `#agTrainBox` in `agent.js`):
-  rechnet **Vorschläge für die Felder** und ändert nichts. Drei Betriebsarten:
+  rechnet **Vorschläge für die Felder** und ändert nichts. Vier Betriebsarten:
+  `mix` (der Satz-Mischer oben – liefert ganze **Vorlagen**: Sätze **und** Stufen **und**
+  Verkaufsanteil, dazu „Im Probelauf nachrechnen“),
   `saetze` (560 Kombinationen aus Gewinnziel × Nachkauf-Abstand × Verlustgrenze, gespielt von
   `SatzSpielen` – eine eigene schlanke Schleife ohne Parser, inhaltlich die drei Standardsätze;
   liefert „bestes Ergebnis“ und „ruhigste unter den guten“ als fertige Sätze),
@@ -903,7 +935,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Schnell-Training.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
-  Acht Felder (Wertpapier, Zeitraum, **Takt 1d/60m**, Startguthaben, Einsatz, Verlustgrenze,
+  Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,
   Verkaufsanteil, Charakter); der Rest
   wird gesucht. Der Zeitraum wird geteilt: **zwei Drittel Lernteil**, auf dem alle acht
   Kandidaten laufen und die beste nach Endwert gewinnt (`TrainingKandidatenTag` bzw.
@@ -915,7 +947,11 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   wie der Satz, den „Als echten Agenten übernehmen“ danach anlegt (Betriebsart `q`, Modus `ask`).
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
-  mit `period1`/`period2`; Takt 5m/15m/60m – nur die jüngste Vergangenheit – oder 1d/1wk/1mo beliebig weit zurück).
+  mit `period1`/`period2`; Takt über `BoersenTakt` – 5m/15m/60m und eigene Stundenzahlen nur für die
+  jüngste Vergangenheit, 1d/1wk/1mo und eigene Tageszahlen beliebig weit zurück). Der Knopf
+  **„Probelauf“ in der Agententabelle** übernimmt einen angelegten Agenten **vollständig**: Sätze,
+  Einsatz, Stufen, Verkaufsanteil, Betriebsart und die Einstellungen beider Lerner (`probeUebernehmen`
+  in `agent.js`); das Startguthaben wird so gewählt, dass alle Stufen bezahlbar sind.
   **Kein Blick in die Zukunft:** je Takt wird ein `Kurs`-Schnappschuss nur aus den Kerzen 0..i gebaut
   (Schlusskurs, Tagesveränderung gegen den letzten Schluss eines früheren Tages, 52-Wochen-Hoch/-Tief
   aus dem gesehenen Fenster, Zeitraum-Vergleichskurse per Binärsuche nur in den gesehenen Kerzen),

@@ -62,13 +62,6 @@ public sealed partial class BoersenSpiel
         ("sehr langes Gedächtnis (gut 4 Monate)", 3000, 70),
     ];
 
-    /// <summary>Takt des Schnell-Trainings: Anzeigename, Yahoo-Intervall, Kalenderzeit je Takt, Reichweite.</summary>
-    private static readonly Dictionary<string, (string Name, string Intervall, double KalenderSek, int MaxTageZurueck, int MaxLernen)> TrainingTakte = new()
-    {
-        ["1d"] = ("1 Tag", "1d", 120_960, 100_000, 60),
-        ["60m"] = ("1 Stunde", "60m", 12_350, 700, 40),
-    };
-
     /// <summary>Ergebnis eines einzelnen Trainingslaufs.</summary>
     private readonly record struct TrainingLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen);
@@ -186,9 +179,10 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         var charakter = Text(d, "charakter") ?? "auto";
-        var taktSchluessel = Text(d, "takt") == "60m" ? "60m" : "1d";
-        var takt = TrainingTakte[taktSchluessel];
-        var kandidatenListe = taktSchluessel == "60m" ? TrainingKandidatenStunde : TrainingKandidatenTag;
+        // Takt aus Services/Boerse/BoersenTakt.cs – fest („1d“, „60m“) oder eigene Zahl („4h“, „3d“).
+        var takt = BoersenTakt.Lesen(Text(d, "takt"));
+        var taktSchluessel = takt.Schluessel;
+        var kandidatenListe = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
 
         const int stufen = 4;                       // der Einsatz wird immer auf vier Stufen verteilt
         var einsatz = Math.Round(gesamt / stufen, 2);
@@ -232,7 +226,8 @@ public sealed partial class BoersenSpiel
                 holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
-        if (kerzen.Count > 25_000) kerzen = kerzen.Skip(kerzen.Count - 25_000).ToList();
+        if (kerzen.Count > 25_000 * takt.Buendel) kerzen = kerzen.Skip(kerzen.Count - 25_000 * takt.Buendel).ToList();
+        kerzen = BoersenTakt.Buendeln(kerzen, takt.Buendel);
 
         var fx = await BoersenKurse.FxAsync(meta.Currency, s.Settings.Currency);
         if (fx != 1)
@@ -302,9 +297,9 @@ public sealed partial class BoersenSpiel
 
         // Der Stundentakt hat im Test über alle Einstellungen hinweg bestenfalls die Null gehalten –
         // das gehört dazugesagt, sonst liest man ein gutes Ergebnis als Versprechen.
-        if (taktSchluessel == "60m")
+        if (takt.Fein)
             hinweis = (hinweis is null ? "" : hinweis + " ")
-                + "Im Stundentakt kostet jeder Handel Gebühr, und es wird viel öfter gehandelt. In meinen "
+                + $"Im Takt „{takt.Name}“ kostet jeder Handel Gebühr, und es wird viel öfter gehandelt. In meinen "
                 + "Messungen hat dort keine Einstellung verlässlich Geld verdient – sie haben nur den Rückschlag "
                 + "klein gehalten. Der Lerner im laufenden Spiel rechnet ohnehin mit Tageskerzen.";
 
@@ -314,6 +309,10 @@ public sealed partial class BoersenSpiel
             name = meta.Name,
             takt = taktSchluessel,
             taktName = takt.Name,
+            taktFein = takt.Fein,
+            // Nur aus dem Tagestakt lässt sich die Einstellung 1:1 in einen echten Agenten übernehmen:
+            // Der lernt im laufenden Spiel immer auf Tageskerzen.
+            taktTag = takt.Schluessel == "1d",
             hinweis,
             waehrung = s.Settings.Currency,
             typ = meta.Type,

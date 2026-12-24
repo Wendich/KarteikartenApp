@@ -282,18 +282,35 @@
 
         <h3 class="hilfe-h3">Antrainieren <span class="muted">(Knopf im Agenten-Dialog – rechnet Vorschläge für die Felder)</span></h3>
         <p class="muted">Im Dialog jedes Agenten klappt „Antrainieren“ auf. Du wählst Zeitraum und Takt und drückst auf
-          <b>Sätze</b>, <b>Q-Lerner</b> oder <b>Lern-Agent</b> – dann wird gerechnet, mit genau den Werten, die gerade in
-          den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder Druck rechnet neu.</p>
+          <b>Alles durchmischen</b>, <b>Nur die drei Schwellen</b>, <b>Q-Lerner</b> oder <b>Lern-Agent</b> – dann wird
+          gerechnet, mit genau den Werten, die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder
+          Druck rechnet neu.</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Knopf</th><th>Was gerechnet wird</th></tr>
-          <tr><td>Sätze antrainieren</td><td>560 Kombinationen aus <b>Gewinnziel</b> (3–25 % über dem Einstand), <b>Nachkauf-Abstand</b> (1,5–10 % unter dem letzten Kauf) und <b>Verlustgrenze</b> (8–40 % unter dem Einstand). Du bekommst zwei Vorschläge: das beste Ergebnis und die ruhigste unter den guten (höchstens ein Viertel schlechter, aber kleinster Rückschlag) – jeweils als drei fertige Sätze zum Übernehmen.</td></tr>
-          <tr><td>Q-Lerner antrainieren</td><td>Acht Einstellungen von Lernfenster und Durchgängen – im Stundentakt ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
+          <tr><td>Alles durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
+            Verlustgrenze (auch „aus“), Nachkauf-Abstand, gemessen am letzten Kauf <i>oder</i> am Bezugskurs, Nachkauf
+            mit festem Einsatz <i>oder</i> als Anteil des Bestands, Schnellverkauf nach einem raschen Anstieg, Stufenzahl
+            und Verkaufsanteil. Das läuft auf allen Kernen des Servers (zwei bleiben für die Website frei) und dauert
+            ein paar Sekunden. Heraus kommen drei fertige <b>Vorlagen</b> – Sätze, Stufen und Verkaufsanteil in einem
+            Stück. Empfohlen wird nicht die mit dem größten Ertrag, sondern die <b>zuverlässigste</b>: Der Lernteil wird
+            zusätzlich gedrittelt, und es gewinnt der Plan, der in seinem schlechtesten Drittel am besten dasteht.
+            Darunter steht, was die 100 besten Pläne gemeinsam haben – steht dort „52 von 100“, ist die Entscheidung
+            ein Münzwurf.</td></tr>
+          <tr><td>Nur die drei Schwellen</td><td>560 Kombinationen aus <b>Gewinnziel</b> (3–25 % über dem Einstand), <b>Nachkauf-Abstand</b> (1,5–10 % unter dem letzten Kauf) und <b>Verlustgrenze</b> (8–40 % unter dem Einstand). Du bekommst zwei Vorschläge: das beste Ergebnis und die ruhigste unter den guten (höchstens ein Viertel schlechter, aber kleinster Rückschlag) – jeweils als drei fertige Sätze zum Übernehmen.</td></tr>
+          <tr><td>Q-Lerner antrainieren</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
           <tr><td>Lern-Agent antrainieren</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
         </table>
-        <p class="muted">Bei allen dreien gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
+        <p class="muted">Bei allen vieren gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
           Zeitraums entscheiden über den Vorschlag, auf dem letzten Drittel wird er einmal nachgerechnet. <b>Nur die
           zweite Zahl ist ehrlich.</b> Übernehmen füllt nur die Felder – gespeichert wird erst, wenn du unten auf
-          Speichern drückst.</p>
+          Speichern drückst. Bei den Vorlagen aus dem Mischer gibt es daneben den Knopf <b>Im Probelauf nachrechnen</b>:
+          Er schließt den Dialog und füllt den Probelauf mit derselben Vorlage, demselben Zeitraum und demselben Takt.
+          Der Probelauf rechnet jeden Satz noch einmal durch den richtigen Satz-Übersetzer – das ist die genauere
+          Kontrolle, weil der Mischer aus Geschwindigkeitsgründen mit einer eigenen, schlanken Rechnung arbeitet.</p>
+        <p class="muted"><b>Ein Wort zur Vorsicht beim Mischen:</b> Je mehr Pläne durchprobiert werden, desto sicherer
+          ist einer dabei, der nur zufällig zu diesem einen Zeitraum passt. Mehr Rechenleistung macht die Vorhersage
+          also nicht besser, sondern die Suche gründlicher – und die Gefahr größer, sich etwas einzubilden. Deshalb
+          stehen Prüfteil, schlechtestes Drittel und „nur halten“ immer daneben.</p>
 
         <h3 class="hilfe-h3">2. Lern-Agent <span class="muted">(Zusatz – liefert dem Satz-Agenten eine Zuversicht)</span></h3>
         <table class="tbl hilfe-tbl">
@@ -328,7 +345,7 @@
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
           <tr><td>Wertpapier</td><td>Was durchgespielt wird. Immer im Tagestakt.</td></tr>
           <tr><td>Zeitraum</td><td>Ein halbes bis fünf Jahre, zum Anklicken. Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.</td></tr>
-          <tr><td>Takt</td><td><b>1 Tag</b> (empfohlen, beliebig weit zurück) oder <b>1 Stunde</b> (nur rund zwei Jahre zurück). Im Stundentakt probiert das Programm ganz andere Einstellungen durch – dort gilt: je länger das Gedächtnis und je weniger Handel, desto besser, weil jeder Handel Gebühr kostet. Übernehmen geht nur aus dem Tagestakt, weil der Agent im laufenden Spiel immer auf Tageskerzen lernt.</td></tr>
+          <tr><td>Takt</td><td>1 Stunde, 4 Stunden, 12 Stunden, <b>1 Tag</b> (empfohlen), 2 Tage oder 1 Woche. Alles, was auf Stunden aufbaut, reicht nur rund zwei Jahre zurück; Tages- und Wochentakte beliebig weit. In Stunden-Takten probiert das Programm ganz andere Einstellungen durch – dort gilt: je länger das Gedächtnis und je weniger Handel, desto besser, weil jeder Handel Gebühr kostet. Übernehmen geht nur aus dem Tagestakt, weil der Agent im laufenden Spiel immer auf Tageskerzen lernt.</td></tr>
           <tr><td>Verkauf höchstens … %</td><td>Wie im Agenten: 100 heißt ganz raus, 99 lässt immer einen Rest liegen.</td></tr>
           <tr><td>Startguthaben</td><td>Womit geübt wird.</td></tr>
           <tr><td>Wie viel darf er einsetzen</td><td>Eine Zahl statt „Einsatz je Stufe“ und „Stufen“ – sie wird auf vier Stufen verteilt.</td></tr>
@@ -341,11 +358,15 @@
           zählt.</b> Fällt sie deutlich ab, steht eine Warnung dabei.</p>
 
         <h3 class="hilfe-h3">5. Probelauf <span class="muted">(für alle drei Betriebsarten)</span></h3>
+        <p class="muted">Einen bereits angelegten Agenten prüfst du am schnellsten über den Knopf <b>Probelauf</b> in
+          seiner Zeile in der Tabelle „Meine Agenten“: Der füllt den Probelauf mit <b>allem</b>, was dieser Agent hat –
+          Sätze, Einsatz je Stufe, Stufen, Verkaufsanteil, Betriebsart und die Einstellungen beider Lerner. Danach nur
+          noch Zeitraum und Takt wählen und starten. Das Depot und der Agent bleiben dabei unverändert.</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
-          <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen bekannte Abschnitte.</td></tr>
+          <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen bekannte Abschnitte – von „Letztes Jahr“ über die Finanzkrise 2008 bis „Letzte 3 Jahre (alle 3 Tage)“.</td></tr>
           <tr><td>Verkauf höchstens … %</td><td>Wie im Agenten – damit du im Probelauf siehst, was ein Rest ausmacht.</td></tr>
-          <tr><td>Takt</td><td>Wie oft der Agent gefragt wird. 5/15 Minuten gibt es nur für die letzten rund 55 Tage, 1 Stunde für rund 2 Jahre, 1 Tag/Woche/Monat beliebig weit zurück.</td></tr>
+          <tr><td>Takt (Aktualisierungsrate)</td><td>Wie oft der Agent gefragt wird. 5/15 Minuten gibt es nur für die letzten rund 55 Tage, alles Stündliche für rund 2 Jahre, 1 Tag/Woche/Monat beliebig weit zurück. Neben den festen Abständen stehen <b>eigene Zahlen</b> zur Wahl: „alle … Stunden“ (1–72) und „alle … Börsentage“ (1–90). Solche Takte baut der Server aus Stunden- bzw. Tageskerzen zusammen: Vier Stundenkerzen werden zu einer Vier-Stunden-Kerze (Eröffnung der ersten, Schluss der letzten, Hoch und Tief aus allen). Gezählt werden dabei <b>Kerzen, nicht Uhrzeit</b> – bei Kryptowährungen sind vier Stunden wirklich vier Stunden, bei Aktien dauert ein Börsentag nur gut sechs Stunden, „alle 4 Stunden“ heißt dort also knapp zweimal am Tag.</td></tr>
           <tr><td>Startguthaben</td><td>Womit er anfängt. Davon wird auch „nur halten“ zum Vergleich gerechnet.</td></tr>
           <tr><td>Einsatz je Stufe / Stufen</td><td>Wie im Spiel – mit deinen Gebühren und deiner Währung.</td></tr>
         </table>
@@ -365,6 +386,9 @@
     </div>
     <div class="panel" id="probePanel">
       <div class="panel-head"><h2>Probelauf auf alte Kurse</h2><span class="muted">Was wären diese Sätze damals gewesen?</span></div>
+      <p class="muted hinweis"><b>Einen angelegten Agenten prüfen:</b> In der Tabelle „Meine Agenten“ auf
+        <b>Probelauf</b> drücken – dann steht hier alles, was dieser Agent hat (Sätze, Einsatz, Stufen,
+        Verkaufsanteil, Betriebsart, Lern-Agent und Q-Lerner). Nur noch Zeitraum und Takt wählen.</p>
       <p class="muted hinweis">Hier laufen dieselben Sätze über einen vergangenen Zeitraum – Takt für Takt, zum Beispiel
         einmal je Börsentag. <b>Der Agent sieht dabei immer nur die Kurse bis zum jeweiligen Zeitpunkt</b>, nie, wie es
         weitergeht; gehandelt wird zu dem Kurs, den er in dem Moment vor sich hatte. Gebühren und Währung nach deinen

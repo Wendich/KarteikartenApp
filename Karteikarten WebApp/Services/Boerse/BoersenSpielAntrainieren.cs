@@ -109,23 +109,26 @@ public sealed partial class BoersenSpiel
     {
         var (_, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
-        var art = Text(d, "art") switch { "q" => "q", "lernen" => "lernen", _ => "saetze" };
+        var art = Text(d, "art") switch { "q" => "q", "lernen" => "lernen", "mix" => "mix", _ => "saetze" };
 
         var betrag = Pflicht(d["amount"], "Einsatz je Stufe");
         if (betrag is < 1 or > 1e9) throw new BoersenFehler("Der Einsatz je Stufe muss zwischen 1 und 1.000.000.000 liegen");
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var verkaufAnteil = Math.Clamp(Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100, 1, 100);
-        var start = Math.Max(betrag * stufen * 1.05, 100);
+        // Der Mischer probiert auch die Stufenzahl durch. Damit alle Pläne mit demselben Geld
+        // antreten, wird dort mit dem Startguthaben für die größte Stufenzahl gerechnet.
+        var start = Math.Max(betrag * (art == "mix" ? 8 : stufen) * 1.05, 100);
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.25, 10);
 
-        var taktSchluessel = Text(d, "takt") == "60m" ? "60m" : "1d";
-        var takt = TrainingTakte[taktSchluessel];
+        var takt = BoersenTakt.Lesen(Text(d, "takt"));
+        var taktSchluessel = takt.Schluessel;
 
         // Vorlauf: für den Q-Lerner und den Lern-Agenten so viel, wie ihr größtes Fenster braucht
         var groesstesFenster = art switch
         {
-            "q" => (taktSchluessel == "60m" ? TrainingKandidatenStunde : TrainingKandidatenTag).Max(k => k.Lernfenster),
+            "q" => (takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde).Max(k => k.Lernfenster),
+            "mix" => 0,
             "lernen" => 800,
             _ => 0,
         };
@@ -158,7 +161,8 @@ public sealed partial class BoersenSpiel
                 holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
-        if (kerzen.Count > 25_000) kerzen = kerzen.Skip(kerzen.Count - 25_000).ToList();
+        if (kerzen.Count > 25_000 * takt.Buendel) kerzen = kerzen.Skip(kerzen.Count - 25_000 * takt.Buendel).ToList();
+        kerzen = BoersenTakt.Buendeln(kerzen, takt.Buendel);
         var fx = await BoersenKurse.FxAsync(meta.Currency, s.Settings.Currency);
         if (fx != 1)
             kerzen = kerzen.Select(k => new Kerze(k.Ts, k.Open * fx, k.High * fx, k.Low * fx, k.Close * fx)).ToList();
@@ -180,6 +184,7 @@ public sealed partial class BoersenSpiel
         {
             "q" => QVorschlag(),
             "lernen" => LernVorschlag(),
+            "mix" => MischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             _ => SatzVorschlag(),
         };
 
@@ -248,7 +253,7 @@ public sealed partial class BoersenSpiel
         // ── Q-Lerner: Lernfenster × Durchgänge ──
         object QVorschlag()
         {
-            var liste = taktSchluessel == "60m" ? TrainingKandidatenStunde : TrainingKandidatenTag;
+            var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
             var werte = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[liste.Length];
             Parallel.For(0, liste.Length, i =>
             {

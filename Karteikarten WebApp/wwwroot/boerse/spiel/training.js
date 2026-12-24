@@ -11,12 +11,24 @@
     laeuft: false, ergebnis: null,
   };
 
+  // Der Takt ist die Aktualisierungsrate: so oft wird der Agent gefragt. Takte, die es beim
+  // Kursdienst nicht gibt („4 Stunden“, „3 Tage“), setzt der Server aus kleineren Kerzen zusammen
+  // (Services/Boerse/BoersenTakt.cs). Noch feinere Zahlen gibt es im Probelauf und beim Antrainieren.
   const TAKTE = [
-    ['1d', '1 Tag', 'So lernt der Agent auch im laufenden Spiel. Beliebig weit zurück. Empfohlen.'],
     ['60m', '1 Stunde', 'Reicht nur rund zwei Jahre zurück. Es wird viel öfter gehandelt – und jeder Handel '
       + 'kostet Gebühr. In meinen Messungen hat im Stundentakt keine Einstellung verlässlich Geld verdient, '
       + 'sie haben nur den Rückschlag klein gehalten.'],
+    ['4h', '4 Stunden', 'Vier Stundenkerzen zu einer zusammengefasst. Reicht rund zwei Jahre zurück. '
+      + 'Deutlich weniger Handel als im Stundentakt, aber immer noch viel mehr als im Tagestakt.'],
+    ['12h', '12 Stunden', 'Zwölf Stundenkerzen zu einer zusammengefasst – etwa zweimal am Tag bei '
+      + 'Kryptowährungen. Reicht rund zwei Jahre zurück.'],
+    ['1d', '1 Tag', 'So lernt der Agent auch im laufenden Spiel. Beliebig weit zurück. Empfohlen.'],
+    ['2d', '2 Tage', 'Je zwei Tageskerzen zu einer zusammengefasst: halb so viele Entscheidungen, '
+      + 'halb so viele Gebühren. Beliebig weit zurück.'],
+    ['1wk', '1 Woche', 'Einmal die Woche. Für lange Zeiträume und sehr ruhige Agenten.'],
   ];
+  /// Nur aus dem Tagestakt lässt sich die Einstellung in einen echten Agenten übernehmen.
+  const TAKT_UEBERNEHMBAR = '1d';
 
   const CHARAKTER = [
     ['auto', 'Selbst suchen', 'Probiert alle acht Einstellungen durch und nimmt die beste. Empfohlen.'],
@@ -127,8 +139,8 @@
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
-    $('#trJahreInfo').textContent = T.takt === '60m' && T.jahre > 1.8
-      ? 'Im Stundentakt gibt es nur rund zwei Jahre Kurse – der Zeitraum wird dann von selbst gekürzt.'
+    $('#trJahreInfo').textContent = /h$|^60m$/.test(T.takt) && T.jahre > 1.8
+      ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse – der Zeitraum wird dann von selbst gekürzt.'
       : 'Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.';
     $('#trCharakter').value = T.charakter;
     $('#trCharakterInfo').textContent = (CHARAKTER.find(c => c[0] === T.charakter) || [])[2] || '';
@@ -193,11 +205,11 @@
       </div>
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
-        `Die ersten ${nf(0).format(r.takteLernen)} Börsentage. Auf diesem Abschnitt wurden alle Einstellungen
+        `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
          ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von acht sieht immer gut aus.`)}
 
       ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
-        `Die letzten ${nf(0).format(r.taktePruefen)} Börsentage. Hier lief <b>nur</b> die ausgesuchte Einstellung,
+        `Die letzten ${nf(0).format(r.taktePruefen)} Takte (je ${esc(r.taktName)}). Hier lief <b>nur</b> die ausgesuchte Einstellung,
          einmal. Die Auswahl kannte diesen Abschnitt nicht – so nah kommt man der Wirklichkeit.`)}
 
       ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
@@ -218,21 +230,22 @@
 
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
-        ${r.takt === '60m'
-          ? '<button class="btn" id="trTagesTakt">Mit Tagestakt neu rechnen</button>'
-          : '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'}
+        ${r.taktTag
+          ? '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'
+          : '<button class="btn" id="trTagesTakt">Mit Tagestakt neu rechnen</button>'}
       </div>
-      <small class="hint">${r.takt === '60m'
-        ? 'Übernehmen geht nur aus dem Tagestakt: Der Agent im laufenden Spiel lernt immer auf Tageskerzen. '
-          + `Ein Lernfenster von ${nf(0).format(r.gewaehlt.lernfenster)} Takten wären dort ${nf(0).format(r.gewaehlt.lernfenster)} `
-          + 'Börsentage statt Stunden – also etwas ganz anderes. Der Stundentakt ist zum Ausprobieren da.'
-        : 'Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst, '
-          + 'wenn du das im Reiter „KI-Agent“ umstellst.'}</small>
+      <small class="hint">${r.taktTag
+        ? 'Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst, '
+          + 'wenn du das im Reiter „KI-Agent“ umstellst.'
+        : `Übernehmen geht nur aus dem Tagestakt: Der Agent im laufenden Spiel lernt immer auf Tageskerzen. `
+          + `Ein Lernfenster von ${nf(0).format(r.gewaehlt.lernfenster)} Takten wären dort `
+          + `${nf(0).format(r.gewaehlt.lernfenster)} Börsentage statt „${esc(r.taktName)}“ – also etwas ganz `
+          + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
     if ($('#trUebernehmen')) $('#trUebernehmen').onclick = uebernehmen;
     if ($('#trTagesTakt')) $('#trTagesTakt').onclick = () => {
-      T.takt = '1d';
+      T.takt = TAKT_UEBERNEHMBAR;
       waehlen();
       starten();
     };
