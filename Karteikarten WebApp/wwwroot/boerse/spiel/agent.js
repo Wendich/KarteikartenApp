@@ -680,6 +680,28 @@
         <summary>Q-Lerner – Einstellungen</summary>
         ${qBlock('agQ', a.q)}
       </details>
+      <details class="lernbox" id="agTrainBox">
+        <summary>Antrainieren – Vorschläge aus alten Kursen rechnen</summary>
+        <p class="muted" style="font-size:12.5px;margin-top:0">Rechnet mit genau den Werten, die oben in den Feldern
+          stehen (Einsatz, Stufen, Verkaufsanteil), und sagt, welche Zahlen auf diesem Zeitraum am besten gewesen
+          wären. Jeder Druck rechnet neu. <b>Die ersten zwei Drittel</b> des Zeitraums entscheiden über den Vorschlag,
+          auf <b>dem letzten Drittel</b> wird er einmal nachgeprüft – nur diese zweite Zahl ist ehrlich.</p>
+        <div class="row2">
+          <label class="field"><span>Zeitraum</span><select id="agTrainJahre">
+            <option value="0.5">Letztes halbes Jahr</option><option value="1">Letztes Jahr</option>
+            <option value="2" selected>Letzte 2 Jahre</option><option value="3">Letzte 3 Jahre</option>
+            <option value="5">Letzte 5 Jahre</option></select></label>
+          <label class="field"><span>Takt</span><select id="agTrainTakt">
+            <option value="1d" selected>1 Tag</option><option value="60m">1 Stunde (nur rund 2 Jahre zurück)</option>
+          </select></label>
+        </div>
+        <div class="chips links">
+          <button type="button" class="chip" data-train="saetze">Sätze antrainieren</button>
+          <button type="button" class="chip" data-train="q">Q-Lerner antrainieren</button>
+          <button type="button" class="chip" data-train="lernen">Lern-Agent antrainieren</button>
+        </div>
+        <div id="agTrainErgebnis"></div>
+      </details>
       <div class="agent-vorschau" id="agVorschau"></div>
       <div class="btns">
         <button class="btn ghost" data-close>Abbrechen</button>
@@ -756,6 +778,177 @@
     }
 
     qProfileVerdrahten('agQ');
+    trainVerdrahten();
+
+    function trainVerdrahten() {
+      $$('#agTrainBox .chip[data-train]').forEach(b => b.onclick = async () => {
+        if (!symbol) { toast('Bitte zuerst ein Wertpapier wählen', '', 'err'); return; }
+        const art = b.dataset.train;
+        const knoepfe = $$('#agTrainBox .chip[data-train]');
+        knoepfe.forEach(x => { x.disabled = true; });
+        const alt = b.textContent;
+        b.textContent = 'Rechnet …';
+        $('#agTrainErgebnis').innerHTML = '<div class="muted" style="margin-top:10px">Viele Durchläufe – '
+          + 'das dauert ein paar Sekunden.</div>';
+        try {
+          const r = await api.post('/api/agent/antrainieren', {
+            symbol, art,
+            jahre: +$('#agTrainJahre').value, takt: $('#agTrainTakt').value,
+            amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
+            verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
+          });
+          trainZeigen(r);
+        } catch (e) {
+          $('#agTrainErgebnis').innerHTML = `<div class="neg" style="margin-top:10px">${esc(e.message)}</div>`;
+        } finally {
+          knoepfe.forEach(x => { x.disabled = false; });
+          b.textContent = alt;
+        }
+      });
+    }
+
+    const tp = x => (x >= 0 ? '+' : '') + nf(1, 1).format(x) + ' %';
+    const tcls = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
+    const tkarte = (t, v, sub, cls = '') =>
+      `<div class="probe-karte"><div class="t">${esc(t)}</div><div class="v ${cls}">${v}</div><div class="sub">${sub}</div></div>`;
+
+    // Dieselbe Ehrlichkeit wie im Schnell-Training: Der Lernteil darf nicht als Versprechen durchgehen.
+    function trainWarnung(lern, pruef, halten) {
+      const satz = pruef < 0 && lern > 0
+        ? 'Im geprüften Teil hat dieser Vorschlag Geld verloren, obwohl er im Lernteil vorn lag. Das heißt meistens: '
+          + 'Er passt zur Vergangenheit, nicht zur Zukunft. So würde ich ihn nicht mit echtem Geld laufen lassen.'
+        : lern - pruef > 30
+          ? 'Der geprüfte Teil fällt deutlich schwächer aus als der Lernteil – mit Vorsicht genießen.'
+          : pruef < halten
+            ? 'Im geprüften Teil wäre einfaches Liegenlassen besser gewesen.'
+            : '';
+      return satz ? `<p class="neg" style="font-weight:600;margin:10px 0 0">⚠ ${esc(satz)}</p>` : '';
+    }
+
+    function trainKopf(r) {
+      return `<p class="muted" style="margin:10px 0 6px">${esc(r.name || r.symbol)} · Takt ${esc(r.taktName)} ·
+        ${dt(r.von, false)} bis ${dt(r.bis, false)} · Lernteil ${nf(0).format(r.takteLernen)} Takte,
+        Prüfteil ${nf(0).format(r.taktePruefen)} Takte · „nur halten“ hätte ${tp(r.haltenLern)} / ${tp(r.haltenPruef)}
+        gebracht</p>${r.hinweis ? `<p class="neg" style="margin:0 0 6px">${esc(r.hinweis)}</p>` : ''}`;
+    }
+
+    function trainZeigen(r) {
+      const e = r.ergebnis || {};
+      let html = trainKopf(r);
+      if (r.art === 'saetze') {
+        const block = (titel, v, id) => `<h3 class="probe-h3">${esc(titel)}</h3>
+          <div class="probe-karten">
+            ${tkarte('Lernteil', tp(v.lernErtrag), `Rückschlag ${nf(1, 1).format(v.lernRueckschlag)} %, ${v.lernHandel} Handel`, tcls(v.lernErtrag))}
+            ${tkarte('Prüfteil – zählt', tp(v.pruefErtrag), `Rückschlag ${nf(1, 1).format(v.pruefRueckschlag)} %, ${v.pruefHandel} Handel`, tcls(v.pruefErtrag))}
+            ${tkarte('Gewinnziel', nf(1, 1).format(v.ziel) + ' %', 'über dem Einstand')}
+            ${tkarte('Nachkauf ab', nf(1, 1).format(v.nachkauf) + ' %', 'unter dem letzten Kauf')}
+            ${tkarte('Verlustgrenze', nf(1, 1).format(v.verlust) + ' %', 'unter dem Einstand')}
+          </div>
+          <div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>
+          <div class="btns links"><button type="button" class="btn small" data-uebernehmen="${id}">Diese Sätze übernehmen</button></div>`;
+        html += `<p class="muted" style="margin:10px 0 0">${nf(0).format(e.gerechnet)} Kombinationen durchgerechnet.</p>`
+          + trainWarnung(e.besteErtrag.lernErtrag, e.besteErtrag.pruefErtrag, r.haltenPruef)
+          + block('Bestes Ergebnis', e.besteErtrag, 'beste')
+          + (e.gleich ? '' : block('Ruhigste unter den guten', e.ruhigste, 'ruhig'))
+          + `<details class="lernbox"><summary>Die acht besten Kombinationen im Lernteil</summary>
+            <div class="table-wrap"><table class="tbl">
+              <tr><th class="r">Ziel</th><th class="r">Nachkauf</th><th class="r">Verlust</th>
+                <th class="r">Ertrag</th><th class="r">Rückschlag</th><th class="r">Handel</th></tr>
+              ${(e.gleichwertig || []).map(x => `<tr><td class="r">${nf(1, 1).format(x.ziel)} %</td>
+                <td class="r">${nf(1, 1).format(x.nachkauf)} %</td><td class="r">${nf(1, 1).format(x.verlust)} %</td>
+                <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td><td class="r">${nf(1, 1).format(x.rueckschlag)} %</td>
+                <td class="r">${nf(0).format(x.handel)}</td></tr>`).join('')}
+            </table></div>
+            <small class="hint">Liegen die Erträge dicht beieinander, ist der Unterschied Zufall – dann lieber die
+              Zeile mit dem kleinsten Rückschlag nehmen.</small></details>`;
+      } else if (r.art === 'q') {
+        html += `<p class="muted">${nf(0).format(e.gerechnet)} Einstellungen durchgerechnet. Vorschlag:
+          <b>${esc(e.name)}</b> – Lernfenster ${nf(0).format(e.lernfenster)}, ${nf(0).format(e.episoden)} Durchgänge.</p>
+          <div class="probe-karten">
+            ${tkarte('Lernteil', tp(e.lernErtrag), `Rückschlag ${nf(1, 1).format(e.lernRueckschlag)} %, ${e.lernHandel} Handel`, tcls(e.lernErtrag))}
+            ${tkarte('Prüfteil – zählt', tp(e.pruefErtrag), `Rückschlag ${nf(1, 1).format(e.pruefRueckschlag)} %, ${e.pruefHandel} Handel`, tcls(e.pruefErtrag))}
+            ${tkarte('Erkannte Lagen', nf(0).format(e.lagen) + ' von 360', 'beim Lernen vorgekommen')}
+          </div>${trainWarnung(e.lernErtrag, e.pruefErtrag, r.haltenPruef)}
+          <div class="btns links"><button type="button" class="btn small" data-uebernehmen="q">Diese Einstellung übernehmen</button></div>
+          <details class="lernbox"><summary>Alle Einstellungen im Lernteil</summary>
+            <div class="table-wrap"><table class="tbl">
+              <tr><th>Einstellung</th><th class="r">Fenster</th><th class="r">Durchgänge</th><th class="r">Ertrag</th>
+                <th class="r">Rückschlag</th><th class="r">Handel</th></tr>
+              ${(e.alle || []).map(x => `<tr><td>${esc(x.name)}</td><td class="r">${nf(0).format(x.lernfenster)}</td>
+                <td class="r">${nf(0).format(x.episoden)}</td><td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
+                <td class="r">${nf(1, 1).format(x.rueckschlag)} %</td><td class="r">${nf(0).format(x.handel)}</td></tr>`).join('')}
+            </table></div></details>`;
+      } else if (e.leer) {
+        html += `<p class="neg">Auf diesem Zeitraum kam keine Einstellung auf genug brauchbare Signale
+          (mindestens zehn). Längeren Zeitraum oder feineren Takt versuchen.</p>`;
+      } else {
+        html += `<p class="muted">${nf(0).format(e.gerechnet)} Einstellungen durchgerechnet, bewertet am
+          <b>Vorsprung vor der Grundrate</b> auf dem Prüfteil – eine Trefferquote von 76 % bei einer Grundrate von
+          76 % ist nämlich nichts wert.</p>
+          <div class="probe-karten">
+            ${tkarte('Trefferquote', nf(1, 1).format(e.treffer) + ' %', `ab Zuversicht ${nf(0).format(e.schwelle)}, ${e.signale} Signale`, tcls(e.vorsprung))}
+            ${tkarte('Grundrate', nf(1, 1).format(e.grundrate) + ' %', 'ohne jedes Modell')}
+            ${tkarte('Vorsprung', tp(e.vorsprung), 'Prozentpunkte – das ist der Wert', tcls(e.vorsprung))}
+            ${tkarte('Verfahren', esc(e.verfahrenName), `Horizont ${e.horizont}, Ziel ${nf(1, 1).format(e.ziel)} %`)}
+            ${tkarte('Lernfenster', nf(0).format(e.lernfenster), `${nf(0).format(e.proben)} Proben`)}
+          </div>
+          ${e.vorsprung < 3 ? '<p class="neg" style="font-weight:600">⚠ Der Vorsprung vor der Grundrate ist winzig – '
+            + 'dieses Modell weiß kaum mehr als ein Münzwurf. Dann lieber ohne Zuversichts-Satz arbeiten.</p>' : ''}
+          <div class="satz-deutung" style="margin-top:8px"><div>${esc(e.satz)}</div></div>
+          <div class="btns links">
+            <button type="button" class="btn small" data-uebernehmen="lernen">Einstellung übernehmen</button>
+            <button type="button" class="btn small ghost" data-uebernehmen="lernsatz">Einstellung und Satz übernehmen</button>
+          </div>
+          <details class="lernbox"><summary>Die acht besten Einstellungen</summary>
+            <div class="table-wrap"><table class="tbl">
+              <tr><th>Verfahren</th><th class="r">Horizont</th><th class="r">Ziel</th><th class="r">Fenster</th>
+                <th class="r">ab Zuversicht</th><th class="r">Treffer</th><th class="r">Grundrate</th><th class="r">Vorsprung</th></tr>
+              ${(e.alle || []).map(x => `<tr><td>${esc(x.verfahren)}</td><td class="r">${x.horizont}</td>
+                <td class="r">${nf(1, 1).format(x.ziel)} %</td><td class="r">${nf(0).format(x.lernfenster)}</td>
+                <td class="r">${nf(0).format(x.schwelle)}</td><td class="r">${nf(1, 1).format(x.treffer)} %</td>
+                <td class="r">${nf(1, 1).format(x.grundrate)} %</td>
+                <td class="r ${tcls(x.vorsprung)}">${tp(x.vorsprung)}</td></tr>`).join('')}
+            </table></div></details>`;
+      }
+      $('#agTrainErgebnis').innerHTML = html;
+      $$('#agTrainErgebnis [data-uebernehmen]').forEach(b => b.onclick = () => trainUebernehmen(b.dataset.uebernehmen, r));
+    }
+
+    function trainUebernehmen(welches, r) {
+      const e = r.ergebnis || {};
+      if (welches === 'beste' || welches === 'ruhig') {
+        const v = welches === 'beste' ? e.besteErtrag : e.ruhigste;
+        $('#agSaetze').value = v.saetze.join('\n');
+        deuten();
+        toast('Sätze eingesetzt', 'Noch nicht gespeichert – unten auf Speichern drücken', 'ok');
+      } else if (welches === 'q') {
+        $('#agQFenster').value = e.lernfenster;
+        $('#agQEpisoden').value = e.episoden;
+        $('#agQNeuAlle').value = e.neuAlle;
+        if ($('#agQProfil')) $('#agQProfil').value = '';
+        qProfileVerdrahten('agQ');
+        if ($('#agArt').value !== 'q' && confirm('Soll der Q-Lerner auch gleich entscheiden dürfen?')) {
+          $('#agArt').value = 'q';
+          werHinweis();
+        }
+        toast('Einstellung eingesetzt', 'Noch nicht gespeichert', 'ok');
+      } else {
+        $('#agLernAn').checked = true;
+        $('#agLernVerfahren').value = e.verfahren;
+        $('#agLernHorizont').value = e.horizont;
+        $('#agLernZiel').value = inNum(e.ziel);
+        $('#agLernFenster').value = e.lernfenster;
+        $('#agLernNachbarn').value = e.nachbarn;
+        $('#agLernNeuAlle').value = e.neuAlle;
+        if (welches === 'lernsatz') {
+          const zeilen = $('#agSaetze').value.split('\n').map(z => z.trim()).filter(Boolean);
+          if (!zeilen.some(z => z.toLowerCase().includes('zuversicht'))) zeilen.push(e.satz);
+          $('#agSaetze').value = zeilen.join('\n');
+          deuten();
+        }
+        toast('Einstellung eingesetzt', 'Noch nicht gespeichert', 'ok');
+      }
+    }
 
     $('#agProbe').onclick = () => {
       const daten = {

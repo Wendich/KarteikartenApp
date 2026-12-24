@@ -889,6 +889,18 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
   eine Tabelle je Agent mit jeder Einstellung und ihrer Wirkung. **Bei Änderungen an Einstellungen
   dort nachziehen.**
+- **Antrainieren** (`Services/Boerse/BoersenSpielAntrainieren.cs`, Route
+  `/boerse/api/agent/antrainieren`, Oberfläche im Agenten-Dialog `#agTrainBox` in `agent.js`):
+  rechnet **Vorschläge für die Felder** und ändert nichts. Drei Betriebsarten:
+  `saetze` (560 Kombinationen aus Gewinnziel × Nachkauf-Abstand × Verlustgrenze, gespielt von
+  `SatzSpielen` – eine eigene schlanke Schleife ohne Parser, inhaltlich die drei Standardsätze;
+  liefert „bestes Ergebnis“ und „ruhigste unter den guten“ als fertige Sätze),
+  `q` (die Kandidaten des Schnell-Trainings über `TrainingSpielen`) und
+  `lernen` (96 Einstellungen; bewertet wird der **Vorsprung der Trefferquote vor der Grundrate** auf
+  dem Prüfteil, höchstens 400 Stichproben, weil „ähnlichste Lagen“ je Schätzung das ganze
+  Lernfenster durchläuft; liefert auch die Zuversichts-Schwelle als Satz).
+  Überall dieselbe Teilung in zwei Drittel Lernteil und ein Drittel Prüfteil wie beim
+  Schnell-Training.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 1d/60m**, Startguthaben, Einsatz, Verlustgrenze,
