@@ -24,6 +24,7 @@
   <button data-view="watch">Watchlist</button>
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
+  <button data-view="training">Schnell-Training</button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
@@ -223,6 +224,10 @@
     </div>
   </section>
 
+
+  <!-- SCHNELL-TRAINING (einfacher Modus, training.js) -->
+  <section class="view" id="v-training"></section>
+
   <!-- KI-AGENT -->
   <section class="view" id="v-agent">
     <div class="panel">
@@ -302,7 +307,22 @@
           wie gut halten, kaufen und verkaufen dort bisher waren, <b>Gebühren schon abgezogen</b>. Kennt er eine Lage nicht, hält er.
           Im Tagebuch steht zu jeder Entscheidung die erkannte Lage und die drei Zahlen.</p>
 
-        <h3 class="hilfe-h3">4. Probelauf <span class="muted">(für alle drei Betriebsarten)</span></h3>
+        <h3 class="hilfe-h3">4. Schnell-Training <span class="muted">(eigener Reiter – der einfache Weg)</span></h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
+          <tr><td>Wertpapier</td><td>Was durchgespielt wird. Immer im Tagestakt.</td></tr>
+          <tr><td>Zeitraum</td><td>Ein halbes bis fünf Jahre, zum Anklicken. Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.</td></tr>
+          <tr><td>Startguthaben</td><td>Womit geübt wird.</td></tr>
+          <tr><td>Wie viel darf er einsetzen</td><td>Eine Zahl statt „Einsatz je Stufe“ und „Stufen“ – sie wird auf vier Stufen verteilt.</td></tr>
+          <tr><td>Verlustgrenze</td><td>Die Notbremse in Prozent unter dem Einstand. Sie gilt im Training und wird beim Übernehmen zum Satz „Verkaufen, wenn der Kurs x Prozent unter dem Einstand liegt“.</td></tr>
+          <tr><td>Charakter</td><td>„Selbst suchen“ probiert alle acht Einstellungen durch und nimmt die beste; vorsichtig/ausgewogen/mutig schränken die Auswahl auf langes, mittleres oder kurzes Gedächtnis ein.</td></tr>
+        </table>
+        <p class="muted">Warum zwei Abschnitte: Die beste Einstellung auf einem Zeitraum ist oft die, die sich diesen
+          Zeitraum am besten <b>gemerkt</b> hat. Deshalb entscheidet nur der Lernteil über die Wahl, und die gewählte
+          Einstellung läuft danach einmal über den Prüfteil, den die Auswahl nie gesehen hat. <b>Nur die zweite Zahl
+          zählt.</b> Fällt sie deutlich ab, steht eine Warnung dabei.</p>
+
+        <h3 class="hilfe-h3">5. Probelauf <span class="muted">(für alle drei Betriebsarten)</span></h3>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
           <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen bekannte Abschnitte.</td></tr>
@@ -391,5 +411,6 @@
 <script src="markt.js"></script>
 <script src="extras.js"></script>
 <script src="agent.js"></script>
+<script src="training.js"></script>
 </body>
 </html>

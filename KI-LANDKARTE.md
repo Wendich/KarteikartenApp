@@ -883,6 +883,15 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
   eine Tabelle je Agent mit jeder Einstellung und ihrer Wirkung. **Bei Änderungen an Einstellungen
   dort nachziehen.**
+- **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
+  Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
+  Sechs Felder (Wertpapier, Zeitraum, Startguthaben, Einsatz, Verlustgrenze, Charakter); der Rest
+  wird gesucht. Der Zeitraum wird geteilt: **zwei Drittel Lernteil**, auf dem alle acht
+  `TrainingKandidaten` laufen und die beste nach Endwert gewinnt, und **ein Drittel Prüfteil**, auf
+  dem nur die Gewinnerin einmal läuft – diese Zahl ist die ehrliche. Fällt sie ab, liefert die
+  Antwort eine `warnung`. `TrainingSpielen` ist eine schlanke eigene Schleife (kein `AgentSchritt`):
+  Q-Lerner entscheidet, die Verlustgrenze ist direkt eingebaut und hat Vorrang – inhaltlich dasselbe
+  wie der Satz, den „Als echten Agenten übernehmen“ danach anlegt (Betriebsart `q`, Modus `ask`).
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
   mit `period1`/`period2`; Takt 5m/15m/60m – nur die jüngste Vergangenheit – oder 1d/1wk/1mo beliebig weit zurück).
