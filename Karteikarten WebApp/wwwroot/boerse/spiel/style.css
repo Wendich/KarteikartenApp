@@ -350,3 +350,22 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 #agTrainErgebnis .btns.links { justify-content: flex-start; gap: 8px; margin-top: 8px; }
 /* Takt mit eigener Zahl: das Zahlenfeld darf das Auswahlfeld nicht erdrücken */
 .input-row input[type="number"] { flex: 0 0 auto; }
+
+/* ───────── Die drei Agenten-Arten ─────────
+   Erst wählen, welcher Agent es sein soll – danach zeigt der Dialog nur noch dessen Felder. */
+.typ-wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 6px; }
+.typ-karte { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px;
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; color: var(--text);
+  cursor: pointer; font: inherit; }
+.typ-karte:hover { border-color: #3a4757; }
+.typ-karte b { font-size: 13.5px; }
+.typ-karte span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.typ-karte.an { border-color: var(--accent); background: rgba(79,140,255,.12); }
+.typ-karte.an span { color: var(--text); }
+.typ-block { margin-bottom: 4px; }
+.dialog-h3 { font-size: 13px; color: var(--muted); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+.feld-kopf { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.typ-marke { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted); background: var(--panel2); border: 1px solid var(--border);
+  border-radius: 5px; padding: 1px 6px; margin-bottom: 4px; }
+@media (max-width: 760px) { .typ-wahl { grid-template-columns: 1fr; } }

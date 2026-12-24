@@ -232,8 +232,12 @@
   <section class="view" id="v-agent">
     <div class="panel">
       <div class="panel-head"><h2>KI-Agent</h2><button class="btn small" id="newAgentBtn">+ Neuer Agent</button></div>
-      <p class="muted hinweis">Ein Agent beobachtet ein Wertpapier und handelt nach <b>Sätzen, die du ihm schreibst</b> –
-        einer je Zeile, in gewöhnlichem Deutsch:<br>
+      <p class="muted hinweis">Ein Agent beobachtet ein Wertpapier und handelt für dich. <b>Es gibt drei davon, und
+        beim Anlegen wählst du zuerst, welcher es sein soll</b> – danach zeigt dir der Dialog nur noch die Felder,
+        die zu ihm gehören. Jeden der drei kannst du mit dem Knopf <b>„Auf alte Kurse loslassen“</b> in seiner Zeile
+        zuerst an einem vergangenen Zeitraum ausprobieren.</p>
+      <p class="muted hinweis"><b>1. Satz-Agent – du schreibst die Regeln.</b> Einer je Zeile, in gewöhnlichem
+        Deutsch:<br>
         <i>„Wenn der Kurs aktuell über 5 Prozent plus steht, verkaufen“</i> ·
         <i>„Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt“</i><br>
         Der Agent schreibt dir zurück, wie er jeden Satz verstanden hat – lies das gegen, bevor er loslegt.
@@ -246,13 +250,18 @@
         <b>Stufen</b> begrenzt, wie oft er in einer Runde nachkauft. Verkauft er alles, pegelt er sich auf den Verkaufskurs
         neu ein. Positionen, die du von Hand aufgebaut hast, rührt er nicht an.<br>
         <b>Handelsweise:</b> „Nur vorschlagen“ legt dir jede Entscheidung zur Bestätigung vor (Vorgabe) – „Selbst handeln“
-        legt die Order ohne Rückfrage an. Geprüft wird alle 20 Sekunden, solange das Spiel läuft.<br>
-        <b>Q-Lerner:</b> Statt deiner Sätze kann auch er entscheiden – er lernt aus der Vergangenheit eine Gewohnheit
-        („in dieser Lage hat sich kaufen gelohnt“), Gebühren schon eingerechnet. Deine Verkaufssätze bleiben dann als
-        Notbremse aktiv, deine Kaufsätze ruhen.<br>
-        <b>Lern-Agent:</b> Zusätzlich kann der Agent aus dem bisherigen Kursverlauf selbst eine <b>Zuversicht</b> von 0 bis 100
-        bilden (sechs Merkmale, gelernt an der eigenen Vergangenheit – immer nur an Proben, deren Ausgang damals schon
-        feststand). Darüber schreibst du dann wieder Sätze: <i>„Kaufen, wenn die Zuversicht über 60 Prozent liegt“</i>.
+        legt die Order ohne Rückfrage an. Geprüft wird alle 20 Sekunden, solange das Spiel läuft.</p>
+      <p class="muted hinweis"><b>2. Q-Lerner – lernt durch Ausprobieren.</b> Er spielt das Lernfenster tausendfach
+        durch und merkt sich zu jeder Lage, ob halten, kaufen oder verkaufen sich dort gelohnt hat – die Gebühr jedes
+        Handels schon abgezogen. <b>Sätze schreibst du ihm keine.</b> Du gibst ihm eine einzige Zahl mit: die
+        Notbremse, also bei wie viel Prozent Verlust unter dem Einstand trotzdem verkauft wird (0 = keine). Alles
+        andere entscheidet er selbst.</p>
+      <p class="muted hinweis"><b>3. Lern-Agent – schätzt aus ähnlichen Lagen.</b> Er sucht in der Vergangenheit
+        Lagen wie die heutige und zählt, wie oft der Kurs danach gestiegen ist (sechs Merkmale, gelernt immer nur an
+        Proben, deren Ausgang damals schon feststand). Heraus kommt eine <b>Zuversicht</b> von 0 bis 100 Prozent.
+        <b>Auch ihm schreibst du keine Sätze</b>, sondern gibst drei Zahlen ein: ab welcher Zuversicht er kauft,
+        Gewinnziel und Verlustgrenze. Die Sätze dazu schreibt die Oberfläche für dich ins Textfeld – du kannst sie
+        dort jederzeit nachlesen und von Hand ändern.
         Erwarte davon wenig: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt der Trefferquote deshalb
         immer die <b>Grundrate</b> gegenüber – wie oft das Ziel auch ohne jedes Modell erreicht worden wäre.</p>
     <div class="panel">
@@ -269,7 +278,8 @@
           <tr><td>Verkauf höchstens … %</td><td>Wie viel ein Verkauf umfasst, wenn der Satz selbst nichts sagt – und für den Q-Lerner, der keine Sätze benutzt. <b>99 heißt: Es bleibt immer ein Rest liegen.</b> Sagt ein Satz etwas Eigenes („die Hälfte verkaufen“, „30 Prozent des Bestands verkaufen“), gilt der Satz. Bleibt nach einem Verkauf weniger als ein Zwanzigstel übrig, gilt die Runde trotzdem als beendet – sonst stünden die Stufen gezogen und der Agent könnte nie wieder kaufen.</td></tr>
           <tr><td>Nachkaufen mit Anteil</td><td>Statt eines festen Betrags kann ein Kaufsatz einen <b>Prozentsatz des eigenen Bestands</b> nennen: „Nachkaufen von 50 Prozent des Bestands, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt“ kauft für die Hälfte dessen zu, was der Agent gerade hält (zum aktuellen Kurs gerechnet) – die Stufe wächst also mit der Position mit. Erlaubt sind 1 bis 500 Prozent; <b>vor dem ersten Kauf</b> gibt es keinen Bestand, dann gilt der Einsatz je Stufe. Im Baukasten steht das unter „Wie viel kaufen?“ zur Auswahl.</td></tr>
           <tr><td>Stufen (1–10)</td><td>Wie oft er in einer Runde höchstens nachkauft. Höchster Einsatz = Einsatz je Stufe × Stufen.</td></tr>
-          <tr><td>Wer entscheidet</td><td>Deine Sätze oder der Q-Lerner (siehe Punkt 3).</td></tr>
+          <tr><td>Welcher Agent</td><td>Satz-Agent, Q-Lerner oder Lern-Agent – die Wahl ganz oben im Dialog. Sie
+            entscheidet, welche Felder darunter überhaupt erscheinen.</td></tr>
           <tr><td>Wie soll er handeln</td><td>„Nur vorschlagen“ legt dir jeden Handel zur Bestätigung vor (Vorgabe, 30 Minuten gültig). „Selbst handeln“ legt die Order ohne Rückfrage an.</td></tr>
           <tr><td>Bezugskurs / Neu einpegeln</td><td>Der Nullpunkt für Sätze, die am Bezugskurs messen. Wird beim Anlegen auf den aktuellen Kurs gesetzt und nach jedem vollständigen Verkauf neu – oder von Hand mit „Neu einpegeln“.</td></tr>
           <tr><td>Pausieren / Löschen</td><td>Pausieren hält ihn an, ohne etwas zu verkaufen. Löschen entfernt ihn; gekaufte Stücke bleiben in deinem Depot, offene Orders werden gestrichen.</td></tr>
@@ -282,16 +292,18 @@
 
         <h3 class="hilfe-h3">Antrainieren <span class="muted">(Knopf im Agenten-Dialog – rechnet Vorschläge für die Felder)</span></h3>
         <p class="muted">Im Dialog jedes Agenten klappt „Antrainieren“ auf. Du wählst Zeitraum und Takt und drückst
-          auf einen der sechs Knöpfe – die drei oberen mischen alles durch und liefern eine fertige <b>Vorlage</b>,
-          die drei unteren rechnen nur einen Teil und sind dafür schneller. Gerechnet wird immer mit genau den Werten,
-          die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder Druck rechnet neu.</p>
+          auf einen von <b>zwei</b> Knöpfen – mehr sind es nicht, weil immer nur die Rechnungen erscheinen, die zum
+          oben gewählten Agenten gehören. Der erste („Alles durchmischen“) mischt alles kreuzweise durch und liefert
+          eine fertige <b>Vorlage</b>; der zweite rechnet nur einen Teil und ist dafür schneller. Gerechnet wird
+          immer mit genau den Werten, die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder Druck
+          rechnet neu.</p>
         <p class="muted">Was eine Vorlage ist: <b>alles auf einmal</b>. Nicht nur „Lernfenster 250“, sondern
           Lernfenster <i>und</i> Durchgänge <i>und</i> Stufen <i>und</i> Verkaufsanteil <i>und</i> die passenden
           Sätze – so, wie sie zusammen gemessen wurden. Einzeln zusammengesuchte Bestwerte passen nämlich selten
           zueinander.</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Knopf</th><th>Was gerechnet wird</th></tr>
-          <tr><td>Sätze durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
+          <tr><td>Satz-Agent:<br>Alles durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
             Verlustgrenze (auch „aus“), Nachkauf-Abstand, gemessen am letzten Kauf <i>oder</i> am Bezugskurs, Nachkauf
             mit festem Einsatz <i>oder</i> als Anteil des Bestands, Schnellverkauf nach einem raschen Anstieg, Stufenzahl
             und Verkaufsanteil. Das läuft auf <b>16 Kernen</b> und dauert ein bis zwei Sekunden. Heraus kommen drei fertige <b>Vorlagen</b> – Sätze, Stufen und Verkaufsanteil in einem
@@ -299,14 +311,14 @@
             zusätzlich gedrittelt, und es gewinnt der Plan, der in seinem schlechtesten Drittel am besten dasteht.
             Darunter steht, was die 100 besten Pläne gemeinsam haben – steht dort „52 von 100“, ist die Entscheidung
             ein Münzwurf.</td></tr>
-          <tr><td>Q-Lerner durchmischen</td><td>Bis zu <b>35 000 Pläne</b>: Lernfenster (80–1000 Takte,
+          <tr><td>Q-Lerner:<br>Alles durchmischen</td><td>Bis zu <b>35 000 Pläne</b>: Lernfenster (80–1000 Takte,
             im Stundentakt 400–4000), Durchgänge (25–250), wie oft neu gelernt wird (alle 10–80 Takte) – und dazu
             jedes Mal die Stufenzahl, der Verkaufsanteil und die Notbremse. Der Trick, der das bezahlbar macht:
             <b>Was der Q-Lerner lernt, hängt nur an den Kursen</b>, nicht daran, mit wie vielen Stufen man es
             danach benutzt. Deshalb wird je Einstellung nur <i>einmal</i> gelernt, und die 120 Arten, das Gelernte
             zu benutzen, laufen im Gleichschritt mit. Die Vorlage setzt Lernfenster, Durchgänge, Neu-Lernen,
             Stufen, Verkaufsanteil und den Notbremsen-Satz auf einmal.</td></tr>
-          <tr><td>Lern-Agent durchmischen</td><td>Bis zu <b>1,5 Millionen Pläne</b>: Verfahren (gewichtete Merkmale
+          <tr><td>Lern-Agent:<br>Alles durchmischen</td><td>Bis zu <b>1,5 Millionen Pläne</b>: Verfahren (gewichtete Merkmale
             oder ähnlichste Lagen), Horizont (3–20 Takte), Lernziel (2–8 %), Lernfenster (200–1500), Zahl der
             Nachbarn – und darauf die <b>Kaufschwelle</b> (ab wie viel Zuversicht gekauft wird, 50–85 %), das
             Gewinnziel, die Verlustgrenze, die Stufenzahl und der Verkaufsanteil. Auch hier wird je Einstellung nur
@@ -314,9 +326,9 @@
             tausende Benutzungsarten dann fast umsonst durchgerechnet werden. Die Vorlage setzt alle Felder des
             Lern-Agenten und schreibt den passenden Satz „Kaufen, wenn die Zuversicht über x Prozent liegt“
             gleich dazu.</td></tr>
-          <tr><td>Nur die drei Schwellen</td><td>560 Kombinationen aus <b>Gewinnziel</b> (3–25 % über dem Einstand), <b>Nachkauf-Abstand</b> (1,5–10 % unter dem letzten Kauf) und <b>Verlustgrenze</b> (8–40 % unter dem Einstand). Du bekommst zwei Vorschläge: das beste Ergebnis und die ruhigste unter den guten (höchstens ein Viertel schlechter, aber kleinster Rückschlag) – jeweils als drei fertige Sätze zum Übernehmen.</td></tr>
-          <tr><td>Nur Q-Fenster und Durchgänge</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
-          <tr><td>Nur Verfahren und Horizont</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
+          <tr><td>Satz-Agent:<br>Nur die drei Schwellen</td><td>560 Kombinationen aus <b>Gewinnziel</b> (3–25 % über dem Einstand), <b>Nachkauf-Abstand</b> (1,5–10 % unter dem letzten Kauf) und <b>Verlustgrenze</b> (8–40 % unter dem Einstand). Du bekommst zwei Vorschläge: das beste Ergebnis und die ruhigste unter den guten (höchstens ein Viertel schlechter, aber kleinster Rückschlag) – jeweils als drei fertige Sätze zum Übernehmen.</td></tr>
+          <tr><td>Q-Lerner:<br>Nur Lernfenster und Durchgänge</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
+          <tr><td>Lern-Agent:<br>Nur Verfahren und Horizont</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
         </table>
         <p class="muted">Bei allen sechs gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
           Zeitraums entscheiden über den Vorschlag, auf dem letzten Drittel wird er einmal nachgerechnet. <b>Nur die
@@ -339,10 +351,11 @@
           also nicht besser, sondern die Suche gründlicher – und die Gefahr größer, sich etwas einzubilden. Deshalb
           stehen Prüfteil, schlechtestes Drittel und „nur halten“ immer daneben.</p>
 
-        <h3 class="hilfe-h3">2. Lern-Agent <span class="muted">(Zusatz – liefert dem Satz-Agenten eine Zuversicht)</span></h3>
+        <h3 class="hilfe-h3">2. Lern-Agent <span class="muted">(eigene Art – kauft ab einer Zuversicht)</span></h3>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
-          <tr><td>Lernen einschalten</td><td>Erst dann bildet er eine Zuversicht von 0 bis 100 und Sätze über die Zuversicht greifen.</td></tr>
+          <tr><td>Kaufen ab Zuversicht</td><td>Ab wie viel Prozent Zuversicht gekauft wird – 60 bis 70 ist üblich. Daraus wird der Satz „Kaufen, wenn die Zuversicht über 65 Prozent liegt“. <b>0 heißt: er kauft nie</b>, deshalb muss hier eine Zahl stehen.</td></tr>
+          <tr><td>Gewinnziel / Verlustgrenze</td><td>Die beiden Verkaufsseiten, jeweils in Prozent über bzw. unter dem Einstand; auch sie werden zu Sätzen. Mindestens eine von beiden muss gesetzt sein, sonst würde er nur kaufen und nie verkaufen.</td></tr>
           <tr><td>Verfahren</td><td><b>Gewichtete Merkmale</b>: eine Rechnung über sechs Merkmale, deren Gewichte angezeigt werden – du siehst, worauf er schaut. <b>Ähnlichste Lagen</b>: er sucht die ähnlichsten Lagen von früher und zählt, wie oft es danach aufwärts ging.</td></tr>
           <tr><td>Horizont in Takten</td><td>Wie weit vorausgeschaut wird, ob das Ziel erreicht wird. 5 heißt: innerhalb der nächsten 5 Takte.</td></tr>
           <tr><td>Ziel in Prozent</td><td>Welcher Anstieg innerhalb des Horizonts als Erfolg zählt. Kleiner heißt häufiger, aber weniger wert.</td></tr>
@@ -353,7 +366,7 @@
         <p class="muted">Ein Takt ist im laufenden Spiel ein <b>Börsentag</b>, im Probelauf der dort gewählte Takt.
           Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand – der Blick in die Zukunft ist ausgeschlossen.</p>
 
-        <h3 class="hilfe-h3">3. Q-Lerner <span class="muted">(dritte Betriebsart – entscheidet selbst)</span></h3>
+        <h3 class="hilfe-h3">3. Q-Lerner <span class="muted">(eigene Art – entscheidet beide Seiten selbst)</span></h3>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
           <tr><td>Fertige Einstellung</td><td>Vier auf echten <b>Solana-Kursen seit 2021</b> durchgerechnete Vorgaben (vorsichtig, ausgewogen, mutig, Stundentakt). Auswählen füllt die drei Felder darunter; tippst du selbst, springt die Auswahl auf „eigene Werte“. Die Zahlen daneben stammen aus 34 rollenden Halbjahren im Tagestakt – sie sagen, wie es damals gewesen wäre, nicht wie es kommen wird.</td></tr>

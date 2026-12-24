@@ -258,6 +258,15 @@ bash entwicklung.sh pruefen spiele | python                # zusätzliche Testgr
 Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh` in
 `GRUPPE_STANDARD=(…)` eingetragen. Vorbild: `Tests/gluecksrad.browser.cjs`.
 
+**Wichtig – wann etwas live geht:** Die ausgelieferte Version enthält nur die DLLs. Die statischen
+Dateien (`wwwroot`: JS, CSS, HTML) liefert die laufende Website **direkt aus dem Hauptzweig**
+`/home/confiuszius/KI-Ordner/Karteikarten App/Karteikarten WebApp/wwwroot/` aus – nachzulesen in
+`ContentRoots` in `Karteikarten WebApp.staticwebassets.runtime.json` der laufenden Version. Das
+heißt: Ein `git merge --ff-only` auf `main` macht **jede JS- und CSS-Änderung sofort live, ohne
+Deploy**; C#-Änderungen brauchen dagegen `bash entwicklung.sh deploy`. Deshalb nie einen halbfertigen
+Oberflächen-Umbau nach `main` bringen – und bei einer Änderung, die beides betrifft, zuerst
+deployen, dann mergen.
+
 ## 9. Vorgehen bei jeder Aufgabe (Merkliste)
 
 1. Aufgabe in eigenen Worten wiederholen. Unklar? Nachfragen.
@@ -818,6 +827,25 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
+- **Die drei Agenten-Arten** (`TYPEN` und `typVon()` in `agent.js`): Im Datenmodell gibt es nur zwei
+  Schalter – `art` (`saetze` oder `q`) und `lernen.aktiv`. Für den Nutzer sind das **drei getrennte
+  Agenten**, und `typVon()` ist die einzige Stelle, die zwischen beiden Welten übersetzt:
+  `q` → **Q-Lerner**, `lernen.aktiv` → **Lern-Agent**, sonst **Satz-Agent**. Jede Stelle, die wissen
+  will, womit sie es zu tun hat (Dialog, Tabelle, Probelauf), fragt `typVon()` – **nie selbst `art`
+  abfragen**, sonst hat ein Fenster eine andere Meinung über denselben Agenten als das nächste.
+  Im Dialog wählt man die Art zuoberst (`#agTypWahl`), danach ist nur noch ihr Block sichtbar
+  (`typSetzen()`), und „Antrainieren“ zeigt nur die zwei Rechnungen, die dazu gehören. Das Satzfeld
+  gibt es **genau einmal**: `#agSatzBlock` wird per `appendChild` in den Block der aktiven Art
+  geschoben, damit nie zwei Fassungen derselben Sätze herumliegen.
+- **Einfache Zahlen statt Sätze** (`SATZBAU`, `satzSetzen`, `satzHolen` in `agent.js`): Die beiden
+  Lerner brauchen nur zwei, drei Schwellen (Q: Notbremse; Lern: Kaufschwelle, Gewinnziel,
+  Verlustgrenze). Die Oberfläche schreibt daraus **ganz normale Sätze ins Textfeld** und liest sie
+  von dort auch wieder zurück – kein verstecktes Zweitfeld. `satzSetzen` ersetzt nur die eigenen
+  Zeilen und lässt fremde Sätze stehen; `satzHolen` erkennt auch die alte Schreibweise „unter **dem**
+  Einstand“. Vor dem Speichern prüft `fehltWas()` in der Sprache der gewählten Art („Trage bei
+  ‚Kaufen ab Zuversicht‘ eine Zahl ein“) – sonst meldete der Server nur „Schreibe dem Agenten
+  mindestens einen Satz“, und wer einen Lern-Agenten baut, sucht dann ein Satzfeld, das er gar nicht
+  braucht.
 - Reiter **„KI-Agent“** (`wwwroot/boerse/spiel/agent.js`, Server `Services/Boerse/BoersenSpielAgent.cs`,
   Satzübersetzer `Services/Boerse/BoersenAgentSatz.cs`, Probelauf `Services/Boerse/BoersenSpielProbelauf.cs`,
   alle `partial class BoersenSpiel`): handelt EIN Wertpapier nach **Sätzen, die der Nutzer schreibt** –
@@ -854,7 +882,7 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Der Probelauf stellt der Trefferquote der Signale die **Grundrate** gegenüber und nennt die Spanne,
   in der die Zuversicht lag – ohne diese Gegenrechnung ist die Trefferquote wertlos.
 - **Q-Lerner** (`Services/Boerse/BoersenQAgent.cs`, Einstellungen `BoersenAgent.Q`, aktiv bei
-  `BoersenAgent.Art == "q"`): dritte Betriebsart – tabellarisches Q-Learning statt Vorhersage. Die Lage
+  `BoersenAgent.Art == "q"`): eigene Agenten-Art – tabellarisches Q-Learning statt Vorhersage. Die Lage
   wird in 360 Klassen eingeteilt (Trend 5 × Schwankung 3 × Lage in der Spanne 3 × hält/hält nicht ×
   Gewinnklasse 4); zu jeder Lage drei Q-Werte für halten/kaufen/verkaufen. Gelernt wird durch
   Durchspielen des Lernfensters (ε-greedy von 0,35 auf 0,03, α 0,1, γ 0,95), **Belohnung ist die

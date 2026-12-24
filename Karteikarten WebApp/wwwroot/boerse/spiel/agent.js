@@ -196,7 +196,8 @@
           <td class="click-sym" data-s="${esc(a.symbol)}" style="cursor:pointer"><div class="name">${esc(a.name)}</div><div class="sub">${esc(a.symbol)}</div></td>
           <td class="r">${k == null ? '–' : px(k, w)}</td>
           <td class="r">${px(a.refPrice, w)}<div class="sub">${dt(a.refAt, false)}</div></td>
-          <td class="regeln">${a.art === 'q' ? `<div class="regel q">
+          <td class="regeln"><div class="typ-marke">${esc(typInfo(typVon(a)).name)}</div>
+            ${a.art === 'q' ? `<div class="regel q">
               <span class="w">Q-Lerner entscheidet</span>
               ${a.q?.aktion ? `<b>jetzt: ${esc(a.q.aktion)}</b>` : '<span class="muted">noch nicht gelernt</span>'}
               ${a.q?.hinweis ? `<span class="neg">${esc(a.q.hinweis)}</span>` : ''}
@@ -216,14 +217,16 @@
           <td class="${n.cls}">${esc(n.text)}</td>
           <td><div class="acts">
             <button class="btn small ghost" data-act="toggle">${a.active ? 'Pausieren' : 'Fortsetzen'}</button>
-            <button class="btn small ghost" data-act="probe" title="Diesen Agenten vollständig auf alte Kurse anwenden – mit Sätzen, Einsatz, Stufen, Verkaufsanteil und beiden Lernern">Probelauf</button>
+            <button class="btn small ghost" data-act="probe" title="Diesen Agenten vollständig auf alte Kurse anwenden – mit Sätzen, Einsatz, Stufen, Verkaufsanteil und seinem Lerner">Auf alte Kurse loslassen</button>
             <button class="btn small ghost" data-act="pegeln" title="Bezugskurs auf den aktuellen Kurs setzen">Neu einpegeln</button>
             <button class="btn small ghost" data-act="edit">Sätze ändern</button>
             <button class="btn small danger" data-act="del">Löschen</button></div></td></tr>`;
       }).join('')
-      : `<tr class="empty-row"><td colspan="9">Noch kein Agent. Lege einen an und schreibe ihm Sätze – zum Beispiel:
-           „Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt“ und
-           „Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt“.</td></tr>`;
+      : `<tr class="empty-row"><td colspan="9">Noch kein Agent. Beim Anlegen wählst du zuerst, welcher der drei
+           es sein soll: <b>Satz-Agent</b> (du schreibst die Regeln, zum Beispiel „Kaufen, wenn der Kurs 3 Prozent
+           unter dem letzten Kauf liegt“), <b>Q-Lerner</b> (entscheidet selbst, du gibst nur eine Notbremse mit)
+           oder <b>Lern-Agent</b> (kauft ab einer Zuversicht, die du festlegst). Danach siehst du nur noch die
+           Felder, die zu ihm gehören.</td></tr>`;
     $$('#agentTable td.click-sym').forEach(td => td.onclick = () => openSymbol(td.dataset.s));
     $$('#agentTable tr[data-id]').forEach(tr => {
       const a = liste.find(x => x.id === tr.dataset.id);
@@ -493,13 +496,89 @@
   }
 
   /* ───────── Lern-Agent: Einstellungsblock (Dialog und Probelauf teilen ihn sich) ───────── */
+  /* ───────── Die drei Agenten-Arten ─────────
+     Im Datenmodell gibt es nur zwei Schalter: „art“ (saetze oder q) und „lernen.aktiv“. Daraus
+     ergeben sich die drei Agenten, die der Nutzer auseinanderhalten soll. Diese Übersetzung steht
+     genau hier und sonst nirgends – jede Stelle, die wissen will, womit sie es zu tun hat, fragt
+     typVon(). So kann kein Fenster eine andere Meinung über denselben Agenten haben. */
+  const TYPEN = [
+    {
+      id: 'saetze', name: 'Satz-Agent', kurz: 'Du schreibst die Regeln.',
+      info: 'Er macht genau das, was in seinen Sätzen steht – sonst nichts. Nichts wird gelernt, nichts geschätzt: '
+        + 'Du kannst jederzeit nachrechnen, warum er gehandelt hat.',
+    },
+    {
+      id: 'q', name: 'Q-Lerner', kurz: 'Lernt durch Ausprobieren.',
+      info: 'Er spielt das Lernfenster tausendfach durch und merkt sich zu jeder Lage, ob halten, kaufen oder '
+        + 'verkaufen sich dort gelohnt hat. Kaufen und Verkaufen entscheidet er allein – du gibst ihm nur eine '
+        + 'Notbremse mit.',
+    },
+    {
+      id: 'lernen', name: 'Lern-Agent', kurz: 'Schätzt aus ähnlichen Lagen.',
+      info: 'Er sucht in der Vergangenheit Lagen wie die heutige und zählt, wie oft der Kurs danach gestiegen ist. '
+        + 'Heraus kommt eine Zuversicht von 0 bis 100 Prozent; gekauft wird ab deiner Schwelle, verkauft nach '
+        + 'Gewinnziel und Verlustgrenze.',
+    },
+  ];
+  const typVon = a => (a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
+  const typInfo = id => TYPEN.find(t => t.id === id) || TYPEN[0];
+
+  /* ───────── Einfache Zahlen ⇄ Sätze ─────────
+     Die beiden Lerner brauchen nur zwei, drei Schwellen. Die schreibt die Oberfläche als ganz
+     normale Sätze ins Textfeld – nicht in ein verstecktes Feld daneben. Damit gibt es weiterhin
+     nur eine Wahrheit (die Sätze), der Anfänger sieht bloß Zahlen, und wer mag, ändert dieselben
+     Sätze von Hand weiter. */
+  const SATZBAU = {
+    ziel: {
+      bau: p => `Verkaufen, wenn der Kurs ${inNum(p)} Prozent über meinem Einstand liegt`,
+      ist: z => /^verkaufen/i.test(z) && /über[\s\S]{0,12}einstand/i.test(z),
+    },
+    verlust: {
+      bau: p => `Verkaufen, wenn der Kurs ${inNum(p)} Prozent unter meinem Einstand liegt`,
+      ist: z => /^verkaufen/i.test(z) && /unter[\s\S]{0,12}einstand/i.test(z),
+    },
+    zuversicht: {
+      bau: p => `Kaufen, wenn die Zuversicht über ${inNum(p)} Prozent liegt`,
+      ist: z => /zuversicht/i.test(z),
+    },
+  };
+  const satzProzent = z => {
+    const m = z.replace(',', '.').match(/(\d+(?:\.\d+)?)\s*prozent/i);
+    return m ? +m[1] : 0;
+  };
+  /** Liest eine Schwelle aus den vorhandenen Sätzen (0 = kein solcher Satz). */
+  const satzHolen = (feld, k) => {
+    const z = feld.value.split('\n').map(x => x.trim()).find(x => x && SATZBAU[k].ist(x));
+    return z ? satzProzent(z) : 0;
+  };
+  /** Schreibt Schwellen ins Textfeld: ersetzt die eigenen Zeilen, lässt alle anderen stehen. */
+  function satzSetzen(feld, werte) {
+    let zeilen = feld.value.split('\n').map(z => z.trim()).filter(Boolean);
+    const neu = [];
+    for (const [k, p] of Object.entries(werte)) {
+      zeilen = zeilen.filter(z => !SATZBAU[k].ist(z));
+      if (p > 0) neu.push(SATZBAU[k].bau(p));
+    }
+    const verkauf = z => /^verkaufen/i.test(z);
+    feld.value = [...neu.filter(verkauf), ...zeilen, ...neu.filter(z => !verkauf(z))].join('\n');
+  }
+
   const LERNVORGABE = { aktiv: false, verfahren: 'regression', horizont: 5, ziel: 2, lernfenster: 500, nachbarn: 25, neuAlle: 20 };
 
-  function lernBlock(id, l = {}) {
+  /**
+   * Die Einstellungen des Lern-Agenten. Mit schalter=false (im Agenten-Dialog, wo die Art schon
+   * oben gewählt ist) entfällt das Ein-/Ausschalten: Das Kästchen bleibt als unsichtbares Feld
+   * stehen, damit lernLesen() überall gleich funktioniert.
+   */
+  function lernBlock(id, l = {}, schalter = true) {
     const v = { ...LERNVORGABE, ...(l || {}) };
-    return `<details class="lernbox" id="${id}Box" ${v.aktiv ? 'open' : ''}>
-      <summary>Lern-Agent – aus dem Kursverlauf selbst eine Zuversicht bilden</summary>
-      <label class="check"><input type="checkbox" id="${id}An" ${v.aktiv ? 'checked' : ''}> Lernen einschalten</label>
+    const auf = schalter ? ['details', `class="lernbox" id="${id}Box" ${v.aktiv ? 'open' : ''}`]
+      : ['div', `class="lernbox" id="${id}Box"`];
+    return `<${auf[0]} ${auf[1]}>
+      ${schalter
+        ? `<summary>Lern-Agent – aus dem Kursverlauf selbst eine Zuversicht bilden</summary>
+           <label class="check"><input type="checkbox" id="${id}An" ${v.aktiv ? 'checked' : ''}> Lernen einschalten</label>`
+        : `<input type="checkbox" id="${id}An" checked hidden>`}
       <p class="muted" style="font-size:12.5px">Der Agent rechnet aus den bisherigen Kursen sechs Merkmale aus
         (Rendite über 1, 5 und 20 Takte, Schwankungsbreite, Lage in der Spanne, Abstand zum Schnitt) und lernt an der
         eigenen Vergangenheit, wie oft der Kurs nach so einer Lage das Ziel erreicht hat. Heraus kommt die
@@ -527,7 +606,7 @@
       <small class="hint">Ein Takt ist im laufenden Spiel ein Börsentag, im Probelauf der dort gewählte Takt.
         Erwarte nicht zu viel: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt dem Ergebnis
         deshalb immer „nur halten“ und die Grundrate gegenüber.</small>
-    </details>`;
+    </${auf[0]}>`;
   }
 
   /* ───────── Q-Lerner: Einstellungsblock ───────── */
@@ -642,20 +721,57 @@
       ${a.symbol ? `<p><b>${esc(a.name || a.symbol)}</b> <span class="muted">${esc(a.symbol)}</span></p>`
         : `<label class="field"><span>Wertpapier</span><div class="search-box"><input id="agSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. MSCI World" autocomplete="off"><div class="search-results" id="agTreffer"></div></div></label>
            <p class="muted" id="agGewaehlt">Noch nichts gewählt.</p>`}
-      <label class="field"><span>Wer entscheidet?</span>
-        <select id="agArt">
-          <option value="saetze" ${(a.art || 'saetze') !== 'q' ? 'selected' : ''}>Deine Sätze (Satz-Agent)</option>
-          <option value="q" ${a.art === 'q' ? 'selected' : ''}>Der Q-Lerner – deine Verkaufssätze bleiben als Notbremse</option>
-        </select>
-        <small class="hint" id="agArtInfo"></small>
-      </label>
-      <label class="field"><span>Seine Sätze – ein Satz je Zeile</span>
-        <textarea id="agSaetze" rows="5" spellcheck="false" placeholder="Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt&#10;Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt">${esc(saetze)}</textarea>
-        <small class="hint">Verkaufssätze haben Vorrang. Greifen mehrere Sätze derselben Seite, gilt der oberste.</small>
-      </label>
-      ${baukasten('ag')}
-      <div class="chips links" id="agBeispiele">${beispielKnoepfe('agSaetze')}</div>
-      <div class="satz-deutung" id="agDeutung"></div>
+      <div class="field"><span class="feld-kopf">Welcher Agent soll das sein?</span>
+        <div class="typ-wahl" id="agTypWahl">${TYPEN.map(x => `
+          <button type="button" class="typ-karte" data-typ="${x.id}">
+            <b>${esc(x.name)}</b><span>${esc(x.kurz)}</span></button>`).join('')}</div>
+        <small class="hint" id="agTypInfo"></small>
+      </div>
+
+      <div class="typ-block" id="agBlockSaetze" hidden>
+        <div id="agSlotSaetze"></div>
+      </div>
+
+      <div class="typ-block" id="agBlockQ" hidden>
+        ${qBlock('agQ', a.q)}
+        <label class="field"><span>Notbremse: verkaufen, wenn der Kurs … unter dem Einstand liegt</span>
+          <div class="input-row"><input id="agQVerlust" type="text" inputmode="decimal" value="0"><span class="unit">%</span></div>
+          <small class="hint">Mehr musst du dem Q-Lerner nicht mitgeben – alles andere entscheidet er selbst.
+            <b>0 heißt: keine Notbremse.</b> Sie ist das Einzige, was ihn überstimmt.</small></label>
+        <details class="lernbox"><summary>Sätze selbst schreiben (für Fortgeschrittene)</summary>
+          <p class="muted" style="font-size:12.5px;margin-top:0">Im Q-Betrieb ruhen alle Kaufsätze – es wirken nur
+            Verkaufssätze, und zwar als Notbremse vor seiner Entscheidung.</p>
+          <div id="agSlotQ"></div></details>
+      </div>
+
+      <div class="typ-block" id="agBlockLernen" hidden>
+        ${lernBlock('agLern', a.lernen, false)}
+        <div class="row2">
+          <label class="field"><span>Kaufen ab Zuversicht</span>
+            <div class="input-row"><input id="agLernSchwelle" type="text" inputmode="decimal" value="0"><span class="unit">%</span></div></label>
+          <label class="field"><span>Gewinnziel über dem Einstand</span>
+            <div class="input-row"><input id="agLernGewinn" type="text" inputmode="decimal" value="0"><span class="unit">%</span></div></label>
+          <label class="field"><span>Verlustgrenze unter dem Einstand</span>
+            <div class="input-row"><input id="agLernVerlust" type="text" inputmode="decimal" value="0"><span class="unit">%</span></div></label>
+        </div>
+        <small class="hint">Diese drei Zahlen sind seine ganzen Sätze; <b>0 schaltet eine davon ab</b>. Eine Schwelle
+          um 60 bis 70 Prozent ist üblich – wo die Zuversicht bei diesem Papier überhaupt liegt, sagt dir der
+          Probelauf. Ohne Gewinnziel und Verlustgrenze kauft er nur und verkauft nie.</small>
+        <details class="lernbox"><summary>Sätze selbst schreiben (für Fortgeschrittene)</summary>
+          <div id="agSlotLernen"></div></details>
+      </div>
+
+      <div id="agSatzBlock">
+        <label class="field"><span>Seine Sätze – ein Satz je Zeile</span>
+          <textarea id="agSaetze" rows="5" spellcheck="false" placeholder="Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt&#10;Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt">${esc(saetze)}</textarea>
+          <small class="hint">Verkaufssätze haben Vorrang. Greifen mehrere Sätze derselben Seite, gilt der oberste.</small>
+        </label>
+        ${baukasten('ag')}
+        <div class="chips links" id="agBeispiele">${beispielKnoepfe('agSaetze')}</div>
+        <div class="satz-deutung" id="agDeutung"></div>
+      </div>
+
+      <h3 class="dialog-h3">Geld und Stufen</h3>
       <div class="row2">
         <label class="field"><span>Einsatz je Stufe in ${esc(w)} (inkl. Gebühr)</span><input id="agBetrag" type="text" inputmode="decimal" value="${a.amount ? inNum(a.amount) : '100'}"></label>
         <label class="field"><span>Stufen (wie oft nachkaufen)</span><select id="agStufen">${
@@ -675,11 +791,6 @@
         </select>
         <small class="hint" id="agArtHinweis"></small>
       </label>
-      ${lernBlock('agLern', a.lernen)}
-      <details class="lernbox" id="agQBox" ${a.art === 'q' ? 'open' : ''}>
-        <summary>Q-Lerner – Einstellungen</summary>
-        ${qBlock('agQ', a.q)}
-      </details>
       <details class="lernbox" id="agTrainBox">
         <summary>Antrainieren – Vorschläge aus alten Kursen rechnen</summary>
         <p class="muted" style="font-size:12.5px;margin-top:0">Rechnet mit genau den Werten, die oben in den Feldern
@@ -693,16 +804,7 @@
             <option value="5">Letzte 5 Jahre</option></select></label>
           ${taktFeld('agTrainTakt', '1d', 'Takt')}
         </div>
-        <div class="chips links">
-          <button type="button" class="chip" data-train="mix">Sätze durchmischen – Vorlage rechnen</button>
-          <button type="button" class="chip" data-train="qmix">Q-Lerner durchmischen</button>
-          <button type="button" class="chip" data-train="lernmix">Lern-Agent durchmischen</button>
-        </div>
-        <div class="chips links">
-          <button type="button" class="chip" data-train="saetze">Nur die drei Schwellen</button>
-          <button type="button" class="chip" data-train="q">Nur Q-Fenster und Durchgänge</button>
-          <button type="button" class="chip" data-train="lernen">Nur Verfahren und Horizont</button>
-        </div>
+        <div class="chips links" id="agTrainChips"></div>
         <div id="agTrainErgebnis"></div>
       </details>
       <div class="agent-vorschau" id="agVorschau"></div>
@@ -721,14 +823,67 @@
     };
     $('#agModus').onchange = artHinweis; artHinweis();
 
-    const werHinweis = () => {
-      const q = $('#agArt').value === 'q';
-      $('#agArtInfo').textContent = q
-        ? 'Der Q-Lerner entscheidet über Kauf und Verkauf. Deine Verkaufssätze gelten weiter als Notbremse (zum Beispiel eine Verlustgrenze), deine Kaufsätze ruhen.'
-        : 'Es gelten allein deine Sätze. Die Zuversicht des Lern-Agenten kannst du in einem Satz verwenden, wenn du das Lernen einschaltest.';
-      $('#agQBox').open = q || $('#agQBox').open;
+    /* ── Die Art des Agenten ──
+       Sichtbar ist immer nur der Block, der zu ihr gehört. Das Satzfeld wandert dabei mit: Es gibt
+       im ganzen Dialog nur eines, also kann es auch keine zwei Fassungen derselben Sätze geben. */
+    let typ = typVon(a);
+    const BLOECKE = { saetze: 'agBlockSaetze', q: 'agBlockQ', lernen: 'agBlockLernen' };
+    const SLOTS = { saetze: 'agSlotSaetze', q: 'agSlotQ', lernen: 'agSlotLernen' };
+    const TRAIN = {
+      saetze: [['mix', 'Alles durchmischen – fertige Vorlage'], ['saetze', 'Nur die drei Schwellen']],
+      q: [['qmix', 'Alles durchmischen – fertige Vorlage'], ['q', 'Nur Lernfenster und Durchgänge']],
+      lernen: [['lernmix', 'Alles durchmischen – fertige Vorlage'], ['lernen', 'Nur Verfahren und Horizont']],
     };
-    $('#agArt').onchange = werHinweis; werHinweis();
+
+    function typSetzen(neu, vonHand = false) {
+      // Beim Wechsel von Hand den Zuversichts-Satz entfernen, wenn gar kein Lern-Agent mehr dahinter
+      // steht – er könnte sonst nie greifen. Beim bloßen Öffnen des Dialogs wird nichts angefasst.
+      if (vonHand && neu !== 'lernen' && typ === 'lernen') satzSetzen($('#agSaetze'), { zuversicht: 0 });
+      typ = neu;
+      $$('#agTypWahl .typ-karte').forEach(b => b.classList.toggle('an', b.dataset.typ === typ));
+      Object.entries(BLOECKE).forEach(([k, id]) => { $('#' + id).hidden = k !== typ; });
+      $('#' + SLOTS[typ]).appendChild($('#agSatzBlock'));
+      $('#agTypInfo').textContent = typInfo(typ).info;
+      einfachFuellen();
+      trainKnoepfe();
+      deuten();
+    }
+
+    // Zahlenfelder aus den vorhandenen Sätzen füllen …
+    function einfachFuellen() {
+      const f = $('#agSaetze');
+      if (typ === 'q') $('#agQVerlust').value = inNum(satzHolen(f, 'verlust'));
+      if (typ === 'lernen') {
+        $('#agLernSchwelle').value = inNum(satzHolen(f, 'zuversicht'));
+        $('#agLernGewinn').value = inNum(satzHolen(f, 'ziel'));
+        $('#agLernVerlust').value = inNum(satzHolen(f, 'verlust'));
+      }
+    }
+
+    // … und umgekehrt: Wer eine Zahl ändert, ändert damit den zugehörigen Satz.
+    function einfachSchreiben() {
+      const f = $('#agSaetze');
+      if (typ === 'q') satzSetzen(f, { verlust: parseNum($('#agQVerlust').value) || 0 });
+      if (typ === 'lernen') {
+        satzSetzen(f, {
+          ziel: parseNum($('#agLernGewinn').value) || 0,
+          verlust: parseNum($('#agLernVerlust').value) || 0,
+          zuversicht: parseNum($('#agLernSchwelle').value) || 0,
+        });
+      }
+      deuten();
+    }
+
+    function trainKnoepfe() {
+      $('#agTrainChips').innerHTML = TRAIN[typ].map(([k, n]) =>
+        `<button type="button" class="chip" data-train="${k}">${esc(n)}</button>`).join('');
+      $('#agTrainErgebnis').innerHTML = '';
+      trainVerdrahten();
+    }
+
+    ['agQVerlust', 'agLernSchwelle', 'agLernGewinn', 'agLernVerlust']
+      .forEach(id => { $('#' + id).oninput = einfachSchreiben; });
+    $$('#agTypWahl .typ-karte').forEach(b => b.onclick = () => typSetzen(b.dataset.typ, true));
 
     let timerSatz;
     const deuten = () => {
@@ -739,6 +894,8 @@
     deuten();
     beispieleVerdrahten($('#agBeispiele'), $('#agSaetze'), deuten);
     baukastenVerdrahten('ag', $('#agSaetze'), deuten);
+    qProfileVerdrahten('agQ');
+    typSetzen(typ);
 
     function vorschau() {
       const b = parseNum($('#agBetrag').value), st = +$('#agStufen').value;
@@ -780,9 +937,7 @@
       };
     }
 
-    qProfileVerdrahten('agQ');
     taktVerdrahten('agTrainTakt');
-    trainVerdrahten();
 
     function trainVerdrahten() {
       $$('#agTrainBox .chip[data-train]').forEach(b => b.onclick = async () => {
@@ -1066,21 +1221,18 @@
         $('#agQNeuAlle').value = v.neuAlle;
         if ($('#agQProfil')) $('#agQProfil').value = '';
         qProfileVerdrahten('agQ');
-        $('#agQBox').open = true;
-        if ($('#agArt').value !== 'q') { $('#agArt').value = 'q'; werHinweis(); }
         was2 = 'Q-Einstellungen, Stufen, Verkaufsanteil und Notbremse';
       } else if (art === 'lernmix') {
-        $('#agLernAn').checked = true;
         $('#agLernVerfahren').value = v.verfahren;
         $('#agLernHorizont').value = v.horizont;
         $('#agLernZiel').value = inNum(v.ziel);
         $('#agLernFenster').value = v.lernfenster;
         $('#agLernNachbarn').value = v.nachbarn;
         $('#agLernNeuAlle').value = v.neuAlle;
-        if ($('#agArt').value === 'q') { $('#agArt').value = 'saetze'; werHinweis(); }
-        was2 = 'Lern-Einstellungen, Sätze, Stufen und Verkaufsanteil';
+        was2 = 'Lern-Einstellungen, Schwellen, Stufen und Verkaufsanteil';
       }
-      deuten();
+      // typSetzen füllt danach die einfachen Zahlenfelder aus genau diesen Sätzen.
+      typSetzen(art === 'qmix' ? 'q' : art === 'lernmix' ? 'lernen' : 'saetze');
       toast('Vorlage eingesetzt', was2 + ' – noch nicht gespeichert', 'ok');
     }
 
@@ -1098,13 +1250,8 @@
         $('#agQNeuAlle').value = e.neuAlle;
         if ($('#agQProfil')) $('#agQProfil').value = '';
         qProfileVerdrahten('agQ');
-        if ($('#agArt').value !== 'q' && confirm('Soll der Q-Lerner auch gleich entscheiden dürfen?')) {
-          $('#agArt').value = 'q';
-          werHinweis();
-        }
         toast('Einstellung eingesetzt', 'Noch nicht gespeichert', 'ok');
       } else {
-        $('#agLernAn').checked = true;
         $('#agLernVerfahren').value = e.verfahren;
         $('#agLernHorizont').value = e.horizont;
         $('#agLernZiel').value = inNum(e.ziel);
@@ -1112,13 +1259,43 @@
         $('#agLernNachbarn').value = e.nachbarn;
         $('#agLernNeuAlle').value = e.neuAlle;
         if (welches === 'lernsatz') {
-          const zeilen = $('#agSaetze').value.split('\n').map(z => z.trim()).filter(Boolean);
-          if (!zeilen.some(z => z.toLowerCase().includes('zuversicht'))) zeilen.push(e.satz);
-          $('#agSaetze').value = zeilen.join('\n');
+          satzSetzen($('#agSaetze'), { zuversicht: e.schwelle });
+          einfachFuellen();
           deuten();
         }
         toast('Einstellung eingesetzt', 'Noch nicht gespeichert', 'ok');
       }
+    }
+
+    // Was aus der gewählten Art im Datenmodell wird – einmal hier, für Speichern und Probelauf.
+    const artWerte = () => ({
+      art: typ === 'q' ? 'q' : 'saetze',
+      lernen: { ...lernLesen('agLern'), aktiv: typ === 'lernen' },
+      q: qLesen('agQ'),
+    });
+
+    /* Vor dem Absenden in der Sprache der gewählten Art prüfen. Ohne das meldet der Server bloß
+       „Schreibe dem Agenten mindestens einen Satz“ – und wer gerade einen Lern-Agenten baut, sucht
+       dann vergeblich ein Satzfeld, das er gar nicht braucht. */
+    function fehltWas() {
+      const zeilen = $('#agSaetze').value.split('\n').map(z => z.trim()).filter(Boolean);
+      const hat = pruef => zeilen.some(z => SATZBAU[pruef].ist(z));
+      if (typ === 'lernen') {
+        if (!hat('zuversicht')) {
+          return 'Trage bei „Kaufen ab Zuversicht“ eine Zahl ein – zum Beispiel 65. Sonst weiß der Lern-Agent nicht, '
+            + 'ab wann er kaufen soll.';
+        }
+        if (!hat('ziel') && !hat('verlust')) {
+          return 'Trage ein Gewinnziel oder eine Verlustgrenze ein. Ohne beides würde der Agent nur kaufen und nie '
+            + 'wieder verkaufen.';
+        }
+        return '';
+      }
+      if (typ === 'saetze' && !zeilen.length) {
+        return 'Schreibe dem Satz-Agenten mindestens einen Satz. Die Beispiel-Knöpfe unter dem Feld setzen dir einen '
+          + 'ein, den du dann nur noch änderst.';
+      }
+      return '';
     }
 
     $('#agProbe').onclick = () => {
@@ -1126,7 +1303,7 @@
         symbol, name: symName, saetze: $('#agSaetze').value,
         amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
         verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
-        art: $('#agArt').value, lernen: lernLesen('agLern'), q: qLesen('agQ'),
+        ...artWerte(),
       };
       closeModal();
       probeFuellen(daten);
@@ -1134,8 +1311,10 @@
 
     $('#agSpeichern').onclick = async () => {
       if (!symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-      const art = $('#agModus').value;
-      if (art === 'auto' && !confirm('Der Agent handelt dann ohne Rückfrage. Wirklich so?')) return;
+      const fehlt = fehltWas();
+      if (fehlt) { toast(typInfo(typ).name + ': da fehlt noch etwas', fehlt, 'err'); return; }
+      const modus = $('#agModus').value;
+      if (modus === 'auto' && !confirm('Der Agent handelt dann ohne Rückfrage. Wirklich so?')) return;
       try {
         const r = await api.post('/api/agent', {
           id: a.id, symbol,
@@ -1143,10 +1322,8 @@
           amount: parseNum($('#agBetrag').value),
           maxSteps: +$('#agStufen').value,
           verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
-          mode: art, active: a.active ?? true,
-          art: $('#agArt').value,
-          lernen: lernLesen('agLern'),
-          q: qLesen('agQ'),
+          mode: modus, active: a.active ?? true,
+          ...artWerte(),
         });
         closeModal();
         toast(neu ? 'Agent angelegt' : 'Agent gespeichert', neu ? 'Eingepegelt bei ' + px(r.refPrice, base()) : symName || '', 'ok');
@@ -1270,14 +1447,18 @@
     if (d.takt) taktSetzen('pbTakt', d.takt);
     if (d.lernen) {
       probeLern = { ...LERNVORGABE, ...d.lernen };
-      $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern);
+      $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern, false);
     }
     if (d.q) {
       probeQ = { ...QVORGABE, ...d.q };
       $('#pbQBox').outerHTML = qBlock('pbQ', probeQ);
       qProfileVerdrahten('pbQ');
     }
-    if (d.art) { probeArt = d.art; $('#pbArt').value = d.art; probeArtHinweis(); }
+    if (d.art || d.lernen) {
+      probeArt = typVon({ art: d.art, lernen: d.lernen });
+      $('#pbArt').value = probeArt;
+      probeArtHinweis();
+    }
     probeKopf();
     probeDeuten();
     if (view !== 'agent') setView('agent');
@@ -1303,12 +1484,14 @@
       : '<span class="muted">Noch kein Wertpapier gewählt.</span>';
   }
 
+  // Im Probelauf wird dieselbe Art gewählt wie beim Agenten – und es ist auch nur deren Block sichtbar.
   function probeArtHinweis() {
-    const q = $('#pbArt').value === 'q';
-    $('#pbQWrap').open = q || $('#pbQWrap').open;
-    $('#pbArtInfo').textContent = q
-      ? 'Der Q-Lerner entscheidet; deine Verkaufssätze wirken als Notbremse, Kaufsätze ruhen. Ohne Sätze entscheidet er allein.'
-      : 'Es gelten allein deine Sätze.';
+    const typ = $('#pbArt').value;
+    $('#pbQWrap').hidden = typ !== 'q';
+    $('#pbLernWrap').hidden = typ !== 'lernen';
+    $('#pbArtInfo').textContent = typInfo(typ).info
+      + (typ === 'q' ? ' Im Satzfeld wirken hier nur Verkaufssätze.'
+        : typ === 'lernen' ? ' Schreibe dafür einen Satz „Kaufen, wenn die Zuversicht über … Prozent liegt“.' : '');
   }
 
   let probeTimer;
@@ -1340,11 +1523,9 @@
           <div class="input-row"><input id="pbVerkaufAnteil" type="text" inputmode="decimal" value="100">
           <span class="unit">%</span></div></label>
       </div>
-      <label class="field"><span>Wer entscheidet?</span>
-        <select id="pbArt">
-          <option value="saetze">Deine Sätze (Satz-Agent)</option>
-          <option value="q">Der Q-Lerner – Verkaufssätze bleiben als Notbremse</option>
-        </select><small class="hint" id="pbArtInfo"></small></label>
+      <label class="field"><span>Welcher Agent?</span>
+        <select id="pbArt">${TYPEN.map(x => `<option value="${x.id}">${esc(x.name)} – ${esc(x.kurz)}</option>`).join('')}</select>
+        <small class="hint" id="pbArtInfo"></small></label>
       <label class="field"><span>Die Sätze – ein Satz je Zeile</span>
         <textarea id="pbSaetze" rows="4" spellcheck="false">Verkaufen, wenn der Kurs 6 Prozent über meinem Einstand liegt
 Verkaufen, wenn der Kurs 10 Prozent unter dem Einstand liegt
@@ -1352,8 +1533,8 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <div class="chips links" id="pbBeispiele">${beispielKnoepfe('pbSaetze')}</div>
       ${baukasten('pb')}
       <div class="satz-deutung" id="pbDeutung"></div>
-      ${lernBlock('pbLern', probeLern)}
-      <details class="lernbox" id="pbQWrap"><summary>Q-Lerner – Einstellungen</summary>${qBlock('pbQ', probeQ)}</details>
+      <div id="pbLernWrap" hidden>${lernBlock('pbLern', probeLern, false)}</div>
+      <div id="pbQWrap" hidden>${qBlock('pbQ', probeQ)}</div>
       <div class="btns"><button class="btn" id="pbStarten">Probelauf starten</button></div>`;
 
     probeKopf();
@@ -1408,8 +1589,8 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           maxSteps: +$('#pbStufen').value,
           verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
           von: $('#pbVon').value, bis: $('#pbBis').value, takt: taktWert('pbTakt'),
-          art: $('#pbArt').value,
-          lernen: lernLesen('pbLern'),
+          art: $('#pbArt').value === 'q' ? 'q' : 'saetze',
+          lernen: { ...lernLesen('pbLern'), aktiv: $('#pbArt').value === 'lernen' },
           q: qLesen('pbQ'),
         });
         probeErgebnis(r);
