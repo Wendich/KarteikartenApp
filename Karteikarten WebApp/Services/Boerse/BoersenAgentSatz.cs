@@ -13,8 +13,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// Der Nutzer liest gegen, bevor etwas gehandelt wird. Vier Dinge stehen in jedem Satz:
 ///
 ///   1. Was tun      – kaufen oder verkaufen
-///   2. Woran messen – Einstand, Bezugskurs, letzter Kauf, Tagesveränderung, Jahreshoch/-tief
-///                     oder ein fester Kurs
+///   2. Woran messen – Einstand, Bezugskurs, letzter Kauf, Tagesveränderung, ein frei gewählter
+///                     Zeitraum („in den letzten 3 Tagen“), Jahreshoch/-tief oder ein fester Kurs
 ///   3. Wohin        – über/plus oder unter/minus
 ///   4. Wie viel     – Prozent oder ein Kurs; beim Verkauf zusätzlich der Anteil („die Hälfte“),
 ///                     beim Kauf der Einsatz („für 200 Euro“)
@@ -34,10 +34,15 @@ public static partial class BoersenAgentSatz
         "Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt",
         "Kaufen, wenn der Kurs 3 Prozent unter dem Bezugskurs liegt",
         "Wenn der Kurs heute 4 Prozent minus macht, kaufen",
+        "Verkaufen, wenn der Kurs in den letzten 3 Tagen um 5 Prozent gestiegen ist",
+        "Kaufen, wenn der Kurs in den letzten 2 Wochen um 10 Prozent gefallen ist",
+        "Kaufen, wenn der Kurs in der letzten Stunde 2 Prozent verliert",
         "Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt",
         "Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt",
         "Verkaufen, wenn der Kurs über 180 liegt",
         "Kaufen, wenn der Kurs unter 120 fällt",
+        "Kaufen, wenn die Zuversicht über 60 Prozent liegt",
+        "Verkaufen, wenn die Zuversicht unter 40 Prozent liegt",
     ];
 
     // ───────────────────────────── Wörterbuch ─────────────────────────────
@@ -66,9 +71,53 @@ public static partial class BoersenAgentSatz
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:prozent|%)\s*(?:des|vom|der)\s*(?:bestand\w*|position|stuecke|anteile)")]
     private static partial Regex AnteilProzent();
 
+    /// <summary>„in den letzten 3 Tagen“, „seit 2 Wochen“, „innerhalb von 30 Minuten“, „in der letzten Stunde“.</summary>
+    [GeneratedRegex(@"\b(?:in|seit|binnen|innerhalb|waehrend)\b\s*(?:von\s+)?(?:den|der|dem|des|einer|einem|eine|ein)?\s*(?:letzten|letzte|vergangenen|vorigen)?\s*(\d+(?:[.,]\d+)?|einer|einem|eine|ein|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|elf|zwoelf)?\s*(sekunden|sekunde|minuten|minute|stunden|stunde|tagen|tage|tag|wochen|woche|monaten|monate|monat|jahren|jahre|jahr)\b")]
+    private static partial Regex Zeitfenster();
+
+    /// <summary>Zahlwörter, wie sie in „in zwei Wochen“ vorkommen.</summary>
+    private static readonly Dictionary<string, double> Zahlwoerter = new()
+    {
+        ["einer"] = 1, ["einem"] = 1, ["eine"] = 1, ["ein"] = 1, ["zwei"] = 2, ["drei"] = 3, ["vier"] = 4,
+        ["fuenf"] = 5, ["sechs"] = 6, ["sieben"] = 7, ["acht"] = 8, ["neun"] = 9, ["zehn"] = 10,
+        ["elf"] = 11, ["zwoelf"] = 12,
+    };
+
+    /// <summary>Wie viele Sekunden eine Einheit hat (Monat = 30 Tage, Jahr = 365 Tage).</summary>
+    private static readonly Dictionary<string, double> Einheiten = new()
+    {
+        ["sekunde"] = 1, ["sekunden"] = 1, ["minute"] = 60, ["minuten"] = 60, ["stunde"] = 3600, ["stunden"] = 3600,
+        ["tag"] = 86400, ["tage"] = 86400, ["tagen"] = 86400,
+        ["woche"] = 604800, ["wochen"] = 604800, ["monat"] = 2592000, ["monate"] = 2592000, ["monaten"] = 2592000,
+        ["jahr"] = 31536000, ["jahre"] = 31536000, ["jahren"] = 31536000,
+    };
+
+    /// <summary>Kürzester und längster Zeitraum, den der Kursdienst hergibt.</summary>
+    public const double MinFenster = 300;
+    public const double MaxFenster = 1095 * 86400.0;
+
+    /// <summary>„3 Tagen“, „einer Stunde“ – für den Klartext und die Oberfläche.</summary>
+    public static string FensterText(double sekunden)
+    {
+        (double teiler, string ein, string viele) = sekunden switch
+        {
+            < 3600 => (60, "einer Minute", "Minuten"),
+            < 86400 => (3600, "einer Stunde", "Stunden"),
+            < 604800 => (86400, "einem Tag", "Tagen"),
+            < 2592000 when sekunden % 604800 == 0 => (604800, "einer Woche", "Wochen"),
+            < 31536000 when sekunden % 2592000 == 0 => (2592000, "einem Monat", "Monaten"),
+            < 31536000 => (86400, "einem Tag", "Tagen"),
+            _ when sekunden % 31536000 == 0 => (31536000, "einem Jahr", "Jahren"),
+            _ => (86400, "einem Tag", "Tagen"),
+        };
+        var n = sekunden / teiler;
+        return Math.Abs(n - 1) < 1e-9 ? ein : $"{n.ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))} {viele}";
+    }
+
     /// <summary>Woran gemessen wird – die Reihenfolge ist die Rangfolge im Satz.</summary>
     private static readonly (string Mass, string[] Woerter)[] Masse =
     [
+        ("zuversicht", ["zuversicht", "zuversichtlich", "vertrauen", "sicherheit", "wahrscheinlichkeit", "prognose", "lernagent", "das modell", "die ki", "modellwert"]),
         ("einstand", ["einstand", "einstiegskurs", "einstiegspreis", "kaufkurs", "kaufpreis", "einkaufspreis", "einkaufskurs", "gekauft habe", "im plus", "im minus", "gewinn", "verlust"]),
         ("letzterkauf", ["letzten kauf", "letzter kauf", "letzte kauf", "letzten nachkauf", "letzten einstieg", "vorigen kauf", "letzte stufe", "letzten stufe"]),
         ("bezug", ["bezugskurs", "startkurs", "ausgangskurs", "eingepegelt", "pegelkurs", "pegel"]),
@@ -81,6 +130,8 @@ public static partial class BoersenAgentSatz
     public static string MassName(string mass) => mass switch
     {
         "tag" => "Tagesveränderung",
+        "zeitraum" => "Veränderung im Zeitraum",
+        "zuversicht" => "Zuversicht des Lern-Agenten",
         "einstand" => "eigener Einstand",
         "bezug" => "Bezugskurs",
         "letzterkauf" => "letzter eigener Kauf",
@@ -168,14 +219,34 @@ public static partial class BoersenAgentSatz
             }
         }
 
-        // 3. Woran wird gemessen? Ein ausdrückliches Wort schlägt „heute/aktuell“.
-        string? mass = null;
-        foreach (var (name, woerter) in Masse)
+        // 3. Steht ein Zeitraum im Satz („in den letzten 3 Tagen“)? Dann wird die Kursdifferenz über
+        //    genau diesen Zeitraum gemessen – und die Zahl des Zeitraums darf nicht als Schwelle gelten.
+        double fenster = 0;
+        var zm = Zeitfenster().Match(rest);
+        if (zm.Success)
         {
-            if (woerter.Any(w => rest.Contains(w, StringComparison.Ordinal))) { mass = name; break; }
+            var anzahlText = zm.Groups[1].Value;
+            var anzahl = anzahlText.Length == 0 ? 1
+                : Zahlwoerter.TryGetValue(anzahlText, out var zw) ? zw
+                : Zahl(anzahlText);
+            fenster = anzahl * Einheiten[zm.Groups[2].Value];
+            if (fenster < MinFenster)
+                throw new BoersenFehler("Der Zeitraum ist zu kurz – mindestens 5 Minuten, denn feinere Kurse gibt es nicht");
+            if (fenster > MaxFenster)
+                throw new BoersenFehler("Der Zeitraum ist zu lang – höchstens 3 Jahre");
+            rest = rest.Remove(zm.Index, zm.Length);
         }
 
-        // 4. Prozent oder fester Kurs?
+        // 4. Woran wird gemessen? Ein Zeitraum schlägt alles, ein ausdrückliches Wort schlägt „heute/aktuell“.
+        string? mass = null;
+        if (fenster > 0) mass = "zeitraum";
+        else
+            foreach (var (name, woerter) in Masse)
+            {
+                if (woerter.Any(w => rest.Contains(w, StringComparison.Ordinal))) { mass = name; break; }
+            }
+
+        // 5. Prozent oder fester Kurs?
         var pm = Prozent().Match(rest);
         if (pm.Success)
         {
@@ -186,27 +257,34 @@ public static partial class BoersenAgentSatz
             regel.Mass = mass ?? (seite == "sell" ? "einstand" : "letzterkauf");
             if (regel.Wert is <= 0 or > 500)
                 throw new BoersenFehler("Der Prozentwert im Satz muss zwischen 0,1 und 500 liegen");
+            if (regel.Mass == "zuversicht" && regel.Wert >= 100)
+                throw new BoersenFehler("Die Zuversicht liegt zwischen 0 und 100 Prozent");
         }
         else
         {
-            var zm = IrgendeineZahl().Match(rest);
-            if (!zm.Success)
+            var zahl = IrgendeineZahl().Match(rest);
+            if (!zahl.Success)
                 throw new BoersenFehler("Im Satz fehlt die Zahl – zum Beispiel „5 Prozent“ oder „über 180“");
-            regel.Wert = Zahl(zm.Groups[1].Value);
+            regel.Wert = Zahl(zahl.Groups[1].Value);
             regel.Absolut = true;
             regel.Mass = "kurs";
             if (regel.Wert <= 0) throw new BoersenFehler("Der Kurs im Satz muss größer als 0 sein");
+            if (mass is "zeitraum")
+                throw new BoersenFehler("Ein Zeitraum braucht einen Prozentwert – zum Beispiel „in den letzten 3 Tagen um 5 Prozent“");
+            if (mass is "zuversicht")
+                throw new BoersenFehler("Die Zuversicht ist ein Prozentwert – zum Beispiel „wenn die Zuversicht über 60 Prozent liegt“");
             if (mass is not null and not "tag")
                 throw new BoersenFehler($"„{MassName(mass)}“ und ein fester Kurs passen nicht zusammen – schreibe entweder einen Prozentwert oder nur den Kurs");
         }
 
-        // 5. Über oder unter? Ohne Richtungswort: Verkauf nach oben, Kauf nach unten.
+        // 6. Über oder unter? Ohne Richtungswort: Verkauf nach oben, Kauf nach unten.
         var sh = Stelle(Hoch(), rest);
         var st = Stelle(Tief(), rest);
         // Ohne Richtungswort ergibt die Vorgabe von selbst das Gemeinte: „kaufen … Jahreshoch“
         // meint unter dem Hoch, „verkaufen … Jahrestief“ über dem Tief.
         regel.Hoch = sh == int.MaxValue && st == int.MaxValue ? seite == "sell" : sh < st;
 
+        regel.Fenster = regel.Mass == "zeitraum" ? fenster : 0;
         regel.Id = Guid.NewGuid().ToString("N")[..8];
         regel.Klartext = Erklaeren(regel);
         return regel;
@@ -245,6 +323,8 @@ public static partial class BoersenAgentSatz
         var wann = r.Mass switch
         {
             "tag" => $"die Tagesveränderung bei {(r.Hoch ? "+" : "−")}{Pct(r.Wert)} Prozent oder {(r.Hoch ? "darüber" : "darunter")} steht",
+            "zeitraum" => $"der Kurs in den letzten {FensterText(r.Fenster)} um {Pct(r.Wert)} Prozent oder mehr {(r.Hoch ? "gestiegen" : "gefallen")} ist",
+            "zuversicht" => $"die Zuversicht des Lern-Agenten {(r.Hoch ? "über" : "unter")} {Pct(r.Wert)} Prozent liegt (dafür muss das Lernen eingeschaltet sein)",
             "kurs" => $"der Kurs {wohin} {Pct(r.Wert)} liegt",
             "einstand" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem eigenen Einstand liegt",
             "bezug" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem Bezugskurs liegt",

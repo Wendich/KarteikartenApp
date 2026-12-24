@@ -68,6 +68,43 @@ public sealed class BoersenAgentNotiz
 }
 
 /// <summary>
+/// Einstellungen des Lern-Agenten (Services/Boerse/BoersenLernAgent.cs). Das gelernte Modell selbst
+/// steht hier NICHT – es wird aus dem Kursverlauf immer wieder neu gelernt und liegt nur im
+/// Arbeitsspeicher. Gespeichert werden nur die Einstellungen und, zum Nachlesen, der letzte Stand.
+/// </summary>
+public sealed class BoersenLernen
+{
+    /// <summary>Nur wenn das an ist, bildet der Agent eine Zuversicht und Sätze darüber greifen.</summary>
+    public bool Aktiv { get; set; }
+    /// <summary>„regression“ (gewichtete Merkmale) oder „nachbarn“ (ähnlichste Lagen von früher).</summary>
+    public string Verfahren { get; set; } = "regression";
+    /// <summary>Wie viele Takte vorausgeschaut wird, ob das Ziel erreicht wird (1–60).</summary>
+    public int Horizont { get; set; } = 5;
+    /// <summary>Welcher Anstieg in Prozent innerhalb des Horizonts als Erfolg zählt.</summary>
+    public double Ziel { get; set; } = 2;
+    /// <summary>Wie viele Takte Vergangenheit gelernt werden (60–4000).</summary>
+    public int Lernfenster { get; set; } = 500;
+    /// <summary>Nur beim Verfahren „nachbarn“: wie viele ähnliche Lagen befragt werden.</summary>
+    public int Nachbarn { get; set; } = 25;
+    /// <summary>Im Probelauf: alle so viele Takte wird das Modell neu gelernt und mitgeschoben.</summary>
+    public int NeuAlle { get; set; } = 20;
+
+    // Nur zum Nachlesen in der Oberfläche
+    /// <summary>Zuletzt geschätzte Zuversicht in Prozent.</summary>
+    public double? Stand { get; set; }
+    /// <summary>Wann zuletzt gelernt wurde.</summary>
+    public double? Gelernt { get; set; }
+    /// <summary>Wie viele Proben im letzten Lernfenster lagen.</summary>
+    public int Proben { get; set; }
+    /// <summary>Anteil der Proben, bei denen das Ziel erreicht wurde (Grundrate, in Prozent).</summary>
+    public double Grundrate { get; set; }
+    /// <summary>Treffgenauigkeit im eigenen Lernfenster – sagt nichts über die Zukunft.</summary>
+    public double Treffgenauigkeit { get; set; }
+    /// <summary>Warum gerade nicht gelernt werden kann.</summary>
+    public string? Hinweis { get; set; }
+}
+
+/// <summary>
 /// Eine Regel des KI-Agenten, geschrieben als deutscher Satz („wenn der Kurs aktuell über 5 Prozent
 /// plus steht, verkaufen“). <c>BoersenAgentSatz.Lesen</c> übersetzt den Satz in diese Felder;
 /// gespeichert wird beides, damit der Nutzer seinen eigenen Wortlaut wiederfindet.
@@ -81,8 +118,13 @@ public sealed class BoersenAgentRegel
     public string Klartext { get; set; } = "";
     /// <summary>„buy“ oder „sell“.</summary>
     public string Side { get; set; } = "sell";
-    /// <summary>Woran gemessen wird: tag, einstand, bezug, letzterkauf, kurs, hoch52, tief52.</summary>
+    /// <summary>Woran gemessen wird: tag, zeitraum, einstand, bezug, letzterkauf, kurs, hoch52, tief52.</summary>
     public string Mass { get; set; } = "einstand";
+    /// <summary>
+    /// Bei <c>Mass = "zeitraum"</c>: die Länge des Zeitraums in Sekunden („in den letzten 3 Tagen“).
+    /// Gemessen wird dann die Kursdifferenz zwischen dem Kurs von damals und dem jetzigen.
+    /// </summary>
+    public double Fenster { get; set; }
     /// <summary>true: der Kurs muss über der Schwelle liegen, false: darunter.</summary>
     public bool Hoch { get; set; } = true;
     /// <summary>Prozentsatz oder – bei <see cref="Absolut"/> – ein Kurs in der Spielwährung.</summary>
@@ -97,6 +139,11 @@ public sealed class BoersenAgentRegel
     /// <summary>Wie oft dieser Satz schon gegriffen hat.</summary>
     public int Treffer { get; set; }
     public double? Zuletzt { get; set; }
+    /// <summary>
+    /// Zuletzt gemessener Wert in Prozent (nur bei <c>tag</c> und <c>zeitraum</c>) – damit in der
+    /// Tabelle steht, wie weit der Satz gerade von seiner Schwelle entfernt ist. Reine Anzeige.
+    /// </summary>
+    public double? Stand { get; set; }
 }
 
 /// <summary>
@@ -117,6 +164,12 @@ public sealed class BoersenAgent
     /// innerhalb einer Seite gilt der erste Satz, der greift.
     /// </summary>
     public List<BoersenAgentRegel> Regeln { get; set; } = [];
+
+    /// <summary>
+    /// Der Lern-Agent: bildet aus dem bisherigen Kursverlauf eine Zuversicht, über die sich dann
+    /// wieder Sätze schreiben lassen („Kaufen, wenn die Zuversicht über 60 Prozent liegt“).
+    /// </summary>
+    public BoersenLernen Lernen { get; set; } = new();
 
     // Die drei festen Bemaßungen von früher. Sie werden nur noch gelesen: alte Spielstände ohne
     // Sätze bekommen daraus beim ersten Laden ihre drei Sätze (BoersenAgentSatz.Nachruesten).

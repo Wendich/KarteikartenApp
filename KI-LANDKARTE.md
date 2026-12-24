@@ -824,7 +824,9 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   kein Sprachmodell, sondern ein fester Wortschatz, der jeden Satz in eine `BoersenAgentRegel` übersetzt
   und ihn in `Klartext` zurückerklärt („So verstehe ich das“, API `/boerse/api/agent/saetze`).
   Ein Satz hat vier Teile: kaufen/verkaufen · woran gemessen wird (`Mass`: `einstand`, `bezug`,
-  `letzterkauf`, `tag` = Tagesveränderung, `hoch52`, `tief52`, `kurs` = fester Kurs) · über oder unter
+  `letzterkauf`, `tag` = Tagesveränderung, `zeitraum` = Kursdifferenz über einen frei gewählten Zeitraum
+  (`Fenster` in Sekunden, 5 min bis 3 Jahre, „in den letzten 3 Tagen um 5 Prozent“),
+  `zuversicht` = Wert des Lern-Agenten, `hoch52`, `tief52`, `kurs` = fester Kurs) · über oder unter
   (`Hoch`) · Prozent oder Kurs; beim Verkauf zusätzlich `Anteil` („die Hälfte“), beim Kauf `Einsatz`
   („für 200 Euro“). Höchstens 8 Sätze je Agent. **Verkaufssätze haben Vorrang**, innerhalb einer Seite
   gilt der erste Satz (`AgentSchritt` → `RegelGrund`); der auslösende Satz steht wörtlich im Tagebuch.
@@ -839,13 +841,27 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   drei Sätze (`BoersenAgentSatz.Nachruesten`, aufgerufen in `BoersenSpiel.EintragAsync`/`AlleLadenAsync`).
   API: `/boerse/api/agent`, `/agent/loeschen`, `/agent/pegeln`, `/agent/vorschlag`, `/agent/saetze`,
   `/agent/probelauf`. Läuft im selben Motor wie die Sparpläne (alle 20 s, `AgentenAusfuehrenAsync`).
+- **Lern-Agent** (`Services/Boerse/BoersenLernAgent.cs`, Einstellungen `BoersenAgent.Lernen`): bildet aus
+  den Kerzen bis zum jetzigen Takt sechs Merkmale (Rendite 1/5/20 Takte, Schwankungsbreite, Lage in der
+  60-Takte-Spanne, Abstand zum 20er-Schnitt) und lernt an der eigenen Vergangenheit, wie oft danach das
+  Ziel (`Ziel` Prozent innerhalb von `Horizont` Takten) erreicht wurde. Ergebnis ist die **Zuversicht**
+  0–100, über die der Nutzer Sätze schreibt. Zwei Verfahren: `regression` (logistische Regression mit
+  Gradientenabstieg, Gewichte sind ablesbar) und `nachbarn` (k-nächste genormte Lagen).
+  **Rollendes Lernen ohne Blick in die Zukunft:** Das Lernfenster endet `Horizont` Takte vor dem
+  Entscheidungstakt, es werden nur Proben mit damals schon bekanntem Ausgang gelernt. Live wird auf
+  Tageskerzen gelernt (`BoersenKurse.TageskerzenAsync`, stündlich neu, Modelle im statischen
+  `LernModelle`-Speicher, NIE im Spielstand); im Probelauf alle `NeuAlle` Takte neu.
+  Der Probelauf stellt der Trefferquote der Signale die **Grundrate** gegenüber und nennt die Spanne,
+  in der die Zuversicht lag – ohne diese Gegenrechnung ist die Trefferquote wertlos.
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
   mit `period1`/`period2`; Takt 5m/15m/60m – nur die jüngste Vergangenheit – oder 1d/1wk/1mo beliebig weit zurück).
   **Kein Blick in die Zukunft:** je Takt wird ein `Kurs`-Schnappschuss nur aus den Kerzen 0..i gebaut
   (Schlusskurs, Tagesveränderung gegen den letzten Schluss eines früheren Tages, 52-Wochen-Hoch/-Tief
-  aus dem gesehenen Fenster), damit entscheidet derselbe `AgentSchritt` wie im Ernstfall; gehandelt wird
-  zum Schlusskurs desselben Takts. Ergebnis: Endwert, Rendite gegen „nur halten“, größter Rückschlag,
+  aus dem gesehenen Fenster, Zeitraum-Vergleichskurse per Binärsuche nur in den gesehenen Kerzen),
+  damit entscheidet derselbe `AgentSchritt` wie im Ernstfall; gehandelt wird zum Schlusskurs desselben
+  Takts. Vor dem gewählten Zeitraum wird so viel Vorlauf geladen, wie der längste Zeitraum-Satz und der
+  Lern-Agent brauchen; darin wird nur geschaut, nicht gehandelt. Ergebnis: Endwert, Rendite gegen „nur halten“, größter Rückschlag,
   Treffer je Satz, jeder einzelne Handel mit Begründung, Depotkurve. Ändert und speichert nichts.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)

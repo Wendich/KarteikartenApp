@@ -393,11 +393,11 @@ public static partial class BoersenKurse
     /// Intraday-Takte nur für die jüngste Vergangenheit; dann kommt eine leere Liste zurück.
     /// </summary>
     public static async Task<(List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufAsync(
-        string sym, double von, double bis, string intervall)
+        string sym, double von, double bis, string intervall, double ttl = 600)
     {
         var schluessel = $"{sym}|{intervall}|{(long)von}|{(long)bis}";
         var jetzt = Jetzt();
-        if (VerlaufCache.TryGetValue(schluessel, out var c) && jetzt - c.Ts < 600) return (c.Kerzen, c.Meta);
+        if (VerlaufCache.TryGetValue(schluessel, out var c) && jetzt - c.Ts < ttl) return (c.Kerzen, c.Meta);
         var d = await HoleJsonAsync($"{Basis}/v8/finance/chart/{Uri.EscapeDataString(sym)}"
             + $"?interval={intervall}&period1={(long)von}&period2={(long)bis}&includePrePost=false");
         if (!d.TryGetProperty("chart", out var chart) || !chart.TryGetProperty("result", out var res)
@@ -413,6 +413,48 @@ public static partial class BoersenKurse
     }
 
     private static readonly ConcurrentDictionary<string, (double Ts, List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufCache = new();
+
+    /// <summary>
+    /// Tageskerzen der letzten drei Jahre, eine Stunde zwischengespeichert. Der Zeitraum ist auf
+    /// ganze Tage gerundet, damit der Zwischenspeicher über den Tag hält und nicht bei jedem
+    /// Motordurchlauf eine neue Anfrage entsteht.
+    /// </summary>
+    public static async Task<List<Kerze>> TageskerzenAsync(string sym)
+    {
+        var heute = Math.Floor(Jetzt() / 86400) * 86400;
+        var (k, _) = await VerlaufAsync(sym, heute - 1100 * 86400, heute + 86400, "1d", ttl: 3600);
+        return k;
+    }
+
+    /// <summary>Die letzte Kerze, die nicht nach <paramref name="ziel"/> liegt (Liste ist aufsteigend).</summary>
+    private static double? SchlussVor(List<Kerze> kerzen, double ziel)
+    {
+        int lo = 0, hi = kerzen.Count - 1, treffer = -1;
+        while (lo <= hi)
+        {
+            var m = (lo + hi) / 2;
+            if (kerzen[m].Ts <= ziel) { treffer = m; lo = m + 1; }
+            else hi = m - 1;
+        }
+        return treffer >= 0 ? kerzen[treffer].Close : null;
+    }
+
+    /// <summary>
+    /// Der Kurs von vor <paramref name="sekunden"/> Sekunden, in der Handelswährung – die Grundlage
+    /// für Sätze mit Zeitraum („in den letzten 3 Tagen um 5 Prozent gefallen“). Kurze Zeiträume
+    /// kommen aus den Minutenkerzen, längere aus den Tageskerzen. null heißt: so weit reicht die
+    /// Kursreihe nicht, der Satz kann gerade nicht greifen.
+    /// </summary>
+    public static async Task<double?> KursVorAsync(string sym, double sekunden)
+    {
+        var ziel = Jetzt() - sekunden;
+        if (sekunden <= 2 * 86400)
+        {
+            var fein = await KerzenAsync(sym, ziel);
+            if (SchlussVor(fein, ziel) is double k) return k;
+        }
+        return SchlussVor(await TageskerzenAsync(sym), ziel);
+    }
 
     public static async Task<object> ChartAsync(string sym, string? zeitraum)
     {

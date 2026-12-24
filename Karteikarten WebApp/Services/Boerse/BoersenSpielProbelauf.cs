@@ -15,6 +15,10 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //
 //   • Kurs            = Schlusskurs der Kerze i (mehr weiß er nicht, auch nicht Hoch/Tief danach)
 //   • Tagesveränderung= gegen den letzten Schlusskurs eines früheren Kalendertags
+//   • Zeitraum-Sätze  = gegen eine bereits gesehene Kerze („in den letzten 3 Tagen“); damit solche
+//                       Sätze vom ersten Takt an greifen können, werden vor dem Zeitraum zusätzlich
+//                       so viele Kerzen geholt, wie der längste Satz braucht (Vorlauf). In dieser
+//                       Vorlaufzeit wird nur geschaut, nicht gehandelt.
 //   • 52-Wochen-Hoch/-Tief = Höchst-/Tiefstwert der bereits gesehenen Kerzen der letzten 365 Tage
 //
 // Gehandelt wird zum Schlusskurs derselben Kerze – also zu dem Kurs, den der Agent im Moment der
@@ -32,14 +36,16 @@ namespace Karteikarten_WebApp.Services.Boerse;
 public sealed partial class BoersenSpiel
 {
     /// <summary>Takt des Probelaufs: Anzeigename, Yahoo-Intervall, wie weit er zurückreicht (Tage).</summary>
-    private static readonly Dictionary<string, (string Name, string Intervall, int MaxTageZurueck)> Takte = new()
+    private static readonly Dictionary<string, (string Name, string Intervall, int MaxTageZurueck, double KalenderSek)> Takte = new()
     {
-        ["5m"] = ("5 Minuten", "5m", 55),
-        ["15m"] = ("15 Minuten", "15m", 55),
-        ["60m"] = ("1 Stunde", "60m", 700),
-        ["1d"] = ("1 Tag", "1d", 100_000),
-        ["1wk"] = ("1 Woche", "1wk", 100_000),
-        ["1mo"] = ("1 Monat", "1mo", 100_000),
+        // KalenderSek: wie viel Kalenderzeit ein Takt im Schnitt verbraucht (Nächte und Wochenenden
+        // eingerechnet) – nötig, um den Vorlauf des Lern-Agenten in einen Zeitraum umzurechnen.
+        ["5m"] = ("5 Minuten", "5m", 55, 1110),
+        ["15m"] = ("15 Minuten", "15m", 55, 3330),
+        ["60m"] = ("1 Stunde", "60m", 700, 12350),
+        ["1d"] = ("1 Tag", "1d", 100_000, 120_960),
+        ["1wk"] = ("1 Woche", "1wk", 100_000, 604_800),
+        ["1mo"] = ("1 Monat", "1mo", 100_000, 2_629_800),
     };
 
     private const int MaxKerzen = 20_000;
@@ -85,6 +91,11 @@ public sealed partial class BoersenSpiel
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
 
+        var lernen = LernenLesen(d["lernen"]) ?? new BoersenLernen();
+        var lernSaetze = regeln.Any(r => r.Mass == "zuversicht");
+        if (lernSaetze && !lernen.Aktiv)
+            throw new BoersenFehler("Ein Satz spricht von der Zuversicht – dafür muss das Lernen eingeschaltet sein");
+
         var taktSchluessel = Text(d, "takt") ?? "1d";
         if (!Takte.TryGetValue(taktSchluessel, out var takt))
             throw new BoersenFehler("Takt: 5m, 15m, 60m, 1d, 1wk oder 1mo");
@@ -95,17 +106,29 @@ public sealed partial class BoersenSpiel
         if (von < new DateTimeOffset(1970, 1, 2, 0, 0, 0, TimeSpan.Zero))
             throw new BoersenFehler("So weit zurück gibt es keine Kurse");
         if (bis > DateTimeOffset.UtcNow) bis = DateTimeOffset.UtcNow;
-        var tageZurueck = (DateTimeOffset.UtcNow - von).TotalDays;
+        // Vorlauf: so weit muss die Kursreihe vor dem Zeitraum beginnen – für Sätze mit Zeitraum,
+        // und für den Lern-Agenten, der erst einmal eine Vergangenheit zum Lernen braucht.
+        var vorlauf = regeln.Where(r => r.Mass == "zeitraum").Select(r => r.Fenster).DefaultIfEmpty(0).Max();
+        var lernTakte = lernen.Aktiv
+            ? BoersenLernAgent.Vorlauf + Math.Clamp(lernen.Lernfenster, 60, 4000) + Math.Clamp(lernen.Horizont, 1, 60)
+            : 0;
+        var lernVorlauf = lernTakte * takt.KalenderSek;
+        vorlauf = Math.Max(vorlauf, lernVorlauf);
+        var holenAb = von.AddSeconds(-vorlauf);
+
+        var tageZurueck = (DateTimeOffset.UtcNow - holenAb).TotalDays;
         if (tageZurueck > takt.MaxTageZurueck)
             throw new BoersenFehler($"Im Takt „{takt.Name}“ reicht der Kursdienst nur rund "
-                + $"{takt.MaxTageZurueck} Tage zurück. Für ältere Zeiträume den Takt „1 Tag“, „1 Woche“ oder „1 Monat“ wählen.");
+                + $"{takt.MaxTageZurueck} Tage zurück"
+                + (vorlauf > 0 ? $" – und deine Sätze brauchen davor noch {BoersenAgentSatz.FensterText(vorlauf)} Vorlauf" : "")
+                + ". Für ältere Zeiträume den Takt „1 Tag“, „1 Woche“ oder „1 Monat“ wählen.");
 
         // ── Kurse holen (einmal, danach sieht sie nur noch die Schleife) ──
         List<Kerze> kerzen;
         BoersenMeta meta;
         try
         {
-            (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym, von.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
+            (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym, holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
         if (kerzen.Count < 5)
@@ -113,13 +136,35 @@ public sealed partial class BoersenSpiel
         if (kerzen.Count > MaxKerzen) kerzen = kerzen.Skip(kerzen.Count - MaxKerzen).ToList();
         var fx = await BoersenKurse.FxAsync(meta.Currency, waehrung);
 
+        // Ab hier wird gehandelt; davor liegt nur der Vorlauf, den die Zeitraum-Sätze brauchen.
+        var vonTs = von.ToUnixTimeSeconds();
+        var beginn = kerzen.FindIndex(k => k.Ts >= vonTs);
+        if (beginn < 0) beginn = 0;
+        if (kerzen.Count - beginn < 5)
+            throw new BoersenFehler("Für diesen Zeitraum und Takt gibt es zu wenige Kurse – längeren Zeitraum oder gröberen Takt wählen");
+
         // ── Der Agent, wie er in diesem Probelauf gelebt hätte ──
         var agent = new BoersenAgent
         {
             Id = "probe", Symbol = sym, Name = meta.Name, Currency = meta.Currency,
             Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
-            Regeln = regeln, RefPrice = kerzen[0].Close * fx, RefAt = kerzen[0].Ts,
+            Regeln = regeln, RefPrice = kerzen[beginn].Close * fx, RefAt = kerzen[beginn].Ts,
+            Lernen = lernen,
         };
+
+        // Rollendes Lernen: Das Modell wird alle „NeuAlle“ Takte neu gelernt – immer nur an Proben,
+        // deren Ausgang zu diesem Takt schon feststand (BoersenLernAgent.Lernen).
+        var neuAlle = Math.Clamp(lernen.NeuAlle, 1, 250);
+        if (lernen.Aktiv && (kerzen.Count - beginn) / neuAlle > 500)
+            neuAlle = (int)Math.Ceiling((kerzen.Count - beginn) / 500.0);
+        BoersenLernModell? modell = null;
+        var zuletztGelernt = int.MinValue;
+        var lernDurchgaenge = 0;
+        double grundrateSumme = 0, genauigkeitSumme = 0;
+        // Spanne der Zuversicht: damit der Nutzer sieht, wo seine Schwelle überhaupt sinnvoll liegt
+        double zuvMin = double.MaxValue, zuvMax = double.MinValue, zuvSumme = 0;
+        var zuvAnzahl = 0;
+        var signale = new List<int>();          // Takte, an denen ein Zuversichts-Satz zum Kauf führte
 
         var geld = start;
         var gebuehren = 0.0;
@@ -133,6 +178,23 @@ public sealed partial class BoersenSpiel
         var fenster = new Queue<Kerze>();           // nur gesehene Kerzen der letzten 365 Tage
         double? vortagSchluss = null;
         var vortagTag = DateTimeOffset.FromUnixTimeSeconds((long)kerzen[0].Ts).UtcDateTime.Date;
+        var jetztIndex = 0;                          // bis hierher darf der Agent schauen
+
+        // Der Kurs von vor so vielen Sekunden – gesucht wird ausschließlich in den Kerzen, die der
+        // Agent bis zu diesem Takt gesehen hat. Reicht der Vorlauf nicht, kommt null zurück und der
+        // Satz greift einfach nicht.
+        double? KursVor(double sekunden)
+        {
+            var ziel = kerzen[jetztIndex].Ts - sekunden;
+            int lo = 0, hi = jetztIndex, gefunden = -1;
+            while (lo <= hi)
+            {
+                var m = (lo + hi) / 2;
+                if (kerzen[m].Ts <= ziel) { gefunden = m; lo = m + 1; }
+                else hi = m - 1;
+            }
+            return gefunden >= 0 ? kerzen[gefunden].Close : null;
+        }
         var bruch = s.Settings.Fractional || meta.Type == "CRYPTOCURRENCY";
 
         for (var i = 0; i < kerzen.Count; i++)
@@ -140,6 +202,7 @@ public sealed partial class BoersenSpiel
             var k = kerzen[i];
             var kurs = k.Close * fx;
             if (kurs <= 0) continue;
+            jetztIndex = i;
 
             // 52-Wochen-Fenster: ausschließlich aus bereits gesehenen Kerzen
             fenster.Enqueue(k);
@@ -167,14 +230,49 @@ public sealed partial class BoersenSpiel
                 W52l = tief52 > 0 ? tief52 : null,
             };
 
+            // Im Vorlauf nur schauen, nicht handeln
+            if (i < beginn) continue;
+
+            // Lern-Agent: Modell mitschieben und Zuversicht für genau diesen Takt schätzen
+            if (lernen.Aktiv)
+            {
+                if (modell is null || i - zuletztGelernt >= neuAlle)
+                {
+                    var neu = BoersenLernAgent.Lernen(kerzen, i, lernen, k.Ts);
+                    zuletztGelernt = i;
+                    if (neu is not null)
+                    {
+                        modell = neu;
+                        lernDurchgaenge++;
+                        grundrateSumme += neu.Grundrate;
+                        genauigkeitSumme += neu.Treffgenauigkeit;
+                    }
+                }
+                agent.Lernen.Stand = modell is null ? null : BoersenLernAgent.Schaetzen(modell, kerzen, i);
+                if (agent.Lernen.Stand is double zv)
+                {
+                    zuvMin = Math.Min(zuvMin, zv);
+                    zuvMax = Math.Max(zuvMax, zv);
+                    zuvSumme += zv;
+                    zuvAnzahl++;
+                }
+                if (modell is not null)
+                {
+                    agent.Lernen.Proben = modell.Anzahl;
+                    agent.Lernen.Grundrate = modell.Grundrate;
+                    agent.Lernen.Treffgenauigkeit = modell.Treffgenauigkeit;
+                }
+            }
+
             // Genau dieselbe Prüfung wie im Ernstfall
-            if (AgentSchritt(s, agent, kurs, q) is { } schritt)
+            if (AgentSchritt(s, agent, kurs, q, KursVor) is { } schritt)
             {
                 var regel = schritt.Regel;
                 regel.Treffer++;
                 regel.Zuletzt = k.Ts;
                 if (schritt.Seite == "buy")
                 {
+                    if (regel.Mass == "zuversicht") signale.Add(i);
                     var einsatz = regel.Einsatz ?? agent.Amount;
                     var stueck = AgentStueck(s, einsatz, kurs, meta.Type);
                     var brutto = stueck * kurs;
@@ -263,6 +361,50 @@ public sealed partial class BoersenSpiel
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - pkt[1]) / spitze * 100);
         }
 
+        // ── Nachträgliche Bewertung des Lern-Agenten ──
+        // Das hier schaut bewusst in die Zukunft – aber erst NACH dem Lauf und nur zur Bewertung,
+        // nie für eine Entscheidung: Wie oft ist das Ziel nach einem Kaufsignal wirklich erreicht
+        // worden, und wie oft wäre es ohne jedes Modell erreicht worden (Grundrate)?
+        object? lernErgebnis = null;
+        if (lernen.Aktiv)
+        {
+            var h = Math.Clamp(lernen.Horizont, 1, 60);
+            int Erreicht(int i)
+            {
+                if (i + h >= kerzen.Count || kerzen[i].Close <= 0) return -1;
+                var marke = kerzen[i].Close * (1 + lernen.Ziel / 100);
+                for (var j = i + 1; j <= i + h; j++) if (kerzen[j].High >= marke) return 1;
+                return 0;
+            }
+            var getroffen = signale.Select(Erreicht).Where(x => x >= 0).ToList();
+            var alle = Enumerable.Range(beginn, Math.Max(0, kerzen.Count - beginn)).Select(Erreicht).Where(x => x >= 0).ToList();
+            lernErgebnis = new
+            {
+                verfahren = lernen.Verfahren == "nachbarn" ? "ähnlichste Lagen von früher" : "gewichtete Merkmale",
+                horizont = lernen.Horizont,
+                ziel = lernen.Ziel,
+                lernfenster = lernen.Lernfenster,
+                neuAlle,
+                durchgaenge = lernDurchgaenge,
+                proben = agent.Lernen.Proben,
+                grundrateLernen = lernDurchgaenge > 0 ? grundrateSumme / lernDurchgaenge : 0,
+                genauigkeitLernen = lernDurchgaenge > 0 ? genauigkeitSumme / lernDurchgaenge : 0,
+                zuversichtVon = zuvAnzahl > 0 ? zuvMin : (double?)null,
+                zuversichtBis = zuvAnzahl > 0 ? zuvMax : (double?)null,
+                zuversichtSchnitt = zuvAnzahl > 0 ? zuvSumme / zuvAnzahl : (double?)null,
+                signale = signale.Count,
+                signaleBewertbar = getroffen.Count,
+                signalTreffer = getroffen.Count > 0 ? getroffen.Average() * 100 : (double?)null,
+                grundrate = alle.Count > 0 ? alle.Average() * 100 : (double?)null,
+                gewichte = modell is null ? [] : BoersenLernAgent.GewichteLesen(modell)
+                    .Select(g => new { name = g.Name, gewicht = g.Wert }),
+                hinweis = "„Trefferquote der Signale“ gegen „Grundrate“ lesen: Liegt die Trefferquote nicht "
+                    + "deutlich über der Grundrate, hat das Modell nichts gefunden, was es nicht ohnehin gäbe. "
+                    + "Die Treffgenauigkeit im Lernfenster sagt für sich genommen gar nichts – sie misst nur, "
+                    + "wie gut das Modell seine eigenen Lerndaten auswendig kann.",
+            };
+        }
+
         return new
         {
             symbol = sym,
@@ -278,7 +420,10 @@ public sealed partial class BoersenSpiel
             // So wurde gerechnet – gehört zum Ergebnis, damit niemand es für einen Blick in die Zukunft hält
             hinweis = $"Der Agent wurde {punkte.Count:N0} Mal gefragt (einmal je {takt.Name}) und sah dabei "
                 + "immer nur die Kurse bis zum jeweiligen Zeitpunkt. Gehandelt wurde zum Schlusskurs des Takts, "
-                + "Gebühren und Währung nach deinen Einstellungen. Dein Depot bleibt unberührt.",
+                + "Gebühren und Währung nach deinen Einstellungen. Dein Depot bleibt unberührt."
+                + (vorlauf > 0 ? $" Vor dem Zeitraum wurden zusätzlich {BoersenAgentSatz.FensterText(vorlauf)} Kurse "
+                    + "geladen, damit die Sätze mit Zeitraum vom ersten Takt an etwas zum Vergleichen haben; "
+                    + "gehandelt wurde darin nicht." : ""),
             start,
             endwert,
             rendite = start > 0 ? (endwert - start) / start * 100 : 0,
@@ -310,6 +455,7 @@ public sealed partial class BoersenSpiel
                 fee = h.Fee, round = h.Round, satz = h.Satz, reason = h.Reason, step = h.Step,
             }),
             handelGekuerzt = agent.Buys + agent.Sells > handel.Count,
+            lernen = lernErgebnis,
             punkte = Ausduennen(punkte),
         };
     }

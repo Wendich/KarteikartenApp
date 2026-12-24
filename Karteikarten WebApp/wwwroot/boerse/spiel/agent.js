@@ -11,7 +11,7 @@
   const LOGFARBE = { buy: 'pos', sell: '', ask: '', skip: 'muted', info: 'muted' };
   const LOGNAME = { buy: 'Kauf', sell: 'Verkauf', ask: 'Vorschlag', skip: 'Übersprungen', info: 'Hinweis' };
   const MASS = {
-    tag: 'Tagesveränderung', einstand: 'Einstand', bezug: 'Bezugskurs',
+    tag: 'Tagesveränderung', zeitraum: 'Zeitraum', zuversicht: 'Zuversicht', einstand: 'Einstand', bezug: 'Bezugskurs',
     letzterkauf: 'letzter Kauf', hoch52: '52-Wochen-Hoch', tief52: '52-Wochen-Tief', kurs: 'fester Kurs',
   };
 
@@ -20,11 +20,30 @@
   const einstand = a => (a.heldQty > 1e-9 ? a.heldCost / a.heldQty : null);
   const p2 = x => nf(1, 2).format(x);
 
+  /* „3 Tagen“, „einer Stunde“ – Gegenstück zu BoersenAgentSatz.FensterText */
+  function fensterText(sek) {
+    if (!sek) return '–';
+    const stufen = sek < 3600 ? [60, 'einer Minute', 'Minuten']
+      : sek < 86400 ? [3600, 'einer Stunde', 'Stunden']
+      : sek < 604800 ? [86400, 'einem Tag', 'Tagen']
+      : sek < 2592000 && sek % 604800 === 0 ? [604800, 'einer Woche', 'Wochen']
+      : sek < 31536000 && sek % 2592000 === 0 ? [2592000, 'einem Monat', 'Monaten']
+      : sek % 31536000 === 0 ? [31536000, 'einem Jahr', 'Jahren']
+      : [86400, 'einem Tag', 'Tagen'];
+    const n = sek / stufen[0];
+    return Math.abs(n - 1) < 1e-9 ? stufen[1] : `${nf(0, 2).format(n)} ${stufen[2]}`;
+  }
+
   /* ───────── Sätze in Kurse umrechnen – genau wie RegelGrund im Server ─────────
      Wichtig: dieselbe Rechnung, damit in der Tabelle steht, was der Agent wirklich prüft. */
   function regelZiel(a, r) {
     const q = quote(a);
     if (r.mass === 'tag') return { art: 'tag', ziel: r.hoch ? r.wert : -r.wert, ist: q.changePct ?? null };
+    // Der Zeitraum wird nur auf dem Server gemessen (er braucht die alten Kurse); „stand“ ist der
+    // zuletzt gemessene Wert und kommt mit dem Spielstand mit.
+    if (r.mass === 'zeitraum') return { art: 'tag', ziel: r.hoch ? r.wert : -r.wert, ist: r.stand ?? null, fenster: r.fenster };
+    // Zuversicht: kommt vom Lern-Agenten auf dem Server, liegt immer zwischen 0 und 100.
+    if (r.mass === 'zuversicht') return { art: 'zuversicht', ziel: r.wert, ist: a.lernen?.stand ?? null };
     if (r.absolut) return { art: 'kurs', bezug: null, ziel: r.wert };
     const fx = q.fx ?? 1;
     const bezug =
@@ -43,13 +62,14 @@
     if (r.side === 'sell' && !(a.heldQty > 1e-9)) return false;
     if (r.side === 'buy' && a.steps >= a.maxSteps) return false;
     const z = regelZiel(a, r);
+    if (z.art === 'zuversicht') return a.lernen?.aktiv && z.ist != null;
     return z.art === 'tag' ? z.ist != null : z.ziel != null;
   }
 
   function faellig(a, r) {
     if (!moeglich(a, r)) return false;
     const z = regelZiel(a, r);
-    if (z.art === 'tag') return r.hoch ? z.ist >= z.ziel : z.ist <= z.ziel;
+    if (z.art === 'tag' || z.art === 'zuversicht') return r.hoch ? z.ist >= z.ziel : z.ist <= z.ziel;
     const k = kurs(a);
     return k != null && (r.hoch ? k >= z.ziel : k <= z.ziel);
   }
@@ -57,7 +77,7 @@
   /* Wie weit ist der Kurs noch von diesem Satz entfernt (in Prozent)? */
   function abstand(a, r) {
     const z = regelZiel(a, r), k = kurs(a);
-    if (z.art === 'tag') return z.ist == null ? null : Math.abs(z.ziel - z.ist);
+    if (z.art === 'tag' || z.art === 'zuversicht') return z.ist == null ? null : Math.abs(z.ziel - z.ist);
     if (k == null || z.ziel == null) return null;
     return Math.abs(z.ziel - k) / k * 100;
   }
@@ -67,10 +87,14 @@
     const z = regelZiel(a, r);
     const f = faellig(a, r);
     const w = base();
-    const ziel = z.art === 'tag'
-      ? `${z.ziel >= 0 ? '+' : '−'}${p2(Math.abs(z.ziel))} % am Tag`
-      : (z.ziel == null ? 'noch kein Bezug' : px(z.ziel, w));
-    const ist = z.art === 'tag' && z.ist != null ? ` <span class="muted">(heute ${pct(z.ist)})</span>` : '';
+    const spanne = r.mass === 'zeitraum' ? 'in ' + fensterText(r.fenster) : 'am Tag';
+    const ziel = z.art === 'zuversicht'
+      ? `bei Zuversicht ${r.hoch ? 'über' : 'unter'} ${p2(z.ziel)} %`
+      : z.art === 'tag'
+        ? `${z.ziel >= 0 ? '+' : '−'}${p2(Math.abs(z.ziel))} % ${spanne}`
+        : (z.ziel == null ? 'noch kein Bezug' : px(z.ziel, w));
+    const ist = z.ist != null && (z.art === 'tag' || z.art === 'zuversicht')
+      ? ` <span class="muted">(jetzt ${z.art === 'zuversicht' ? p2(z.ist) + ' %' : pct(z.ist)})</span>` : '';
     return `<div class="regel ${r.side === 'buy' ? 'kauf' : 'verkauf'}${f ? ' faellig' : ''}${moeglich(a, r) ? '' : ' ruht'}">
       <span class="w">${r.side === 'buy' ? 'Kauft' : 'Verkauft'}</span>
       <b>${esc(ziel)}</b>${ist}
@@ -101,8 +125,11 @@
     offen.sort((x, y) => x[1] - y[1]);
     const [r, d] = offen[0];
     const z = regelZiel(a, r);
-    const ziel = z.art === 'tag' ? `${z.ziel >= 0 ? '+' : '−'}${p2(Math.abs(z.ziel))} % am Tag` : px(z.ziel, base());
-    return { text: `${r.side === 'buy' ? 'Kauf' : 'Verkauf'} bei ${ziel} – noch ${p2(d)} ${z.art === 'tag' ? 'Prozentpunkte' : '%'}`, cls: '' };
+    const ziel = z.art === 'zuversicht' ? `Zuversicht ${r.hoch ? 'über' : 'unter'} ${p2(z.ziel)} %`
+      : z.art === 'tag'
+        ? `${z.ziel >= 0 ? '+' : '−'}${p2(Math.abs(z.ziel))} % ${r.mass === 'zeitraum' ? 'in ' + fensterText(r.fenster) : 'am Tag'}`
+        : px(z.ziel, base());
+    return { text: `${r.side === 'buy' ? 'Kauf' : 'Verkauf'} bei ${ziel} – noch ${p2(d)} ${z.art === 'kurs' ? '%' : 'Prozentpunkte'}`, cls: '' };
   }
 
   /* ───────── Offene Vorschläge ───────── */
@@ -164,7 +191,10 @@
           <td class="r">${a.heldQty > 1e-9 ? `${qf(a.heldQty)}<div class="sub">Einstand ${px(ein, w)}</div>` : '<span class="muted">leer</span>'}
             <div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div></td>
           <td class="r"><span class="${cls(a.realized)}">${signed(a.realized)}</span><div class="sub">${a.buys} Käufe, ${a.sells} Verkäufe</div></td>
-          <td>${esc(ART[a.mode] || a.mode)}<div class="sub">${money(a.amount)} je Stufe</div></td>
+          <td>${esc(ART[a.mode] || a.mode)}<div class="sub">${money(a.amount)} je Stufe</div>
+            ${a.lernen?.aktiv ? `<div class="sub lern-stand">Zuversicht <b>${a.lernen.stand == null ? '–' : p2(a.lernen.stand) + ' %'}</b>
+              ${a.lernen.hinweis ? `<span class="neg">${esc(a.lernen.hinweis)}</span>`
+                : `<span class="muted">${nf(0).format(a.lernen.proben || 0)} Proben, Grundrate ${p2(a.lernen.grundrate || 0)} %</span>`}</div>` : ''}</td>
           <td class="${n.cls}">${esc(n.text)}</td>
           <td><div class="acts">
             <button class="btn small ghost" data-act="toggle">${a.active ? 'Pausieren' : 'Fortsetzen'}</button>
@@ -243,9 +273,14 @@
     'Verkaufen, wenn der Kurs 10 Prozent unter dem Einstand liegt',
     'Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt',
     'Wenn der Kurs heute 4 Prozent minus macht, kaufen',
+    'Verkaufen, wenn der Kurs in den letzten 3 Tagen um 5 Prozent gestiegen ist',
+    'Kaufen, wenn der Kurs in den letzten 2 Wochen um 10 Prozent gefallen ist',
+    'Kaufen, wenn der Kurs in der letzten Stunde 2 Prozent verliert',
     'Die Hälfte verkaufen, wenn der Kurs 12 Prozent über dem Einstand liegt',
     'Für 200 Euro kaufen, wenn der Kurs 15 Prozent unter dem Jahreshoch liegt',
     'Verkaufen, wenn der Kurs über 180 liegt',
+    'Kaufen, wenn die Zuversicht über 60 Prozent liegt',
+    'Verkaufen, wenn die Zuversicht unter 40 Prozent liegt',
   ];
   const beispielKnoepfe = id => BEISPIELE.map(b =>
     `<button type="button" class="chip" data-ziel="${id}" data-satz="${esc(b)}">+ ${esc(b)}</button>`).join('');
@@ -257,6 +292,54 @@
       nachher();
     });
   }
+
+  /* ───────── Lern-Agent: Einstellungsblock (Dialog und Probelauf teilen ihn sich) ───────── */
+  const LERNVORGABE = { aktiv: false, verfahren: 'regression', horizont: 5, ziel: 2, lernfenster: 500, nachbarn: 25, neuAlle: 20 };
+
+  function lernBlock(id, l = {}) {
+    const v = { ...LERNVORGABE, ...(l || {}) };
+    return `<details class="lernbox" id="${id}Box" ${v.aktiv ? 'open' : ''}>
+      <summary>Lern-Agent – aus dem Kursverlauf selbst eine Zuversicht bilden</summary>
+      <label class="check"><input type="checkbox" id="${id}An" ${v.aktiv ? 'checked' : ''}> Lernen einschalten</label>
+      <p class="muted" style="font-size:12.5px">Der Agent rechnet aus den bisherigen Kursen sechs Merkmale aus
+        (Rendite über 1, 5 und 20 Takte, Schwankungsbreite, Lage in der Spanne, Abstand zum Schnitt) und lernt an der
+        eigenen Vergangenheit, wie oft der Kurs nach so einer Lage das Ziel erreicht hat. Heraus kommt die
+        <b>Zuversicht</b> von 0 bis 100 – darüber schreibst du dann wieder Sätze:
+        <i>„Kaufen, wenn die Zuversicht über 60 Prozent liegt“</i>.
+        Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand.</p>
+      <div class="row2">
+        <label class="field"><span>Verfahren</span><select id="${id}Verfahren">
+          <option value="regression" ${v.verfahren !== 'nachbarn' ? 'selected' : ''}>Gewichtete Merkmale (zeigt, worauf es schaut)</option>
+          <option value="nachbarn" ${v.verfahren === 'nachbarn' ? 'selected' : ''}>Ähnlichste Lagen von früher</option>
+        </select></label>
+        <label class="field"><span>Horizont in Takten (wie weit vorausgeschaut wird)</span>
+          <input id="${id}Horizont" type="text" inputmode="numeric" value="${v.horizont}"></label>
+        <label class="field"><span>Ziel: Anstieg in Prozent, der als Erfolg zählt</span>
+          <input id="${id}Ziel" type="text" inputmode="decimal" value="${inNum(v.ziel)}"></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Lernfenster in Takten</span>
+          <input id="${id}Fenster" type="text" inputmode="numeric" value="${v.lernfenster}"></label>
+        <label class="field"><span>Ähnliche Lagen (nur beim zweiten Verfahren)</span>
+          <input id="${id}Nachbarn" type="text" inputmode="numeric" value="${v.nachbarn}"></label>
+        <label class="field"><span>Neu lernen alle … Takte (nur im Probelauf)</span>
+          <input id="${id}NeuAlle" type="text" inputmode="numeric" value="${v.neuAlle}"></label>
+      </div>
+      <small class="hint">Ein Takt ist im laufenden Spiel ein Börsentag, im Probelauf der dort gewählte Takt.
+        Erwarte nicht zu viel: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt dem Ergebnis
+        deshalb immer „nur halten“ und die Grundrate gegenüber.</small>
+    </details>`;
+  }
+
+  const lernLesen = id => ({
+    aktiv: $('#' + id + 'An').checked,
+    verfahren: $('#' + id + 'Verfahren').value,
+    horizont: parseNum($('#' + id + 'Horizont').value),
+    ziel: parseNum($('#' + id + 'Ziel').value),
+    lernfenster: parseNum($('#' + id + 'Fenster').value),
+    nachbarn: parseNum($('#' + id + 'Nachbarn').value),
+    neuAlle: parseNum($('#' + id + 'NeuAlle').value),
+  });
 
   /* ───────── Agent anlegen und ändern ───────── */
   function agentDialog(a = {}) {
@@ -285,6 +368,7 @@
         </select>
         <small class="hint" id="agArtHinweis"></small>
       </label>
+      ${lernBlock('agLern', a.lernen)}
       <div class="agent-vorschau" id="agVorschau"></div>
       <div class="btns">
         <button class="btn ghost" data-close>Abbrechen</button>
@@ -354,6 +438,7 @@
       const daten = {
         symbol, name: symName, saetze: $('#agSaetze').value,
         amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
+        lernen: lernLesen('agLern'),
       };
       closeModal();
       probeFuellen(daten);
@@ -370,6 +455,7 @@
           amount: parseNum($('#agBetrag').value),
           maxSteps: +$('#agStufen').value,
           mode: art, active: a.active ?? true,
+          lernen: lernLesen('agLern'),
         });
         closeModal();
         toast(neu ? 'Agent angelegt' : 'Agent gespeichert', neu ? 'Eingepegelt bei ' + px(r.refPrice, base()) : symName || '', 'ok');
@@ -393,7 +479,7 @@
   const TAGE = t => new Date(Date.now() + t * 86400000).toISOString().slice(0, 10);
   const datum = v => (typeof v === 'number' ? TAGE(v) : v);
 
-  let probeSymbol = null, probeName = null;
+  let probeSymbol = null, probeName = null, probeLern = { ...LERNVORGABE };
 
   let probeGebaut = false;
   function probeSicherstellen() {
@@ -409,6 +495,10 @@
     if (d.saetze != null) $('#pbSaetze').value = Array.isArray(d.saetze) ? d.saetze.join('\n') : d.saetze;
     if (d.amount) $('#pbBetrag').value = inNum(d.amount);
     if (d.maxSteps) $('#pbStufen').value = d.maxSteps;
+    if (d.lernen) {
+      probeLern = { ...LERNVORGABE, ...d.lernen };
+      $('#pbLernBox').outerHTML = lernBlock('pbLern', probeLern);
+    }
     probeKopf();
     probeDeuten();
     if (view !== 'agent') setView('agent');
@@ -466,6 +556,7 @@ Verkaufen, wenn der Kurs 10 Prozent unter dem Einstand liegt
 Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <div class="chips links" id="pbBeispiele">${beispielKnoepfe('pbSaetze')}</div>
       <div class="satz-deutung" id="pbDeutung"></div>
+      ${lernBlock('pbLern', probeLern)}
       <div class="btns"><button class="btn" id="pbStarten">Probelauf starten</button></div>`;
 
     probeKopf();
@@ -513,12 +604,38 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           start: parseNum($('#pbStart').value),
           maxSteps: +$('#pbStufen').value,
           von: $('#pbVon').value, bis: $('#pbBis').value, takt: $('#pbTakt').value,
+          lernen: lernLesen('pbLern'),
         });
         probeErgebnis(r);
       } catch (e) {
         $('#probeErgebnis').innerHTML = `<div class="neg">${esc(e.message)}</div>`;
       } finally { b.disabled = false; b.textContent = 'Probelauf starten'; }
     };
+  }
+
+  /* Wie sich der Lern-Agent geschlagen hat – mit der ehrlichen Gegenrechnung. */
+  function lernErgebnis(l) {
+    const besser = l.signalTreffer != null && l.grundrate != null ? l.signalTreffer - l.grundrate : null;
+    const karte = (t, v, sub = '') => `<div class="probe-karte"><div class="t">${t}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
+    return `<h3 class="probe-h3">Lern-Agent</h3>
+      <div class="probe-karten">
+        ${karte('Verfahren', esc(l.verfahren), `Ziel +${p2(l.ziel)} % in ${l.horizont} Takten`)}
+        ${karte('Zuversicht lag zwischen', l.zuversichtVon == null ? '–' : `${p2(l.zuversichtVon)} – ${p2(l.zuversichtBis)} %`,
+          l.zuversichtSchnitt == null ? '' : `im Schnitt ${p2(l.zuversichtSchnitt)} % – setze deine Schwelle in diese Spanne`)}
+        ${karte('Neu gelernt', `${nf(0).format(l.durchgaenge)}×`, `alle ${l.neuAlle} Takte, zuletzt ${nf(0).format(l.proben)} Proben`)}
+        ${karte('Kaufsignale', nf(0).format(l.signale), l.signaleBewertbar ? `${nf(0).format(l.signaleBewertbar)} davon bewertbar` : 'keines bewertbar')}
+        ${karte('Trefferquote der Signale', l.signalTreffer == null ? '–' : p2(l.signalTreffer) + ' %', 'Ziel danach wirklich erreicht')}
+        ${karte('Grundrate', l.grundrate == null ? '–' : p2(l.grundrate) + ' %', 'dasselbe an irgendeinem Takt')}
+        ${karte('Unterschied', besser == null ? '–' : `<span class="${cls(besser)}">${besser > 0 ? '+' : ''}${p2(besser)} Punkte</span>`,
+          besser == null ? '' : besser > 2 ? 'das Modell hat etwas gefunden' : 'im Rauschen – kein echter Vorteil')}
+      </div>
+      ${l.gewichte?.length ? `<div class="table-wrap"><table class="tbl">
+        <tr><th>Worauf das Modell schaut</th><th class="r">Gewicht</th></tr>
+        ${l.gewichte.map(g => `<tr><td>${esc(g.name)}</td>
+          <td class="r"><span class="${cls(g.gewicht)}">${nf(2, 3).format(g.gewicht)}</span></td></tr>`).join('')}
+      </table></div>` : ''}
+      <p class="muted hinweis">${esc(l.hinweis)} Treffgenauigkeit im eigenen Lernfenster: ${p2(l.genauigkeitLernen)} %
+        bei einer Grundrate von ${p2(l.grundrateLernen)} % – beides nur im Rückblick auf die Lerndaten.</p>`;
   }
 
   function probeErgebnis(r) {
@@ -545,6 +662,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <p class="muted hinweis">${esc(r.hinweis)}${r.fx !== 1 ? ` Umgerechnet von ${esc(r.handelswaehrung)} mit dem heutigen Kurs (${nf(2, 4).format(r.fx)}).` : ''}
         ${r.uebersprungen ? ` ${r.uebersprungen} Mal wurde ein Satz übersprungen${r.letzterHinweis ? ': ' + esc(r.letzterHinweis) : ''}.` : ''}</p>
       <div class="chart" id="probeChart"></div>
+      ${r.lernen ? lernErgebnis(r.lernen) : ''}
       <h3 class="probe-h3">Was welcher Satz bewirkt hat</h3>
       <div class="table-wrap"><table class="tbl">
         <tr><th>Satz</th><th>Seite</th><th class="r">Ausgelöst</th><th>So verstanden</th></tr>
