@@ -109,16 +109,21 @@ public sealed partial class BoersenSpiel
     {
         var (_, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
-        var art = Text(d, "art") switch { "q" => "q", "lernen" => "lernen", "mix" => "mix", _ => "saetze" };
+        var art = Text(d, "art") switch
+        {
+            "q" => "q", "lernen" => "lernen", "mix" => "mix",
+            "qmix" => "qmix", "lernmix" => "lernmix", _ => "saetze",
+        };
 
         var betrag = Pflicht(d["amount"], "Einsatz je Stufe");
         if (betrag is < 1 or > 1e9) throw new BoersenFehler("Der Einsatz je Stufe muss zwischen 1 und 1.000.000.000 liegen");
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var verkaufAnteil = Math.Clamp(Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100, 1, 100);
-        // Der Mischer probiert auch die Stufenzahl durch. Damit alle Pläne mit demselben Geld
+        // Die Mischer probieren auch die Stufenzahl durch. Damit alle Pläne mit demselben Geld
         // antreten, wird dort mit dem Startguthaben für die größte Stufenzahl gerechnet.
-        var start = Math.Max(betrag * (art == "mix" ? 8 : stufen) * 1.05, 100);
+        var mischStufen = art switch { "mix" => 8, "qmix" or "lernmix" => 6, _ => stufen };
+        var start = Math.Max(betrag * mischStufen * 1.05, 100);
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.25, 10);
 
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
@@ -128,6 +133,8 @@ public sealed partial class BoersenSpiel
         var groesstesFenster = art switch
         {
             "q" => (takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde).Max(k => k.Lernfenster),
+            "qmix" => QPfade(takt.Tagesliste, 0).Max(k => k.Lernfenster),
+            "lernmix" => LernPfade(0).Max(k => k.Lernfenster),
             "mix" => 0,
             "lernen" => 800,
             _ => 0,
@@ -135,6 +142,8 @@ public sealed partial class BoersenSpiel
         var bis = DateTimeOffset.UtcNow;
         var von = bis.AddDays(-jahre * 365);
         var wunschVorlauf = (BoersenLernAgent.Vorlauf + groesstesFenster + 61) * takt.KalenderSek;
+        // „beginn“ wird später auf den Vorlauf gezogen; bei den Mischern der Lerner muss davor
+        // genug Kursverlauf liegen, sonst lernt der erste Takt aus zu wenig Proben.
         var mindestVorlauf = (BoersenLernAgent.Vorlauf + 120) * takt.KalenderSek;
         var frueheste = bis.AddDays(-takt.MaxTageZurueck);
         string? hinweis = null;
@@ -185,6 +194,8 @@ public sealed partial class BoersenSpiel
             "q" => QVorschlag(),
             "lernen" => LernVorschlag(),
             "mix" => MischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
+            "qmix" => QMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
+            "lernmix" => LernMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             _ => SatzVorschlag(),
         };
 
@@ -254,6 +265,7 @@ public sealed partial class BoersenSpiel
         object QVorschlag()
         {
             var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+            var grund = BoersenQAgent.Grundlagen(kerzen);
             var werte = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[liste.Length];
             Parallel.For(0, liste.Length, i =>
             {
@@ -261,12 +273,12 @@ public sealed partial class BoersenSpiel
                 var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
                 werte[i] = (k.Name, k.Lernfenster, k.Episoden,
                     TrainingSpielen(s, kerzen, beginn, grenze, q, start, betrag, stufen, 0, meta.Type ?? "",
-                        takt.MaxLernen, verkaufAnteil));
+                        takt.MaxLernen, verkaufAnteil, grund));
             });
             var beste = werte.OrderByDescending(x => x.Lauf.Endwert).First();
             var gewaehlt = new BoersenQLernen { Lernfenster = beste.Lernfenster, Episoden = beste.Episoden, NeuAlle = 20 };
             var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, betrag, stufen, 0,
-                meta.Type ?? "", takt.MaxLernen, verkaufAnteil);
+                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund);
             return new
             {
                 gerechnet = liste.Length,

@@ -919,11 +919,36 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `BoersenAgentSatz.Lesen` gegengeprüft** (25 Sätze, Zeitraum-Wortlaut ausgeschrieben: „den letzten
   24 Stunden“ statt „dem letzten Tag“). Gemessen: 2,9 Mio Pläne auf 190 Kernen in 0,7 s (2 Jahre
   Tagestakt) bis 4,0 s (2 Jahre Stundentakt).
+- **Mischer der beiden Lerner** (`Services/Boerse/BoersenSpielMischerLerner.cs`, Betriebsarten
+  `qmix` und `lernmix`): dasselbe für Q-Lerner und Lern-Agenten. **Der Trick, der das bezahlbar
+  macht:** Was ein Lerner lernt, hängt nur an den Kursen und an seinen eigenen Einstellungen – nicht
+  daran, mit wie vielen Stufen oder welchem Verkaufsanteil man das Gelernte danach benutzt. Deshalb
+  zweigeteilt: **Lernpfad** (teuer, einmal je Einstellung) und **Nutzung** (fast umsonst, viele je
+  Pfad).
+  `qmix`: `QPfadSpielen` lernt einmal je Pfad und lässt **alle 120 Nutzungen** (Stufen ×
+  Verkaufsanteil × Notbremse) im Gleichschritt durch die Takte laufen – je Takt eine Entscheidung je
+  Nutzung, weil deren Bestand ein anderer ist. 288 Pfade (Lernfenster × Durchgänge × NeuAlle) ×
+  120 = 34 560 Pläne, gemessen 0,8 s.
+  `lernmix`: `ZuversichtReihe` erzeugt je Pfad **eine Zahl pro Takt**; darauf laufen 2880 Nutzungen
+  (Kaufschwelle × Gewinnziel × Verlustgrenze × Stufen × Verkaufsanteil) über das normale
+  `MischSpielen` mit `signal`-Parameter. Bis 512 Pfade × 2880 = 1,47 Mio Pläne; vier Rasterstufen,
+  weil ein Pfad je nach Verfahren und Fenster von Millisekunden bis Sekunden kostet. Gemessen
+  1,2–4,7 s. Die Reihen werden aufgehoben (bis 20 Mio Werte), sonst müssten die drei Vorlagen am
+  Ende neu lernen – das war der teuerste Einzelposten. Pfade laufen **teuerste zuerst**, sonst
+  wartet das Ende allein auf den langsamsten.
+  **Zwei Beschleunigungen im Unterbau, beide verhaltensgleich:** `BoersenQAgent.Grundlagen` rechnet
+  den kursabhängigen Teil der Lage **einmal je Kursreihe** vor statt bei jedem Lernschritt zweimal
+  (10× schneller, gemessen bei gleichem Ergebnis: gleiche Schritte, gleiche Lagen; `Lernen`,
+  `Entscheiden` und `TrainingSpielen` nehmen sie als optionalen Parameter `grund`, `Handlung` ist
+  die feldfreie Kurzform für Massenrechnungen). `BoersenLernAgent.Lernen(..., schnell: true)` lässt
+  die Treffgenauigkeit im eigenen Lernfenster weg – reine Anzeige, aber bei „ähnlichste Lagen“ das
+  Vielfache des Lernens selbst (bis 52× schneller).
 - **Antrainieren** (`Services/Boerse/BoersenSpielAntrainieren.cs`, Route
   `/boerse/api/agent/antrainieren`, Oberfläche im Agenten-Dialog `#agTrainBox` in `agent.js`):
-  rechnet **Vorschläge für die Felder** und ändert nichts. Vier Betriebsarten:
-  `mix` (der Satz-Mischer oben – liefert ganze **Vorlagen**: Sätze **und** Stufen **und**
-  Verkaufsanteil, dazu „Im Probelauf nachrechnen“),
+  rechnet **Vorschläge für die Felder** und ändert nichts. Sechs Betriebsarten – drei Mischer, die
+  ganze **Vorlagen** liefern (Einstellungen **und** Stufen **und** Verkaufsanteil **und** Sätze, dazu
+  „Im Probelauf nachrechnen“), und drei schnelle Teilrechnungen:
+  `mix` (der Satz-Mischer oben), `qmix`, `lernmix`,
   `saetze` (560 Kombinationen aus Gewinnziel × Nachkauf-Abstand × Verlustgrenze, gespielt von
   `SatzSpielen` – eine eigene schlanke Schleife ohne Parser, inhaltlich die drei Standardsätze;
   liefert „bestes Ergebnis“ und „ruhigste unter den guten“ als fertige Sätze),

@@ -281,13 +281,17 @@
           („für 200 Euro kaufen“) oder ein Anteil des eigenen Bestands („Nachkaufen von 50 Prozent des Bestands“).</p>
 
         <h3 class="hilfe-h3">Antrainieren <span class="muted">(Knopf im Agenten-Dialog – rechnet Vorschläge für die Felder)</span></h3>
-        <p class="muted">Im Dialog jedes Agenten klappt „Antrainieren“ auf. Du wählst Zeitraum und Takt und drückst auf
-          <b>Alles durchmischen</b>, <b>Nur die drei Schwellen</b>, <b>Q-Lerner</b> oder <b>Lern-Agent</b> – dann wird
-          gerechnet, mit genau den Werten, die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder
-          Druck rechnet neu.</p>
+        <p class="muted">Im Dialog jedes Agenten klappt „Antrainieren“ auf. Du wählst Zeitraum und Takt und drückst
+          auf einen der sechs Knöpfe – die drei oberen mischen alles durch und liefern eine fertige <b>Vorlage</b>,
+          die drei unteren rechnen nur einen Teil und sind dafür schneller. Gerechnet wird immer mit genau den Werten,
+          die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil). Jeder Druck rechnet neu.</p>
+        <p class="muted">Was eine Vorlage ist: <b>alles auf einmal</b>. Nicht nur „Lernfenster 250“, sondern
+          Lernfenster <i>und</i> Durchgänge <i>und</i> Stufen <i>und</i> Verkaufsanteil <i>und</i> die passenden
+          Sätze – so, wie sie zusammen gemessen wurden. Einzeln zusammengesuchte Bestwerte passen nämlich selten
+          zueinander.</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Knopf</th><th>Was gerechnet wird</th></tr>
-          <tr><td>Alles durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
+          <tr><td>Sätze durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
             Verlustgrenze (auch „aus“), Nachkauf-Abstand, gemessen am letzten Kauf <i>oder</i> am Bezugskurs, Nachkauf
             mit festem Einsatz <i>oder</i> als Anteil des Bestands, Schnellverkauf nach einem raschen Anstieg, Stufenzahl
             und Verkaufsanteil. Das läuft auf allen Kernen des Servers (zwei bleiben für die Website frei) und dauert
@@ -296,11 +300,26 @@
             zusätzlich gedrittelt, und es gewinnt der Plan, der in seinem schlechtesten Drittel am besten dasteht.
             Darunter steht, was die 100 besten Pläne gemeinsam haben – steht dort „52 von 100“, ist die Entscheidung
             ein Münzwurf.</td></tr>
+          <tr><td>Q-Lerner durchmischen</td><td>Bis zu <b>35 000 Pläne</b>: Lernfenster (80–1000 Takte,
+            im Stundentakt 400–4000), Durchgänge (25–250), wie oft neu gelernt wird (alle 10–80 Takte) – und dazu
+            jedes Mal die Stufenzahl, der Verkaufsanteil und die Notbremse. Der Trick, der das bezahlbar macht:
+            <b>Was der Q-Lerner lernt, hängt nur an den Kursen</b>, nicht daran, mit wie vielen Stufen man es
+            danach benutzt. Deshalb wird je Einstellung nur <i>einmal</i> gelernt, und die 120 Arten, das Gelernte
+            zu benutzen, laufen im Gleichschritt mit. Die Vorlage setzt Lernfenster, Durchgänge, Neu-Lernen,
+            Stufen, Verkaufsanteil und den Notbremsen-Satz auf einmal.</td></tr>
+          <tr><td>Lern-Agent durchmischen</td><td>Bis zu <b>1,5 Millionen Pläne</b>: Verfahren (gewichtete Merkmale
+            oder ähnlichste Lagen), Horizont (3–20 Takte), Lernziel (2–8 %), Lernfenster (200–1500), Zahl der
+            Nachbarn – und darauf die <b>Kaufschwelle</b> (ab wie viel Zuversicht gekauft wird, 50–85 %), das
+            Gewinnziel, die Verlustgrenze, die Stufenzahl und der Verkaufsanteil. Auch hier wird je Einstellung nur
+            einmal gelernt: Aus jeder entsteht eine <b>Zuversicht-Reihe</b> (eine Zahl je Takt), auf der die
+            tausende Benutzungsarten dann fast umsonst durchgerechnet werden. Die Vorlage setzt alle Felder des
+            Lern-Agenten und schreibt den passenden Satz „Kaufen, wenn die Zuversicht über x Prozent liegt“
+            gleich dazu.</td></tr>
           <tr><td>Nur die drei Schwellen</td><td>560 Kombinationen aus <b>Gewinnziel</b> (3–25 % über dem Einstand), <b>Nachkauf-Abstand</b> (1,5–10 % unter dem letzten Kauf) und <b>Verlustgrenze</b> (8–40 % unter dem Einstand). Du bekommst zwei Vorschläge: das beste Ergebnis und die ruhigste unter den guten (höchstens ein Viertel schlechter, aber kleinster Rückschlag) – jeweils als drei fertige Sätze zum Übernehmen.</td></tr>
-          <tr><td>Q-Lerner antrainieren</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
-          <tr><td>Lern-Agent antrainieren</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
+          <tr><td>Nur Q-Fenster und Durchgänge</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
+          <tr><td>Nur Verfahren und Horizont</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
         </table>
-        <p class="muted">Bei allen vieren gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
+        <p class="muted">Bei allen sechs gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
           Zeitraums entscheiden über den Vorschlag, auf dem letzten Drittel wird er einmal nachgerechnet. <b>Nur die
           zweite Zahl ist ehrlich.</b> Übernehmen füllt nur die Felder – gespeichert wird erst, wenn du unten auf
           Speichern drückst. Bei den Vorlagen aus dem Mischer gibt es daneben den Knopf <b>Im Probelauf nachrechnen</b>:

@@ -122,7 +122,13 @@ public static class BoersenLernAgent
     /// <paramref name="horizont"/> Takte davor – damit kennt das Modell nur Proben, deren Ausgang
     /// zum Entscheidungszeitpunkt bereits bekannt war. null heißt: zu wenig Verlauf zum Lernen.
     /// </summary>
-    public static BoersenLernModell? Lernen(IReadOnlyList<Kerze> k, int jetzt, BoersenLernen e, double zeit)
+    /// <param name="schnell">
+    /// Die Treffgenauigkeit im eigenen Lernfenster weglassen. Sie ist reine Anzeige – aber bei
+    /// „ähnlichste Lagen“ kostet sie ein Vielfaches des Lernens selbst, weil dafür jede Probe gegen
+    /// alle anderen verglichen wird. Der Mischer braucht sie nicht.
+    /// </param>
+    public static BoersenLernModell? Lernen(IReadOnlyList<Kerze> k, int jetzt, BoersenLernen e, double zeit,
+        bool schnell = false)
     {
         var horizont = Math.Clamp(e.Horizont, 1, 60);
         var letzte = jetzt - horizont - 1;              // letzte Probe mit bekanntem Ausgang
@@ -163,6 +169,7 @@ public static class BoersenLernAgent
                 Verfahren = "nachbarn", Mittel = mittel, Streuung = streuung, Proben = proben,
                 Nachbarn = nachbarn, Anzahl = proben.Count, Grundrate = grundrate, Gelernt = zeit,
             };
+            if (schnell) return modell;
             // Treffgenauigkeit im eigenen Lernfenster – die eigene Probe wird dabei übersprungen.
             var richtig = 0;
             for (var i = 0; i < proben.Count; i++)
@@ -190,8 +197,9 @@ public static class BoersenLernAgent
             achse -= schritt * ga / genormt.Count;
         }
         var treffer = 0;
-        for (var i = 0; i < genormt.Count; i++)
-            if ((Sigmoid(Skalar(gewichte, genormt[i]) + achse) >= 0.5 ? 1 : 0) == ys[i]) treffer++;
+        if (!schnell)
+            for (var i = 0; i < genormt.Count; i++)
+                if ((Sigmoid(Skalar(gewichte, genormt[i]) + achse) >= 0.5 ? 1 : 0) == ys[i]) treffer++;
 
         return new BoersenLernModell
         {

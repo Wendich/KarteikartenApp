@@ -68,6 +68,36 @@ public static class BoersenQAgent
         return ((((trend * VolaKlassen + vola) * LageKlassen + spanne) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
     }
 
+    /// <summary>
+    /// Der kursabhängige Teil der Lage (Trend, Schwankung, Lage in der Spanne) für jeden Takt –
+    /// einmal ausgerechnet statt bei jedem Lernschritt neu. <c>-1</c> heißt: zu wenig Verlauf.
+    ///
+    /// Das ist reine Rechenersparnis, kein neues Verhalten: <see cref="Merkmale"/> hängt nur an den
+    /// Kerzen und am Takt, nicht am Bestand. Beim Lernen wurde dieselbe Zahl bisher je Schritt
+    /// zweimal aus 80 Kerzen neu gebildet – bei 100 Durchgängen also hundertmal dasselbe.
+    /// </summary>
+    public static int[] Grundlagen(IReadOnlyList<Kerze> k)
+    {
+        var aus = new int[k.Count];
+        for (var i = 0; i < k.Count; i++)
+        {
+            if (BoersenLernAgent.Merkmale(k, i) is not double[] m) { aus[i] = -1; continue; }
+            var trend = m[1] switch { < -3 => 0, < -1 => 1, < 1 => 2, < 3 => 3, _ => 4 };
+            var vola = m[3] switch { < 1 => 0, < 2.5 => 1, _ => 2 };
+            var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
+            aus[i] = (trend * VolaKlassen + vola) * LageKlassen + spanne;
+        }
+        return aus;
+    }
+
+    /// <summary>Die vollständige Lage aus einer vorgerechneten Grundlage und dem eigenen Bestand.</summary>
+    public static int? Lage(int[] grund, int i, bool haelt, double gewinnPct)
+    {
+        if (i < 0 || i >= grund.Length || grund[i] < 0) return null;
+        var gewinn = !haelt ? 0 : gewinnPct switch { < -3 => 1, < 3 => 2, _ => 3 };
+        return (grund[i] * 2 + (haelt ? 1 : 0)) * GewinnKlassen + gewinn;
+    }
+
     /// <summary>Dieselbe Lage in Worten – damit im Tagebuch steht, warum er so entschieden hat.</summary>
     public static string LageText(int lage)
     {
@@ -97,13 +127,19 @@ public static class BoersenQAgent
     /// das ist der Sinn des rollenden Lernens und spart im Probelauf viel Rechenzeit.
     /// </param>
     /// <param name="episodenUeberschreiben">Weniger Durchgänge beim Nachlernen.</param>
+    /// <param name="grund">
+    /// Vorgerechnete Grundlagen (<see cref="Grundlagen"/>). Wer <c>Lernen</c> oft auf derselben
+    /// Kursreihe aufruft, reicht sie durch und spart sich das Nachrechnen.
+    /// </param>
     public static BoersenQModell? Lernen(IReadOnlyList<Kerze> k, int jetzt, BoersenQLernen e,
-        double gebuehrAnteil, double zeit, BoersenQModell? weiter = null, int? episodenUeberschreiben = null)
+        double gebuehrAnteil, double zeit, BoersenQModell? weiter = null, int? episodenUeberschreiben = null,
+        int[]? grund = null)
     {
         var letzte = Math.Min(jetzt - 1, k.Count - 1);
         var erste = Math.Max(Vorlauf, letzte - Math.Clamp(e.Lernfenster, 60, 4000) + 1);
         if (letzte - erste < 40) return null;
 
+        grund ??= Grundlagen(k);
         var episoden = Math.Clamp(episodenUeberschreiben ?? e.Episoden, 1, 1000);
         var q = new double[Lagen, Aktionen];
         var besuche = new int[Lagen];
@@ -130,7 +166,7 @@ public static class BoersenQAgent
                 var wertVorher = geld + stueck * kurs;
                 if (wertVorher <= 0) break;
                 var gewinnPct = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
-                if (Lage(k, i, haelt, gewinnPct) is not int lage) continue;
+                if (Lage(grund, i, haelt, gewinnPct) is not int lage) continue;
 
                 var aktion = zufall.NextDouble() < neugier
                     ? zufall.Next(Aktionen)
@@ -158,7 +194,7 @@ public static class BoersenQAgent
                 var belohnung = (wertNachher - wertVorher) / wertVorher * 100;
 
                 var gewinnNeu = haelt && einstand > 0 ? (naechsterKurs - einstand) / einstand * 100 : 0;
-                var naechsteLage = Lage(k, i + 1, haelt, gewinnNeu);
+                var naechsteLage = Lage(grund, i + 1, haelt, gewinnNeu);
                 var zukunft = naechsteLage is int nl ? Math.Max(q[nl, 0], Math.Max(q[nl, 1], q[nl, 2])) : 0;
 
                 q[lage, aktion] += Lernrate * (belohnung + Abzinsung * zukunft - q[lage, aktion]);
@@ -177,6 +213,17 @@ public static class BoersenQAgent
         };
     }
 
+    /// <summary>
+    /// Nur die Handlung (0 halten, 1 kaufen, 2 verkaufen) – ohne Q-Werte und ohne Worte. Für
+    /// Massenrechnungen wie den Mischer, wo jede Zuteilung eines Feldes ins Gewicht fällt.
+    /// Kennt er die Lage nicht, hält er.
+    /// </summary>
+    public static int Handlung(BoersenQModell m, int[] grund, int i, bool haelt, double gewinnPct)
+    {
+        if (Lage(grund, i, haelt, gewinnPct) is not int lage) return 0;
+        return m.Besuche[lage] > 0 ? Beste(m.Q, lage) : 0;
+    }
+
     private static int Beste(double[,] q, int lage)
     {
         var beste = 0;
@@ -190,9 +237,10 @@ public static class BoersenQAgent
     /// der Agent keine Erfahrung und es wird gehalten.
     /// </summary>
     public static (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? Entscheiden(
-        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct)
+        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, int[]? grund = null)
     {
-        if (Lage(k, i, haelt, gewinnPct) is not int lage) return null;
+        if ((grund is null ? Lage(k, i, haelt, gewinnPct) : Lage(grund, i, haelt, gewinnPct)) is not int lage)
+            return null;
         var werte = new[] { m.Q[lage, 0], m.Q[lage, 1], m.Q[lage, 2] };
         var besuche = m.Besuche[lage];
         var aktion = besuche > 0 ? Beste(m.Q, lage) : 0;

@@ -46,7 +46,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct MischPlan(
         double Ziel, double Verlust, double Nachkauf, bool AufLetztenKauf, double NachkaufAnteil,
         double SchnellProzent, double SchnellSek, string SchnellText, int SchnellTakte,
-        int Stufen, double VerkaufAnteil);
+        int Stufen, double VerkaufAnteil, double Schwelle = 0);
 
     /// <summary>Ergebnis eines Plans auf einem Abschnitt.</summary>
     /// <param name="MaxImMarkt">Wie viel Geld höchstens gleichzeitig im Markt war – das eigentliche Risiko.</param>
@@ -165,8 +165,12 @@ public sealed partial class BoersenSpiel
     /// durch. Dieselbe Rechnung wie im Ernstfall, nur ohne Parser: Verkaufssätze zuerst (Gewinnziel,
     /// dann Verlustgrenze, dann Schnellverkauf), danach der Nachkauf.
     /// </summary>
+    /// <param name="signal">
+    /// Die Zuversicht des Lern-Agenten je Takt (Lern-Mischer). Ist sie da, kauft der Plan nicht nach
+    /// einem Kursrückgang, sondern sobald die Zuversicht <c>p.Schwelle</c> erreicht.
+    /// </param>
     private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        in MischPlan p, double start, double einsatz, string typ)
+        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null)
     {
         var geld = start;
         double menge = 0, kosten = 0;
@@ -213,7 +217,10 @@ public sealed partial class BoersenSpiel
             if (stufe < p.Stufen)
             {
                 var messlatte = p.AufLetztenKauf ? letzterKauf ?? bezug : bezug;
-                if (messlatte > 0 && kurs <= messlatte * (1 - p.Nachkauf / 100))
+                var kaufen = signal is not null
+                    ? signal[i] >= p.Schwelle
+                    : messlatte > 0 && kurs <= messlatte * (1 - p.Nachkauf / 100);
+                if (kaufen)
                 {
                     // Anteil am Bestand nur, wenn schon etwas da ist – sonst käme die erste Stufe nie.
                     var betrag = p.NachkaufAnteil > 0 && menge > Eps
@@ -253,6 +260,12 @@ public sealed partial class BoersenSpiel
             aus.Add($"Verkaufen, wenn der Kurs {Fmt(p.Verlust)} Prozent unter dem Einstand liegt");
         if (p.SchnellProzent > 0)
             aus.Add($"Verkaufen, wenn der Kurs in {p.SchnellText} um {Fmt(p.SchnellProzent)} Prozent gestiegen ist");
+        if (p.Schwelle > 0)
+        {
+            // Lern-Mischer: Der Kaufsatz hängt an der Zuversicht, nicht am Kursrückgang.
+            aus.Add($"Kaufen, wenn die Zuversicht über {Fmt(p.Schwelle)} Prozent liegt");
+            return [.. aus];
+        }
         var woran = p.AufLetztenKauf ? "dem letzten Kauf" : "dem Bezugskurs";
         aus.Add(p.NachkaufAnteil > 0
             ? $"Nachkaufen von {Fmt(p.NachkaufAnteil)} Prozent des Bestands, wenn der Kurs {Fmt(p.Nachkauf)} Prozent unter {woran} liegt"

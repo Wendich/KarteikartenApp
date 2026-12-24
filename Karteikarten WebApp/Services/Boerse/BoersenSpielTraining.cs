@@ -70,9 +70,13 @@ public sealed partial class BoersenSpiel
     /// Spielt einen Abschnitt mit dem Q-Lerner durch: kaufen in Stufen, verkaufen, wenn er es für
     /// richtig hält – und immer dann, wenn die Verlustgrenze reißt. Gibt nur Zahlen zurück.
     /// </summary>
+    /// <param name="grund">
+    /// Vorgerechnete Lagen (<c>BoersenQAgent.Grundlagen</c>) – spart bei vielen Läufen auf derselben
+    /// Kursreihe sehr viel Rechenzeit. Fehlt sie, rechnet der Q-Lerner sie selbst aus.
+    /// </param>
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
-        int maxLernen = 60, double verkaufAnteil = 100)
+        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null)
     {
         var gebuehrAnteil = GebuehrAnteil(s);
         var geld = start;
@@ -96,7 +100,8 @@ public sealed partial class BoersenSpiel
             if (modell is null || i - zuletzt >= neuAlle)
             {
                 var neu = BoersenQAgent.Lernen(kerzen, i, q, gebuehrAnteil, kerzen[i].Ts,
-                    weiter: modell, episodenUeberschreiben: modell is null ? null : Math.Max(5, q.Episoden / 8));
+                    weiter: modell, episodenUeberschreiben: modell is null ? null : Math.Max(5, q.Episoden / 8),
+                    grund: grund);
                 zuletzt = i;
                 if (neu is not null) { modell = neu; lagen = neu.Besuche.Count(b => b > 0); }
             }
@@ -111,7 +116,7 @@ public sealed partial class BoersenSpiel
             {
                 var haelt = menge > Eps;
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
-                if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn) is { } ent)
+                if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn, grund) is { } ent)
                 {
                     if (ent.Aktion == 1 && stufe < stufen)
                     {
@@ -246,6 +251,9 @@ public sealed partial class BoersenSpiel
         // Zwei Drittel lernen, ein Drittel prüfen
         var grenze = beginn + handelbar * 2 / 3;
 
+        // Die Lagen hängen nur an den Kursen – einmal für alle Läufe ausrechnen.
+        var grund = BoersenQAgent.Grundlagen(kerzen);
+
         // ── Lernteil: alle Einstellungen durchprobieren (oder nur die gewählte) ──
         // „vorsichtig“ heißt langes Gedächtnis, „mutig“ kurzes – die Grenzen hängen am Takt.
         var mitte = kandidatenListe[kandidatenListe.Length / 2].Lernfenster;
@@ -265,7 +273,7 @@ public sealed partial class BoersenSpiel
             var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
             ergebnisse[idx] = (k.Name, k.Lernfenster, k.Episoden,
                 TrainingSpielen(s, kerzen, beginn, grenze, q, start, einsatz, stufen, verlust, meta.Type ?? "",
-                    takt.MaxLernen, verkaufAnteil));
+                    takt.MaxLernen, verkaufAnteil, grund));
         });
 
         var beste = ergebnisse.OrderByDescending(e => e.Lauf.Endwert).First();
@@ -273,7 +281,7 @@ public sealed partial class BoersenSpiel
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
-            meta.Type ?? "", takt.MaxLernen, verkaufAnteil);
+            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(beste.Lauf.Endwert, start);

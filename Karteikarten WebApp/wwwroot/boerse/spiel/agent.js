@@ -694,10 +694,14 @@
           ${taktFeld('agTrainTakt', '1d', 'Takt')}
         </div>
         <div class="chips links">
-          <button type="button" class="chip" data-train="mix">Alles durchmischen – Vorlage rechnen</button>
+          <button type="button" class="chip" data-train="mix">Sätze durchmischen – Vorlage rechnen</button>
+          <button type="button" class="chip" data-train="qmix">Q-Lerner durchmischen</button>
+          <button type="button" class="chip" data-train="lernmix">Lern-Agent durchmischen</button>
+        </div>
+        <div class="chips links">
           <button type="button" class="chip" data-train="saetze">Nur die drei Schwellen</button>
-          <button type="button" class="chip" data-train="q">Q-Lerner antrainieren</button>
-          <button type="button" class="chip" data-train="lernen">Lern-Agent antrainieren</button>
+          <button type="button" class="chip" data-train="q">Nur Q-Fenster und Durchgänge</button>
+          <button type="button" class="chip" data-train="lernen">Nur Verfahren und Horizont</button>
         </div>
         <div id="agTrainErgebnis"></div>
       </details>
@@ -788,8 +792,10 @@
         knoepfe.forEach(x => { x.disabled = true; });
         const alt = b.textContent;
         b.textContent = 'Rechnet …';
-        $('#agTrainErgebnis').innerHTML = `<div class="muted" style="margin-top:10px">${art === 'mix'
-          ? 'Millionen vollständige Pläne auf allen Kernen des Servers – das dauert ein paar Sekunden.'
+        $('#agTrainErgebnis').innerHTML = `<div class="muted" style="margin-top:10px">${/mix$/.test(art)
+          ? 'Zehntausende bis Millionen vollständige Pläne auf allen Kernen des Servers – das dauert '
+            + 'ein paar Sekunden. Beim Q-Lerner und beim Lern-Agenten muss dabei für jede Einstellung '
+            + 'auch noch gelernt werden.'
           : 'Viele Durchläufe – das dauert ein paar Sekunden.'}</div>`;
         try {
           const r = await api.post('/api/agent/antrainieren', {
@@ -833,10 +839,28 @@
         gebracht</p>${r.hinweis ? `<p class="neg" style="margin:0 0 6px">${esc(r.hinweis)}</p>` : ''}`;
     }
 
-    /* Eine fertige Vorlage aus dem Mischer: Sätze, Stufen und Verkaufsanteil in einem Stück. */
-    function mixVorlage(titel, v, id, empfohlen) {
+    /* Eine fertige Vorlage aus einem der drei Mischer: Einstellungen, Sätze, Stufen und
+       Verkaufsanteil in einem Stück. Je nach Mischer kommen eigene Karten dazu. */
+    function mixVorlage(titel, v, id, empfohlen, art) {
       if (!v) return '';
       const w = base();
+      const eigene = art === 'qmix'
+        ? `${tkarte('Lernfenster', nf(0).format(v.lernfenster) + ' Takte',
+              `${nf(0).format(v.episoden)} Durchgänge, neu alle ${nf(0).format(v.neuAlle)} Takte`)}
+           ${tkarte('Erkannte Lagen', nf(0).format(v.lagen) + ' von 360', 'kamen beim Lernen vor')}
+           ${tkarte('Notbremse', v.verlust > 0 ? nf(1, 1).format(v.verlust) + ' %' : 'aus',
+              v.verlust > 0 ? 'unter dem Einstand' : 'der Q-Lerner verkauft allein')}`
+        : art === 'lernmix'
+          ? `${tkarte('Verfahren', esc(v.verfahrenName),
+                `Horizont ${nf(0).format(v.horizont)} Takte, Lernziel ${nf(1, 1).format(v.ziel)} %`)}
+             ${tkarte('Lernfenster', nf(0).format(v.lernfenster) + ' Takte',
+                `${nf(0).format(v.proben)} Proben, Grundrate ${nf(1, 1).format(v.grundrate)} %`)}
+             ${tkarte('Kauf ab Zuversicht', nf(0).format(v.schwelle) + ' %', v.zuversichtVon >= 0
+                ? `sie lag zwischen ${nf(0).format(v.zuversichtVon)} und ${nf(0).format(v.zuversichtBis)} %`
+                : 'keine Schätzung zustande gekommen')}
+             ${tkarte('Gewinnziel', nf(1, 1).format(v.gewinnziel) + ' %', v.verlust > 0
+                ? `Verlustgrenze ${nf(1, 1).format(v.verlust)} %` : 'keine Verlustgrenze')}`
+          : '';
       return `<h3 class="probe-h3">${empfohlen ? '★ ' : ''}${esc(titel)}</h3>
         <p class="muted" style="margin:0 0 6px">${esc(v.warum)}</p>
         <div class="probe-karten">
@@ -846,56 +870,85 @@
             `Rückschlag ${nf(1, 1).format(v.lernRueckschlag)} %, ${v.lernHandel} Handel`, tcls(v.lernErtrag))}
           ${tkarte('Schlechtestes Drittel', tp(v.schlechtestesDrittel),
             'jedes Drittel des Lernteils einzeln', tcls(v.schlechtestesDrittel))}
+          ${eigene}
           ${tkarte('Stufen', nf(0).format(v.stufen), `höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
           ${tkarte('Verkauf', nf(0).format(v.verkaufAnteil) + ' %',
             v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
         </div>
-        <div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>
+        ${v.saetze?.length
+          ? `<div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>`
+          : '<p class="muted" style="margin:8px 0 0">Kein einziger Satz nötig – der Q-Lerner entscheidet beide Seiten allein.</p>'}
         <div class="btns links">
           <button type="button" class="btn small" data-uebernehmen="mix-${id}">Diese Vorlage übernehmen</button>
           <button type="button" class="btn small ghost" data-uebernehmen="mixprobe-${id}">Im Probelauf nachrechnen</button>
         </div>`;
     }
 
+    /* Die zwölf besten Pläne – je Mischer andere Spalten. */
+    function mixTabelle(art, zeilen) {
+      const kopf = art === 'qmix'
+        ? ['Fenster', 'Durchgänge', 'Neu alle', 'Stufen', 'Verkauf', 'Notbremse', 'Ertrag', 'schlecht. Drittel', 'Rückschlag']
+        : art === 'lernmix'
+          ? ['Verfahren', 'Horizont', 'Lernziel', 'Fenster', 'ab Zuversicht', 'Gewinnziel', 'Verlust', 'Stufen', 'Ertrag', 'schlecht. Drittel']
+          : ['Ziel', 'Verlust', 'Nachkauf', 'gemessen an', 'Schnellverkauf', 'Stufen', 'Verkauf', 'Ertrag', 'schlecht. Drittel', 'Rückschlag'];
+      const zeile = x => art === 'qmix'
+        ? `<td class="r">${nf(0).format(x.lernfenster)}</td><td class="r">${nf(0).format(x.episoden)}</td>
+           <td class="r">${nf(0).format(x.neuAlle)}</td><td class="r">${nf(0).format(x.stufen)}</td>
+           <td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
+           <td class="r">${x.verlust > 0 ? nf(1, 1).format(x.verlust) + ' %' : '–'}</td>
+           <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
+           <td class="r ${tcls(x.schlechtestesDrittel)}">${tp(x.schlechtestesDrittel)}</td>
+           <td class="r">${nf(1, 1).format(x.rueckschlag)} %</td>`
+        : art === 'lernmix'
+          ? `<td>${esc(x.verfahren)}</td><td class="r">${nf(0).format(x.horizont)}</td>
+             <td class="r">${nf(1, 1).format(x.lernziel)} %</td><td class="r">${nf(0).format(x.lernfenster)}</td>
+             <td class="r">${nf(0).format(x.schwelle)} %</td><td class="r">${nf(1, 1).format(x.gewinnziel)} %</td>
+             <td class="r">${x.verlust > 0 ? nf(1, 1).format(x.verlust) + ' %' : '–'}</td>
+             <td class="r">${nf(0).format(x.stufen)}</td>
+             <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
+             <td class="r ${tcls(x.schlechtestesDrittel)}">${tp(x.schlechtestesDrittel)}</td>`
+          : `<td class="r">${nf(1, 1).format(x.ziel)} %</td>
+             <td class="r">${x.verlust > 0 ? nf(1, 1).format(x.verlust) + ' %' : '–'}</td>
+             <td class="r">${nf(2, 2).format(x.nachkauf)} %${x.anteil > 0
+               ? `<div class="sub">${nf(0).format(x.anteil)} % des Bestands</div>` : ''}</td>
+             <td>${x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
+             <td class="r">${x.schnell > 0 ? '+' + nf(0).format(x.schnell) + ' %' : '–'}</td>
+             <td class="r">${nf(0).format(x.stufen)}</td><td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
+             <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
+             <td class="r ${tcls(x.schlechtestesDrittel)}">${tp(x.schlechtestesDrittel)}</td>
+             <td class="r">${nf(1, 1).format(x.rueckschlag)} %</td>`;
+      return `<details class="lernbox"><summary>Die zwölf besten Pläne im Lernteil</summary>
+        <div class="table-wrap"><table class="tbl">
+          <tr>${kopf.map(h => `<th class="r">${esc(h)}</th>`).join('')}</tr>
+          ${(zeilen || []).map(x => `<tr>${zeile(x)}</tr>`).join('')}
+        </table></div></details>`;
+    }
+
     function trainZeigen(r) {
       const e = r.ergebnis || {};
       let html = trainKopf(r);
-      if (r.art === 'mix') {
+      if (/mix$/.test(r.art)) {
         const g = e.gleich || {};
+        const was = r.art === 'qmix' ? 'Q-Lerner' : r.art === 'lernmix' ? 'Lern-Agent' : 'Sätze';
         html += `<p class="muted" style="margin:10px 0 0"><b>${nf(0).format(e.gerechnet)}</b> vollständige Pläne
-            (Raster „${esc(e.raster)}“) auf ${nf(0).format(e.kerne)} Kernen gerechnet, in
-            ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Jeder Plan ist eine eigene Rechnung mit eigenem
-            Gewinnziel, eigener Verlustgrenze, eigenem Nachkauf, eigener Stufenzahl und eigenem Verkaufsanteil –
-            alle mit demselben Startguthaben von ${money(e.start, base())}, damit sie vergleichbar sind.</p>
+            (Raster „${esc(e.raster)}“${e.pfade ? `, ${nf(0).format(e.pfade)} Einstellungen des Lerners` : ''})
+            auf ${nf(0).format(e.kerne)} Kernen gerechnet, in ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden.
+            Alle mit demselben Startguthaben von ${money(e.start, base())}, damit sie vergleichbar sind.
+            ${r.art === 'mix'
+              ? 'Jeder Plan hat sein eigenes Gewinnziel, seine eigene Verlustgrenze, seinen eigenen Nachkauf, seine eigene Stufenzahl und seinen eigenen Verkaufsanteil.'
+              : 'Gelernt wird je Einstellung des Lerners nur einmal – was er lernt, hängt ja nicht daran, mit wie vielen Stufen man es danach benutzt. Deshalb sind so viele Pläne überhaupt bezahlbar.'}</p>
           <p class="neg" style="margin:6px 0 0">Je mehr Pläne durchprobiert werden, desto sicherer ist einer dabei,
             der nur zufällig zu diesem Zeitraum passt. Deshalb zählt allein die Spalte „Prüfteil“ – und am ehesten
             die erste Vorlage, die in <i>jedem</i> Drittel des Lernteils bestanden hat.</p>`
           + trainWarnung(e.empfohlen.lernErtrag, e.empfohlen.pruefErtrag, r.haltenPruef)
-          + mixVorlage('Empfohlene Vorlage – die zuverlässigste', e.empfohlen, 'empfohlen', true)
-          + (g.besteGleichEmpfohlen ? '' : mixVorlage('Größter Ertrag im Lernteil', e.besteErtrag, 'beste'))
-          + (g.ruhigGleichEmpfohlen || g.ruhigGleichBeste ? '' : mixVorlage('Die ruhigste unter den guten', e.ruhigste, 'ruhig'))
+          + mixVorlage(`Empfohlene Vorlage für den ${was} – die zuverlässigste`, e.empfohlen, 'empfohlen', true, r.art)
+          + (g.besteGleichEmpfohlen ? '' : mixVorlage('Größter Ertrag im Lernteil', e.besteErtrag, 'beste', false, r.art))
+          + (g.ruhigGleichEmpfohlen || g.ruhigGleichBeste ? '' : mixVorlage('Die ruhigste unter den guten', e.ruhigste, 'ruhig', false, r.art))
           + `<h3 class="probe-h3">Was die 100 besten Pläne gemeinsam haben</h3>
             <p class="muted" style="margin:0 0 6px">Steht hinter einer Zeile „52 von 100“, ist die Sache ein
               Münzwurf. Erst ab etwa 80 von 100 hat der Zeitraum wirklich etwas dazu zu sagen.</p>
-            <ul class="mix-gemeinsam">${(e.gemeinsam || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-            <details class="lernbox"><summary>Die zwölf besten Pläne im Lernteil</summary>
-              <div class="table-wrap"><table class="tbl">
-                <tr><th class="r">Ziel</th><th class="r">Verlust</th><th class="r">Nachkauf</th><th>gemessen an</th>
-                  <th class="r">Schnellverkauf</th><th class="r">Stufen</th><th class="r">Verkauf</th>
-                  <th class="r">Ertrag</th><th class="r">schlecht. Drittel</th><th class="r">Rückschlag</th></tr>
-                ${(e.tabelle || []).map(x => `<tr>
-                  <td class="r">${nf(1, 1).format(x.ziel)} %</td>
-                  <td class="r">${x.verlust > 0 ? nf(1, 1).format(x.verlust) + ' %' : '–'}</td>
-                  <td class="r">${nf(2, 2).format(x.nachkauf)} %${x.anteil > 0
-                    ? `<div class="sub">${nf(0).format(x.anteil)} % des Bestands</div>` : ''}</td>
-                  <td>${x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
-                  <td class="r">${x.schnell > 0 ? '+' + nf(0).format(x.schnell) + ' %' : '–'}</td>
-                  <td class="r">${nf(0).format(x.stufen)}</td>
-                  <td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
-                  <td class="r ${tcls(x.ertrag)}">${tp(x.ertrag)}</td>
-                  <td class="r ${tcls(x.schlechtestesDrittel)}">${tp(x.schlechtestesDrittel)}</td>
-                  <td class="r">${nf(1, 1).format(x.rueckschlag)} %</td></tr>`).join('')}
-              </table></div></details>`;
+            <ul class="mix-gemeinsam">${(e.gemeinsam || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
+          + mixTabelle(r.art, e.tabelle);
       } else if (r.art === 'saetze') {
         const block = (titel, v, id) => `<h3 class="probe-h3">${esc(titel)}</h3>
           <div class="probe-karten">
@@ -975,27 +1028,60 @@
       $$('#agTrainErgebnis [data-uebernehmen]').forEach(b => b.onclick = () => trainUebernehmen(b.dataset.uebernehmen, r));
     }
 
-    /* Vorlage aus dem Mischer: füllt Sätze, Stufen und Verkaufsanteil – oder geht damit in den Probelauf. */
+    /* Vorlage aus einem der drei Mischer: füllt alle zugehörigen Felder – oder geht damit in den
+       Probelauf, wo dieselbe Vorlage noch einmal durch den richtigen Satz-Übersetzer läuft. */
     function mixUebernehmen(welches, r) {
       const e = r.ergebnis || {};
       const [was, id] = welches.split('-');
       const v = id === 'beste' ? e.besteErtrag : id === 'ruhig' ? e.ruhigste : e.empfohlen;
       if (!v) return;
+      const art = r.art;
+      const qWerte = { lernfenster: v.lernfenster, episoden: v.episoden, neuAlle: v.neuAlle };
+      const lernWerte = {
+        aktiv: true, verfahren: v.verfahren, horizont: v.horizont, ziel: v.ziel,
+        lernfenster: v.lernfenster, nachbarn: v.nachbarn, neuAlle: v.neuAlle,
+      };
+
       if (was === 'mixprobe') {
         const daten = {
-          symbol, name: symName, saetze: v.saetze, art: 'saetze',
+          symbol, name: symName, saetze: v.saetze || [],
+          art: art === 'qmix' ? 'q' : 'saetze',
           amount: parseNum($('#agBetrag').value), maxSteps: v.stufen, verkaufAnteil: v.verkaufAnteil,
           start: e.start, von: r.von, bis: r.bis, takt: r.takt,
         };
+        if (art === 'qmix') daten.q = qWerte;
+        if (art === 'lernmix') daten.lernen = lernWerte;
         closeModal();
         probeFuellen(daten);
         return;
       }
-      $('#agSaetze').value = v.saetze.join('\n');
+
+      $('#agSaetze').value = (v.saetze || []).join('\n');
       $('#agStufen').value = v.stufen;
       $('#agVerkaufAnteil').value = inNum(v.verkaufAnteil);
+      let was2 = 'Sätze, Stufen und Verkaufsanteil';
+      if (art === 'qmix') {
+        $('#agQFenster').value = v.lernfenster;
+        $('#agQEpisoden').value = v.episoden;
+        $('#agQNeuAlle').value = v.neuAlle;
+        if ($('#agQProfil')) $('#agQProfil').value = '';
+        qProfileVerdrahten('agQ');
+        $('#agQBox').open = true;
+        if ($('#agArt').value !== 'q') { $('#agArt').value = 'q'; werHinweis(); }
+        was2 = 'Q-Einstellungen, Stufen, Verkaufsanteil und Notbremse';
+      } else if (art === 'lernmix') {
+        $('#agLernAn').checked = true;
+        $('#agLernVerfahren').value = v.verfahren;
+        $('#agLernHorizont').value = v.horizont;
+        $('#agLernZiel').value = inNum(v.ziel);
+        $('#agLernFenster').value = v.lernfenster;
+        $('#agLernNachbarn').value = v.nachbarn;
+        $('#agLernNeuAlle').value = v.neuAlle;
+        if ($('#agArt').value === 'q') { $('#agArt').value = 'saetze'; werHinweis(); }
+        was2 = 'Lern-Einstellungen, Sätze, Stufen und Verkaufsanteil';
+      }
       deuten();
-      toast('Vorlage eingesetzt', 'Sätze, Stufen und Verkaufsanteil – noch nicht gespeichert', 'ok');
+      toast('Vorlage eingesetzt', was2 + ' – noch nicht gespeichert', 'ok');
     }
 
     function trainUebernehmen(welches, r) {
