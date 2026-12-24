@@ -25,6 +25,13 @@ PROJEKT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP="$PROJEKT/Karteikarten WebApp"
 DLL="bin/Debug/net10.0/Karteikarten WebApp.dll"
 LAUF="${BLUEPRINTHUB_LAUF:-/tmp/blueprinthub-dev}"
+# Gehört der Ordner einem anderen Benutzer – etwa weil das Skript schon einmal als root lief
+# (Tailscale-SSH meldet gern als root an) –, können wir dort nichts schreiben. Dann weichen wir auf
+# einen eigenen Ordner aus, statt an jeder Protokolldatei zu scheitern.
+if ! mkdir -p "$LAUF" 2>/dev/null || [ ! -w "$LAUF" ]; then
+    LAUF="$LAUF-$(id -un)"
+    mkdir -p "$LAUF" 2>/dev/null || true
+fi
 PORT="${BLUEPRINTHUB_TESTPORT:-5311}"
 PROD_PORT=5000
 PROD_URL="https://blueprinthub.org/"
@@ -95,13 +102,25 @@ chromium_pfad() {
 
 # Syntaxprüfung der eigenen Skripte: ein Fehler legt sonst die ganze Seite lahm.
 js_pruefen() {
-    command -v node >/dev/null 2>&1 || { hinweis "Node.js fehlt, JS-Syntax nicht geprüft"; return 0; }
-    local datei fehler=0
+    # Nicht nur fragen, ob es node gibt, sondern ob es wirklich läuft: Ein Platzhalter im PATH oder
+    # eine geerbte Shell-Funktion hat sonst jede Datei als "Syntaxfehler" gemeldet.
+    if ! command -v node >/dev/null 2>&1 || ! node --version >/dev/null 2>&1; then
+        hinweis "Node.js fehlt oder läuft nicht – JavaScript-Syntax NICHT geprüft (sudo apt install nodejs)"
+        return 0
+    fi
+    local datei ausgabe fehler=0
     for datei in "$APP"/wwwroot/js/*.js "$APP"/wwwroot/boerse/spiel/*.js; do
         [ -e "$datei" ] || continue   # Ordner ohne .js-Dateien
-        node --check "$datei" >"$LAUF/js-check.log" 2>&1 && continue
+        # Die Meldung bleibt im Arbeitsspeicher: Eine nicht beschreibbare Protokolldatei hat hier
+        # früher für JEDE Datei einen Syntaxfehler gemeldet, obwohl node gar nicht erst lief.
+        ausgabe="$(node --check "$datei" 2>&1)" && continue
+        case "$ausgabe" in
+            *"not found"*|*"Permission denied"*|*"cannot execute"*)
+                hinweis "Node.js nicht benutzbar ($ausgabe) – JavaScript-Syntax NICHT geprüft"
+                return 0 ;;
+        esac
         schlecht "JavaScript-Syntaxfehler in ${datei#"$PROJEKT"/}"
-        head -6 "$LAUF/js-check.log" | sed 's/^/  /'
+        printf '%s\n' "$ausgabe" | head -6 | sed 's/^/  /'
         fehler=1
     done
     return "$fehler"
