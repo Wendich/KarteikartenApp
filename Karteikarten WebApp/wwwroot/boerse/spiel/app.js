@@ -23,6 +23,10 @@ const api = {
 const NF = {};
 const nf = (a, b = a) => (NF[a + '_' + b] ||= new Intl.NumberFormat('de-DE', { minimumFractionDigits: a, maximumFractionDigits: b }));
 const base = () => S?.settings?.currency || 'EUR';
+/* Kann der laufende Server das schon? Die Oberfläche aus wwwroot ist sofort live, der Serverteil
+   erst nach der nächsten Auslieferung (siehe BoersenSpiel.Koennen). Dazwischen bleiben Knöpfe weg,
+   hinter denen noch nichts steht, statt eine irreführende Fehlermeldung zu zeigen. */
+const kann = n => (S?.koennen || []).includes(n);
 const CURSYM = { EUR: '€', USD: '$', GBP: '£', CHF: 'CHF', JPY: '¥' };
 const cs = c => CURSYM[c] || c || '';
 function money(v, c = base(), d = 2) { if (v == null || isNaN(v)) return '–'; return nf(d, d).format(v) + ' ' + cs(c); }

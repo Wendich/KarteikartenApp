@@ -104,12 +104,12 @@
         </div>
 
         <div class="btns">
-          <button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>
+          ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
         </div>
-        <small class="hint">„Erst die Kurse ansehen“ misst, wie dieses Papier sich bewegt, und schlägt daraus
-          Startwerte vor – vor allem die Verlustgrenze. Das Training rechnet diese Analyse ohnehin mit; vorher
-          gefragt, kannst du die Werte aber noch ändern.</small>
+        ${kann('kursanalyse') ? `<small class="hint">„Erst die Kurse ansehen“ misst, wie dieses Papier sich
+          bewegt, und schlägt daraus Startwerte vor – vor allem die Verlustgrenze. Das Training rechnet diese
+          Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
       </form>
     </div>
     <div id="trAnalyseErgebnis"></div>
@@ -141,7 +141,7 @@
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     $('#trStart2').onclick = starten;
-    $('#trAnalyse').onclick = analysieren;
+    if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
   }
 

@@ -30,6 +30,14 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Was dieser Server kann. Die Oberfläche (wwwroot) geht schon mit dem Hauptzweig live, der
+    /// Serverteil erst mit der nächsten Auslieferung – in diesem Zwischenraum darf die Seite keine
+    /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
+    /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
+    /// </summary>
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse"];
+
     private sealed class Eintrag
     {
         public BoersenStand? Stand;
@@ -1166,7 +1174,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             transactions = s.Transactions.OrderByDescending(t => t.Ts),
             watchlist = s.Watchlist.Select(w => kurse.GetValueOrDefault(w) ?? new Kurs { Symbol = w, Error = "?" }),
             quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
-            plans = s.Plans, agents = s.Agents, vorlagen = s.Vorlagen, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
+            plans = s.Plans, agents = s.Agents, vorlagen = s.Vorlagen, koennen = Koennen, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
             playerName = AnzeigeName(nutzer, s),
         };
     }

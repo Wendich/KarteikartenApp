@@ -1103,6 +1103,12 @@ deployen, dann mergen.
   anfängt, Sätze mit einem eigenen Suchmuster zu zerlegen. Solange `/state` kein Feld `vorlagen`
   liefert (Oberfläche schon live, Serverteil noch nicht ausgeliefert), bleibt die Zeile überall weg
   statt Knöpfe anzubieten, die nur eine Fehlermeldung bringen.
+- **„Kann der Server das schon?“** (`BoersenSpiel.Koennen`, im Spielstand als `koennen`, in `app.js`
+  die Hilfe `kann(name)`): **wwwroot geht mit dem Merge auf `main` sofort live, der Serverteil erst
+  mit `entwicklung.sh deploy`.** In diesem Zwischenraum darf die Seite keine Knöpfe zeigen, hinter
+  denen noch nichts steht – sie fragt deshalb nach, statt zu raten (`kann('vorlagen')`,
+  `kann('kursanalyse')`). Neue Namen dort eintragen, sobald eine Oberfläche sie braucht; alte nie
+  entfernen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

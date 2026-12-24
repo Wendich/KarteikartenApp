@@ -701,7 +701,7 @@
      live, der Serverteil erst mit der nächsten Auslieferung – in dem Zwischenraum darf kein Knopf
      stehen, der nur eine Fehlermeldung bringt. Fehlt das Feld „vorlagen“ im Spielstand, bleibt die
      ganze Zeile weg. */
-  const vorlagenMoeglich = () => Array.isArray(S?.vorlagen);
+  const vorlagenMoeglich = () => kann('vorlagen');
 
   const vorlageTitel = v => [
     typInfo(v.typ).name + (v.symbolName ? ' für ' + v.symbolName : ''),
