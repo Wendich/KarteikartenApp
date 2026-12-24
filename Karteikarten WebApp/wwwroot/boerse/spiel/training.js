@@ -50,10 +50,11 @@
     <div class="panel">
       <div class="panel-head"><h2>Schnell-Training</h2>
         <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – sechs Felder, den Rest sucht das Programm</span></div>
-      <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm spielt
-        acht verschiedene Einstellungen des Q-Lerners auf alten Kursen durch, nimmt die beste – und prüft sie danach auf
-        einem <b>Abschnitt, den die Auswahl nicht gesehen hat</b>. Nur diese zweite Zahl ist ehrlich: Die erste sagt nur,
-        wie gut sich eine Einstellung die Vergangenheit merken konnte.</p>
+      <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
+        <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
+        gegen acht feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
+        <b>Abschnitt geprüft, den die Auswahl nicht gesehen hat</b>. Nur diese zweite Zahl ist ehrlich: Die erste sagt
+        nur, wie gut sich eine Einstellung die Vergangenheit merken konnte.</p>
 
       <form id="trForm" autocomplete="off" onsubmit="return false">
         ${window.vorlagen?.moeglich() ? window.vorlagen.zeile('tr') : ''}
@@ -102,9 +103,16 @@
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
 
-        <div class="btns"><button class="btn big" id="trStart2">Training starten</button></div>
+        <div class="btns">
+          <button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>
+          <button class="btn big" id="trStart2">Training starten</button>
+        </div>
+        <small class="hint">„Erst die Kurse ansehen“ misst, wie dieses Papier sich bewegt, und schlägt daraus
+          Startwerte vor – vor allem die Verlustgrenze. Das Training rechnet diese Analyse ohnehin mit; vorher
+          gefragt, kannst du die Werte aber noch ändern.</small>
       </form>
     </div>
+    <div id="trAnalyseErgebnis"></div>
     <div id="trErgebnis"></div>`;
 
     waehlen();
@@ -133,6 +141,7 @@
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     $('#trStart2').onclick = starten;
+    $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
   }
 
@@ -198,6 +207,94 @@
     $('#trCharakterInfo').textContent = (CHARAKTER.find(c => c[0] === T.charakter) || [])[2] || '';
   }
 
+  /* ───────── Kurs-Analyse ─────────
+     Misst am Kursverlauf die Eigenschaften, die wirklich nachwirken – Schwankungsbreite, Tiefe der
+     gewöhnlichen Gegenbewegung, Gebührenlast – und leitet daraus Startwerte ab. Gerechnet wird auf
+     dem Server (Services/Boerse/BoersenKursAnalyse.cs) und nur auf dem Lernteil; der Prüfteil
+     bleibt ungesehen, sonst wäre seine Zahl nichts mehr wert. */
+  async function analysieren() {
+    if (T.laeuft) return;
+    if (!T.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    T.laeuft = true;
+    $('#trAnalyse').disabled = true;
+    $('#trAnalyseErgebnis').innerHTML = '<div class="panel"><p class="muted">Die Kurse werden geholt und '
+      + 'ausgemessen …</p></div>';
+    try {
+      const r = await api.post('/api/agent/kursanalyse', {
+        symbol: T.symbol, jahre: T.jahre, takt: T.takt, einsatz: parseNum($('#trEinsatz').value),
+      });
+      T.analyse = r;
+      $('#trAnalyseErgebnis').innerHTML = `<div class="panel">
+        <div class="panel-head"><h2>Was die Kurse sagen</h2>
+          <span class="muted">${esc(r.name || r.symbol)} · Takt ${esc(r.taktName)} ·
+            ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+        ${r.hinweis ? `<p class="muted"><b>Zum Zeitraum:</b> ${esc(r.hinweis)}</p>` : ''}
+        ${analyseBlock(r.analyse, true)}
+      </div>`;
+      analyseVerdrahten(r.analyse);
+      $('#trAnalyseErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+    } finally {
+      T.laeuft = false;
+      $('#trAnalyse').disabled = false;
+    }
+  }
+
+  /* Der Inhalt des Kastens – einmal für den eigenen Knopf, einmal im Ergebnis des Trainings. */
+  function analyseBlock(a, mitKnopf) {
+    if (!a || !a.takte) return '<p class="muted">Für diesen Zeitraum gibt es zu wenige Kurse für eine Analyse.</p>';
+    const t = a.trendmass;
+    return `
+      <div class="probe-karten">
+        ${karte('Bewegung je Takt', p1(a.schwankungTakt) + ' %', `aufs Jahr ${nf(0).format(a.schwankungJahr)} % Schwankung`)}
+        ${karte('Gewöhnliche Gegenbewegung', p1(a.dip75) + ' %',
+          `in ${a.dipTakte} Takten; in 9 von 10 Fällen bis ${p1(a.dip90)} %`)}
+        ${karte('Tiefste Gegenbewegung', p1(a.dipMax) + ' %', 'im angeschauten Abschnitt')}
+        ${karte('Gebühr je Kauf', nf(2, 2).format(a.gebuehrAnteil) + ' %',
+          a.kostenInTakten < 0.1 ? 'fällt kaum ins Gewicht'
+            : `ein Hin und Zurück = ${nf(2, 2).format(a.kostenInTakten)} Takte Bewegung`,
+          a.kostenInTakten > 1.5 ? 'neg' : '')}
+        ${karte('Trendmaß', nf(2, 2).format(t),
+          t > 1.15 ? 'Bewegungen setzen sich fort' : t < 0.85 ? 'es kehrt zum Mittel zurück' : 'weder noch – Zufall')}
+        ${karte('Passende Vergangenheit', nf(0).format(a.regimeTakte) + ' Takte',
+          'so weit zurück schwankt es wie heute')}
+        ${karte('Takte mit Plus', p1(a.aufwaertsAnteil) + ' %',
+          `Kurs selbst ${proz(a.jahresertrag)} im Jahr`, klasse(a.jahresertrag))}
+      </div>
+      <h3 class="probe-h3">Was daraus folgt</h3>
+      <ul class="mix-gemeinsam">${a.begruendung.map(z => `<li>${esc(z)}</li>`).join('')}</ul>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Vorschlag</th><th class="r">Wert</th><th>Wofür</th></tr>
+        <tr><td><b>Verlustgrenze</b></td><td class="r"><b>${p1(a.verlust)} %</b></td>
+          <td class="muted">Feld 6 – die einzige Zahl, die du hier wirklich falsch setzen kannst.</td></tr>
+        <tr><td>Lernfenster</td><td class="r">${nf(0).format(a.lernfenster)} Takte</td>
+          <td class="muted">Sucht das Training selbst – diese Zahl tritt als zusätzlicher Kandidat an.</td></tr>
+        <tr><td>Durchgänge</td><td class="r">${nf(0).format(a.episoden)}</td>
+          <td class="muted">Gehört zum abgeleiteten Lernfenster.</td></tr>
+        ${a.einsatzMindestens > 0 ? `<tr><td>Einsatz je Stufe mindestens</td>
+          <td class="r">${money(a.einsatzMindestens, base())}</td>
+          <td class="muted">Darunter wiegt die feste Gebühr über ein halbes Prozent.</td></tr>` : ''}
+      </table></div>
+      ${a.taktRat ? `<p class="neg" style="font-weight:600">⚠ ${esc(a.taktRat)}</p>` : ''}
+      ${mitKnopf ? `<div class="btns"><button class="btn" id="trAnalyseNehmen">Verlustgrenze
+        ${p1(a.verlust)} % übernehmen</button></div>` : ''}
+      <small class="hint">Abgeleitet wird nur aus Eigenschaften, die erfahrungsgemäß nachwirken – Schwankung,
+        Gegenbewegung, Gebühr. <b>Aus der Rendite wird nichts abgeleitet</b>: Sie ist die eine Größe, die sich
+        aus der Vergangenheit gerade nicht fortschreiben lässt. Die Vorschläge sind ein guter Anfang, kein
+        Versprechen – geprüft werden sie erst im Prüfteil des Trainings.</small>`;
+  }
+
+  function analyseVerdrahten(a) {
+    const b = $('#trAnalyseNehmen');
+    if (!b || !a) return;
+    b.onclick = () => {
+      $('#trVerlust').value = inNum(a.verlust);
+      toast('Übernommen', `Verlustgrenze ${p1(a.verlust)} % – jetzt das Training starten`, 'ok');
+      $('#trVerlust').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  }
+
   async function starten() {
     if (T.laeuft) return;
     if (!T.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
@@ -250,7 +347,7 @@
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zum Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 
       <div class="probe-kopf">
-        <b>Gewählt wurde: ${esc(g.name)}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
+        <b>Gewählt wurde: ${esc(g.name)}${r.abgeleitetGewonnen ? ' ★' : ''}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
         ${nf(0).format(g.episoden)} Durchgänge. Einsatz ${money(r.einsatz, r.waehrung)} je Stufe,
         ${r.stufen} Stufen, Notbremse bei ${p1(r.verlust)} % Verlust${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}.
@@ -266,18 +363,36 @@
 
       ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
+      ${r.analyse ? `<details class="lernbox" style="margin-top:14px" id="trAnalyseBox">
+        <summary><b>Was die Kurse sagen</b> – gemessen am Lernteil, daraus die Startwerte</summary>
+        <p class="muted" style="margin-top:0">${r.abgeleitetGewonnen
+          ? 'Gewonnen hat eine <b>aus diesen Kursen abgeleitete</b> Einstellung (★) – die Ableitung war hier also '
+            + 'besser als die festen Vorgaben.'
+          : 'Gewonnen hat eine der <b>festen</b> Einstellungen; die abgeleiteten (★ in der Liste) lagen dahinter. '
+            + 'Das kommt vor – die Ableitung ist eine begründete Schätzung, kein Treffer auf den Punkt.'}
+          ${Math.abs(r.verlust - r.analyse.verlust) > Math.max(2, r.analyse.verlust * 0.3)
+            ? `<b>Deine Verlustgrenze von ${p1(r.verlust)} % weicht deutlich vom Vorschlag
+               ${p1(r.analyse.verlust)} % ab</b> – ${r.verlust < r.analyse.verlust
+                 ? 'so eng greift sie bei ganz gewöhnlichen Gegenbewegungen.'
+                 : 'so weit lässt sie große Verluste zu, bevor sie etwas tut.'}`
+            : ''}</p>
+        ${analyseBlock(r.analyse, false)}
+      </details>` : ''}
+
       <details class="lernbox" style="margin-top:14px">
-        <summary>Alle acht Einstellungen im Lernteil</summary>
+        <summary>Alle ${nf(0).format((r.alle || []).length)} Einstellungen im Lernteil</summary>
         <div class="table-wrap"><table class="tbl">
           <tr><th>Einstellung</th><th class="r">Lernfenster</th><th class="r">Durchgänge</th>
             <th class="r">Ertrag</th><th class="r">Rückschlag</th><th class="r">Handel</th></tr>
-          ${(r.alle || []).map((x, i) => `<tr${i === 0 ? ' class="gewaehlt"' : ''}><td>${esc(x.name)}${i === 0 ? ' ✓' : ''}</td>
+          ${(r.alle || []).map((x, i) => `<tr${i === 0 ? ' class="gewaehlt"' : ''}>
+            <td>${x.abgeleitet ? '★ ' : ''}${esc(x.name)}${i === 0 ? ' ✓' : ''}</td>
             <td class="r">${nf(0).format(x.lernfenster)}</td><td class="r">${nf(0).format(x.episoden)}</td>
             <td class="r ${klasse(x.ertrag)}">${proz(x.ertrag)}</td><td class="r">${p1(x.rueckschlag)} %</td>
             <td class="r">${nf(0).format(x.handel)}</td></tr>`).join('')}
         </table></div>
-        <small class="hint">Liegen die oberen Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall –
-          dann nimm lieber die mit dem kleineren Rückschlag.</small>
+        <small class="hint">★ heißt: aus dem Kursverlauf dieses Wertpapiers abgeleitet, nicht aus der festen
+          Liste. Liegen die oberen Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall – dann nimm
+          lieber die mit dem kleineren Rückschlag.</small>
       </details>
 
       <h3 class="probe-h3">Die gefundenen Werte nachrechnen</h3>

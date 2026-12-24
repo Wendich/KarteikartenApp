@@ -1042,6 +1042,27 @@ deployen, dann mergen.
   Notiz), sonst der Stand der Felder; geladen wird nur, was es im Schnell-Training gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
+- **Kurs-Analyse** (`Services/Boerse/BoersenKursAnalyse.cs`, eigene Route
+  `/boerse/api/agent/kursanalyse`, außerdem in jeder Trainingsantwort als `analyse`): misst am
+  Kursverlauf **eines** Wertpapiers die Eigenschaften, die nachwirken, und leitet daraus Startwerte
+  ab. Gemessen: mittlere Bewegung je Takt (Median des Betrags) und Jahresschwankung; die Tiefe der
+  gewöhnlichen Gegenbewegung (für **jeden** Takt der tiefste Rückfall in den nächsten zehn
+  Börsentagen, daraus die Quantile 75 % und 90 %); die Gebührenlast in „Takten gewöhnlicher
+  Bewegung“; das Trendmaß (Varianzverhältnis über 5 Takte, >1,15 Trend, <0,85 Rückkehr zum Mittel);
+  und wie weit zurück die Schwankung noch zur heutigen passt (Blockvergleich, Grenze ×0,5 bis ×2).
+  Abgeleitet: **Verlustgrenze = Dip90** (hinter dem Gewöhnlichen, vor dem Außergewöhnlichen),
+  **Lernfenster** aus der passenden Vergangenheit (geklammert auf 80–500 bzw. 400–3000, also auf
+  das, wofür `TrainingKurseAsync` ohnehin Vorlauf holt), **Durchgänge** als Richtwert „rund 20 000
+  gelernte Takte“, Mindest-Einsatz je Stufe und ein Rat zum Takt, wenn ein Hin und Zurück mehr als
+  1,5 Takte Bewegung kostet. **Rendite und Aufwärtsanteil werden angezeigt, gehen aber in keine
+  abgeleitete Zahl ein** – die Rendite ist die eine Größe, die sich nicht fortschreiben lässt;
+  Schwankung dagegen schon (Volatilitätsclusterung). Gerechnet wird **nur auf dem Lernteil**, sonst
+  wäre die Zahl des Prüfteils nichts mehr wert. Die abgeleiteten Einstellungen ersetzen die acht
+  festen Kandidaten nicht, sondern treten als drei weitere (abgeleitet, ×0,6, ×1,6) gegen sie an und
+  sind überall mit ★ markiert (`Abgeleitet` am Kandidaten, `abgeleitetGewonnen` in der Antwort).
+  Oberfläche: Knopf „Erst die Kurse ansehen“ und `analyseBlock()` in `training.js`, Erklärung in
+  `index.html` unter „4. Schnell-Training“. Geprüft mit einem Rechenprüfstand auf erzeugten Reihen
+  (ruhig/unruhig/Trend/Rückkehr/Phasenwechsel/Gebühren/Grenzfälle) – siehe Commit.
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
   mit `period1`/`period2`; Takt über `BoersenTakt` – 5m/15m/60m und eigene Stundenzahlen nur für die

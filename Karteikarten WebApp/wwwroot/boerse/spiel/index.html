@@ -456,6 +456,10 @@
           <tr><td>Wie viel darf er einsetzen</td><td>Eine Zahl statt „Einsatz je Stufe“ und „Stufen“ – sie wird auf vier Stufen verteilt.</td></tr>
           <tr><td>Verlustgrenze</td><td>Die Notbremse in Prozent unter dem Einstand. Sie gilt im Training und wird beim Übernehmen zum Satz „Verkaufen, wenn der Kurs x Prozent unter dem Einstand liegt“.</td></tr>
           <tr><td>Charakter</td><td>„Selbst suchen“ probiert alle acht Einstellungen durch und nimmt die beste; vorsichtig/ausgewogen/mutig schränken die Auswahl auf langes, mittleres oder kurzes Gedächtnis ein.</td></tr>
+          <tr><td>Erst die Kurse ansehen<br><span class="muted">(Kurs-Analyse)</span></td>
+            <td>Misst den Kursverlauf <b>dieses</b> Wertpapiers aus und leitet daraus Startwerte ab – vor allem die
+            <b>Verlustgrenze</b>. Das Training rechnet dieselbe Analyse ohnehin mit; der Knopf fragt sie vorher, damit
+            du die Werte noch ändern kannst. Gemessen wird nur auf dem Lernteil, nie auf dem Prüfteil.</td></tr>
           <tr><td>Im Probelauf nachrechnen<br><span class="muted">(zwei Knöpfe unter dem Ergebnis)</span></td>
             <td>Übergibt die gefundene Einstellung an den <b>Probelauf</b> im Reiter „KI-Agent“ – mit Wertpapier,
             Lernfenster, Durchgängen, Einsatz, Stufen, Verkaufsanteil, Notbremse, Takt und Zeitraum. Der Unterschied
@@ -468,6 +472,40 @@
             aufgehoben. So ermittelst du für ein bestimmtes Wertpapier belastbare Werte, statt dem ersten
             Trainingsergebnis zu glauben.</td></tr>
         </table>
+        <h3 class="hilfe-h3">Was die Kurs-Analyse misst – und was sie bewusst nicht tut</h3>
+        <p class="muted">Aus der Vergangenheit lässt sich die <b>Rendite</b> nicht fortschreiben; wer es versucht,
+          rechnet sich nur die Vergangenheit schön. Ein paar Eigenschaften eines Kurses sind aber beständig genug,
+          dass man Einstellungen darauf stützen kann – und genau die werden gemessen
+          (<code>Services/Boerse/BoersenKursAnalyse.cs</code>):</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Gemessen</th><th>Was es heißt und was daraus folgt</th></tr>
+          <tr><td>Bewegung je Takt<br>Jahresschwankung</td><td>Der mittlere Betrag der Veränderung je Takt (Median,
+            damit einzelne Ausreißer ihn nicht verziehen), hochgerechnet auf ein Jahr. Ein Papier, das heute stark
+            schwankt, tut das erfahrungsgemäß auch in den nächsten Wochen – Ruhe folgt auf Ruhe, Unruhe auf Unruhe.
+            Das ist die verlässlichste Eigenschaft eines Kurses überhaupt.</td></tr>
+          <tr><td>Gewöhnliche Gegenbewegung</td><td>Ausgezählt, nicht geschätzt: Für <i>jeden</i> Takt wird
+            nachgesehen, wie tief der Kurs in den folgenden zehn Börsentagen unter diesen Einstiegskurs gefallen ist.
+            Daraus „in drei von vier Fällen höchstens x Prozent“ und „in neun von zehn Fällen höchstens y Prozent“.
+            <b>Die Verlustgrenze wird auf y gesetzt</b>: Sie sitzt damit hinter dem, was gewöhnlich passiert, und
+            greift bei den übrigen Fällen. Zu eng gesetzt ist sie der häufigste Fehler überhaupt – dann verkauft der
+            Agent bei jedem normalen Zucken.</td></tr>
+          <tr><td>Gebührenlast</td><td>Wie viele Takte gewöhnlicher Bewegung ein Hin und Zurück an Gebühren kostet.
+            Über 1,5 kann in diesem Takt niemand gewinnen, auch kein Lerner – dann rät die Analyse zu einem gröberen
+            Takt oder einem größeren Einsatz je Stufe und nennt den Mindest-Einsatz.</td></tr>
+          <tr><td>Trendmaß</td><td>Die Streuung über fünf Takte geteilt durch das Fünffache der Streuung über einen
+            Takt (Varianzverhältnis). Bei reinem Zufall kommt 1 heraus; über 1,15 setzen sich Bewegungen eher fort,
+            unter 0,85 folgt eher die Gegenbewegung. <b>Meistens steht es um 1</b> – das ist keine Schwäche der
+            Messung, sondern die Wahrheit über Kurse.</td></tr>
+          <tr><td>Passende Vergangenheit</td><td>Wie weit zurück die Schwankung noch zur heutigen passt (in Blöcken
+            verglichen, Grenze: halb so groß bis doppelt so groß). Daraus das <b>Lernfenster</b>: Was davor liegt,
+            stammt aus einer anderen Marktphase, und der Lerner würde Kurse lernen, die es so nicht mehr gibt.</td></tr>
+          <tr><td>Takte mit Plus, Jahresertrag</td><td><b>Nur zur Anzeige.</b> In keine abgeleitete Zahl geht die
+            Rendite ein – siehe oben.</td></tr>
+        </table>
+        <p class="muted">Die abgeleiteten Einstellungen <b>ersetzen die acht festen nicht</b>, sie treten gegen sie
+          an und sind in der Liste mit ★ markiert. Nur so sieht man, ob die Ableitung bei diesem Papier überhaupt
+          etwas taugt. Geprüft wird auch sie am Ende nur durch den Prüfteil.</p>
+
         <p class="muted">Warum zwei Abschnitte: Die beste Einstellung auf einem Zeitraum ist oft die, die sich diesen
           Zeitraum am besten <b>gemerkt</b> hat. Deshalb entscheidet nur der Lernteil über die Wahl, und die gewählte
           Einstellung läuft danach einmal über den Prüfteil, den die Auswahl nie gesehen hat. <b>Nur die zweite Zahl
