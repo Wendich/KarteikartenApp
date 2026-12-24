@@ -49,7 +49,7 @@
     ziel.innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Schnell-Training</h2>
-        <span class="muted">Der einfache Weg zum KI-Agenten – sechs Felder, den Rest sucht das Programm</span></div>
+        <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – sechs Felder, den Rest sucht das Programm</span></div>
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm spielt
         acht verschiedene Einstellungen des Q-Lerners auf alten Kursen durch, nimmt die beste – und prüft sie danach auf
         einem <b>Abschnitt, den die Auswahl nicht gesehen hat</b>. Nur diese zweite Zahl ist ehrlich: Die erste sagt nur,

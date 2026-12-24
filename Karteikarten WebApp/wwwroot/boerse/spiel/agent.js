@@ -502,23 +502,11 @@
      genau hier und sonst nirgends – jede Stelle, die wissen will, womit sie es zu tun hat, fragt
      typVon(). So kann kein Fenster eine andere Meinung über denselben Agenten haben. */
   const TYPEN = [
-    {
-      id: 'saetze', name: 'Satz-Agent', kurz: 'Du schreibst die Regeln.',
-      info: 'Er macht genau das, was in seinen Sätzen steht – sonst nichts. Nichts wird gelernt, nichts geschätzt: '
-        + 'Du kannst jederzeit nachrechnen, warum er gehandelt hat.',
-    },
-    {
-      id: 'q', name: 'Q-Lerner', kurz: 'Lernt durch Ausprobieren.',
-      info: 'Er spielt das Lernfenster tausendfach durch und merkt sich zu jeder Lage, ob halten, kaufen oder '
-        + 'verkaufen sich dort gelohnt hat. Kaufen und Verkaufen entscheidet er allein – du gibst ihm nur eine '
-        + 'Notbremse mit.',
-    },
-    {
-      id: 'lernen', name: 'Lern-Agent', kurz: 'Schätzt aus ähnlichen Lagen.',
-      info: 'Er sucht in der Vergangenheit Lagen wie die heutige und zählt, wie oft der Kurs danach gestiegen ist. '
-        + 'Heraus kommt eine Zuversicht von 0 bis 100 Prozent; gekauft wird ab deiner Schwelle, verkauft nach '
-        + 'Gewinnziel und Verlustgrenze.',
-    },
+    // „info“ sagt nur, was hier zu tun ist. Wie die drei arbeiten, steht einmal in der Hilfe des
+    // Reiters – nicht noch einmal hier.
+    { id: 'saetze', name: 'Satz-Agent', kurz: 'Du schreibst die Regeln.', info: 'Schreibe ihm unten seine Sätze – von Hand, mit dem Baukasten oder über einen der Beispiel-Knöpfe.' },
+    { id: 'q', name: 'Q-Lerner', kurz: 'Lernt durch Ausprobieren.', info: 'Du gibst ihm nur die Notbremse. Wann gekauft und verkauft wird, entscheidet er selbst.' },
+    { id: 'lernen', name: 'Lern-Agent', kurz: 'Schätzt aus ähnlichen Lagen.', info: 'Du gibst ihm drei Zahlen: ab welcher Zuversicht er kauft, Gewinnziel und Verlustgrenze.' },
   ];
   const typVon = a => (a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
   const typInfo = id => TYPEN.find(t => t.id === id) || TYPEN[0];
@@ -579,12 +567,6 @@
         ? `<summary>Lern-Agent – aus dem Kursverlauf selbst eine Zuversicht bilden</summary>
            <label class="check"><input type="checkbox" id="${id}An" ${v.aktiv ? 'checked' : ''}> Lernen einschalten</label>`
         : `<input type="checkbox" id="${id}An" checked hidden>`}
-      <p class="muted" style="font-size:12.5px">Der Agent rechnet aus den bisherigen Kursen sechs Merkmale aus
-        (Rendite über 1, 5 und 20 Takte, Schwankungsbreite, Lage in der Spanne, Abstand zum Schnitt) und lernt an der
-        eigenen Vergangenheit, wie oft der Kurs nach so einer Lage das Ziel erreicht hat. Heraus kommt die
-        <b>Zuversicht</b> von 0 bis 100 – darüber schreibst du dann wieder Sätze:
-        <i>„Kaufen, wenn die Zuversicht über 60 Prozent liegt“</i>.
-        Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand.</p>
       <div class="row2">
         <label class="field"><span>Verfahren</span><select id="${id}Verfahren">
           <option value="regression" ${v.verfahren !== 'nachbarn' ? 'selected' : ''}>Gewichtete Merkmale (zeigt, worauf es schaut)</option>
@@ -603,9 +585,7 @@
         <label class="field"><span>Neu lernen alle … Takte (nur im Probelauf)</span>
           <input id="${id}NeuAlle" type="text" inputmode="numeric" value="${v.neuAlle}"></label>
       </div>
-      <small class="hint">Ein Takt ist im laufenden Spiel ein Börsentag, im Probelauf der dort gewählte Takt.
-        Erwarte nicht zu viel: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt dem Ergebnis
-        deshalb immer „nur halten“ und die Grundrate gegenüber.</small>
+      <small class="hint">Ein Takt ist im laufenden Spiel ein Börsentag, im Probelauf der dort gewählte Takt.</small>
     </${auf[0]}>`;
   }
 
@@ -641,11 +621,6 @@
   function qBlock(id, q = {}) {
     const v = { ...QVORGABE, ...(q || {}) };
     return `<div class="lernbox" id="${id}Box">
-      <p class="muted" style="font-size:12.5px;margin-top:0">Der Q-Lerner sagt keinen Kurs voraus, sondern lernt eine
-        <b>Gewohnheit</b>: Er teilt die Lage grob ein (Trend, Schwankung, Lage in der Spanne, Bestand im Plus oder Minus –
-        360 mögliche Lagen) und merkt sich zu jeder drei Zahlen: wie gut halten, kaufen und verkaufen dort bisher waren.
-        Gelernt wird durch vielfaches Durchspielen des Lernfensters, <b>die Gebühr jedes Handels wird dabei abgezogen</b> –
-        deshalb lernt er von allein, dass ständiges Hin und Her Geld kostet. Kennt er eine Lage nicht, hält er.</p>
       <label class="field"><span>Fertige Einstellung (für Solana durchgerechnet)</span>
         <select id="${id}Profil">
           <option value="">eigene Werte</option>
@@ -661,8 +636,7 @@
         <label class="field"><span>Neu lernen alle … Takte (nur im Probelauf)</span>
           <input id="${id}NeuAlle" type="text" inputmode="numeric" value="${v.neuAlle}"></label>
       </div>
-      <small class="hint">Mehr Durchgänge heißt gründlicher, aber auch länger und eher auswendig gelernt.
-        Im laufenden Spiel wird einmal je Stunde auf Tageskerzen gelernt – ein Takt ist dort ein Börsentag.</small>
+      <small class="hint">Mehr Durchgänge heißt gründlicher, aber auch länger und eher auswendig gelernt.</small>
     </div>`;
   }
 
@@ -780,10 +754,8 @@
       <label class="field"><span>Beim Verkaufen höchstens … Prozent des Bestands</span>
         <div class="input-row"><input id="agVerkaufAnteil" type="text" inputmode="decimal"
           value="${inNum(a.verkaufAnteil ?? 100)}"><span class="unit">%</span></div>
-        <small class="hint">Gilt, wenn der Satz selbst nichts anderes sagt – und für den Q-Lerner, der keine Sätze
-          benutzt. 99 heißt: Es bleibt immer ein Rest liegen. Sagt ein Satz etwas Eigenes („die Hälfte verkaufen“),
-          gilt der Satz. Bleibt nach einem Verkauf weniger als ein Zwanzigstel übrig, gilt die Runde trotzdem als
-          beendet – sonst könnte der Agent nie wieder von vorn anfangen.</small></label>
+        <small class="hint">Gilt, wenn der Satz selbst nichts anderes sagt. <b>99 heißt: Es bleibt immer ein Rest
+          liegen.</b></small></label>
       <label class="field"><span>Wie soll er handeln?</span>
         <select id="agModus">
           <option value="ask" ${(a.mode || 'ask') === 'ask' ? 'selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
@@ -1489,9 +1461,12 @@
     const typ = $('#pbArt').value;
     $('#pbQWrap').hidden = typ !== 'q';
     $('#pbLernWrap').hidden = typ !== 'lernen';
-    $('#pbArtInfo').textContent = typInfo(typ).info
-      + (typ === 'q' ? ' Im Satzfeld wirken hier nur Verkaufssätze.'
-        : typ === 'lernen' ? ' Schreibe dafür einen Satz „Kaufen, wenn die Zuversicht über … Prozent liegt“.' : '');
+    // Hier steht „kurz“ statt „info“: Die drei Zahlenfelder des Agenten-Dialogs gibt es im Probelauf
+    // nicht, hier wird direkt mit Sätzen gearbeitet.
+    $('#pbArtInfo').textContent = typInfo(typ).kurz
+      + (typ === 'q' ? ' Im Satzfeld wirken hier nur Verkaufssätze – als Notbremse.'
+        : typ === 'lernen' ? ' Dafür braucht das Satzfeld einen Satz über die Zuversicht; „Auf alte Kurse loslassen“ '
+          + 'bringt ihn aus dem Agenten gleich mit.' : '');
   }
 
   let probeTimer;

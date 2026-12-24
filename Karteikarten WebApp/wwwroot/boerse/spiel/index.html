@@ -232,38 +232,95 @@
   <section class="view" id="v-agent">
     <div class="panel">
       <div class="panel-head"><h2>KI-Agent</h2><button class="btn small" id="newAgentBtn">+ Neuer Agent</button></div>
-      <p class="muted hinweis">Ein Agent beobachtet ein Wertpapier und handelt für dich. <b>Es gibt drei davon, und
-        beim Anlegen wählst du zuerst, welcher es sein soll</b> – danach zeigt dir der Dialog nur noch die Felder,
-        die zu ihm gehören. Jeden der drei kannst du mit dem Knopf <b>„Auf alte Kurse loslassen“</b> in seiner Zeile
-        zuerst an einem vergangenen Zeitraum ausprobieren.</p>
-      <p class="muted hinweis"><b>1. Satz-Agent – du schreibst die Regeln.</b> Einer je Zeile, in gewöhnlichem
-        Deutsch:<br>
-        <i>„Wenn der Kurs aktuell über 5 Prozent plus steht, verkaufen“</i> ·
-        <i>„Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt“</i><br>
-        Der Agent schreibt dir zurück, wie er jeden Satz verstanden hat – lies das gegen, bevor er loslegt.
-        Messen kann er am <b>eigenen Einstand</b>, am <b>Bezugskurs</b> (beim Anlegen eingepegelt), am <b>letzten eigenen Kauf</b>,
-        an der <b>Tagesveränderung</b> („heute“, „aktuell“), an der Kursdifferenz über einen <b>frei gewählten Zeitraum</b>
-        („in den letzten 3 Tagen um 5 Prozent gestiegen“, „in der letzten Stunde 2 Prozent verliert“ – von 5 Minuten bis 3 Jahre),
-        am <b>Jahreshoch/-tief</b> oder an einem <b>festen Kurs</b>.
-        Beim Verkaufen geht auch ein Teil („die Hälfte verkaufen“), beim Kaufen ein eigener Einsatz („für 200 Euro kaufen“).<br>
-        <b>Verkaufssätze haben Vorrang</b> vor Kaufsätzen; greifen mehrere Sätze derselben Seite, gilt der oberste.
-        <b>Stufen</b> begrenzt, wie oft er in einer Runde nachkauft. Verkauft er alles, pegelt er sich auf den Verkaufskurs
-        neu ein. Positionen, die du von Hand aufgebaut hast, rührt er nicht an.<br>
-        <b>Handelsweise:</b> „Nur vorschlagen“ legt dir jede Entscheidung zur Bestätigung vor (Vorgabe) – „Selbst handeln“
-        legt die Order ohne Rückfrage an. Geprüft wird alle 20 Sekunden, solange das Spiel läuft.</p>
-      <p class="muted hinweis"><b>2. Q-Lerner – lernt durch Ausprobieren.</b> Er spielt das Lernfenster tausendfach
-        durch und merkt sich zu jeder Lage, ob halten, kaufen oder verkaufen sich dort gelohnt hat – die Gebühr jedes
-        Handels schon abgezogen. <b>Sätze schreibst du ihm keine.</b> Du gibst ihm eine einzige Zahl mit: die
-        Notbremse, also bei wie viel Prozent Verlust unter dem Einstand trotzdem verkauft wird (0 = keine). Alles
-        andere entscheidet er selbst.</p>
-      <p class="muted hinweis"><b>3. Lern-Agent – schätzt aus ähnlichen Lagen.</b> Er sucht in der Vergangenheit
-        Lagen wie die heutige und zählt, wie oft der Kurs danach gestiegen ist (sechs Merkmale, gelernt immer nur an
-        Proben, deren Ausgang damals schon feststand). Heraus kommt eine <b>Zuversicht</b> von 0 bis 100 Prozent.
-        <b>Auch ihm schreibst du keine Sätze</b>, sondern gibst drei Zahlen ein: ab welcher Zuversicht er kauft,
-        Gewinnziel und Verlustgrenze. Die Sätze dazu schreibt die Oberfläche für dich ins Textfeld – du kannst sie
-        dort jederzeit nachlesen und von Hand ändern.
-        Erwarte davon wenig: Tageskurse sind zum größten Teil Zufall. Der Probelauf stellt der Trefferquote deshalb
-        immer die <b>Grundrate</b> gegenüber – wie oft das Ziel auch ohne jedes Modell erreicht worden wäre.</p>
+      <p class="muted hinweis">Ein Agent beobachtet ein Wertpapier und handelt für dich. <b>Es gibt drei Arten;
+        beim Anlegen wählst du zuerst eine</b> – danach zeigt der Dialog nur noch deren Felder.</p>
+      <table class="tbl hilfe-tbl">
+        <tr><th>Art</th><th>Was du ihm mitgibst</th><th>Was er selbst entscheidet</th></tr>
+        <tr><td><b>Satz-Agent</b></td>
+          <td>Sätze in gewöhnlichem Deutsch, einen je Zeile – <i>„Kaufen, wenn der Kurs 3 Prozent unter dem letzten
+            Kauf liegt“</i>. Er schreibt dir zurück, wie er jeden verstanden hat.</td>
+          <td>Nichts. Er tut genau das, was in den Sätzen steht.</td></tr>
+        <tr><td><b>Q-Lerner</b></td>
+          <td>Eine einzige Zahl: die Notbremse in Prozent Verlust (0 = keine).</td>
+          <td>Kauf <i>und</i> Verkauf. Er spielt die Vergangenheit tausendfach durch und merkt sich, was sich in
+            welcher Lage gelohnt hat – Gebühren eingerechnet.</td></tr>
+        <tr><td><b>Lern-Agent</b></td>
+          <td>Drei Zahlen: ab welcher Zuversicht er kauft, Gewinnziel, Verlustgrenze. Die Sätze dazu schreibt die
+            Oberfläche ins Textfeld, wo du sie nachlesen kannst.</td>
+          <td>Wie zuversichtlich er ist, dass der Kurs steigt – aus Lagen von früher, die der heutigen ähneln.</td></tr>
+      </table>
+      <p class="muted hinweis">Jede Art kannst du mit <b>„Auf alte Kurse loslassen“</b> in ihrer Zeile erst an einem
+        vergangenen Zeitraum ausprobieren und sich mit <b>„Antrainieren“</b> im Dialog gute Werte ausrechnen lassen.
+        <b>Womit man anfängt, steht in der Anleitung „Der Reihe nach ausprobieren“</b> gleich unter diesem Absatz.
+        Jede Einzelheit – jedes Feld, jeder Satzbaustein, jede Rechnung – steht <b>genau einmal</b> in der Hilfe
+        darunter.</p>
+    </div>
+    <div class="panel">
+      <details id="agentAnleitung">
+        <summary><b>Der Reihe nach ausprobieren</b> – Anleitung mit Startwerten</summary>
+        <p class="muted">Alle drei Arten einmal durchprobieren, immer in derselben Ordnung: <b>rechnen lassen →
+          im Probelauf nachrechnen → erst dann anlegen</b>, und zwar als „Nur vorschlagen“. So kostet kein Versuch
+          echtes Geld, und die drei sind untereinander vergleichbar.</p>
+
+        <h3 class="hilfe-h3">Vorbereitung (einmal)</h3>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Was</th><th>Startwert</th><th>Warum</th></tr>
+          <tr><td>Wertpapier</td><td><b>SOL-USD</b> (Solana)</td><td>Die fertigen Einstellungen des Q-Lerners sind
+            auf genau diesen Kursen durchgerechnet – damit ist der erste Versuch kein Blindflug. Für Aktien und ETFs
+            geht alles genauso, nur ohne vorgerechnete Zahlen.</td></tr>
+          <tr><td>Gebühren (Reiter „Einstellungen“)</td><td><b>Neobroker</b> (1 € fest)</td><td>Bei Filialbank-Gebühren
+            frisst jeder Handel den Gewinn, und alle drei sehen schlecht aus, ohne dass es an ihnen liegt.</td></tr>
+          <tr><td>Zeitraum und Takt</td><td><b>Letzte 2 Jahre</b>, Takt <b>1 Tag</b></td><td>Lang genug für einen
+            ehrlichen Prüfteil, kurz genug, dass noch die heutige Marktphase drinsteckt. Feinere Takte erst, wenn
+            das Gröbere sitzt – im Stundentakt frisst die Gebühr fast alles.</td></tr>
+          <tr><td>Geld im Probelauf</td><td>Start <b>10 000</b>, Einsatz je Stufe <b>1 000</b>, Stufen <b>3</b></td>
+            <td>Drei Stufen à 1 000 sind 3 000 im Markt – reichlich Luft, und die Gebühr bleibt unter einem
+            Promille.</td></tr>
+        </table>
+
+        <h3 class="hilfe-h3">Runde 1 – Satz-Agent</h3>
+        <p class="muted">Neuer Agent → Karte <b>Satz-Agent</b> → Wertpapier wählen → <b>Antrainieren</b> aufklappen →
+          Zeitraum und Takt wie oben → <b>„Alles durchmischen“</b> (rechnet 1–2 Sekunden, bis 2,9 Millionen Pläne).
+          Nimm die <b>empfohlene</b> Vorlage, nicht die mit dem größten Ertrag. Dann <b>„Im Probelauf nachrechnen“</b>:
+          Dort läuft dieselbe Vorlage noch einmal durch den richtigen Satz-Übersetzer.</p>
+        <p class="muted">Ohne Mischer anfangen geht auch – diese Werte sind ein vernünftiger Ausgangspunkt:
+          Gewinnziel <b>6 %</b> über dem Einstand, Nachkauf <b>3 %</b> unter dem letzten Kauf, Verlustgrenze
+          <b>15 %</b> unter dem Einstand, Stufen <b>3</b>, Verkauf <b>100 %</b>.</p>
+
+        <h3 class="hilfe-h3">Runde 2 – Q-Lerner</h3>
+        <p class="muted">Neuer Agent → Karte <b>Q-Lerner</b>. Beginne mit der fertigen Einstellung
+          <b>„Solana – ausgewogen (Empfehlung)“</b> (Lernfenster 180, 100 Durchgänge, neu alle 20) und einer
+          <b>Notbremse von 25 %</b>. Danach <b>„Alles durchmischen“</b> (rechnet rund eine Sekunde) und vergleiche,
+          ob der Vorschlag die fertige Einstellung wirklich schlägt – im <i>Prüfteil</i>, nicht im Lernteil.
+          Die mutige Einstellung (Lernfenster 80) nur <b>mit</b> Notbremse.
+          <br>Wer lieber geführt wird: Der Reiter <b>Schnell-Training</b> macht genau diese Runde in sechs Feldern –
+          er probiert acht Einstellungen durch und legt den Q-Lerner am Ende selbst an.</p>
+
+        <h3 class="hilfe-h3">Runde 3 – Lern-Agent</h3>
+        <p class="muted">Neuer Agent → Karte <b>Lern-Agent</b>. Startwerte: Verfahren <b>Ähnlichste Lagen</b>,
+          Horizont <b>5</b>, Ziel <b>3 %</b>, Lernfenster <b>400</b>, ähnliche Lagen <b>25</b>, neu lernen alle
+          <b>20</b>; kaufen ab Zuversicht <b>65 %</b>, Gewinnziel <b>8 %</b>, Verlustgrenze <b>15 %</b>.
+          Dann <b>„Alles durchmischen“</b> (1–6 Sekunden) oder, schneller, <b>„Nur Verfahren und Horizont“</b>.
+          Bei dieser Art zählt vor allem der <b>Vorsprung vor der Grundrate</b>: unter 3 Prozentpunkten weiß das
+          Modell kaum mehr als ein Münzwurf – dann lieber Runde 1 oder 2.</p>
+
+        <h3 class="hilfe-h3">Runde 4 – die drei gegeneinander</h3>
+        <p class="muted">Alle drei anlegen (als „Nur vorschlagen“), dann in jeder Zeile
+          <b>„Auf alte Kurse loslassen“</b> – mit <b>demselben Zeitraum, Takt und Startguthaben</b>, sonst
+          vergleichst du Äpfel mit Birnen. Maßstab ist immer die Zeile <b>„Nur halten“</b>: Wer die nicht schlägt,
+          hat nur Gebühren verursacht. Zum Schluss dieselben drei auf einem Zeitraum, mit dem <i>nicht</i> trainiert
+          wurde (zum Beispiel 2019 bis 2021) – das ist die ehrlichste Probe, die es hier gibt.</p>
+
+        <h3 class="hilfe-h3">Wann du einen Versuch verwerfen solltest</h3>
+        <ul class="mix-gemeinsam">
+          <li><b>Prüfteil negativ</b>, obwohl der Lernteil gut aussah – passt zur Vergangenheit, nicht zur Zukunft.</li>
+          <li><b>Schlechtestes Drittel negativ</b> – der Erfolg hing an einer einzigen guten Phase.</li>
+          <li><b>„Nur halten“ war besser</b> – dann ist Liegenlassen die bessere Entscheidung.</li>
+          <li><b>Vorsprung vor der Grundrate unter 3 Punkten</b> (nur Lern-Agent).</li>
+          <li><b>„52 von 100“</b> bei den Gemeinsamkeiten – das ist ein Münzwurf, keine Erkenntnis.</li>
+        </ul>
+      </details>
+    </div>
     <div class="panel">
       <details id="agentHilfe">
         <summary><b>Alle Einstellungen im Überblick</b> – was jeder Agent kann und was jedes Feld bedeutet</summary>
@@ -280,7 +337,8 @@
           <tr><td>Stufen (1–10)</td><td>Wie oft er in einer Runde höchstens nachkauft. Höchster Einsatz = Einsatz je Stufe × Stufen.</td></tr>
           <tr><td>Welcher Agent</td><td>Satz-Agent, Q-Lerner oder Lern-Agent – die Wahl ganz oben im Dialog. Sie
             entscheidet, welche Felder darunter überhaupt erscheinen.</td></tr>
-          <tr><td>Wie soll er handeln</td><td>„Nur vorschlagen“ legt dir jeden Handel zur Bestätigung vor (Vorgabe, 30 Minuten gültig). „Selbst handeln“ legt die Order ohne Rückfrage an.</td></tr>
+          <tr><td>Wie soll er handeln</td><td>„Nur vorschlagen“ legt dir jeden Handel zur Bestätigung vor (Vorgabe, 30 Minuten gültig). „Selbst handeln“ legt die Order ohne Rückfrage an. Geprüft wird <b>alle 20 Sekunden</b>, solange das Spiel läuft.</td></tr>
+          <tr><td>Eigener Bestand</td><td>Der Agent verkauft nie mehr Stücke, als er selbst gekauft hat: Positionen, die du von Hand aufgebaut hast, rührt er nicht an. Verkauft er alles, pegelt er sich auf den Verkaufskurs neu ein.</td></tr>
           <tr><td>Bezugskurs / Neu einpegeln</td><td>Der Nullpunkt für Sätze, die am Bezugskurs messen. Wird beim Anlegen auf den aktuellen Kurs gesetzt und nach jedem vollständigen Verkauf neu – oder von Hand mit „Neu einpegeln“.</td></tr>
           <tr><td>Pausieren / Löschen</td><td>Pausieren hält ihn an, ohne etwas zu verkaufen. Löschen entfernt ihn; gekaufte Stücke bleiben in deinem Depot, offene Orders werden gestrichen.</td></tr>
         </table>
@@ -330,9 +388,7 @@
           <tr><td>Q-Lerner:<br>Nur Lernfenster und Durchgänge</td><td>Acht Einstellungen von Lernfenster und Durchgängen – in Stunden-Takten ganz andere als im Tagestakt. Ergebnis: Lernfenster, Durchgänge und wie viele der 360 Lagen vorkamen.</td></tr>
           <tr><td>Lern-Agent:<br>Nur Verfahren und Horizont</td><td>96 Einstellungen aus Verfahren, Horizont, Ziel und Lernfenster. Bewertet wird nicht die nackte Trefferquote, sondern der <b>Vorsprung vor der Grundrate</b> – 76 % Treffer bei 76 % Grundrate ist nichts wert. Dazu kommt die passende Zuversichts-Schwelle als fertiger Satz.</td></tr>
         </table>
-        <p class="muted">Bei allen sechs gilt dieselbe Teilung wie im Schnell-Training: Die ersten zwei Drittel des
-          Zeitraums entscheiden über den Vorschlag, auf dem letzten Drittel wird er einmal nachgerechnet. <b>Nur die
-          zweite Zahl ist ehrlich.</b> Übernehmen füllt nur die Felder – gespeichert wird erst, wenn du unten auf
+        <p class="muted">Übernehmen füllt nur die Felder – gespeichert wird erst, wenn du unten auf
           Speichern drückst. Bei den Vorlagen aus dem Mischer gibt es daneben den Knopf <b>Im Probelauf nachrechnen</b>:
           Er schließt den Dialog und füllt den Probelauf mit derselben Vorlage, demselben Zeitraum und demselben Takt.
           Der Probelauf rechnet jeden Satz noch einmal durch den richtigen Satz-Übersetzer – das ist die genauere
@@ -346,10 +402,9 @@
           profitieren (1,7 gegen 0,27 Sekunden) – dafür aber den ganzen Rechner für Sekunden blockieren, auf dem auch
           die Website und die lokalen KI-Modelle laufen. 16 Kerne sind der Punkt, an dem beides noch stimmt. Wie viele
           Pläne damit möglich waren, steht in jedem Ergebnis über den Vorlagen.</p>
-        <p class="muted"><b>Ein Wort zur Vorsicht beim Mischen:</b> Je mehr Pläne durchprobiert werden, desto sicherer
-          ist einer dabei, der nur zufällig zu diesem einen Zeitraum passt. Mehr Rechenleistung macht die Vorhersage
-          also nicht besser, sondern die Suche gründlicher – und die Gefahr größer, sich etwas einzubilden. Deshalb
-          stehen Prüfteil, schlechtestes Drittel und „nur halten“ immer daneben.</p>
+        <p class="muted"><b>Ein Wort zur Vorsicht beim Mischen:</b> Mehr Rechenleistung macht die Vorhersage nicht
+          besser, sondern nur die Suche gründlicher – und damit die Gefahr größer, sich etwas einzubilden. Warum das
+          so ist und worauf stattdessen zu schauen ist, steht über jedem Ergebnis des Mischers.</p>
 
         <h3 class="hilfe-h3">2. Lern-Agent <span class="muted">(eigene Art – kauft ab einer Zuversicht)</span></h3>
         <table class="tbl hilfe-tbl">
@@ -363,8 +418,10 @@
           <tr><td>Ähnliche Lagen</td><td>Nur beim zweiten Verfahren: wie viele ähnliche Lagen befragt werden (3–100).</td></tr>
           <tr><td>Neu lernen alle … Takte</td><td>Nur im Probelauf: wie oft das Modell mitgeschoben wird. Kleiner heißt gründlicher und langsamer.</td></tr>
         </table>
-        <p class="muted">Ein Takt ist im laufenden Spiel ein <b>Börsentag</b>, im Probelauf der dort gewählte Takt.
-          Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand – der Blick in die Zukunft ist ausgeschlossen.</p>
+        <p class="muted">Gelernt wird immer nur an Proben, deren Ausgang damals schon feststand – der Blick in die Zukunft ist ausgeschlossen.
+          <b>Erwarte nicht zu viel:</b> Tageskurse sind zum größten Teil Zufall. Deshalb steht neben jeder Trefferquote
+          die <b>Grundrate</b> – wie oft das Ziel auch ohne jedes Modell erreicht worden wäre. 76 Prozent Treffer bei
+          76 Prozent Grundrate sind nichts wert; es zählt allein der Abstand zwischen beiden.</p>
 
         <h3 class="hilfe-h3">3. Q-Lerner <span class="muted">(eigene Art – entscheidet beide Seiten selbst)</span></h3>
         <table class="tbl hilfe-tbl">
@@ -427,8 +484,8 @@
     <div class="panel" id="probePanel">
       <div class="panel-head"><h2>Probelauf auf alte Kurse</h2><span class="muted">Was wären diese Sätze damals gewesen?</span></div>
       <p class="muted hinweis"><b>Einen angelegten Agenten prüfen:</b> In der Tabelle „Meine Agenten“ auf
-        <b>Probelauf</b> drücken – dann steht hier alles, was dieser Agent hat (Sätze, Einsatz, Stufen,
-        Verkaufsanteil, Betriebsart, Lern-Agent und Q-Lerner). Nur noch Zeitraum und Takt wählen.</p>
+        <b>Auf alte Kurse loslassen</b> drücken – dann steht hier alles, was dieser Agent hat (Art, Sätze, Einsatz,
+        Stufen, Verkaufsanteil und sein Lerner). Nur noch Zeitraum und Takt wählen.</p>
       <p class="muted hinweis">Hier laufen dieselben Sätze über einen vergangenen Zeitraum – Takt für Takt, zum Beispiel
         einmal je Börsentag. <b>Der Agent sieht dabei immer nur die Kurse bis zum jeweiligen Zeitpunkt</b>, nie, wie es
         weitergeht; gehandelt wird zu dem Kurs, den er in dem Moment vor sich hatte. Gebühren und Währung nach deinen

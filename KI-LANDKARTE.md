@@ -827,6 +827,16 @@ deployen, dann mergen.
   holt im Hintergrund alle ~2400 Kurse gesammelt (Yahoo spark 1y/1d → Kurs, Tag, 3 Tage, Ø Monat, vor 3/6/9 Monaten; 20 je Anfrage, ~1/s), nur wenn jemand die Reiter in den
   letzten 30 min geöffnet hat, alle 15 min; Krypto-Rangliste von CoinGecko (10 min Zwischenspeicher). API `/markt`, `/tops`, `/krypto`.
   (Gruppe „spiele“, braucht Internet).
+- **Wo welcher Text steht** (Reiter „KI-Agent“): **Jede Erklärung genau einmal.** Die Aufteilung:
+  *Übersichtstabelle* ganz oben = was man jeder Art mitgibt und was sie selbst entscheidet (das
+  Nötige zum Wählen); *Anleitung* `#agentAnleitung` = die Reihenfolge zum Ausprobieren mit
+  Startwerten; *Hilfe* `#agentHilfe` = jedes Feld, jeder Satzbaustein, jede Rechnung, einmal und
+  vollständig; *Dialog* (`agent.js`) = nur handlungsnaher Text („was gehört in dieses Feld“), **keine
+  Erklärung der Verfahren**. `TYPEN[].info` sagt deshalb nur, was zu tun ist, `TYPEN[].kurz` steht auf
+  der Karte und im Probelauf. Prüfen lässt sich das mit einem Satzvergleich über `index.html`,
+  `agent.js` und `training.js` (normalisierte Sätze ab 45 Zeichen, Mehrfachvorkommen suchen) – zuletzt
+  blieb genau ein bewusster Treffer: die Lernteil/Prüfteil-Teilung, die beide Reiter je für sich
+  erklären.
 - **Die drei Agenten-Arten** (`TYPEN` und `typVon()` in `agent.js`): Im Datenmodell gibt es nur zwei
   Schalter – `art` (`saetze` oder `q`) und `lernen.aktiv`. Für den Nutzer sind das **drei getrennte
   Agenten**, und `typVon()` ist die einzige Stelle, die zwischen beiden Welten übersetzt:
