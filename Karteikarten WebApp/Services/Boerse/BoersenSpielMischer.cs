@@ -20,7 +20,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //
 // ───── Wie die Rechenleistung genutzt wird ─────
 // Jeder Plan ist eine eigene, von allen anderen unabhängige Rechnung. Deshalb läuft die ganze
-// Mischung über Parallel.For auf allen Kernen des Servers (zwei bleiben für die Website frei). Wie
+// Mischung über Parallel.For auf 16 Kernen (siehe MischLast, dort steht auch warum nur 16). Wie
 // fein das Raster sein darf, wird vorher aus der Kernzahl und der Länge des Zeitraums ausgerechnet:
 // Ein Durchlauf soll ein paar Sekunden dauern, nicht Minuten. Takte × Pläne ist das Maß dafür.
 //
@@ -35,6 +35,40 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //      schlechtesten seiner drei Stücke am besten dasteht („zuverlässigste Vorlage“).
 //   3. Angezeigt wird, was die hundert besten Pläne gemeinsam haben. Steht dort „58 von 100“, ist
 //      die Entscheidung ein Münzwurf – das sieht man dann und glaubt der einen Zahl nicht mehr.
+
+/// <summary>
+/// Wie viel Last die drei Mischer auf dem Server machen dürfen – eine Stelle für alle.
+///
+/// Der Server hat zwar viele Kerne, aber er gehört nicht dem Mischer: Auf ihm läuft die Website,
+/// und daneben liegen die lokalen KI-Modelle. Ein Knopfdruck, der sekundenlang <i>alle</i> Kerne
+/// belegt, macht in dieser Zeit alles andere langsam. Deshalb rechnet ein Mischer bewusst nur auf
+/// wenigen Kernen – und das Budget sorgt dafür, dass er trotzdem nach ein paar Sekunden fertig ist,
+/// indem er dann eben ein gröberes Raster nimmt.
+/// </summary>
+internal static class MischLast
+{
+    /// <summary>So viele Kerne darf ein Mischer benutzen.</summary>
+    internal static int Kerne { get; set; } = Math.Clamp(Environment.ProcessorCount, 1, 16);
+
+    // Budget je Kern, eingemessen (nicht hergeleitet): So groß, dass ein Durchlauf auf 16 Kernen
+    // dieses Servers ein bis fünf Sekunden braucht. Die Einheiten sind je Mischer andere
+    // „Rechenschritte“, deshalb drei verschiedene Zahlen – vergleichbar sind sie nur mit sich selbst.
+    //
+    // Gemessene Skalierung derselben Arbeitsmenge (2 Jahre Tagestakt, Kerne → Dauer):
+    //   Satz-Mischer, 2,9 Mio Pläne:  4 → 4,8 s | 16 → 1,7 s | 64 → 0,53 s | 192 → 0,27 s
+    //   Q-Mischer, 34 560 Pläne:      4 → 1,3 s | 16 → 0,60 s | 64 → 0,32 s | 192 → 0,21 s
+    //   Lern-Mischer, 737 280 Pläne:  4 → 6,6 s | 16 → 5,3 s | 64 → 3,2 s | 192 → 4,1 s (!)
+    // Der Lern-Mischer skaliert also kaum und wird auf allen Kernen sogar wieder langsamer: Er legt
+    // beim Lernen unablässig kleine Felder an, und das Aufräumen dieses Speichers ist eine gemeinsame
+    // Engstelle, die kein Kern mehr beschleunigt. Bei den beiden Lernern kosten 16 statt 192 Kerne
+    // deshalb fast nichts – nur beim Satz-Mischer sind es gut fünf Sekunden statt einer halben.
+    /// <summary>Satz-Mischer: Takt-Schritte einer Plan-Durchrechnung.</summary>
+    internal static long SaetzeJeKern { get; set; } = 300_000_000;
+    /// <summary>Q-Mischer: Lernschritte des Q-Lerners.</summary>
+    internal static long QJeKern { get; set; } = 30_000_000;
+    /// <summary>Lern-Mischer: Rechenschritte des Lern-Agenten.</summary>
+    internal static long LernJeKern { get; set; } = 360_000_000;
+}
 
 public sealed partial class BoersenSpiel
 {
@@ -281,8 +315,7 @@ public sealed partial class BoersenSpiel
         double start, double einsatz, string typ, BoersenTakt.Info takt)
     {
         var uhr = Stopwatch.StartNew();
-        // Zwei Kerne bleiben für die Website frei – sonst steht sie, solange hier gerechnet wird.
-        var kerne = Math.Max(1, Environment.ProcessorCount - 2);
+        var kerne = MischLast.Kerne;
         var takteLern = grenze - beginn;
 
         // Wie viele Sekunden ein Takt in diesen Kursen wirklich hat (Wochenenden eingerechnet) –
@@ -293,9 +326,7 @@ public sealed partial class BoersenSpiel
 
         // Das feinste Raster nehmen, dessen Rechenaufwand in ein paar Sekunden passt. Maß ist
         // „Pläne × Takte“; jeder Plan wird zweimal gerechnet (ganzer Lernteil und drei Drittel).
-        // Gemessen auf diesem Server: rund 15 Milliarden Takt-Schritte je Sekunde über alle Kerne.
-        // 400 Millionen je Kern sind damit ungefähr fünf Sekunden Rechenzeit im schlimmsten Fall.
-        var budget = (long)kerne * 400_000_000L;
+        var budget = (long)kerne * MischLast.SaetzeJeKern;
         var raster = MischRaster_Bauen(takt.Fein, sekJeTakt);
         var gewaehltesRaster = raster[^1];
         foreach (var r in raster)

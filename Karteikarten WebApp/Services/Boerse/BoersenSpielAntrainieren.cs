@@ -215,7 +215,7 @@ public sealed partial class BoersenSpiel
         {
             var kombis = (from z in ZielWerte from n in NachkaufWerte from v in VerlustWerte select (z, n, v)).ToArray();
             var werte = new (double Ziel, double Nachkauf, double Verlust, SatzLauf Lauf)[kombis.Length];
-            Parallel.For(0, kombis.Length, i =>
+            Parallel.For(0, kombis.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             {
                 var (z, n, v) = kombis[i];
                 werte[i] = (z, n, v, SatzSpielen(s, kerzen, beginn, grenze, z, n, v, start, betrag, stufen, verkaufAnteil, meta.Type ?? ""));
@@ -267,7 +267,7 @@ public sealed partial class BoersenSpiel
             var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
             var grund = BoersenQAgent.Grundlagen(kerzen);
             var werte = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[liste.Length];
-            Parallel.For(0, liste.Length, i =>
+            Parallel.For(0, liste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             {
                 var k = liste[i];
                 var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
@@ -313,7 +313,7 @@ public sealed partial class BoersenSpiel
             // das Ziel nach einem hohen Zuversichtswert wirklich erreicht wurde – und wie oft
             // überhaupt (Grundrate). Der Unterschied ist das, was das Modell wirklich wert ist.
             var werte = new (BoersenLernen E, double Schwelle, double Treffer, double Grundrate, int Signale, double Proben)[kombis.Length];
-            Parallel.For(0, kombis.Length, i =>
+            Parallel.For(0, kombis.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             {
                 var e = kombis[i];
                 var modell = BoersenLernAgent.Lernen(kerzen, grenze, e, kerzen[grenze].Ts);

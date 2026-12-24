@@ -793,9 +793,9 @@
         const alt = b.textContent;
         b.textContent = 'Rechnet …';
         $('#agTrainErgebnis').innerHTML = `<div class="muted" style="margin-top:10px">${/mix$/.test(art)
-          ? 'Zehntausende bis Millionen vollständige Pläne auf allen Kernen des Servers – das dauert '
-            + 'ein paar Sekunden. Beim Q-Lerner und beim Lern-Agenten muss dabei für jede Einstellung '
-            + 'auch noch gelernt werden.'
+          ? 'Zehntausende bis Millionen vollständige Pläne auf 16 Kernen – das dauert ein bis sechs '
+            + 'Sekunden. Beim Q-Lerner und beim Lern-Agenten muss dabei für jede Einstellung auch noch '
+            + 'gelernt werden.'
           : 'Viele Durchläufe – das dauert ein paar Sekunden.'}</div>`;
         try {
           const r = await api.post('/api/agent/antrainieren', {

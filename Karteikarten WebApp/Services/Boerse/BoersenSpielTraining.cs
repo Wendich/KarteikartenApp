@@ -267,7 +267,10 @@ public sealed partial class BoersenSpiel
         if (kandidaten.Length == 0) kandidaten = kandidatenListe;
 
         var ergebnisse = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[kandidaten.Length];
-        Parallel.For(0, kandidaten.Length, idx =>
+        // Gleiche Deckelung wie bei den Mischern: Ein Knopfdruck darf nicht den ganzen Server belegen.
+        // Die Kandidatenliste ist um Größenordnungen kleiner als ein Mischer-Raster, das auf denselben
+        // 16 Kernen in Sekunden durchläuft – hier bremst die Deckelung also kaum.
+        Parallel.For(0, kandidaten.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
             var k = kandidaten[idx];
             var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };

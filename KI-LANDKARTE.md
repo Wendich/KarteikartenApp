@@ -901,14 +901,24 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   Gebündelt werden **Kerzen, nicht Kalenderzeit** – bei Aktien ist „alle 4 Stunden“ deshalb knapp
   zweimal am Tag. Oberfläche: `taktFeld`/`taktWert`/`taktVerdrahten`/`taktSetzen` in `agent.js`
   (Auswahlfeld plus Zahlenfeld für die eigene Zahl), Chips in `training.js`.
+- **Rechenlast der Mischer** (`MischLast` in `BoersenSpielMischer.cs`): **eine Stelle für alle drei.**
+  `Kerne` = **16** (nicht alle 192!), dazu je Mischer ein Budget je Kern, aus dem sich das Raster
+  ergibt. Eingemessen, nicht hergeleitet. Warum 16: dieselbe Arbeitsmenge auf 4/16/64/192 Kernen
+  gemessen – Satz-Mischer 4,8/1,7/0,53/0,27 s, Q-Mischer 1,3/0,60/0,32/0,21 s, **Lern-Mischer
+  6,6/5,3/3,2/4,1 s** (auf allen Kernen also wieder langsamer als auf einem Drittel). Die Lerner
+  legen beim Lernen unablässig winzige Felder an; das Aufräumen dieses Speichers ist eine gemeinsame
+  Engstelle, die kein Kern mehr beschleunigt. 16 Kerne kosten bei den Lernern deshalb fast nichts und
+  lassen Website und lokale Modelle in Ruhe. Gemessene Laufzeiten mit den eingestellten Budgets:
+  Satz 0,4–1,9 s (46 700 bis 2,9 Mio Pläne), Q 0,7–2,9 s (11 520 bis 34 560), Lern 1,0–5,9 s
+  (46 080 bis 1,47 Mio). **Bei Änderungen an den Rastern hier nachmessen**, sonst wartet der Nutzer
+  minutenlang.
 - **Satz-Mischer** (`Services/Boerse/BoersenSpielMischer.cs`, Betriebsart `mix` von „Antrainieren“):
   mischt **alles** kreuzweise durch, was ein Satz-Agent hat – Gewinnziel, Verlustgrenze (auch „aus“),
   Nachkauf-Abstand, Messlatte (letzter Kauf **oder** Bezugskurs), Nachkauf-Einsatz (fest **oder**
   Anteil des Bestands), Schnellverkauf nach einem Anstieg im Zeitraum, Stufenzahl und Verkaufsanteil.
-  Drei Raster (`sehr fein` ≈ 2,9 Mio Pläne, `fein` ≈ 726 000, `grob` ≈ 3 800); genommen wird das
-  feinste, dessen Aufwand (`Pläne × Takte × 2`) in das Budget `(Kerne − 2) × 400 Mio` passt.
-  `Parallel.For` mit `MaxDegreeOfParallelism = ProcessorCount − 2` (zwei Kerne bleiben für die
-  Website). Die Pläne stehen nie alle im Speicher: `MischRaster.Plan(i)` rechnet den Plan aus seiner
+  Vier Raster (`sehr fein` ≈ 2,9 Mio Pläne, `fein` ≈ 726 000, `mittel` ≈ 46 700, `grob` ≈ 3 800);
+  genommen wird das feinste, dessen Aufwand (`Pläne × Takte × 2`) in das Budget passt
+  (`MischLast`, siehe oben). Die Pläne stehen nie alle im Speicher: `MischRaster.Plan(i)` rechnet den Plan aus seiner
   laufenden Nummer aus (Stellenwertsystem), gespeichert wird nur `MischPunkt` je Plan, und statt zu
   sortieren wird in drei linearen Durchgängen ausgewählt (plus eine Top-100-Liste mit Untergrenze).
   **Gegen das Einbilden:** zusätzlich zum Prüfteil wird der Lernteil gedrittelt und jeder Plan in
@@ -928,12 +938,13 @@ Browser-Tests liegen in `Tests/<name>.browser.cjs` und werden in `entwicklung.sh
   `qmix`: `QPfadSpielen` lernt einmal je Pfad und lässt **alle 120 Nutzungen** (Stufen ×
   Verkaufsanteil × Notbremse) im Gleichschritt durch die Takte laufen – je Takt eine Entscheidung je
   Nutzung, weil deren Bestand ein anderer ist. 288 Pfade (Lernfenster × Durchgänge × NeuAlle) ×
-  120 = 34 560 Pläne, gemessen 0,8 s.
+  120 = 34 560 Pläne, vier Rasterstufen (288/96/42/8 Pfade), gemessen 0,8–2,3 s.
   `lernmix`: `ZuversichtReihe` erzeugt je Pfad **eine Zahl pro Takt**; darauf laufen 2880 Nutzungen
   (Kaufschwelle × Gewinnziel × Verlustgrenze × Stufen × Verkaufsanteil) über das normale
-  `MischSpielen` mit `signal`-Parameter. Bis 512 Pfade × 2880 = 1,47 Mio Pläne; vier Rasterstufen,
-  weil ein Pfad je nach Verfahren und Fenster von Millisekunden bis Sekunden kostet. Gemessen
-  1,2–4,7 s. Die Reihen werden aufgehoben (bis 20 Mio Werte), sonst müssten die drei Vorlagen am
+  `MischSpielen` mit `signal`-Parameter. Bis 512 Pfade × 2880 = 1,47 Mio Pläne; **fünf**
+  Rasterstufen (512/256/108/32/16 Pfade), weil ein Pfad je nach Verfahren und Fenster von
+  Millisekunden bis Sekunden kostet und das Budget sonst ungenutzt bliebe – die Nutzungen bleiben auf
+  jeder Stufe vollständig, sie sind billig, gespart wird an den Pfaden. Gemessen 1,0–5,9 s. Die Reihen werden aufgehoben (bis 20 Mio Werte), sonst müssten die drei Vorlagen am
   Ende neu lernen – das war der teuerste Einzelposten. Pfade laufen **teuerste zuerst**, sonst
   wartet das Ende allein auf den langsamsten.
   **Zwei Beschleunigungen im Unterbau, beide verhaltensgleich:** `BoersenQAgent.Grundlagen` rechnet

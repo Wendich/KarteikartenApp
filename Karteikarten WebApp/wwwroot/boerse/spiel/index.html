@@ -294,8 +294,7 @@
           <tr><td>Sätze durchmischen</td><td>Bis zu <b>2,9 Millionen vollständige Pläne</b> kreuzweise: Gewinnziel,
             Verlustgrenze (auch „aus“), Nachkauf-Abstand, gemessen am letzten Kauf <i>oder</i> am Bezugskurs, Nachkauf
             mit festem Einsatz <i>oder</i> als Anteil des Bestands, Schnellverkauf nach einem raschen Anstieg, Stufenzahl
-            und Verkaufsanteil. Das läuft auf allen Kernen des Servers (zwei bleiben für die Website frei) und dauert
-            ein paar Sekunden. Heraus kommen drei fertige <b>Vorlagen</b> – Sätze, Stufen und Verkaufsanteil in einem
+            und Verkaufsanteil. Das läuft auf <b>16 Kernen</b> und dauert ein bis zwei Sekunden. Heraus kommen drei fertige <b>Vorlagen</b> – Sätze, Stufen und Verkaufsanteil in einem
             Stück. Empfohlen wird nicht die mit dem größten Ertrag, sondern die <b>zuverlässigste</b>: Der Lernteil wird
             zusätzlich gedrittelt, und es gewinnt der Plan, der in seinem schlechtesten Drittel am besten dasteht.
             Darunter steht, was die 100 besten Pläne gemeinsam haben – steht dort „52 von 100“, ist die Entscheidung
@@ -326,6 +325,15 @@
           Er schließt den Dialog und füllt den Probelauf mit derselben Vorlage, demselben Zeitraum und demselben Takt.
           Der Probelauf rechnet jeden Satz noch einmal durch den richtigen Satz-Übersetzer – das ist die genauere
           Kontrolle, weil der Mischer aus Geschwindigkeitsgründen mit einer eigenen, schlanken Rechnung arbeitet.</p>
+        <p class="muted"><b>Warum nur 16 Kerne, wo der Server fast 200 hat:</b> Weil es kaum etwas bringt und viel
+          kostet. Gemessen wurde dieselbe Arbeitsmenge auf unterschiedlich vielen Kernen: Der Lern-Agent-Mischer
+          braucht auf 4 Kernen 6,6 Sekunden, auf 16 noch 5,3, auf 64 dann 3,2 – und auf allen 192 wieder 4,1, also
+          mehr als auf einem Drittel davon. Der Grund steckt im Lernen selbst: Es legt unablässig winzige Felder im
+          Speicher an, und das Aufräumen dieses Speichers ist eine gemeinsame Engstelle, die kein zusätzlicher Kern
+          beschleunigt. Beim Q-Lerner ist es ähnlich (0,60 gegen 0,21 Sekunden). Nur der Satz-Mischer würde wirklich
+          profitieren (1,7 gegen 0,27 Sekunden) – dafür aber den ganzen Rechner für Sekunden blockieren, auf dem auch
+          die Website und die lokalen KI-Modelle laufen. 16 Kerne sind der Punkt, an dem beides noch stimmt. Wie viele
+          Pläne damit möglich waren, steht in jedem Ergebnis über den Vorlagen.</p>
         <p class="muted"><b>Ein Wort zur Vorsicht beim Mischen:</b> Je mehr Pläne durchprobiert werden, desto sicherer
           ist einer dabei, der nur zufällig zu diesem einen Zeitraum passt. Mehr Rechenleistung macht die Vorhersage
           also nicht besser, sondern die Suche gründlicher – und die Gefahr größer, sich etwas einzubilden. Deshalb

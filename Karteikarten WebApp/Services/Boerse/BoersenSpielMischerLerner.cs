@@ -155,24 +155,33 @@ public sealed partial class BoersenSpiel
         }
     }
 
-    /// <summary>Die Lernpfade des Q-Mischers – im Stundentakt gelten ganz andere Fenster.</summary>
+    /// <summary>
+    /// Die Lernpfade des Q-Mischers, in vier Stufen – im Stundentakt gelten ganz andere Fenster.
+    /// Vier Stufen aus demselben Grund wie beim Lern-Agenten: Sonst wäre der Sprung von „alles“ auf
+    /// „fast nichts“ zu groß und das Budget bliebe ungenutzt.
+    /// </summary>
     private static BoersenQLernen[] QPfade(bool tagesliste, int stufe)
     {
         int[] fenster = tagesliste
             ? stufe switch
             {
                 0 => [80, 120, 150, 180, 220, 250, 300, 400, 500, 600, 800, 1000],
-                1 => [80, 150, 180, 250, 400, 600, 1000],
+                1 => [80, 120, 180, 250, 400, 600, 800, 1000],
+                2 => [80, 150, 180, 250, 400, 600, 1000],
                 _ => [120, 180, 250, 500],
             }
             : stufe switch
             {
                 0 => [400, 600, 800, 1000, 1200, 1600, 2000, 2500, 3000, 4000],
-                1 => [600, 800, 1200, 2000, 3000],
+                1 => [400, 800, 1000, 1200, 2000, 2500, 3000, 4000],
+                2 => [600, 800, 1200, 2000, 3000],
                 _ => [800, 1200, 2000],
             };
-        int[] episoden = stufe switch { 0 => [25, 40, 70, 100, 150, 250], 1 => [40, 70, 150], _ => [40, 100] };
-        int[] neuAlle = stufe switch { 0 => [10, 20, 40, 80], 1 => [20, 60], _ => [20] };
+        int[] episoden = stufe switch
+        {
+            0 => [25, 40, 70, 100, 150, 250], 1 => [25, 70, 100, 200], 2 => [40, 70, 150], _ => [40, 100],
+        };
+        int[] neuAlle = stufe switch { 0 => [10, 20, 40, 80], 1 => [10, 20, 60], 2 => [20, 60], _ => [20] };
 
         var aus = new List<BoersenQLernen>(fenster.Length * episoden.Length * neuAlle.Length);
         foreach (var f in fenster)
@@ -190,15 +199,14 @@ public sealed partial class BoersenSpiel
         double start, double einsatz, string typ, BoersenTakt.Info takt)
     {
         var uhr = Stopwatch.StartNew();
-        var kerne = Math.Max(1, Environment.ProcessorCount - 2);
+        var kerne = MischLast.Kerne;
         var takteLern = grenze - beginn;
         var grund = BoersenQAgent.Grundlagen(kerzen);
         var nutzungen = QNutzungen();
 
         // Aufwand eines Lernpfades ≈ Lernvorgänge × Durchgänge × Fenster (Lernschritte) plus die
-        // Entscheidungen. Gemessen auf diesem Server: rund 7 Millionen Lernschritte je Kern und
-        // Sekunde. Das Budget steht für etwa fünf Sekunden Rechenzeit.
-        var budget = (long)kerne * 35_000_000L;
+        // Entscheidungen, von denen es je Takt gleich 120 gibt – eine je Nutzung.
+        var budget = (long)kerne * MischLast.QJeKern;
         long Aufwand(BoersenQLernen[] pfade)
         {
             long summe = 0;
@@ -208,15 +216,20 @@ public sealed partial class BoersenSpiel
                 // Warmstart: nur der erste Lernvorgang läuft mit allen Durchgängen.
                 summe += (long)p.Episoden * p.Lernfenster
                     + (long)lern * Math.Max(5, p.Episoden / 8) * p.Lernfenster;
-                summe += (long)takteLern * nutzungen.Length / 20;        // Entscheiden ist viel billiger
+                // Je Takt eine Entscheidung je Nutzung: im Stundentakt kommen davon mehr zusammen
+                // als Lernschritte, deshalb zählen sie hier voll mit.
+                summe += (long)takteLern * nutzungen.Length;
             }
             return summe * 2;                                            // Lernteil und seine Drittel
         }
 
         var stufe = 0;
         var pfade = QPfade(takt.Tagesliste, 0);
-        while (stufe < 2 && Aufwand(pfade) > budget) pfade = QPfade(takt.Tagesliste, ++stufe);
-        var rasterName = stufe switch { 0 => "sehr fein", 1 => "fein", _ => "grob" };
+        while (stufe < 3 && Aufwand(pfade) > budget) pfade = QPfade(takt.Tagesliste, ++stufe);
+        var rasterName = stufe switch { 0 => "sehr fein", 1 => "fein", 2 => "mittel", _ => "grob" };
+        // Auch hier die teuersten Pfade zuerst – ein Pfad mit großem Fenster und vielen Durchgängen
+        // dauert ein Vielfaches des kleinsten.
+        pfade = [.. pfade.OrderByDescending(p => (long)p.Episoden * p.Lernfenster)];
 
         var drittel = takteLern / 3;
         var stuecke = new (int Von, int Bis)[]
@@ -419,15 +432,16 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
-    /// Die Lernpfade des Lern-Mischers, in vier Stufen von fein nach grob. Vier Stufen statt zwei,
-    /// weil ein Lernpfad je nach Verfahren und Fenster von Millisekunden bis Sekunden kostet: Bei
-    /// nur zwei Stufen fiele die Rechnung gleich auf ein Zehntel zurück, sobald es eng wird.
+    /// Die Lernpfade des Lern-Mischers, in fünf Stufen von fein nach grob (512 / 256 / 108 / 32 / 16
+    /// Einstellungen). So viele Stufen, weil ein Lernpfad je nach Verfahren und Fenster von
+    /// Millisekunden bis Sekunden kostet: Bei wenigen Stufen fiele die Rechnung gleich auf ein
+    /// Zehntel zurück, sobald es eng wird – und bliebe dann weit unter dem, was möglich wäre.
     /// </summary>
     private static LernPfad[] LernPfade(int stufe)
     {
-        int[] horizonte = stufe switch { 0 or 1 or 2 => [3, 5, 10, 20], _ => [5, 10] };
+        int[] horizonte = stufe switch { 4 => [5, 10], _ => [3, 5, 10, 20] };
         double[] ziele = stufe switch { 0 or 1 => [2, 3, 5, 8], 2 => [2, 3, 5], _ => [3, 5] };
-        int[] fenster = stufe switch { 0 or 1 => [200, 400, 800, 1500], 2 => [200, 400, 800], _ => [300, 800] };
+        int[] fenster = stufe switch { 0 or 1 => [200, 400, 800, 1500], 2 => [200, 400, 800], _ => [400, 800] };
         int[] nachbarschaft = stufe switch { 0 or 1 => [15, 25, 40], 2 => [15, 40], _ => [25] };
         int[] neuAlle = stufe switch { 0 => [20, 60], _ => [20] };
 
@@ -444,15 +458,15 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Wie das Gelernte benutzt wird: Schwelle, Gewinnziel, Verlustgrenze, Stufen, Verkaufsanteil.</summary>
-    private static MischPlan[] LernNutzungen(int stufe)
+    private static MischPlan[] LernNutzungen()
     {
         // Die Nutzungen sind billig (sie rechnen nur mit der schon fertigen Zuversicht-Reihe),
         // deshalb bleibt ihr Raster fast immer voll – gespart wird an den teuren Lernpfaden.
-        double[] schwellen = stufe < 3 ? [50, 55, 60, 65, 70, 75, 80, 85] : [55, 60, 65, 70, 75, 80];
-        double[] ziele = stufe < 3 ? [3, 5, 8, 12, 16, 25] : [4, 6, 10, 16];
-        double[] verluste = stufe < 3 ? [0, 10, 15, 25, 40] : [0, 12, 25];
-        int[] stufen = stufe < 3 ? [1, 2, 3, 6] : [1, 3, 6];
-        double[] anteile = stufe < 3 ? [100, 99, 75] : [100, 75];
+        double[] schwellen = [50, 55, 60, 65, 70, 75, 80, 85];
+        double[] ziele = [3, 5, 8, 12, 16, 25];
+        double[] verluste = [0, 10, 15, 25, 40];
+        int[] stufen = [1, 2, 3, 6];
+        double[] anteile = [100, 99, 75];
 
         var aus = new List<MischPlan>(schwellen.Length * ziele.Length * verluste.Length * stufen.Length * anteile.Length);
         foreach (var sw in schwellen)
@@ -472,19 +486,16 @@ public sealed partial class BoersenSpiel
         double start, double einsatz, string typ, BoersenTakt.Info takt)
     {
         var uhr = Stopwatch.StartNew();
-        var kerne = Math.Max(1, Environment.ProcessorCount - 2);
+        var kerne = MischLast.Kerne;
         var takteGesamt = kerzen.Count - beginn;
         var takteLern = grenze - beginn;
 
         // Aufwandsschätzung in „Rechenschritten“ (gemessen: rund 87 Millionen je Kern und Sekunde).
         // Die Regression kostet 400 Runden Gradientenabstieg über das Lernfenster, „ähnlichste Lagen“
         // kosten nichts beim Lernen, dafür bei jeder einzelnen Schätzung das ganze Fenster.
-        // Das Budget ist eingemessen, nicht hergeleitet: Mit dieser Zahl braucht ein Durchlauf auf
-        // diesem Server zwischen einer und fünf Sekunden (gemessen über Tages- und Stundentakt,
-        // halbes bis fünf Jahre). Die Regression kostet dabei weit mehr als die Rechnung vermuten
-        // lässt, weil sie für jede Probe kleine Felder anlegt – bei 190 Kernen gleichzeitig ist das
-        // Aufräumen des Speichers der eigentliche Bremsklotz, nicht das Rechnen.
-        var budget = (long)kerne * 45_000_000L;
+        // Die Regression kostet mehr, als die Rechnung vermuten lässt: Sie legt für jede Probe
+        // kleine Felder an, und das Aufräumen dieses Speichers lässt sich nicht parallelisieren.
+        var budget = (long)kerne * MischLast.LernJeKern;
         long PfadAufwand(in LernPfad p)
         {
             var lern = Math.Min(takt.MaxLernen, Math.Max(1, takteGesamt / Math.Clamp(p.NeuAlle, 1, 250)));
@@ -503,14 +514,13 @@ public sealed partial class BoersenSpiel
 
         var stufe = 0;
         var pfade = LernPfade(0);
-        var nutzungen = LernNutzungen(0);
-        while (stufe < 3 && Aufwand(pfade, nutzungen) > budget)
+        var nutzungen = LernNutzungen();
+        while (stufe < 4 && Aufwand(pfade, nutzungen) > budget)
         {
             stufe++;
             pfade = LernPfade(stufe);
-            nutzungen = LernNutzungen(stufe);
         }
-        var rasterName = stufe switch { 0 => "sehr fein", 1 => "fein", 2 => "mittel", _ => "grob" };
+        var rasterName = stufe switch { 0 => "sehr fein", 1 => "fein", 2 => "mittel", 3 => "sparsam", _ => "grob" };
         // Teuerste Pfade zuerst: Die Pfade kosten von Millisekunden bis Sekunden, und wer den
         // teuersten zuletzt anfängt, wartet am Ende allein darauf.
         pfade = [.. pfade.OrderByDescending(p => PfadAufwand(p))];
