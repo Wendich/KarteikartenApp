@@ -261,6 +261,12 @@
         <p class="muted">Alle drei Arten einmal durchprobieren, immer in derselben Ordnung: <b>rechnen lassen →
           im Probelauf nachrechnen → erst dann anlegen</b>, und zwar als „Nur vorschlagen“. So kostet kein Versuch
           echtes Geld, und die drei sind untereinander vergleichbar.</p>
+        <p class="muted"><b>Der Weg hin und zurück:</b> Aus dem Dialog geht es mit „Erst im Probelauf testen“ nach
+          unten in den Probelauf – und von dort mit <b>„Agent mit diesen Werten anlegen“</b> wieder zurück in den
+          Dialog, die Felder nimmt der Knopf mit. Sitzt ein Agent schon auf diesem Wertpapier, heißt derselbe Knopf
+          „Werte in den Agenten … übernehmen“ und ändert ihn, statt einen zweiten anzulegen. Was du behalten willst,
+          hebst du mit <b>„Jetzige Werte als Vorlage speichern“</b> auf – sonst steckt eine Einstellung nur in den
+          Feldern und ist beim nächsten Laden der Seite weg.</p>
 
         <h3 class="hilfe-h3">Vorbereitung (einmal)</h3>
         <table class="tbl hilfe-tbl">
@@ -455,17 +461,42 @@
           zählt.</b> Fällt sie deutlich ab, steht eine Warnung dabei.</p>
 
         <h3 class="hilfe-h3">5. Probelauf <span class="muted">(für alle drei Betriebsarten)</span></h3>
-        <p class="muted">Einen bereits angelegten Agenten prüfst du am schnellsten über den Knopf <b>Probelauf</b> in
-          seiner Zeile in der Tabelle „Meine Agenten“: Der füllt den Probelauf mit <b>allem</b>, was dieser Agent hat –
+        <p class="muted">Einen bereits angelegten Agenten prüfst du am schnellsten über den Knopf
+          <b>Auf alte Kurse loslassen</b> in seiner Zeile in der Tabelle „Meine Agenten“: Der füllt den Probelauf mit <b>allem</b>, was dieser Agent hat –
           Sätze, Einsatz je Stufe, Stufen, Verkaufsanteil, Betriebsart und die Einstellungen beider Lerner. Danach nur
           noch Zeitraum und Takt wählen und starten. Das Depot und der Agent bleiben dabei unverändert.</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
-          <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen bekannte Abschnitte – von „Letztes Jahr“ über die Finanzkrise 2008 bis „Letzte 3 Jahre (alle 3 Tage)“.</td></tr>
+          <tr><td>Von / Bis</td><td>Der vergangene Zeitraum, der durchgespielt wird. Die Knöpfe darüber setzen
+            nur den Zeitraum und nicht mehr den Takt – von „Letzte 7 Tage“ über „Letzte 10 Jahre“ bis zu bekannten
+            Abschnitten wie der Finanzkrise 2008. <b>Ausgegraut</b> ist ein Knopf, der weiter zurückreicht, als es im
+            gewählten Takt Kurse gibt; drückst du ihn trotzdem, wird der Takt mitgestellt. Die Zeile darunter sagt
+            immer, ab welchem Datum es im jetzigen Takt überhaupt Kurse gibt, und bietet an, den Anfang dorthin zu
+            setzen.</td></tr>
           <tr><td>Verkauf höchstens … %</td><td>Wie im Agenten – damit du im Probelauf siehst, was ein Rest ausmacht.</td></tr>
           <tr><td>Takt (Aktualisierungsrate)</td><td>Wie oft der Agent gefragt wird. 5/15 Minuten gibt es nur für die letzten rund 55 Tage, alles Stündliche für rund 2 Jahre, 1 Tag/Woche/Monat beliebig weit zurück. Neben den festen Abständen stehen <b>eigene Zahlen</b> zur Wahl: „alle … Stunden“ (1–72) und „alle … Börsentage“ (1–90). Solche Takte baut der Server aus Stunden- bzw. Tageskerzen zusammen: Vier Stundenkerzen werden zu einer Vier-Stunden-Kerze (Eröffnung der ersten, Schluss der letzten, Hoch und Tief aus allen). Gezählt werden dabei <b>Kerzen, nicht Uhrzeit</b> – bei Kryptowährungen sind vier Stunden wirklich vier Stunden, bei Aktien dauert ein Börsentag nur gut sechs Stunden, „alle 4 Stunden“ heißt dort also knapp zweimal am Tag.</td></tr>
           <tr><td>Startguthaben</td><td>Womit er anfängt. Davon wird auch „nur halten“ zum Vergleich gerechnet.</td></tr>
           <tr><td>Einsatz je Stufe / Stufen</td><td>Wie im Spiel – mit deinen Gebühren und deiner Währung.</td></tr>
+          <tr><td>Die Knöpfe unter dem Ergebnis</td><td>Dieselben wie unter dem Formular, damit man am Ende einer
+            langen Ergebnisseite nicht festsitzt: einen <b>Agenten daraus machen</b>, die Einstellung als
+            <b>Vorlage</b> aufheben, <b>zurück zu den Feldern</b> oder hinauf zu <b>„Meine Agenten“</b>.</td></tr>
+        </table>
+
+        <h3 class="hilfe-h3">6. Vorlagen <span class="muted">(gespeicherte Einstellungen – im Dialog und im Probelauf)</span></h3>
+        <p class="muted">Eine Vorlage ist eine Einstellung <i>ohne</i> Agenten: Art, Sätze, Einsatz, Stufen,
+          Verkaufsanteil, die Felder des jeweiligen Lerners und – wenn sie im Probelauf entstanden ist – auch Takt,
+          Zeitraum und das Ergebnis als Notiz. Sie liegt in deinem <b>Spielstand</b>, nicht im Browser, ist also auf
+          jedem Gerät da; sie handelt nicht und taucht in der Tabelle „Meine Agenten“ nicht auf.</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Knopf</th><th>Was er tut</th></tr>
+          <tr><td>Jetzige Werte als Vorlage speichern</td><td>Fragt nach einem Namen und hebt auf, was gerade in den
+            Feldern steht. Ein Name, den es schon gibt, wird <b>überschrieben</b> – so pflegst du eine Vorlage weiter,
+            statt zehn ähnliche zu sammeln. Höchstens 40 Stück.</td></tr>
+          <tr><td>Name der Vorlage</td><td>Lädt sie in die Felder: im Dialog samt Agentenart, im Probelauf samt Takt
+            und Zeitraum. Gespeichert wird dadurch nichts. Der Mauszeiger auf dem Namen zeigt, was drinsteckt –
+            Art, Wertpapier, Ergebnis und alle Sätze.</td></tr>
+          <tr><td>✕ neben dem Namen</td><td>Löscht die Vorlage nach einer Rückfrage. Schon angelegte Agenten bleiben,
+            wie sie sind.</td></tr>
         </table>
       </details>
     </div>
@@ -485,7 +516,9 @@
       <div class="panel-head"><h2>Probelauf auf alte Kurse</h2><span class="muted">Was wären diese Sätze damals gewesen?</span></div>
       <p class="muted hinweis"><b>Einen angelegten Agenten prüfen:</b> In der Tabelle „Meine Agenten“ auf
         <b>Auf alte Kurse loslassen</b> drücken – dann steht hier alles, was dieser Agent hat (Art, Sätze, Einsatz,
-        Stufen, Verkaufsanteil und sein Lerner). Nur noch Zeitraum und Takt wählen.</p>
+        Stufen, Verkaufsanteil und sein Lerner). Nur noch Zeitraum und Takt wählen. <b>Zurück geht es jederzeit</b>
+        über die Knöpfe unter dem Formular und unter dem Ergebnis: Agent daraus machen, als Vorlage aufheben oder
+        hinauf zu „Meine Agenten“.</p>
       <p class="muted hinweis">Hier laufen dieselben Sätze über einen vergangenen Zeitraum – Takt für Takt, zum Beispiel
         einmal je Börsentag. <b>Der Agent sieht dabei immer nur die Kurse bis zum jeweiligen Zeitpunkt</b>, nie, wie es
         weitergeht; gehandelt wird zu dem Kurs, den er in dem Moment vor sich hatte. Gebühren und Währung nach deinen

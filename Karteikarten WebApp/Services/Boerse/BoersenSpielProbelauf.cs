@@ -111,10 +111,22 @@ public sealed partial class BoersenSpiel
 
         var tageZurueck = (DateTimeOffset.UtcNow - holenAb).TotalDays;
         if (tageZurueck > takt.MaxTageZurueck)
+        {
+            // Dazusagen, woher der Vorlauf kommt und ab wann es ginge. Vorher stand hier nur, dass
+            // „deine Sätze“ ihn brauchen – meistens braucht ihn aber das Lernfenster des Lerners,
+            // und dann sucht man den Fehler an der falschen Stelle.
+            var woher = lernTakte > 0 && lernVorlauf >= vorlauf
+                ? $"der Lerner mit seinem Lernfenster ({lernTakte} Takte)"
+                : "deine Sätze mit Zeitraum";
+            var frueheste = DateTimeOffset.UtcNow.AddDays(-takt.MaxTageZurueck).AddSeconds(vorlauf);
             throw new BoersenFehler($"Im Takt „{takt.Name}“ reicht der Kursdienst nur rund "
                 + $"{takt.MaxTageZurueck} Tage zurück"
-                + (vorlauf > 0 ? $" – und deine Sätze brauchen davor noch {BoersenAgentSatz.FensterText(vorlauf)} Vorlauf" : "")
-                + ". Für ältere Zeiträume den Takt „1 Tag“, „1 Woche“ oder „1 Monat“ wählen.");
+                + (vorlauf > 0 ? $", und davor braucht {woher} noch rund {Fmt(vorlauf / 86400.0, 0)} Tage Vorlauf" : "")
+                + $". In diesem Takt kann der Probelauf frühestens am "
+                + $"{frueheste.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} beginnen: Wähle einen späteren Anfang"
+                + (lernTakte > 0 ? ", ein kleineres Lernfenster" : "")
+                + " oder den Takt „1 Tag“, „1 Woche“ oder „1 Monat“.");
+        }
 
         // ── Kurse holen (einmal, danach sieht sie nur noch die Schleife) ──
         List<Kerze> kerzen;

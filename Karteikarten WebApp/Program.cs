@@ -1506,6 +1506,11 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
+    // Vorlagen: Einstellungen unter einem Namen aufheben (Services/Boerse/BoersenSpielVorlagen.cs)
+    boerse.MapPost("/agent/vorlage", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.VorlageAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/vorlage/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => { await s.VorlageLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
     boerse.MapPost("/agent/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.AgentLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
     boerse.MapPost("/agent/pegeln", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

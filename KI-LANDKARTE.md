@@ -939,6 +939,16 @@ deployen, dann mergen.
   Gebündelt werden **Kerzen, nicht Kalenderzeit** – bei Aktien ist „alle 4 Stunden“ deshalb knapp
   zweimal am Tag. Oberfläche: `taktFeld`/`taktWert`/`taktVerdrahten`/`taktSetzen` in `agent.js`
   (Auswahlfeld plus Zahlenfeld für die eigene Zahl), Chips in `training.js`.
+  **Reichweite** (wie weit der Kursdienst im jeweiligen Takt zurückreicht) steht an zwei Stellen und
+  muss zusammen geändert werden: `MaxTageZurueck` in `BoersenTakt.cs` (55 / 700 / unbegrenzt) und
+  `taktReichweite()` in `agent.js`. Die Oberfläche rechnet damit **alles** aus: den Zusatz in der
+  Takt-Auswahl („– nur die letzten rund 55 Tage“, `reichweiteText`), das Ausgrauen der
+  Zeitraum-Knöpfe und die Hinweiszeile `#pbZeitraumInfo` darunter. **Zeitraum-Knöpfe setzen keinen
+  Takt mehr** (`ZEITRAEUME` ohne vierten Eintrag): Takt und Zeitraum sind zwei Fragen, und solange
+  beide in einem Knopf steckten, gab es für Takte ohne Knopf (etwa „alle 15 Minuten“) keinen Weg.
+  Reicht ein angeklickter Zeitraum weiter zurück als der Takt, wird der Takt mitgestellt (60m bzw.
+  1d) statt den Nutzer in die Fehlermeldung des Servers laufen zu lassen; dieselbe Vorprüfung sitzt
+  vor „Antrainieren“.
 - **Rechenlast der Mischer** (`MischLast` in `BoersenSpielMischer.cs`): **eine Stelle für alle drei.**
   `Kerne` = **16** (nicht alle 192!), dazu je Mischer ein Budget je Kern, aus dem sich das Raster
   ergibt. Eingemessen, nicht hergeleitet. Warum 16: dieselbe Arbeitsmenge auf 4/16/64/192 Kernen
@@ -1033,6 +1043,26 @@ deployen, dann mergen.
   Takts. Vor dem gewählten Zeitraum wird so viel Vorlauf geladen, wie der längste Zeitraum-Satz und der
   Lern-Agent brauchen; darin wird nur geschaut, nicht gehandelt. Ergebnis: Endwert, Rendite gegen „nur halten“, größter Rückschlag,
   Treffer je Satz, jeder einzelne Handel mit Begründung, Depotkurve. Ändert und speichert nichts.
+- **Rückweg aus dem Probelauf** (`probeHerkunft`, `probeAgent()`, `probeZuAgent()`, `probeAktionen()`
+  in `agent.js`): Der Probelauf war eine Sackgasse – der Dialog ist zu, das Ergebnis steht am Ende
+  einer langen Seite, die eingestellten Werte stecken nur in den Feldern. Jetzt gibt jede Stelle, die
+  `probeFuellen()` aufruft, ein `herkunft`-Päckchen mit (`{id, mode, active}`), und dieselbe
+  Knopfleiste steht **zweimal**: unter dem Formular und unter dem Ergebnis. „Agent mit diesen Werten
+  anlegen“ öffnet `agentDialog()` mit allem, was im Probelauf steht; sitzt schon ein Agent auf diesem
+  Wertpapier (es gibt nur einen je Papier), ändert der Knopf **diesen**, statt einen zweiten
+  anzulegen, den der Server ohnehin ablehnen würde.
+- **Vorlagen** (`Services/Boerse/BoersenSpielVorlagen.cs`, API `/boerse/api/agent/vorlage` und
+  `…/vorlage/loeschen`, Modell `BoersenVorlage` in `BoersenStand.cs`, Oberfläche: Abschnitt
+  „Vorlagen“ in `agent.js`): eine gespeicherte **Einstellung ohne Agenten** – Art, Sätze, Einsatz,
+  Stufen, Verkaufsanteil, Betriebsart, beide Lerner, dazu Takt, Zeitraum und das Ergebnis des
+  Probelaufs als Notiz. Liegt im **Spielstand** (`s.Vorlagen`, kommt mit `/state` als `vorlagen`
+  mit), nicht im Browser: Eine Vorlage entsteht meist nach einem Lauf, der gerechnet hat, und darf
+  nicht am Gerät hängen. Höchstens 40; **gleicher Name überschreibt**, damit nicht zehn ähnliche
+  entstehen. Nichts Gelerntes wird mitgespeichert (`Stand`, `Gelernt`, `Lage`, `Werte` werden
+  geleert), und `Lernen.Aktiv` richtet sich immer nach `Typ`. Die Zeile `vorlagenZeile(praefix)`
+  steht an zwei Stellen („ag“ im Dialog, „pb“ im Probelauf); **was eine Vorlage dort füllt und was
+  gelesen wird, hinterlegt jede Seite selbst** in `VORLAGEN[praefix] = { lesen, anwenden }` –
+  deshalb gibt es keine dritte Stelle, die wissen müsste, wie die Felder heißen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

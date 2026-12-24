@@ -267,6 +267,38 @@ public sealed class BoersenAgent
     public List<BoersenAgentNotiz> Log { get; set; } = [];
 }
 
+/// <summary>
+/// Eine gespeicherte Vorlage: die Einstellung eines Agenten ohne den Agenten selbst. Damit lässt
+/// sich dieselbe Einstellung später wieder in den Dialog oder in den Probelauf laden – auch für
+/// ein anderes Wertpapier. Gehalten wird nur, was der Nutzer eingestellt hat; nichts Gelerntes.
+/// </summary>
+public sealed class BoersenVorlage
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public double Created { get; set; }
+    /// <summary>Die Art, wie sie in der Oberfläche heißt: „saetze“, „q“ oder „lernen“.</summary>
+    public string Typ { get; set; } = "saetze";
+    public List<string> Saetze { get; set; } = [];
+    public double Amount { get; set; } = 100;
+    public int MaxSteps { get; set; } = 3;
+    public double VerkaufAnteil { get; set; } = 100;
+    /// <summary>„auto“ oder „ask“.</summary>
+    public string Mode { get; set; } = "ask";
+    public BoersenLernen Lernen { get; set; } = new();
+    public BoersenQLernen Q { get; set; } = new();
+    /// <summary>Takt des Probelaufs, mit dem sie entstanden ist („1d“).</summary>
+    public string? Takt { get; set; }
+    /// <summary>Zeitraum des Probelaufs als Datum „2024-01-31“ – nur zum Wiederholen desselben Laufs.</summary>
+    public string? Von { get; set; }
+    public string? Bis { get; set; }
+    /// <summary>Wertpapier, an dem sie entstanden ist (nur als Vorschlag beim Laden).</summary>
+    public string? Symbol { get; set; }
+    public string? SymbolName { get; set; }
+    /// <summary>Ergebnis des Probelaufs beim Speichern, reine Notiz („+34,2 %, nur halten +12,0 %“).</summary>
+    public string? Notiz { get; set; }
+}
+
 /// <summary>Gutgeschriebene Dividende (am Ex-Tag, ohne Steuern).</summary>
 public sealed class BoersenDividende
 {
@@ -371,6 +403,8 @@ public sealed class BoersenStand
     public List<double[]> History { get; set; } = [];
     public List<BoersenSparplan> Plans { get; set; } = [];
     public List<BoersenAgent> Agents { get; set; } = [];
+    /// <summary>Gespeicherte Einstellungen zum Wiederverwenden (Reiter „KI-Agent“).</summary>
+    public List<BoersenVorlage> Vorlagen { get; set; } = [];
     public List<BoersenDividende> Dividends { get; set; } = [];
     /// <summary>Je Symbol: bis zu welchem Ex-Tag Dividenden schon geprüft sind.</summary>
     public Dictionary<string, double> DivChecked { get; set; } = [];

@@ -686,6 +686,88 @@
     neuAlle: parseNum($('#' + id + 'NeuAlle').value),
   });
 
+  /* ───────── Vorlagen ─────────
+     Eine Vorlage ist eine gespeicherte Einstellung ohne Agenten: Art, Sätze, Geld und Stufen, die
+     Einstellungen der beiden Lerner und – wenn sie aus dem Probelauf kommt – auch Takt, Zeitraum
+     und das Ergebnis als Notiz. Sie liegt im Spielstand (Services/Boerse/BoersenSpielVorlagen.cs),
+     nicht im Browser, und überlebt deshalb jedes Gerät.
+
+     Dieselbe Zeile gibt es an zwei Stellen: im Agenten-Dialog („ag“) und im Probelauf („pb“). Was
+     eine Vorlage dort füllt und was von dort gelesen wird, weiß nur die jeweilige Seite selbst –
+     sie hinterlegt ihre beiden Funktionen hier, wenn sie aufgebaut wird. */
+  const VORLAGEN = {};   // Präfix -> { lesen, anwenden }
+  const vorlagenListe = () => S?.vorlagen || [];
+  /* Kennt der laufende Server die Vorlagen schon? Die Oberfläche geht sofort mit dem Hauptzweig
+     live, der Serverteil erst mit der nächsten Auslieferung – in dem Zwischenraum darf kein Knopf
+     stehen, der nur eine Fehlermeldung bringt. Fehlt das Feld „vorlagen“ im Spielstand, bleibt die
+     ganze Zeile weg. */
+  const vorlagenMoeglich = () => Array.isArray(S?.vorlagen);
+
+  const vorlageTitel = v => [
+    typInfo(v.typ).name + (v.symbolName ? ' für ' + v.symbolName : ''),
+    v.notiz ? 'Probelauf: ' + v.notiz : '',
+    `Einsatz ${money(v.amount)}, ${v.maxSteps} Stufen, höchstens ${inNum(v.verkaufAnteil)} % verkaufen`,
+    ...(v.saetze || []),
+  ].filter(Boolean).join('\n');
+
+  const vorlagenZeile = praefix => (!vorlagenMoeglich() ? '' : `<div class="vorlagen-zeile">
+    <span class="feld-kopf">Vorlagen <span class="muted">– eine fertige Einstellung laden oder die jetzige aufheben</span></span>
+    <div class="chips links" id="${praefix}Vorlagen"></div>
+    <button type="button" class="btn small ghost" id="${praefix}VorlageNeu">＋ Jetzige Werte als Vorlage speichern</button>
+  </div>`);
+
+  function vorlagenZeichnen(praefix) {
+    const box = $('#' + praefix + 'Vorlagen');
+    if (!box) { delete VORLAGEN[praefix]; return; }   // Dialog ist zu – Eintrag kann weg
+    const liste = vorlagenListe();
+    box.innerHTML = liste.length
+      ? liste.map(v => `<span class="vorlage">
+          <button type="button" class="chip" data-vl="${esc(v.id)}" title="${esc(vorlageTitel(v))}">${esc(v.name)}</button>
+          <button type="button" class="chip weg" data-vlweg="${esc(v.id)}" title="Vorlage „${esc(v.name)}“ löschen">✕</button>
+        </span>`).join('')
+      : '<span class="muted">Noch keine. Stell etwas ein und drück auf „Jetzige Werte als Vorlage speichern“.</span>';
+    $$('#' + praefix + 'Vorlagen [data-vl]').forEach(b => b.onclick = () => {
+      const v = vorlagenListe().find(x => x.id === b.dataset.vl);
+      if (!v) return;
+      VORLAGEN[praefix]?.anwenden(v);
+      toast('Vorlage geladen', v.name + ' – noch nichts gespeichert', 'ok');
+    });
+    $$('#' + praefix + 'Vorlagen [data-vlweg]').forEach(b => b.onclick = async () => {
+      const v = vorlagenListe().find(x => x.id === b.dataset.vlweg);
+      if (!v || !confirm(`Vorlage „${v.name}“ löschen? Schon angelegte Agenten bleiben, wie sie sind.`)) return;
+      try {
+        await api.post('/api/agent/vorlage/loeschen', { id: v.id });
+        await refresh();
+        vorlagenAlle();
+        toast('Vorlage gelöscht', v.name, 'ok');
+      } catch (e) { toast('Fehler', e.message, 'err'); }
+    });
+  }
+  const vorlagenAlle = () => Object.keys(VORLAGEN).forEach(k => vorlagenZeichnen(k));
+
+  function vorlagenVerdrahten(praefix, lesen, anwenden) {
+    if (!$('#' + praefix + 'VorlageNeu')) return;   // Serverteil noch nicht ausgeliefert
+    VORLAGEN[praefix] = { lesen, anwenden };
+    $('#' + praefix + 'VorlageNeu').onclick = () => vorlageSpeichern(praefix);
+    vorlagenZeichnen(praefix);
+  }
+
+  /** Die jetzigen Werte der Seite unter einem Namen aufheben. Gleicher Name = überschreiben. */
+  async function vorlageSpeichern(praefix, zusatz = {}) {
+    if (!VORLAGEN[praefix]) return;
+    const d = { ...VORLAGEN[praefix].lesen(), ...zusatz };
+    const vorschlag = typInfo(d.typ).name + (d.symbolName ? ' – ' + d.symbolName : '');
+    const name = prompt('Wie soll die Vorlage heißen?\n(Ein Name, den es schon gibt, wird überschrieben.)', vorschlag);
+    if (name === null) return;
+    if (!name.trim()) { toast('Ohne Namen geht es nicht', 'Sonst findest du die Vorlage nicht wieder.', 'err'); return; }
+    try {
+      const r = await api.post('/api/agent/vorlage', { ...d, name: name.trim() });
+      await refresh();
+      vorlagenAlle();
+      toast('Vorlage gespeichert', r.name + ' – du findest sie in beiden Vorlagen-Zeilen wieder', 'ok');
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
   /* ───────── Agent anlegen und ändern ───────── */
   function agentDialog(a = {}) {
     const neu = !a.id;
@@ -695,6 +777,7 @@
       ${a.symbol ? `<p><b>${esc(a.name || a.symbol)}</b> <span class="muted">${esc(a.symbol)}</span></p>`
         : `<label class="field"><span>Wertpapier</span><div class="search-box"><input id="agSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. MSCI World" autocomplete="off"><div class="search-results" id="agTreffer"></div></div></label>
            <p class="muted" id="agGewaehlt">Noch nichts gewählt.</p>`}
+      ${vorlagenZeile('ag')}
       <div class="field"><span class="feld-kopf">Welcher Agent soll das sein?</span>
         <div class="typ-wahl" id="agTypWahl">${TYPEN.map(x => `
           <button type="button" class="typ-karte" data-typ="${x.id}">
@@ -885,6 +968,40 @@
     $('#agStufen').onchange = vorschau;
     vorschau();
 
+    vorlagenVerdrahten('ag',
+      () => ({
+        typ,
+        saetze: $('#agSaetze').value.split('\n').map(z => z.trim()).filter(Boolean),
+        amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
+        verkaufAnteil: parseNum($('#agVerkaufAnteil').value), mode: $('#agModus').value,
+        ...artWerte(), takt: taktWert('agTrainTakt'),
+        symbol, symbolName: symName,
+      }),
+      v => {
+        $('#agSaetze').value = (v.saetze || []).join('\n');
+        $('#agBetrag').value = inNum(v.amount || 100);
+        $('#agStufen').value = Math.min(10, Math.max(1, v.maxSteps || 3));
+        $('#agVerkaufAnteil').value = inNum(v.verkaufAnteil ?? 100);
+        $('#agModus').value = v.mode === 'auto' ? 'auto' : 'ask';
+        artHinweis();
+        // Die beiden Lernkästen werden neu gebaut – nur so stehen wirklich alle Felder auf der Vorlage.
+        $('#agLernBox').outerHTML = lernBlock('agLern', v.lernen, false);
+        $('#agQBox').outerHTML = qBlock('agQ', v.q);
+        qProfileVerdrahten('agQ');
+        typSetzen(v.typ || 'saetze');
+        if (!symbol && v.symbol) symbolSetzen(v.symbol, v.symbolName);
+        vorschau();
+      });
+
+    /* Wertpapier wählen – aus der Suche oder aus einer Vorlage. Nur hier, damit der Bezugskurs
+       der Vorschau nie zu einem anderen Papier gehört als das Feld darüber. */
+    async function symbolSetzen(sym, nam) {
+      symbol = sym; symName = nam || sym;
+      if ($('#agGewaehlt')) $('#agGewaehlt').innerHTML = `Gewählt: <b>${esc(symName)}</b> <span class="muted">${esc(symbol)}</span>`;
+      try { vorschauKurs = (await api.get('/api/quote?s=' + encodeURIComponent(symbol))).priceBase ?? null; } catch { vorschauKurs = null; }
+      vorschau();
+    }
+
     if (!a.symbol) {
       let timer;
       $('#agSuche').oninput = e => {
@@ -898,11 +1015,8 @@
               ? r.map(x => `<div class="sr" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}"><div><div class="n">${esc(x.name)}</div><div class="muted">${esc(x.symbol)}</div></div><div class="m">${esc(x.type)}</div></div>`).join('')
               : '<div class="sr muted">Nichts gefunden</div>';
             $$('#agTreffer .sr[data-s]').forEach(el => el.onclick = async () => {
-              symbol = el.dataset.s; symName = el.dataset.n;
-              $('#agGewaehlt').innerHTML = `Gewählt: <b>${esc(symName)}</b> <span class="muted">${esc(symbol)}</span>`;
               $('#agTreffer').innerHTML = ''; $('#agSuche').value = '';
-              try { vorschauKurs = (await api.get('/api/quote?s=' + encodeURIComponent(symbol))).priceBase ?? null; } catch { vorschauKurs = null; }
-              vorschau();
+              await symbolSetzen(el.dataset.s, el.dataset.n);
             });
           } catch (err) { $('#agTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
         }, 280);
@@ -914,6 +1028,15 @@
     function trainVerdrahten() {
       $$('#agTrainBox .chip[data-train]').forEach(b => b.onclick = async () => {
         if (!symbol) { toast('Bitte zuerst ein Wertpapier wählen', '', 'err'); return; }
+        // Takt und Zeitraum müssen zusammenpassen – sonst rechnet der Server umsonst und meldet
+        // am Ende nur, dass es in diesem Takt gar nicht so weit zurück Kurse gibt.
+        const reich = taktReichweite(taktWert('agTrainTakt'));
+        if (+$('#agTrainJahre').value * 365 > reich) {
+          toast('Takt und Zeitraum passen nicht zusammen',
+            `In diesem Takt gibt es Kurse nur rund ${reich} Tage zurück. Nimm einen kürzeren Zeitraum `
+            + 'oder einen gröberen Takt.', 'err');
+          return;
+        }
         const art = b.dataset.train;
         const knoepfe = $$('#agTrainBox .chip[data-train]');
         knoepfe.forEach(x => { x.disabled = true; });
@@ -1175,6 +1298,7 @@
           art: art === 'qmix' ? 'q' : 'saetze',
           amount: parseNum($('#agBetrag').value), maxSteps: v.stufen, verkaufAnteil: v.verkaufAnteil,
           start: e.start, von: r.von, bis: r.bis, takt: r.takt,
+          herkunft: { id: a.id || null, mode: $('#agModus').value, active: a.active ?? true },
         };
         if (art === 'qmix') daten.q = qWerte;
         if (art === 'lernmix') daten.lernen = lernWerte;
@@ -1276,6 +1400,8 @@
         amount: parseNum($('#agBetrag').value), maxSteps: +$('#agStufen').value,
         verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
         ...artWerte(),
+        // Damit der Probelauf zurückfindet: Von hier aus ging es los.
+        herkunft: { id: a.id || null, mode: $('#agModus').value, active: a.active ?? true },
       };
       closeModal();
       probeFuellen(daten);
@@ -1311,12 +1437,12 @@
      Der Server setzt solche Takte aus Stunden- bzw. Tageskerzen zusammen
      (Services/Boerse/BoersenTakt.cs). */
   const TAKT_OPTIONEN = [
-    ['5m', 'alle 5 Minuten – nur die letzten ~55 Tage'],
-    ['15m', 'alle 15 Minuten – nur die letzten ~55 Tage'],
-    ['60m', 'jede Stunde – nur die letzten ~2 Jahre'],
-    ['2h', 'alle 2 Stunden – nur die letzten ~2 Jahre'],
-    ['4h', 'alle 4 Stunden – nur die letzten ~2 Jahre'],
-    ['12h', 'alle 12 Stunden – nur die letzten ~2 Jahre'],
+    ['5m', 'alle 5 Minuten'],
+    ['15m', 'alle 15 Minuten'],
+    ['60m', 'jede Stunde'],
+    ['2h', 'alle 2 Stunden'],
+    ['4h', 'alle 4 Stunden'],
+    ['12h', 'alle 12 Stunden'],
     ['1d', 'jeden Börsentag zum Schlusskurs'],
     ['2d', 'alle 2 Börsentage'],
     ['3d', 'alle 3 Börsentage'],
@@ -1326,11 +1452,22 @@
     ['xd', 'eigene Zahl: alle … Börsentage'],
   ];
 
+  /* Wie viele Tage der Kursdienst in diesem Takt zurückreicht – dieselbe Grenze wie
+     „MaxTageZurueck“ in Services/Boerse/BoersenTakt.cs. 100000 heißt: so weit es das Papier gibt.
+     Die Zahl steht nur hier: Die Takt-Liste, die Zeitraum-Knöpfe und der Hinweis darunter rechnen
+     alle damit, damit nirgends eine andere Grenze behauptet wird als die, die wirklich gilt. */
+  const taktReichweite = s => (/^(5m|15m)$/.test(s) ? 55 : /^(60m|xh|\d+h)$/.test(s) ? 700 : 100000);
+  const reichweiteText = s => {
+    const r = taktReichweite(s);
+    return r >= 36500 ? '' : r > 400 ? ` – nur die letzten rund ${nf(1, 1).format(r / 365)} Jahre`
+      : ` – nur die letzten rund ${r} Tage`;
+  };
+
   function taktFeld(id, wert = '1d', etikett = 'Takt – so oft wird der Agent gefragt') {
     return `<label class="field"><span>${esc(etikett)}</span>
       <div class="input-row">
         <select id="${id}">${TAKT_OPTIONEN.map(([k, n]) =>
-          `<option value="${k}" ${k === wert ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          `<option value="${k}" ${k === wert ? 'selected' : ''}>${esc(n + reichweiteText(k))}</option>`).join('')}</select>
         <input id="${id}Zahl" type="number" min="1" max="90" value="4" style="max-width:5.5em;display:none">
       </div>
       <small class="hint" id="${id}Info"></small></label>`;
@@ -1382,20 +1519,35 @@
   /* ───────── Probelauf auf alte Kurse ─────────
      Der Agent sieht dabei immer nur die Kurse bis zum jeweiligen Zeitpunkt – siehe
      Services/Boerse/BoersenSpielProbelauf.cs. Das Depot bleibt unberührt. */
+  /* Die Knöpfe setzen nur noch den Zeitraum, nicht mehr den Takt: Takt und Zeitraum sind zwei
+     Fragen, und solange beide in einem Knopf steckten, konnte man einen Takt gar nicht erst
+     wählen, zu dem kein Knopf gehörte (etwa „alle 15 Minuten“). Welcher Knopf im gewählten Takt
+     überhaupt geht, entscheidet taktReichweite() – was nicht geht, wird ausgegraut. */
   const ZEITRAEUME = [
-    ['Letztes Jahr', -365, 0, '1d'],
-    ['Letzte 5 Jahre', -1826, 0, '1wk'],
-    ['Finanzkrise 2008', '2007-10-01', '2009-06-30', '1d'],
-    ['Corona-Absturz 2020', '2020-01-02', '2020-12-31', '1d'],
-    ['Zinswende 2022', '2022-01-03', '2022-12-30', '1d'],
-    ['Letzter Monat (stündlich)', -30, 0, '60m'],
-    ['Letztes Jahr (alle 4 Stunden)', -365, 0, '4h'],
-    ['Letzte 3 Jahre (alle 3 Tage)', -1096, 0, '3d'],
+    ['Letzte 7 Tage', -7, 0],
+    ['Letzter Monat', -30, 0],
+    ['Letzte 3 Monate', -91, 0],
+    ['Letztes halbes Jahr', -182, 0],
+    ['Letztes Jahr', -365, 0],
+    ['Letzte 2 Jahre', -730, 0],
+    ['Letzte 5 Jahre', -1826, 0],
+    ['Letzte 10 Jahre', -3652, 0],
+    ['Finanzkrise 2008', '2007-10-01', '2009-06-30'],
+    ['Corona-Absturz 2020', '2020-01-02', '2020-12-31'],
+    ['Hausse 2021', '2021-01-01', '2021-12-31'],
+    ['Zinswende 2022', '2022-01-03', '2022-12-30'],
   ];
+  /* Wie viele Tage ein Knopf zurückgreift – daran hängt, ob er im gewählten Takt möglich ist. */
+  const zeitraumTage = z => Math.round((Date.now() - Date.parse(datum(z[1]) + 'T00:00:00Z')) / 86400000);
   const TAGE = t => new Date(Date.now() + t * 86400000).toISOString().slice(0, 10);
   const datum = v => (typeof v === 'number' ? TAGE(v) : v);
 
   let probeSymbol = null, probeName = null, probeLern = { ...LERNVORGABE }, probeQ = { ...QVORGABE }, probeArt = 'saetze';
+  /* Woher der Probelauf gefüllt wurde: aus dem Dialog oder aus der Zeile eines angelegten Agenten.
+     Daran hängt der Rückweg – ohne ihn säße man nach dem Lauf am Ende einer langen Seite fest. */
+  let probeHerkunft = null;
+  /* Das Ergebnis des letzten Laufs in einer Zeile – wird einer Vorlage als Notiz mitgegeben. */
+  let probeNotiz = null;
 
   let probeGebaut = false;
   function probeSicherstellen() {
@@ -1407,6 +1559,8 @@
   function probeFuellen(d = {}) {
     probeSicherstellen();
     if (!probeGebaut) { toast('Einen Moment', 'Der Spielstand wird noch geladen.', ''); return; }
+    probeHerkunft = d.herkunft || null;
+    probeNotiz = null;   // Das Ergebnis gehört zum vorigen Lauf, nicht zu diesen neuen Werten.
     if (d.symbol) { probeSymbol = d.symbol; probeName = d.name || d.symbol; }
     if (d.saetze != null) $('#pbSaetze').value = Array.isArray(d.saetze) ? d.saetze.join('\n') : d.saetze;
     if (d.amount) $('#pbBetrag').value = inNum(d.amount);
@@ -1446,6 +1600,7 @@
       amount: a.amount, maxSteps: a.maxSteps, verkaufAnteil: a.verkaufAnteil ?? 100,
       start: Math.max(10000, Math.ceil(a.amount * (a.maxSteps || 1) * 1.05)),
       art: a.art || 'saetze', lernen: a.lernen, q: a.q,
+      herkunft: { id: a.id, mode: a.mode, active: a.active },
     });
     toast('Agent übernommen', `„${a.name}“ – Zeitraum wählen und Probelauf starten`, 'ok');
   };
@@ -1454,6 +1609,52 @@
     $('#pbGewaehlt').innerHTML = probeSymbol
       ? `Wertpapier: <b>${esc(probeName || probeSymbol)}</b> <span class="muted">${esc(probeSymbol)}</span>`
       : '<span class="muted">Noch kein Wertpapier gewählt.</span>';
+    $$('#probePanel [data-pb="agent"]').forEach(b => { b.textContent = probeAgentName(); });
+  }
+
+  /* ───────── Der Rückweg aus dem Probelauf ─────────
+     Der Probelauf ist eine Sackgasse, wenn er nur rechnet: Der Dialog ist zu, das Ergebnis steht
+     am Ende einer langen Seite, und die eingestellten Werte stecken nur noch in diesen Feldern.
+     Darum gibt es die Knöpfe unten doppelt – einmal unter dem Formular, einmal unter dem
+     Ergebnis – und sie führen genau dahin zurück, woher man gekommen ist. */
+  /* Zu welchem angelegten Agenten diese Felder gehören: dem, von dem der Probelauf kam – und
+     sonst dem, der schon auf diesem Wertpapier sitzt (mehr als einen je Papier gibt es nicht).
+     So legt der Knopf nie einen zweiten an, den der Server ohnehin ablehnen würde. */
+  function probeAgent() {
+    const liste = S?.agents || [];
+    return (probeHerkunft?.id ? liste.find(x => x.id === probeHerkunft.id) : null)
+      || (probeSymbol ? liste.find(x => x.symbol === probeSymbol) : null) || null;
+  }
+  const probeAgentName = () => {
+    const a = probeAgent();
+    return a ? `Werte in den Agenten „${a.name}“ übernehmen` : 'Agent mit diesen Werten anlegen';
+  };
+
+  const probeAktionen = unten => `<div class="btns probe-aktionen">
+    ${unten ? '' : '<button class="btn" id="pbStarten">Probelauf starten</button>'}
+    <button type="button" class="btn ghost" data-pb="agent">${esc(probeAgentName())}</button>
+    ${vorlagenMoeglich() ? '<button type="button" class="btn ghost" data-pb="vorlage">Diese Einstellung als Vorlage speichern</button>' : ''}
+    ${unten ? '<button type="button" class="btn ghost" data-pb="oben">↑ Zurück zu den Feldern</button>' : ''}
+    <button type="button" class="btn ghost" data-pb="agenten">Zu „Meine Agenten“</button>
+  </div>`;
+
+  /* Aus den Feldern des Probelaufs einen Agenten machen. Kam der Probelauf von einem angelegten
+     Agenten, wird genau dieser geändert – sonst entsteht ein neuer mit diesen Werten. */
+  function probeZuAgent() {
+    if (!probeSymbol) { toast('Bitte zuerst ein Wertpapier wählen', '', 'err'); return; }
+    const typ = $('#pbArt').value;
+    const alt = probeAgent();
+    agentDialog({
+      id: alt?.id, symbol: probeSymbol, name: probeName, refPrice: alt?.refPrice,
+      amount: parseNum($('#pbBetrag').value), maxSteps: +$('#pbStufen').value,
+      verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
+      mode: alt?.mode || probeHerkunft?.mode || 'ask',
+      active: alt?.active ?? probeHerkunft?.active ?? true,
+      regeln: $('#pbSaetze').value.split('\n').map(z => z.trim()).filter(Boolean).map(satz => ({ satz })),
+      art: typ === 'q' ? 'q' : 'saetze',
+      lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' },
+      q: qLesen('pbQ'),
+    });
   }
 
   // Im Probelauf wird dieselbe Art gewählt wie beim Agenten – und es ist auch nur deren Block sichtbar.
@@ -1478,12 +1679,14 @@
   function probeAufbauen() {
     const w = cs(base());
     $('#probeForm').innerHTML = `
+      ${vorlagenZeile('pb')}
       <label class="field"><span>Wertpapier</span><div class="search-box">
         <input id="pbSuche" type="search" placeholder="Name, Kürzel oder ISIN" autocomplete="off">
         <div class="search-results" id="pbTreffer"></div></div></label>
       <p class="muted" id="pbGewaehlt"></p>
       <div class="chips links" id="pbZeitraeume">${ZEITRAEUME.map((z, i) =>
         `<button type="button" class="chip" data-z="${i}">${esc(z[0])}</button>`).join('')}</div>
+      <small class="hint" id="pbZeitraumInfo"></small>
       <div class="row2">
         <label class="field"><span>Von</span><input id="pbVon" type="date" value="${TAGE(-365)}" max="${TAGE(0)}"></label>
         <label class="field"><span>Bis</span><input id="pbBis" type="date" value="${TAGE(0)}" max="${TAGE(0)}"></label>
@@ -1510,25 +1713,105 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
       <div class="satz-deutung" id="pbDeutung"></div>
       <div id="pbLernWrap" hidden>${lernBlock('pbLern', probeLern, false)}</div>
       <div id="pbQWrap" hidden>${qBlock('pbQ', probeQ)}</div>
-      <div class="btns"><button class="btn" id="pbStarten">Probelauf starten</button></div>`;
+      ${probeAktionen(false)}`;
 
     probeKopf();
+
+    vorlagenVerdrahten('pb',
+      () => {
+        const typ = $('#pbArt').value;
+        return {
+          typ,
+          saetze: $('#pbSaetze').value.split('\n').map(z => z.trim()).filter(Boolean),
+          amount: parseNum($('#pbBetrag').value), maxSteps: +$('#pbStufen').value,
+          verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
+          mode: probeHerkunft?.mode || 'ask',
+          lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' }, q: qLesen('pbQ'),
+          takt: taktWert('pbTakt'), von: $('#pbVon').value, bis: $('#pbBis').value,
+          symbol: probeSymbol, symbolName: probeName,
+        };
+      },
+      v => {
+        probeFuellen({
+          saetze: v.saetze || [], amount: v.amount, maxSteps: v.maxSteps, verkaufAnteil: v.verkaufAnteil,
+          art: v.typ === 'q' ? 'q' : 'saetze',
+          lernen: { ...(v.lernen || {}), aktiv: v.typ === 'lernen' }, q: v.q,
+          takt: v.takt || '1d',
+          // Zeitraum und Wertpapier nur, wenn die Vorlage sie kennt – sonst bleibt stehen, was da ist.
+          ...(v.von ? { von: Date.parse(v.von + 'T12:00:00Z') / 1000 } : {}),
+          ...(v.bis ? { bis: Date.parse(v.bis + 'T12:00:00Z') / 1000 } : {}),
+          ...(probeSymbol || !v.symbol ? {} : { symbol: v.symbol, name: v.symbolName }),
+          herkunft: probeHerkunft,
+        });
+      });
+
+    // Eine Leiste steht fest im Formular, die zweite entsteht mit dem Ergebnis – darum über das
+    // Panel verdrahtet und nicht über die einzelnen Knöpfe.
+    $('#probePanel').addEventListener('click', e => {
+      const b = e.target.closest('[data-pb]');
+      if (!b) return;
+      const was = b.dataset.pb;
+      if (was === 'agent') probeZuAgent();
+      else if (was === 'vorlage') vorlageSpeichern('pb', probeNotiz ? { notiz: probeNotiz } : {});
+      else if (was === 'oben') $('#probeForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else if (was === 'agenten') $('#agentTable').closest('.panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
     $('#pbSaetze').oninput = probeDeuten;
     probeDeuten();
     beispieleVerdrahten($('#pbBeispiele'), $('#pbSaetze'), probeDeuten);
     baukastenVerdrahten('pb', $('#pbSaetze'), probeDeuten);
-    taktVerdrahten('pbTakt');
+    taktVerdrahten('pbTakt', () => zeitraumPruefen());
     $('#pbArt').value = probeArt;
     $('#pbArt').onchange = probeArtHinweis;
     probeArtHinweis();
     qProfileVerdrahten('pbQ');
 
     $$('#pbZeitraeume .chip').forEach(b => b.onclick = () => {
-      const [, von, bis, takt] = ZEITRAEUME[+b.dataset.z];
-      $('#pbVon').value = datum(von);
-      $('#pbBis').value = datum(bis);
-      taktSetzen('pbTakt', takt);
+      const z = ZEITRAEUME[+b.dataset.z];
+      $('#pbVon').value = datum(z[1]);
+      $('#pbBis').value = datum(z[2]);
+      // Passt der Takt nicht mehr zum Zeitraum, wird er mitgezogen – lieber gleich den gröberen
+      // Takt einstellen als den Nutzer in die Fehlermeldung des Servers laufen lassen.
+      const tage = zeitraumTage(z);
+      if (tage > taktReichweite(taktWert('pbTakt'))) {
+        const neu = tage > 700 ? '1d' : '60m';
+        taktSetzen('pbTakt', neu);
+        toast('Takt mitgestellt', `So weit zurück gibt es nur gröbere Kurse – Takt auf „${
+          neu === '1d' ? 'jeden Börsentag' : 'jede Stunde'}“ gestellt.`, '');
+      }
+      zeitraumPruefen();
     });
+
+    ['#pbVon', '#pbBis'].forEach(s => { $(s).onchange = zeitraumPruefen; });
+    zeitraumPruefen();
+
+    /* Was im gewählten Takt überhaupt geht – in einer Zeile unter den Knöpfen, bevor der Server
+       es als Fehler sagen muss. Ausgegraute Knöpfe reichen weiter zurück, als es in diesem Takt
+       Kurse gibt. */
+    function zeitraumPruefen() {
+      const takt = taktWert('pbTakt');
+      const reich = taktReichweite(takt);
+      const wahl = $('#pbTakt').value;
+      const name = wahl === 'xh' ? `alle ${parseInt(takt, 10)} Stunden`
+        : wahl === 'xd' ? `alle ${parseInt(takt, 10)} Börsentage`
+        : (TAKT_OPTIONEN.find(x => x[0] === wahl) || ['', takt])[1];
+      $$('#pbZeitraeume .chip').forEach(b => {
+        const geht = zeitraumTage(ZEITRAEUME[+b.dataset.z]) <= reich;
+        b.classList.toggle('aus', !geht);
+        b.title = geht ? '' : `Im Takt „${name}“ gibt es nur die letzten ${reich} Tage – `
+          + 'drückst du trotzdem, wird der Takt mitgestellt.';
+      });
+      const grenze = TAGE(-reich);
+      const zuFrueh = reich < 36500 && $('#pbVon').value && $('#pbVon').value < grenze;
+      $('#pbZeitraumInfo').innerHTML = reich >= 36500
+        ? `Im Takt „${esc(name)}“ reichen die Kurse so weit zurück, wie es das Wertpapier gibt.`
+        : `Im Takt „${esc(name)}“ gibt es Kurse nur rund ${reich} Tage zurück, also ab ${grenze}. `
+          + 'Beim Q-Lerner und beim Lern-Agenten geht davon noch sein Lernfenster als Vorlauf ab.'
+          + (zuFrueh ? ` <b class="neg">Dein Anfang liegt davor.</b> `
+            + `<button type="button" class="chip" id="pbGrenze">Anfang auf ${grenze} setzen</button>` : '');
+      if (zuFrueh) $('#pbGrenze').onclick = () => { $('#pbVon').value = grenze; zeitraumPruefen(); };
+    }
 
     let timer;
     $('#pbSuche').oninput = e => {
@@ -1619,6 +1902,9 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
 
   function probeErgebnis(r) {
     const w = r.currency;
+    // Kurzfassung des Laufs – sie hängt an einer Vorlage, die von hier aus gespeichert wird.
+    probeNotiz = `${pct(r.rendite)} statt ${pct(r.haltenRendite)} beim Halten · `
+      + `${dt(r.von, false)} bis ${dt(r.bis, false)} · Takt ${r.takt}`;
     const karte = (t, v, sub = '') => `<div class="probe-karte"><div class="t">${t}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`;
     const besser = r.rendite - r.haltenRendite;
     $('#probeErgebnis').innerHTML = `
@@ -1664,7 +1950,10 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           <td class="r">${h.round == null ? '–' : `<span class="${cls(h.round)}">${signed(h.round)}</span>`}</td>
           <td class="muted">${esc(h.reason)}</td></tr>`).join('')
           : '<tr class="empty-row"><td colspan="7">Kein einziger Satz hat in diesem Zeitraum gegriffen.</td></tr>'}
-      </table></div>`;
+      </table></div>
+      <p class="muted hinweis">Gefällt dir das Ergebnis, mach einen Agenten daraus oder heb die Einstellung
+        als Vorlage auf – sonst steckt sie nur in diesen Feldern und ist beim nächsten Laden weg.</p>
+      ${probeAktionen(true)}`;
 
     const el = $('#probeChart');
     if (el) lineChart(el, r.punkte.map(p => [p[0], p[1]]), {
@@ -1681,7 +1970,10 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
 
   window.agentAnzeigen = v => {
     if (!S?.initialized) return;
-    if (v === 'agent') { probeSicherstellen(); vorschlaege(); tabelle(); tagebuch(); }
+    if (v === 'agent') {
+      probeSicherstellen(); vorschlaege(); tabelle(); tagebuch(); vorlagenAlle();
+      if (probeGebaut) probeKopf();   // Beschriftung des Rückwegs nachziehen
+    }
   };
   window.agentBadge = () => {
     const n = (S?.agents || []).reduce((x, a) => x + (a.pending?.length || 0), 0);

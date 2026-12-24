@@ -369,3 +369,18 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
   text-transform: uppercase; color: var(--muted); background: var(--panel2); border: 1px solid var(--border);
   border-radius: 5px; padding: 1px 6px; margin-bottom: 4px; }
 @media (max-width: 760px) { .typ-wahl { grid-template-columns: 1fr; } }
+
+/* Vorlagen (gespeicherte Einstellungen) im Dialog und im Probelauf */
+.vorlagen-zeile { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.vorlagen-zeile .chips.links { margin: 0 0 8px; }
+.vorlage { display: inline-flex; }
+.vorlage .chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.vorlage .chip.weg { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none;
+  padding-left: 7px; padding-right: 9px; color: var(--muted); }
+.vorlage .chip.weg:hover { color: var(--red); border-color: var(--red); }
+/* Die Knopfleisten des Probelaufs – unter dem Formular und noch einmal unter dem Ergebnis */
+.probe-aktionen { flex-wrap: wrap; margin-top: 18px; }
+/* Ein Zeitraum, der im gewählten Takt weiter zurückreicht, als es Kurse gibt */
+.chip.aus { opacity: .45; border-style: dashed; }
+#pbZeitraumInfo { display: block; margin: 2px 0 14px; }
+#pbZeitraumInfo .chip { margin-left: 4px; font-size: 11.5px; padding: 2px 8px; }
