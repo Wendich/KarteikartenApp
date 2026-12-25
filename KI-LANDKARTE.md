@@ -2165,6 +2165,34 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Kaufspanne: zwei Kurse, zwischen denen überhaupt gekauft wird (25. Dezember 2026)
+
+`BoersenAgent.KaufAb` und `BoersenAgent.KaufBis` (0 = aus) sind **feste Kurse**, kein Prozentwert.
+Liegt der Kurs darunter oder darüber, wird nicht gekauft – weder vom Q-Lerner noch von einem
+Kaufsatz. **Verkaufen bleibt überall erlaubt**; eine Sperre, die den Ausstieg mitblockiert, stünde
+genau dann im Weg, wenn die Notbremse greifen muss. Durchgesetzt wird das an einer Stelle,
+`AgentSchritt` in `BoersenSpielAgent.cs`, genau wie die Pause: `darf = false` für die Kaufseite,
+plus dieselbe Bedingung am Q-Zweig.
+
+**Eingegeben wird in Prozent, gespeichert in Kursen.** Ein Fonds hat bis zu sechs Papiere mit ganz
+verschiedenen Kursen – ein gemeinsamer Euro-Betrag wäre dort sinnlos. `FondsKaufenAsync` nimmt
+`kaufAbProz` und `kaufBisProz` und rechnet sie je Papier am **Einpegel-Kurs** (`RefPrice`, der Kurs
+im Augenblick des Fondskaufs) in zwei feste Kurse um. Die stehen danach im Tagebuch des Agenten,
+sind also nachlesbar. Verlässt der Kurs die Spanne, schreibt der Motor das **einmal** ins Tagebuch
+und merkt sich das in `KaufGesperrt` – sonst stünde dort alle 20 Sekunden derselbe Satz.
+
+**Das Schnell-Training kennt die Spanne nicht.** Seine Zahlen sind ohne sie gerechnet; sie ist ein
+Halteseil fürs laufende Spiel, keine Stellschraube, die mittrainiert würde. Das steht auch so unter
+dem Eingabefeld.
+
+**Vom Training direkt zu Agenten:** Im Korb-Ergebnis gibt es „Aufheben und Agenten anlegen“, im
+Einzel-Ergebnis „Aufheben und mit Kaufspanne anlegen“ (`fondsAufheben(korb, direkt)` in
+`training.js`). Beide heben den Fonds auf und springen in dessen Kaufbogen – **gekauft wird dort
+nicht von selbst**. Betrag, Handelsart und Spanne gehören dem Nutzer; ein Knopf im
+Trainingsergebnis, der Geld ausgibt, wäre eine böse Überraschung. Die Knöpfe erscheinen nur im
+Tagestakt, denn ein Agent im Spiel schaut einmal am Tag nach.
+
+
 ## Rückwirkend prüfen: der Fächer, und warum er keinen Sieger kennt (25. Dezember 2026)
 
 Feld 11 („Gleich mehrmals rückwirkend prüfen“) hat eine dritte Stufe: **„an, und mit mehreren

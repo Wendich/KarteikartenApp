@@ -112,6 +112,23 @@
     return { ag, wert, einstand, gebucht, haltend, offen, vorschlaege, gv: wert - einstand + gebucht };
   }
 
+  /// Die Kaufspanne eines laufenden Fonds. Je Papier ein anderer Kurs – gezeigt wird deshalb, bei
+  /// wie vielen sie gerade greift, und die Kurse einzeln. Ohne Spanne steht hier nichts.
+  function spanneZeile(agenten, waehrung) {
+    const mit = agenten.filter(a => a.kaufAb > 0 || a.kaufBis > 0);
+    if (!mit.length) return '';
+    const gesperrt = mit.filter(a => a.kaufGesperrt);
+    const text = a => esc(a.symbol) + ': '
+      + (a.kaufAb > 0 && a.kaufBis > 0
+        ? `${money(a.kaufAb, waehrung)} bis ${money(a.kaufBis, waehrung)}`
+        : a.kaufAb > 0 ? `ab ${money(a.kaufAb, waehrung)}` : `bis ${money(a.kaufBis, waehrung)}`)
+      + (a.kaufGesperrt ? ' <b class="neg">(Kurs außerhalb – kauft gerade nicht)</b>' : '');
+    return `<p class="muted" style="margin:10px 0 0"><b>Kaufspanne</b> – gekauft wird nur innerhalb
+      dieser Kurse, verkauft überall: ${mit.map(text).join(' · ')}.${
+      gesperrt.length ? ` <b>${gesperrt.length} von ${mit.length}</b> liegen gerade außerhalb und kaufen
+        deshalb nicht; verkaufen dürfen sie weiterhin.` : ''}</p>`;
+  }
+
   function kaufBlock(f, papiere, imMarkt) {
     if (!kann('fondskaufen')) return '';
     if (f.takt !== TAKT_AGENT) return '';
@@ -133,6 +150,7 @@
         </div>
         ${st.vorschlaege ? `<p class="muted" style="margin:10px 0 0"><b>${st.vorschlaege} Vorschläge warten</b>
           im Reiter „KI-Agenten“ auf deine Bestätigung.</p>` : ''}
+        ${spanneZeile(st.ag, f.waehrung)}
         <div class="btns" style="margin-top:12px">
           <button class="btn ghost" data-fo-stop="${esc(f.id)}">Fonds anhalten</button>
           <button class="btn ghost" data-fo-agentenzeigen="${esc(f.id)}">Seine Agenten ansehen</button>
@@ -169,6 +187,24 @@
           <small class="hint">„Nur vorschlagen“ ist der ehrliche Anfang: Du siehst eine Woche lang, was er
             vorhat, bevor er es darf.</small></label>
       </div>
+      <label class="field" style="margin-top:10px"><span>Kaufspanne – in welchem Bereich darf überhaupt
+        gekauft werden? (freiwillig)</span>
+        <div class="input-row">
+          <span class="unit">nicht mehr kaufen ab</span>
+          <input id="foAb-${esc(f.id)}" type="text" inputmode="decimal" value="0" style="max-width:4.5rem">
+          <span class="unit">% unter dem heutigen Kurs, und nicht über</span>
+          <input id="foBis-${esc(f.id)}" type="text" inputmode="decimal" value="0" style="max-width:4.5rem">
+          <span class="unit">% darüber</span></div>
+        <small class="hint">Beides <b>0 heißt aus</b> – dann entscheidet allein der Lerner, wie bisher.
+          Sonst wird beim Kauf der heutige Kurs jedes Papiers festgehalten und daraus je ein fester
+          Kurs gerechnet; die zwei Kurse stehen danach im Tagebuch des Agenten, du kannst sie also
+          nachlesen. Das untere Ende ist gegen das Greifen ins fallende Messer: Unter diesem Kurs ist
+          nicht mehr ein Rücksetzer im Gange, sondern etwas anderes, und der Lerner weiß davon nichts.
+          Das obere Ende ist gegen das Hinterherlaufen: Was schon gelaufen ist, wird nicht mehr
+          nachgekauft.<br><br>
+          <b>Es gilt nur fürs Kaufen.</b> Verkaufen bleibt außerhalb der Spanne erlaubt – eine Sperre,
+          die auch den Ausstieg blockiert, stünde genau dann im Weg, wenn die Notbremse greifen muss.
+          Und das Schnell-Training weiß von der Spanne nichts: Seine Zahlen sind ohne sie gerechnet.</small></label>
       <div class="btns" style="margin-top:10px">
         <button class="btn" data-fo-kaufen="${esc(f.id)}">Fonds kaufen</button>
       </div>`}
@@ -185,14 +221,23 @@
     if (!f) return;
     const betrag = parseNum($(`#foBetrag-${id}`).value);
     const modus = $(`#foModus-${id}`).value;
+    const kaufAbProz = Math.max(0, Math.min(90, parseNum($(`#foAb-${id}`)?.value) || 0));
+    const kaufBisProz = Math.max(0, Math.min(500, parseNum($(`#foBis-${id}`)?.value) || 0));
     if (!(betrag > 0)) { toast('Betrag fehlt', 'Trag ein, wie viel Geld der Fonds bekommen soll', 'err'); return; }
+    const spanne = !kaufAbProz && !kaufBisProz ? ''
+      : '\n\nKaufspanne: nur kaufen'
+        + (kaufAbProz ? ` ab ${p1(kaufAbProz)} % unter` : '')
+        + (kaufAbProz && kaufBisProz ? ' und' : '')
+        + (kaufBisProz ? ` bis ${p1(kaufBisProz)} % über` : '')
+        + ' dem heutigen Kurs. Verkaufen bleibt überall erlaubt.';
     const frage = `${f.name} kaufen: ${f.papiere.length} Agenten mit zusammen ${money(betrag, f.waehrung)}.`
+      + spanne
       + (modus === 'auto'
         ? '\n\nSie handeln dann OHNE Rückfrage. Wirklich so?'
         : '\n\nSie machen nur Vorschläge, die du bestätigen musst.');
     if (!confirm(frage)) return;
     try {
-      const r = await api.post('/api/agent/fonds/kaufen', { id, betrag, modus });
+      const r = await api.post('/api/agent/fonds/kaufen', { id, betrag, modus, kaufAbProz, kaufBisProz });
       await refresh();
       toast(`${f.name} läuft`, `${r.agenten} Agenten, ${money(r.jeStufe, f.waehrung)} je Stufe`, 'ok');
       aufbauen();
@@ -392,8 +437,14 @@
   /// Von außen (Depot, Suchleiste): den Reiter öffnen und zu diesem Fonds springen.
   window.fondsOeffnen = id => {
     setView('fonds');
-    const el = $('#fonds-' + (id || ''));
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Zweiter Versuch im nächsten Bild: Kommt der Aufruf direkt nach dem Anlegen eines Fonds, ist
+    // die Karte im Augenblick des Wechsels unter Umständen noch nicht gezeichnet.
+    const hin = () => {
+      const el = $('#fonds-' + (id || ''));
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return !!el;
+    };
+    if (!hin()) requestAnimationFrame(hin);
   };
 
   async function loeschen(id) {

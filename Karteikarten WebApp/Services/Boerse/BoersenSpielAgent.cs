@@ -856,6 +856,22 @@ public sealed partial class BoersenSpiel
                     }
                 }
 
+                // Die Kaufspanne: einmal melden, wenn der Kurs sie verlässt, und einmal, wenn er
+                // zurückkommt. Nicht bei jedem Durchlauf – der Motor läuft alle 20 Sekunden.
+                if (a.KaufAb > 0 || a.KaufBis > 0)
+                {
+                    var draussen = (a.KaufAb > 0 && kurs < a.KaufAb) || (a.KaufBis > 0 && kurs > a.KaufBis);
+                    if (draussen != a.KaufGesperrt)
+                    {
+                        a.KaufGesperrt = draussen;
+                        AgentNotiz(a, "info", draussen
+                            ? $"Kurs {Fmt(kurs)} {basis} liegt außerhalb der Kaufspanne "
+                              + $"({Spanne(a, basis)}) – es wird nicht mehr gekauft. Verkaufen bleibt erlaubt."
+                            : $"Kurs {Fmt(kurs)} {basis} ist wieder in der Kaufspanne ({Spanne(a, basis)}) "
+                              + "– er darf wieder kaufen.");
+                    }
+                }
+
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
                     && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert)
                         is { } schritt)
@@ -981,6 +997,13 @@ public sealed partial class BoersenSpiel
         return $"„{r.Satz}“: {Fmt(kurs)} {(r.Hoch ? "≥" : "≤")} {Fmt(schwelle)} {w} ({woher})";
     }
 
+    /// <summary>Die Kaufspanne als Satz – „zwischen 92,30 und 108,50 EUR“, „ab 92,30 EUR“, …</summary>
+    private static string Spanne(BoersenAgent a, string waehrung) =>
+        a.KaufAb > 0 && a.KaufBis > 0 ? $"zwischen {Fmt(a.KaufAb)} und {Fmt(a.KaufBis)} {waehrung}"
+        : a.KaufAb > 0 ? $"ab {Fmt(a.KaufAb)} {waehrung} aufwärts"
+        : a.KaufBis > 0 ? $"bis {Fmt(a.KaufBis)} {waehrung}"
+        : "keine";
+
     /// <summary>
     /// Geht die Sätze des Agenten durch und gibt den fälligen Schritt zurück – oder null, wenn
     /// gerade nichts zu tun ist. Verkaufen hat immer Vorrang vor Kaufen, und innerhalb einer Seite
@@ -991,6 +1014,10 @@ public sealed partial class BoersenSpiel
         (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false)
     {
         var nurNotbremse = a.Art == "q";                         // im Q-Betrieb ruhen die Kaufsätze
+        // Die Kaufspanne: ein Halteseil über dem Lerner, genau wie die Pause. Außerhalb der Spanne
+        // wird nicht gekauft – weder vom Lerner noch von einem Kaufsatz. Verkaufen bleibt erlaubt;
+        // eine Sperre, die den Ausstieg mitblockiert, stünde im Weg, wenn die Notbremse greifen muss.
+        var ausserhalb = (a.KaufAb > 0 && kurs < a.KaufAb) || (a.KaufBis > 0 && kurs > a.KaufBis);
         (string, string, BoersenAgentRegel?)? treffer = null;
         foreach (var seite in Seiten)
         {
@@ -1000,6 +1027,7 @@ public sealed partial class BoersenSpiel
             // Die Pause gilt für beide Betriebsarten und steht über dem Lerner wie über den Sätzen:
             // Verkaufen darf er immer, kaufen erst wieder nach Ablauf.
             if (pausiert && seite == "buy") darf = false;
+            if (ausserhalb && seite == "buy") darf = false;
             foreach (var r in a.Regeln)
             {
                 if (!r.Aktiv || r.Side != seite) continue;
@@ -1018,7 +1046,7 @@ public sealed partial class BoersenSpiel
         // „Kaufen“ heißt auch „nachkaufen“, wenn er schon hält: Das entscheidet BoersenQAgent.Zug
         // in einem Zug – dort steht auch, warum fürs Nachkaufen die Lage ohne Bestand zählt.
         // Hier wird nur noch unterschieden, wie es im Tagebuch steht.
-        if (ent.Aktion == 1 && a.Steps < a.MaxSteps && !pausiert)
+        if (ent.Aktion == 1 && a.Steps < a.MaxSteps && !pausiert && !ausserhalb)
             return a.HeldQty > Eps
                 ? ("buy", $"{kopf} → nachkaufen, Stufe {a.Steps + 1} von {a.MaxSteps}: Das Kursbild "
                     + $"taugt zum Einstieg ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null)

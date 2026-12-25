@@ -849,11 +849,18 @@
         Tabelle so: Erst schauen, ob der Prüfteil „nur halten“ geschlagen hat, dann erst auf den Ertrag.</p>
       <div class="btns">
         ${kann('fonds') ? '<button class="btn" id="trKorbFonds">Als Fonds aufheben</button>' : ''}
+        ${kann('fonds') && kann('fondskaufen') && r.takt === TAKT_UEBERNEHMBAR
+          ? '<button class="btn" id="trKorbFondsAgenten">Aufheben und Agenten anlegen</button>' : ''}
         ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trKorbVorlage">Als Vorlage speichern</button>' : ''}
         <button class="btn ghost" id="trKorbAgenten">Zum Reiter „KI-Agent“</button>
       </div>
       <small class="hint">„Als Fonds aufheben“ legt das Ergebnis durchnummeriert im Reiter <b>Fonds</b> ab –
-        mit allen Zahlen, zum Vergleichen und um später Agenten daraus anzulegen. Die <b>Vorlage</b> hält
+        mit allen Zahlen, zum Vergleichen. <b>„Aufheben und Agenten anlegen“</b> tut dasselbe und bringt dich
+        gleich zum Kaufbogen dieses Fonds: Dort legst du Betrag, Handelsart und die Kaufspanne fest, und erst
+        dein Druck auf „Fonds kaufen“ legt für jedes Papier einen Agenten an. Geld wird also nicht von diesem
+        Knopf ausgegeben.${r.takt !== TAKT_UEBERNEHMBAR ? ` Dieses Ergebnis ist im Takt „${esc(r.taktName || r.takt)}“
+        gerechnet – daraus lassen sich keine Agenten anlegen, denn ein Agent im Spiel schaut einmal am Tag
+        nach. Dafür brauchst du einen Lauf im Tagestakt.` : ''} Die <b>Vorlage</b> hält
         dagegen nur die Einstellungen fest, damit du denselben Korb neu rechnen kannst.</small>
     </div>`;
 
@@ -866,6 +873,7 @@
       });
     }
     if ($('#trKorbFonds')) $('#trKorbFonds').onclick = () => fondsAufheben(true);
+    if ($('#trKorbFondsAgenten')) $('#trKorbFondsAgenten').onclick = () => fondsAufheben(true, true);
     if ($('#trKorbVorlage')) {
       $('#trKorbVorlage').onclick = () => window.vorlagen.speichern('tr',
         { notiz: `Korb aus ${r.papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“: `
@@ -1053,6 +1061,8 @@
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
         ${kann('fonds') ? '<button class="btn ghost" id="trFonds">Als Fonds aufheben</button>' : ''}
+        ${kann('fonds') && kann('fondskaufen') && r.taktTag
+          ? '<button class="btn ghost" id="trFondsAgenten">Aufheben und mit Kaufspanne anlegen</button>' : ''}
         ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trVorlage">Als Vorlage speichern</button>' : ''}
         ${r.taktTag
           ? '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'
@@ -1060,7 +1070,9 @@
       </div>
       <small class="hint">${r.taktTag
         ? 'Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst, '
-          + 'wenn du das im Reiter „KI-Agent“ umstellst.'
+          + 'wenn du das im Reiter „KI-Agent“ umstellst. Den Umweg über einen Fonds brauchst du nur, wenn '
+          + 'du eine <b>Kaufspanne</b> setzen willst – zwei Kurse, zwischen denen überhaupt gekauft werden '
+          + 'darf; die gibt es nur dort.'
         : `Übernehmen geht nur aus dem Tagestakt: Der Agent im laufenden Spiel lernt immer auf Tageskerzen. `
           + `Ein Lernfenster von ${nf(0).format(r.gewaehlt.lernfenster)} Takten wären dort `
           + `${nf(0).format(r.gewaehlt.lernfenster)} Börsentage statt „${esc(r.taktName)}“ – also etwas ganz `
@@ -1069,6 +1081,7 @@
     $('#trNochmal').onclick = starten;
     if ($('#trWeiter')) $('#trWeiter').onclick = weiterTraining;
     if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);
+    if ($('#trFondsAgenten')) $('#trFondsAgenten').onclick = () => fondsAufheben(false, true);
     if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
     $('#trProbePruef').onclick = () => probelauf(true);
     $('#trProbeAlles').onclick = () => probelauf(false);
@@ -1339,10 +1352,14 @@
      Eine Umrechnung gibt es doch: „Einsatz“ heißt im Fonds immer *je Stufe und Papier*, weil ein
      Agent im Spiel genau das als seinen Einsatz bekommt. Im Formular steht dagegen die Summe für
      alle Papiere zusammen. */
-  async function fondsAufheben(korb) {
+  /// @param direkt true: nach dem Aufheben gleich zum Kaufbogen dieses Fonds springen. Gekauft
+  ///        wird dort **nicht** von selbst – Betrag, Handelsart und Kaufspanne gehören dem Nutzer,
+  ///        und ein Knopf im Trainingsergebnis, der Geld ausgibt, wäre eine böse Überraschung.
+  async function fondsAufheben(korb, direkt = false) {
     const r = korb ? T.korb : T.ergebnis;
     if (!r) return;
-    const knopf = $(korb ? '#trKorbFonds' : '#trFonds');
+    const knopf = $(direkt ? (korb ? '#trKorbFondsAgenten' : '#trFondsAgenten')
+      : (korb ? '#trKorbFonds' : '#trFonds'));
     if (knopf) knopf.disabled = true;
     try {
       const papiere = korb
@@ -1383,8 +1400,13 @@
           : `Einzel-Training ${r.gewaehlt.name}`,
       });
       await refresh();
-      toast(`${a.name} aufgehoben`, 'Im Reiter „Fonds“ liegt er zum Vergleichen bereit', 'ok');
-      if (confirm(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
+      if (direkt && window.fondsOeffnen) {
+        toast(`${a.name} aufgehoben`, 'Unten im Kaufbogen Betrag, Handelsart und Kaufspanne festlegen', 'ok');
+        window.fondsOeffnen(a.id);
+      } else {
+        toast(`${a.name} aufgehoben`, 'Im Reiter „Fonds“ liegt er zum Vergleichen bereit', 'ok');
+        if (confirm(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
+      }
     } catch (e) {
       toast('Fehler', e.message, 'err');
     } finally {

@@ -173,6 +173,20 @@ public sealed partial class BoersenSpiel
         if (vorlage.Laeuft) throw new BoersenFehler($"{vorlage.Name} läuft schon. Halte ihn erst an.");
         if (vorlage.Papiere.Count == 0) throw new BoersenFehler("Dieser Fonds hat keine Wertpapiere");
 
+        // ── Die Kaufspanne ──
+        // Eingegeben wird sie in Prozent, nicht als Kurs: Ein Fonds hat bis zu sechs Wertpapiere
+        // mit ganz verschiedenen Kursen, ein gemeinsamer Euro-Betrag wäre dort sinnlos. Gerechnet
+        // wird sie gleich unten je Papier auf einen festen Kurs um – gemessen am Einpegel-Kurs,
+        // also dem Kurs in dem Augenblick, in dem der Fonds gekauft wird. Das ist derselbe Bezug,
+        // den der Agent ohnehin als RefPrice festhält, und er steht danach im Tagebuch, sodass
+        // nachher nachzulesen ist, welche zwei Kurse wirklich gelten.
+        var kaufAbProz = Zahl(d["kaufAbProz"], "Kaufspanne nach unten", pflicht: false) ?? 0;
+        var kaufBisProz = Zahl(d["kaufBisProz"], "Kaufspanne nach oben", pflicht: false) ?? 0;
+        if (kaufAbProz is < 0 or > 90)
+            throw new BoersenFehler("Die untere Kaufspanne muss zwischen 0 und 90 Prozent liegen (0 = aus)");
+        if (kaufBisProz is < 0 or > 500)
+            throw new BoersenFehler("Die obere Kaufspanne muss zwischen 0 und 500 Prozent liegen (0 = aus)");
+
         var betrag = Pflicht(d["betrag"], "Betrag");
         if (betrag < 4 * vorlage.Papiere.Count)
             throw new BoersenFehler($"Für {vorlage.Papiere.Count} Wertpapiere braucht es mindestens "
@@ -247,6 +261,10 @@ public sealed partial class BoersenSpiel
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),
                     PauseTage = Math.Clamp(p.Pause, 0, 250),
+                    // Aus Prozent wird hier ein fester Kurs: unten der um kaufAbProz gefallene,
+                    // oben der um kaufBisProz gestiegene Einpegel-Kurs. 0 heißt aus.
+                    KaufAb = kaufAbProz > 0 ? Math.Round(bezug * (1 - kaufAbProz / 100), 4) : 0,
+                    KaufBis = kaufBisProz > 0 ? Math.Round(bezug * (1 + kaufBisProz / 100), 4) : 0,
                     Mode = modus,
                     Active = true,
                     FondsId = f.Id,
@@ -264,6 +282,17 @@ public sealed partial class BoersenSpiel
                     + (a.PauseTage > 0 ? $", Pause {a.PauseTage} Börsentage nach dem Ausstieg" : "")
                     + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
                 if (satz.Length > 0) AgentNotiz(a, "info", "Notbremse: " + satz);
+                if (a.KaufAb > 0 || a.KaufBis > 0)
+                    AgentNotiz(a, "info", "Kaufspanne: Gekauft wird nur "
+                        + (a.KaufAb > 0 && a.KaufBis > 0
+                            ? $"zwischen {Fmt(a.KaufAb)} und {Fmt(a.KaufBis)} {s.Settings.Currency}"
+                            : a.KaufAb > 0 ? $"ab {Fmt(a.KaufAb)} {s.Settings.Currency} aufwärts"
+                            : $"bis {Fmt(a.KaufBis)} {s.Settings.Currency}")
+                        + $" (Einpegel-Kurs {Fmt(bezug)}"
+                        + (kaufAbProz > 0 ? $", {Fmt(kaufAbProz, 0)} % nach unten" : "")
+                        + (kaufBisProz > 0 ? $", {Fmt(kaufBisProz, 0)} % nach oben" : "")
+                        + "). Verkaufen bleibt außerhalb der Spanne erlaubt – die Notbremse darf nie "
+                        + "an einer Kaufregel hängen bleiben.");
                 s.Agents.Add(a);
                 f.AgentIds.Add(a.Id);
             }
@@ -280,6 +309,7 @@ public sealed partial class BoersenSpiel
         {
             id = vorlage.Id, name = vorlage.Name, agenten = angelegt, jeStufe, stufen, modus,
             eingeplant = Math.Round(jeStufe * stufen * angelegt, 2),
+            kaufAbProz, kaufBisProz,
         };
     }
 

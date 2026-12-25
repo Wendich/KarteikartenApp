@@ -269,6 +269,29 @@ public sealed class BoersenAgent
     public double PauseAb { get; set; }
 
     /// <summary>
+    /// Kaufspanne, unteres Ende: Unter diesem Kurs wird <b>nicht</b> gekauft (0 = aus).
+    ///
+    /// Ein Halteseil über dem Lerner, wie die Notbremse und die Pause – kein Rat, sondern ein
+    /// Verbot. Gedacht gegen das Greifen ins fallende Messer: Der Lerner sieht einen billigen Kurs
+    /// und will nachkaufen, aber unterhalb eines bestimmten Punktes will der Mensch nicht mehr
+    /// mitgehen, weil dann etwas anderes passiert ist als ein gewöhnlicher Rücksetzer.
+    ///
+    /// Gilt nur fürs Kaufen. Verkaufen bleibt immer erlaubt – eine Sperre, die auch den Ausstieg
+    /// blockiert, wäre genau in dem Moment im Weg, in dem die Notbremse gebraucht wird.
+    /// </summary>
+    public double KaufAb { get; set; }
+    /// <summary>
+    /// Kaufspanne, oberes Ende: Über diesem Kurs wird <b>nicht</b> gekauft (0 = aus). Gegen das
+    /// Hinterherlaufen: Was schon gelaufen ist, wird nicht mehr nachgekauft. Gilt nur fürs Kaufen.
+    /// </summary>
+    public double KaufBis { get; set; }
+    /// <summary>
+    /// Ob der Kurs beim letzten Durchlauf außerhalb der Kaufspanne lag. Nur dafür da, den Übergang
+    /// einmal ins Tagebuch zu schreiben statt alle 20 Sekunden erneut.
+    /// </summary>
+    public bool KaufGesperrt { get; set; }
+
+    /// <summary>
     /// Gehört dieser Agent zu einem Fonds, steht hier dessen Id – sonst null. Nur eine Zuordnung:
     /// Der Agent handelt genauso wie jeder andere, die Kennung bündelt ihn nur in der Anzeige und
     /// macht ihn mit einem Griff wieder abschaltbar.
