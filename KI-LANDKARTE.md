@@ -2356,6 +2356,42 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Feld 5 „Wie viel Geld darf er einsetzen?“ ist entfallen (25. Dezember 2026)
+
+Es war fast immer dieselbe Zahl wie das Startguthaben, und die Einsatzhöhe sucht das Training
+ohnehin selbst (Faktor 0,4–2,0). Das Feld war nur der **Anker** dieser Suche. Jetzt ist der Anker
+Vollgas: `einsatz = start`, und die Suche darf von dort heruntergehen.
+
+**Vollgas ist nicht immer das Beste** – wer alles im Markt hat, hat nichts für den nächsten
+Rücksetzer –, aber genau das ist die Frage, die die Suche beantwortet, und besser als eine Zahl
+von Hand. Der gefundene Betrag steht im Bericht und geht in Fonds und Agent mit; ins Formular wird
+er nicht mehr zurückgeschrieben, weil es dort kein Feld mehr gibt.
+
+Die Felder sind neu durchnummeriert (1–10 statt 1–11).
+
+### Die Kauffreude läuft kreuz und quer (25. Dezember 2026)
+
+Sie stand bisher im `umfeld`: erst den Sieger suchen, dann an ihm die Kauffreuden durchprobieren.
+Das findet nur, was zu einer **bereits gewählten** Einstellung passt – dabei ändert die Kauffreude,
+*wann überhaupt* gekauft wird, also auch, welche Notbremse und welche Einsatzhöhe sinnvoll sind.
+
+Jetzt läuft das ganze Grobraster **einmal je Kauffreude** (`GrobRaster` in einer Schleife über
+`KaufFreuden`). Das kostet Laufzeit, aber **kein zusätzliches Lernen**: Die Kauffreude ändert die
+Gebühr nicht, also auch nicht die Q-Tabellen – sie werden wiederverwendet. Es sind reine
+Durchläufe, davon siebenmal so viele.
+
+### Stufenzahl im Automatik-Raster, Verkaufsanteil verbreitert (25. Dezember 2026)
+
+`AutoStufen = [1, 2, 4, 8]` ist eine neue Spalte in beiden Automatik-Rastern. Nicht die ganze
+Leiter 1–8: Jede Stufenzahl ändert den Betrag je Stufe und damit die Gebühr, also muss für jede neu
+gelernt werden – das ist die teuerste Spalte. Vier Werte spannen den Bereich auf, die
+Zwischenwerte sucht danach die Feinsuche. Der Gesamteinsatz bleibt dabei gleich; nur seine
+Aufteilung ändert sich. Der Sieger reicht seine Stufenzahl an das Abschlusstraining weiter.
+
+`BremsAnteile` gab **zwei** Verkaufsanteile zurück – nach `benchmarks/04-raster.py` das gröbste
+Gitter im ganzen Programm (rund ein Drittel Rasterverlust). Jetzt sechs: der eingestellte plus
+100/80/60/40/25. `AutoVerkaufAnteil` ebenso von drei auf fünf.
+
 ### Stufenzahl und Rasterweite im Formular (25. Dezember 2026)
 
 Beide waren vorher nicht eingebbar: `TrainingStufen = 4` war eine **Konstante**, die Rasterweite

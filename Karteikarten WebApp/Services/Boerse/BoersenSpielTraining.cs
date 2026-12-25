@@ -799,9 +799,24 @@ public sealed partial class BoersenSpiel
             new Bremse("hoch", w.Prozent, w.Woher),
         })];
 
-    /// <summary>Welche Verkaufsanteile mitgesucht werden – der eingestellte und, falls er nicht schon 100 ist, das Ganze.</summary>
+    /// <summary>
+    /// Welche Verkaufsanteile mitgesucht werden. Der eingestellte ist immer dabei, dazu eine
+    /// Leiter über den ganzen Bereich.
+    ///
+    /// <para>Hier standen bis zum 25.12.2026 <b>zwei</b> Werte, und das war nach
+    /// <c>benchmarks/04-raster.py</c> das gröbste Gitter im ganzen Programm: Bei zwei
+    /// Stützstellen geht rund ein Drittel des erreichbaren Gewinns daran verloren, dass das
+    /// Gitter das Optimum nicht trifft. Jetzt sind es sechs.</para>
+    ///
+    /// <para>Der Anteil wirkt stärker, als er aussieht: Er entscheidet, ob eine Runde mit einem
+    /// Schlag endet oder in Raten – und ob überhaupt. Bleibt ein Rest liegen, gilt die Runde
+    /// trotzdem als beendet, der Lerner darf also wieder von vorn kaufen, ohne vorher ganz
+    /// ausgestiegen zu sein.</para>
+    /// </summary>
     private static double[] BremsAnteile(double eingestellt) =>
-        Math.Abs(eingestellt - 100) < 0.5 ? [100, 60] : [eingestellt, 100];
+        [.. new[] { eingestellt, 100.0, 80, 60, 40, 25 }
+            .Where(x => x is > 0 and <= 100)
+            .Select(x => Math.Round(x, 1)).Distinct()];
 
     /// <summary>
     /// Schritt 2b: Über den besten Gedächtnissen jede Bremse und jeden Verkaufsanteil einmal über
@@ -960,7 +975,24 @@ public sealed partial class BoersenSpiel
 
         // Der Einsatz je Stufe hängt an der Stufenzahl: Dasselbe Geld auf zwei Stufen heißt doppelt
         // so große Stufen. Sonst verglichen wir nicht Aufteilungen, sondern Beträge.
-        var grob = StufenLaeufe(g, e, pause, [.. from b in basis
+        // ── Die Kauffreude kreuz und quer, nicht nur um den Sieger herum ──
+        //
+        // Sie stand bisher im Umfeld: erst den Sieger suchen, dann an ihm die Kauffreuden
+        // durchprobieren. Das findet nur, was zu einer bereits gewählten Einstellung passt – und
+        // die Kauffreude ändert, WANN überhaupt gekauft wird, also auch, welche Notbremse und
+        // welche Einsatzhöhe sinnvoll sind. Jetzt läuft das ganze Grobraster einmal je
+        // Kauffreude.
+        //
+        // Das kostet Laufzeit, aber kein zusätzliches LERNEN: Die Kauffreude ändert die Gebühr
+        // nicht, also auch nicht die Q-Tabellen – sie werden wiederverwendet. Es sind reine
+        // Durchläufe, und davon siebenmal so viele.
+        var grobAlle = new List<StufenZeile>();
+        foreach (var kfg in KaufFreuden)
+            grobAlle.AddRange(GrobRaster(g, e with { KaufFreude = kfg }, pause, basis));
+        var grob = grobAlle.ToArray();
+
+        StufenZeile[] GrobRaster(TrainingGrundlage g, TrainingStellung e, int pause, BremsZeile[] basis)
+            => StufenLaeufe(g, e, pause, [.. from b in basis
             from pr in BoersenStufen.Profile
             from f in HoehenFaktoren
             // Die Weiten sind VIELFACHE der eingestellten, nicht absolute Zahlen: Trägt jemand
@@ -1034,10 +1066,8 @@ public sealed partial class BoersenSpiel
             umfeld.AddRange(StufenLaeufe(g, e, pause, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen,
                 spitze2.Mitnahme)], hl));
-        foreach (var kf in new[] { 0.0, 10, 20, 30, 45, 60 }.Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
-            umfeld.AddRange(StufenLaeufe(g, e with { KaufFreude = kf }, pause,
-                [(basisZeile, spitze2.Profil, spitze2.ProfilName, spitze2.Einsatz, spitze2.Faktor,
-                  spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
+        // Die Kauffreude steht nicht mehr hier: Sie läuft jetzt im Grobraster kreuz und quer mit
+        // allem anderen durch, und ein zweites Abtasten am Sieger brächte nichts mehr.
         // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
         //
         // Die Suche hört nicht auf, weil ihre Liste zu Ende ist, sondern weil die Zeit um ist.

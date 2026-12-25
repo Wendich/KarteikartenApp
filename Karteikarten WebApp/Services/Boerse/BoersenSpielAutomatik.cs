@@ -63,9 +63,18 @@ public partial class BoersenSpiel
     /// <summary>Notbremse in Prozent – von eng bis weit, in Schritten, die man auch erklären kann.</summary>
     private static readonly double[] AutoVerlust = [8, 15, 25, 40];
     /// <summary>Wie viel Prozent des Bestands ein Verkauf umfasst: alles, gut die Hälfte, ein Drittel.</summary>
-    private static readonly double[] AutoVerkaufAnteil = [100, 60, 30];
+    private static readonly double[] AutoVerkaufAnteil = [100, 80, 60, 40, 25];
     /// <summary>Kauffreude (BoersenQAgent.Beste): aus, wenig, mittel, hoch.</summary>
     private static readonly double[] AutoKaufFreude = [0, 15, 30, 50];
+
+    /// <summary>
+    /// Auf so viele Stufen verteilt das Raster den Einsatz. Nicht die ganze Leiter 1–8: Jede
+    /// Stufenzahl ändert den Betrag je Stufe und damit die Gebühr, also muss für jede neu gelernt
+    /// werden – das ist die teuerste Spalte des Rasters. Vier Werte spannen den Bereich auf
+    /// („alles auf einmal“ bis „in acht Portionen“), die Zwischenwerte sucht danach die Feinsuche
+    /// des abschließenden Trainings.
+    /// </summary>
+    private static readonly int[] AutoStufen = [1, 2, 4, 8];
     /// <summary>Pause nach dem Ausstieg: keine, oder der aus den Kursen gemessene Vorschlag (-1).</summary>
     private static readonly int[] AutoPause = [0, -1];
 
@@ -135,7 +144,7 @@ public partial class BoersenSpiel
     /// <summary>Eine Zeile des Rasters.</summary>
     private sealed record AutoZeile(
         double Verlust, double VerkaufAnteil, int PauseEin, int PauseTakte, double KaufFreude,
-        double Endwert, double Ertrag, int Handel, string Gedaechtnis);
+        double Endwert, double Ertrag, int Handel, string Gedaechtnis, int Stufen = TrainingStufen);
 
     /// <summary>
     /// Alles, was ein Raster in einem bestimmten Takt braucht: die Kurse, die Kurs-Analyse und die
@@ -193,7 +202,9 @@ public partial class BoersenSpiel
                       from va in verkaufAnteile
                       from p in pausen
                       from kf in kaufFreuden
-                      select (Verlust: v, VerkaufAnteil: va, PauseEin: p, KaufFreude: kf)).ToArray();
+                      from st in AutoStufen
+                      select (Verlust: v, VerkaufAnteil: va, PauseEin: p, KaufFreude: kf,
+                              Stufen: st)).ToArray();
 
         var zeilen = new AutoZeile[raster.Length];
         // Gleiche Deckelung wie überall sonst: Ein Knopfdruck darf nicht den ganzen Server belegen.
@@ -205,13 +216,16 @@ public partial class BoersenSpiel
             foreach (var ged in g.Gedaechtnisse)
             {
                 var q = new BoersenQLernen { Lernfenster = ged.Lernfenster, Episoden = ged.Episoden, NeuAlle = 20 };
-                var lauf = TrainingSpielen(s, g.Kerzen, g.Beginn, g.Grenze, q, start, einsatz, stufen, r.Verlust,
+                // Der Gesamteinsatz bleibt gleich, nur seine Aufteilung ändert sich: Zwei Stufen
+                // heißen doppelt so große Stufen. Sonst verglichen wir Beträge statt Aufteilungen.
+                var jeStufe = Math.Round(einsatz * stufen / (double)r.Stufen, 2);
+                var lauf = TrainingSpielen(s, g.Kerzen, g.Beginn, g.Grenze, q, start, jeStufe, r.Stufen, r.Verlust,
                     g.Meta.Type ?? "", g.Takt.MaxLernen, r.VerkaufAnteil, g.Grundzahlen, pause,
                     g.Analyse.DipTakte, r.KaufFreude);
                 if (beste is null || lauf.Endwert > beste.Endwert)
                     beste = new AutoZeile(r.Verlust, r.VerkaufAnteil, r.PauseEin, pause, r.KaufFreude,
                         lauf.Endwert, start > 0 ? (lauf.Endwert / start - 1) * 100 : 0,
-                        lauf.Kaeufe + lauf.Verkaeufe, ged.Name);
+                        lauf.Kaeufe + lauf.Verkaeufe, ged.Name, r.Stufen);
             }
             zeilen[idx] = beste!;
         });
@@ -346,6 +360,9 @@ public partial class BoersenSpiel
             ["verkaufAnteil"] = sieger.VerkaufAnteil,
             ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
+            // Auch die gefundene Stufenzahl – sonst rechnete das Abschlusstraining mit vier,
+            // obwohl das Raster eine andere Aufteilung vorn sah.
+            ["stufen"] = (double)sieger.Stufen,
             // Der Regler gilt auch hier: Das Abschlusstraining ist die Suche, die verdichten soll.
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
@@ -463,7 +480,8 @@ public partial class BoersenSpiel
     /// <summary>Eine Zeile des Korb-Rasters – wie <see cref="AutoZeile"/>, dazu die Umschichtung.</summary>
     private sealed record AutoKorbZeile(
         double Verlust, double VerkaufAnteil, int PauseEin, int PauseTakte, double KaufFreude,
-        double Endwert, double Ertrag, int Handel, string Umschichtung, string UmschichtungId);
+        double Endwert, double Ertrag, int Handel, string Umschichtung, string UmschichtungId,
+        int Stufen = TrainingStufen);
 
     /// <summary>
     /// Automatik für den Korb: dasselbe Raster wie beim einzelnen Wertpapier, nur dass in jeder
@@ -523,8 +541,9 @@ public partial class BoersenSpiel
         var startAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
         var raster = (from p in pausen
                       from kf in kaufFreuden
+                      from st in AutoStufen
                       select (Verlust: startVerlust, VerkaufAnteil: startAnteil,
-                              PauseEin: p, KaufFreude: kf)).ToArray();
+                              PauseEin: p, KaufFreude: kf, Stufen: st)).ToArray();
 
         var zeilen = new AutoKorbZeile[raster.Length];
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
@@ -533,7 +552,7 @@ public partial class BoersenSpiel
             // Rechenzeit 0: Diese Probe ist eine von rund hundert und darf nicht ins Zeitbudget
             // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
-                "ausgewogen", 0);
+                "ausgewogen", 0, Stufen: r.Stufen);
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
@@ -543,7 +562,7 @@ public partial class BoersenSpiel
             // Gefunden, nicht eingestellt – siehe den Kommentar am Raster.
             zeilen[idx] = new AutoKorbZeile(wahl.Fein.Verlust, wahl.Fein.VerkaufAnteil, r.PauseEin, pauseTakte, r.KaufFreude,
                 lauf.Endwert, g.Start > 0 ? (lauf.Endwert / g.Start - 1) * 100 : 0,
-                lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id);
+                lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id, wahl.Fein.Stufen);
         });
 
         var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
@@ -571,6 +590,9 @@ public partial class BoersenSpiel
             ["verkaufAnteil"] = startAnteil,
             ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
+            // Auch die gefundene Stufenzahl – sonst rechnete das Abschlusstraining mit vier,
+            // obwohl das Raster eine andere Aufteilung vorn sah.
+            ["stufen"] = (double)sieger.Stufen,
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
         var training = await KorbTrainingAsync(nutzer, dNeu);
@@ -585,7 +607,7 @@ public partial class BoersenSpiel
         {
             $"Durchprobiert wurden {zeilen.Length} Rasterzeilen auf dem Lernteil, jede mit allen vier "
             + "Umschichtungen und jede mit der vollen Feinsuche – also zusätzlich sieben Bremsweiten in "
-            + "beiden Formen, zwei Verkaufsanteile, sechs Stufenprofile und neun Einsatzhöhen. Zeitraum, "
+            + "beiden Formen, sechs Verkaufsanteile, sechs Stufenprofile und neun Einsatzhöhen. Zeitraum, "
             + "Takt, Startguthaben und Einsatz blieben, wie du sie eingestellt hast: Die ließe man besser "
             + "nicht suchen, weil dabei immer dasselbe herauskäme – der Zeitraum, in dem der Kurs am besten "
             + "lief, und der volle Einsatz.",
@@ -594,7 +616,10 @@ public partial class BoersenSpiel
             + "sie weiter außen, käme jede Verlustgrenze derselben Pause auf dasselbe Ergebnis – das Raster "
             + "wäre achtmal so lang und seine Spalten sagten nichts. Was in den Spalten „Notbremse“ und "
             + "„Verkaufsanteil“ steht, ist deshalb das Gefundene.",
-            "Die Kauffreude wird vollständig durchprobiert (0, 8, 15, 22, 30, 40 und 50), auch bei vielen Papieren. "
+            "Die Kauffreude wird vollständig durchprobiert (0, 8, 15, 22, 30, 40 und 50), auch bei vielen Papieren, "
+            + "und im abschließenden Training läuft das ganze Grobraster einmal je Kauffreude – kreuz und "
+            + "quer mit allem anderen. Das kostet Laufzeit, aber kein zusätzliches Lernen: Die Kauffreude "
+            + "ändert die Gebühr nicht, also auch nicht die Q-Tabellen. "
             + "Sie war früher ab drei Papieren auf 0 und 30 gekürzt – damals lief das Raster aber noch "
             + "zusätzlich über vier Verlustgrenzen und zwei Verkaufsanteile. Seit die in der Feinsuche "
             + "stecken, ist das vollständige Raster kürzer als das gekürzte von früher.",

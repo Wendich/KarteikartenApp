@@ -239,6 +239,12 @@ public sealed partial class BoersenSpiel
     /// was der Lerner von sich aus täte. Alles darüber ist eine Übersteuerung, die jeder Handel
     /// mit Gebühr bezahlt – sie muss sich also gegen die 0 beweisen.
     /// </summary>
+    /// <summary>
+    /// Die Kauffreude-Leiter – gemeinsam für Korb und einzelnes Papier (beide Dateien sind
+    /// dieselbe partielle Klasse) und dieselbe, die im Formular zur Auswahl steht. Wer eine davon
+    /// ändert, muss die anderen mitziehen, sonst lässt sich ein gefundener Wert nicht
+    /// zurückschreiben.
+    /// </summary>
     private static readonly double[] KaufFreuden = [0, 8, 15, 22, 30, 40, 50];
 
     /// <summary>

@@ -174,7 +174,7 @@
     ziel.innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Schnell-Training</h2>
-        <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – sechs Felder, den Rest sucht das Programm</span></div>
+        <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – fünf Felder, den Rest sucht das Programm</span></div>
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
         <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
         gegen acht feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
@@ -224,19 +224,27 @@
           <label class="field"><span>4. Startguthaben</span>
             <div class="input-row"><input id="trStart" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div></label>
-          <label class="field"><span>5. Wie viel Geld darf er einsetzen?</span>
-            <div class="input-row"><input id="trEinsatz" type="text" inputmode="decimal" value="10000">
-              <span class="unit">${esc(cs(base()))}</span></div>
-            <small class="hint">Wird auf vier Stufen verteilt, er kauft also gestaffelt nach. Bei mehreren
-              Wertpapieren ist das die Summe für alle zusammen.</small></label>
+          <!-- Feld 5 „Wie viel Geld darf er einsetzen?“ ist am 25.12.2026 entfallen. Es war fast
+               immer dieselbe Zahl wie das Startguthaben, und die Einsatzhöhe sucht das Training
+               ohnehin selbst – das Feld war der Anker dieser Suche und sonst nichts. Jetzt ist der
+               Anker Vollgas: Der Einsatz startet beim ganzen Startguthaben, und die Suche darf von
+               dort aus heruntergehen. Verschickt wird er weiterhin, nur eben als start. -->
         </div>
+        <small class="hint" style="display:block;margin:-6px 0 8px"><b>Eingesetzt wird das ganze
+          Startguthaben.</b> Wie viel davon wirklich im Markt landet, sucht das Training selbst –
+          es probiert Einsatzhöhen von knapp der Hälfte bis zum Doppelten durch und schreibt den
+          gefundenen Betrag in den Bericht. Ein eigenes Feld dafür gab es bis eben; es war der
+          Startwert dieser Suche und wurde fast immer auf dasselbe gesetzt wie das Startguthaben.
+          <b>Vollgas ist nicht immer das Beste</b> – wer alles im Markt hat, hat nichts mehr für
+          den nächsten Rücksetzer –, aber genau das ist die Frage, die die Suche beantwortet, und
+          sie beantwortet sie besser als eine Zahl von Hand.</small>
 
         <div class="row2">
-          <label class="field"><span>6. Verlustgrenze (Notbremse)</span>
+          <label class="field"><span>5. Verlustgrenze (Notbremse)</span>
             <div class="input-row"><input id="trVerlust" type="text" inputmode="decimal" value="15">
               <span class="unit">%</span></div>
             <small class="hint">Fällt der Kurs so weit unter seinen Einstand, wird verkauft – egal was der Lerner meint.</small></label>
-          <label class="field"><span>7. Beim Verkaufen höchstens</span>
+          <label class="field"><span>6. Beim Verkaufen höchstens</span>
             <div class="input-row"><input id="trVerkaufAnteil" type="text" inputmode="decimal" value="100">
               <span class="unit">% des Bestands</span></div>
             <small class="hint">100 heißt: ganz raus. 99 heißt: Es bleibt immer ein Rest liegen – die Runde gilt
@@ -244,7 +252,7 @@
         </div>
 
         <div class="row2">
-          ${kann('pause') ? `<label class="field"><span>8. Pause nach dem Ausstieg</span>
+          ${kann('pause') ? `<label class="field"><span>7. Pause nach dem Ausstieg</span>
             <div class="input-row">
               <select id="trPauseArt" style="flex:1">
                 <option value="0">aus – er darf sofort wieder kaufen</option>
@@ -256,13 +264,13 @@
             <small class="hint">Ist er ganz ausgestiegen, wartet er so viele Takte, bevor er dasselbe Papier
               wieder kauft. Gegen das Zurückspringen in einen noch fallenden Kurs. „Berechnen“ misst, wie lange
               dieses Papier nach einem Rückschlag gewöhnlich weiter fällt.</small></label>` : ''}
-          <label class="field"><span>${kann('pause') ? '9.' : '8.'} Charakter</span>
+          <label class="field"><span>${kann('pause') ? '8.' : '7.'} Charakter</span>
             <select id="trCharakter">${CHARAKTER.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
 
         <div class="row2">
-          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Kauffreude</span>
+          <label class="field"><span>${kann('pause') ? '9.' : '8.'} Kauffreude</span>
             <select id="trKaufFreude">${KAUFFREUDE.map(([w, n]) =>
               `<option value="${w}">${esc(n)}</option>`).join('')}</select>
             <small class="hint">Gegen den Fall „hier wurde gar nicht gehandelt“. Der Lerner rechnet die
@@ -280,7 +288,7 @@
         </div>
 
         ${kann('weitertraining') ? `<div class="row2">
-          <label class="field"><span>${kann('pause') ? '11.' : '10.'} Gleich mehrmals rückwirkend prüfen</span>
+          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Gleich mehrmals rückwirkend prüfen</span>
             <select id="trWeiterAn">
               <option value="0" selected>aus – nur das gewöhnliche Training</option>
               <option value="1">an – im Anschluss automatisch</option>
@@ -367,7 +375,8 @@
           <b>Das dauert entsprechend lange.</b></small>
         <small class="hint" id="trTakteInfo" style="margin:0 0 8px"></small>` : ''}
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
-          durch – Notbremse, Verkaufsanteil, Pause und Kauffreude in allen Kombinationen, rund hundert – und rechnet
+          durch – Notbremse, Verkaufsanteil, Pause, Kauffreude und <b>Stufenzahl</b> in allen
+          Kombinationen – und rechnet
           dann mit der besten ein gewöhnliches Training. Beim <b>Korb</b> treten in jeder dieser Einstellungen
           zusätzlich die vier Umschichtungen gegeneinander an; das Raster läuft dort mit zwei Gedächtnissen je
           Papier statt mit allen, sonst dauerte es ein Vielfaches. Den <b>Takt</b> sucht sie auf Wunsch mit –
@@ -477,7 +486,7 @@
     $('#trPause').style.display = eigen ? '' : 'none';
     $('#trPauseEinheit').style.display = eigen ? '' : 'none';
   }
-  /// Der Wert aus Feld 10 (0–100). Fehlt das Feld, ist die Kauffreude aus.
+  /// Der Wert aus Feld 9 (0–100). Fehlt das Feld, ist die Kauffreude aus.
   const kaufFreude = () => Math.max(0, Math.min(100, +($('#trKaufFreude')?.value ?? 0) || 0));
 
   function pauseWert() {
@@ -502,7 +511,7 @@
         // Das Ergebnis zählt nur, wenn es zu dem gehört, was gerade oben steht.
         const r = !mehrere() && T.ergebnis && T.ergebnis.symbol === erstes()?.symbol ? T.ergebnis : null;
         const verlust = parseNum($('#trVerlust').value) || 15;
-        const gesamt = parseNum($('#trEinsatz').value) || 10000;
+        const gesamt = parseNum($('#trStart').value) || 10000;
         const heute = new Date().toISOString().slice(0, 10);
         return {
           typ: 'q',
@@ -536,7 +545,9 @@
           T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
         }
         if (v.start > 0) $('#trStart').value = inNum(v.start);
-        if (v.amount > 0 && v.maxSteps > 0) $('#trEinsatz').value = inNum(v.amount * v.maxSteps);
+        // Der Einsatz kommt nicht mehr aus der Vorlage: Er ist immer das volle Startguthaben.
+        // Die Stufenzahl dagegen schon – sie ist seit heute ein eigenes Feld.
+        if (v.maxSteps > 0 && $('#trStufen')) $('#trStufen').value = String(Math.min(8, Math.max(1, v.maxSteps)));
         const verlust = window.vorlagen.schwelle(v.saetze, 'verlust');
         if (verlust > 0) $('#trVerlust').value = inNum(verlust);
         if (v.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(v.verkaufAnteil);
@@ -656,7 +667,7 @@
     try {
       const r = await api.post('/api/agent/kursanalyse', {
         symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-        einsatz: parseNum($('#trEinsatz').value),
+        einsatz: parseNum($('#trStart').value),
       });
       T.analyse = r;
       $('#trAnalyseErgebnis').innerHTML = `<div class="panel">
@@ -778,14 +789,14 @@
       const r = korb
         ? await api.post('/api/agent/korbautomatik', {
             symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-            start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+            start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
             rechenzeit: rechenzeit(),
         stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
           })
         : await api.post('/api/agent/automatik', {
             symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
-            start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+            start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
             rechenzeit: rechenzeit(),
         stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
@@ -842,7 +853,9 @@
     if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === kf)) $('#trKaufFreude').value = String(kf);
     // Die Einsatzhöhe sucht das Training mit. Ohne sie im Formular ließe sich das Ergebnis von
     // Hand nicht wiederholen – und genau das ist der Sinn der Übernahme.
-    if (t && $('#trEinsatz') && t.gesamt > 0) $('#trEinsatz').value = inNum(Math.round(t.gesamt * 100) / 100);
+    // Die Einsatzhöhe wird NICHT mehr zurückgeschrieben: Es gibt kein Feld mehr dafür, und der
+    // Anker ist jetzt immer das volle Startguthaben. Der gefundene Betrag steht im Bericht und
+    // geht in den Fonds und den Agenten mit.
     // Stufenzahl und Rasterweite sucht das Training ebenfalls – auch sie gehören ins Formular,
     // sonst ließe sich der Lauf von Hand nicht wiederholen.
     if (t && $('#trStufen') && t.stufen > 0) $('#trStufen').value = String(t.stufen);
@@ -950,7 +963,7 @@
     try {
       const r = await api.post('/api/agent/training', {
         symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-        start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+        start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
@@ -997,7 +1010,7 @@
       const r = await api.post('/api/agent/korbtraining', {
         symbole: T.papiere.map(x => x.symbol),
         jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-        start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+        start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
@@ -2443,7 +2456,9 @@
     if (JAHRE.some(x => x[0] === e.jahre)) T.jahre = e.jahre;
     if (e.charakter && CHARAKTER.some(x => x[0] === e.charakter)) T.charakter = e.charakter;
     if (e.start > 0) $('#trStart').value = inNum(e.start);
-    if (e.imMarkt > 0) $('#trEinsatz').value = inNum(e.imMarkt);
+    // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
+    // mehr. Er steht weiter im Analysetext.
+    void e;
     if (e.verlust > 0) $('#trVerlust').value = inNum(e.verlust);
     if (e.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(e.verkaufAnteil);
     if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === (e.kaufFreude ?? 0)))
@@ -2477,7 +2492,7 @@
     aufbauen();
     if (f.start > 0) $('#trStart').value = inNum(f.start);
     const imMarkt = f.einsatz * f.stufen * Math.max(1, (f.papiere || []).length);
-    if (imMarkt > 0) $('#trEinsatz').value = inNum(Math.round(imMarkt * 100) / 100);
+    void imMarkt;
     if (f.verlust > 0) $('#trVerlust').value = inNum(f.verlust);
     if (f.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(f.verkaufAnteil);
     waehlen();
