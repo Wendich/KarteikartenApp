@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Börsenspiel</title>
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=20261225">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
@@ -797,30 +797,19 @@
 
 <div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
 <div class="toasts" id="toasts"></div>
-<!-- WICHTIG: Diese Zahl beim Ändern einer dieser Dateien hochzählen (Datum genügt).
-
-     Warum: Die Dateien tragen keine Versionsnummer im Namen. Der Server schickt seit dem
-     25.12.2026 zwar „Cache-Control: public, no-cache“ (Program.cs, UseStaticFiles für wwwroot) –
-     also „vor dem Benutzen nachfragen“ –, aber Cloudflare ersetzt das durch „max-age=14400“, vier
-     Stunden. Nachgemessen am selben Tag: Der Server antwortet mit „no-cache“, am Browser kommt
-     „max-age=14400“ an. Ursache ist eine Einstellung im Cloudflare-Konto (Caching → Configuration
-     → Browser Cache TTL), die auf vier Stunden steht statt auf „Respect Existing Headers“ und
-     damit die Kopfzeile des Servers überschreibt.
-
-     Solange diese Einstellung so steht, ist eine geänderte Oberfläche bis zu vier Stunden lang
-     nicht zu sehen – obwohl sie längst ausgeliefert ist. Eine neue Zahl hier gibt der Datei eine
-     neue Adresse, und die ist sofort da.
-
-     Sobald im Cloudflare-Konto „Respect Existing Headers“ eingestellt ist, kann das „?v=“ hier
-     ersatzlos weg: Dann greift das „no-cache“ des Servers, und der Browser bekommt ein 304,
-     wenn sich nichts geändert hat. -->
-<script src="app.js?v=20261225"></script>
-<script src="markt.js?v=20261225"></script>
-<script src="extras.js?v=20261225"></script>
-<script src="agent.js?v=20261225"></script>
-<script src="training.js?v=20261225"></script>
-<script src="fonds.js?v=20261225"></script>
-<script src="autosaetze.js?v=20261225"></script>
-<script src="firma.js?v=20261225"></script>
+<!-- Ohne Versionsnummer, und das ist in Ordnung: Der Server schickt für diese Dateien
+     „Cache-Control: public, no-cache“ (Program.cs, UseStaticFiles für wwwroot) – „vor dem
+     Benutzen nachfragen“ –, und Cloudflare reicht das seit dem 25.12.2026 unverändert weiter
+     (Browser Cache TTL steht dort auf „Respect Existing Headers“). Der Browser behält die Datei
+     und bekommt auf die Rückfrage ein 304, wenn sich nichts geändert hat. Eine Änderung hier ist
+     damit sofort zu sehen, ohne dass irgendwo eine Zahl hochgezählt werden muss. -->
+<script src="app.js"></script>
+<script src="markt.js"></script>
+<script src="extras.js"></script>
+<script src="agent.js"></script>
+<script src="training.js"></script>
+<script src="fonds.js"></script>
+<script src="autosaetze.js"></script>
+<script src="firma.js"></script>
 </body>
 </html>
