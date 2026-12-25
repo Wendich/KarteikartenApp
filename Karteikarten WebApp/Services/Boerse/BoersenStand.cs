@@ -381,6 +381,13 @@ public sealed class BoersenFonds
     /// <summary>Die Lageeinteilung aus dem Training (siehe <see cref="BoersenAgent.RasterWeite"/>).</summary>
     public double RasterWeite { get; set; } = 1;
 
+    /// <summary>
+    /// Ein zweiter Satz aus dem Training: die Gewinnmitnahme. Leer heißt keine. Er steht neben
+    /// der Notbremse und nicht an ihrer Stelle – die eine begrenzt den Verlust, die andere nimmt
+    /// den Gewinn mit, und das Training entscheidet getrennt über beide.
+    /// </summary>
+    public string Satz2 { get; set; } = "";
+
     public string Id { get; set; } = "";
     /// <summary>Die laufende Nummer. Zählt immer eins hoch, auch wenn dazwischen gelöscht wurde.</summary>
     public int Nummer { get; set; }

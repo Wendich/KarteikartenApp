@@ -87,6 +87,7 @@ public sealed partial class BoersenSpiel
             Verlust = Begrenzt(d["verlust"], 0, 100),
             VerkaufAnteil = Begrenzt(d["verkaufAnteil"], 1, 100),
             Satz = Kurz(Text(d, "satz"), 200) ?? "",
+            Satz2 = Kurz(Text(d, "satz2"), 200) ?? "",
             Stufenprofil = BoersenStufen.ProfilOder(Text(d, "stufenprofil")).Id,
             RasterWeite = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
                 ? Math.Clamp(rw, 0.3, 3.0) : 1,
@@ -211,7 +212,10 @@ public sealed partial class BoersenSpiel
             : $"Verkaufen, wenn der Kurs {Fmt(vorlage.Verlust)} Prozent unter dem Einstand liegt";
         // Einmal lesen, um einen falschen Satz sofort zu melden; je Agent wird gleich neu gelesen,
         // damit nicht sechs Agenten dieselben Regel-Objekte teilen (sie zählen ihre Treffer mit).
-        BoersenAgentSatz.LesenAlle([satz], pflicht: false);
+        // Die Gewinnmitnahme, falls das Training eine gefunden hat – ein zweiter Satz neben der
+        // Notbremse, nicht an ihrer Stelle.
+        string[] saetze = vorlage.Satz2.Length > 0 ? [satz, vorlage.Satz2] : [satz];
+        BoersenAgentSatz.LesenAlle(saetze, pflicht: false);
 
         // Kurse und Namen für alle Papiere holen (einpegeln), bevor irgendetwas angelegt wird.
         var vorbereitet = new List<(BoersenFondsPapier P, string Name, string Waehrung, double Bezug)>();
@@ -280,7 +284,7 @@ public sealed partial class BoersenSpiel
                     Mode = modus,
                     Active = true,
                     FondsId = f.Id,
-                    Regeln = BoersenAgentSatz.LesenAlle([satz], pflicht: false),
+                    Regeln = BoersenAgentSatz.LesenAlle(saetze, pflicht: false),
                     Q = new BoersenQLernen
                     {
                         Lernfenster = Math.Clamp(p.Lernfenster, 60, 4000),

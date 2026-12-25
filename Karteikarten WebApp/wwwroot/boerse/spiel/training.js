@@ -816,6 +816,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
 
@@ -1072,6 +1073,29 @@
      jemand getroffen hat. Jetzt verteilt ein Profil dasselbe Geld anders, und die Höhe selbst
      wird mitgesucht. Die vier Beträge stehen ausdrücklich da: „viel auf die nächste Stufe“ ist
      sonst ein Gefühl und keine Zahl. */
+  /* ───────── Gewinnmitnahme ─────────
+     Die Gegenrichtung zur Notbremse, und bis zum 25.12.2026 gab es sie gar nicht: Der Lerner
+     konnte nur über den Verlust aus einer Position geworfen werden, nie über den Gewinn. */
+  function mitnahmeBlock(r) {
+    const m = r.mitnahme;
+    if (!m) return '';
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Gewinnmitnahme: ${esc(m.name)}</b>
+      ${m.prozent > 0 ? `<p class="muted" style="margin:8px 0 0">Steigt der Kurs ${p1(m.prozent)} %
+        über den Einstand, werden ${p1(m.anteil)} % des Bestands verkauft – <b>ohne dass der Lerner
+        gefragt wird</b>, genau wie bei der Notbremse, nur in die andere Richtung. Die Weite kommt aus:
+        ${esc(m.woher)}. Im Lernteil hat sie ${nf(0).format(m.lern || 0)} mal gegriffen, im Prüfteil
+        ${nf(0).format(m.pruef || 0)} mal.</p>
+        <p class="muted" style="margin:8px 0 0"><b>Eine Gewinnmitnahme deckelt den Gewinn.</b> Sie hilft
+        nur, wenn der Kurs nach dem Ziel wirklich zurückkommt; läuft er weiter, hast du zu früh verkauft.
+        Deshalb tritt in der Suche immer auch „keine“ an – und gewinnt oft.</p>`
+      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden sechs Ziele (4, 8 und 15 × die
+        übliche Bewegung je Takt, je einmal halb und ganz verkaufen) – <b>keines war besser als gar
+        keines</b>. Eine Gewinnmitnahme deckelt den Gewinn: Sie hilft nur, wenn der Kurs nach dem Ziel
+        wirklich zurückkommt. Hier lief er offenbar weiter.</p>`}
+    </div>`;
+  }
+
   function stufenBlock(r) {
     if (!r.stufenBetraege || !r.stufenBetraege.length) return '';
     const b = r.stufenBetraege;
@@ -1108,7 +1132,10 @@
           <td class="r">${money(z.einsatz, r.waehrung)}
             <div class="sub">${nf(0).format(z.stufenZahl || 4)} Stufen${
               z.rasterWeite && Math.abs(z.rasterWeite - 1) > 0.01
-                ? ' · Raster ' + nf(2, 2).format(z.rasterWeite) : ''}</div></td>
+                ? ' · Raster ' + nf(2, 2).format(z.rasterWeite) : ''}${
+              z.mitnahme && z.mitnahme !== 'keine' ? ' · ' + esc(z.mitnahme) : ''}${
+              z.pause ? ' · Pause ' + nf(0).format(z.pause) : ''}${
+              z.kaufFreude ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}</div></td>
           <td>${esc(z.bremse)}</td>
           <td class="r muted">${proz(z.ertrag)}</td>
           <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>
@@ -1187,6 +1214,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
 
@@ -1342,6 +1370,8 @@
         // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
         // gelernt wurde, meint eine andere Marktlage.
         rasterWeite: r.raster?.weite || 1,
+        // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
+        satz2: r.mitnahme?.satz || '',
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -1608,6 +1638,8 @@
         // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
         // gelernt wurde, meint eine andere Marktlage.
         rasterWeite: r.raster?.weite || 1,
+        // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
+        satz2: r.mitnahme?.satz || '',
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,

@@ -244,13 +244,23 @@ public sealed partial class BoersenSpiel
         var leitAnalyse = papiere.OrderByDescending(x => x.Analyse.SchwankungTakt).First().Analyse;
         var varianten = BremsVarianten(e.Verlust, leitAnalyse);
         var anteile = BremsAnteile(e.VerkaufAnteil);
+        // Dieselben Ziele wie beim einzelnen Papier, gemessen am unruhigsten – plus „keine“.
+        var sl = leitAnalyse.SchwankungTakt > 0 ? leitAnalyse.SchwankungTakt : 1;
+        var mitnahmen = new List<(double Pct, double Anteil)> { (0, 100) };
+        foreach (var mal in new[] { 4.0, 8.0, 15.0 })
+            foreach (var an in new[] { 50.0, 100.0 })
+                mitnahmen.Add((Math.Round(Math.Clamp(sl * mal, 1, 200), 1), an));
 
         List<KorbFein> Plan(IEnumerable<(string Bezug, double Pct, string Woher)> br,
             IEnumerable<double> faktoren, IEnumerable<BoersenStufen.Profil> profile, bool fein,
             IEnumerable<double>? weiten = null) =>
             [.. from b in br from f in faktoren from pr in profile
                 from a in anteile from w in weiten ?? [1.0]
-                select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein, w)];
+                // Die Gewinnmitnahme kostet nichts an Lernzeit: Sie ändert die Gebühr nicht und
+                // damit auch die Tabellen nicht – es ist nur ein weiterer Durchlauf.
+                from mn in mitnahmen
+                select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein, w,
+                    TrainingStufen, mn.Pct, mn.Anteil)];
 
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
             HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
@@ -447,7 +457,8 @@ public sealed partial class BoersenSpiel
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
             g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
             fein?.Stufen ?? TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
-            e.KaufFreude, fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich");
+            e.KaufFreude, fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
+            fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100);
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -457,7 +468,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct KorbFein(
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
         string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1,
-        int Stufen = TrainingStufen)
+        int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100)
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -632,6 +643,22 @@ public sealed partial class BoersenSpiel
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
             stufenZahl = stufen,
+            // ── Die Gewinnmitnahme ──
+            mitnahme = new
+            {
+                prozent = fein.GewinnPct,
+                anteil = fein.GewinnAnteil,
+                name = fein.GewinnPct <= 0 ? "keine"
+                    : $"bei {Fmt(fein.GewinnPct)} % Gewinn {Fmt(fein.GewinnAnteil)} % verkaufen",
+                woher = "aus der Bewegung des unruhigsten Papiers",
+                lern = laeufe[besteStrat].Mitnahmen,
+                pruef = pruef.Mitnahmen,
+                satz = fein.GewinnPct > 0
+                    ? (fein.GewinnAnteil < 100 ? $"Verkaufen von {Fmt(fein.GewinnAnteil)} Prozent des Bestands, wenn "
+                                               : "Verkaufen, wenn ")
+                        + $"der Kurs {Fmt(fein.GewinnPct)} Prozent über dem Einstand liegt"
+                    : "",
+            },
             stufenBetraege = Enumerable.Range(0, stufen)
                 .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz, stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
@@ -673,6 +700,9 @@ public sealed partial class BoersenSpiel
                 // die Strategie und nicht die Sicherung. Solche Zeilen können nicht gewinnen.
                 reisswolf = BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe),
                 rasterWeite = x.F.RasterWeite,
+                stufenZahl = x.F.Stufen,
+                mitnahme = x.F.GewinnPct <= 0 ? "keine"
+                    : $"bei {Fmt(x.F.GewinnPct)} % Gewinn {Fmt(x.F.GewinnAnteil)} % verkaufen",
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,

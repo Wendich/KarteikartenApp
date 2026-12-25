@@ -83,7 +83,9 @@ public static class BoersenKorbLauf
     public readonly record struct KorbLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen,
         int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte,
-        int Pausiert = 0, double Umgeschichtet = 0, int Abgeschmolzen = 0);
+        int Pausiert = 0, double Umgeschichtet = 0, int Abgeschmolzen = 0,
+        /// <summary>Wie oft die Gewinnmitnahme gegriffen hat – die Gegenrichtung zur Notbremse.</summary>
+        int Mitnahmen = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -101,7 +103,8 @@ public static class BoersenKorbLauf
     /// </remarks>
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
-        bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich")
+        bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
+        double gewinnPct = 0, double gewinnAnteil = 100)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -129,7 +132,7 @@ public static class BoersenKorbLauf
         var pauseBis = new int[n];
         for (var p = 0; p < n; p++) pauseBis[p] = int.MinValue;
         var pausiert = 0;
-        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0, abgeschmolzen = 0;
+        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0, abgeschmolzen = 0, mitnahmen = 0;
         // Woher das Geld in der gemeinsamen Kasse stammt: herkunft[p] ist der Teil, der beim
         // Verkauf von Papier p frei geworden ist. Nur damit lässt sich sagen, ob ein Kauf mit
         // *fremdem* Geld bezahlt wurde – und genau das ist eine Umschichtung. Bei der gemeinsamen
@@ -276,9 +279,18 @@ public static class BoersenKorbLauf
             // ── 1. Notbremse zuerst, genau wie beim einzelnen Agenten ──
             for (var p = 0; p < n; p++)
             {
-                if (menge[p] <= Eps || verlustPct <= 0) continue;
+                if (menge[p] <= Eps) continue;
                 var kurs = papiere[p].Kerzen[i].Close;
                 if (kurs <= 0) continue;
+                // Gewinnmitnahme zuerst: Trifft ein Takt beides, hat der Gewinn Vorrang vor dem
+                // Verlust – sonst hinge das Ergebnis an der Reihenfolge der Zeilen.
+                if (gewinnPct > 0 && kurs >= kosten[p] / menge[p] * (1 + gewinnPct / 100))
+                {
+                    Verkaufen(p, i, gewinnAnteil);
+                    mitnahmen++;
+                    if (menge[p] <= Eps) continue;
+                }
+                if (verlustPct <= 0) continue;
                 // Das Hoch führen, bevor geprüft wird – sonst löste eine nachgezogene Bremse im
                 // Takt des Einstiegs sofort aus.
                 if (kurs > hoechst[p]) hoechst[p] = kurs;
@@ -475,7 +487,7 @@ public static class BoersenKorbLauf
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
-            punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen);
+            punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen, mitnahmen);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

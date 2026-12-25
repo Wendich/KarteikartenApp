@@ -2248,6 +2248,43 @@ zum Prüfteil auf unter ein Drittel (dort 80,9 % → 6,4 %), vergleicht man zwei
 Die Prüfzahl misst dann fast nur die wenigen Einstiege, bei denen die Bremse zuschlug.
 
 
+## Was das Schnell-Training jetzt sucht – vollständig (25. Dezember 2026)
+
+Gestaffelt, nicht als Kreuzprodukt: Gedächtnisse → die besten drei bekommen die Bremsensuche →
+die besten drei davon die große Suche → Feinsuche am Scheitelpunkt. Der Prüfteil wird genau
+einmal gerechnet und nie zur Auswahl benutzt.
+
+| Was | Werte | kostet Neulernen? |
+|---|---|---|
+| Gedächtnis (Lernfenster, Episoden) | 12 feste + 3 aus den Kursen | ja |
+| Notbremse: Form und Weite | fest / nachgezogen × 7 Weiten | nein |
+| Verkaufsanteil | 2 | nein |
+| Stufenprofil | 6 | nein |
+| Einsatzhöhe | 0,5× bis 2× | **ja** (Gebühr) |
+| **Lageraster-Weite** | 0,6 / 1 / 1,6 | **ja** (andere Lagen) |
+| **Gewinnmitnahme** | keine + 3 Ziele × 2 Anteile | nein |
+| **Stufenzahl** | 2 / 3 / 4 / 6 (nur Feinsuche) | ja (Gebühr) |
+| **Pause, Kauffreude** | je 3 (nur Feinsuche) | nein |
+
+**Was Neulernen kostet, steht in der Feinsuche** – sonst vervielfachte es die ganze Suche. Was
+nichts kostet, darf ins grobe Raster.
+
+### Die Gewinnmitnahme (`Mitnahme`, `MitnahmeVarianten`)
+
+Bis heute gab es nur einen Stopp nach unten, nie ein Ziel nach oben – unsymmetrisch. Die Ziele
+kommen aus den Kursen (4, 8, 15 × `SchwankungTakt`), je einmal halb und ganz verkaufen, und immer
+tritt **„keine“** mit an: Eine Gewinnmitnahme deckelt den Gewinn und hilft nur, wenn der Kurs
+danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das Ergebnis nicht an
+der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
+in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
+
+### Noch offen
+
+`Lernrate 0.1`, `Abzinsung 0.95` und die Neugier (0,35 → 0,03) in `BoersenQAgent` sind weiter fest.
+0,95 heißt: Der Lerner plant etwa 20 Takte voraus – im Stundentakt zwei Tage, im Wochentakt fünf
+Monate. Dieselbe Zahl, völlig verschiedene Absichten. Sie müsste aus dem Takt kommen.
+
+
 ## Das Korb-Training sucht dasselbe (25. Dezember 2026)
 
 Nachgezogen, was das Einzel-Training schon konnte: Notbremse (fest oder nachgezogen, sieben

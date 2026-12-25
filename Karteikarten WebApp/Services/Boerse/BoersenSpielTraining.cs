@@ -84,7 +84,9 @@ public sealed partial class BoersenSpiel
         /// <summary>Der schlimmste dieser Fälle, in Prozent.</summary>
         double ZuFruehMax = 0,
         /// <summary>Wie viele Takte im Mittel zwischen Ausstieg und Rückkauf lagen.</summary>
-        double AbstandMittel = 0);
+        double AbstandMittel = 0,
+        /// <summary>Wie oft die Gewinnmitnahme gegriffen hat – die Gegenrichtung zur Notbremse.</summary>
+        int Mitnahmen = 0);
 
     /// <summary>
     /// Spielt einen Abschnitt mit dem Q-Lerner durch: kaufen in Stufen, verkaufen, wenn er es für
@@ -109,7 +111,8 @@ public sealed partial class BoersenSpiel
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
         int maxLernen = 60, double verkaufAnteil = 100, BoersenGrundlage? grund = null, int pause = 0, int rueckblick = 10,
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
-        string bremsBezug = "einstand", string stufenProfil = "gleich")
+        string bremsBezug = "einstand", string stufenProfil = "gleich",
+        double gewinnPct = 0, double gewinnAnteil = 100)
     {
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
@@ -119,7 +122,7 @@ public sealed partial class BoersenSpiel
         var stufe = 0;
         BoersenQModell? modell = null;
         var naechstes = 0;                      // die nächste Tabelle, die noch nicht dran war
-        int kaeufe = 0, verkaeufe = 0, notbremsen = 0;
+        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, mitnahmen = 0;
         double spitze = start, rueckschlag = 0;
         var pauseBis = int.MinValue;            // bis zu diesem Takt darf nicht gekauft werden
         var pausiert = 0;                       // wie oft die Pause einen Kauf verhindert hat
@@ -157,6 +160,18 @@ public sealed partial class BoersenSpiel
             // Notbremse zuerst – genau wie im echten Agenten, wo Verkaufssätze Vorrang haben. Sie
             // räumt ganz: Der Verkaufsanteil sagt, wie der Lerner aussteigt; eine Bremse, die nur
             // ein Drittel verkauft, bremst nicht.
+            // ── Gewinnmitnahme ──
+            // Die Gegenrichtung zur Notbremse, und bis zum 25.12.2026 gab es sie überhaupt nicht:
+            // Der Lerner konnte nur über den Verlust aus einer Position geworfen werden, nie über
+            // den Gewinn. Das ist unsymmetrisch – wer einen Stopp nach unten für nötig hält, muss
+            // sich auch fragen, ob ein Ziel nach oben hilft. Es wird zuerst geprüft: Trifft ein
+            // Takt beides, hat der Gewinn Vorrang vor dem Verlust, sonst hinge das Ergebnis daran,
+            // in welcher Reihenfolge die Zeilen stehen.
+            if (menge > Eps && gewinnPct > 0 && kurs >= kosten / menge * (1 + gewinnPct / 100))
+            {
+                Verkaufen(gewinnAnteil);
+                mitnahmen++;
+            }
             if (menge > Eps && verlustPct > 0
                 && kurs <= (nachgezogen ? hoechst : kosten / menge) * (1 - verlustPct / 100))
             {
@@ -251,7 +266,8 @@ public sealed partial class BoersenSpiel
             wiederEin, zuFrueh,
             zuFrueh > 0 ? Math.Round(zuFruehSumme / zuFrueh, 2) : 0,
             Math.Round(zuFruehSchlimmst, 2),
-            wiederEin > 0 ? Math.Round((double)abstandSumme / wiederEin, 1) : 0);
+            wiederEin > 0 ? Math.Round((double)abstandSumme / wiederEin, 1) : 0,
+            mitnahmen);
     }
 
     /// <summary>
@@ -577,6 +593,34 @@ public sealed partial class BoersenSpiel
     // Dazu kommt der Verkaufsanteil, weil er dieselbe Frage von der anderen Seite stellt.
 
     /// <summary>Eine Notbremse: woran sie hängt, wie weit sie weg ist, und woher die Zahl kommt.</summary>
+    /// <summary>
+    /// Die Gewinnmitnahme: Bei <paramref name="Prozent"/> über dem Einstand wird
+    /// <paramref name="Anteil"/> Prozent des Bestands verkauft. 0 heißt: keine.
+    /// </summary>
+    private readonly record struct Mitnahme(double Prozent, double Anteil, string Woher)
+    {
+        public string Name => Prozent <= 0 ? "keine"
+            : $"bei {Fmt(Prozent)} % Gewinn {Fmt(Anteil)} % verkaufen";
+    }
+
+    /// <summary>
+    /// Welche Gewinnmitnahmen durchprobiert werden. Die Weiten kommen aus den Kursen: Ein Ziel,
+    /// das weiter weg liegt als das, was dieses Papier in einer üblichen Haltedauer überhaupt
+    /// zurücklegt, wird nie erreicht – und eines, das näher liegt als das gewöhnliche Zappeln,
+    /// verkauft bei jedem Wackler. Dazu immer „keine“, denn eine Gewinnmitnahme deckelt den
+    /// Gewinn: Sie hilft nur, wenn der Kurs danach wirklich zurückkommt.
+    /// </summary>
+    private static List<Mitnahme> MitnahmeVarianten(BoersenKursAnalyse.Ergebnis a)
+    {
+        var aus = new List<Mitnahme> { new(0, 0, "keine Gewinnmitnahme") };
+        var s = a.SchwankungTakt > 0 ? a.SchwankungTakt : 1;
+        foreach (var (mal, wort) in new[] { (4.0, "4"), (8.0, "8"), (15.0, "15") })
+            foreach (var anteil in new[] { 50.0, 100.0 })
+                aus.Add(new(Math.Round(Math.Clamp(s * mal, 1, 200), 1), anteil,
+                    $"{wort} × die übliche Bewegung je Takt"));
+        return aus;
+    }
+
     private readonly record struct Bremse(string Bezug, double Prozent, string Woher)
     {
         public bool Nachgezogen => Bezug == "hoch";
@@ -719,7 +763,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct StufenZeile(
         string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
         string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein,
-        double Weite, int Stufen,
+        double Weite, int Stufen, Mitnahme Mitnahme, int Pause, double KaufFreude,
         // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
         double Hinten = 0);
 
@@ -754,29 +798,33 @@ public sealed partial class BoersenSpiel
             from pr in BoersenStufen.Profile
             from f in HoehenFaktoren
             from w in RasterWeiten
-            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false, w, TrainingStufen)]);
+            // Die Gewinnmitnahme kostet hier wenig: Sie ändert nichts an der Gebühr, also auch
+            // nichts an den gelernten Tabellen – es ist nur ein weiterer Durchlauf, kein Lernen.
+            from mn in MitnahmeVarianten(g.Analyse)
+            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false, w, TrainingStufen, mn)]);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
         var spitze = BoersenWahl.WaehlenOhneReisswolf(grob, z => Streng(z, g), z => Abw(z, e), Reiss);
-        var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein, double Weite, int Stufen)>();
+        var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br,
+            bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
         var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
             && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
         var profil = BoersenStufen.ProfilOder(spitze.Profil);
         foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
             feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz * hf, spitze.Faktor * hf,
-                spitze.Bremse, true, spitze.Weite, spitze.Stufen));
+                spitze.Bremse, true, spitze.Weite, spitze.Stufen, spitze.Mitnahme));
         foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
         {
             var bremsWeite = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1);
             feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz, spitze.Faktor,
                 spitze.Bremse with { Prozent = bremsWeite, Woher = "Feinsuche um den besten Wert" }, true,
-                spitze.Weite, spitze.Stufen));
+                spitze.Weite, spitze.Stufen, spitze.Mitnahme));
         }
         // Und das Lageraster: enger und weiter um die beste Weite. Das ist der teuerste Teil der
         // Feinsuche, weil jede Weite ein eigenes Raster und damit eigene Tabellen braucht.
         foreach (var rf in new[] { 0.8, 1.25 })
             feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz, spitze.Faktor,
-                spitze.Bremse, true, Math.Round(spitze.Weite * rf, 3), spitze.Stufen));
+                spitze.Bremse, true, Math.Round(spitze.Weite * rf, 3), spitze.Stufen, spitze.Mitnahme));
         // ── Und die Stufenzahl ──
         // Sie steht hier und nicht im groben Raster, weil sie dort alles vervierfacht hätte: Jede
         // Stufenzahl ändert den Einsatz je Stufe und damit die Gebühr, also muss für jede neu
@@ -785,10 +833,23 @@ public sealed partial class BoersenSpiel
         foreach (var st in StufenZahlen.Where(x => x != spitze.Stufen))
             feinPlan.Add((basisZeile, profil.Id, profil.Name,
                 spitze.Einsatz * spitze.Stufen / (double)st, spitze.Faktor,
-                spitze.Bremse, true, spitze.Weite, st));
+                spitze.Bremse, true, spitze.Weite, st, spitze.Mitnahme));
         var fein = StufenLaeufe(g, e, pause, feinPlan);
 
-        var alle = grob.Concat(fein).ToArray();
+        // ── Pause und Kauffreude ──
+        // Beide wurden bisher nur von der Automatik durchprobiert; wer von Hand trainiert, bekam
+        // einfach, was er eingetippt hatte. Sie kosten nichts: Keine der beiden ändert die
+        // Gebühr, also auch nicht die gelernten Tabellen – es sind reine Durchläufe.
+        var spitze2 = BoersenWahl.WaehlenOhneReisswolf([.. grob, .. fein], z => Streng(z, g), z => Abw(z, e), Reiss);
+        var umfeld = new List<StufenZeile>();
+        foreach (var p2 in new[] { 0, g.Analyse.PauseTakte, g.Analyse.PauseTakte * 2 }.Distinct().Where(x => x != pause))
+            umfeld.AddRange(StufenLaeufe(g, e, p2, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
+                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
+        foreach (var kf in new[] { 0.0, 30, 60 }.Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
+            umfeld.AddRange(StufenLaeufe(g, e with { KaufFreude = kf }, pause,
+                [(basisZeile, spitze2.Profil, spitze2.ProfilName, spitze2.Einsatz, spitze2.Faktor,
+                  spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
+        var alle = grob.Concat(fein).Concat(umfeld).ToArray();
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(alle, z => Streng(z, g), z => Abw(z, e), Reiss);
         // Angezeigt nach der strengen Zahl, Gewinner zuerst – sonst erklärte die Liste die Wahl
         // nicht, sondern widerspräche ihr.
@@ -821,26 +882,30 @@ public sealed partial class BoersenSpiel
         faktor <= 1 ? g.Start : g.Start * faktor;
 
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
-        List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein, double Weite, int Stufen)> plan)
+        List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br,
+            bool Fein, double Weite, int Stufen, Mitnahme Mn)> plan)
     {
         var zeilen = new StufenZeile[plan.Count];
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
         {
-            var (b, id, name, einsatz, faktor, br, fein, weite, stufenZahl) = plan[i];
+            var (b, id, name, einsatz, faktor, br, fein, weite, stufenZahl, mn) = plan[i];
             var raster = g.Raster(weite);
             var start = StufenStart(g, faktor);
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
-                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id);
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
+                mn.Prozent, mn.Anteil);
             // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
             // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
             // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
             var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
             var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
-                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id);
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
+                mn.Prozent, mn.Anteil);
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
-                weite, stufenZahl, start > 0 ? (h.Endwert / start - 1) * 100 : 0);
+                weite, stufenZahl, mn, pause, e.KaufFreude,
+                start > 0 ? (h.Endwert / start - 1) * 100 : 0);
         });
         return zeilen;
     }
@@ -933,6 +998,9 @@ public sealed partial class BoersenSpiel
         // Die gefundene Stufenzahl. Sie steht nicht nur im Ergebnis, sie gilt auch für den
         // Prüflauf – sonst prüfte er einen anderen Agenten als den gefundenen.
         stufen = stufenSieger?.Stufen ?? TrainingStufen;
+        var mitnahme = stufenSieger?.Mitnahme ?? default;
+        // Auch Pause und Kauffreude kommen jetzt aus der Suche, nicht mehr aus der Eingabe allein.
+        if (stufenSieger is { } ss) { pause = ss.Pause; kaufFreude = ss.KaufFreude; }
         einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
         start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
@@ -942,7 +1010,7 @@ public sealed partial class BoersenSpiel
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
             meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude,
-            null, bremse.Bezug, profil);
+            null, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil);
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -1054,6 +1122,23 @@ public sealed partial class BoersenSpiel
             stufenProfil = profil,
             stufenProfilName = profilName,
             stufenZahl = stufen,
+            // ── Die Gewinnmitnahme ──
+            mitnahme = new
+            {
+                prozent = mitnahme.Prozent,
+                anteil = mitnahme.Anteil,
+                name = mitnahme.Name,
+                woher = mitnahme.Woher ?? "",
+                // Als Satz, damit der echte Agent ihn genauso ausführt wie die Notbremse.
+                // Genau die Form, die BoersenAgentSatz dokumentiert – der Anteil steht vorn.
+                satz = mitnahme.Prozent > 0
+                    ? (mitnahme.Anteil < 100 ? $"Verkaufen von {Fmt(mitnahme.Anteil)} Prozent des Bestands, wenn "
+                                             : "Verkaufen, wenn ")
+                        + $"der Kurs {Fmt(mitnahme.Prozent)} Prozent über dem Einstand liegt"
+                    : "",
+                lern = beste.Lauf.Mitnahmen,
+                pruef = pruef.Mitnahmen,
+            },
             stufenBetraege = Enumerable.Range(0, stufen)
                 .Select(i => Math.Round(BoersenStufen.Einsatz(profil, i, einsatz, stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(profil).Erklaerung,
@@ -1092,6 +1177,9 @@ public sealed partial class BoersenSpiel
                 reisswolf = Reiss(z),
                 rasterWeite = z.Weite,
                 stufenZahl = z.Stufen,
+                mitnahme = z.Mitnahme.Name,
+                pause = z.Pause,
+                kaufFreude = z.KaufFreude,
                 lagen = z.Lauf.Lagen,
                 rueckschlag = z.Lauf.Rueckschlag,
                 kaeufe = z.Lauf.Kaeufe,
