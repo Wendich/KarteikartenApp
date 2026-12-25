@@ -611,7 +611,7 @@
     return m[1] + (m[2] === 'h' ? ' Stunden' : ' Tage');
   }
 
-  const QVORGABE = { lernfenster: 500, episoden: 150, neuAlle: 20 };
+  const QVORGABE = { lernfenster: 500, episoden: 150, neuAlle: 20, weitblick: 0 };
 
   // Fertige Einstellungen für den Q-Lerner. Die Zahlen stammen aus Probeläufen auf echten
   // SOL-USD-Kursen seit 2021 (34 rollende Halbjahre im Tagestakt, 23 Fenster im Stundentakt);
@@ -656,6 +656,8 @@
           <input id="${id}Episoden" type="text" inputmode="numeric" value="${v.episoden}"></label>
         <label class="field"><span>Neu lernen alle … Takte (nur im Probelauf)</span>
           <input id="${id}NeuAlle" type="text" inputmode="numeric" value="${v.neuAlle}"></label>
+        <label class="field"><span>Weitblick: so viele Takte plant er voraus (0 = 20 Takte)</span>
+          <input id="${id}Weitblick" type="text" inputmode="numeric" value="${v.weitblick || 0}"></label>
       </div>
       <small class="hint">Mehr Durchgänge heißt gründlicher, aber auch länger und eher auswendig gelernt.</small>
     </div>`;
@@ -676,6 +678,7 @@
         $('#' + id + 'Fenster').value = p.lernfenster;
         $('#' + id + 'Episoden').value = p.episoden;
         $('#' + id + 'NeuAlle').value = p.neuAlle;
+        $('#' + id + 'Weitblick').value = 0;      // damit wurden diese Zahlen gemessen
       }
       zeigen();
     };
@@ -695,6 +698,7 @@
     lernfenster: parseNum($('#' + id + 'Fenster').value),
     episoden: parseNum($('#' + id + 'Episoden').value),
     neuAlle: parseNum($('#' + id + 'NeuAlle').value),
+    weitblick: parseNum($('#' + id + 'Weitblick').value) || 0,
   });
 
   const lernLesen = id => ({
@@ -1345,6 +1349,7 @@
         $('#agQFenster').value = v.lernfenster;
         $('#agQEpisoden').value = v.episoden;
         $('#agQNeuAlle').value = v.neuAlle;
+        $('#agQWeitblick').value = 0;             // der Mischer rechnet mit 20 Takten
         if ($('#agQProfil')) $('#agQProfil').value = '';
         qProfileVerdrahten('agQ');
         was2 = 'Q-Einstellungen, Stufen, Verkaufsanteil und Notbremse';
@@ -1374,6 +1379,7 @@
         $('#agQFenster').value = e.lernfenster;
         $('#agQEpisoden').value = e.episoden;
         $('#agQNeuAlle').value = e.neuAlle;
+        $('#agQWeitblick').value = 0;             // das Antrainieren rechnet mit 20 Takten
         if ($('#agQProfil')) $('#agQProfil').value = '';
         qProfileVerdrahten('agQ');
         toast('Einstellung eingesetzt', 'Noch nicht gespeichert', 'ok');

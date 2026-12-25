@@ -216,7 +216,7 @@ public sealed partial class BoersenSpiel
                     offen.Add((a.Id, a.Symbol, s.Settings.Currency, a.GeprueftBis, TaktOder(a.Takt),
                         aktiv.Where(r => r.Mass == "zeitraum").Select(r => r.Fenster).DefaultIfEmpty(0).Max(),
                         aktiv.Any(r => r.Mass is "hoch52" or "tief52"),
-                        a.Art == "q" ? new BoersenQLernen { Lernfenster = a.Q.Lernfenster, Episoden = a.Q.Episoden, NeuAlle = a.Q.NeuAlle } : null,
+                        a.Art == "q" ? QAbschrift(a.Q) : null,
                         a.Lernen.Aktiv && aktiv.Any(r => r.Mass == "zuversicht") ? LernAbschrift(a.Lernen) : null,
                         GebuehrAnteil(s, a.Amount), a.RasterWeite > 0 ? a.RasterWeite : 1));
                 }

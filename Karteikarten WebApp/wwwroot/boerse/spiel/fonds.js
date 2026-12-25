@@ -639,7 +639,7 @@
           mode: 'ask',
           active: true,
           art: 'q',
-          q: { lernfenster: q.lernfenster, episoden: q.episoden, neuAlle: q.neuAlle || 20 },
+          q: { lernfenster: q.lernfenster, episoden: q.episoden, neuAlle: q.neuAlle || 20, weitblick: q.weitblick || 0 },
         });
         gemacht++;
       } catch (e) {

@@ -201,6 +201,15 @@ public sealed partial class BoersenSpiel
         Lernfenster = e.Lernfenster, Nachbarn = e.Nachbarn,
     };
 
+    /// <summary>
+    /// Dasselbe für den Q-Lerner. Der Weitblick muss mit: Bis zum 25.12.2026 fehlte er hier, und
+    /// jeder laufende Agent plante 20 Takte voraus, egal was im Training gewonnen hatte.
+    /// </summary>
+    private static BoersenQLernen QAbschrift(BoersenQLernen q) => new()
+    {
+        Lernfenster = q.Lernfenster, Episoden = q.Episoden, NeuAlle = q.NeuAlle, Weitblick = q.Weitblick,
+    };
+
     private static string LernSchluessel(string agentId, BoersenLernen e) =>
         $"{agentId}|{e.Verfahren}|{e.Horizont}|{e.Ziel}|{e.Lernfenster}|{e.Nachbarn}";
 
@@ -531,6 +540,8 @@ public sealed partial class BoersenSpiel
                 var altQ = agent.Q;
                 qEin.Gelernt = altQ.Gelernt; qEin.Lagen = altQ.Lagen; qEin.Schritte = altQ.Schritte;
                 qEin.Lage = altQ.Lage; qEin.Aktion = altQ.Aktion; qEin.Werte = altQ.Werte; qEin.Besuche = altQ.Besuche;
+                // Eine noch offene Seite von früher kennt das Feld nicht; dann bleibt der alte Wert.
+                if ((d["q"] as JsonObject)?.ContainsKey("weitblick") != true) qEin.Weitblick = altQ.Weitblick;
                 agent.Q = qEin;
             }
             if (lernen is not null)
@@ -877,10 +888,7 @@ public sealed partial class BoersenSpiel
                         [.. a.Regeln.Where(r => r.Aktiv && r.Mass == "zeitraum").Select(r => r.Fenster).Distinct()],
                         a.Lernen.Aktiv && a.Regeln.Any(r => r.Aktiv && r.Mass == "zuversicht")
                             ? LernAbschrift(a.Lernen) : null,
-                        a.Art == "q" ? new BoersenQLernen
-                        {
-                            Lernfenster = a.Q.Lernfenster, Episoden = a.Q.Episoden, NeuAlle = a.Q.NeuAlle,
-                        } : null,
+                        a.Art == "q" ? QAbschrift(a.Q) : null,
                         // Der Einsatz je Stufe: Damit lernt der Q-Lerner, was ein Handel ihn kostet.
                         a.Amount,
                         // Der Takt des Agenten. Ein unbekannter Schlüssel darf den Motor nicht
