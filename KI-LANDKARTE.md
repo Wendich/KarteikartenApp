@@ -2389,6 +2389,54 @@ Weitere Entscheidungen:
   Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
 * `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
 
+### Der eigentliche Befund: weniger Beobachtungen als Fächer (25. Dezember 2026)
+
+**Aus dem ersten DAX-40-Lauf mit dem neuen Zufallstest**, 24 Wertpapiere. Die Zahlen beantworten
+die Frage, warum nichts trägt — und widerlegen zugleich meinen eigenen Gebührenverdacht vom selben
+Tag: Die Gebühren lagen bei **0,62 %** im Schnitt. Daran lag es nicht.
+
+**Die Rechnung.** Die Q-Tabelle hat `BoersenQAgent.Lagen` = 5 × 3 × 3 × 2 × 4 = **360 Fächer**.
+Aus dem Lauf:
+
+| Takt | Prüfteil | Lernteil ≈ | Beobachtungen je Fach |
+|---|---:|---:|---:|
+| 1 Tag | 169 | 338 | **0,94** |
+| 2 Tage | 85 | 170 | 0,47 |
+| 3 Tage | 57 | 114 | 0,32 |
+| 4 Tage | 43 | 86 | 0,24 |
+| 5 Tage | 34 | 68 | **0,19** |
+
+**Weniger als eine Beobachtung je Fach, im besten Fall.** Damit ist jede Q-Tabelle Auswendiglernen.
+Genau das zeigen die Daten: Lernteil +92,9 % → Prüfteil −9,8 % (Infineon), +71,0 → −0,6 (Deutsche
+Bank), +69,5 → −9,4 (Commerzbank), +61,3 → −1,6 (BASF). Und „ratlos in 15,2 %“ im Schnitt ist das
+direkte Symptom.
+
+**Die Falle dahinter:** `BoersenSpielAutomatik` lässt bei der Takt-Suche jeden Takt aus, dessen
+Kursdienst-Reichweite kürzer ist als der Zeitraum (`jahre * 365 + 30 > MaxTageZurueck`). Wer **zwei
+Jahre** wählt, schließt damit **alle feinen Takte aus** und bekommt nur Tages- bis Wochenkerzen —
+also genau die Takte, in denen der Stoff nicht reicht. Der vorhandene Wurzel-Abzug für wenige Takte
+mildert das, kann es aber nicht heilen, weil alle verbliebenen Kandidaten zu dünn sind.
+
+Deshalb neu: **`Datenlage()`** in `BoersenSpielProbe.cs`, angezeigt **vor** den beiden
+Nachbeurteilungen, weil sie beide erklärt. Zeigt Lernteil-Takte, besuchte Lagen (nicht alle 360 —
+der Markt besucht sie nie gleichmäßig), Beobachtungen je Lage und die nötige Taktzahl für zehn
+Beobachtungen. Dazu die zwei Wege: längerer Zeitraum im selben Takt (im Tagestakt 8–10 Jahre) oder
+feinerer Takt über kürzere Zeit (1 Stunde über 1,5 Jahre ≈ 3000 Takte) — plus der ausdrückliche
+Hinweis auf die Falle. Die Massenabfertigung stellt dieselbe Warnung **über** die Rangliste.
+
+### Zufallstest war bei wenigen Spannen entartet (25. Dezember 2026)
+
+**Im selben Lauf aufgefallen.** Bei einer einzigen Marktzeit-Spanne gibt es nur zwei Arten, sie und
+ihre beiden Lücken umzustellen. Die 200 Proben lieferten dann 200 Kopien von zwei Ergebnissen, und
+daraus wurde „p = 1,00 · 0. Perzentil“ — eine Gewissheit, die auf zwei Fällen beruhte. Betroffen
+waren **8 von 24** Wertpapieren (Handel 2 oder 3), **darunter eines der beiden, die „bestanden“
+hatten** (BASF, 3 Handel, p = 0,01). Nach Abzug bleibt **1 von 24** statt 2 — bei 1,2 erwarteten
+also nichts.
+
+`ZufallsVergleich` liefert ab sofort unter vier Spannen `zuWenig = true` mit Begründung statt einer
+Zahl. Ab vier Spannen gibt es 4! × 5! = 2880 Anordnungen; dann sind 200 Proben eine echte
+Stichprobe.
+
 ### Zweite Meinung: Zufallstest und Gebühren-Schmerzgrenze (25. Dezember 2026)
 
 **Vom Nutzer gewünscht**, nach Recherche gemeinsam ausgewählt: A und B gebaut, **neben** dem

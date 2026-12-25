@@ -47,6 +47,26 @@ public sealed partial class BoersenSpiel
         // das man beurteilen könnte. Das ist keine Panne, sondern eine eigene Auskunft.
         if (spannen.Count == 0 || bis - von < 8) return null;
 
+        // ── Zu wenige Spannen: Der Test wäre zwar rechenbar, aber er LÖGE ──
+        // Bei einer einzigen Marktzeit-Spanne gibt es nur zwei Arten, sie und ihre beiden Lücken
+        // umzustellen. Die 200 Proben liefern dann 200 Kopien von zwei Ergebnissen, und daraus
+        // „p = 1,00, 0. Perzentil“ zu machen, täuscht eine Gewissheit vor, die auf zwei Fällen
+        // beruht. Genau das stand im ersten DAX-Lauf bei acht von vierundzwanzig Wertpapieren –
+        // darunter eines der beiden, die „bestanden“ hatten.
+        //
+        // Ab vier Spannen gibt es 4! × 5! = 2880 Anordnungen; damit sind 200 Proben eine echte
+        // Stichprobe und kein Abzählen von zwei Fällen.
+        if (spannen.Count < 4)
+            return new
+            {
+                zuWenig = true,
+                segmente = spannen.Count,
+                satz = $"Der Lerner war im Prüfteil nur {spannen.Count}-mal im Markt. Für den "
+                    + "Zufallstest ist das zu wenig: Bei so wenigen Zeitabschnitten gibt es nur eine "
+                    + "Handvoll Arten, sie umzustellen – ein Perzentil daraus wäre eine Scheingenauigkeit. "
+                    + "Ab vier Marktzeiten rechnet er wieder.",
+            };
+
         // Die Abschnitte, aus denen der Prüfteil besteht: abwechselnd draußen und drinnen.
         // Beide Längenlisten werden gleich getrennt gemischt und wieder abwechselnd ausgelegt –
         // so bleiben Anzahl und Dauer erhalten, nur die Lage ändert sich.
@@ -127,6 +147,57 @@ public sealed partial class BoersenSpiel
             bestErtrag = start > 0 ? Math.Round((ergebnisse[^1] / start - 1) * 100, 2) : 0,
             schlechtErtrag = start > 0 ? Math.Round((ergebnisse[0] / start - 1) * 100, 2) : 0,
             urteil = ZufallsUrteil(pWert, schlechter),
+        };
+    }
+
+    /// <summary>
+    /// <b>Die Datenlage.</b> Die Frage vor allen anderen: Hatte der Lerner überhaupt genug Stoff?
+    ///
+    /// <para>Die Q-Tabelle hat <see cref="BoersenQAgent.Lagen"/> = 360 Fächer (5 Trendklassen × 3
+    /// Schwankungsklassen × 3 Kurslagen × 2 × 4 Gewinnklassen). Jedes Fach muss mehrfach besucht
+    /// werden, bevor darin etwas anderes steht als Rauschen. Zwei Jahre im Tagestakt sind aber nur
+    /// rund 500 Börsentage, davon etwa 340 im Lernteil – <b>weniger als eine Beobachtung je
+    /// Fach</b>. Im Fünf-Tage-Takt sind es 68.</para>
+    ///
+    /// <para>Das ist keine Feinheit, sondern der Grund, warum ein Lernteil von +90 Prozent und ein
+    /// Prüfteil von −10 Prozent nebeneinander stehen können: Mit mehr freien Fächern als
+    /// Beobachtungen lässt sich jede Vergangenheit perfekt nachzeichnen und keine Zukunft treffen.
+    /// Gezählt werden deshalb die <b>tatsächlich besuchten</b> Fächer, nicht alle 360 – der Markt
+    /// besucht sie nie gleichmäßig, und die ehrlichere Zahl ist die kleinere.</para>
+    /// </summary>
+    private static object Datenlage(int lernTakte, int lernLagen, int pruefTakte, string taktName)
+    {
+        var jeLage = lernLagen > 0 ? (double)lernTakte / lernLagen : 0;
+        // Die Schwellen sind Faustwerte und als solche benannt: Unter 3 Besuchen je Fach ist eine
+        // Q-Tabelle Rauschen, ab etwa 10 fängt sie an, etwas zu tragen. Genauer geht es nicht, weil
+        // es davon abhängt, wie ungleich der Markt die Fächer besucht.
+        var stufe = jeLage switch { < 3 => "schlecht", < 10 => "duenn", _ => "gut" };
+        return new
+        {
+            lernTakte,
+            pruefTakte,
+            lagen = lernLagen,
+            moeglich = BoersenQAgent.Lagen,
+            jeLage = Math.Round(jeLage, 2),
+            stufe,
+            satz = stufe switch
+            {
+                "schlecht" => $"Der Lernteil hat {lernTakte} Takte und der Lerner hat darin "
+                    + $"{lernLagen} verschiedene Marktlagen gesehen – das sind {jeLage:0.0} "
+                    + "Beobachtungen je Lage. Damit kann er nichts gelernt haben: Er hat mehr Fächer "
+                    + "zum Füllen als Beobachtungen zum Hineinlegen, und was er dann tut, ist "
+                    + "Auswendiglernen der Vergangenheit, nicht Lernen. Ein hoher Lernteil bei "
+                    + "schwachem Prüfteil ist in dieser Lage kein Zufall, sondern die Regel.",
+                "duenn" => $"Der Lernteil hat {lernTakte} Takte auf {lernLagen} gesehene Marktlagen, "
+                    + $"also {jeLage:0.0} Beobachtungen je Lage. Das ist dünn. Ein Teil der Tabelle "
+                    + "steht auf ein oder zwei Beobachtungen – die tragen nicht.",
+                _ => $"Der Lernteil hat {lernTakte} Takte auf {lernLagen} gesehene Marktlagen, also "
+                    + $"{jeLage:0.0} Beobachtungen je Lage. Das reicht, damit die Tabelle mehr ist "
+                    + "als Rauschen.",
+            },
+            // Was konkret hülfe – gerechnet, nicht geraten. Ziel sind 10 Beobachtungen je Lage.
+            noetig = lernLagen > 0 ? (int)Math.Ceiling(lernLagen * 10.0) : 0,
+            taktName,
         };
     }
 

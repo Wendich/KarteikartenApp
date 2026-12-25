@@ -135,7 +135,25 @@
     const gebuehrSchnitt = z.length ? z.reduce((a, x) => a + (x.gebuehrAnteil || 0), 0) / z.length : 0;
     const ratlosSchnitt = z.length ? z.reduce((a, x) => a + (x.unbekanntAnteil || 0), 0) / z.length : 0;
     const haltenSchnitt = z.length ? z.reduce((a, x) => a + x.halten, 0) / z.length : 0;
+    // Die Datenlage steht ganz oben: Reicht der Stoff nicht, sind alle folgenden Zahlen Deutung
+    // von Rauschen, und man soll das lesen, BEVOR man die Rangliste liest.
+    const jeLageSchnitt = z.length ? z.reduce((a, x) => a + (x.jeLage || 0), 0) / z.length : 0;
+    const stoffWarnung = jeLageSchnitt > 0 && jeLageSchnitt < 3
+      ? `<p class="neg" style="margin:0 0 8px"><b>Vorsicht: Der Stoff reicht nicht.</b> Im Schnitt
+         kamen auf jede gesehene Marktlage nur <b>${z2.format(jeLageSchnitt)} Beobachtungen</b>.
+         Die Q-Tabelle hat 360 Fächer – mit weniger Beobachtungen als Fächern lässt sich jede
+         Vergangenheit nachzeichnen und keine Zukunft treffen. Daher stehen oben Lernteile von
+         +50 bis +90 % neben Prüfteilen um null. Das ist kein Fehler der einzelnen Papiere, sondern
+         des Zeitraums: Zwei Jahre im Tagestakt sind rund 500 Börsentage, und wer zwei Jahre oder
+         mehr wählt, schließt die feinen Takte aus, weil der Kursdienst sie nicht so weit zurück
+         liefert. <b>Alles Weitere unten ist unter diesem Vorbehalt zu lesen.</b></p>`
+      : jeLageSchnitt > 0 && jeLageSchnitt < 10
+        ? `<p class="muted" style="margin:0 0 8px"><b>Der Stoff ist dünn:</b> im Schnitt
+           ${z2.format(jeLageSchnitt)} Beobachtungen je gesehener Marktlage. Ein Teil der Tabelle
+           steht auf ein oder zwei Beobachtungen.</p>`
+        : '';
     const uebersicht = !z.length ? '' : `<div class="lernbox" style="margin-top:12px">
+      ${stoffWarnung}
       <p style="margin:0 0 6px"><b>Über alle ${z0.format(z.length)} gerechneten Wertpapiere:</b>
         Der Lerner lag im Mittel <b class="${klasse(mittel)}">${proz(mittel)}</b> gegenüber bloßem
         Halten und stand bei <b>${z0.format(vorn)} von ${z0.format(z.length)}</b> vorn.

@@ -42,6 +42,9 @@ public sealed partial class BoersenSpiel
         /// weil der Lerner im Prüfteil nie im Markt war.</summary>
         double PWert,
         double Perzentil,
+        /// <summary>Beobachtungen je gesehener Marktlage im Lernteil – die Zahl, die über allen
+        /// anderen steht: Unter etwa 3 kann die Q-Tabelle nichts enthalten als Rauschen.</summary>
+        double JeLage,
         string Einstellung,
         string Takt,
         string TaktName,
@@ -204,7 +207,7 @@ public sealed partial class BoersenSpiel
                     // in jedem Index stecken ein paar, die zu jung sind oder gerade nicht geliefert
                     // werden. Es kommt mit seinem Grund in die Liste und die Reihe geht weiter.
                     lock (stand.Zeilen)
-                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, "", "", "",
+                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, "", "", "",
                             (DateTimeOffset.UtcNow - beginn).TotalSeconds, ex.Message));
                 }
                 // Dem Kursdienst eine Atempause: Vierzig Abrufe in Folge sind sonst der sicherste
@@ -267,6 +270,7 @@ public sealed partial class BoersenSpiel
             // Zeitpunkte etwas taugten. Fehlt der Block (nie im Markt gewesen), steht hier −1.
             PWert: t["zufall"]?["pWert"]?.GetValue<double>() ?? -1,
             Perzentil: t["zufall"]?["perzentil"]?.GetValue<double>() ?? 0,
+            JeLage: t["datenlage"]?["jeLage"]?.GetValue<double>() ?? 0,
             Einstellung: t["gewaehlt"]?["name"]?.GetValue<string>() ?? "",
             Takt: t["takt"]?.GetValue<string>() ?? "",
             TaktName: t["taktName"]?.GetValue<string>() ?? "",
@@ -308,7 +312,7 @@ public sealed partial class BoersenSpiel
                 pruef = x.Pruef, halten = x.Halten, unterschied = x.Unterschied, lern = x.Lern,
                 handel = x.Handel, rueckschlag = x.Rueckschlag,
                 gebuehrAnteil = x.GebuehrAnteil, unbekanntAnteil = x.UnbekanntAnteil, takte = x.Takte,
-                pWert = x.PWert, perzentil = x.Perzentil,
+                pWert = x.PWert, perzentil = x.Perzentil, jeLage = x.JeLage,
                 einstellung = x.Einstellung, takt = x.Takt, taktName = x.TaktName,
                 sekunden = x.Sekunden, fehler = x.Fehler,
             }),

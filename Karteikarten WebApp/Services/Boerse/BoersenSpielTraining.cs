@@ -1966,6 +1966,10 @@ public sealed partial class BoersenSpiel
             // beider zeigt, wo sie auseinanderlaufen, und das ist die eigentliche Auskunft.
             zufall,
             gebuehrGrenze,
+            // Die Frage vor allen anderen: Hatte der Lerner überhaupt genug Stoff? Bei 360 Fächern
+            // in der Q-Tabelle und zwei Jahren im Tagestakt lautet die Antwort nein, und dann
+            // erklärt sie alles Übrige.
+            datenlage = Datenlage(beste.Lauf.Takte, beste.Lauf.Lagen, pruef.Takte, takt.Name),
             pruefung = new
             {
                 endwert = pruef.Endwert, ertrag = pruefErtrag,

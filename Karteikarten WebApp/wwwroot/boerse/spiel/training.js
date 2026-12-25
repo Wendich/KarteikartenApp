@@ -1460,7 +1460,7 @@
       ${wenigHandelSatz(a)}
       ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
       ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}
-      ${titel.startsWith('Prüfteil') ? probeBlock(r) + gewichteBlock(r) : ''}`;
+      ${titel.startsWith('Prüfteil') ? datenlageBlock(r) + probeBlock(r) + gewichteBlock(r) : ''}`;
   }
 
   /* Welche Stellschraube den Prüfteil trägt. Gemessen auf der ERSTEN Hälfte des Prüfteils –
@@ -1472,14 +1472,53 @@
      Ein Lauf, der „schlägt das Halten um 8 Prozentpunkte“ sagt und zugleich „lag im Mittelfeld der
      Zufallshändler“, hat nichts gekonnt; er stand nur zur richtigen Zeit im Markt. Das wäre mit
      nur einer der beiden Zahlen unsichtbar. */
+  /* Die Datenlage steht VOR den beiden Nachbeurteilungen, weil sie sie erklärt. Hatte der Lerner
+     weniger Beobachtungen als Fächer in seiner Tabelle, dann sind ein glänzender Lernteil und ein
+     schwacher Prüfteil keine zwei Befunde, sondern einer – und jede weitere Zahl ist Deutung von
+     Rauschen. Wer das erst unten liest, hat oben schon falsche Schlüsse gezogen. */
+  function datenlageBlock(r) {
+    const d = r.datenlage;
+    if (!d) return '';
+    const farbe = d.stufe === 'schlecht' ? 'neg' : d.stufe === 'duenn' ? '' : 'pos';
+    return `<div class="lernbox" style="margin-top:12px;border-left:3px solid var(--${
+      d.stufe === 'schlecht' ? 'schlecht,#e05555' : d.stufe === 'duenn' ? 'rand,#888' : 'gut,#4caf50'})">
+      <p style="margin:0 0 6px"><b>Hatte er überhaupt genug Stoff?</b>
+        <b class="${farbe}">${nf(1).format(d.jeLage)} Beobachtungen je Marktlage</b></p>
+      <p class="muted" style="margin:0 0 6px">${esc(d.satz)}</p>
+      <div class="table-wrap"><table class="tbl">
+        <tr><td>Takte im Lernteil</td><td class="r"><b>${nf(0).format(d.lernTakte)}</b></td></tr>
+        <tr><td>davon verschiedene Marktlagen gesehen</td>
+          <td class="r">${nf(0).format(d.lagen)} <span class="muted">von ${
+            nf(0).format(d.moeglich)} möglichen</span></td></tr>
+        <tr><td>Beobachtungen je Lage</td>
+          <td class="r ${farbe}"><b>${nf(2).format(d.jeLage)}</b></td></tr>
+        <tr><td>Takte im Prüfteil</td><td class="r">${nf(0).format(d.pruefTakte)}</td></tr>
+      </table></div>
+      ${d.stufe !== 'gut' ? `<p class="muted" style="margin:8px 0 0;font-size:.9em">
+        <b>Was helfen würde.</b> Für etwa zehn Beobachtungen je Lage bräuchte der Lernteil rund
+        <b>${nf(0).format(d.noetig)} Takte</b> statt ${nf(0).format(d.lernTakte)}. Zwei Wege dorthin:
+        ein <b>längerer Zeitraum</b> im selben Takt (im Tagestakt heißt das acht bis zehn Jahre), oder
+        ein <b>feinerer Takt</b> über kürzere Zeit – eine Stunde über anderthalb Jahre gibt rund
+        dreitausend Takte. Achtung, das hängt zusammen: Wer zwei Jahre oder mehr einstellt,
+        <b>schließt die feinen Takte automatisch aus</b>, weil der Kursdienst sie nicht so weit
+        zurück liefert. Dann bleiben nur Tages- und Wochenkerzen – und genau dort ist der Stoff zu
+        dünn. Der dritte Weg ist eine <b>größere Rasterweite</b>: Sie zieht die Lagen breiter, der
+        Lerner unterscheidet weniger Fälle und sieht jeden davon öfter.</p>` : ''}
+    </div>`;
+  }
+
   function probeBlock(r) {
     const z = r.zufall;
     const gg = r.gebuehrGrenze;
     if (!z && !gg) return '';
     return `<details class="lernbox" open style="margin-top:12px">
       <summary><b>Zweite Meinung: taugte das Kaufverhalten?</b></summary>
-      ${z ? zufallTeil(z) : `<p class="muted">Der Lerner war im Prüfteil nie im Markt – es gibt
-        kein Kaufverhalten, das sich beurteilen ließe.</p>`}
+      ${!z
+        ? `<p class="muted">Der Lerner war im Prüfteil nie im Markt – es gibt kein Kaufverhalten,
+           das sich beurteilen ließe.</p>`
+        : z.zuWenig
+          ? `<p class="muted"><b>A – Zufallstest nicht gerechnet.</b> ${esc(z.satz)}</p>`
+          : zufallTeil(z)}
       ${gg ? gebuehrTeil(gg) : ''}
     </details>`;
   }
