@@ -259,8 +259,14 @@ public sealed partial class BoersenSpiel
                         // Der Einsatz hängt an der Stufe: Ein Profil verteilt dasselbe Geld
                         // anders über die vier Stufen (BoersenStufen.Einsatz).
                         // Die Stufenzahl gehört dazu: Die Profile sind für vier Stufen aufgeschrieben und
-            // werden bei anderer Zahl umgelegt (BoersenStufen.Gewicht).
-            var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen);
+                        // werden bei anderer Zahl umgelegt (BoersenStufen.Gewicht).
+                        var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen);
+                        // Reicht das Geld nach einem Verlust nicht mehr für die volle Stufe, wird mit
+                        // dem gekauft, was da ist – wie im Korb. Vorher fiel der Kauf ganz aus: Bei
+                        // vollem Einsatz in einer Stufe war nach dem ersten Verlust für immer Schluss.
+                        // Reste unter einer Viertelstufe bleiben liegen, sie zahlten fast nur Gebühr;
+                        // ohne Bestand gilt das nicht, sonst stünde er wieder still.
+                        if (geld < stufenEinsatz && (stufe == 0 || geld >= stufenEinsatz / 4)) stufenEinsatz = geld;
                         var stueck = AgentStueck(s, stufenEinsatz, kurs, typ);
                         var brutto = stueck * kurs;
                         var gebuehr = geb(brutto);

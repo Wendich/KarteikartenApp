@@ -2356,6 +2356,14 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Nach einem Verlust stand der Lerner still (25. Dezember 2026)
+
+`TrainingSpielen` verlangte für jede Stufe den vollen Betrag. Seit der Einsatz immer das ganze
+Startguthaben ist, fehlte der nach einem Verlust: bei einer Stufe fiel jeder weitere Kauf aus, bei
+mehreren die letzte. Jetzt wird mit dem Rest gekauft (mit Bestand erst ab einer Viertelstufe). Das
+Korb-Training konnte das schon. Unverändert feste Beträge haben der Agent im Spiel, Probelauf,
+Mischer und Antrainieren.
+
 ### Ein gemeinsamer Lerner für den ganzen Index (25. Dezember 2026)
 
 Auswahl „Wie gelernt wird“ in `reihe.js`, Fähigkeit `gemeinsam`, Feld `art` bei `/agent/reihe/starten`.
