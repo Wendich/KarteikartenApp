@@ -2342,6 +2342,47 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Warum mehr Durchprobieren den Prüfteil SCHLECHTER macht (25. Dezember 2026)
+
+Die wichtigste Einsicht dieses Tages, und sie läuft der Erwartung zuwider. Mehr Suchrichtungen
+machen den Lernteil besser und den Prüfteil **schlechter**: Jede neue Richtung ist eine weitere
+Gelegenheit, Rauschen zu treffen. Das Beste aus *N* rein zufälligen Versuchen liegt im Schnitt
+um √(2·ln N) Streuungen über dem Mittel – bei 30 Kandidaten Faktor 2,6, bei 1000 Faktor 3,7.
+
+**Mehr Rechenzeit hilft nur, wenn sie ins Prüfen geht statt in noch mehr Kandidaten.**
+Zwei Änderungen, beide in diese Richtung:
+
+1. **`BoersenWahl.Marge(bester, kandidaten)`** wächst jetzt mit √(2·ln N), geeicht so, dass
+   30 Kandidaten weiter 2 % ergeben. Bei 1000 Kandidaten sind es 2,9 %, bei 10 000 3,3 %.
+   Die Steigerung ist bewusst moderat – das ist die theoretisch richtige Form, nicht ein Regler.
+2. **`BoersenWahl.Mittlerer` / `Streng(ganz, d1, d2, d3)`**: Der Lernteil wird in drei
+   aufeinanderfolgende Drittel geteilt, gewertet wird der **mittlere** Wert. Eine Einstellung muss
+   in mindestens zwei von drei Abschnitten taugen.
+   - **Nicht der schlechteste**: Der wählt zuverlässig die Einstellung, die am wenigsten handelt –
+     in einem schlechten Abschnitt ist Nichtstun immer am besten.
+   - **Nicht der Durchschnitt**: Ein einziger glücklicher Abschnitt mit +300 % zieht jeden
+     Durchschnitt nach oben, und genau die Einstellung soll verlieren.
+   - Kosten: rund **ein Drittel** mehr Rechenzeit, nicht das Doppelte (1 + 3·⅓ statt 1 + ½ an
+     durchgerechneter Länge).
+
+### Die ehrliche Messlatte ist „nur halten“, nicht die Null
+
+Ein **negativer** Prüfteil ist kein Versagen, wenn der Markt gefallen ist; ein **positiver** ist
+kein Erfolg, wenn Nichtstun mehr gebracht hätte. Die Oberfläche fällt dieses Urteil jetzt
+ausdrücklich (`urteil(a)` in `training.js`) statt es dem Auge zu überlassen.
+
+Dazu wird die **gemessene Unsicherheit** gezeigt: Die Spanne dreier Werte ist im Schnitt 1,69
+Streuungen breit, der Mittelwert aus dreien streut um √3 weniger – daraus `± x Punkte`. Ist diese
+Unsicherheit größer als das Ergebnis, steht das ausdrücklich da: Dann ist die Einstellung von
+„tut gar nichts“ nicht zu unterscheiden, und ein negativer Prüfteil ist genau das Erwartbare.
+
+### Ordergebühren-Einstellungen (25. Dezember 2026)
+
+Die drei Felder trugen keine Einheit. Jetzt: „Fix pro Order (€)“, „Prozentual (% vom
+Ordervolumen)“, „Mindestgebühr (€)“, jeweils mit einem Satz, was das heißt. Die Vorlagen nennen
+im Tooltip echte Anbieter (Stand Dezember 2026) und ein gerechnetes Beispiel zeigt live, was eine
+**abgeschlossene Runde** kostet – Kauf und Verkauf, denn die Gebühr fällt zweimal an.
+
 ### Der Weitblick – die Abzinsung kommt aus dem Takt (25. Dezember 2026)
 
 Die Abzinsung wird nicht mehr als `0.95` hingeschrieben, sondern aus dem **Weitblick** gerechnet:

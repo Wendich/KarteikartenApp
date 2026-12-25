@@ -816,6 +816,7 @@
           hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 15, 30 und 50, keine war besser'}.
       </div>
 
+      ${auswahlBlock(r)}
       ${weitblickBlock(r)}
       ${bremsBlock(r)}
       ${sturmBlock(r)}
@@ -972,6 +973,38 @@
         eigener Kauf) und <b>Kauffreude auf aus</b>. Alle vier werden mitgesucht.` : ''}</p>`;
   }
 
+  /* Das Urteil über den Prüfteil. Es wird oft falsch gefällt, und zwar in beide Richtungen:
+     Eine negative Zahl ist kein Versagen, wenn der Markt gefallen ist – und eine positive ist
+     kein Erfolg, wenn Nichtstun mehr gebracht hätte. Die einzige ehrliche Messlatte ist
+     „nur halten“ über denselben Abschnitt. */
+  function urteil(a) {
+    if (!a || a.ertrag == null || a.haltenErtrag == null) return '';
+    const d = a.ertrag - a.haltenErtrag;
+    const schlaegtHalten = d > 0.5;
+    if (a.ertrag < 0 && schlaegtHalten) {
+      return `<p class="pos" style="font-weight:600;margin:10px 0 0">Minus, aber besser als
+        Nichtstun: Der Markt ist in diesem Abschnitt um ${p1(Math.abs(a.haltenErtrag))} %
+        <b>gefallen</b>, dein Lerner hat ${p1(Math.abs(a.ertrag))} % verloren und damit
+        ${p1(d)} Punkte besser abgeschnitten als einfach halten. <b>Das ist ein Erfolg</b> – in
+        einem fallenden Markt ist weniger zu verlieren die ganze Aufgabe.</p>`;
+    }
+    if (a.ertrag < 0) {
+      return `<p class="neg" style="font-weight:600;margin:10px 0 0">Minus, und Nichtstun wäre
+        besser gewesen: Halten hätte ${proz(a.haltenErtrag)} ergeben, dein Lerner
+        ${proz(a.ertrag)} – also ${p1(Math.abs(d))} Punkte schlechter. <b>Diese Einstellung
+        taugt nicht.</b> Nimm sie nicht in Betrieb; rechne lieber einen anderen Zeitraum oder
+        einen gröberen Takt.</p>`;
+    }
+    if (!schlaegtHalten) {
+      return `<p class="neg" style="font-weight:600;margin:10px 0 0">Plus, aber Nichtstun wäre
+        besser gewesen: Halten hätte ${proz(a.haltenErtrag)} ergeben. Eine grüne Zahl allein
+        sagt nichts – die Messlatte ist immer „nur halten“, und die ist hier gerissen.</p>`;
+    }
+    return `<p class="pos" style="font-weight:600;margin:10px 0 0">Besser als Nichtstun:
+      ${proz(a.ertrag)} gegen ${proz(a.haltenErtrag)} beim bloßen Halten, also ${p1(d)} Punkte
+      Vorsprung. <b>Das ist die Zahl, die zählt.</b></p>`;
+  }
+
   function abschnitt(titel, a, r, hinweis, extra = '') {
     // „Nur halten“ legt das ganze Startguthaben an. Darf der Lerner weniger einsetzen, kann er in
     // einem steigenden Markt gar nicht mitkommen – das muss dastehen, sonst hält man das für
@@ -1016,7 +1049,8 @@
           a.pausiert ? `hat ${nf(0).format(a.pausiert)} Käufe verhindert` : 'hat nie gegriffen') : ''}
         ${extra}
       </div>
-      ${gebuehrenSatz(a, r)}`;
+      ${gebuehrenSatz(a, r)}
+      ${titel.startsWith('Prüfteil') ? urteil(a) : ''}`;
   }
 
   // Dieselbe Einstellung mit der jeweils anderen Pause – das ist die einzige ehrliche Art zu sagen,
@@ -1126,6 +1160,56 @@
      Die Abzinsung des Q-Lerners, aber in einer Einheit, die etwas bedeutet. „0,95“ sagt
      niemandem etwas; „er plant 20 Takte voraus“ schon – und dann sieht man sofort, dass das im
      Stundentakt zwei Handelstage und im Wochentakt fünf Monate sind. */
+  /* ───────── Wie streng ausgewählt wurde ─────────
+     Die Antwort auf „warum ist der Prüfteil so oft negativ, obwohl so viel durchprobiert wird?“.
+     Die Richtung ist umgekehrt, als man denkt: Mehr Kandidaten machen den Lernteil besser und den
+     Prüfteil schlechter. Jede neue Suchrichtung ist eine weitere Gelegenheit, Rauschen zu treffen.
+     Deshalb wächst die Rauschmarge mit √(2·ln N) mit, und deshalb wird jede Einstellung auf drei
+     Abschnitten geprüft statt nur auf dem Ganzen. */
+  function auswahlBlock(r) {
+    const a = r.auswahl;
+    if (!a || !a.kandidaten) return '';
+    const spreizung = a.ganz - a.gewertet;
+    const dr = a.drittel && a.drittel.length === 3 ? a.drittel : null;
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Wie streng ausgewählt wurde</b>
+      <p class="muted" style="margin:8px 0 0">Es sind <b>${nf(0).format(a.kandidaten)} Einstellungen</b>
+      angetreten. Das klingt gut, wirkt aber in die unerwartete Richtung: <b>Je mehr antreten, desto
+      weiter liegt der Sieger allein durch Glück vorn.</b> Wer tausendmal würfelt, hat irgendwann
+      eine Sechserreihe – und übernimmt sie in die Zukunft, wenn er sie für Können hält.</p>
+      <p class="muted" style="margin:8px 0 0">Deshalb muss ein Vorsprung mindestens
+      <b>${p1(a.marge)} Prozentpunkte</b> betragen, damit er überhaupt zählt; alles darunter gilt als
+      gleichauf, und dann gewinnt die zahmere Einstellung. Bei nur dreißig Kandidaten wären es
+      ${p1(a.margeAlt)} Punkte – die Marge wächst mit der Zahl der Versuche mit.</p>
+      <p class="muted" style="margin:8px 0 0">Ausgewählt wurde nicht nach dem Gesamtergebnis
+      (<b>${proz(a.ganz)}</b>), sondern nach der strengen Zahl <b>${proz(a.gewertet)}</b>: dem
+      schlechteren Wert aus dem ganzen Lernteil und dem <b>mittleren seiner drei Abschnitte</b>.
+      Eine Einstellung muss also in mindestens zwei von drei Abschnitten taugen.
+      ${dr ? `Die drei Abschnitte einzeln: <b>${dr.map(x => proz(x)).join(' · ')}</b>.` : ''}
+      ${spreizung > 20
+        ? ` <b class="neg">Der Abstand von ${p1(spreizung)} Punkten ist groß</b> – das schöne
+            Gesamtergebnis hängt an einem einzelnen guten Stück. Erwarte im Prüfteil eher die
+            strenge Zahl als die große.`
+        : ' Beide liegen nah beieinander, das Ergebnis trägt also über den ganzen Lernteil.'}</p>
+      ${dr ? (() => {
+        // Wie unsicher die Zahl wirklich ist, aus den Abschnitten selbst geschätzt: Die Spanne
+        // von drei Werten ist im Schnitt 1,69 Streuungen breit, und der Mittelwert aus dreien
+        // streut noch einmal um √3 weniger. Das ist eine Messung, keine Annahme.
+        const spanne = Math.max(...dr) - Math.min(...dr);
+        const unsicher = spanne / 1.69 / Math.sqrt(3);
+        return `<p class="muted" style="margin:8px 0 0"><b>Und so unsicher ist die Zahl wirklich:</b>
+          Die drei Abschnitte liegen ${p1(spanne)} Punkte auseinander. Daraus geschätzt schwankt
+          das Ergebnis dieser Einstellung um rund <b>± ${p1(unsicher)} Punkte</b>, je nachdem,
+          welchen Zeitraum man erwischt. ${unsicher > Math.abs(a.gewertet)
+            ? `<b class="neg">Diese Unsicherheit ist größer als das Ergebnis selbst</b> – die
+               Einstellung ist von „tut gar nichts“ nicht sicher zu unterscheiden. Ein negativer
+               Prüfteil ist dann kein Widerspruch, sondern genau das, was eine so unsichere Zahl
+               erwarten lässt.`
+            : 'Das Ergebnis ist größer als die Unsicherheit, der Vorsprung ist also belastbar.'}</p>`;
+      })() : ''}
+    </div>`;
+  }
+
   function weitblickBlock(r) {
     const w = r.weitblick;
     if (!w) return '';
@@ -1360,6 +1444,7 @@
             ${nf(0).format(r.pauseTage)} Kalendertage)` : ''}.
       </div>
 
+      ${auswahlBlock(r)}
       ${weitblickBlock(r)}
       ${bremsBlock(r)}
       ${sturmBlock(r)}

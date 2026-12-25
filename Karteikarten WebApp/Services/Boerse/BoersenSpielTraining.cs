@@ -827,7 +827,10 @@ public sealed partial class BoersenSpiel
         double Weite, int Stufen, Mitnahme Mitnahme, int Pause, double KaufFreude, int Halten,
         double SturmFaktor, bool SturmRaus, string SturmName,
         // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
-        double Hinten = 0);
+        /// <summary>Der mittlere der drei Drittel-Erträge – die Zahl, nach der ausgewählt wird.</summary>
+        double Hinten = 0,
+        /// <summary>Alle drei Drittel einzeln, damit die Streuung sichtbar wird.</summary>
+        double[]? Drittel = null);
 
     /// <summary>
     /// Schritt 2c: über den besten Bremszeilen jedes Stufenprofil in jeder Höhe. Danach eine
@@ -936,7 +939,10 @@ public sealed partial class BoersenSpiel
         return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
     }
 
-    /// <summary>Die strenge Zahl: die schlechtere von ganzem Lernteil und zweiter Hälfte.</summary>
+    /// <summary>
+    /// Die strenge Zahl: die schlechtere aus ganzem Lernteil und dem <b>mittleren</b> der drei
+    /// Drittel. Nach ihr wird ausgewählt, nicht nach dem Gesamtergebnis.
+    /// </summary>
     private static double Streng(StufenZeile z, TrainingGrundlage g) => BoersenWahl.Streng(Ertrag(z, g), z.Hinten);
 
     /// <summary>Hat die Notbremse mehr als die Hälfte aller Verkäufe ausgelöst?</summary>
@@ -1012,18 +1018,31 @@ public sealed partial class BoersenSpiel
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
                 mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
-            // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
-            // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
-            // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
-            var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
-            var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
-                stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
-                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
+            // ── Die Gegenprobe auf Dritteln ──
+            // Statt noch mehr Einstellungen durchzuprobieren, wird jede einzelne härter geprüft:
+            // Derselbe Lauf noch einmal über jedes der drei Drittel des Lernteils, gewertet wird
+            // der mittlere Wert. Eine Einstellung muss also in mindestens zwei von drei
+            // Abschnitten taugen, nicht nur im Mittel über alle.
+            //
+            // Das kostet drei Läufe statt einem – und genau dorthin gehört die Rechenzeit. Mehr
+            // Kandidaten machen den Lernteil besser und den Prüfteil schlechter; mehr Prüfung je
+            // Kandidat macht das Gegenteil.
+            var spanne = g.Grenze - g.Beginn;
+            var drittel = new double[3];
+            for (var t = 0; t < 3; t++)
+            {
+                var von = g.Beginn + spanne * t / 3;
+                var bis = t == 2 ? g.Grenze : g.Beginn + spanne * (t + 1) / 3;
+                var d = TrainingSpielen(g.S, g.Kerzen, von, bis, b.Q, start, einsatz,
+                    stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
+                    pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
+                    mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
+                drittel[t] = start > 0 ? (d.Endwert / start - 1) * 100 : 0;
+            }
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
                 weite, stufenZahl, mn, pause, e.KaufFreude, halten,
                 sturm.Faktor, sturm.Raus, sturm.Name ?? "keine",
-                start > 0 ? (h.Endwert / start - 1) * 100 : 0);
+                BoersenWahl.Mittlerer(drittel[0], drittel[1], drittel[2]), drittel);
         });
         return zeilen;
     }
@@ -1266,6 +1285,23 @@ public sealed partial class BoersenSpiel
                 name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20,
                 weitblick = beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest,
             },
+            // ── Wie streng ausgewählt wurde ──
+            // Diese Zahlen beantworten die Frage, warum der Prüfteil oft schlechter ausfällt als
+            // der Lernteil: Je mehr Einstellungen antreten, desto weiter liegt der Sieger allein
+            // durch Glück vorn – und desto größer muss der Vorsprung sein, damit er zählt.
+            auswahl = new
+            {
+                kandidaten = stufenZeilen.Length,
+                marge = Math.Round(BoersenWahl.Marge(
+                    stufenSieger is { } ms ? Streng(ms, g) : 0, stufenZeilen.Length), 2),
+                margeAlt = Math.Round(BoersenWahl.Marge(
+                    stufenSieger is { } ms2 ? Streng(ms2, g) : 0, 30), 2),
+                drittel = stufenSieger?.Drittel,
+                // Der Abstand zwischen dem Ganzen und dem mittleren Drittel: Je größer er ist,
+                // desto mehr hängt das schöne Gesamtergebnis an einem einzelnen Abschnitt.
+                ganz = stufenSieger is { } ms3 ? Math.Round(Ertrag(ms3, g), 1) : 0,
+                gewertet = stufenSieger is { } ms4 ? Math.Round(Streng(ms4, g), 1) : 0,
+            },
             // ── Der Weitblick ──
             // Wie weit der Lerner vorausplant, und was das in Zeit bedeutet. Früher war die
             // Abzinsung fest 0,95 – das heißt 20 Takte, also im Stundentakt zwei Handelstage und
@@ -1392,6 +1428,9 @@ public sealed partial class BoersenSpiel
                 mitnahme = z.Mitnahme.Name,
                 halten = z.Halten,
                 sturm = z.SturmName,
+                // Die drei Abschnitte einzeln – daran sieht man, ob ein glänzendes Ergebnis aus
+                // einem einzelnen glücklichen Stück kommt.
+                drittel = z.Drittel,
                 pause = z.Pause,
                 kaufFreude = z.KaufFreude,
                 lagen = z.Lauf.Lagen,

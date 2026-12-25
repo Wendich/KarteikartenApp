@@ -23,7 +23,50 @@ internal static class BoersenWahl
     /// wurde die enge. Im Prüfteil griff sie fünfmal und kostete 39 Prozent. Die zwei Punkte
     /// Vorsprung waren nie ein Argument, sie waren Rauschen.</para>
     /// </summary>
-    public static double Marge(double bester) => Math.Max(0.5, Math.Abs(bester) * 0.02);
+    /// <param name="kandidaten">
+    /// Wie viele Einstellungen um diesen Platz gespielt haben. <b>Das ist der entscheidende
+    /// Zusatz vom 25.12.2026.</b> Eine feste Marge von zwei Prozent war richtig, solange rund
+    /// dreißig Einstellungen antraten. Inzwischen sind es über tausend – und je mehr antreten,
+    /// desto weiter liegt der Sieger allein durch Glück vorn.
+    ///
+    /// <para>Die Statistik sagt, wie weit: Das Beste aus <i>N</i> rein zufälligen Versuchen liegt
+    /// im Schnitt um √(2·ln N) Streuungen über dem Mittel. Bei 30 Kandidaten ist das Faktor 2,6,
+    /// bei 1000 Faktor 3,7, bei 5000 Faktor 4,1. Genau um diesen Faktor wächst die Marge mit.</para>
+    ///
+    /// <para>Daher kommt die Beobachtung, die zunächst widersinnig wirkt: <b>Mehr Durchprobieren
+    /// macht den Lernteil besser und den Prüfteil schlechter.</b> Jede neue Suchrichtung ist eine
+    /// weitere Gelegenheit, Rauschen zu treffen. Mehr Rechenzeit hilft nur dann, wenn sie ins
+    /// <i>Prüfen</i> jeder Einstellung geht statt in <i>noch mehr</i> Einstellungen.</para>
+    /// </param>
+    public static double Marge(double bester, int kandidaten = 30)
+    {
+        var faktor = Math.Sqrt(2 * Math.Log(Math.Max(Math.E, kandidaten)));
+        // Geeicht auf die alte Lage: 30 Kandidaten sollen weiter 2 Prozent ergeben.
+        var geeicht = faktor / Math.Sqrt(2 * Math.Log(30));
+        return Math.Max(0.5, Math.Abs(bester) * 0.02 * geeicht);
+    }
+
+    /// <summary>
+    /// <b>Regel 4 – auf Abschnitten prüfen statt auf dem Ganzen.</b> Das Gegenstück zur Marge:
+    /// Statt mehr Einstellungen durchzuprobieren, wird jede einzelne härter geprüft. Der Lernteil
+    /// wird in drei aufeinanderfolgende Drittel geteilt, und gewertet wird der <b>mittlere</b>
+    /// der drei Werte.
+    ///
+    /// <para>Warum der mittlere und nicht der schlechteste: Der schlechteste wählt zuverlässig die
+    /// Einstellung aus, die am wenigsten handelt – in einem schlechten Abschnitt ist Nichtstun
+    /// immer am besten. Der mittlere verlangt, dass eine Einstellung in <i>mindestens zwei von
+    /// drei</i> Abschnitten taugt, und das ist genau die Eigenschaft, die man auf dem Prüfteil
+    /// wiedersehen will.</para>
+    ///
+    /// <para>Warum nicht einfach der Durchschnitt: Ein einziger glücklicher Abschnitt mit +300
+    /// Prozent zieht jeden Durchschnitt nach oben. Genau diese Einstellung soll hier verlieren.</para>
+    /// </summary>
+    public static double Mittlerer(double a, double b, double c)
+    {
+        var x = new[] { a, b, c };
+        Array.Sort(x);
+        return x[1];
+    }
 
     /// <summary>
     /// <b>Regel 2 – im Zweifel das Zahmere.</b> Liegen mehrere Einstellungen innerhalb der Marge,
@@ -68,7 +111,8 @@ internal static class BoersenWahl
     public static T Waehlen<T>(IReadOnlyList<T> kandidaten, Func<T, double> ertrag, Func<T, double> abweichung)
     {
         var bester = kandidaten.Max(ertrag);
-        var schwelle = bester - Marge(bester);
+        // Die Marge wächst mit der Zahl der Kandidaten – wer mehr würfelt, würfelt höher.
+        var schwelle = bester - Marge(bester, kandidaten.Count);
         return kandidaten.Where(x => ertrag(x) >= schwelle)
             // Bei gleicher Abweichung entscheidet doch wieder der Ertrag – sonst hinge die Wahl
             // an der Reihenfolge, in der die Kandidaten zufällig entstanden sind.
@@ -113,4 +157,11 @@ internal static class BoersenWahl
     /// Gegenwart und ist dieselbe Art von Probe.</para>
     /// </summary>
     public static double Streng(double ganz, double zweiteHaelfte) => Math.Min(ganz, zweiteHaelfte);
+
+    /// <summary>
+    /// Die strengere Form: das Ganze gegen den <b>mittleren</b> der drei Drittel-Abschnitte.
+    /// Eine Einstellung muss in mindestens zwei von drei Abschnitten taugen, nicht nur im Mittel.
+    /// </summary>
+    public static double Streng(double ganz, double d1, double d2, double d3) =>
+        Math.Min(ganz, Mittlerer(d1, d2, d3));
 }

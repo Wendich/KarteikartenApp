@@ -285,10 +285,15 @@ public sealed partial class BoersenSpiel
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
             HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
 
-        // Die Mitte des Lernteils – Grenze der Gegenprobe (BoersenWahl.Streng).
-        var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
+        // Die Drittel des Lernteils – Grundlage der Gegenprobe (BoersenWahl.Streng).
+        // Drei Abschnitte statt einer zweiten Hälfte: Eine Einstellung muss in mindestens zwei
+        // von dreien taugen. Das kostet drei Läufe je Kandidat statt einem, und genau dorthin
+        // gehört die Rechenzeit – mehr Kandidaten machen den Prüfteil schlechter, mehr Prüfung
+        // je Kandidat macht ihn besser.
+        var spanne = g.Grenze - g.Beginn;
         var ergebnisse = new List<(KorbFein, BoersenKorbLauf.KorbLauf)>();
         var zweite = new Dictionary<KorbFein, double>();
+        var dritte = new Dictionary<KorbFein, double[]>();
 
         // Gerechnet wird **nach Höhe gruppiert**: Die Tabellen hängen an der Höhe (an ihr hängt
         // die Gebühr), und KorbPapier trägt sie in einem Feld. Die Papiere je Höhe einmal
@@ -310,19 +315,32 @@ public sealed partial class BoersenSpiel
                 var liste = gruppe.ToArray();
                 var aus = new (KorbFein, BoersenKorbLauf.KorbLauf)[liste.Length];
                 var hinten = new double[liste.Length];
+                var drittel = new double[liste.Length][];
                 Parallel.For(0, liste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
                 {
                     aus[i] = (liste[i], KorbSpielen(g, e, papiere, strategie, g.Beginn, g.Grenze, kurve: false, liste[i]));
-                    // Dieselbe Einstellung noch einmal, nur über die zweite Hälfte des Lernteils.
-                    // Wer über das Ganze glänzt, aber hier nicht, hat einen glücklichen Abschnitt
-                    // erwischt und ihn über den Rest gemittelt – genau die Einstellung, die im
-                    // Prüfteil durchfällt.
-                    var h = KorbSpielen(g, e, papiere, strategie, mitte, g.Grenze, kurve: false, liste[i]);
+                    // Dieselbe Einstellung noch einmal über jedes Drittel des Lernteils einzeln.
+                    // Wer über das Ganze glänzt, aber nur in einem Abschnitt, hat ein glückliches
+                    // Stück erwischt und über den Rest gemittelt – genau die Einstellung, die im
+                    // Prüfteil durchfällt. Gewertet wird der mittlere der drei Werte.
                     var st = g.Start * liste[i].Faktor;
-                    hinten[i] = st > 0 ? (h.Endwert / st - 1) * 100 : 0;
+                    var d = new double[3];
+                    for (var t = 0; t < 3; t++)
+                    {
+                        var von = g.Beginn + spanne * t / 3;
+                        var bis = t == 2 ? g.Grenze : g.Beginn + spanne * (t + 1) / 3;
+                        var l = KorbSpielen(g, e, papiere, strategie, von, bis, kurve: false, liste[i]);
+                        d[t] = st > 0 ? (l.Endwert / st - 1) * 100 : 0;
+                    }
+                    drittel[i] = d;
+                    hinten[i] = BoersenWahl.Mittlerer(d[0], d[1], d[2]);
                 });
                 ergebnisse.AddRange(aus);
-                for (var i = 0; i < liste.Length; i++) zweite[liste[i]] = hinten[i];
+                for (var i = 0; i < liste.Length; i++)
+                {
+                    zweite[liste[i]] = hinten[i];
+                    dritte[liste[i]] = drittel[i];
+                }
             }
         }
         Laufen(grob);
@@ -332,7 +350,7 @@ public sealed partial class BoersenSpiel
             var start = g.Start * f.Faktor;
             return start > 0 ? (l.Endwert / start - 1) * 100 : 0;
         }
-        // Gewertet wird die schlechtere von ganzem Lernteil und zweiter Hälfte.
+        // Gewertet wird die schlechtere aus ganzem Lernteil und mittlerem Drittel.
         double Streng((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Streng(Ertr(g, x.F, x.L), zweite.TryGetValue(x.F, out var h) ? h : Ertr(g, x.F, x.L));
         double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
@@ -717,6 +735,18 @@ public sealed partial class BoersenSpiel
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
             stufenZahl = stufen,
+            // ── Wie streng ausgewählt wurde ──
+            auswahl = new
+            {
+                kandidaten = wahl.Suche.Length,
+                marge = Math.Round(BoersenWahl.Marge(
+                    wahl.Suche.Length > 0 ? wahl.Suche.Max(x => x.Streng) : 0, wahl.Suche.Length), 2),
+                margeAlt = Math.Round(BoersenWahl.Marge(
+                    wahl.Suche.Length > 0 ? wahl.Suche.Max(x => x.Streng) : 0, 30), 2),
+                ganz = Math.Round(Proz(laeufe[besteStrat].Endwert, start), 1),
+                gewertet = Math.Round(
+                    wahl.Suche.FirstOrDefault(x => x.F.Equals(fein)).Streng, 1),
+            },
             // ── Der Weitblick ──
             // Beim Korb kann jedes Papier einen eigenen haben; hier steht, was gesucht wurde.
             weitblick = new

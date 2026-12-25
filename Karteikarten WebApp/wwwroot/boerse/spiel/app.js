@@ -1053,17 +1053,78 @@ function closeModal() { $('#modalBg').classList.add('hidden'); }
 $('#modalBg').onclick = e => { if (e.target.id === 'modalBg' && !$('#modalBg').dataset.locked) closeModal(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalBg').dataset.locked) closeModal(); });
 
-const FEE_PRESETS = [['Neobroker', 1, 0, 0], ['Kostenlos', 0, 0, 0], ['Onlinebroker', 4.9, 0.25, 9.9], ['Filialbank', 0, 1, 25]];
+/* ───────── Ordergebühren ─────────
+   Die Vorlagen bilden den deutschen Markt zum Stand Dezember 2026 ab. Sie sind als Größenordnung
+   gedacht, nicht als Angebot: Jeder dieser Anbieter staffelt nach Handelsplatz, Ordergröße und
+   Aktionen, und das ändert sich laufend. Die Zahl, auf die es ankommt, steht jeweils dabei.
+   [Name, fix, prozentual, mindestens, Erklärung] */
+const FEE_PRESETS = [
+  ['Neobroker', 1, 0, 0,
+    'Trade Republic, Scalable Capital (Free Broker) und ähnliche: 1 € pro Order, sonst nichts. '
+    + 'Günstigste reale Wahl für kleine und mittlere Orders.'],
+  ['Flatrate', 0, 0, 0,
+    'Scalable „Prime+“, finanzen.net zero und ähnliche: Monatsbeitrag statt Ordergebühr, der Handel '
+    + 'selbst kostet nichts. Für das Spiel heißt das 0 – den Monatsbeitrag musst du selbst gegenrechnen.'],
+  ['Onlinebroker', 4.9, 0.25, 9.9,
+    'ING, Consorsbank, comdirect und ähnliche: Grundgebühr plus Prozentsatz, nach unten und oben '
+    + 'gedeckelt. Bei kleinen Orders ist das Vielfache eines Neobrokers.'],
+  ['Filialbank', 0, 1, 25,
+    'Sparkasse, Volksbank und ähnliche: rund 1 % vom Ordervolumen, mindestens etwa 25 €. '
+    + 'Bei häufigem Handel ist das der mit Abstand teuerste Weg.'],
+];
 function feeFields(s) {
-  return `<div class="presets">${FEE_PRESETS.map(([n, a, b, c]) => `<button type="button" class="btn ghost small" data-fee="${a}|${b}|${c}">${n}</button>`).join('')}</div>
+  const w = (S?.settings?.currency) || 'EUR';
+  const z = w === 'EUR' ? '€' : w === 'USD' ? '$' : w;
+  return `<div class="presets">${FEE_PRESETS.map(([n, a, b, c, t]) =>
+      `<button type="button" class="btn ghost small" data-fee="${a}|${b}|${c}" title="${esc(t)}">${n}</button>`).join('')}</div>
+    <p class="muted" id="feeHinweis" style="margin:6px 0 10px;font-size:.85em">
+      <b>Stand Dezember 2026, als Größenordnung.</b> Jeder Anbieter staffelt nach Handelsplatz und
+      Ordergröße; fahr mit der Maus über eine Vorlage, dann steht dort, wer gemeint ist.
+      <b>Die Gebühr fällt bei jedem Kauf <i>und</i> jedem Verkauf an</b> – eine abgeschlossene Runde
+      kostet sie also zweimal.</p>
     <div class="row2">
-      <label class="field"><span>Fix pro Order</span><input id="fFix" type="text" inputmode="decimal" value="${inNum(s.feeFixed) || '0'}"></label>
-      <label class="field"><span>Prozentual</span><input id="fPct" type="text" inputmode="decimal" value="${inNum(s.feePct) || '0'}"></label>
-      <label class="field"><span>Mindestgebühr</span><input id="fMin" type="text" inputmode="decimal" value="${inNum(s.feeMin) || '0'}"></label>
-    </div>`;
+      <label class="field"><span>Fix pro Order (${z})</span>
+        <input id="fFix" type="text" inputmode="decimal" value="${inNum(s.feeFixed) || '0'}">
+        <small class="muted">Fester Betrag je Ausführung, unabhängig von der Ordergröße.
+          1 ${z} bei 100 ${z} Einsatz ist 1 %, bei 10 000 ${z} sind es 0,01 %.</small></label>
+      <label class="field"><span>Prozentual (% vom Ordervolumen)</span>
+        <input id="fPct" type="text" inputmode="decimal" value="${inNum(s.feePct) || '0'}">
+        <small class="muted">Anteil am gehandelten Betrag. 0,25 bedeutet 0,25 %, also
+          25 ${z} bei 10 000 ${z}.</small></label>
+      <label class="field"><span>Mindestgebühr (${z})</span>
+        <input id="fMin" type="text" inputmode="decimal" value="${inNum(s.feeMin) || '0'}">
+        <small class="muted">Untergrenze: Kommt aus Fix plus Prozent weniger heraus, wird dieser
+          Betrag berechnet. 0 heißt: keine Untergrenze.</small></label>
+    </div>
+    <p class="muted" id="feeBeispiel" style="margin:10px 0 0;font-size:.85em"></p>`;
+}
+
+/* Ein gerechnetes Beispiel sagt mehr als drei Felder: Was kostet eine Runde wirklich, und wie
+   viel muss der Kurs steigen, damit sie sich überhaupt lohnt? */
+function feeBeispiel() {
+  const ziel = $('#feeBeispiel');
+  if (!ziel) return;
+  const fix = parseNum($('#fFix')?.value) || 0;
+  const pct = parseNum($('#fPct')?.value) || 0;
+  const min = parseNum($('#fMin')?.value) || 0;
+  const w = (S?.settings?.currency) || 'EUR';
+  const g = b => Math.max(fix + b * pct / 100, min);
+  const zeilen = [500, 2000, 10000].map(b => {
+    const hin = g(b) + g(b);                       // Kauf und Verkauf
+    return `${money(b, w)}: <b>${money(hin, w)}</b> hin und zurück (${nf(2, 2).format(hin / b * 100)} %)`;
+  });
+  ziel.innerHTML = `<b>Was eine abgeschlossene Runde kostet</b> – Kauf und Verkauf zusammen:<br>`
+    + zeilen.join(' · ')
+    + `<br>So viel muss der Kurs mindestens steigen, damit du bei null herauskommst.`;
 }
 function bindFeePresets() {
-  $$('#modal [data-fee]').forEach(b => b.onclick = () => { const [a, p, m] = b.dataset.fee.split('|'); $('#fFix').value = a.replace('.', ','); $('#fPct').value = p.replace('.', ','); $('#fMin').value = m.replace('.', ','); });
+  $$('#modal [data-fee]').forEach(b => b.onclick = () => {
+    const [a, p, m] = b.dataset.fee.split('|');
+    $('#fFix').value = a.replace('.', ','); $('#fPct').value = p.replace('.', ','); $('#fMin').value = m.replace('.', ',');
+    feeBeispiel();
+  });
+  ['#fFix', '#fPct', '#fMin'].forEach(id => { const el = $(id); if (el) el.oninput = feeBeispiel; });
+  feeBeispiel();
 }
 function showNewGame(first = false) {
   const s = S?.settings || { feeFixed: 1, feePct: 0, feeMin: 0, fractional: true, afterHours: false, currency: 'EUR' };
