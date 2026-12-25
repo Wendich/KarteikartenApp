@@ -206,22 +206,61 @@ public sealed partial class BoersenSpiel
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var besser = fenster.Count(x => x.Lauf.Endwert > x.Lauf.Halten);
-        var mittel = fenster.Average(x => Proz(x.Lauf.Endwert, start) - Proz(x.Lauf.Halten, start));
 
-        var urteil = besser == fenster.Count
-            ? $"In allen {fenster.Count} rückwirkenden Fenstern lag der Lerner vor dem bloßen Halten. Das ist das "
-                + "beste Zeugnis, das dieses Programm ausstellen kann – mehr als „es hat in der Vergangenheit "
-                + "mehrfach funktioniert“ ist über die Zukunft aber auch damit nicht gesagt."
-            : besser * 2 > fenster.Count
-                ? $"In {besser} von {fenster.Count} Fenstern lag der Lerner vorn. Das ist mehr als die Hälfte, aber "
-                    + "keine Verlässlichkeit: Bei vier Fenstern ist „drei von vier“ noch gut mit Zufall zu erklären."
-                : besser == 0
-                    ? $"In keinem einzigen der {fenster.Count} Fenster hat der Lerner das bloße Halten geschlagen. "
-                        + "Das ist die Antwort auf die Frage – und kein Grund, weiterzusuchen: Wer lange genug "
-                        + "sucht, findet immer eine Einstellung, die in der Vergangenheit gut aussah. Bei diesem "
-                        + "Wertpapier, in diesem Takt und in diesem Zeitraum war Kaufen und Liegenlassen besser."
-                    : $"Nur in {besser} von {fenster.Count} Fenstern lag der Lerner vorn. Für dieses Wertpapier in "
-                        + "diesem Takt spricht das gegen den Lerner und für Kaufen und Liegenlassen.";
+        // ── Das Urteil steht auf dem Mittelwert, nicht auf dem Abzählen ──
+        //
+        // Bis zum 25.12.2026 hieß es „in b von k Fenstern besser als Halten“. Nach
+        // benchmarks/06-rueckwirkend.py ist das Zählen das schwache Glied: Bei gleicher
+        // Fehlalarmquote erkennt der Mittelwert des Mehrertrags anderthalb- bis dreimal so viele
+        // brauchbare Einstellungen, und mit mehr Fenstern wird er besser, während das Zählen
+        // zerfällt. Der Grund ist einfach – das Zählen wirft weg, um WIE VIEL ein Fenster besser
+        // war, und bei kurzen Fenstern ist das fast die ganze Information.
+        //
+        // Die Streuung über die Fenster liefert zugleich den Messfehler: Bei k Fenstern ist der
+        // Fehler des Mittelwerts die Streuung geteilt durch Wurzel k. Erst damit lässt sich sagen,
+        // ob ein Vorsprung mehr ist als das Rauschen.
+        var ueber = fenster.Select(x => Proz(x.Lauf.Endwert, start) - Proz(x.Lauf.Halten, start)).ToArray();
+        var mittel = ueber.Average();
+        // Die Streuung der Stichprobe (n−1), und daraus der Fehler des Mittelwerts. Bei nur zwei
+        // Fenstern ist das selbst eine grobe Schätzung – darum sagt der Text es auch dazu.
+        var streuung = ueber.Length > 1
+            ? Math.Sqrt(ueber.Sum(x => (x - mittel) * (x - mittel)) / (ueber.Length - 1)) : 0;
+        var fehler = ueber.Length > 1 ? streuung / Math.Sqrt(ueber.Length) : 0;
+        // Wie viele Messfehler weit liegt der Mittelwert von null weg? Unter 1 ist nichts, ab 2
+        // fängt es an, etwas zu heißen. Das ist dieselbe Faustregel wie überall in der Messtechnik.
+        var sicherheit = fehler > 0 ? mittel / fehler : 0;
+
+        var zaehlsatz = $" Abgezählt lag er in {besser} von {fenster.Count} Fenstern vorn – diese Zahl steht hier "
+            + "nur noch zur Einordnung, entschieden wird über den Mittelwert.";
+        var urteil = (Math.Abs(sicherheit) < 1 || fehler <= 0
+                ? $"Im Mittel lag der Lerner {Fmt(Math.Abs(mittel))} Prozentpunkte "
+                    + (mittel >= 0 ? "vor" : "hinter") + $" dem bloßen Halten, bei einem Messfehler von "
+                    + $"±{Fmt(fehler)} Punkten. Das ist kein Unterschied – der Vorsprung ist kleiner als die "
+                    + "Ungenauigkeit der Messung selbst. Für dieses Wertpapier in diesem Takt ist der Lerner von "
+                    + "Kaufen und Liegenlassen nicht zu unterscheiden."
+                : sicherheit >= 2
+                    ? $"Im Mittel lag der Lerner {Fmt(mittel)} Prozentpunkte vor dem bloßen Halten, bei einem "
+                        + $"Messfehler von ±{Fmt(fehler)} Punkten – also rund das {Fmt(Math.Abs(sicherheit))}-Fache "
+                        + "des Fehlers. Das ist das beste Zeugnis, das dieses Programm ausstellen kann. Über die "
+                        + "Zukunft ist damit trotzdem nichts gesagt: Gemessen wurde Vergangenheit."
+                    : sicherheit > 0
+                        ? $"Im Mittel lag der Lerner {Fmt(mittel)} Prozentpunkte vor dem bloßen Halten, bei einem "
+                            + $"Messfehler von ±{Fmt(fehler)} Punkten. Das ist ein Hinweis, mehr nicht: Der "
+                            + "Vorsprung ist größer als der Fehler, aber nicht groß genug, um Zufall auszuschließen."
+                        : sicherheit <= -2
+                            ? $"Im Mittel lag der Lerner {Fmt(Math.Abs(mittel))} Prozentpunkte klar hinter dem bloßen "
+                                + $"Halten, bei einem Messfehler von ±{Fmt(fehler)} Punkten. Das ist deutlich und "
+                                + "die Antwort auf die Frage: Bei diesem Wertpapier, in diesem Takt und in diesem "
+                                + "Zeitraum war Kaufen und Liegenlassen besser – und das ist kein Grund, "
+                                + "weiterzusuchen. Wer lange genug sucht, findet immer eine Einstellung, die in der "
+                                + "Vergangenheit gut aussah."
+                            : $"Im Mittel lag der Lerner {Fmt(Math.Abs(mittel))} Prozentpunkte hinter dem bloßen "
+                                + $"Halten, bei einem Messfehler von ±{Fmt(fehler)} Punkten. Das spricht gegen den "
+                                + "Lerner, ist aber noch nicht eindeutig.")
+            + zaehlsatz
+            + (fenster.Count < 4
+                ? $" Achtung: Bei nur {fenster.Count} Fenstern ist der Messfehler selbst grob geschätzt."
+                : "");
 
         return new
         {
@@ -232,6 +271,10 @@ public sealed partial class BoersenSpiel
             satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",
             startLernfenster = startLf, startEpisoden = startEp, runden, fenster = anzahlFenster,
             besser, mittel, urteil,
+            // Für die Anzeige und für das Gesamturteil über mehrere Einteilungen.
+            streuung = Math.Round(streuung, 2), fehler = Math.Round(fehler, 2),
+            sicherheit = Math.Round(sicherheit, 2),
+            ueberschuesse = ueber.Select(x => Math.Round(x, 2)),
             // Die Einstellung, mit der das letzte Fenster gerechnet wurde – sie hat die meiste
             // Vergangenheit gesehen und ist deshalb die, mit der man weiterarbeiten würde.
             gewaehlt = new

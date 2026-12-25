@@ -2356,6 +2356,29 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Das Urteil steht jetzt auf dem Mittelwert (25. Dezember 2026)
+
+Umsetzung des Benchmark-Funds von eben. Statt „in b von k Fenstern besser als Halten“ rechnet
+`BoersenSpielWeiter.cs` jetzt den **Mittelwert des Mehrertrags** über die Fenster, dazu aus deren
+Streuung den **Messfehler** (Streuung ÷ √k) und das Verhältnis beider. Das Urteil staffelt sich
+daran: unter 1 Messfehler heißt „kein Unterschied“, ab 2 heißt es etwas. Das Abzählen steht
+weiterhin als Nebensatz da, zur Einordnung.
+
+Feld 10 ist von Haus aus auf **„an, und mit mehreren Einteilungen prüfen“** vorausgewählt.
+
+**Gesamturteil über alle acht Einteilungen** (`gesamtUrteil` in `training.js`): Gefragt war, „das
+Beste zu ermitteln“. Die beste Einteilung *auszusuchen* gibt es weiterhin nicht – die Fensterzahl
+ist keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts. Stattdessen werden
+alle acht **zusammengelegt**: ein Schnitt, dazu die Spanne zwischen ihnen. Als Fehlermaß dient
+ausdrücklich die Spanne *zwischen* den Einteilungen und nicht die Summe ihrer inneren Fehler – die
+acht sehen dieselben Kurse, nur anders geschnitten, sind also nicht unabhängig, und sie wie
+unabhängige zu behandeln würde Genauigkeit erfinden. Kippt das Vorzeichen zwischen den
+Einteilungen, sagt das Gesamturteil genau das: Das Urteil hing an der Einteilung.
+
+Dazu reicht die Oberfläche jetzt den **ganzen** gefundenen Agenten an die Prüfung weiter
+(Kauffreude, Rasterweite, Stufenzahl, Profil, Mitnahme, Haltedauer, Sturm, Bremsbezug, Pause) –
+der Serverteil dafür kam im Schritt davor, die Oberfläche schickte es noch nicht mit.
+
 ### „Sitzung abgelaufen“ war Cloudflare, nicht die Anmeldung (25. Dezember 2026)
 
 **Vom Nutzer gemeldet**, und die Ursache lag nicht dort, wo die Meldung hinzeigte.

@@ -290,9 +290,9 @@
         ${kann('weitertraining') ? `<div class="row2">
           <label class="field"><span>${kann('pause') ? '10.' : '9.'} Gleich mehrmals rückwirkend prüfen</span>
             <select id="trWeiterAn">
-              <option value="0" selected>aus – nur das gewöhnliche Training</option>
+              <option value="0">aus – nur das gewöhnliche Training</option>
               <option value="1">an – im Anschluss automatisch</option>
-              <option value="2">an, und mit mehreren Einteilungen prüfen</option>
+              <option value="2" selected>an, und mit mehreren Einteilungen prüfen</option>
             </select>
             <small class="hint">Der Prüfteil des gewöhnlichen Trainings ist <b>eine</b> Stichprobe. Steht
               dieser Schalter auf „an“, wird nach dem Training sofort der Zeitraum in mehrere Fenster
@@ -302,7 +302,8 @@
               Schalter auf „an“, wird im Anschluss an die Automatik geprüft.<br><br>
               <b>„Mit mehreren Einteilungen“</b> rechnet die Prüfung acht Mal – die Fensterzahl von 2 bis 6
               und die Rundenzahl von 1 bis 4 – und stellt die Ergebnisse nebeneinander. Es wird dabei
-              <b>nicht</b> die beste Einteilung gesucht und es gibt keinen Sieger: Die Fensterzahl ist
+              am Ende ein <b>Gesamturteil über alle acht</b> gebildet – zusammengelegt, nicht
+              ausgesucht. Die günstigste Einteilung herauszupicken gibt es nicht: Die Fensterzahl ist
               keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts, und wer sich davon
               die günstigste aussucht, hat nicht gemessen, sondern ausgewählt. Der Nutzen ist ein anderer:
               Du siehst, ob das Urteil überhaupt trägt oder nur an der Einteilung hing. Das dauert
@@ -2024,7 +2025,22 @@
       start: r.start, einsatz: Math.min(r.gesamt || r.einsatz * r.stufen, r.start),
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
       lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
+      // ── Der ganze gefundene Agent, nicht nur zwei Zahlen davon ──
+      // Bis zum 25.12.2026 gingen nur Notbremse und Verkaufsanteil mit; alles andere lief auf
+      // dem Vorgabewert, und die Kauffreude schickte die Oberfläche zwar mit, der Server las sie
+      // aber nicht. Die Prüfung prüfte damit einen ANDEREN Agenten als den im Bericht – und das
+      // war der Hauptgrund, warum sie wenig brachte.
       kauffreude: r.kaufFreude ?? kaufFreude(),
+      stufen: r.stufen || r.stufenZahl || 4,
+      rasterWeite: r.raster?.weite ?? 1,
+      stufenProfil: r.stufenProfil || 'gleich',
+      mitnahmeProzent: r.mitnahme?.prozent ?? 0,
+      mitnahmeAnteil: r.mitnahme?.anteil ?? 100,
+      mindestHalten: r.halten?.takte ?? 0,
+      sturmFaktor: r.sturm?.faktor ?? 0,
+      sturmRaus: !!(r.sturm?.raus),
+      bremsBezug: r.bremse?.bezug || 'einstand',
+      pause: r.pause ?? 0,
       runden, fenster,
     });
   }
@@ -2102,6 +2118,54 @@
 
   /// Die Fächer-Tafel. Wächst mit – nach jedem fertigen Durchlauf neu gezeichnet, damit man bei
   /// acht Läufen nicht minutenlang auf ein leeres Feld schaut.
+  /* Ein Gesamturteil aus allen Einteilungen.
+
+     Gefragt war „das beste ermitteln“. Die beste Einteilung AUSZUSUCHEN geht nicht – die
+     Fensterzahl ist keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts, und
+     wer sich davon die günstigste heraussucht, hat nicht gemessen, sondern ausgewählt. Was aber
+     sehr wohl geht und die eigentliche Frage beantwortet: alle Einteilungen ZUSAMMENLEGEN und
+     eine einzige Zahl daraus machen.
+
+     Als Messfehler dient hier nicht die Streuung innerhalb einer Einteilung, sondern die Spanne
+     ZWISCHEN ihnen. Der Grund: Die acht Durchläufe sehen alle dieselben Kurse, nur anders
+     geschnitten – sie sind nicht unabhängig, und ihre Fehler zusammenzurechnen, als wären sie es,
+     würde die Genauigkeit erfinden. Die Spanne dagegen sagt genau das, wofür diese Ansicht da
+     ist: ob das Urteil trägt oder nur an der Einteilung hing. */
+  function gesamtUrteil(fertig) {
+    if (!fertig || fertig.length < 2) return '';
+    const m = fertig.map(x => x.mittel);
+    const schnitt = m.reduce((a, b) => a + b, 0) / m.length;
+    const tief = Math.min(...m), hoch = Math.max(...m);
+    const einig = tief > 0 || hoch < 0;
+    const groesserAlsFehler = fertig.every(x => Math.abs(x.mittel) > (x.fehler ?? 0));
+    const satz = !einig
+      ? `Das Urteil <b>hängt an der Einteilung</b>: Je nachdem, wie der Zeitraum geschnitten wird,
+         liegt der Lerner vorn oder hinten (${proz(tief)} bis ${proz(hoch)} Prozentpunkte). Damit ist
+         die Frage nicht beantwortet, sondern widerlegt – über dieses Papier in diesem Takt lässt
+         sich aus diesen Kursen nichts Belastbares sagen.`
+      : schnitt > 0
+        ? (groesserAlsFehler
+          ? `Das Urteil <b>trägt</b>: In jeder der ${nf(0).format(m.length)} Einteilungen liegt der Lerner
+             vorn, und zwar jedes Mal um mehr als den eigenen Messfehler. Im Schnitt
+             ${proz(schnitt)} Prozentpunkte, über alle Einteilungen zwischen ${proz(tief)} und
+             ${proz(hoch)}. Mehr als „es hat in der Vergangenheit mehrfach funktioniert“ ist damit
+             trotzdem nicht gesagt.`
+          : `In allen ${nf(0).format(m.length)} Einteilungen liegt der Lerner vorn, im Schnitt
+             ${proz(schnitt)} Prozentpunkte (${proz(tief)} bis ${proz(hoch)}). Das Vorzeichen ist also
+             stabil – aber in mindestens einer Einteilung ist der Vorsprung kleiner als ihr eigener
+             Messfehler. Ein Hinweis, keine Gewissheit.`)
+        : `Das Urteil trägt, fällt aber <b>gegen</b> den Lerner: In allen
+           ${nf(0).format(m.length)} Einteilungen liegt er hinter dem bloßen Halten, im Schnitt
+           ${proz(schnitt)} Prozentpunkte (${proz(tief)} bis ${proz(hoch)}). Bei diesem Wertpapier in
+           diesem Takt war Kaufen und Liegenlassen besser – und das ist kein Grund, weiterzusuchen.`;
+    return `<div class="lernbox" style="margin:0 0 12px"><p style="margin:0"><b>Gesamturteil über alle
+      ${nf(0).format(m.length)} Einteilungen.</b> ${satz}</p>
+      <p class="muted" style="margin:8px 0 0">Zusammengelegt, nicht ausgesucht: Die günstigste
+      Einteilung herauszupicken wäre keine Messung mehr. Als Spanne steht deshalb der Unterschied
+      <i>zwischen</i> den Einteilungen – die acht Durchläufe sehen dieselben Kurse, nur anders
+      geschnitten, und sind deshalb nicht unabhängig voneinander.</p></div>`;
+  }
+
   function faecherZeigen(fertig, plan, bisher, fGew, rGew, fehler) {
     const ziel = $('#trFaecher');
     if (!ziel) return;
@@ -2112,13 +2176,15 @@
     const reihe = (titel, zeilen) => !zeilen.length ? '' : `
       <h3 class="probe-h3">${esc(titel)}</h3>
       <div class="table-wrap"><table class="tbl">
-        <tr><th>Fenster</th><th>Runden</th><th class="r">vorn in</th><th class="r">Ø gegen Halten</th></tr>
+        <tr><th>Fenster</th><th>Runden</th><th class="r">vorn in</th><th class="r">Ø gegen Halten</th>
+          <th class="r">Messfehler</th></tr>
         ${zeilen.map(x => `<tr${x.fenster === fGew && x.runden === rGew ? ' class="gewaehlt"' : ''}>
           <td>${nf(0).format(x.fenster)}${x.fenster === fGew && x.runden === rGew ? ' ✓' : ''}</td>
           <td>${nf(0).format(x.runden)}</td>
           <td class="r">${nf(0).format(x.besser)} von ${nf(0).format(x.fenster)}</td>
           <td class="r ${klasse(x.mittel)}">${proz(x.mittel)}<br>
-            <span class="muted">Prozentpunkte</span></td></tr>`).join('')}
+            <span class="muted">Prozentpunkte</span></td>
+          <td class="r muted">±${nf(2).format(x.fehler ?? 0)}</td></tr>`).join('')}
       </table></div>`;
 
     // Das eigentliche Urteil steht nicht in einer einzelnen Zeile, sondern in der Spannweite.
@@ -2137,13 +2203,15 @@
         : 'Er wechselt das Vorzeichen, je nachdem wie man schneidet. Dann trägt das Ergebnis nicht: Was die '
           + 'erste Prüfung gesagt hat, war die Einteilung und nicht das Papier.'}${
         alleVorn ? ' In jeder Prüfung lag der Lerner in der Mehrzahl der Fenster vorn.'
-        : alleHinten ? ' In keiner einzigen Prüfung lag er in der Mehrzahl der Fenster vorn.' : ''}</p>`;
+        : alleHinten ? ' In keiner einzigen Prüfung lag er in der Mehrzahl der Fenster vorn.' : ''}
+        <span class="muted">Dieser Satz zählt noch ab; entschieden wird oben über den Mittelwert.</span></p>`;
     }
 
     ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Mehrere Einteilungen geprüft</h2>
         <span class="muted">${nf(0).format(fertig.length)} von ${nf(0).format(plan.length)} gerechnet</span></div>
       ${fehler ? `<p class="neg">Abgebrochen: ${esc(fehler)}</p>` : lauf}
+      ${bisher >= plan.length ? gesamtUrteil(fertig) : ''}
       ${reihe('Fensterzahl durchvariiert (Runden ' + rGew + ')', fertig.filter(x => x.reihe === 'Fenster'))}
       ${reihe('Rundenzahl durchvariiert (Fenster ' + fGew + ')', fertig.filter(x => x.reihe === 'Runden'))}
       ${schluss}
