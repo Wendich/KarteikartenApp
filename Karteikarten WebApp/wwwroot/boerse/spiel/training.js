@@ -98,6 +98,16 @@
     return Number.isFinite(v) ? Math.min(50, Math.max(0, v)) : 0;
   }
 
+  /// Startwerte für Stufenzahl und Rasterweite. Beide werden mitgesucht; das hier ist der Anker.
+  function stufenWert() {
+    const v = parseInt($('#trStufen')?.value, 10);
+    return Number.isFinite(v) ? Math.min(8, Math.max(1, v)) : 4;
+  }
+  function rasterWert() {
+    const v = parseFloat(($('#trRaster')?.value || '1').replace(',', '.'));
+    return Number.isFinite(v) && v > 0 ? Math.min(4, Math.max(0.2, v)) : 1;
+  }
+
   function rechenzeit() {
     const v = parseInt($('#trZeit')?.value, 10);
     return Number.isFinite(v) ? Math.min(300, Math.max(20, v)) : 20;
@@ -304,6 +314,19 @@
           ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Stufenzahl</span>
+            <input id="trStufen" type="number" min="1" max="8" step="1" value="4">
+            <small class="muted">Auf so viele Stufen wird der Einsatz verteilt – er kauft
+              gestaffelt nach. Eine Stufe heißt: alles auf einmal, und die Gebühr fällt genau
+              einmal an. <b>Startwert, kein Festwert</b>: Die Suche probiert 1 bis 8 durch, und
+              bei Gleichstand gewinnt deine Zahl.</small></label>
+          <label class="field"><span>Rasterweite</span>
+            <input id="trRaster" type="number" min="0.2" max="4" step="0.05" value="1">
+            <small class="muted">Wie fein der Lerner den Markt einteilt. 1 heißt: die Grenzen
+              liegen dort, wo dieses Papier sie selbst hinlegt. Kleiner heißt feiner, größer
+              gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
         </div>
         <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
           <input id="trZeit" type="range" min="20" max="300" step="10" value="20">
@@ -757,12 +780,14 @@
             symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
             rechenzeit: rechenzeit(),
+        stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
           })
         : await api.post('/api/agent/automatik', {
             symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
             rechenzeit: rechenzeit(),
+        stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
@@ -818,6 +843,11 @@
     // Die Einsatzhöhe sucht das Training mit. Ohne sie im Formular ließe sich das Ergebnis von
     // Hand nicht wiederholen – und genau das ist der Sinn der Übernahme.
     if (t && $('#trEinsatz') && t.gesamt > 0) $('#trEinsatz').value = inNum(Math.round(t.gesamt * 100) / 100);
+    // Stufenzahl und Rasterweite sucht das Training ebenfalls – auch sie gehören ins Formular,
+    // sonst ließe sich der Lauf von Hand nicht wiederholen.
+    if (t && $('#trStufen') && t.stufen > 0) $('#trStufen').value = String(t.stufen);
+    if (t && $('#trRaster') && t.raster && t.raster.weite > 0)
+      $('#trRaster').value = inNum(t.raster.weite);
     const art = $('#trPauseArt');
     if (art) {
       // Das Raster kennt nur „keine“ und „aus den Kursen“. Das Training kann eine eigene
@@ -926,6 +956,7 @@
         pause: pauseWert(),
         kauffreude: kaufFreude(),
         rechenzeit: rechenzeit(),
+        stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
       });
       T.ergebnis = r;
@@ -972,6 +1003,7 @@
         pause: pauseWert(),
         kauffreude: kaufFreude(),
         rechenzeit: rechenzeit(),
+        stufen: stufenWert(), rasterWeite: rasterWert(),
         jagd: jagdAn(), jagdZiel: jagdZiel(),
       });
       T.korb = r;
@@ -1256,7 +1288,44 @@
       </div>
       ${gebuehrenSatz(a, r)}
       ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
-      ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}`;
+      ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}
+      ${titel.startsWith('Prüfteil') ? gewichteBlock(r) : ''}`;
+  }
+
+  /* Welche Stellschraube den Prüfteil trägt. Gemessen auf der ERSTEN Hälfte des Prüfteils –
+     die zweite bleibt das Urteil und wird dafür nie angefasst. */
+  function gewichteBlock(r) {
+    const gw = r && r.gewichte;
+    if (!gw || !gw.length) return '';
+    const z = x => `${x >= 0 ? '+' : ''}${nf(2).format(x)}`;
+    const staerkste = Math.abs(gw[0].gewicht);
+    return `<details class="lernbox" style="margin-top:8px">
+      <summary><b>Welche Stellschraube den Prüfteil trägt</b> – die ${nf(0).format(gw[0].n)} besten
+        Einstellungen auf der ersten Hälfte des Prüfteils nachgerechnet</summary>
+      <p class="muted" style="margin-top:0">Jede Zeile teilt diese ${nf(0).format(gw[0].n)}
+        Einstellungen am Mittelwert der betreffenden Schraube: die mit dem größeren Wert gegen die
+        mit dem kleineren. <b>Gewicht</b> ist der Unterschied der beiden Durchschnitte in
+        Prozentpunkten – positiv heißt: mehr davon war besser.</p>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Stellschraube</th><th class="r">kleinere Hälfte</th><th class="r">größere Hälfte</th>
+          <th class="r">Gewicht</th></tr>
+        ${gw.map(x => `<tr${Math.abs(x.gewicht) === staerkste ? ' style="font-weight:600"' : ''}>
+          <td>${esc(x.name)}</td>
+          <td class="r ${klasse(x.klein)}">${z(x.klein)} %</td>
+          <td class="r ${klasse(x.gross)}">${z(x.gross)} %</td>
+          <td class="r ${klasse(x.gewicht)}">${z(x.gewicht)}</td></tr>`).join('')}
+      </table></div>
+      <p class="muted"><b>Das ist kein Rezept, sondern eine Rangfolge.</b> Es sind
+        ${nf(0).format(gw[0].n)} Punkte; Unterschiede von ein, zwei Punkten entstehen dabei
+        ständig von selbst. Brauchbar ist die Reihenfolge – welche Schraube überhaupt etwas
+        bewegt –, nicht der Zahlenwert. Stehen alle Gewichte nahe null, liegt es an keiner
+        einzelnen Schraube, sondern am Papier, am Takt oder am Zeitraum; dann hilft kein
+        Nachstellen, sondern ein anderer Lauf.</p>
+      <p class="muted"><b>Warum nicht auf dem ganzen Prüfteil?</b> Weil er dann keiner mehr wäre.
+        Wer alle Einstellungen auf der Zahl nachrechnet, die hinterher das Urteil sein soll, hat
+        sie verbraucht. Deshalb läuft das hier auf der ersten Hälfte, und das Urteil oben steht
+        auf der zweiten, die davon nichts gesehen hat.</p>
+    </details>`;
   }
 
   /* Die beiden Hälften des Prüfteils nebeneinander. Das ist die ehrlichste Auskunft im ganzen

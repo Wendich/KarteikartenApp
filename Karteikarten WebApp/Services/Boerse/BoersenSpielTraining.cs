@@ -458,7 +458,8 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct TrainingStellung(
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
-        double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0);
+        double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0,
+        int Stufen = TrainingStufen, double RasterWeite = 1);
 
     /// <summary>Liest die Stellschrauben aus dem Anfragekörper – für alle Trainings dieselbe Prüfung.</summary>
     private static TrainingStellung StellungLesen(JsonObject d)
@@ -481,8 +482,15 @@ public sealed partial class BoersenSpiel
         var jagd = d["jagd"] is JsonValue jv && jv.TryGetValue<bool>(out var jb) && jb;
         var jagdZiel = Math.Clamp(
             Zahl(d["jagdZiel"], "Jagd-Ziel", pflicht: false, positiv: false) ?? 0, 0, 50);
+        // Stufenzahl und Rasterweite sind STARTWERTE, keine Festlegungen: Die Suche probiert
+        // weiterhin die ganze Leiter durch. Was der Nutzer hier einträgt, ist der Anker der
+        // Sparsamkeitsregel – bei Gleichstand gewinnt sein Wert, nicht irgendein gefundener.
+        var stufen = (int)Math.Clamp(
+            Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen, 1, 8);
+        var rasterWeite = Math.Clamp(
+            Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) ?? 1, 0.2, 4);
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
-            rechenzeit, jagd, jagdZiel);
+            rechenzeit, jagd, jagdZiel, stufen, rasterWeite);
     }
 
     /// <summary>
@@ -582,6 +590,10 @@ public sealed partial class BoersenSpiel
         /// Auswertung in einer anderen Methode sitzt und die Suche sonst ihre Signatur ändern
         /// müsste. Wird nur von der Jagd geschrieben, und die läuft einmal je Anfrage.
         /// </summary>
+        /// <summary>Die Gewichtsrechnung – siehe <c>Gewichte</c>. Liegt hier aus demselben Grund
+        /// wie die Jagd-Zahlen: Die Auswertung sitzt in einer anderen Methode.</summary>
+        public (string Name, double Gewicht, double Klein, double Gross, int N)[] Gewichte { get; set; } = [];
+
         public int JagdRunden { get; set; }
         public bool JagdErreicht { get; set; }
         public double JagdBest { get; set; }
@@ -653,7 +665,11 @@ public sealed partial class BoersenSpiel
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         // Takt aus Services/Boerse/BoersenTakt.cs – fest („1d“, „60m“) oder eigene Zahl („4h“, „3d“).
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
-        var einsatz = Math.Round(gesamt / TrainingStufen, 2);
+        // Die Stufenzahl steht im selben Anfragekörper; hier wird sie nur gebraucht, um den
+        // Betrag je Stufe auszurechnen. Dieselbe Klammer wie in StellungLesen.
+        var stufenZahl = (int)Math.Clamp(
+            Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen, 1, 8);
+        var einsatz = Math.Round(gesamt / stufenZahl, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
 
         var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
@@ -818,7 +834,7 @@ public sealed partial class BoersenSpiel
         {
             var (k, b, anteil, vergleich) = plan[i];
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, k.Q, g.Start, g.Einsatz,
-                TrainingStufen, b.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, anteil, g.Grund, pause,
+                e.Stufen, b.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, anteil, g.Grund, pause,
                 g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug);
             zeilen[i] = new BremsZeile(k.Name, k.Q, k.Abgeleitet, b, anteil, lauf, vergleich);
         });
@@ -947,11 +963,16 @@ public sealed partial class BoersenSpiel
         var grob = StufenLaeufe(g, e, pause, [.. from b in basis
             from pr in BoersenStufen.Profile
             from f in HoehenFaktoren
+            // Die Weiten sind VIELFACHE der eingestellten, nicht absolute Zahlen: Trägt jemand
+            // 0,24 ein, tastet die Suche um 0,24 herum ab und nicht um 1 herum. Bei der Vorgabe 1
+            // kommt dasselbe heraus wie vorher.
             from w in RasterWeiten
             // Die Gewinnmitnahme kostet hier wenig: Sie ändert nichts an der Gebühr, also auch
             // nichts an den gelernten Tabellen – es ist nur ein weiterer Durchlauf, kein Lernen.
             from mn in MitnahmeVarianten(g.Analyse)
-            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false, w, TrainingStufen, mn)]);
+            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false,
+                Math.Round(Math.Clamp(w * (e.RasterWeite > 0 ? e.RasterWeite : 1), 0.1, 6), 3),
+                e.Stufen, mn)]);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
         var spitze = BoersenWahl.WaehlenOhneReisswolf(grob, z => Streng(z, g), z => Abw(z, e), Reiss);
@@ -1163,6 +1184,76 @@ public sealed partial class BoersenSpiel
         return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
     }
 
+    /// <summary>So viele der besten Zeilen gehen in die Gewichtsrechnung.</summary>
+    private const int GewichteProbe = 24;
+
+    /// <summary>
+    /// Welche Stellschraube den Prüfteil trägt – gemessen auf der <b>ersten Hälfte</b> des
+    /// Prüfteils, nie auf der zweiten.
+    ///
+    /// <para>Für jede Stellschraube werden die geprüften Zeilen am Mittelwert geteilt: die mit
+    /// dem größeren Wert gegen die mit dem kleineren. Der Unterschied der beiden Durchschnitte
+    /// ist das „Gewicht“ – um so viele Prozentpunkte steht die Gruppe mit dem größeren Wert
+    /// besser oder schlechter da.</para>
+    ///
+    /// <para><b>Das ist kein Beweis und kein Rezept.</b> Es sind zwei Dutzend Punkte, aus denen
+    /// sich eine Richtung ablesen lässt; zufällige Unterschiede von ein, zwei Punkten entstehen
+    /// dabei ständig. Brauchbar ist die Liste als Rangfolge – welche Schraube überhaupt etwas
+    /// bewegt –, nicht als Zahlenwert. Gerechnet wird auf der ERSTEN Hälfte des Prüfteils; die
+    /// zweite bleibt unberührt und bleibt das Urteil.</para>
+    /// </summary>
+    private (string Name, double Gewicht, double Klein, double Gross, int N)[] Gewichte(
+        TrainingGrundlage g, StufenZeile[] zeilen)
+    {
+        if (zeilen.Length < 6) return [];
+        var beste = zeilen.OrderByDescending(z => Streng(z, g)).Take(GewichteProbe).ToArray();
+        var pruef = new double[beste.Length];
+        Parallel.For(0, beste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+        {
+            var z = beste[i];
+            var st = StufenStart(g, z.Faktor);
+            var lauf = TrainingSpielen(g.S, g.Kerzen, g.Grenze, g.PruefMitte, z.Q, st, z.Einsatz,
+                z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, z.VerkaufAnteil,
+                g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
+                g.Tabellen(z.Q, z.Einsatz, z.Weite), z.Bremse.Bezug, z.Profil,
+                z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Halten, z.SturmFaktor, z.SturmRaus);
+            pruef[i] = st > 0 ? (lauf.Endwert / st - 1) * 100 : 0;
+        });
+
+        (string, double, double, double, int)? Eine(string name, Func<StufenZeile, double> wert)
+        {
+            var w = beste.Select(wert).ToArray();
+            var mitte = w.Average();
+            var gross = Enumerable.Range(0, w.Length).Where(k => w[k] > mitte).Select(k => pruef[k]).ToArray();
+            var klein = Enumerable.Range(0, w.Length).Where(k => w[k] <= mitte).Select(k => pruef[k]).ToArray();
+            // Unter drei Zeilen je Seite ist der Vergleich keiner – dann stand die Schraube in
+            // dieser Auswahl ohnehin fast überall gleich.
+            if (gross.Length < 3 || klein.Length < 3) return null;
+            return (name, gross.Average() - klein.Average(), klein.Average(), gross.Average(), w.Length);
+        }
+
+        var liste = new[]
+        {
+            Eine("Einsatzhöhe", z => z.Faktor),
+            Eine("Notbremse (Abstand)", z => z.Bremse.Prozent),
+            Eine("Rasterweite", z => z.Weite),
+            Eine("Stufenzahl", z => z.Stufen),
+            Eine("Verkaufsanteil", z => z.VerkaufAnteil),
+            Eine("Kauffreude", z => z.KaufFreude),
+            Eine("Mindesthaltedauer", z => z.Halten),
+            Eine("Pause", z => z.Pause),
+            Eine("Gewinnmitnahme", z => z.Mitnahme.Prozent),
+            Eine("Sturmwarnung", z => z.SturmFaktor),
+            Eine("Lernfenster", z => z.Q.Lernfenster),
+            Eine("Durchgänge", z => z.Q.Episoden),
+            Eine("Weitblick", z => z.Q.Weitblick > 0 ? z.Q.Weitblick : BoersenQAgent.WeitblickFest),
+        };
+        return [.. liste.Where(x => x is not null).Select(x => x!.Value)
+            .Select(x => (x.Item1, Math.Round(x.Item2, 2), Math.Round(x.Item3, 2),
+                Math.Round(x.Item4, 2), x.Item5))
+            .OrderByDescending(x => Math.Abs(x.Item2))];
+    }
+
     /// <summary>
     /// Die strenge Zahl: die schlechtere aus ganzem Lernteil und dem <b>mittleren</b> der drei
     /// Drittel. Nach ihr wird ausgewählt, nicht nach dem Gesamtergebnis.
@@ -1178,7 +1269,11 @@ public sealed partial class BoersenSpiel
             z.Profil != "gleich", z.Faktor, z.VerkaufAnteil, e.VerkaufAnteil)
         // Auch eine andere Rasterweite ist eine Abweichung: Bei gleichem Ergebnis gewinnt die
         // Einteilung mit ungefähr gleich vollen Klassen, weil sie keine Annahme enthält.
-        + Math.Abs(z.Weite - 1)
+        + Math.Abs(z.Weite - (e.RasterWeite > 0 ? e.RasterWeite : 1))
+        // Und die Stufenzahl ebenso: Bei gleichem Ergebnis gewinnt die, die der Nutzer eingetragen
+        // hat. Durch acht geteilt, damit eine Stufe mehr etwa so schwer wiegt wie ein Achtel
+        // Rasterweite – sonst entschiede allein sie.
+        + Math.Abs(z.Stufen - e.Stufen) / 8.0
         // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist ausdrücklich
         // eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich auslöst, kostet
         // Gebühr. Sie muss sich gegen „aus“ beweisen.
@@ -1769,6 +1864,12 @@ public sealed partial class BoersenSpiel
             // „such“ ist die, in die die Jagd sehen darf; „schluss“ ist die, die sie nie sieht.
             // Ohne Jagd sind es einfach zwei unabhängige Prüfungen: Stehen sie verschieden da,
             // hängt das Ergebnis an einer Stelle und nicht an der Einstellung.
+            // Welche Stellschraube den Prüfteil trägt – siehe Gewichte(). Gemessen auf der
+            // ersten Hälfte des Prüfteils, das Urteil bleibt die zweite.
+            gewichte = g.Gewichte.Select(x => new
+            {
+                name = x.Name, gewicht = x.Gewicht, klein = x.Klein, gross = x.Gross, n = x.N,
+            }),
             haelften = new
             {
                 suchErtrag = Math.Round(Pct(suchPruef), 2),

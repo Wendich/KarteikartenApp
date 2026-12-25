@@ -171,7 +171,11 @@ public sealed partial class BoersenSpiel
 
         // ── Je Papier ausmessen – nur auf dem Lernteil ──
         var grenze = beginn + handelbar * 2 / 3;
-        var teilEinsatz = Math.Max(1, Math.Round(gesamt / symbole.Length / TrainingStufen, 2));
+        // Dieselbe Klammer wie in StellungLesen; hier nur gebraucht, um den Betrag je Stufe
+        // auszurechnen, mit dem die Kursanalyse die Gebühr abschätzt.
+        var stufenZahl = (int)Math.Clamp(
+            Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen, 1, 8);
+        var teilEinsatz = Math.Max(1, Math.Round(gesamt / symbole.Length / stufenZahl, 2));
         var papiere = symbole.Select((sym, p) => new KorbRoh(sym, roh[p].Meta.Name, roh[p].Meta.Type ?? "",
             reihen[p], BoersenQAgent.Grundlagen(reihen[p]),
             BoersenKursAnalyse.Rechnen(reihen[p], beginn, grenze, takt, Gebuehr(s, teilEinsatz) / teilEinsatz,
@@ -281,7 +285,7 @@ public sealed partial class BoersenSpiel
                 // damit auch die Tabellen nicht – es ist nur ein weiterer Durchlauf.
                 from mn in mitnahmen
                 select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein, w,
-                    TrainingStufen, mn.Pct, mn.Anteil, e.KaufFreude)];
+                    e.Stufen, mn.Pct, mn.Anteil, e.KaufFreude)];
 
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
             HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
@@ -367,7 +371,9 @@ public sealed partial class BoersenSpiel
             BoersenWahl.Streng(Ertr(g, x.F, x.L), zweite.TryGetValue(x.F, out var h) ? h : Ertr(g, x.F, x.L));
         double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
             f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil)
-            + Math.Abs(f.RasterWeite - 1)
+            + Math.Abs(f.RasterWeite - (e.RasterWeite > 0 ? e.RasterWeite : 1))
+            // Und die Stufenzahl: Bei gleichem Ergebnis gewinnt die eingetragene.
+            + Math.Abs(f.Stufen - e.Stufen) / 8.0
             // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist
             // ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich
             // auslöst, kostet Gebühr. Sie muss sich also gegen „aus“ beweisen, nicht nur gegen
@@ -513,7 +519,7 @@ public sealed partial class BoersenSpiel
                     Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20, Weitblick = w,
                 };
                 var endwert = TrainingSpielen(g.S, roh.Kerzen, g.Beginn, g.Grenze, q, g.TeilStart, g.TeilEinsatz,
-                    TrainingStufen, e.Verlust, roh.Typ, g.Takt.MaxLernen, e.VerkaufAnteil, roh.Grund, pause,
+                    e.Stufen, e.Verlust, roh.Typ, g.Takt.MaxLernen, e.VerkaufAnteil, roh.Grund, pause,
                     kaufFreude: e.KaufFreude, modelle: g.Tabellen(p, q)).Endwert;
                 var name = TrainingWeitblicke(g.Takt).Length > 1 ? $"{k.Name}, Weitblick {w}" : k.Name;
                 if (beste is null || endwert > beste.Value.Endwert) beste = (name, q, k.Abgeleitet, endwert);
@@ -584,7 +590,7 @@ public sealed partial class BoersenSpiel
         KorbFein? fein = null) =>
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
             g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
-            fein?.Stufen ?? TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
+            fein?.Stufen ?? e.Stufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
             // −1 heißt: die eingestellte. Nur so kann 0 („aus“) ein eigener, suchbarer Wert sein –
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
             fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,

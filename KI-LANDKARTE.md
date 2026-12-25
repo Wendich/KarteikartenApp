@@ -2356,6 +2356,30 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Stufenzahl und Rasterweite im Formular (25. Dezember 2026)
+
+Beide waren vorher nicht eingebbar: `TrainingStufen = 4` war eine **Konstante**, die Rasterweite
+startete fest bei 1. Jetzt liest `StellungLesen` `stufen` (1–8) und `rasterWeite` (0,2–4).
+
+**Es sind Startwerte, keine Festlegungen.** Die Suche probiert weiter die ganze Leiter durch; was
+eingetragen ist, wird zum **Anker der Sparsamkeitsregel**: `Abw` misst jetzt
+`|z.Weite − e.RasterWeite|` statt `|z.Weite − 1|` und zusätzlich `|z.Stufen − e.Stufen| / 8`. Und
+die Weiten im Grobraster sind **Vielfache** der eingestellten, keine absoluten Zahlen – bei der
+Vorgabe 1 bleibt alles wie vorher.
+
+### Gewichte: welche Stellschraube den Prüfteil trägt (25. Dezember 2026)
+
+`Gewichte()` in `BoersenSpielTraining.cs` rechnet die `GewichteProbe = 24` besten Zeilen auf der
+**ersten Hälfte** des Prüfteils nach und teilt sie je Stellschraube am Mittelwert: große Werte
+gegen kleine. Der Unterschied der Durchschnitte ist das „Gewicht“.
+
+**Warum nicht auf dem ganzen Prüfteil:** Weil er dann keiner mehr wäre. Wer alle Einstellungen auf
+der Zahl nachrechnet, die hinterher das Urteil sein soll, hat sie verbraucht. Es ist dieselbe
+Teilung wie bei der Jagd (`PruefMitte`), und sie ist genau dafür da.
+
+Die Liste ist eine **Rangfolge, kein Rezept**: 24 Punkte, Unterschiede von ein, zwei Punkten
+entstehen von selbst. Stehen alle Gewichte nahe null, liegt es an keiner einzelnen Schraube.
+
 ### Die Automatik übernahm die falschen Werte (25. Dezember 2026)
 
 `autoUebernehmen` schrieb den **Raster-Sieger** ins Formular. Das Raster findet aber nur vier
