@@ -180,6 +180,7 @@ function renderView() {
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Schnell-Training (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
+  if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter Auto-Sätze (autosaetze.js)
 }
 
 /* ───────── Chart (SVG) ───────── */

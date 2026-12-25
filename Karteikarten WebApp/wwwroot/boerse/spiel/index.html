@@ -28,6 +28,7 @@
   <!-- Der Reiter wird von fonds.js eingeblendet, sobald der Server Fonds kennt (BoersenSpiel.Koennen).
        Die Oberfläche geht mit dem Hauptzweig sofort live, der Serverteil erst beim Deploy – bis dahin
        gäbe es hier nur einen Reiter, der nichts speichern kann. -->
+  <button data-view="autosaetze" id="autoSaetzeTab" style="display:none">Auto-Sätze</button>
   <button data-view="fonds" id="fondsTab" style="display:none">Fonds <span class="badge" id="fondsCount"></span></button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
@@ -238,6 +239,7 @@
   <section class="view" id="v-training"></section>
 
   <!-- FONDS: aufgehobenes Kaufverhalten aus dem Schnell-Training (fonds.js) -->
+  <section class="view" id="v-autosaetze"></section>
   <section class="view" id="v-fonds"></section>
 
   <!-- KI-AGENT -->
@@ -801,6 +803,7 @@
 <script src="agent.js"></script>
 <script src="training.js"></script>
 <script src="fonds.js"></script>
+<script src="autosaetze.js"></script>
 <script src="firma.js"></script>
 </body>
 </html>

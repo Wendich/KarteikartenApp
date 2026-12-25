@@ -1,0 +1,311 @@
+'use strict';
+/* Börsenspiel – Reiter „Auto-Sätze“: Sätze für den KI-Agenten erzeugen lassen.
+
+   Du sagst Wertpapier, Zeitraum, Takt und wie viel Geld eine Stufe bekommt. Der Server
+   (Services/Boerse/BoersenSpielMischer.cs, Betriebsart „mix“) probiert daraufhin *vollständige
+   Pläne* durch – Gewinnziel, Verlustgrenze, Nachkauf-Abstand, Messlatte, Nachkauf-Einsatz,
+   Schnellverkauf, Stufenzahl und Verkaufsanteil, alles kreuzweise. Nicht geraten, sondern in
+   festen Schrittweiten abgeschritten: vier Raster von „grob“ (ein paar tausend Pläne) bis
+   „sehr fein“ (knapp drei Millionen). Am Ende stehen drei fertige Vorlagen mit ausgeschriebenen
+   Sätzen, wie sie der Agent versteht.
+
+   Das gab es schon, aber versteckt: als Knopf im Antrainieren-Kasten *innerhalb* des
+   Agenten-Dialogs – man musste also erst einen Agenten anlegen, um Sätze für ihn zu suchen.
+   Hier steht es für sich.
+
+   Ehrlich bleiben, wie überall im Spiel: Die Vorlage mit dem größten Ertrag ist die, die am
+   ehesten nur die Vergangenheit auswendig gelernt hat. Empfohlen wird deshalb die, die in jedem
+   Drittel des Lernteils bestanden hat, und beurteilt wird am Prüfteil, den die Auswahl nie
+   gesehen hat.
+
+   Nutzt die Hilfen aus app.js ($, $$, esc, api, money, parseNum, toast, refresh, setView, base,
+   cs, nf, dt, S) und window.probelaufFuellen aus agent.js. */
+(() => {
+  const A = { symbol: null, name: null, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null };
+
+  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'],
+    [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
+  const TAKTE = [['60m', '1 Stunde'], ['4h', '4 Stunden'], ['12h', '12 Stunden'],
+    ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']];
+  const RASTER = [
+    ['', 'automatisch – das feinste, das in ein paar Sekunden durchläuft'],
+    ['grob', 'grob – ein paar tausend Pläne, sofort fertig'],
+    ['mittel', 'mittel – rund 47.000 Pläne'],
+    ['fein', 'fein – rund 726.000 Pläne'],
+    ['sehr fein', 'sehr fein – knapp 3 Millionen Pläne, dauert am längsten'],
+  ];
+
+  const p1 = x => nf(1, 1).format(x ?? 0);
+  const proz = x => (x >= 0 ? '+' : '') + p1(x) + ' %';
+  const klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
+  const karte = (titel, wert, unten, cls = '') =>
+    `<div class="probe-karte"><div class="t">${esc(titel)}</div><div class="v ${cls}">${wert}</div>
+     <div class="sub">${unten}</div></div>`;
+
+  function aufbauen() {
+    const ziel = $('#v-autosaetze');
+    if (!ziel || ziel.dataset.fertig) return;
+    ziel.dataset.fertig = '1';
+    ziel.innerHTML = `
+    <div class="panel">
+      <div class="panel-head"><h2>Auto-Sätze</h2>
+        <span class="muted">Sätze für den KI-Agenten suchen lassen – <b>abgeschritten, nicht geraten</b></span></div>
+      <p class="muted" style="margin:0 0 14px">Der Agent handelt nach Sätzen, die du schreibst. Hier schreibt
+        sie das Programm: Es spielt <b>vollständige Pläne</b> auf alten Kursen durch – Gewinnziel,
+        Verlustgrenze, Nachkauf-Abstand, woran der Nachkauf gemessen wird, fester Nachkauf oder Anteil des
+        Bestands, Schnellverkauf nach einem Anstieg, Stufenzahl und Verkaufsanteil, alles kreuzweise
+        miteinander. Die Werte werden dabei in <b>festen Schrittweiten</b> abgeschritten; wie eng, bestimmst
+        du unten. Heraus kommen drei fertige Vorlagen mit ausgeschriebenen Sätzen.</p>
+
+      <form id="asForm" autocomplete="off" onsubmit="return false">
+        <label class="field"><span>1. Wertpapier</span>
+          <div class="search-box">
+            <input id="asSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. Siemens" autocomplete="off">
+            <div class="search-results" id="asTreffer"></div>
+          </div>
+          <small class="hint" id="asGewaehlt">Noch nichts gewählt</small></label>
+
+        <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
+          <div class="chips links" id="asJahre">${JAHRE.map(([j, n]) =>
+            `<button type="button" class="chip" data-j="${j}">${esc(n)}</button>`).join('')}</div>
+          <small class="hint">Die ersten zwei Drittel sind der Lernteil – dort wird gesucht. Das letzte
+            Drittel ist der Prüfteil, den die Auswahl nie zu sehen bekommt.</small></label>
+
+        <label class="field"><span>3. Takt</span>
+          <div class="chips links" id="asTakt">${TAKTE.map(([w, n]) =>
+            `<button type="button" class="chip" data-t="${w}">${esc(n)}</button>`).join('')}</div>
+          <small class="hint" id="asTaktInfo"></small></label>
+
+        <div class="row2">
+          <label class="field"><span>4. Einsatz je Stufe</span>
+            <div class="input-row"><input id="asEinsatz" type="text" inputmode="decimal" value="500">
+              <span class="unit">${esc(cs(base()))}</span></div>
+            <small class="hint">Die Stufenzahl sucht das Programm selbst (1 bis 8). Damit alle Pläne mit
+              demselben Geld antreten, wird mit einem Startguthaben für acht Stufen gerechnet – bei 500
+              also rund 4.200. <b>Zu kleine Stufen sind der häufigste Grund, warum nichts gefunden wird:</b>
+              Eine feste Gebühr wiegt bei 100 schwerer als bei 1.000.</small></label>
+
+          <label class="field"><span>5. Wie eng sollen die Schritte sein?</span>
+            <select id="asRaster">${RASTER.map(([w, n]) =>
+              `<option value="${esc(w)}" ${w === A.raster ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+            <small class="hint">Je enger das Raster, desto mehr Zwischenwerte werden ausprobiert – und desto
+              eher ist der beste Plan einer, der nur zufällig zur Vergangenheit passt. „Automatisch“ nimmt
+              das feinste Raster, das auf den 16 zugeteilten Kernen in Sekunden durchläuft; ein von Hand
+              gewähltes feineres wird nur genommen, solange es nicht ausufert.</small></label>
+        </div>
+
+        <div class="btns"><button class="btn big" id="asStart">Sätze erzeugen</button></div>
+      </form>
+    </div>
+    <div id="asErgebnis"></div>`;
+
+    waehlen();
+    let timer;
+    $('#asSuche').oninput = e => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      if (!q) { $('#asTreffer').innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        try {
+          const r = await api.get('/api/search?q=' + encodeURIComponent(q));
+          $('#asTreffer').innerHTML = r.length
+            ? r.map(x => `<div class="sr" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}"><div>
+                <div class="n">${esc(x.name)}</div><div class="muted">${esc(x.symbol)}</div></div>
+                <div class="m">${esc(x.type)}</div></div>`).join('')
+            : '<div class="sr muted">Nichts gefunden</div>';
+          $$('#asTreffer .sr[data-s]').forEach(el => el.onclick = () => {
+            A.symbol = el.dataset.s; A.name = el.dataset.n;
+            $('#asTreffer').innerHTML = ''; $('#asSuche').value = '';
+            waehlen();
+          });
+        } catch (err) { $('#asTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
+      }, 280);
+    };
+
+    $$('#asJahre .chip').forEach(b => b.onclick = () => { A.jahre = +b.dataset.j; waehlen(); });
+    $$('#asTakt .chip').forEach(b => b.onclick = () => { A.takt = b.dataset.t; waehlen(); });
+    $('#asRaster').onchange = () => { A.raster = $('#asRaster').value; };
+    $('#asStart').onclick = starten;
+  }
+
+  function waehlen() {
+    $('#asGewaehlt').textContent = A.symbol
+      ? `Gewählt: ${A.name} (${A.symbol})`
+      : 'Noch nichts gewählt – oben suchen';
+    $$('#asJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === A.jahre));
+    $$('#asTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === A.takt));
+    $('#asTaktInfo').textContent = /h$|^60m$/.test(A.takt)
+      ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, und jeder Handel kostet Gebühr. Die gefundenen '
+        + 'Sätze laufen im Spiel trotzdem auf Tageskursen – zum Ausprobieren gedacht.'
+      : 'Der Agent im Spiel schaut einmal am Tag nach. Zum Übernehmen passt der Tagestakt am besten.';
+  }
+
+  async function starten() {
+    if (A.laeuft) return;
+    if (!A.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    const einsatz = parseNum($('#asEinsatz').value);
+    if (!(einsatz >= 1)) { toast('Einsatz je Stufe fehlt', 'Mindestens 1', 'err'); return; }
+    A.laeuft = true;
+    $('#asStart').disabled = true;
+    $('#asErgebnis').innerHTML = `<div class="panel"><p class="muted">Es werden zehntausende bis Millionen
+      vollständige Pläne durchgespielt, jeder einmal über den ganzen Lernteil und einmal über jedes seiner
+      drei Drittel. Auf 16 Kernen dauert das ein bis sechs Sekunden.</p></div>`;
+    try {
+      const r = await api.post('/api/agent/antrainieren', {
+        symbol: A.symbol, art: 'mix',
+        jahre: A.jahre, takt: A.takt,
+        amount: einsatz, maxSteps: 4, verkaufAnteil: 100,
+        raster: A.raster || null,
+      });
+      A.ergebnis = r;
+      zeigen(r);
+    } catch (e) {
+      $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+    } finally {
+      A.laeuft = false;
+      $('#asStart').disabled = false;
+    }
+  }
+
+  /* Eine Vorlage: die Zahlen, die fertigen Sätze und die zwei Knöpfe darunter. */
+  function vorlage(titel, v, id, empfohlen, r) {
+    if (!v) return '';
+    const w = r.waehrung;
+    return `<h3 class="probe-h3">${empfohlen ? '★ ' : ''}${esc(titel)}</h3>
+      <p class="muted" style="margin:0 0 6px">${esc(v.warum)}</p>
+      <div class="probe-karten">
+        ${karte('Prüfteil – zählt', proz(v.pruefErtrag),
+          `Rückschlag ${p1(v.pruefRueckschlag)} %, ${nf(0).format(v.pruefHandel)} Handel`, klasse(v.pruefErtrag))}
+        ${karte('Lernteil', proz(v.lernErtrag),
+          `Rückschlag ${p1(v.lernRueckschlag)} %, ${nf(0).format(v.lernHandel)} Handel`, klasse(v.lernErtrag))}
+        ${karte('Schlechtestes Drittel', proz(v.schlechtestesDrittel),
+          'jedes Drittel des Lernteils einzeln', klasse(v.schlechtestesDrittel))}
+        ${karte('Gewinnziel', p1(v.ziel) + ' %', v.verlust > 0 ? `Verlustgrenze ${p1(v.verlust)} %` : 'keine Verlustgrenze')}
+        ${karte('Nachkauf ab', p1(v.nachkauf) + ' % tiefer',
+          v.aufLetztenKauf ? 'gemessen am letzten Kauf' : 'gemessen am Bezugskurs')}
+        ${karte('Stufen', nf(0).format(v.stufen), `höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
+        ${karte('Verkauf', nf(0).format(v.verkaufAnteil) + ' %',
+          v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
+        ${v.schnell ? karte('Schnellverkauf', esc(v.schnell), 'nach einem raschen Anstieg') : ''}
+      </div>
+      ${v.saetze?.length
+        ? `<div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>`
+        : '<p class="muted" style="margin:8px 0 0">Keine Sätze – dieser Plan handelt gar nicht.</p>'}
+      <div class="btns links">
+        <button type="button" class="btn small" data-as-agent="${id}">Als Agenten anlegen</button>
+        <button type="button" class="btn small ghost" data-as-probe="${id}">Im Probelauf nachrechnen</button>
+      </div>`;
+  }
+
+  function zeigen(r) {
+    const e = r.ergebnis;
+    const g = e.gleich || {};
+    $('#asErgebnis').innerHTML = `
+    <div class="panel">
+      <div class="panel-head"><h2>Vorschläge für ${esc(r.name || r.symbol)}</h2>
+        <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+
+      <p class="muted" style="margin:0 0 12px"><b>${nf(0).format(e.gerechnet)} vollständige Pläne</b> im Raster
+        „${esc(e.raster)}“ auf ${nf(0).format(e.kerne)} Kernen durchgespielt, in
+        ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Startguthaben ${money(e.start, r.waehrung)},
+        Einsatz ${money(r.einsatz, r.waehrung)} je Stufe. Lernteil ${nf(0).format(r.takteLernen)} Takte,
+        Prüfteil ${nf(0).format(r.taktePruefen)} Takte. „Nur halten“ hätte ${proz(r.haltenLern)} im Lernteil
+        und ${proz(r.haltenPruef)} im Prüfteil gebracht.${A.raster && e.raster !== A.raster
+          ? ` <b>Hinweis:</b> Gerechnet wurde im Raster „${esc(e.raster)}“ statt im gewünschten
+             „${esc(A.raster)}“ – das hätte hier zu lange gedauert.` : ''}</p>
+
+      ${r.hinweis ? `<p class="muted" style="margin:0 0 12px">${esc(r.hinweis)}</p>` : ''}
+
+      ${vorlage('Empfohlen', e.empfohlen, 'empfohlen', true, r)}
+      ${g.besteGleichEmpfohlen
+        ? '<p class="muted" style="margin-top:14px">Die Vorlage mit dem größten Ertrag ist dieselbe.</p>'
+        : vorlage('Größter Ertrag im Lernteil', e.besteErtrag, 'beste', false, r)}
+      ${g.ruhigGleichEmpfohlen
+        ? '<p class="muted" style="margin-top:14px">Die ruhigste Vorlage ist ebenfalls dieselbe.</p>'
+        : vorlage('Die ruhigste', e.ruhigste, 'ruhig', false, r)}
+
+      <h3 class="probe-h3">Was die hundert besten Pläne gemeinsam haben</h3>
+      <p class="muted" style="margin:-6px 0 8px">Das ist oft die nützlichere Auskunft als ein einzelner
+        Sieger: Worin sich die guten Pläne einig sind, ist eher eine Eigenschaft dieses Wertpapiers als
+        ein Zufall.</p>
+      <ul class="mix-gemeinsam">${(e.gemeinsam || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+
+      <h3 class="probe-h3">Die zwölf besten Pläne</h3>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th class="r">Ziel</th><th class="r">Verlustgrenze</th><th class="r">Nachkauf</th>
+          <th>gemessen an</th><th class="r">Stufen</th><th class="r">Verkauf</th>
+          <th class="r">Ertrag</th><th class="r">schlecht. Drittel</th><th class="r">Rückschlag</th></tr>
+        ${(e.tabelle || []).map((x, i) => `<tr${i === 0 ? ' class="gewaehlt"' : ''}>
+          <td class="r">${p1(x.ziel)} %</td>
+          <td class="r">${x.verlust > 0 ? p1(x.verlust) + ' %' : '–'}</td>
+          <td class="r">${p1(x.nachkauf)} %${x.anteil > 0 ? `<br><span class="muted">${nf(0).format(x.anteil)} % des Bestands</span>` : ''}</td>
+          <td class="muted">${x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
+          <td class="r">${nf(0).format(x.stufen)}</td>
+          <td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
+          <td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td>
+          <td class="r ${klasse(x.schlechtestesDrittel)}">${proz(x.schlechtestesDrittel)}</td>
+          <td class="r">${p1(x.rueckschlag)} %</td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Alle Zahlen dieser Tabelle stammen aus dem <b>Lernteil</b> – auf ihm wurde
+        gesucht, sie sind also geschönt. Liegen die Zeilen dicht beieinander, ist die Reihenfolge zwischen
+        ihnen Zufall; nimm dann die mit dem besten schlechtesten Drittel oder dem kleinsten Rückschlag.
+        Die ehrliche Zahl steht oben bei den Vorlagen unter „Prüfteil“.</small>
+    </div>`;
+
+    $$('#asErgebnis [data-as-agent]').forEach(b => b.onclick = () => anlegen(b.dataset.asAgent));
+    $$('#asErgebnis [data-as-probe]').forEach(b => b.onclick = () => probelauf(b.dataset.asProbe));
+    $('#asErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  const holen = id => {
+    const e = A.ergebnis?.ergebnis;
+    if (!e) return null;
+    return id === 'beste' ? e.besteErtrag : id === 'ruhig' ? e.ruhigste : e.empfohlen;
+  };
+
+  async function anlegen(id) {
+    const r = A.ergebnis;
+    const v = holen(id);
+    if (!r || !v) return;
+    if (!v.saetze?.length) { toast('Nichts anzulegen', 'Dieser Plan handelt gar nicht.', 'err'); return; }
+    try {
+      await api.post('/api/agent', {
+        symbol: r.symbol,
+        saetze: v.saetze,
+        amount: r.einsatz,
+        maxSteps: v.stufen,
+        verkaufAnteil: v.verkaufAnteil,
+        art: 'saetze',
+        mode: 'ask',
+        active: true,
+      });
+      await refresh();
+      toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
+      setView('agent');
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
+  /* Dieselben Werte in den Probelauf des Reiters „KI-Agent“ geben – dort steht das Formular schon. */
+  function probelauf(id) {
+    const r = A.ergebnis;
+    const v = holen(id);
+    if (!r || !v) return;
+    if (!window.probelaufFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
+    window.probelaufFuellen({
+      symbol: r.symbol, name: r.name,
+      saetze: v.saetze,
+      amount: r.einsatz, maxSteps: v.stufen, verkaufAnteil: v.verkaufAnteil, start: r.start,
+      von: r.grenze, bis: r.bis, takt: r.takt,
+      art: 'saetze',
+    });
+    toast('Werte in den Probelauf übernommen', 'Nur der Prüfteil – unten auf „Probelauf starten“ drücken', 'ok');
+  }
+
+  window.autoSaetzeAnzeigen = v => {
+    // Den Reiter gibt es erst, wenn der Server die wählbare Schrittweite kennt – wwwroot ist sofort
+    // live, der Serverteil erst nach dem Deploy.
+    const tab = $('#autoSaetzeTab');
+    if (tab) tab.style.display = kann('autosaetze') ? '' : 'none';
+    if (v === 'autosaetze') aufbauen();
+  };
+})();

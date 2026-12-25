@@ -1001,6 +1001,31 @@ deployen, dann mergen.
   `BoersenAgentSatz.Lesen` gegengeprüft** (25 Sätze, Zeitraum-Wortlaut ausgeschrieben: „den letzten
   24 Stunden“ statt „dem letzten Tag“). Gemessen: 2,9 Mio Pläne auf 190 Kernen in 0,7 s (2 Jahre
   Tagestakt) bis 4,0 s (2 Jahre Stundentakt).
+- **Reiter „Auto-Sätze“** (`wwwroot/boerse/spiel/autosaetze.js`, Reiter `autosaetze`, seit
+  25.12.2026): der Satz-Mischer als **eigener Reiter**. Vorher steckte er als Knopf im
+  Antrainieren-Kasten *innerhalb* des Agenten-Dialogs – man musste erst einen Agenten anlegen, um
+  Sätze für ihn zu suchen. Eigenes Formular (Wertpapier, Zeitraum, Takt, Einsatz je Stufe,
+  Schrittweite), ruft dieselbe Route `/boerse/api/agent/antrainieren` mit `art: "mix"`. Stufenzahl
+  und Verkaufsanteil werden **nicht** abgefragt: Die sucht der Mischer selbst. Ergebnis: die drei
+  Vorlagen mit ausgeschriebenen Sätzen, „was die hundert besten gemeinsam haben“, die zwölf besten
+  Pläne, dazu je Vorlage „Als Agenten anlegen“ (POST `/boerse/api/agent`, `art: "saetze"`,
+  `mode: "ask"`) und „Im Probelauf nachrechnen“ (`window.probelaufFuellen` aus `agent.js`).
+  Sichtbar nur mit `kann('autosaetze')`. **Wählbare Schrittweite** (neu): `raster` im Rumpf
+  („grob“ / „mittel“ / „fein“ / „sehr fein“, leer = selbst wählen). Gröber als die selbstgewählte
+  geht immer, feiner nur bis zum **Achtfachen** des Budgets – sonst wartet der Nutzer Minuten. Das
+  Ergebnis nennt in `raster`, was wirklich gerechnet wurde, und in `rasterListe` alle Stufen mit
+  ihrer Planzahl.
+- **Wenn gar nicht gehandelt wurde** (25.12.2026, `BoersenSpielKorb` und `BoersenSpielTraining`):
+  Der verwirrendste Fall ist ein Lernteil mit **null Handel** – dann steht bei allen Einstellungen
+  bzw. allen vier Umschichtungen dasselbe Ergebnis (das unangetastete Startguthaben, „+0,0 %“), und
+  „gewählt“ ist die erste nur, weil bei Gleichstand die erste gewinnt. Früher las sich das wie ein
+  Ergebnis mit Sieger, und beim Korb wurde sogar gefolgert, das Umschichten habe nichts gebracht.
+  Jetzt sagt die Warnung es beim Namen und nennt den Grund mit Zahlen aus der Kurs-Analyse
+  (`KostenInTakten`, `EinsatzMindestens`): Ein Hin und Zurück kostet bei dem Einsatz je Stufe so
+  viel, wie der Kurs erst in N gewöhnlichen Takten zurücklegt – gröberer Takt oder mehr Geld je
+  Stufe. Die Folgerungen „im Markt unter 25 %“ und „Jedem sein Topf hat gewonnen“ werden in diesem
+  Fall unterdrückt. In der Oberfläche setzt `abschnitt()` in `training.js` zusätzlich einen roten
+  Satz über die Karten.
 - **Mischer der beiden Lerner** (`Services/Boerse/BoersenSpielMischerLerner.cs`, Betriebsarten
   `qmix` und `lernmix`): dasselbe für Q-Lerner und Lern-Agenten. **Der Trick, der das bezahlbar
   macht:** Was ein Lerner lernt, hängt nur an den Kursen und an seinen eigenen Einstellungen – nicht

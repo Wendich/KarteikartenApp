@@ -200,13 +200,44 @@ public sealed partial class BoersenSpiel
         var pruefHalten = Proz(pruef.Halten, start);
 
         string? warnung = null;
-        if (laeufe[besteStrat].ImMarkt < 25)
+
+        // Der Sonderfall, der am meisten verwirrt: Im Lernteil wurde überhaupt nicht gehandelt.
+        // Dann steht bei allen vier Umschichtungen dasselbe Ergebnis – das unangetastete
+        // Startguthaben –, und „gewählt“ ist die erste nur, weil bei Gleichstand die erste gewinnt.
+        // Ohne diesen Satz liest man die 0,0 Prozent als Ergebnis und den Sieger als Urteil.
+        var lernHandel = laeufe.Sum(x => x.Kaeufe + x.Verkaeufe);
+        if (lernHandel == 0)
+        {
+            var kostenTakte = papiere.Max(x => x.Analyse.KostenInTakten);
+            var mindest = papiere.Max(x => x.Analyse.EinsatzMindestens);
+            var hinUndZurueck = teilEinsatz > 0 ? Gebuehr(s, teilEinsatz) / teilEinsatz * 2 * 100 : 0;
+            warnung = "Im Lernteil wurde kein einziges Mal gehandelt. Keiner der Lerner wollte in "
+                + "diesem Abschnitt kaufen, deshalb steht bei allen vier Umschichtungen dasselbe: das "
+                + "unangetastete Startguthaben. Die 0,0 Prozent sind kein Ergebnis, und die gewählte "
+                + "Umschichtung ist nicht die beste, sondern nur die erste – bei Gleichstand gewinnt die "
+                + "erste. Über das Umschichten sagt dieser Lauf nichts.";
+            if (kostenTakte >= 1.5)
+                warnung += $" Woran es liegt: Ein Hin und Zurück kostet bei {Fmt(teilEinsatz)} "
+                    + $"{s.Settings.Currency} je Stufe rund {Fmt(hinUndZurueck)} Prozent – so weit läuft der "
+                    + $"Kurs im Takt „{takt.Name}“ erst in etwa {Fmt(kostenTakte, 1)} gewöhnlichen Takten. "
+                    + "Der Lerner lernt daraus das einzig Richtige: Finger weg. ";
+            else
+                warnung += " ";
+            warnung += "Was hilft: ein gröberer Takt (im Tagestakt bewegt sich der Kurs je Takt viel "
+                + "weiter, die Gebühr wiegt dann leichter)"
+                + (mindest > 0 ? $", mehr Geld je Stufe (ab etwa {Fmt(mindest, 0)} {s.Settings.Currency} "
+                    + "je Stufe bleibt die Gebühr unter einem halben Prozent)" : "")
+                + " oder lebhaftere Wertpapiere. ";
+        }
+
+        if (lernHandel > 0 && laeufe[besteStrat].ImMarkt < 25)
             warnung = $"Diese Regel lag im Lernteil nur {Fmt(laeufe[besteStrat].ImMarkt, 0)} Prozent der Zeit "
                 + "überhaupt im Markt – den Rest der Zeit lag das Geld in bar. In einem fallenden Abschnitt gewinnt "
                 + "Nichtstun fast immer, über die Regel selbst sagt das dann wenig. Schau in der Tabelle unten auf "
                 + "die Spalte „im Markt“: Liegen alle Regeln niedrig, wollten die Lerner schlicht kaum kaufen – "
                 + "dann hilft kein Umschichten, sondern ein gröberer Takt oder ein anderes Wertpapier. ";
-        if (pruefErtrag < 0 && lernErtrag > 0)
+        if (lernHandel == 0) { /* steht oben schon, nicht noch einmal deuten */ }
+        else if (pruefErtrag < 0 && lernErtrag > 0)
             warnung += "Im geprüften Teil hat diese Umschichtung Geld verloren, obwohl sie im Lernteil vorn lag. "
                 + "Das ist das übliche Zeichen dafür, dass sie zur Vergangenheit passt und nicht zur Zukunft.";
         else if (lernErtrag - pruefErtrag > 30)
@@ -214,7 +245,8 @@ public sealed partial class BoersenSpiel
         else if (pruefErtrag < pruefHalten)
             warnung += "Im geprüften Teil wäre es besser gewesen, den Korb einfach gleich verteilt zu kaufen und "
                 + "liegen zu lassen. Das Umschichten hat hier nur Gebühren gekostet.";
-        if (strategien[besteStrat].Id == "getrennt")
+        // Nur sagen, wenn wirklich etwas zu vergleichen war – bei null Handel wäre es schlicht falsch.
+        if (lernHandel > 0 && strategien[besteStrat].Id == "getrennt")
             warnung = (warnung is null ? "" : warnung + " ")
                 + "Gewonnen hat ausgerechnet „Jedem sein Topf“ – also gar keine Umschichtung. Bei diesen Papieren "
                 + "und in diesem Zeitraum hat das Verschieben von Geld nichts gebracht.";

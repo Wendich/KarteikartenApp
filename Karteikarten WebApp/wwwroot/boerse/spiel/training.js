@@ -643,7 +643,16 @@
     // Beim Korb ist „einsatz“ schon die Summe für alle Papiere, beim einzelnen der Betrag je Stufe.
     const imMarkt = Array.isArray(r.papiere) ? r.einsatz : r.einsatz * r.stufen;
     const wenigerGeld = imMarkt < r.start * 0.999;
+    // Gar nicht gehandelt: Dann sind die Karten unten kein Ergebnis, sondern das unangetastete
+    // Startguthaben. Ohne diesen Satz liest man „+0,0 %“ als Leistung und den „Unterschied zum
+    // Halten“ als Urteil über den Lerner – dabei sagt er nur, wohin der Markt gelaufen ist.
+    const nichts = (a.kaeufe || 0) + (a.verkaeufe || 0) === 0;
     return `<h3 class="probe-h3">${esc(titel)}</h3>
+      ${nichts ? `<p class="neg" style="font-weight:600;margin:-6px 0 10px">
+        Hier wurde <b>gar nicht gehandelt</b> – das Geld lag den ganzen Abschnitt in bar. Die Zahlen
+        unten sind deshalb kein Ergebnis, sondern nur das unangetastete Startguthaben, und
+        „Unterschied zum Halten“ sagt nichts über den Lerner, sondern nur, wohin der Markt gelaufen
+        ist.</p>` : ''}
       <p class="muted" style="margin:-6px 0 10px">${hinweis}${wenigerGeld
         ? ` <b>Zum Vergleich:</b> „Nur halten“ legt das <i>ganze</i> Startguthaben von
           ${money(r.start, r.waehrung)} an, dein Lerner darf aber höchstens ${money(imMarkt, r.waehrung)}

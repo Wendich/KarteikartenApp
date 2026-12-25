@@ -314,8 +314,13 @@ public sealed partial class BoersenSpiel
     /// Mischt alle Einstellungen kreuzweise durch und macht aus dem Ergebnis drei fertige Vorlagen.
     /// Rechnet nur – ändert weder Depot noch Agent.
     /// </summary>
+    /// <param name="rasterWunsch">
+    /// Vom Nutzer gewählte Schrittweite („grob“, „mittel“, „fein“, „sehr fein“) oder null für die
+    /// selbstgewählte. Gröber als die selbstgewählte geht immer; feiner nur bis zum Achtfachen des
+    /// Budgets, sonst wartet er Minuten statt Sekunden.
+    /// </param>
     private object MischVorschlag(BoersenStand s, List<Kerze> kerzen, int beginn, int grenze,
-        double start, double einsatz, string typ, BoersenTakt.Info takt)
+        double start, double einsatz, string typ, BoersenTakt.Info takt, string? rasterWunsch = null)
     {
         var uhr = Stopwatch.StartNew();
         var kerne = MischLast.Kerne;
@@ -334,6 +339,14 @@ public sealed partial class BoersenSpiel
         var gewaehltesRaster = raster[^1];
         foreach (var r in raster)
             if (r.Anzahl * takteLern * 2 <= budget) { gewaehltesRaster = r; break; }
+        if (!string.IsNullOrWhiteSpace(rasterWunsch))
+        {
+            var wunsch = Array.Find(raster, r => string.Equals(r.Name, rasterWunsch.Trim(),
+                StringComparison.OrdinalIgnoreCase));
+            if (wunsch is not null && (wunsch.Anzahl <= gewaehltesRaster.Anzahl
+                || wunsch.Anzahl * takteLern * 2 <= budget * 8))
+                gewaehltesRaster = wunsch;
+        }
         var anzahl = (int)Math.Min(gewaehltesRaster.Anzahl, int.MaxValue);
 
         // Drei gleich lange Stücke des Lernteils – jeder Plan muss in jedem einzeln bestehen.
@@ -447,6 +460,9 @@ public sealed partial class BoersenSpiel
         {
             gerechnet = anzahl,
             raster = gewaehltesRaster.Name,
+            // Damit die Oberfläche sagen kann, welche Schrittweiten es überhaupt gibt und wie viele
+            // Pläne jede bedeutet – statt den Nutzer raten zu lassen, was „fein“ heißt.
+            rasterListe = raster.Select(r => new { name = r.Name, plaene = r.Anzahl }).ToList(),
             kerne,
             dauerMs = (int)uhr.ElapsedMilliseconds,
             start,

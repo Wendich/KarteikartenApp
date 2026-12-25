@@ -196,7 +196,8 @@ public sealed partial class BoersenSpiel
         {
             "q" => QVorschlag(),
             "lernen" => LernVorschlag(),
-            "mix" => MischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
+            "mix" => MischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt,
+                Text(d, "raster")),
             "qmix" => QMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             "lernmix" => LernMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             _ => SatzVorschlag(),

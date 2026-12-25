@@ -458,7 +458,25 @@ public sealed partial class BoersenSpiel
         // Warnung, wenn der geprüfte Teil deutlich abfällt – dann hat die Wahl vor allem die
         // Vergangenheit auswendig gelernt.
         string? warnung = null;
-        if (pruefErtrag < 0 && lernErtrag > 0)
+        // Gar nicht gehandelt – dann ist der Lernteil kein Ergebnis, sondern nur das unangetastete
+        // Startguthaben, und die „beste von acht“ war eine Wahl zwischen lauter Gleichständen.
+        if (beste.Lauf.Kaeufe + beste.Lauf.Verkaeufe == 0)
+        {
+            var hinUndZurueck = einsatz > 0 ? Gebuehr(s, einsatz) / einsatz * 2 * 100 : 0;
+            warnung = "Im Lernteil wurde kein einziges Mal gehandelt – der Lerner wollte in diesem "
+                + "Abschnitt nie kaufen. Die Zahl für den Lernteil ist deshalb kein Ergebnis, sondern nur "
+                + "das unangetastete Startguthaben, und „die beste von acht Einstellungen“ war eine Wahl "
+                + "zwischen lauter Gleichständen.";
+            if (analyse.KostenInTakten >= 1.5)
+                warnung += $" Woran es liegt: Ein Hin und Zurück kostet bei {Fmt(einsatz)} "
+                    + $"{s.Settings.Currency} je Stufe rund {Fmt(hinUndZurueck)} Prozent – so weit läuft "
+                    + $"dieser Kurs im Takt „{takt.Name}“ erst in etwa {Fmt(analyse.KostenInTakten, 1)} "
+                    + "gewöhnlichen Takten. Nicht zu handeln ist dann das einzig Richtige.";
+            if (analyse.EinsatzMindestens > 0)
+                warnung += $" Ab etwa {Fmt(analyse.EinsatzMindestens, 0)} {s.Settings.Currency} je Stufe "
+                    + "bleibt die Gebühr unter einem halben Prozent; ein gröberer Takt hilft genauso.";
+        }
+        else if (pruefErtrag < 0 && lernErtrag > 0)
             warnung = "Im geprüften Teil hat diese Einstellung Geld verloren, obwohl sie im Lernteil vorn lag. "
                 + "Das ist das übliche Zeichen dafür, dass sie eher zur Vergangenheit passt als zur Zukunft. "
                 + "Mit echtem Geld würde ich sie so nicht laufen lassen.";
