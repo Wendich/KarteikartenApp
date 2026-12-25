@@ -350,6 +350,10 @@ public sealed partial class BoersenSpiel
         // Agenten blind macht: 0,2 wäre ein Raster, in dem fast jede Lage einmalig ist.
         var rasterWunsch = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
             ? Math.Clamp(rw, 0.3, 3.0) : (double?)null;
+        // Die Mindesthaltedauer aus dem Training. Nach oben begrenzt, damit ein Tippfehler den
+        // Agenten nicht für Jahre festnagelt: 400 Takte sind im Stundentakt gut zwei Monate.
+        var haltenWunsch = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false) is double mh
+            ? (int)Math.Clamp(mh, 0, 400) : (int?)null;
         var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
@@ -404,6 +408,7 @@ public sealed partial class BoersenSpiel
                     Takt = taktWunsch ?? "",
                     Stufenprofil = profilWunsch ?? "",
                     RasterWeite = rasterWunsch ?? 1,
+                    MindestHalten = haltenWunsch ?? 0,
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
@@ -470,6 +475,14 @@ public sealed partial class BoersenSpiel
             {
                 agent.RasterWeite = rwNeu;
                 AgentNotiz(agent, "info", $"Lageeinteilung auf {Fmt(rwNeu, 2)} gestellt – er lernt einmal neu");
+            }
+            if (haltenWunsch is int mhNeu && mhNeu != agent.MindestHalten)
+            {
+                agent.MindestHalten = mhNeu;
+                AgentNotiz(agent, "info", mhNeu > 0
+                    ? $"Mindesthaltedauer: {mhNeu} Takte – er verkauft nach einem Kauf so lange nicht "
+                        + "freiwillig. Die Notbremse gilt weiter."
+                    : "Mindesthaltedauer aufgehoben – er darf wieder jederzeit verkaufen");
             }
             if (profilWunsch is not null && profilWunsch != BoersenStufen.ProfilOder(agent.Stufenprofil).Id)
             {
@@ -728,6 +741,9 @@ public sealed partial class BoersenSpiel
         var kursBasis = t is not null ? t.Price * t.Fx : a.RefPrice;
         a.HeldQty += o.Qty;
         a.HeldCost += bezahlt;
+        // Ab jetzt läuft die Mindesthaltedauer. Auch ein Nachkauf setzt sie neu – wer gerade
+        // nachgelegt hat, sollte erst recht nicht im nächsten Takt wieder verkaufen.
+        a.LetzterKaufZeit = BoersenKurse.Jetzt();
         a.LastBuyPrice = kursBasis;          // immer in Spielwährung
         // Das Hoch seit dem Einstieg beginnt beim Kaufkurs – eine nachgezogene Bremse darf im Takt
         // des Kaufs nicht schon auslösen, bloß weil vorher nichts gemerkt war.
@@ -1159,7 +1175,22 @@ public sealed partial class BoersenSpiel
                     + $"taugt zum Einstieg ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null)
                 : ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
         if (ent.Aktion == 2 && a.HeldQty > Eps)
+        {
+            // Die Mindesthaltedauer: Der Lerner darf verkaufen wollen, aber noch nicht. Die
+            // Notbremse steht weiter oben und wird davon nicht berührt – sie muss jederzeit
+            // greifen können, sonst ist sie kein Schutz.
+            var taktSek = Math.Max(1, TaktOder(a.Takt).KalenderSek);
+            var seit = (int)((BoersenKurse.Jetzt() - a.LetzterKaufZeit) / taktSek);
+            if (a.MindestHalten > 0 && a.LetzterKaufZeit > 0 && seit < a.MindestHalten)
+            {
+                // Nicht handeln, aber im Tagebuch festhalten – sonst sieht man später nur, dass
+                // nichts geschah, und hält den Lerner für untätig.
+                AgentNotiz(a, "skip", $"Er will verkaufen, aber die Mindesthaltedauer läuft noch: "
+                    + $"{seit} von {a.MindestHalten} Takten seit dem Kauf ({werte})");
+                return null;
+            }
             return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
+        }
         return null;
     }
 

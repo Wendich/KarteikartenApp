@@ -85,7 +85,11 @@ public static class BoersenKorbLauf
         int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte,
         int Pausiert = 0, double Umgeschichtet = 0, int Abgeschmolzen = 0,
         /// <summary>Wie oft die Gewinnmitnahme gegriffen hat – die Gegenrichtung zur Notbremse.</summary>
-        int Mitnahmen = 0);
+        int Mitnahmen = 0,
+        /// <summary>Was alle Gebühren zusammen gekostet haben, in der Spielwährung.</summary>
+        double Gebuehren = 0,
+        /// <summary>Wie viele Takte der Abschnitt hatte – für „Handel je 100 Takte“.</summary>
+        int Takte = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -104,7 +108,7 @@ public static class BoersenKorbLauf
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
-        double gewinnPct = 0, double gewinnAnteil = 100)
+        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -123,6 +127,10 @@ public static class BoersenKorbLauf
         // das einzelne Papier; beide müssen gleich rechnen, sonst misst der Korb etwas anderes.
         var nachgezogen = bremsBezug == "hoch";
         var hoechst = new double[n];
+        // Wann zuletzt in dieses Papier gekauft wurde – für die Mindesthaltedauer, je Papier
+        // getrennt: Ein Korb kauft nicht alle gleichzeitig.
+        var letzterKauf = new int[n];
+        Array.Fill(letzterKauf, int.MinValue / 2);
         // Nur für die Rotation: Hat der Lerner eines Papiers verkauft, bleibt es gesperrt, bis er
         // wieder von sich aus kaufen will. Ohne das wird sein „verkaufen“ im nächsten Takt, in dem
         // er nur noch „halten“ sagt, sofort wieder als Kaufsignal gelesen – gemessen waren das über
@@ -133,6 +141,9 @@ public static class BoersenKorbLauf
         for (var p = 0; p < n; p++) pauseBis[p] = int.MinValue;
         var pausiert = 0;
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0, abgeschmolzen = 0, mitnahmen = 0;
+        // Was alle Gebühren zusammen gekostet haben – beim Korb die wichtigste Nebenzahl, weil
+        // jedes Umschichten zweimal handelt und damit zweimal kostet.
+        var gebuehren = 0.0;
         // Woher das Geld in der gemeinsamen Kasse stammt: herkunft[p] ist der Teil, der beim
         // Verkauf von Papier p frei geworden ist. Nur damit lässt sich sagen, ob ein Kauf mit
         // *fremdem* Geld bezahlt wurde – und genau das ist eine Umschichtung. Bei der gemeinsamen
@@ -191,7 +202,9 @@ public static class BoersenKorbLauf
             if (menge[p] <= Eps || kurs <= 0) return;
             var stueck = menge[p] * BoersenStufen.Anteil(menge[p], anteil, kurs, stufenGroesse[p]) / 100;
             var brutto = stueck * kurs;
-            var netto = brutto - gebuehr(brutto);
+            var gebuehrV = gebuehr(brutto);
+            gebuehren += gebuehrV;
+            var netto = brutto - gebuehrV;
             var teilKosten = kosten[p] * (stueck / menge[p]);
             var vorherKosten = kosten[p];
             beitrag[p] += netto - teilKosten;
@@ -235,6 +248,7 @@ public static class BoersenKorbLauf
             }
             if (betrag < 1) return false;
             var kosten1 = gebuehr(betrag);
+            gebuehren += kosten1;
             if (betrag <= kosten1) return false;
             var stueck = (betrag - kosten1) / kurs;
             menge[p] += stueck;
@@ -261,6 +275,7 @@ public static class BoersenKorbLauf
                 if (fremd > 0.01) { umschichtungen++; umgeschichtet += fremd; }
             }
             kaeufe++;
+            letzterKauf[p] = i;
             return true;
         }
 
@@ -284,7 +299,10 @@ public static class BoersenKorbLauf
                 if (kurs <= 0) continue;
                 // Gewinnmitnahme zuerst: Trifft ein Takt beides, hat der Gewinn Vorrang vor dem
                 // Verlust – sonst hinge das Ergebnis an der Reihenfolge der Zeilen.
-                if (gewinnPct > 0 && kurs >= kosten[p] / menge[p] * (1 + gewinnPct / 100))
+                // Die Gewinnmitnahme wartet die Mindesthaltedauer ab – sie ist eine Wahl, kein
+                // Schutz. Nur die Notbremse darunter darf jederzeit greifen.
+                if (gewinnPct > 0 && i - letzterKauf[p] >= mindestHalten
+                    && kurs >= kosten[p] / menge[p] * (1 + gewinnPct / 100))
                 {
                     Verkaufen(p, i, gewinnAnteil);
                     mitnahmen++;
@@ -403,6 +421,11 @@ public static class BoersenKorbLauf
             for (var p = 0; p < n; p++)
             {
                 if (menge[p] <= Eps) continue;
+                // Die Mindesthaltedauer gilt für jedes freiwillige Verkaufen, auch für das
+                // Umschichten: Sonst räumte die Rotation das Papier im nächsten Takt wieder aus
+                // und die Dauer bremste gar nichts. Die Notbremse weiter oben ist davon
+                // unberührt – ein Schutz, der auf einen Termin wartet, wäre keiner.
+                if (i - letzterKauf[p] < mindestHalten) continue;
                 // Rotation: Wer nicht mehr der Stärkste ist, wird geräumt. Genau hier – und nur
                 // hier – wird eine Umschichtung gezählt: Geld verlässt ein Papier, weil ein anderes
                 // vorbeigezogen ist. Der Kauf danach ist dieselbe Umschichtung, kein zweite.
@@ -487,7 +510,8 @@ public static class BoersenKorbLauf
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
-            punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen, mitnahmen);
+            punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen, mitnahmen,
+            Math.Round(gebuehren, 2), takte);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

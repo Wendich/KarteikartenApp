@@ -235,6 +235,17 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static readonly double[] KaufFreuden = [0, 15, 30, 50];
 
+    /// <summary>
+    /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
+    /// nichts, etwa ein Tag, etwa drei Tage, etwa zwei Wochen. Eine feste Zahl wie „10 Takte“
+    /// wäre im Stundentakt eineinhalb Tage und im Wochentakt zehn Wochen.
+    /// </summary>
+    private static int[] HaltePlan(BoersenTakt.Info takt)
+    {
+        var jeTag = Math.Max(1, (int)Math.Round(BoersenTakt.TagSek / Math.Max(1, takt.KalenderSek)));
+        return [0, .. new[] { 1, 3, 14 }.Select(t => jeTag * t).Where(x => x is > 0 and < 400).Distinct()];
+    }
+
     private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf, double)[] Alle) KorbFeinSuche(
         KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
         BoersenKorbLauf.KorbStrategie strategie)
@@ -329,7 +340,10 @@ public sealed partial class BoersenSpiel
             // ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich
             // auslöst, kostet Gebühr. Sie muss sich also gegen „aus“ beweisen, nicht nur gegen
             // das, was zufällig im Formular stand.
-            + Math.Max(0, f.KaufFreude) / 100.0;
+            + Math.Max(0, f.KaufFreude) / 100.0
+            // Auch das Warten ist eine Abweichung: Bei gleichem Ergebnis gewinnt die Regel ohne
+            // Fessel, weil sie weniger annimmt.
+            + f.MindestHalten / 100.0;
 
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
@@ -363,6 +377,11 @@ public sealed partial class BoersenSpiel
         // gefundenen Bremse.
         foreach (var kf in KaufFreuden.Where(x => Math.Abs(x - spitze.KaufFreude) > 0.5))
             feinPlan.Add(spitze with { KaufFreude = kf, AusFeinsuche = true });
+        // ── Die Mindesthaltedauer ──
+        // Die direkteste Bremse gegen Gebühren, und im Korb wiegt sie schwerer als beim einzelnen
+        // Papier: Jede Umschichtung handelt zweimal und kostet damit zweimal.
+        foreach (var hl in HaltePlan(g.Takt).Where(x => x > 0 && x != spitze.MindestHalten))
+            feinPlan.Add(spitze with { MindestHalten = hl, AusFeinsuche = true });
         Laufen(feinPlan);
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
@@ -481,7 +500,7 @@ public sealed partial class BoersenSpiel
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
             fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,
             fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
-            fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100);
+            fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0);
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -492,7 +511,7 @@ public sealed partial class BoersenSpiel
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
         string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1,
         int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100,
-        double KaufFreude = -1)
+        double KaufFreude = -1, int MindestHalten = 0)
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -669,6 +688,13 @@ public sealed partial class BoersenSpiel
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
             stufenZahl = stufen,
+            // ── Die Mindesthaltedauer ──
+            halten = new
+            {
+                takte = fein.MindestHalten,
+                tage = fein.MindestHalten > 0 && g.Takt.KalenderSek > 0
+                    ? Math.Round(fein.MindestHalten * g.Takt.KalenderSek / BoersenTakt.TagSek, 1) : 0,
+            },
             // ── Die Gewinnmitnahme ──
             mitnahme = new
             {
@@ -730,6 +756,7 @@ public sealed partial class BoersenSpiel
                 mitnahme = x.F.GewinnPct <= 0 ? "keine"
                     : $"bei {Fmt(x.F.GewinnPct)} % Gewinn {Fmt(x.F.GewinnAnteil)} % verkaufen",
                 kaufFreude = x.F.KaufFreude,
+                halten = x.F.MindestHalten,
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,
@@ -781,6 +808,16 @@ public sealed partial class BoersenSpiel
                 umgeschichtet = laeufe[besteStrat].Umgeschichtet,
                 abgeschmolzen = laeufe[besteStrat].Abgeschmolzen,
                 imMarkt = laeufe[besteStrat].ImMarkt,
+                // ── Was der Handel selbst gekostet hat ──
+                gebuehren = laeufe[besteStrat].Gebuehren,
+                gebuehrenAnteil = start > 0 ? Math.Round(laeufe[besteStrat].Gebuehren / start * 100, 2) : 0,
+                takte = laeufe[besteStrat].Takte,
+                // Die Handelsquote: Ausführungen je 100 Takte. Die Zahl, mit der sich zwei
+                // Einstellungen überhaupt vergleichen lassen – 698 Handel sagen allein nichts,
+                // 698 auf 2622 Takte schon.
+                quote = laeufe[besteStrat].Takte > 0
+                    ? Math.Round(100.0 * (laeufe[besteStrat].Kaeufe + laeufe[besteStrat].Verkaeufe)
+                        / laeufe[besteStrat].Takte, 1) : 0,
             },
             pruefung = new
             {
@@ -792,6 +829,11 @@ public sealed partial class BoersenSpiel
                 umgeschichtet = pruef.Umgeschichtet,
                 abgeschmolzen = pruef.Abgeschmolzen,
                 imMarkt = pruef.ImMarkt,
+                gebuehren = pruef.Gebuehren,
+                gebuehrenAnteil = start > 0 ? Math.Round(pruef.Gebuehren / start * 100, 2) : 0,
+                takte = pruef.Takte,
+                quote = pruef.Takte > 0
+                    ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,
             },
             punkte = pruef.Punkte,
             warnung,

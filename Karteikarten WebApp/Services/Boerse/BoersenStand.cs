@@ -322,6 +322,20 @@ public sealed class BoersenAgent
     public double RasterWeite { get; set; } = 1;
 
     /// <summary>
+    /// Mindesthaltedauer in Takten: So lange nach einem Kauf wird nicht freiwillig verkauft.
+    /// Die Notbremse gilt weiter – ein Schutz, der auf einen Termin wartet, wäre keiner.
+    /// 0 heißt: keine.
+    /// </summary>
+    public int MindestHalten { get; set; }
+
+    /// <summary>
+    /// Zeitpunkt des letzten Kaufs als Unix-Sekunde – Bezugspunkt für <see cref="MindestHalten"/>.
+    /// Als Zeit gespeichert und nicht als Taktnummer, weil der Agent keine fortlaufende Taktnummer
+    /// führt und ein Taktwechsel die Nummerierung sonst stillschweigend verschöbe.
+    /// </summary>
+    public double LetzterKaufZeit { get; set; }
+
+    /// <summary>
     /// Nur Auskunft: „sehr viel“, „viel“, „wie üblich“, „wenig“, „sehr wenig“ – gemessen daran,
     /// was eine gleich große Stufe kosten würde. Genau die Frage, die ein Mensch stellt, wenn er
     /// den Agenten ansieht: Setzt er gerade viel?
@@ -380,6 +394,9 @@ public sealed class BoersenFonds
 
     /// <summary>Die Lageeinteilung aus dem Training (siehe <see cref="BoersenAgent.RasterWeite"/>).</summary>
     public double RasterWeite { get; set; } = 1;
+
+    /// <summary>Mindesthaltedauer in Takten, die der Fonds an seine Agenten weitergibt.</summary>
+    public int MindestHalten { get; set; }
 
     /// <summary>
     /// Ein zweiter Satz aus dem Training: die Gewinnmitnahme. Leer heißt keine. Er steht neben

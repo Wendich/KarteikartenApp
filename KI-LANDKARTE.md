@@ -2266,6 +2266,35 @@ einmal gerechnet und nie zur Auswahl benutzt.
 | **Stufenzahl** | 2 / 3 / 4 / 6 (nur Feinsuche) | ja (Gebühr) |
 | **Pause, Kauffreude** | je 3–4 (nur Feinsuche) | nein |
 
+### Gebühren und Handelsquote (25. Dezember 2026)
+
+Beide Trainings zählen jetzt, **was der Handel selbst gekostet hat** (`TrainingLauf.Gebuehren`,
+`KorbLauf.Gebuehren`) und weisen es aus: Summe, Anteil am Startguthaben, Schnitt je Ausführung.
+
+**Die Handelsquote ist die Zahl der AUSFÜHRUNGEN je 100 Takte** – Käufe plus Verkäufe, denn jede
+einzelne kostet Gebühr. „Umgeschichtet“ beim Korb ist **keine** zusätzliche Gebühr, sondern eine
+Teilmenge der Käufe: die, die aus dem Geld eines Verkaufs bezahlt wurden. Eine nackte Zahl wie
+„698 Handel“ ist unvergleichbar; erst je 100 Takte wird daraus eine Größe.
+
+### Mindesthaltedauer (`MindestHalten`)
+
+Die direkteste Bremse gegen Gebühren: Nach einem Kauf wird N Takte lang nicht **freiwillig**
+verkauft. Unterschied zur Pause: Die Pause verzögert nur den **Wiedereinstieg**, die Haltedauer
+kürzt die Zahl der **Runden** selbst.
+
+- **Die Notbremse gilt weiter.** Ein Schutz, der auf einen Termin wartet, wäre keiner.
+- Die **Gewinnmitnahme wartet mit** – sie ist eine Wahl, kein Schutz.
+- Im Korb gilt sie auch fürs **Umschichten**, sonst räumte die Rotation das Papier im nächsten
+  Takt wieder aus und die Dauer bremste gar nichts.
+- Die Werte kommen aus dem **Takt**, nicht aus dem Bauch (`HaltePlan`): 0, etwa ein Tag, drei Tage,
+  zwei Wochen. „10 Takte“ wäre im Stundentakt eineinhalb Tage und im Wochentakt zehn Wochen.
+- Der laufende Agent merkt sich `LetzterKaufZeit` als **Unix-Sekunde**, nicht als Taktnummer: Er
+  führt keine fortlaufende Nummer, und ein Taktwechsel verschöbe sie stillschweigend.
+- Auch sie zählt als Abweichung – bei gleichem Ergebnis gewinnt die Regel **ohne** Fessel.
+
+**Die Stellschrauben gegen Gebühren, von der stärksten zur schwächsten:** gröberer Takt →
+Mindesthaltedauer → weniger Stufen (jede Stufe ist ein eigener Kauf) → Kauffreude aus.
+
 **Die Kauffreude wird gegen NULL gemessen**, nicht gegen die Eingabe (`Abweichung + KaufFreude/100`
 in beiden Trainings). Sie ist ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den
 sie zusätzlich auslöst, kostet Gebühr – sie muss sich gegen „aus“ beweisen, nicht nur gegen das,

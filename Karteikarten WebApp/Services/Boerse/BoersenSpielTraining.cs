@@ -86,7 +86,11 @@ public sealed partial class BoersenSpiel
         /// <summary>Wie viele Takte im Mittel zwischen Ausstieg und Rückkauf lagen.</summary>
         double AbstandMittel = 0,
         /// <summary>Wie oft die Gewinnmitnahme gegriffen hat – die Gegenrichtung zur Notbremse.</summary>
-        int Mitnahmen = 0);
+        int Mitnahmen = 0,
+        /// <summary>Was alle Gebühren zusammen gekostet haben, in der Spielwährung.</summary>
+        double Gebuehren = 0,
+        /// <summary>Wie viele Takte der Abschnitt hatte – für „Handel je 100 Takte“.</summary>
+        int Takte = 0);
 
     /// <summary>
     /// Spielt einen Abschnitt mit dem Q-Lerner durch: kaufen in Stufen, verkaufen, wenn er es für
@@ -112,7 +116,7 @@ public sealed partial class BoersenSpiel
         int maxLernen = 60, double verkaufAnteil = 100, BoersenGrundlage? grund = null, int pause = 0, int rueckblick = 10,
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
         string bremsBezug = "einstand", string stufenProfil = "gleich",
-        double gewinnPct = 0, double gewinnAnteil = 100)
+        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0)
     {
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
@@ -123,6 +127,12 @@ public sealed partial class BoersenSpiel
         BoersenQModell? modell = null;
         var naechstes = 0;                      // die nächste Tabelle, die noch nicht dran war
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, mitnahmen = 0;
+        // Was die Gebühren zusammen gekostet haben. Ohne diese Zahl ist nicht zu sehen, ob ein
+        // schwaches Ergebnis an der Regel liegt oder einfach daran, dass zu oft gehandelt wurde –
+        // und genau das ist im feinen Takt der häufigste Grund.
+        var gebuehren = 0.0;
+        // Wann zuletzt gekauft wurde – für die Mindesthaltedauer.
+        var letzterKauf = int.MinValue / 2;
         double spitze = start, rueckschlag = 0;
         var pauseBis = int.MinValue;            // bis zu diesem Takt darf nicht gekauft werden
         var pausiert = 0;                       // wie oft die Pause einen Kauf verhindert hat
@@ -167,7 +177,10 @@ public sealed partial class BoersenSpiel
             // sich auch fragen, ob ein Ziel nach oben hilft. Es wird zuerst geprüft: Trifft ein
             // Takt beides, hat der Gewinn Vorrang vor dem Verlust, sonst hinge das Ergebnis daran,
             // in welcher Reihenfolge die Zeilen stehen.
-            if (menge > Eps && gewinnPct > 0 && kurs >= kosten / menge * (1 + gewinnPct / 100))
+            // Die Gewinnmitnahme wartet die Mindesthaltedauer ab – sie ist eine Wahl, kein Schutz.
+            // Nur die Notbremse darunter darf jederzeit greifen.
+            if (menge > Eps && gewinnPct > 0 && i - letzterKauf >= mindestHalten
+                && kurs >= kosten / menge * (1 + gewinnPct / 100))
             {
                 Verkaufen(gewinnAnteil);
                 mitnahmen++;
@@ -199,10 +212,13 @@ public sealed partial class BoersenSpiel
                         var gebuehr = Gebuehr(s, brutto);
                         if (stueck > Eps && brutto + gebuehr <= geld + 0.005)
                         {
+                            // Erst hier zählen: Reicht das Geld nicht, findet der Kauf nicht statt
+                            // und kostet folglich auch nichts.
+                            gebuehren += gebuehr;
                             geld -= brutto + gebuehr;
                             menge += stueck;
                             kosten += brutto + gebuehr;
-                            stufe++; kaeufe++;
+                            stufe++; kaeufe++; letzterKauf = i;
                             // Erster Kauf nach einem Ausstieg: nachsehen, wie es weiterging.
                             if (letzterAusstieg >= 0)
                             {
@@ -222,7 +238,12 @@ public sealed partial class BoersenSpiel
                             }
                         }
                     }
-                    else if (aktion == 2 && haelt) Verkaufen(verkaufAnteil);
+                    // Die Mindesthaltedauer: Der Lerner darf verkaufen wollen, aber nicht sofort
+                    // wieder. Sie ist die direkteste Bremse gegen zu häufigen Handel – anders als
+                    // die Pause, die nur den Wiedereinstieg verzögert, kürzt sie die Zahl der
+                    // Runden selbst. Die Notbremse hält sie NICHT auf: Ein Schutz, der auf einen
+                    // Termin wartet, ist kein Schutz.
+                    else if (aktion == 2 && haelt && i - letzterKauf >= mindestHalten) Verkaufen(verkaufAnteil);
                 }
             }
 
@@ -237,7 +258,9 @@ public sealed partial class BoersenSpiel
             {
                 var teil = menge * BoersenStufen.Anteil(menge, anteil, kurs, einsatz) / 100.0;
                 var bruttoV = teil * kurs;
-                geld += bruttoV - Gebuehr(s, bruttoV);
+                var gebuehrV = Gebuehr(s, bruttoV);
+                gebuehren += gebuehrV;
+                geld += bruttoV - gebuehrV;
                 var kostenAnteil = kosten * Math.Min(1, teil / menge);
                 var vorherMenge = menge;
                 var vorherKosten = kosten;
@@ -267,7 +290,7 @@ public sealed partial class BoersenSpiel
             zuFrueh > 0 ? Math.Round(zuFruehSumme / zuFrueh, 2) : 0,
             Math.Round(zuFruehSchlimmst, 2),
             wiederEin > 0 ? Math.Round((double)abstandSumme / wiederEin, 1) : 0,
-            mitnahmen);
+            mitnahmen, Math.Round(gebuehren, 2), bis - von);
     }
 
     /// <summary>
@@ -763,7 +786,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct StufenZeile(
         string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
         string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein,
-        double Weite, int Stufen, Mitnahme Mitnahme, int Pause, double KaufFreude,
+        double Weite, int Stufen, Mitnahme Mitnahme, int Pause, double KaufFreude, int Halten,
         // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
         double Hinten = 0);
 
@@ -845,6 +868,15 @@ public sealed partial class BoersenSpiel
         foreach (var p2 in new[] { 0, g.Analyse.PauseTakte, g.Analyse.PauseTakte * 2 }.Distinct().Where(x => x != pause))
             umfeld.AddRange(StufenLaeufe(g, e, p2, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
+        // ── Die Mindesthaltedauer ──
+        // Die direkteste Bremse gegen zu häufigen Handel: Der Lerner darf verkaufen wollen, aber
+        // nicht sofort wieder. Sie kostet kein Neulernen und steht deshalb in der Feinsuche.
+        // Die Werte kommen aus dem Takt, nicht aus dem Bauch: nichts, ein Tag, drei Tage, zwei
+        // Wochen – gerechnet in Takten. Im Stundentakt sind das 0, 7, 21 und 70 Takte.
+        foreach (var hl in HaltePlan(g).Where(x => x > 0))
+            umfeld.AddRange(StufenLaeufe(g, e, pause, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
+                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen,
+                spitze2.Mitnahme)], hl));
         foreach (var kf in new[] { 0.0, 30, 60 }.Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
             umfeld.AddRange(StufenLaeufe(g, e with { KaufFreude = kf }, pause,
                 [(basisZeile, spitze2.Profil, spitze2.ProfilName, spitze2.Einsatz, spitze2.Faktor,
@@ -885,9 +917,20 @@ public sealed partial class BoersenSpiel
     private static double StufenStart(TrainingGrundlage g, double faktor) =>
         faktor <= 1 ? g.Start : g.Start * faktor;
 
+    /// <summary>
+    /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
+    /// nichts, etwa ein Tag, etwa drei Tage, etwa zwei Wochen. Eine feste Zahl wie „10 Takte“
+    /// wäre im Stundentakt eineinhalb Tage und im Wochentakt zehn Wochen; deshalb umgerechnet.
+    /// </summary>
+    private static int[] HaltePlan(TrainingGrundlage g)
+    {
+        var jeTag = Math.Max(1, (int)Math.Round(BoersenTakt.TagSek / Math.Max(1, g.Takt.KalenderSek)));
+        return [0, .. new[] { 1, 3, 14 }.Select(t => jeTag * t).Where(x => x is > 0 and < 400).Distinct()];
+    }
+
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
         List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br,
-            bool Fein, double Weite, int Stufen, Mitnahme Mn)> plan)
+            bool Fein, double Weite, int Stufen, Mitnahme Mn)> plan, int halten = 0)
     {
         var zeilen = new StufenZeile[plan.Count];
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
@@ -898,7 +941,7 @@ public sealed partial class BoersenSpiel
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil);
+                mn.Prozent, mn.Anteil, halten);
             // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
             // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
             // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
@@ -906,9 +949,9 @@ public sealed partial class BoersenSpiel
             var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil);
+                mn.Prozent, mn.Anteil, halten);
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
-                weite, stufenZahl, mn, pause, e.KaufFreude,
+                weite, stufenZahl, mn, pause, e.KaufFreude, halten,
                 start > 0 ? (h.Endwert / start - 1) * 100 : 0);
         });
         return zeilen;
@@ -970,6 +1013,8 @@ public sealed partial class BoersenSpiel
         var (s, sym, kerzen, meta, beginn, grenze, hinweis, grund, analyse, takt, start, einsatz) =
             (g.S, g.Sym, g.Kerzen, g.Meta, g.Beginn, g.Grenze, g.Hinweis, g.Grund, g.Analyse, g.Takt, g.Start, g.Einsatz);
         var kaufFreude = e.KaufFreude;
+        // Die Mindesthaltedauer in Takten – 0 heißt: keine. Kommt aus der Feinsuche.
+        var halten = 0;
         var stufen = TrainingStufen;
         // Die Pause: entweder die eingestellte Zahl oder der aus den Kursen gemessene Vorschlag.
         var pause = e.PauseEin < 0 ? analyse.PauseTakte : e.PauseEin;
@@ -1004,7 +1049,7 @@ public sealed partial class BoersenSpiel
         stufen = stufenSieger?.Stufen ?? TrainingStufen;
         var mitnahme = stufenSieger?.Mitnahme ?? default;
         // Auch Pause und Kauffreude kommen jetzt aus der Suche, nicht mehr aus der Eingabe allein.
-        if (stufenSieger is { } ss) { pause = ss.Pause; kaufFreude = ss.KaufFreude; }
+        if (stufenSieger is { } ss) { pause = ss.Pause; kaufFreude = ss.KaufFreude; halten = ss.Halten; }
         einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
         start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
@@ -1126,6 +1171,15 @@ public sealed partial class BoersenSpiel
             stufenProfil = profil,
             stufenProfilName = profilName,
             stufenZahl = stufen,
+            // ── Die Mindesthaltedauer ──
+            // In Takten gerechnet, aber auch in Tagen ausgewiesen: „21 Takte“ ist je nach Takt
+            // drei Tage oder fünf Monate, und ohne die zweite Zahl ist sie nicht zu beurteilen.
+            halten = new
+            {
+                takte = halten,
+                tage = halten > 0 && takt.KalenderSek > 0
+                    ? Math.Round((double)halten * takt.KalenderSek / BoersenTakt.TagSek, 1) : 0,
+            },
             // ── Die Gewinnmitnahme ──
             mitnahme = new
             {
@@ -1182,6 +1236,7 @@ public sealed partial class BoersenSpiel
                 rasterWeite = z.Weite,
                 stufenZahl = z.Stufen,
                 mitnahme = z.Mitnahme.Name,
+                halten = z.Halten,
                 pause = z.Pause,
                 kaufFreude = z.KaufFreude,
                 lagen = z.Lauf.Lagen,
@@ -1225,6 +1280,15 @@ public sealed partial class BoersenSpiel
                 rueckschlag = beste.Lauf.Rueckschlag, kaeufe = beste.Lauf.Kaeufe,
                 verkaeufe = beste.Lauf.Verkaeufe, notbremsen = beste.Lauf.Notbremsen, lagen = beste.Lauf.Lagen,
                 pausiert = beste.Lauf.Pausiert,
+                mitnahmen = beste.Lauf.Mitnahmen,
+                // ── Was der Handel selbst gekostet hat ──
+                gebuehren = beste.Lauf.Gebuehren,
+                gebuehrenAnteil = start > 0 ? Math.Round(beste.Lauf.Gebuehren / start * 100, 2) : 0,
+                takte = beste.Lauf.Takte,
+                // Die Handelsquote: Ausführungen je 100 Takte. Erst sie macht zwei Einstellungen
+                // vergleichbar – 698 Handel sagen allein nichts, 698 auf 2622 Takte schon.
+                quote = beste.Lauf.Takte > 0
+                    ? Math.Round(100.0 * (beste.Lauf.Kaeufe + beste.Lauf.Verkaeufe) / beste.Lauf.Takte, 1) : 0,
             },
             // Ist er in der Vergangenheit zu früh zurück in den Kurs? Gemessen am Lauf ohne Pause.
             frueh = new
@@ -1251,6 +1315,12 @@ public sealed partial class BoersenSpiel
                 halten = pruef.Halten, haltenErtrag = pruefHalten,
                 rueckschlag = pruef.Rueckschlag, kaeufe = pruef.Kaeufe,
                 verkaeufe = pruef.Verkaeufe, notbremsen = pruef.Notbremsen, lagen = pruef.Lagen,
+                mitnahmen = pruef.Mitnahmen,
+                gebuehren = pruef.Gebuehren,
+                gebuehrenAnteil = start > 0 ? Math.Round(pruef.Gebuehren / start * 100, 2) : 0,
+                takte = pruef.Takte,
+                quote = pruef.Takte > 0
+                    ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,
             },
             warnung,
             // Was die Kurse selbst hergeben – und ob die Wahl daher kam

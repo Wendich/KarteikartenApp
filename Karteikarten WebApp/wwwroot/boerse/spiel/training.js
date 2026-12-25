@@ -817,6 +817,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
@@ -945,6 +946,29 @@
     `<div class="probe-karte"><div class="t">${esc(titel)}</div><div class="v ${cls}">${wert}</div>
      <div class="sub">${unten}</div></div>`;
 
+  /* Welche Zahl die Handelsquote bestimmt: die Zahl der AUSFÜHRUNGEN, also Käufe plus Verkäufe.
+     Jede einzelne kostet Gebühr. „Umgeschichtet“ beim Korb ist keine zusätzliche Gebühr, sondern
+     eine Teilmenge der Käufe – nämlich die, die aus dem Geld eines Verkaufs bezahlt wurden.
+     Die Quote je 100 Takte macht zwei Läufe erst vergleichbar: 698 Handel sagen allein nichts. */
+  function gebuehrenSatz(a, r) {
+    if (!a.takte || !(a.kaeufe + a.verkaeufe)) return '';
+    const anteil = a.gebuehrenAnteil || 0;
+    return `<p class="muted" style="margin:8px 0 0"><b>Deine Handelsquote</b> ist die Zahl der
+      <b>Ausführungen</b> – Käufe plus Verkäufe, denn jede einzelne kostet Gebühr. Hier
+      ${nf(0).format(a.kaeufe + a.verkaeufe)} auf ${nf(0).format(a.takte)} Takte, also
+      ${p1(a.quote)} je 100 Takte. ${a.umschichtungen !== undefined ? `„Umgeschichtet“ ist <b>keine</b> zusätzliche Gebühr,
+      sondern eine Teilmenge der Käufe: die, die aus dem Geld eines Verkaufs bezahlt wurden. ` : ''}
+      Zusammen sind ${money(a.gebuehren, r.waehrung)} an Gebühren geflossen, das sind
+      <b>${p2(anteil)} %</b> deines Startguthabens${anteil >= 20
+        ? ` – <b class="neg">das ist der eigentliche Gegner dieses Laufs.</b> Bei dieser Quote muss die
+          Regel erst ${p2(anteil)} % verdienen, bevor überhaupt etwas übrig bleibt`
+        : anteil >= 5 ? ' – spürbar, aber nicht beherrschend' : ' – vernachlässigbar'}.
+      ${anteil >= 5 ? `Die Stellschrauben dagegen, von der stärksten zur schwächsten:
+        <b>ein gröberer Takt</b> (Feld „Takt“, oder „Takte suchen“ – er halbiert die Quote
+        schlagartig), <b>die Mindesthaltedauer</b>, <b>weniger Stufen</b> (jede Stufe ist ein
+        eigener Kauf) und <b>Kauffreude auf aus</b>. Alle vier werden mitgesucht.` : ''}</p>`;
+  }
+
   function abschnitt(titel, a, r, hinweis, extra = '') {
     // „Nur halten“ legt das ganze Startguthaben an. Darf der Lerner weniger einsetzen, kann er in
     // einem steigenden Markt gar nicht mitkommen – das muss dastehen, sonst hält man das für
@@ -975,11 +999,21 @@
         ${karte('Unterschied zum Halten', proz(a.ertrag - a.haltenErtrag), 'Prozentpunkte', klasse(a.ertrag - a.haltenErtrag))}
         ${karte('Größter Rückschlag', p1(a.rueckschlag) + ' %', 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(a.kaeufe + a.verkaeufe), `${a.kaeufe} Käufe, ${a.verkaeufe} Verkäufe`)}
+        ${a.takte ? karte('Handelsquote', p1(a.quote) + ' je 100 Takte',
+          `${nf(0).format(a.kaeufe + a.verkaeufe)} Ausführungen auf ${nf(0).format(a.takte)} Takte`,
+          a.quote >= 20 ? 'neg' : a.quote >= 8 ? '' : 'pos') : ''}
+        ${a.gebuehren ? karte('Gebühren', money(a.gebuehren, r.waehrung),
+          `${p2(a.gebuehrenAnteil)} % des Startguthabens`,
+          a.gebuehrenAnteil >= 20 ? 'neg' : a.gebuehrenAnteil >= 5 ? '' : 'pos') : ''}
+        ${a.gebuehren && (a.kaeufe + a.verkaeufe) > 0
+          ? karte('Je Ausführung', money(a.gebuehren / (a.kaeufe + a.verkaeufe), r.waehrung),
+            'Gebühr im Schnitt') : ''}
         ${karte('Notbremse gezogen', nf(0).format(a.notbremsen), a.notbremsen ? 'Verlustgrenze hat gegriffen' : 'nie nötig')}
         ${r.pause > 0 ? karte('Pause nach dem Ausstieg', `${nf(0).format(r.pause)} Takte`,
           a.pausiert ? `hat ${nf(0).format(a.pausiert)} Käufe verhindert` : 'hat nie gegriffen') : ''}
         ${extra}
-      </div>`;
+      </div>
+      ${gebuehrenSatz(a, r)}`;
   }
 
   // Dieselbe Einstellung mit der jeweils anderen Pause – das ist die einzige ehrliche Art zu sagen,
@@ -1077,6 +1111,28 @@
   /* ───────── Gewinnmitnahme ─────────
      Die Gegenrichtung zur Notbremse, und bis zum 25.12.2026 gab es sie gar nicht: Der Lerner
      konnte nur über den Verlust aus einer Position geworfen werden, nie über den Gewinn. */
+  /* ───────── Mindesthaltedauer ─────────
+     Die direkteste Stellschraube gegen Gebühren: Sie kürzt die Zahl der Runden selbst, während
+     die Pause nur den Wiedereinstieg verzögert. Die Notbremse hält sie nie auf. */
+  function haltenBlock(r) {
+    const h = r.halten;
+    if (!h) return '';
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Mindesthaltedauer: ${h.takte > 0
+        ? `${nf(0).format(h.takte)} Takte${h.tage ? ` (rund ${p1(h.tage)} Tage)` : ''}`
+        : 'keine'}</b>
+      ${h.takte > 0 ? `<p class="muted" style="margin:8px 0 0">Nach einem Kauf wird
+        ${nf(0).format(h.takte)} Takte lang nicht verkauft, auch wenn der Lerner es möchte.
+        <b>Die Notbremse gilt weiter</b> – ein Schutz, der auf einen Termin wartet, wäre keiner.
+        Die Gewinnmitnahme wartet dagegen mit, sie ist eine Wahl und kein Schutz.
+        Das ist die direkteste Bremse gegen Gebühren: Sie kürzt die Zahl der Runden selbst,
+        während die Pause nur den Wiedereinstieg verzögert.</p>`
+      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden auch rund ein Tag, drei Tage
+        und zwei Wochen – <b>keine war besser</b>. Bei diesem Papier kostet das Warten mehr, als
+        es an Gebühren spart.</p>`}
+    </div>`;
+  }
+
   function mitnahmeBlock(r) {
     const m = r.mitnahme;
     if (!m) return '';
@@ -1136,7 +1192,8 @@
                 ? ' · Raster ' + nf(2, 2).format(z.rasterWeite) : ''}${
               z.mitnahme && z.mitnahme !== 'keine' ? ' · ' + esc(z.mitnahme) : ''}${
               z.pause ? ' · Pause ' + nf(0).format(z.pause) : ''}${
-              z.kaufFreude > 0 ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}</div></td>
+              z.kaufFreude > 0 ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}${
+              z.halten > 0 ? ' · hält ' + nf(0).format(z.halten) + ' Takte' : ''}</div></td>
           <td>${esc(z.bremse)}</td>
           <td class="r muted">${proz(z.ertrag)}</td>
           <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>
@@ -1215,6 +1272,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
@@ -1373,6 +1431,7 @@
         rasterWeite: r.raster?.weite || 1,
         // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
         satz2: r.mitnahme?.satz || '',
+        mindestHalten: r.halten?.takte || 0,
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -1641,6 +1700,7 @@
         rasterWeite: r.raster?.weite || 1,
         // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
         satz2: r.mitnahme?.satz || '',
+        mindestHalten: r.halten?.takte || 0,
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,
