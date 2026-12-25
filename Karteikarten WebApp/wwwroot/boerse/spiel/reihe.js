@@ -300,7 +300,10 @@
           ? '<button type="button" class="btn" id="reStop">Reihe anhalten</button>'
           : '<button type="button" class="btn" id="reStart">Reihe starten</button>'}
         ${stand && stand.da && !laeuft && stand.zeilen.length
-          ? `<button type="button" class="btn ghost" id="reCsv">Als CSV speichern</button>
+          ? `${stand.gemeinsam && kann('mitlauf') ? (stand.fondsName
+              ? `<span class="muted">Gespeichert als <b>${esc(stand.fondsName)}</b></span>`
+              : '<button type="button" class="btn" id="reFonds">Als Fonds speichern</button>') : ''}
+             <button type="button" class="btn ghost" id="reCsv">Als CSV speichern</button>
              <button type="button" class="btn ghost" id="reLeer">Liste leeren</button>` : ''}
       </div>
       ${tafel()}
@@ -371,6 +374,8 @@
     if (stop) stop.onclick = stoppen;
     const csv = $('#reCsv');
     if (csv) csv.onclick = csvSpeichern;
+    const alsFonds = $('#reFonds');
+    if (alsFonds) alsFonds.onclick = fondsSpeichern;
     const leer = $('#reLeer');
     if (leer) leer.onclick = leeren;
   }
@@ -407,6 +412,15 @@
       toast('Angehalten', r.hinweis || '', 'ok');
       await holen();
     } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
+  async function fondsSpeichern() {
+    try {
+      const r = await api.post('/api/agent/reihe/alsfonds', {});
+      await refresh();
+      await holen();
+      toast(`${r.name} gespeichert`, 'Er läuft ab jetzt auf neuen Kursen mit – zu sehen unter „Eigene Fonds“', 'ok');
+    } catch (e) { toast('Nicht gespeichert', e.message, 'err'); }
   }
 
   async function leeren() {

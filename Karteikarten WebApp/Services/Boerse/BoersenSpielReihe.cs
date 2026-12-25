@@ -68,6 +68,9 @@ public sealed partial class BoersenSpiel
         public bool IstGemeinsam;
         public int Geladen;
         public volatile object? Gemeinsam;
+        /// <summary>Dasselbe Ergebnis, fertig zum Speichern, und der Name, sobald es gespeichert ist.</summary>
+        public volatile BoersenFonds? AlsFonds;
+        public volatile string? FondsName;
     }
 
     private static readonly ConcurrentDictionary<string, ReihenStand> Reihen = new();
@@ -310,6 +313,7 @@ public sealed partial class BoersenSpiel
             fertig = stand.IstGemeinsam ? stand.Geladen : zeilen.Length,
             istGemeinsam = stand.IstGemeinsam,
             gemeinsam = stand.Gemeinsam,
+            fondsName = stand.FondsName,
             aktiv = stand.Aktiv,
             laeuft = stand.Laeuft,
             laeuftName = stand.LaeuftName,

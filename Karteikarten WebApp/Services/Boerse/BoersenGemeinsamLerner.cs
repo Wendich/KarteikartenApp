@@ -35,7 +35,7 @@ public static class BoersenGemeinsamLerner
     }
 
     public sealed record Ergebnis(Einstellung Gewaehlt, (Einstellung E, double Vorsprung)[] Auswahl,
-        Lauf[] Laeufe, int Lernschritte, double JeLage, double PWert, double Zeitpunkte, double ZeitpunkteZufall);
+        Lauf[] Laeufe, BoersenQModell Tabelle, BoersenGrenzen[] Grenzen, double JeLage, double PWert, double Zeitpunkte, double ZeitpunkteZufall);
 
     /// <summary>Bewusst wenige: Jede weitere Einstellung ist ein weiteres Los in der Lotterie.</summary>
     public static readonly Einstellung[] Kandidaten =
@@ -69,8 +69,23 @@ public static class BoersenGemeinsamLerner
 
         var (pWert, echt, zufall) = GruppenTest(laeufe);
         var beobachtungen = papiere.Sum(p => (double)(p.EndeAb - p.Von));
-        return new Ergebnis(beste, auswahl, laeufe, tabelle.Schritte,
+        return new Ergebnis(beste, auswahl, laeufe, tabelle, [.. spaet.Select(g => g.Grenzen)],
             tabelle.Lagen > 0 ? beobachtungen / tabelle.Lagen : 0, pWert, echt, zufall);
+    }
+
+    /// <summary>
+    /// Eine eingefrorene Tabelle ab <c>EndeAb</c> weiterspielen; gelernt und gewählt wird nichts mehr.
+    /// Der Zufallstest läuft nur auf Wunsch und nur auf den Takten von <c>EndeAb</c> bis <c>AuswahlAb</c>.
+    /// </summary>
+    public static (Lauf[] Laeufe, double? PWert) Mitlaufen(IReadOnlyList<Papier> papiere, IReadOnlyList<BoersenGrenzen> grenzen,
+        BoersenQModell tabelle, Einstellung e, double start, Func<double, double> gebuehr, bool mitTest)
+    {
+        var grund = papiere.Select((p, n) => Einteilen(p, grenzen[n])).ToArray();
+        var laeufe = papiere.Select((p, n) => Spielen(p, grund[n], tabelle, p.EndeAb, p.Kerzen.Count, e, start, gebuehr)).ToArray();
+        if (!mitTest) return (laeufe, null);
+        var fenster = papiere.Select((p, n) => (p, n)).Where(x => x.p.AuswahlAb - x.p.EndeAb >= 2)
+            .Select(x => Spielen(x.p, grund[x.n], tabelle, x.p.EndeAb, x.p.AuswahlAb, e, start, gebuehr)).ToArray();
+        return (laeufe, fenster.Length > 0 ? GruppenTest(fenster).PWert : null);
     }
 
     /// <summary>
@@ -78,9 +93,11 @@ public static class BoersenGemeinsamLerner
     /// <paramref name="bis"/> – wie bewegt ein Papier „normalerweise“ ist, darf nicht aus dem
     /// Abschnitt stammen, der erst noch geprüft wird.
     /// </summary>
-    private static BoersenGrundlage Einteilen(Papier p, int bis)
+    private static BoersenGrundlage Einteilen(Papier p, int bis) =>
+        Einteilen(p, BoersenQAgent.Grundlagen(p.Kerzen.Take(bis).ToList()).Grenzen);
+
+    private static BoersenGrundlage Einteilen(Papier p, BoersenGrenzen g)
     {
-        var g = BoersenQAgent.Grundlagen(p.Kerzen.Take(bis).ToList()).Grenzen;
         var klassen = new int[p.Kerzen.Count];
         for (var i = 0; i < klassen.Length; i++)
             klassen[i] = BoersenLernAgent.Merkmale(p.Kerzen, i) is double[] m ? g.Klasse(m) : -1;

@@ -2379,7 +2379,13 @@ Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit
   Aktien eines Index zusammen laufen. Auf erfundenen Kursen ohne Muster schlug er in 1 von 40
   Läufen an, mit eingebautem Muster in 40 von 40.
 * **`BoersenStand.Endpruefungen`** merkt sich jede Endprüfung; ab der zweiten warnt die Oberfläche.
-* Das Ergebnis lässt sich noch nicht als Fonds aufheben.
+* **Als Fonds speichern und mitlaufen lassen** (`BoersenSpielMitlauf.cs`, Fähigkeit `mitlauf`):
+  `/agent/reihe/alsfonds` legt einen Fonds der Art `gemeinsam` an, mit Tabelle, Klassengrenzen je
+  Papier und Startzeit. `/agent/fonds/mitlauf` (POST startet, GET Stand) rechnet nach, was er seitdem
+  auf abgeschlossenen neuen Kerzen getan hätte. Keine Agenten, kein Spielgeld: 40 Papiere passen nicht
+  in 30 Agenten. Der Zufallstest läuft erst nach 90 Tagen und nur über diese 90 Tage. Kaufen und
+  Bearbeiten weist der Server ab. Nur Takt `60m` und `1d`. Die Tabelle geht nicht an die Oberfläche
+  (`ZustandAsync` leert sie in der Kopie).
 
 ### Massenabfertigung: ein ganzer Index durch die Automatik (25. Dezember 2026)
 

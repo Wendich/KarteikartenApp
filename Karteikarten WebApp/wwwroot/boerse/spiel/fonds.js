@@ -156,6 +156,7 @@
     alle('weg', id => loeschen(id));
     alle('kaufen', id => fondsKaufen(id));
     alle('stop', id => fondsStoppen(id));
+    alle('mitlauf', id => mitlaufAuswerten(id));
     alle('agentenzeigen', () => setView('agent'));
     alle('ansehen', id => window.fondsOeffnen && window.fondsOeffnen(id));
   }
@@ -204,7 +205,8 @@
               ? ' · ' + esc(x.umschichtungName) : ''}</span>${
             // Seit dem 25.12.2026 ist jeder Takt kaufbar: Der Agent denkt im Takt seines Fonds.
             ''}</td>
-          <td>${x.papiere.map(q => esc(q.name || q.symbol)).join(', ')}</td>
+          <td>${x.gemeinsam ? `${esc(x.gemeinsam.index)}, gemeinsamer Lerner`
+            : x.papiere.map(q => esc(q.name || q.symbol)).join(', ')}</td>
           <td class="r ${klasse(x.pruefung.ertrag)}">${proz(x.pruefung.ertrag)}</td>
           <td class="r ${klasse(x.pruefung.haltenErtrag)}">${proz(x.pruefung.haltenErtrag)}</td>
           <td class="r ${klasse(x.pruefung.ertrag - x.pruefung.haltenErtrag)}">
@@ -259,7 +261,98 @@
         deshalb nicht; verkaufen dürfen sie weiterhin.` : ''}</p>`;
   }
 
+  /* ───────── Der gemeinsame Lerner: Mitlauf statt Kauf ─────────
+     Er ist beim Speichern eingefroren worden. Gezeigt wird, was er seitdem auf neuen Kursen getan
+     hätte (Server: BoersenSpielMitlauf.cs) – mit gedachtem Geld, ohne Agenten und ohne Depot. */
+  const mitlaufUhr = {};
+
+  function mitlaufBlock(f) {
+    const g = f.gemeinsam;
+    const m = g.mitlauf;
+    const p2 = x => (x >= 0 ? '+' : '') + nf(2, 2).format(x) + ' %';
+    const namen = new Map((f.papiere || []).map(q => [q.symbol, q.name || q.symbol]));
+    const urteil = !m || m.pWert == null ? '' : m.pWert <= 0.05
+      ? (m.ertrag > m.halten ? 'Bestanden: besser als Zufall und besser als bloßes Halten.'
+        : 'Besser als Zufall, aber bloßes Halten brachte mehr.')
+      : 'Nicht bestanden: Das Ergebnis kann Zufall sein.';
+    return `<div class="probe-kopf" style="margin-top:14px">
+      <b>Mitlauf auf neuen Kursen</b> seit ${dt(g.eingefroren, false)} – mit gedachten
+      ${money(f.start, f.waehrung)} je Wertpapier. Dein Guthaben und dein Depot bleiben unberührt.
+      ${!m ? '<p class="muted" style="margin:10px 0 0">Noch nicht ausgewertet.</p>'
+        : !m.takte ? `<p class="muted" style="margin:10px 0 0">Seit dem Speichern gibt es noch keine
+            abgeschlossenen neuen Kurse. Nachgesehen am ${dt(m.stand)}.</p>`
+        : `<div class="probe-karten" style="margin-top:10px">
+          ${karteK('Lerner', p2(m.ertrag), `Schnitt über ${m.papiere.length} Wertpapiere`, klasse(m.ertrag))}
+          ${karteK('Nur halten', p2(m.halten), 'im selben Zeitraum', klasse(m.halten))}
+          ${karteK('Unterschied', p2(m.ertrag - m.halten), 'Prozentpunkte', klasse(m.ertrag - m.halten))}
+          ${karteK('Im Markt', p1(m.marktzeit) + ' %', `${nf(0).format(m.handel)} Handel, ${nf(2, 2).format(m.gebuehren)} % Gebühren`)}
+        </div>
+        <p class="muted" style="margin:10px 0 0">Kurse bis ${dt(m.bis)}, ${nf(0).format(m.takte)} Takte.${
+          m.fehlend?.length ? ` <b>Ohne Kurse blieben:</b> ${m.fehlend.map(x => esc(namen.get(x) || x)).join(', ')}.` : ''}</p>
+        <details style="margin-top:6px"><summary>Alle Wertpapiere</summary><div class="table-wrap"><table class="tbl">
+          <tr><th>Wertpapier</th><th class="r">Lerner</th><th class="r">Nur halten</th><th class="r">Handel</th><th>Zuletzt</th></tr>
+          ${m.papiere.slice().sort((a, b) => b.ertrag - a.ertrag).map(x => `<tr>
+            <td>${esc(namen.get(x.symbol) || x.symbol)}</td><td class="r ${klasse(x.ertrag)}">${p2(x.ertrag)}</td>
+            <td class="r ${klasse(x.halten)}">${p2(x.halten)}</td><td class="r">${nf(0).format(x.handel)}</td>
+            <td>${x.drin ? 'investiert' : 'draußen'}</td></tr>`).join('')}</table></div></details>`}
+      <p style="margin:10px 0 0">${m && m.pWert != null
+        ? `<b>Zufallstest über die ersten 90 Tage: p ${nf(2, 2).format(m.pWert)}.</b> ${urteil}`
+        : `<b>Das Urteil fällt am ${dt(g.pruefBis, false)}.</b> <span class="muted">Dann läuft der Zufallstest über
+            90 Tage. Bis dahin sind die Zahlen ein Zwischenstand: Wer täglich prüft und beim ersten guten Wert
+            aufhört, findet immer einen.</span>`}</p>
+      <div class="btns" style="margin-top:12px">
+        <button class="btn" data-fo-mitlauf="${esc(f.id)}">Mitlauf auswerten</button>
+        <span class="muted" data-mitlauf-stand="${esc(f.id)}"></span></div>
+    </div>`;
+  }
+
+  async function mitlaufAuswerten(id) {
+    if (mitlaufUhr[id]) return;
+    const zeigen = t => $$(`[data-mitlauf-stand="${id}"]`).forEach(x => (x.textContent = t));
+    const fertig = async st => {
+      clearInterval(mitlaufUhr[id]);
+      delete mitlaufUhr[id];
+      if (st.fehler) { zeigen(''); toast('Nicht ausgewertet', st.fehler, 'err'); return; }
+      await refresh();
+      if ($('#fonds-' + id)) aufbauen();
+      const handel = document.getElementById('tradeFonds');
+      if (handel && handel.querySelector(`[data-mitlauf-stand="${id}"]`)) window.fondsKaufbogen(id, handel);
+      toast('Mitlauf ausgewertet', '', 'ok');
+    };
+    try {
+      let st = await api.post('/api/agent/fonds/mitlauf', { id });
+      const text = () => zeigen(`holt Kurse: ${st.fertig} von ${st.gesamt}`);
+      text();
+      mitlaufUhr[id] = setInterval(async () => {
+        try { st = await api.get('/api/agent/fonds/mitlauf?id=' + encodeURIComponent(id)); } catch { return; }
+        if (!mitlaufUhr[id]) return;
+        if (st.aktiv) text(); else await fertig(st);
+      }, 3000);
+    } catch (e) { toast('Nicht ausgewertet', e.message, 'err'); }
+  }
+
+  function karteGemeinsam(f) {
+    const g = f.gemeinsam;
+    const pr = f.pruefung;
+    return `<div class="panel" id="fonds-${esc(f.id)}">
+      <div class="panel-head"><h2>${esc(f.name)}</h2>
+        <button class="btn ghost small" data-fo-weg="${esc(f.id)}" style="margin-left:auto"
+          title="Diesen Fonds löschen">✕ Löschen</button>
+        <span class="muted" style="flex-basis:100%">Gemeinsamer Lerner · ${esc(g.index)} · ${(f.papiere || []).length}
+          Wertpapiere · Takt ${esc(f.taktName || f.takt)} · gespeichert ${dt(f.created, false)}</span></div>
+      ${mitlaufBlock(f)}
+      <p class="muted" style="margin:12px 0 0"><b>Aus dem Training:</b> Endprüfung ${dt(g.pruefAb, false)} bis
+        ${dt(f.bis, false)}, Lerner ${proz(pr.ertrag)}, nur halten ${proz(pr.haltenErtrag)}, Zufallstest
+        p ${nf(2, 2).format(g.pWert)}. Weitblick ${nf(0).format(g.weitblick)} Takte, mindestens
+        ${nf(0).format(f.mindestHalten)} Takte halten.</p>
+      <small class="hint">Dieser Fonds ist eingefroren: Er lernt nicht nach und lässt sich nicht ändern, sonst wäre
+        der Mitlauf kein ehrlicher Test. Kaufen lässt er sich nicht – er bräuchte je Wertpapier einen Agenten,
+        und das Spiel erlaubt höchstens 30.</small>
+    </div>`;
+  }
+
   function kaufBlock(f, papiere, imMarkt) {
+    if (f.gemeinsam) return mitlaufBlock(f);
     if (!kann('fondskaufen')) return '';
 
     if (f.laeuft) {
@@ -401,6 +494,7 @@
   }
 
   function karte(f) {
+    if (f.gemeinsam) return karteGemeinsam(f);
     const pr = f.pruefung;
     const papiere = f.papiere || [];
     const imMarkt = f.einsatz * f.stufen * papiere.length;

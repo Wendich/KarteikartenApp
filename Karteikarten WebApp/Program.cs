@@ -1706,6 +1706,13 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReiheStoppen(n))));
     boerse.MapPost("/agent/reihe/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReiheLeeren(n))));
+    // Der gemeinsame Lerner als Fonds und sein Mitlauf auf neuen Kursen (BoersenSpielMitlauf.cs)
+    boerse.MapPost("/agent/reihe/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.GemeinsamSpeichernAsync(n)));
+    boerse.MapPost("/agent/fonds/mitlauf", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.MitlaufStartenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
+    boerse.MapGet("/agent/fonds/mitlauf", (HttpContext c, string? id, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, _ => Task.FromResult<object?>(s.MitlaufStandLesen(id))));
     // Einen Fonds nachträglich ändern (Services/Boerse/BoersenSpielFonds.cs)
     boerse.MapPost("/agent/fonds/bearbeiten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.FondsBearbeitenAsync(n, await BoerseDaten(c))));

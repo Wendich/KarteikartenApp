@@ -492,6 +492,54 @@ public sealed class BoersenFonds
     public string Modus { get; set; } = "ask";
     /// <summary>Die Agenten, die zu diesem Fonds gehören.</summary>
     public List<string> AgentIds { get; set; } = [];
+
+    /// <summary>Nur bei Art „gemeinsam“: die eingefrorene Tabelle und ihr Mitlauf (BoersenSpielMitlauf.cs).</summary>
+    public BoersenFondsGemeinsam? Gemeinsam { get; set; }
+}
+
+/// <summary>Der gemeinsame Lerner eines Fonds. Nach dem Speichern ändert sich nur noch der Mitlauf.</summary>
+public sealed class BoersenFondsGemeinsam
+{
+    public string Index { get; set; } = "";
+    /// <summary>Ab hier zählt der Mitlauf: der Augenblick des Speicherns.</summary>
+    public double Eingefroren { get; set; }
+    /// <summary>Bis hier reicht der Zufallstest; vorher wird kein p-Wert gezeigt.</summary>
+    public double PruefBis { get; set; }
+    /// <summary>Beginn und p-Wert der Endprüfung aus dem Training.</summary>
+    public double PruefAb { get; set; }
+    public double PWert { get; set; }
+    public int Weitblick { get; set; }
+    /// <summary>Die Q-Tabelle, Zeile für Zeile. Geht nicht an die Oberfläche.</summary>
+    public double[] Q { get; set; } = [];
+    public int[] Besuche { get; set; } = [];
+    public BoersenMitlauf? Mitlauf { get; set; }
+}
+
+/// <summary>Was der eingefrorene Lerner seit dem Speichern getan hätte.</summary>
+public sealed class BoersenMitlauf
+{
+    public double Stand { get; set; }
+    public double Bis { get; set; }
+    /// <summary>0 heißt: seit dem Speichern gab es noch keine neuen Kurse.</summary>
+    public int Takte { get; set; }
+    public double Ertrag { get; set; }
+    public double Halten { get; set; }
+    public double Gebuehren { get; set; }
+    public double Marktzeit { get; set; }
+    public int Handel { get; set; }
+    public double? PWert { get; set; }
+    public List<string> Fehlend { get; set; } = [];
+    public List<BoersenMitlaufPapier> Papiere { get; set; } = [];
+}
+
+public sealed class BoersenMitlaufPapier
+{
+    public string Symbol { get; set; } = "";
+    public double Ertrag { get; set; }
+    public double Halten { get; set; }
+    public int Handel { get; set; }
+    /// <summary>War er zuletzt investiert?</summary>
+    public bool Drin { get; set; }
 }
 
 /// <summary>Ein Wertpapier in einem Fonds samt der Einstellung, die das Training dafür fand.</summary>
@@ -500,6 +548,8 @@ public sealed class BoersenFondsPapier
     public string Symbol { get; set; } = "";
     public string Name { get; set; } = "";
     public string Einstellung { get; set; } = "";
+    /// <summary>Nur beim gemeinsamen Lerner: die eingefrorenen Klassengrenzen dieses Papiers.</summary>
+    public double[] Grenzen { get; set; } = [];
     /// <summary>Aus dem Kursverlauf abgeleitet statt aus der festen Liste.</summary>
     public bool Abgeleitet { get; set; }
     public int Lernfenster { get; set; }

@@ -549,7 +549,8 @@ function fondsTreffer(q) {
 }
 /* Dieselbe Suche brauchen auch das Schnell-Training und die Auto-Sätze – dort gibt es eigene
    Suchfelder, und wer einen Fonds gebaut hat, sucht ihn dort genauso wie unter „Handeln“. */
-window.fondsTreffer = fondsTreffer;
+// Ohne den gemeinsamen Lerner: Dessen Wertpapiere sind ein ganzer Index und passen in keinen Korb.
+window.fondsTreffer = q => fondsTreffer(q).filter(f => f.art !== 'gemeinsam');
 
 function renderSearch() {
   const fonds = fondsTreffer($('#search').value);
@@ -559,7 +560,7 @@ function renderSearch() {
       <div class="n">${esc(f.name)}</div>
       <div class="muted">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
         : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)}</div></div>
-      <div class="m">Eigener Fonds<br>${f.laeuft ? 'läuft schon' : 'kaufen'}</div></div>`;
+      <div class="m">Eigener Fonds<br>${f.art === 'gemeinsam' ? 'Mitlauf ansehen' : f.laeuft ? 'läuft schon' : 'kaufen'}</div></div>`;
   }).join('');
   const wertpapiere = searchItems.length ? searchItems.map((r, i) =>
     `<div class="sr ${i === searchSel ? 'sel' : ''}" data-s="${esc(r.symbol)}"><div><div class="n">${esc(r.name)}</div><div class="muted">${esc(r.symbol)}</div></div><div class="m">${esc(r.type)}<br>${esc(r.exchange)}</div></div>`).join('')

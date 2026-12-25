@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf"];
 
     private sealed class Eintrag
     {
@@ -1135,6 +1135,12 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             if (e.Stand is null) return new { initialized = false };
             // Tiefe Kopie, damit die Berechnung ohne Sperre laufen kann
             s = JsonSerializer.Deserialize<BoersenStand>(JsonSerializer.Serialize(e.Stand, Json), Json)!;
+        }
+        // Die eingefrorenen Tabellen braucht nur der Server; die Oberfläche holt diesen Stand ständig.
+        foreach (var f in s.Fonds)
+        {
+            if (f.Gemeinsam is { } g) (g.Q, g.Besuche) = ([], []);
+            foreach (var p in f.Papiere) p.Grenzen = [];
         }
         var basis = s.Settings.Currency;
         var heuteGrenze = BoersenKurse.Jetzt() - 36 * 3600;

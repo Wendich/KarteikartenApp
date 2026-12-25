@@ -90,6 +90,7 @@ public sealed partial class BoersenSpiel
             }
             await SchreibenAsync(nutzer, e, auftrag);
 
+            stand.AlsFonds = GemeinsamAlsFonds(stand, r, papiere, namen, takt, start, s.Settings.Currency, von, endeAb, bis);
             lock (stand.Zeilen)
                 for (var i = 0; i < papiere.Count; i++)
                 {

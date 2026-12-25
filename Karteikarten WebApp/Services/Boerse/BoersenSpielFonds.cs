@@ -116,20 +116,27 @@ public sealed partial class BoersenSpiel
         lock (e)
         {
             if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
-            if (s.Fonds.Count >= MaxFonds)
-                throw new BoersenFehler($"Höchstens {MaxFonds} Fonds – lösche zuerst einen alten");
-            // Der Zähler steht im Spielstand und wird nicht aus der Liste errechnet: So bekommt
-            // auch nach dem Löschen kein zweiter Fonds dieselbe Nummer.
-            s.FondsZaehler = Math.Max(s.FondsZaehler, s.Fonds.Count == 0 ? 0 : s.Fonds.Max(f => f.Nummer)) + 1;
-            fonds.Nummer = s.FondsZaehler;
-            fonds.Name = $"Fonds {fonds.Nummer}";
-            fonds.Id = NeueId();
-            fonds.Created = BoersenKurse.Jetzt();
-            s.Fonds.Add(fonds);
+            FondsAblegen(e, s, fonds);
             auftrag = Vormerken(e);
         }
         await SchreibenAsync(nutzer, e, auftrag);
         return new { id = fonds.Id, nummer = fonds.Nummer, name = fonds.Name };
+    }
+
+    /// <summary>Nummer und Name vergeben und in den Spielstand legen. Aufruf immer unter lock(e).</summary>
+    private static void FondsAblegen(Eintrag e, BoersenStand s, BoersenFonds fonds)
+    {
+        if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+        if (s.Fonds.Count >= MaxFonds)
+            throw new BoersenFehler($"Höchstens {MaxFonds} Fonds – lösche zuerst einen alten");
+        // Der Zähler steht im Spielstand und wird nicht aus der Liste errechnet: So bekommt
+        // auch nach dem Löschen kein zweiter Fonds dieselbe Nummer.
+        s.FondsZaehler = Math.Max(s.FondsZaehler, s.Fonds.Count == 0 ? 0 : s.Fonds.Max(f => f.Nummer)) + 1;
+        fonds.Nummer = s.FondsZaehler;
+        fonds.Name = $"Fonds {fonds.Nummer}";
+        fonds.Id = NeueId();
+        fonds.Created = BoersenKurse.Jetzt();
+        s.Fonds.Add(fonds);
     }
 
     public async Task FondsLoeschenAsync(string nutzer, string? id)
@@ -176,6 +183,8 @@ public sealed partial class BoersenSpiel
         lock (e)
         {
             var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+            if (f.Gemeinsam is not null)
+                throw new BoersenFehler($"{f.Name} ist eingefroren. Geändert wäre sein Mitlauf kein ehrlicher Test mehr.");
             var agenten = s.Agents.Where(a => a.FondsId == f.Id).ToList();
             var laeuft = f.Laeuft || agenten.Count > 0;
 
@@ -306,6 +315,8 @@ public sealed partial class BoersenSpiel
         // Erst lesen, was gebraucht wird – Kurse holen geht nicht unter dem Schloss.
         BoersenFonds vorlage;
         lock (e) vorlage = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+        if (vorlage.Gemeinsam is not null)
+            throw new BoersenFehler($"{vorlage.Name} läuft auf neuen Kursen mit und lässt sich nicht kaufen");
         if (vorlage.Laeuft) throw new BoersenFehler($"{vorlage.Name} läuft schon. Halte ihn erst an.");
         if (vorlage.Papiere.Count == 0) throw new BoersenFehler("Dieser Fonds hat keine Wertpapiere");
 
