@@ -36,13 +36,17 @@ public sealed partial class BoersenSpiel
     private static readonly (string Name, int Lernfenster, int Episoden)[] TrainingKandidatenTag =
     [
         ("kurzes Gedächtnis, schnell",        80, 40),
+        ("kurzes Gedächtnis, sehr gründlich", 100, 200),
         ("kurzes Gedächtnis, gründlich",     120, 100),
+        ("mittleres Gedächtnis, sparsam",    150, 25),
         ("mittleres Gedächtnis",             150, 50),
         ("mittleres Gedächtnis, gründlich",  180, 100),
         ("langes Gedächtnis",                220, 100),
         ("langes Gedächtnis, sparsam",       250, 25),
         ("sehr langes Gedächtnis",           250, 100),
-        ("sehr langes Gedächtnis, gründlich", 500, 150),
+        ("sehr langes Gedächtnis, gründlich", 300, 200),
+        ("sehr langes Gedächtnis, sparsam",  400, 40),
+        ("längstes Gedächtnis, gründlich",   500, 150),
     ];
 
     /// <summary>
@@ -54,13 +58,17 @@ public sealed partial class BoersenSpiel
     private static readonly (string Name, int Lernfenster, int Episoden)[] TrainingKandidatenStunde =
     [
         ("kurzes Gedächtnis (gut 1 Monat)",      800, 40),
+        ("kurzes Gedächtnis, gründlich",         800, 120),
+        ("mittleres Gedächtnis, sparsam",       1200, 25),
         ("mittleres Gedächtnis",                1200, 70),
         ("mittleres Gedächtnis, gründlich",     1200, 120),
         ("langes Gedächtnis, sparsam",          2000, 40),
         ("langes Gedächtnis",                   2000, 70),
         ("langes Gedächtnis, gründlich",        2000, 120),
+        ("langes Gedächtnis, sehr gründlich",   2000, 200),
         ("sehr langes Gedächtnis, sparsam",     3000, 25),
         ("sehr langes Gedächtnis (gut 4 Monate)", 3000, 70),
+        ("sehr langes Gedächtnis, gründlich",   3000, 120),
     ];
 
     /// <summary>Ergebnis eines einzelnen Trainingslaufs.</summary>
@@ -100,7 +108,8 @@ public sealed partial class BoersenSpiel
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
         int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10,
-        double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null)
+        double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
+        string bremsBezug = "einstand")
     {
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
@@ -124,6 +133,16 @@ public sealed partial class BoersenSpiel
         int wiederEin = 0, zuFrueh = 0, abstandSumme = 0;
         double zuFruehSumme = 0, zuFruehSchlimmst = 0;
 
+        // ── Woran die Notbremse hängt ──
+        // „einstand“: wie seit jeher – x Prozent unter dem, was die Stücke gekostet haben. Die
+        // Bremse steht dann fest, egal wie weit der Kurs inzwischen gelaufen ist, und ein Gewinn
+        // kann vollständig wieder zerrinnen, ohne dass sie je greift.
+        // „hoch“: x Prozent unter dem **höchsten Kurs seit dem Einstieg** – die Bremse wird
+        // nachgezogen und sichert, was schon verdient ist. Sie fällt nie unter den Einstand-Bezug,
+        // denn der Höchstkurs startet beim Einstieg.
+        var nachgezogen = bremsBezug == "hoch";
+        double hoechst = 0;
+
         for (var i = von; i < bis; i++)
         {
             var kurs = kerzen[i].Close;
@@ -131,10 +150,15 @@ public sealed partial class BoersenSpiel
 
             while (naechstes < modelle.Length && modelle[naechstes].Ab <= i) modell = modelle[naechstes++].Modell;
 
+            // Der Höchstkurs wird geführt, solange etwas gehalten wird – und zwar bevor die Bremse
+            // prüft, sonst löste eine nachgezogene Bremse im Takt des Einstiegs sofort aus.
+            if (menge > Eps && kurs > hoechst) hoechst = kurs;
+
             // Notbremse zuerst – genau wie im echten Agenten, wo Verkaufssätze Vorrang haben. Sie
             // räumt ganz: Der Verkaufsanteil sagt, wie der Lerner aussteigt; eine Bremse, die nur
             // ein Drittel verkauft, bremst nicht.
-            if (menge > Eps && verlustPct > 0 && kurs <= kosten / menge * (1 - verlustPct / 100))
+            if (menge > Eps && verlustPct > 0
+                && kurs <= (nachgezogen ? hoechst : kosten / menge) * (1 - verlustPct / 100))
             {
                 Verkaufen(100);
                 notbremsen++;
@@ -200,6 +224,10 @@ public sealed partial class BoersenSpiel
                 menge -= teil;
                 kosten -= kostenAnteil;
                 if (menge <= Eps) { menge = 0; kosten = 0; }
+                // Nach einem vollständigen Ausstieg beginnt der Höchstkurs neu: Sonst hinge die
+                // nachgezogene Bremse beim nächsten Einstieg noch am Hoch der vorigen Runde und
+                // löste womöglich sofort aus.
+                if (menge <= Eps) hoechst = 0;
                 if (menge <= vorherMenge * 0.05)
                 {
                     stufe = 0;
@@ -494,6 +522,117 @@ public sealed partial class BoersenSpiel
         };
     }
 
+    // ───────── Die Notbremse wird mitgesucht ─────────
+    //
+    // Bis zum 25.12.2026 war die Notbremse das einzige, was das Training **nicht** gesucht hat: Der
+    // Nutzer gab eine Prozentzahl vor, und die galt. Dabei ist gerade sie die Stelle, an der ein
+    // guter Lauf verdorben wird – eine feste Grenze unter dem Einstand steht still, während der
+    // Kurs läuft, und ein Gewinn kann vollständig zerrinnen, ohne dass sie je greift.
+    //
+    // Jetzt werden zwei Dinge durchprobiert:
+    //   * **Woran** sie hängt – am Einstand (wie bisher) oder am Höchstkurs seit dem Einstieg
+    //     (nachgezogen, sichert Verdientes).
+    //   * **Wie weit** sie weg ist – aus der Vorgabe abgeleitet und aus dem, was die Kurse selbst
+    //     sagen: die übliche Gegenbewegung nach dem Einstieg und ein Vielfaches der gewöhnlichen
+    //     Bewegung je Takt. Eine Bremse, die enger sitzt als das normale Zappeln des Papiers,
+    //     reißt beim Zappeln – deshalb müssen diese Zahlen aus den Kursen kommen und nicht geraten
+    //     sein.
+    //
+    // Dazu kommt der Verkaufsanteil, weil er dieselbe Frage von der anderen Seite stellt.
+
+    /// <summary>Eine Notbremse: woran sie hängt, wie weit sie weg ist, und woher die Zahl kommt.</summary>
+    private readonly record struct Bremse(string Bezug, double Prozent, string Woher)
+    {
+        public bool Nachgezogen => Bezug == "hoch";
+        public string Name => Prozent <= 0
+            ? "keine Notbremse"
+            : $"{Fmt(Prozent)} % unter dem {(Nachgezogen ? "Höchstkurs seit dem Einstieg" : "Einstand")}";
+    }
+
+    /// <summary>Ein durchgespielter Vorschlag: Gedächtnis, Bremse, Verkaufsanteil – und was dabei herauskam.</summary>
+    private readonly record struct BremsZeile(
+        string Gedaechtnis, BoersenQLernen Q, bool Abgeleitet, Bremse Bremse, double VerkaufAnteil,
+        TrainingLauf Lauf, bool Vergleich);
+
+    /// <summary>
+    /// Die Weiten, die ausprobiert werden. Drei aus der Vorgabe des Nutzers, der Rest aus den
+    /// gemessenen Kursen. Doppelte fallen weg (auf ein Zehntel Prozent gerundet verglichen), damit
+    /// nicht dieselbe Zahl unter zwei Namen zweimal gerechnet wird.
+    /// </summary>
+    private static List<(double Prozent, string Woher)> BremsWeiten(double vorgabe, BoersenKursAnalyse.Ergebnis a)
+    {
+        var aus = new List<(double Prozent, string Woher)>();
+        void Dazu(double pct, string woher)
+        {
+            if (!(pct > 0)) return;
+            var p = Math.Round(Math.Clamp(pct, 1, 90), 1);
+            if (aus.Any(x => Math.Abs(x.Prozent - p) < 0.05)) return;
+            aus.Add((p, woher));
+        }
+        Dazu(vorgabe, "deine Vorgabe");
+        Dazu(vorgabe * 0.6, "enger als deine Vorgabe");
+        Dazu(vorgabe * 1.6, "weiter als deine Vorgabe");
+        Dazu(a.Dip75, "so tief geht es in 3 von 4 Fällen");
+        Dazu(a.Dip90, "so tief geht es in 9 von 10 Fällen");
+        Dazu(a.SchwankungTakt * 3, "3 × die übliche Bewegung je Takt");
+        Dazu(a.SchwankungTakt * 6, "6 × die übliche Bewegung je Takt");
+        return aus;
+    }
+
+    /// <summary>Alle Bremsen, die durchprobiert werden: jede Weite einmal fest und einmal nachgezogen.</summary>
+    private static List<Bremse> BremsVarianten(double vorgabe, BoersenKursAnalyse.Ergebnis a) =>
+        [.. BremsWeiten(vorgabe, a).SelectMany(w => new[]
+        {
+            new Bremse("einstand", w.Prozent, w.Woher),
+            new Bremse("hoch", w.Prozent, w.Woher),
+        })];
+
+    /// <summary>Welche Verkaufsanteile mitgesucht werden – der eingestellte und, falls er nicht schon 100 ist, das Ganze.</summary>
+    private static double[] BremsAnteile(double eingestellt) =>
+        Math.Abs(eingestellt - 100) < 0.5 ? [100, 60] : [eingestellt, 100];
+
+    /// <summary>
+    /// Schritt 2b: Über den besten Gedächtnissen jede Bremse und jeden Verkaufsanteil einmal über
+    /// den Lernteil. Das ist billig, weil die Gewohnheitstabellen schon gelernt sind und hier nur
+    /// wiederverwendet werden – gesucht wird also breit, ohne noch einmal zu lernen.
+    ///
+    /// <para>Dazu eine Zeile ganz ohne Bremse. Sie ist <b>nur zum Vergleich</b> und wird nie
+    /// gewählt: Der Nutzer hat eine Verlustgrenze eingestellt, die ihm stillschweigend wegzunehmen
+    /// wäre eine Anmaßung. Sie steht da, damit man sieht, was die Bremse gekostet oder gebracht
+    /// hat – ohne diese Zahl weiß niemand, ob sie überhaupt etwas nützt.</para>
+    /// </summary>
+    private BremsZeile[] TrainingBremsen(TrainingGrundlage g, TrainingStellung e,
+        TrainingErgebnis[] gedaechtnisse, int pause)
+    {
+        var besten = gedaechtnisse.Take(BremsGedaechtnisse).ToArray();
+        var varianten = BremsVarianten(e.Verlust, g.Analyse);
+        var anteile = BremsAnteile(e.VerkaufAnteil);
+
+        var plan = new List<(TrainingErgebnis K, Bremse B, double Anteil, bool Vergleich)>();
+        foreach (var k in besten)
+        {
+            foreach (var b in varianten)
+                foreach (var anteil in anteile)
+                    plan.Add((k, b, anteil, false));
+            plan.Add((k, new Bremse("einstand", 0, "zum Vergleich"), e.VerkaufAnteil, true));
+        }
+
+        var zeilen = new BremsZeile[plan.Count];
+        Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+        {
+            var (k, b, anteil, vergleich) = plan[i];
+            var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, k.Q, g.Start, g.Einsatz,
+                TrainingStufen, b.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, anteil, g.Grund, pause,
+                g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug);
+            zeilen[i] = new BremsZeile(k.Name, k.Q, k.Abgeleitet, b, anteil, lauf, vergleich);
+        });
+        // Das Beste zuerst, Vergleichszeilen bleiben hinten: Sie sind keine Vorschläge.
+        return [.. zeilen.OrderBy(z => z.Vergleich).ThenByDescending(z => z.Lauf.Endwert)];
+    }
+
+    /// <summary>So viele der besten Gedächtnisse bekommen die volle Bremsensuche.</summary>
+    private const int BremsGedaechtnisse = 3;
+
     /// <summary>
     /// Schritt 2: jedes Gedächtnis einmal über den Lernteil. Zurück kommen alle, das beste zuerst;
     /// bei Gleichstand bleibt die Reihenfolge der Kandidatenliste.
@@ -532,24 +671,44 @@ public sealed partial class BoersenSpiel
         var stellung = StellungLesen(d);
         var g = await TrainingLadenAsync(nutzer, d);
         TrainingLernen(g, stellung.Charakter);
-        return TrainingAuswerten(g, stellung, TrainingWaehlen(g, stellung));
+        var gedaechtnisse = TrainingWaehlen(g, stellung);
+        // Schritt 2b: über den besten Gedächtnissen auch die Notbremse und den Verkaufsanteil
+        // durchprobieren. Kostet fast nichts, weil die Tabellen schon gelernt sind.
+        var pause = stellung.PauseEin < 0 ? g.Analyse.PauseTakte : stellung.PauseEin;
+        var bremsen = TrainingBremsen(g, stellung, gedaechtnisse, pause);
+        return TrainingAuswerten(g, stellung, gedaechtnisse, bremsen);
     }
 
-    /// <summary>Schritt 3: das beste Gedächtnis einmal über den Prüfteil, und alles aufschreiben.</summary>
-    private object TrainingAuswerten(TrainingGrundlage g, TrainingStellung e, TrainingErgebnis[] ergebnisse)
+    /// <summary>Schritt 3: die gewählte Einstellung einmal über den Prüfteil, und alles aufschreiben.</summary>
+    private object TrainingAuswerten(TrainingGrundlage g, TrainingStellung e, TrainingErgebnis[] ergebnisse,
+        BremsZeile[] bremsen)
     {
         var (s, sym, kerzen, meta, beginn, grenze, hinweis, grund, analyse, takt, start, einsatz) =
             (g.S, g.Sym, g.Kerzen, g.Meta, g.Beginn, g.Grenze, g.Hinweis, g.Grund, g.Analyse, g.Takt, g.Start, g.Einsatz);
-        var (verlust, verkaufAnteil, kaufFreude) = (e.Verlust, e.VerkaufAnteil, e.KaufFreude);
+        var kaufFreude = e.KaufFreude;
         const int stufen = TrainingStufen;
         // Die Pause: entweder die eingestellte Zahl oder der aus den Kursen gemessene Vorschlag.
         var pause = e.PauseEin < 0 ? analyse.PauseTakte : e.PauseEin;
-        var beste = ergebnisse[0];
+
+        // ── Gewählt wird die beste Zeile der Bremsensuche ──
+        // Sie enthält Gedächtnis, Notbremse und Verkaufsanteil als ein Paket; einzeln sind diese
+        // drei nicht zu beurteilen, weil eine engere Bremse nur mit dem passenden Gedächtnis
+        // zusammenpasst. Vergleichszeilen (ohne Bremse) stehen hinten und werden nie gewählt.
+        var sieger = bremsen.FirstOrDefault(z => !z.Vergleich);
+        var beste = ergebnisse.FirstOrDefault(k => k.Q.Lernfenster == sieger.Q.Lernfenster
+            && k.Q.Episoden == sieger.Q.Episoden) is { Name: not null } tr ? tr : ergebnisse[0];
         var gewaehlt = beste.Q;
+        var bremse = sieger.Bremse;
+        var verlust = bremse.Prozent > 0 ? bremse.Prozent : e.Verlust;
+        var verkaufAnteil = sieger.VerkaufAnteil > 0 ? sieger.VerkaufAnteil : e.VerkaufAnteil;
+        // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
+        // sonst stünde oben ein Ertrag, den diese Einstellung nie erzielt hat.
+        beste = beste with { Lauf = sieger.Lauf };
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
-            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude);
+            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude,
+            null, bremse.Bezug);
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -600,7 +759,9 @@ public sealed partial class BoersenSpiel
         else if (pruefErtrag < pruefHalten)
             warnung = "Im geprüften Teil wäre einfaches Liegenlassen besser gewesen als der Agent.";
 
-        var satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt";
+        var satz = bremse.Nachgezogen
+            ? $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem höchsten Kurs seit dem Einstieg liegt"
+            : $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt";
 
         // Der Stundentakt hat im Test über alle Einstellungen hinweg bestenfalls die Null gehalten –
         // das gehört dazugesagt, sonst liest man ein gutes Ergebnis als Versprechen.
@@ -640,6 +801,43 @@ public sealed partial class BoersenSpiel
             satz,
             // Die gewählte Einstellung – genau diese Zahlen übernimmt der Agent
             gewaehlt = new { name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20 },
+            // ── Die mitgesuchte Notbremse ──
+            bremse = new
+            {
+                bezug = bremse.Bezug,
+                nachgezogen = bremse.Nachgezogen,
+                prozent = bremse.Prozent,
+                name = bremse.Name,
+                woher = bremse.Woher,
+                vorgabe = e.Verlust,
+                // Gewechselt? Dann soll das auffallen, nicht untergehen.
+                geaendert = bremse.Nachgezogen || Math.Abs(bremse.Prozent - e.Verlust) > 0.05
+                    || Math.Abs(verkaufAnteil - e.VerkaufAnteil) > 0.5,
+            },
+            // Die ganze Suche zum Nachlesen: jede Bremse, jeder Verkaufsanteil, was dabei herauskam.
+            // Die Zeile ohne Bremse ist als „vergleich“ gekennzeichnet und war nie wählbar.
+            bremsen = bremsen.Select(z => new
+            {
+                gedaechtnis = z.Gedaechtnis,
+                lernfenster = z.Q.Lernfenster,
+                episoden = z.Q.Episoden,
+                bezug = z.Bremse.Bezug,
+                nachgezogen = z.Bremse.Nachgezogen,
+                prozent = z.Bremse.Prozent,
+                name = z.Bremse.Name,
+                woher = z.Bremse.Woher,
+                verkaufAnteil = z.VerkaufAnteil,
+                endwert = z.Lauf.Endwert,
+                ertrag = Proz(z.Lauf.Endwert, start),
+                rueckschlag = z.Lauf.Rueckschlag,
+                kaeufe = z.Lauf.Kaeufe,
+                notbremsen = z.Lauf.Notbremsen,
+                vergleich = z.Vergleich,
+                gewaehlt = !z.Vergleich && z.Bremse.Bezug == bremse.Bezug
+                    && Math.Abs(z.Bremse.Prozent - bremse.Prozent) < 0.05
+                    && Math.Abs(z.VerkaufAnteil - verkaufAnteil) < 0.5
+                    && z.Q.Lernfenster == gewaehlt.Lernfenster && z.Q.Episoden == gewaehlt.Episoden,
+            }),
             lern = new
             {
                 endwert = beste.Lauf.Endwert, ertrag = lernErtrag,

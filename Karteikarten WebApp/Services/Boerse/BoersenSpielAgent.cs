@@ -695,6 +695,9 @@ public sealed partial class BoersenSpiel
         a.HeldQty += o.Qty;
         a.HeldCost += bezahlt;
         a.LastBuyPrice = kursBasis;          // immer in Spielwährung
+        // Das Hoch seit dem Einstieg beginnt beim Kaufkurs – eine nachgezogene Bremse darf im Takt
+        // des Kaufs nicht schon auslösen, bloß weil vorher nichts gemerkt war.
+        if (kursBasis > a.HighSinceBuy) a.HighSinceBuy = kursBasis;
         a.Steps++;
         a.Buys++;
         return $"Stufe {a.Steps}: {Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft";
@@ -714,7 +717,7 @@ public sealed partial class BoersenSpiel
         a.Realized += runde;
         a.HeldQty -= menge;
         a.HeldCost -= einsatz;
-        if (a.HeldQty <= Eps) { a.HeldQty = 0; a.HeldCost = 0; }
+        if (a.HeldQty <= Eps) { a.HeldQty = 0; a.HeldCost = 0; a.HighSinceBuy = 0; }
         a.Sells++;
         // Bleibt nur noch ein Krümel übrig (unter einem Zwanzigstel), gilt die Runde als beendet:
         // Sonst würde ein Satz wie „99 Prozent verkaufen“ den Agenten mit gezogenen Stufen stehen
@@ -858,6 +861,10 @@ public sealed partial class BoersenSpiel
                     Treffer: a.Regeln.Sum(r => r.Treffer));
 
                 AgentNachtragen(s, a);
+                // Das Hoch seit dem Einstieg führen, bevor die Sätze prüfen: Eine nachgezogene
+                // Bremse misst gegen dieses Hoch, und ein Takt zu spät gezählt hieße, dass sie um
+                // genau diesen Takt zu früh greift.
+                if (a.HeldQty > Eps && kurs > a.HighSinceBuy) a.HighSinceBuy = kurs;
                 if (lernen is not null)
                 {
                     a.Lernen.Stand = lern.Zuversicht;
@@ -980,6 +987,9 @@ public sealed partial class BoersenSpiel
         "bezug" => a.RefPrice > 0 ? a.RefPrice : null,
         "letzterkauf" => a.HeldQty > Eps && a.LastBuyPrice is double lb && lb > 0 ? lb
             : a.RefPrice > 0 ? a.RefPrice : null,
+        // Die nachgezogene Bremse. Solange nichts gehalten wird, gibt es kein Hoch seit dem
+        // Einstieg – dann gilt der Einstand, damit der Satz nicht stumm ins Leere läuft.
+        "hochkauf" => a.HeldQty > Eps && a.HighSinceBuy > 0 ? a.HighSinceBuy : AgentEinstand(a),
         // W52h/W52l stehen in der Handelswährung, deshalb hier mit Fx in die Spielwährung
         "hoch52" => q.W52h is > 0 ? q.W52h * q.Fx : null,
         "tief52" => q.W52l is > 0 ? q.W52l * q.Fx : null,

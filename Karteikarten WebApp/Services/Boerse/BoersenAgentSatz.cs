@@ -139,6 +139,13 @@ public static partial class BoersenAgentSatz
         ("zuversicht", ["zuversicht", "zuversichtlich", "vertrauen", "sicherheit", "wahrscheinlichkeit", "prognose", "lernagent", "das modell", "die ki", "modellwert"]),
         ("einstand", ["einstand", "einstiegskurs", "einstiegspreis", "kaufkurs", "kaufpreis", "einkaufspreis", "einkaufskurs", "gekauft habe", "im plus", "im minus", "gewinn", "verlust"]),
         ("letzterkauf", ["letzten kauf", "letzter kauf", "letzte kauf", "letzten nachkauf", "letzten einstieg", "vorigen kauf", "letzte stufe", "letzten stufe"]),
+        // Muss **vor** „hoch52“ stehen: Dort steht das Wort „hoechstkurs“ allein, hier mit „seit“.
+        // Stünde hoch52 zuerst, bekäme „höchster Kurs seit dem Einstieg“ das Jahreshoch – eine
+        // Bremse, die dann nie greift, weil das Jahreshoch über dem eigenen Einstieg liegt.
+        // „seit dem einstand“ steht hier **nicht**: Das Wort „einstand“ träfe eine Zeile weiter oben
+        // zuerst, der Satz bekäme das falsche Maß und niemand sähe warum.
+        ("hochkauf", ["seit dem einstieg", "seit dem kauf", "hoechsten kurs seit",
+            "hoechstkurs seit", "hoechststand seit", "nachgezogen", "nachziehen", "trailing"]),
         ("bezug", ["bezugskurs", "startkurs", "ausgangskurs", "eingepegelt", "pegelkurs", "pegel"]),
         ("hoch52", ["jahreshoch", "52-wochen-hoch", "52 wochen hoch", "hoechststand", "allzeithoch", "hoechstkurs"]),
         ("tief52", ["jahrestief", "52-wochen-tief", "52 wochen tief", "tiefststand", "tiefstkurs"]),
@@ -154,6 +161,7 @@ public static partial class BoersenAgentSatz
         "einstand" => "eigener Einstand",
         "bezug" => "Bezugskurs",
         "letzterkauf" => "letzter eigener Kauf",
+        "hochkauf" => "Höchstkurs seit dem Einstieg",
         "hoch52" => "52-Wochen-Hoch",
         "tief52" => "52-Wochen-Tief",
         _ => "fester Kurs",
@@ -362,6 +370,8 @@ public static partial class BoersenAgentSatz
             "einstand" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem eigenen Einstand liegt",
             "bezug" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem Bezugskurs liegt",
             "letzterkauf" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem letzten eigenen Kauf liegt (vor dem ersten Kauf: {wohin} dem Bezugskurs)",
+            "hochkauf" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem höchsten Kurs seit dem Einstieg liegt "
+                + "(die Bremse wird mitgezogen, solange der Kurs steigt; vor dem ersten Kauf gilt der Einstand)",
             "hoch52" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem 52-Wochen-Hoch liegt",
             "tief52" => $"der Kurs {Pct(r.Wert)} Prozent {wohin} dem 52-Wochen-Tief liegt",
             _ => $"der Kurs {Pct(r.Wert)} Prozent {wohin} liegt",

@@ -287,6 +287,14 @@ public sealed class BoersenAgent
     /// Gilt nur fürs Kaufen. Verkaufen bleibt immer erlaubt – eine Sperre, die auch den Ausstieg
     /// blockiert, wäre genau in dem Moment im Weg, in dem die Notbremse gebraucht wird.
     /// </summary>
+    /// <summary>
+    /// Der höchste Kurs, seit dieser Agent zuletzt eingestiegen ist – der Bezug für eine
+    /// nachgezogene Notbremse („Mass = hochkauf“). 0 heißt: hält gerade nichts. Wird im Motorlauf
+    /// geführt und beim vollständigen Ausstieg zurückgesetzt, sonst hinge die Bremse der nächsten
+    /// Runde noch am Hoch der vorigen und löste sofort aus.
+    /// </summary>
+    public double HighSinceBuy { get; set; }
+
     public double KaufAb { get; set; }
     /// <summary>
     /// Kaufspanne, oberes Ende: Über diesem Kurs wird <b>nicht</b> gekauft (0 = aus). Gegen das

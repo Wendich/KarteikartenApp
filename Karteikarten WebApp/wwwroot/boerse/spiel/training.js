@@ -970,6 +970,49 @@
       Entscheidung sehen, sonst ist er keine Prüfung mehr.</span></p>`;
   }
 
+  /* ───────── Was die Notbremse geworden ist ─────────
+     Sie wird seit dem 25.12.2026 mitgesucht: woran sie hängt (am Einstand wie bisher oder am
+     Höchstkurs seit dem Einstieg) und wie weit sie weg ist. Die Zeile ohne Bremse steht nur zum
+     Vergleich da und war nie wählbar – ohne sie wüsste niemand, ob die Bremse überhaupt etwas
+     nützt oder bloß Geld kostet. */
+  function bremsBlock(r) {
+    const b = r.bremse;
+    if (!b) return '';
+    const zeilen = (r.bremsen || []).slice(0, 14);
+    const ohne = (r.bremsen || []).find(z => z.vergleich);
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Notbremse: ${esc(b.name)}</b>${b.woher ? ` <span class="muted">– die Zahl kommt aus: ${esc(b.woher)}</span>` : ''}
+      ${b.geaendert
+        ? `<p class="muted" style="margin:8px 0 0">Das ist <b>nicht</b>, was du eingestellt hast
+            (${p1(b.vorgabe)} % unter dem Einstand). Beide Formen wurden auf dem Lernteil
+            durchprobiert, und diese stand dort besser da. ${b.nachgezogen
+              ? 'Eine <b>nachgezogene</b> Bremse hängt am höchsten Kurs seit dem Einstieg: Sie wandert mit nach oben und sichert, was schon verdient ist. Eine feste Grenze unter dem Einstand steht still, während der Kurs läuft – ein Gewinn kann vollständig zerrinnen, ohne dass sie je greift.'
+              : 'Die Form bleibt wie gewohnt, nur der Abstand ist ein anderer.'}</p>`
+        : '<p class="muted" style="margin:8px 0 0">Das ist genau, was du eingestellt hast – die Suche hat nichts Besseres gefunden.</p>'}
+      ${ohne ? `<p class="muted" style="margin:8px 0 0"><b>Ohne jede Bremse</b> wären es
+        ${proz(ohne.ertrag)} geworden, bei einem Rückschlag von ${p1(ohne.rueckschlag)} %. Diese Zeile
+        ist nur zum Vergleich: Du hast eine Verlustgrenze eingestellt, und sie dir stillschweigend
+        wegzunehmen wäre eine Anmaßung.</p>` : ''}
+      ${zeilen.length ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
+        <tr><th>Notbremse</th><th>Gedächtnis</th><th class="r">Verkauf</th><th class="r">Ertrag</th>
+          <th class="r">Rückschlag</th><th class="r">Käufe</th><th class="r">Bremsungen</th></tr>
+        ${zeilen.map(z => `<tr class="${z.gewaehlt ? 'on' : ''}${z.vergleich ? ' muted' : ''}">
+          <td>${z.gewaehlt ? '★ ' : ''}${esc(z.name)}${z.vergleich ? ' <span class="muted">(nur Vergleich)</span>' : ''}
+            <div class="sub">${esc(z.woher || '')}</div></td>
+          <td>${esc(z.gedaechtnis)}</td>
+          <td class="r">${p1(z.verkaufAnteil)} %</td>
+          <td class="r ${klasse(z.ertrag)}">${proz(z.ertrag)}</td>
+          <td class="r">${p1(z.rueckschlag)} %</td>
+          <td class="r">${nf(0).format(z.kaeufe)}</td>
+          <td class="r">${nf(0).format(z.notbremsen)}</td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Alle Zahlen aus dem <b>Lernteil</b> – dort wurde gesucht, sie sind also geschönt.
+        Was zählt, steht weiter unten im Prüfteil. Je mehr durchprobiert wird, desto eher passt das Beste
+        nur zur Vergangenheit; deshalb wird die Bremse nur über den drei besten Gedächtnissen gesucht und
+        nicht über allen.</small>` : ''}
+    </div>`;
+  }
+
   function zeigen(r) {
     const g = r.gewaehlt;
     $('#trErgebnis').innerHTML = `
@@ -982,15 +1025,17 @@
       <div class="probe-kopf">
         <b>Gewählt wurde: ${esc(g.name)}${r.abgeleitetGewonnen ? ' ★' : ''}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
         ${nf(0).format(g.episoden)} Durchgänge. Einsatz ${money(r.einsatz, r.waehrung)} je Stufe,
-        ${r.stufen} Stufen, Notbremse bei ${p1(r.verlust)} % Verlust${
+        ${r.stufen} Stufen, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
           r.pause > 0 ? `, Pause von ${nf(0).format(r.pause)} Takten nach dem Ausstieg (rund
             ${nf(0).format(r.pauseTage)} Kalendertage)` : ''}.
       </div>
 
+      ${bremsBlock(r)}
+
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
-         ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von acht sieht immer gut aus.`)}
+         ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von vielen sieht immer gut aus.`)}
 
       ${fruehBlock(r)}
       ${pauseVergleich(r)}
