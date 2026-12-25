@@ -135,6 +135,10 @@ AiClient.PrivateZieleErlaubt = builder.Configuration.GetValue<bool>("Sicherheit:
 // Selbst gehostetes Sprachmodell („Zuhause gehostet“). Adresse, Schlüssel und
 // Freigabeliste stehen in der Konfiguration, nie in der Datenbank.
 builder.Services.AddSingleton<LokaleKi>();
+// Mitschrift: wer wann das Sprachmodell benutzt hat (Services/Modellmitschrift.cs).
+// Singleton, weil ein einziger Faden schreibt; die Stellen, die das Modell rufen,
+// melden sich dort. Ohne Gesprächsinhalte – nur Konto, Zeit, Dienst und Kennzahlen.
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Modellmitschrift>();
 builder.Services.AddSingleton<KartenKiAuftraege>();
 // Spurtrennung (Reiter „Rhythmus-Separierung“): ein Auftrag nach dem anderen, eigener Prozess,
 // Arbeitsordner werden regelmäßig und beim Start geleert (Services/Stems/).
@@ -493,6 +497,27 @@ using (var scope = app.Services.CreateScope())
         @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Einbettungen_Art_FremdId"" ON ""Einbettungen"" (""Art"", ""FremdId"");");
     db.Database.ExecuteSqlRaw(
         @"CREATE INDEX IF NOT EXISTS ""IX_Einbettungen_UserId_Art"" ON ""Einbettungen"" (""UserId"", ""Art"");");
+
+    // Mitschrift der Modellnutzung (Services/Modellmitschrift.cs): eine Zeile je Anfrage
+    // ans Sprachmodell, ohne Gesprächsinhalte. EnsureCreated legt in einer bestehenden
+    // Datenbank nichts Neues an – deshalb hier von Hand.
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""Modellnutzungen"" (
+            ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_Modellnutzungen"" PRIMARY KEY AUTOINCREMENT,
+            ""Benutzer"" TEXT NOT NULL,
+            ""Zeitpunkt"" TEXT NOT NULL,
+            ""Dienst"" TEXT NOT NULL,
+            ""Anbieter"" TEXT NOT NULL,
+            ""Modell"" TEXT NOT NULL,
+            ""TokensEin"" INTEGER NOT NULL DEFAULT 0,
+            ""TokensAus"" INTEGER NOT NULL DEFAULT 0,
+            ""DauerMs"" INTEGER NOT NULL DEFAULT 0,
+            ""Erfolg"" INTEGER NOT NULL DEFAULT 1,
+            ""Hinweis"" TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS ""IX_Modellnutzungen_Zeitpunkt"" ON ""Modellnutzungen"" (""Zeitpunkt"");
+        CREATE INDEX IF NOT EXISTS ""IX_Modellnutzungen_Benutzer_Zeitpunkt"" ON ""Modellnutzungen"" (""Benutzer"", ""Zeitpunkt"");
+    ");
 
     // Firmentexte des Börsenspiels (Services/Boerse/BoersenFirma.cs): ein Satz je Wertpapier,
     // geteilt von allen Spielern. EnsureCreated legt in einer bestehenden Datenbank nichts Neues an.

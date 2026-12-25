@@ -7,6 +7,7 @@
 <div class="container my-4">
     <h1 class="fw-bold">Website-Statistiken</h1>
     <p class="text-muted">Umami auf diesem Server · Zugriff nur für ADM · Stand: @DateTime.Now.ToString("dd.MM.yyyy HH:mm")</p>
+    <p><a asp-page="/Statistik/Modellnutzung" class="btn btn-sm btn-outline-secondary">🤖 Wer benutzt das Sprachmodell?</a></p>
     <form method="get" class="d-flex flex-wrap gap-2 align-items-center mb-4">
         <label for="tage" class="form-label mb-0">Zeitraum</label>
         <select id="tage" name="tage" class="form-select w-auto">

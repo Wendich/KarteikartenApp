@@ -1,0 +1,206 @@
+@page
+@model Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel
+@{
+    ViewData["Title"] = "Wer benutzt das Sprachmodell?";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<div class="container my-4">
+    <h1 class="fw-bold">Wer benutzt das Sprachmodell?</h1>
+    <p class="text-muted">
+        Mitschrift der KI-Funktionen dieser Website · Zugriff nur für ADM ·
+        Stand: @DateTime.Now.ToString("dd.MM.yyyy HH:mm")
+    </p>
+
+    @if (!Model.Eingeschaltet)
+    {
+        <div class="alert alert-warning" role="alert">
+            Die Mitschrift ist ausgeschaltet (<code>Modellmitschrift:Aktiv</code> steht auf <code>false</code>).
+            Unten stehen nur noch die Zeilen von früher.
+        </div>
+    }
+
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-4">
+        <div>
+            <label for="tage" class="form-label mb-1">Zeitraum</label>
+            <select id="tage" name="tage" class="form-select w-auto">
+                @foreach (var (tage, text) in new[] {
+                    (1, "Letzte 24 Stunden"), (7, "Letzte 7 Tage"), (30, "Letzte 30 Tage"),
+                    (90, "Letzte 90 Tage"), (365, "Letztes Jahr") })
+                {
+                    <option value="@tage" selected="@(Model.Tage == tage)">@text</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label for="konto" class="form-label mb-1">Konto</label>
+            <select id="konto" name="konto" class="form-select w-auto">
+                <option value="" selected="@(Model.Konto.Length == 0)">Alle Konten</option>
+                @foreach (var konto in Model.AlleKonten)
+                {
+                    <option value="@konto" selected="@(Model.Konto == konto)">@konto</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Anzeigen</button>
+    </form>
+
+    <div class="row g-3 mb-4">
+        @foreach (var (titel, wert, hinweis) in new (string, string, string)[] {
+            ("Anfragen ans Modell", Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Zahl(Model.AnfragenGesamt), "im gewählten Zeitraum"),
+            ("Konten", Model.Konten.Count.ToString(), "die das Modell benutzt haben"),
+            ("Rechenzeit am Modell", Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Dauer(Model.DauerGesamtMs), "gemessen von Anfrage bis Antwort"),
+            ("Tokens", Model.TokensGesamt > 0 ? Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Zahl(Model.TokensGesamt) : "–", "nur wo die Schnittstelle sie mitliefert") })
+        {
+            <div class="col-md-3"><div class="card h-100"><div class="card-body">
+                <h2 class="h6 text-muted">@titel</h2>
+                <p class="display-6 mb-0">@wert</p>
+                <p class="small text-muted mb-0">@hinweis</p>
+            </div></div></div>
+        }
+    </div>
+
+    <h2 class="h4 mt-4">Wer – und wann zuletzt</h2>
+    @if (Model.Konten.Count == 0)
+    {
+        <p class="text-muted">In diesem Zeitraum hat niemand das Sprachmodell benutzt.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Konto</th>
+                        <th>Zuletzt</th>
+                        <th class="text-end">Anfragen</th>
+                        <th class="text-end">Davon Fehler</th>
+                        <th class="text-end">Rechenzeit</th>
+                        <th>Wofür</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var k in Model.Konten)
+                {
+                    <tr>
+                        <td class="fw-semibold">@k.Benutzer</td>
+                        <td>
+                            @k.Letzter.ToString("dd.MM.yyyy HH:mm")
+                            <span class="text-muted small d-block">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Vorhin(k.Letzter)</span>
+                        </td>
+                        <td class="text-end">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Zahl(k.Anfragen)</td>
+                        <td class="text-end">@(k.Fehler == 0 ? "–" : k.Fehler.ToString())</td>
+                        <td class="text-end">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Dauer(k.DauerMs)</td>
+                        <td class="small text-muted">@k.Dienste</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Model.Dienste.Count > 0)
+    {
+        <h2 class="h4 mt-4">Welche Funktion</h2>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Funktion</th>
+                        <th class="text-end">Anfragen</th>
+                        <th class="text-end">Rechenzeit</th>
+                        <th>Zuletzt</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var d in Model.Dienste)
+                {
+                    <tr>
+                        <td>@d.Dienst</td>
+                        <td class="text-end">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Zahl(d.Anfragen)</td>
+                        <td class="text-end">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Dauer(d.DauerMs)</td>
+                        <td>@d.Letzter.ToString("dd.MM.yyyy HH:mm")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (Model.Letzte.Count > 0)
+    {
+        <h2 class="h4 mt-4">Die letzten Zugriffe</h2>
+        <p class="text-muted small">
+            Höchstens @Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.ListenLaenge Zeilen, neueste zuerst.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Zeitpunkt</th>
+                        <th>Konto</th>
+                        <th>Funktion</th>
+                        <th>Modell</th>
+                        <th class="text-end">Tokens</th>
+                        <th class="text-end">Dauer</th>
+                        <th>Ergebnis</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var z in Model.Letzte)
+                {
+                    <tr>
+                        <td class="text-nowrap">@z.Zeitpunkt.ToString("dd.MM. HH:mm:ss")</td>
+                        <td class="fw-semibold">@z.Benutzer</td>
+                        <td>@z.Dienst</td>
+                        <td class="small text-muted">
+                            @(string.IsNullOrWhiteSpace(z.Modell) ? "–" : z.Modell)
+                            @if (z.Anbieter != Karteikarten_WebApp.Services.LokaleKi.Kennung)
+                            {
+                                <span class="badge bg-secondary ms-1">@z.Anbieter</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            @(z.TokensEin + z.TokensAus == 0
+                                ? "–"
+                                : Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Zahl(z.TokensEin + z.TokensAus))
+                        </td>
+                        <td class="text-end">@Karteikarten_WebApp.Pages.Statistik.ModellnutzungModel.Dauer(z.DauerMs)</td>
+                        <td>
+                            @if (z.Erfolg)
+                            {
+                                <span class="text-success">✓</span>
+                            }
+                            else
+                            {
+                                <span class="text-danger">✗ @z.Hinweis</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="alert alert-light border mt-4 small">
+        <p class="mb-1"><strong>Was hier steht – und was nicht.</strong></p>
+        <p class="mb-1">
+            Festgehalten wird nur, <em>dass</em> jemand das Modell benutzt hat: Konto, Zeitpunkt,
+            Funktion, Modellname und ein paar Kennzahlen. <strong>Keine Fragen und keine Antworten.</strong>
+        </p>
+        <p class="mb-1">
+            Mitgeschrieben werden die KI-Funktionen dieser Website und die Chats über LibreChat,
+            weil deren Anfragen ans Modell über diese Website laufen. Der Zugangsdienst vor dem
+            Modell schreibt bewusst nichts mit – er sieht nur einen gemeinsamen Schlüssel und kein Konto.
+        </p>
+        <p class="mb-0">
+            @if (Model.AeltesteZeile is { } aelteste)
+            {
+                <text>Die Mitschrift reicht zurück bis @aelteste.ToString("dd.MM.yyyy HH:mm"). </text>
+            }
+            Ältere Zeilen löscht der Server selbst (Einstellung <code>Modellmitschrift:TageAufheben</code>).
+        </p>
+    </div>
+
+    <p class="mt-3"><a asp-page="/Statistik/Index">← Zurück zu den Website-Statistiken</a></p>
+</div>

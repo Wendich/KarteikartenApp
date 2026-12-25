@@ -19,12 +19,14 @@ public class IndexModel : PageModel
     private readonly AppDbContext _db;
     private readonly LokaleKi _lokal;
     private readonly KartenKiAuftraege _auftraege;
+    private readonly Modellmitschrift _mitschrift;
 
-    public IndexModel(AppDbContext db, LokaleKi lokal, KartenKiAuftraege auftraege)
+    public IndexModel(AppDbContext db, LokaleKi lokal, KartenKiAuftraege auftraege, Modellmitschrift mitschrift)
     {
         _db = db;
         _lokal = lokal;
         _auftraege = auftraege;
+        _mitschrift = mitschrift;
     }
 
     /// <summary>Gewählte Online-Quellen („wikidata,wiktionary,tatoeba“), über alle Schritte im Formular mitgeführt.</summary>
@@ -149,7 +151,12 @@ public class IndexModel : PageModel
         var anzahl = Math.Clamp(KiFelder.Anzahl ?? Services.KartenKi.StandardAnzahl, 1, Services.KartenKi.MaxKarten);
         var wuensche = KiFelder.Wuensche;
 
-        var auftrag = _auftraege.Starten(Benutzer, Services.KartenKi.VerlaufSchreiben(neu), StapelId, quellen,
+        // Der Auftrag läuft weiter, nachdem die Seite schon ausgeliefert ist – dort gibt es
+        // keine angemeldete Sitzung mehr. Konto und Mitschrift deshalb vorher festhalten.
+        var konto = Benutzer;
+        var mitschrift = _mitschrift;
+
+        var auftrag = _auftraege.Starten(konto, Services.KartenKi.VerlaufSchreiben(neu), StapelId, quellen,
             async (beiText, schritt, abbruch) =>
         {
             var anweisung = Services.KartenKi.Anweisung;
@@ -158,18 +165,36 @@ public class IndexModel : PageModel
             if (erste && Services.KartenKi.HatQuelle(quellen, "wikidata"))
             {
                 schritt("🌍 Sucht passende Fakten bei Wikidata …");
-                var fakten = await WikidataFaktenAsync(baseUrl, apiKey, thema, wuensche, vorne, hinten, anzahl, abbruch);
+                var fakten = await WikidataFaktenAsync(baseUrl, apiKey, thema, wuensche, vorne, hinten, anzahl,
+                    mitschrift, konto, abbruch);
                 if (fakten is not null)
                     anweisung += "\n\n" + fakten;
             }
 
             // 2. Karten schreiben (live sichtbar).
             schritt("✍️ Schreibt die Karteikarten …");
-            var (antwort, abgebrochen) = await AiClient.StreameLokalAsync(baseUrl, apiKey,
-                Services.KartenKi.Modell,
-                neu.Select(n => (n.Rolle, n.Inhalt)),
-                anweisung,
-                tokens, 0.4, beiText, abbruch);
+            var kartenUhr = System.Diagnostics.Stopwatch.StartNew();
+            string antwort;
+            bool abgebrochen;
+            try
+            {
+                (antwort, abgebrochen) = await AiClient.StreameLokalAsync(baseUrl, apiKey,
+                    Services.KartenKi.Modell,
+                    neu.Select(n => (n.Rolle, n.Inhalt)),
+                    anweisung,
+                    tokens, 0.4, beiText, abbruch);
+            }
+            catch (Exception ex)
+            {
+                mitschrift.Festhalten(konto, Modellmitschrift.DienstKarteikarten, LokaleKi.Kennung,
+                    Services.KartenKi.Modell, dauerMs: kartenUhr.ElapsedMilliseconds, erfolg: false,
+                    hinweis: ex.GetType().Name);
+                throw;
+            }
+            // Der Strom liefert keine Tokenzahlen mit – festgehalten werden Konto, Zeit und Dauer.
+            mitschrift.Festhalten(konto, Modellmitschrift.DienstKarteikarten, LokaleKi.Kennung,
+                Services.KartenKi.Modell, dauerMs: kartenUhr.ElapsedMilliseconds,
+                erfolg: !abgebrochen, hinweis: "abgebrochen");
             antwort = antwort.Trim();
             if (abgebrochen)
                 return antwort;
@@ -335,15 +360,19 @@ public class IndexModel : PageModel
     /// holt die Daten. Liefert null, wenn nichts passt oder Wikidata nicht erreichbar ist.
     /// </summary>
     private static async Task<string?> WikidataFaktenAsync(string baseUrl, string apiKey, string? thema, string? wuensche,
-        string? vorne, string? hinten, int anzahl, CancellationToken abbruch)
+        string? vorne, string? hinten, int anzahl, Modellmitschrift mitschrift, string konto, CancellationToken abbruch)
     {
         if (string.IsNullOrWhiteSpace(thema))
             return null;
+        var planUhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var (planText, _) = await AiClient.StreameLokalAsync(baseUrl, apiKey, Services.KartenKi.Modell,
                 new[] { ("user", $"Thema: {thema}" + (string.IsNullOrWhiteSpace(wuensche) ? "" : $"\nWünsche: {wuensche}")) },
                 KartenQuellen.WikidataPlanAnweisung, 256, 0, _ => { }, abbruch);
+            // Auch der kurze Planungsschritt belegt den Rechenplatz – also mitschreiben.
+            mitschrift.Festhalten(konto, Modellmitschrift.DienstKarteikarten, LokaleKi.Kennung,
+                Services.KartenKi.Modell, dauerMs: planUhr.ElapsedMilliseconds);
             var plan = KartenQuellen.PlanLesen(planText);
             if (plan is null)
                 return null;

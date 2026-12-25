@@ -62,6 +62,9 @@ public class AppDbContext : DbContext
     /// <summary>Bedeutungs-Vektoren für die semantische Suche (eine Zeile je Karte/Notiz).</summary>
     public DbSet<Einbettung> Einbettungen { get; set; } = default!;
 
+    /// <summary>Mitschrift: wer wann welches Sprachmodell benutzt hat (ohne Gesprächsinhalte).</summary>
+    public DbSet<Modellnutzung> Modellnutzungen { get; set; } = default!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -91,6 +94,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ArtikelReaktion>()
             .HasIndex(r => new { r.ArtikelId, r.UserId, r.Typ })
             .IsUnique();
+
+        // Mitschrift der Modellnutzung: Die Auswertung fragt immer nach Zeitpunkt,
+        // meist zusätzlich eingegrenzt auf ein Konto.
+        modelBuilder.Entity<Modellnutzung>().HasIndex(m => m.Zeitpunkt);
+        modelBuilder.Entity<Modellnutzung>().HasIndex(m => new { m.Benutzer, m.Zeitpunkt });
 
         modelBuilder.Entity<CommunityKanal>().HasIndex(k => k.Slug).IsUnique();
         modelBuilder.Entity<CommunityNachricht>().HasIndex(n => new { n.KanalId, n.Id });

@@ -133,6 +133,7 @@ Soll eine neue Seite für Gäste offen sein, dort eine Zeile ergänzen.
 | `GruppenDienst.cs` | Gruppen-Auswahl in Stapel-Formularen. |
 | `VokabelSets.cs` | Mitgelieferte Vokabelsets. |
 | `PasswortHasher.cs`, `KontoIdentitaet.cs`, `Wiederherstellung.cs`, `Schluessel.cs` | Anmeldung und Schlüssel. Sicherheitskritisch. |
+| `Modellmitschrift.cs` | Hält fest, wer wann das Sprachmodell benutzt hat – ohne Gesprächsinhalte. Ansicht `/statistik/modellnutzung` (nur ADM). Siehe Abschnitt „Modell-Mitschrift“. |
 | `AiClient.cs`, `LokaleKi.cs`, `ModellBetrieb.cs`, `LibreChat*.cs`, `WebSuche.cs` | KI-Anbindung. Nur auf ausdrücklichen Wunsch ändern. |
 | `LibreChatEntwicklung.cs` | Hängt deine Arbeitsanweisung (deploy/librechat/arbeitsprompt-website-entwicklung.txt, eingebettet) unsichtbar an Chats der Konten test/adm, sobald Werkzeuge der PC-Brücke dabei sind. `LibreChatModell.DenkaufwandSetzen` stellt gpt-oss immer auf „high“. Nur auf ausdrücklichen Wunsch ändern. |
 | `PcBruecke.cs` | Die Brücke, über die du arbeitest. Nicht ändern. |
@@ -2117,6 +2118,62 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 - Der Vorschlag wird **nie** von selbst eingesetzt: Er steht im Kasten unter dem Editor, bis
   jemand auf „Übernehmen“ drückt (eingesetzt wird mit `execCommand("insertText")`, damit das
   Rückgängigmachen des Browsers weiter funktioniert).
+
+
+## Modell-Mitschrift: wer benutzt das Sprachmodell?
+
+**Warum.** Das eigene Modell hat **einen** Rechenplatz. Wenn es belegt ist, warten alle anderen.
+Der Zugangsdienst davor (`deploy/server/modellzugang.py`) schreibt absichtlich nichts mit – er
+sieht ohnehin nur einen gemeinsamen Schlüssel und kein Konto. Wer das Modell benutzt, weiß
+deshalb nur die Webapp selbst, und zwar an den Stellen, an denen sie es ruft.
+
+**Was festgehalten wird.** Konto, Zeitpunkt, Funktion, Anbieter, Modellname, Tokens, Dauer und
+ob es geklappt hat. **Keine Gesprächsinhalte** – weder Frage noch Antwort. So steht es auch in
+der Datenschutzerklärung (`Pages/Privacy.cshtml`, Abschnitt 6).
+
+**Die Teile:**
+
+- `Models/Modellnutzung.cs` – eine Zeile je Anfrage. Tabelle `Modellnutzungen`, in `Program.cs`
+  von Hand angelegt (wie bei allen später dazugekommenen Tabellen), zwei Indizes auf `Zeitpunkt`
+  und `(Benutzer, Zeitpunkt)`.
+- `Services/Modellmitschrift.cs` – der Schreiber. `Festhalten(…)` kehrt **sofort** zurück und legt
+  die Zeile in eine begrenzte Warteschlange (2000 Plätze, bei Überlauf fällt die neueste Zeile
+  weg); ein einziger Hintergrundfaden schreibt sie in die Datenbank. Darum bremst die Mitschrift
+  keine Anfrage und zwei Fäden schreiben nie gleichzeitig in SQLite. Geht das Schreiben schief,
+  landet das im Protokoll – die KI-Funktion läuft weiter.
+- `Pages/Statistik/Modellnutzung.cshtml` – die Ansicht unter `/statistik/modellnutzung`,
+  nur für ADM (`StatistikZugriff.IstAdm`). Zeitraum und Konto wählbar; zeigt je Konto den letzten
+  Zugriff, die Anzahl, die Rechenzeit und wofür, dazu eine Aufstellung je Funktion und die
+  letzten 200 Zeilen.
+
+**Wer sich meldet** (jede Stelle, die wirklich ein Sprachmodell ruft):
+
+| Stelle | Dienst-Name in der Mitschrift |
+|---|---|
+| `Pages/ApiChat/Index.cshtml.cs` (Antwort) | `Chat` |
+| `Pages/ApiChat/Index.cshtml.cs` (Dateirunden) | `Chat-Datei` – eine Zeile **je Runde**, jede belegt den Rechenplatz |
+| `Services/LibreChatModell.cs` (Weiterleitung `/internal/librechat/qwen/v1/chat/completions`) | `LibreChat` |
+| `Pages/KartenKi/Index.cshtml.cs` | `Karteikarten-KI` – Kartenschreiben und der kurze Wikidata-Planungsschritt |
+| `Pages/Notizen/KiErstellen.cshtml.cs` | `Notiz-KI` |
+| `Services/Vereinfachung/Vereinfachung.cs` | `Einfache Sprache` |
+| `Services/Boerse/BoersenFirma.cs` | `Börse: Firmentafel` |
+
+Kommt eine neue KI-Funktion dazu, gehört dort ein `Festhalten(…)` hin – sonst fehlt sie in der
+Ansicht. Die Namen stehen als Konstanten in `Modellmitschrift`.
+
+**Grenzen, ehrlich benannt:**
+
+- Bei LibreChat und bei der Karteikarten-KI gibt es **keine Tokenzahlen**. Beide streamen die
+  Antwort durch; die Webapp liest sie unterwegs nicht mit, nur Konto, Zeitpunkt und Dauer stehen fest.
+- Wer das Modell unter Umgehung der Webapp anspricht (direkt am Zugangsdienst mit dem Schlüssel),
+  taucht nicht auf. Das ist Absicht: Dort gibt es kein Konto.
+- Vorlesen, Rechtschreibprüfung, Übersetzer, Texterkennung und die semantische Suche benutzen
+  **kein** Sprachmodell und stehen deshalb nicht drin.
+
+**Einstellungen** (`appsettings.json`, Abschnitt `Modellmitschrift`): `Aktiv` (Standard `true`)
+schaltet das Mitschreiben ab; `TageAufheben` (Standard 90) sagt, wie lange die Zeilen bleiben –
+0 oder weniger heißt „nie löschen“. Aufgeräumt wird höchstens alle sechs Stunden, nebenbei beim
+Schreiben. Beim Löschen eines Kontos gehen die Zeilen mit (`Pages/Konto/Loeschen.cshtml.cs`).
 
 ## Texterkennung / Foto einlesen (Stand 14. Dezember 2026)
 

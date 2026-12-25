@@ -91,6 +91,9 @@ public class LoeschenModel : PageModel
             "DELETE FROM StapelBerichte WHERE MelderId = {0} OR StapelId IN (SELECT Id FROM Stapel WHERE UserId = {0})",
             "DELETE FROM Lernprotokolle WHERE UserId = {0}",
             "DELETE FROM BoersenDepots WHERE UserId = {0}",
+            // Mitschrift der Modellnutzung (Services/Modellmitschrift.cs) – die
+            // Datenschutzerklaerung sagt zu, dass sie mit dem Konto verschwindet.
+            "DELETE FROM Modellnutzungen WHERE Benutzer = {0}",
             "DELETE FROM Benutzer WHERE Benutzername = {0}",
         };
         foreach (var befehl in sql)
