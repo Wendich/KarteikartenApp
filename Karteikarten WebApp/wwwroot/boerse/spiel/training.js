@@ -1078,7 +1078,10 @@
     const gleich = b.reduce((a, x) => a + x, 0) / b.length;
     const zeilen = (r.stufenSuche || []).slice(0, 14);
     return `<div class="probe-kopf" style="margin-top:12px">
-      <b>Stufen: ${esc(r.stufenProfilName || 'alle gleich groß')}</b>
+      <b>${nf(0).format(r.stufenZahl || r.stufen || 4)} Stufen: ${esc(r.stufenProfilName || 'alle gleich groß')}</b>
+      ${(r.stufenZahl || 4) !== 4 ? `<div class="sub">Auch die <b>Zahl</b> der Stufen wurde gesucht – du hattest
+        vier (das war bis heute fest verdrahtet). Weniger, größere Stufen sparen Gebühr; mehr, kleinere
+        steigen behutsamer ein. Der Gesamteinsatz ist derselbe geblieben.</div>` : ''}
       <div class="probe-karten" style="margin-top:10px">
         ${b.map((x, i) => karte(`Stufe ${i + 1}`, money(x, r.waehrung),
           Math.abs(x / gleich - 1) < 0.01 ? 'wie eine gleiche Stufe'
@@ -1102,7 +1105,10 @@
           <td>${z.gewaehlt ? '★ ' : ''}${esc(z.profilName)}${z.fein ? ' <span class="muted">(Feinsuche)</span>' : ''}
             ${z.reisswolf ? ' <span class="neg" title="Die Notbremse hat mehr als die Hälfte aller Verkäufe ausgelöst – kann nicht gewinnen">⚠ Reißwolf</span>' : ''}
             <div class="sub">${esc(z.gedaechtnis)}</div></td>
-          <td class="r">${money(z.einsatz, r.waehrung)}</td>
+          <td class="r">${money(z.einsatz, r.waehrung)}
+            <div class="sub">${nf(0).format(z.stufenZahl || 4)} Stufen${
+              z.rasterWeite && Math.abs(z.rasterWeite - 1) > 0.01
+                ? ' · Raster ' + nf(2, 2).format(z.rasterWeite) : ''}</div></td>
           <td>${esc(z.bremse)}</td>
           <td class="r muted">${proz(z.ertrag)}</td>
           <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>

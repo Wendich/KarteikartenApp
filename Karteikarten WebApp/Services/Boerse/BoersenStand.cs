@@ -306,7 +306,7 @@ public sealed class BoersenAgent
     /// Nur Auskunft für die Anzeige: Was die <b>nächste</b> Stufe kosten soll. Bei gleichen Stufen
     /// ist das immer der Einsatz; bei einem Profil wächst oder fällt es mit der Stufe.
     /// </summary>
-    public double NaechsteStufe => Math.Round(BoersenStufen.Einsatz(Stufenprofil, Steps, Amount), 2);
+    public double NaechsteStufe => Math.Round(BoersenStufen.Einsatz(Stufenprofil, Steps, Amount, MaxSteps), 2);
 
     /// <summary>
     /// Wie weit die Lageklassen seines Q-Lerners gezogen werden (siehe <c>BoersenQAgent.Grundlagen</c>).
@@ -327,7 +327,7 @@ public sealed class BoersenAgent
     /// den Agenten ansieht: Setzt er gerade viel?
     /// </summary>
     public string NaechsteStufeWort =>
-        BoersenStufen.Groessenwort(BoersenStufen.Verhaeltnis(Stufenprofil, Steps));
+        BoersenStufen.Groessenwort(BoersenStufen.Verhaeltnis(Stufenprofil, Steps, MaxSteps));
 
     public double KaufAb { get; set; }
     /// <summary>

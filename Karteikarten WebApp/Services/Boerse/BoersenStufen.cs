@@ -79,17 +79,52 @@ public static class BoersenStufen
     /// Kauf einer Runde. Stufen über das Profil hinaus bekommen das letzte Gewicht – lieber so als
     /// plötzlich nichts, falls irgendwo mit mehr Stufen gerechnet wird als das Profil kennt.
     /// </summary>
-    public static double Einsatz(string? profil, int stufe, double grundEinsatz)
+    /// <param name="stufen">
+    /// Wie viele Stufen es insgesamt gibt. Die Profile sind für vier Stufen aufgeschrieben; bei
+    /// einer anderen Zahl werden ihre Gewichte auf die neue Zahl umgelegt und so skaliert, dass
+    /// ihre Summe wieder der Stufenzahl entspricht. Nur so bleibt der Vergleich zwischen Profilen
+    /// ehrlich – sonst gewänne bei sechs Stufen einfach das, dessen Gewichte zufällig größer sind.
+    /// </param>
+    public static double Einsatz(string? profil, int stufe, double grundEinsatz, int stufen = Stufen) =>
+        grundEinsatz * Gewicht(profil, stufe, stufen);
+
+    /// <summary>
+    /// Das Gewicht einer Stufe. Bei vier Stufen genau das aufgeschriebene; sonst linear dazwischen
+    /// abgelesen und neu skaliert.
+    /// </summary>
+    public static double Gewicht(string? profil, int stufe, int stufen = Stufen)
     {
         var g = ProfilOder(profil).Gewichte;
-        if (g.Length == 0) return grundEinsatz;
-        return grundEinsatz * g[Math.Clamp(stufe, 0, g.Length - 1)];
+        if (g.Length == 0) return 1;
+        stufen = Math.Clamp(stufen, 1, 10);
+        if (stufen == g.Length) return g[Math.Clamp(stufe, 0, g.Length - 1)];
+        if (stufen == 1) return 1;                       // eine Stufe bekommt alles
+
+        // Die vier aufgeschriebenen Gewichte als Kurve lesen und an der gewünschten Stelle ablesen.
+        double Ab(int i)
+        {
+            var t = (double)i / (stufen - 1) * (g.Length - 1);
+            var u = (int)Math.Floor(t);
+            if (u >= g.Length - 1) return g[^1];
+            return g[u] + (g[u + 1] - g[u]) * (t - u);
+        }
+        var summe = 0.0;
+        for (var i = 0; i < stufen; i++) summe += Ab(i);
+        // Auf die Stufenzahl normiert: So steckt bei jeder Stufenzahl und jedem Profil am Ende
+        // dasselbe Geld im Markt.
+        return summe > 0 ? Ab(Math.Clamp(stufe, 0, stufen - 1)) * stufen / summe : 1;
     }
 
     /// <summary>
     /// Wie die nächste Stufe im Verhältnis zu einer gleich großen dasteht – das, was ein Mensch
     /// wissen will: „setzt er gerade viel?“. 1 heißt so viel wie bei gleichen Stufen.
     /// </summary>
+    public static double Verhaeltnis(string? profil, int stufe, int stufen)
+    {
+        var w = Gewicht(profil, stufe, stufen);
+        return w;
+    }
+
     public static double Verhaeltnis(string? profil, int stufe)
     {
         var g = ProfilOder(profil).Gewichte;

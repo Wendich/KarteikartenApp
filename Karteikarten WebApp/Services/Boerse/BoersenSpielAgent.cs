@@ -244,7 +244,7 @@ public sealed partial class BoersenSpiel
         // Nennt der Satz keinen eigenen Betrag, entscheidet das Stufenprofil: Dieselbe Summe über
         // vier Stufen, nur anders verteilt. a.Steps ist die Zahl der schon gezogenen Stufen und
         // damit genau der Index der nächsten.
-        return r?.Einsatz ?? BoersenStufen.Einsatz(a.Stufenprofil, a.Steps, a.Amount);
+        return r?.Einsatz ?? BoersenStufen.Einsatz(a.Stufenprofil, a.Steps, a.Amount, a.MaxSteps);
     }
 
     /// <summary>Durchschnittlicher Einstand des Agenten je Stück (Gebühr eingeschlossen).</summary>
@@ -734,7 +734,7 @@ public sealed partial class BoersenSpiel
         if (kursBasis > a.HighSinceBuy) a.HighSinceBuy = kursBasis;
         // Wie groß diese Stufe war, bevor Steps weiterzählt – sonst stünde im Tagebuch die Größe
         // der nächsten statt der gerade gekauften.
-        var verhaeltnis = BoersenStufen.Verhaeltnis(a.Stufenprofil, a.Steps);
+        var verhaeltnis = BoersenStufen.Verhaeltnis(a.Stufenprofil, a.Steps, a.MaxSteps);
         a.Steps++;
         a.Buys++;
         var wie = Math.Abs(verhaeltnis - 1) < 0.01 ? ""

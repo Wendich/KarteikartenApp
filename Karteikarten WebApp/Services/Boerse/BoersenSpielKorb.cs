@@ -329,6 +329,10 @@ public sealed partial class BoersenSpiel
         // jedes Papier ein eigenes Raster und eigene Tabellen.
         foreach (var rf in new[] { 0.8, 1.25 })
             feinPlan.Add(spitze with { RasterWeite = Math.Round(spitze.RasterWeite * rf, 3), AusFeinsuche = true });
+        // Die Stufenzahl: am Scheitelpunkt und nicht im groben Raster, sonst vervierfachte sie die
+        // ganze Suche. Der Gesamteinsatz bleibt gleich, nur seine Aufteilung ändert sich.
+        foreach (var st in StufenZahlen.Where(x => x != spitze.Stufen))
+            feinPlan.Add(spitze with { Stufen = st, AusFeinsuche = true });
         Laufen(feinPlan);
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
@@ -442,7 +446,7 @@ public sealed partial class BoersenSpiel
         KorbFein? fein = null) =>
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
             g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
-            TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
+            fein?.Stufen ?? TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
             e.KaufFreude, fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich");
 
     /// <summary>
@@ -452,7 +456,8 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct KorbFein(
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
-        string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1)
+        string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1,
+        int Stufen = TrainingStufen)
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -500,9 +505,10 @@ public sealed partial class BoersenSpiel
         var verkaufAnteil = fein.VerkaufAnteil;
         gesamt = Math.Round(gesamt * fein.Faktor, 2);
         start = Math.Round(start * fein.Faktor, 2);
-        teilEinsatz = Math.Max(1, Math.Round(gesamt / papiere.Length / TrainingStufen, 2));
+        var stufenZahl = fein.Stufen;
+        teilEinsatz = Math.Max(1, Math.Round(gesamt / papiere.Length / stufenZahl, 2));
         var nichtVergleichbar = wahl.NichtVergleichbar;
-        const int stufen = TrainingStufen;
+        var stufen = fein.Stufen;
         var symbole = papiere.Select(x => x.Symbol).ToArray();
 
         // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
@@ -625,8 +631,9 @@ public sealed partial class BoersenSpiel
             },
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
-            stufenBetraege = Enumerable.Range(0, TrainingStufen)
-                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz), 2)),
+            stufenZahl = stufen,
+            stufenBetraege = Enumerable.Range(0, stufen)
+                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz, stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
             // ── Das Lageraster ──
             // Beim Korb hat jedes Papier sein eigenes, aber alle mit derselben Weite. Angezeigt
