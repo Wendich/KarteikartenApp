@@ -72,7 +72,11 @@ public static partial class BoersenTakt
     /// </summary>
     public const int MaxMinuten = 1_200;
 
-    [GeneratedRegex(@"^(\d{1,3}(?:[.,]\d{1,3})?)\s*(m|h|d)$", RegexOptions.IgnoreCase)]
+    // Vier Stellen vor dem Komma, nicht drei: Die Taktleiter geht bis 18,5 Stunden, und das sind
+    // 1110 Minuten. Mit drei Stellen fielen „1050m“ und „1110m“ durch – und weil die Automatik
+    // ihre Kandidatenliste einliest, BEVOR sie in den abgefangenen Teil kommt, riss das die ganze
+    // Takt-Suche mit sich, mit der Meldung „Takt: 5m, 15m, 60m …“.
+    [GeneratedRegex(@"^(\d{1,4}(?:[.,]\d{1,3})?)\s*(m|h|d)$", RegexOptions.IgnoreCase)]
     private static partial Regex EigeneZahl();
 
     /// <summary>

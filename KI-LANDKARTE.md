@@ -2356,6 +2356,17 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Die Taktleser-Regex muss vier Ziffern können (25. Dezember 2026)
+
+`EigeneZahl()` in `BoersenTakt.cs` hatte `\d{1,3}`. Die Taktleiter geht bis 18,5 Stunden, und das
+sind **1110 Minuten** – vier Ziffern. `1050m` und `1110m` fielen durch und warfen „Takt: 5m, 15m,
+60m …“.
+
+**Schlimmer als der Tippfehler war, wo er wirkte:** Die Automatik liest ihre Kandidatenliste ein,
+*bevor* sie in den abgefangenen Teil kommt. Ein einziger unlesbarer Eintrag riss deshalb die ganze
+Takt-Suche mit sich, statt bloß sich selbst auszulassen. Jetzt `\d{1,4}`, **und** der `Lesen`-Aufruf
+in der Kandidatenschleife steht in einem `try`: Ein kaputter Eintrag landet in `ausgelassen`.
+
 ### Falle: `Zahl(..., pflicht: false)` wirft bei 0 (25. Dezember 2026)
 
 `Zahl()` in `BoersenSpiel.cs` hat **`positiv: true` als Vorgabe**. `pflicht: false` erlaubt nur,

@@ -255,7 +255,13 @@ public partial class BoersenSpiel
             var kandidaten = new List<BoersenTakt.Info> { takt };
             foreach (var schluessel in AutoTakte)
             {
-                var info = BoersenTakt.Lesen(schluessel);
+                // Abgefangen, obwohl die Liste fest im Code steht: Ein einziger Eintrag, den der
+                // Taktleser nicht versteht, hat hier schon einmal die ganze Takt-Suche
+                // abgebrochen, statt bloß sich selbst auszulassen. Die Liste wächst, der Leser
+                // ändert sich – das darf nie wieder den ganzen Lauf kosten.
+                BoersenTakt.Info info;
+                try { info = BoersenTakt.Lesen(schluessel); }
+                catch (BoersenFehler f) { ausgelassen.Add($"{schluessel} ({f.Message})"); continue; }
                 if (info.Schluessel == takt.Schluessel) continue;
                 // Reicht der Kursdienst in diesem Takt nicht über den ganzen Zeitraum, träte er mit
                 // einem kürzeren, jüngeren Prüfteil an. Das wäre kein Vergleich, sondern ein Trick.
