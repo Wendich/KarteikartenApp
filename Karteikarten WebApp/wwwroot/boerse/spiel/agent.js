@@ -215,6 +215,12 @@
             <div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div></td>
           <td class="r"><span class="${cls(a.realized)}">${signed(a.realized)}</span><div class="sub">${a.buys} Käufe, ${a.sells} Verkäufe</div></td>
           <td>${esc(ART[a.mode] || a.mode)}<div class="sub">${money(a.amount)} je Stufe</div>
+            ${a.stufenprofil && a.naechsteStufe
+              ? `<div class="sub ${a.naechsteStufeWort === 'sehr viel' || a.naechsteStufeWort === 'viel' ? 'pos'
+                  : a.naechsteStufeWort === 'wenig' || a.naechsteStufeWort === 'sehr wenig' ? 'neg' : ''}"
+                  title="Das Stufenprofil aus dem Schnell-Training verteilt dasselbe Geld ungleich über die vier Stufen">
+                  nächste Stufe <b>${money(a.naechsteStufe)}</b> – ${esc(a.naechsteStufeWort)}</div>`
+              : ''}
             ${a.lernen?.aktiv ? `<div class="sub lern-stand">Zuversicht <b>${a.lernen.stand == null ? '–' : p2(a.lernen.stand) + ' %'}</b>
               ${a.lernen.hinweis ? `<span class="neg">${esc(a.lernen.hinweis)}</span>`
                 : `<span class="muted">${nf(0).format(a.lernen.proben || 0)} Proben, Grundrate ${p2(a.lernen.grundrate || 0)} %</span>`}</div>` : ''}</td>

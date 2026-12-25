@@ -2165,6 +2165,38 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Das Schnell-Training sucht jetzt viel mehr (25. Dezember 2026)
+
+Drei Dinge waren vorher gesetzt, obwohl sie messbar sind. Jetzt werden sie gesucht:
+
+1. **Die Notbremse.** Woran sie hängt – am Einstand (fest) oder am Höchstkurs seit dem Einstieg
+   (nachgezogen) – und wie weit sie weg ist: aus der Vorgabe (0,6×/1×/1,6×) und aus den Kursen
+   (`Dip75`, `Dip90`, 3× und 6× `SchwankungTakt`). Eine Bremse enger als das normale Zappeln des
+   Papiers reißt beim Zappeln; diese Zahlen müssen aus den Kursen kommen.
+2. **Das Stufenprofil** (`BoersenStufen.Profile`): sechs Verteilungen desselben Geldes über die
+   vier Stufen. Die Gewichte summieren sich **immer auf 4** – sonst gewänne das Profil, das am
+   meisten Geld in den Markt schiebt, und das wäre eine Tautologie.
+3. **Die Einsatzhöhe** (0,5× bis 2× der Eingabe). Hier wird **je Höhe neu gelernt**: An der Höhe
+   hängt die Gebühr, und der Lerner richtet sein ganzes Verhalten danach. Deshalb steht der
+   Einsatz im Schlüssel von `TrainingGrundlage.Tabellen`.
+
+Danach eine **Feinsuche um den Scheitelpunkt**: Höhe und Bremsweite noch einmal mit ±15 % und
+±30 % rund um den besten Wert. Ein grobes Raster trifft das Optimum nie genau, nur die Gegend.
+
+**Gesucht wird gestaffelt**, nicht als volles Kreuzprodukt: alle Gedächtnisse → die besten 3
+bekommen die Bremsensuche → die besten 3 davon die Profil- und Höhensuche. Je mehr auf demselben
+Lernteil durchprobiert wird, desto eher passt das Beste nur zur Vergangenheit.
+
+**Der Prüfteil bleibt unberührt.** Er wird genau einmal gerechnet, mit der gefundenen Einstellung,
+und nie zur Auswahl benutzt. Würde man suchen, bis der Prüfteil im Plus steht, wäre er ein zweiter
+Lernteil und seine Zahl wertlos.
+
+**Übertragbar gemacht:** Der echte Agent kennt das Maß `hochkauf` (`BoersenAgent.HighSinceBuy`,
+im Motorlauf geführt, beim vollständigen Ausstieg zurückgesetzt) und `BoersenAgent.Stufenprofil`;
+`AgentEinsatz` fragt `BoersenStufen.Einsatz(profil, Steps, Amount)`. `NaechsteStufe` und
+`NaechsteStufeWort` sagen der Oberfläche, ob gerade viel auf der nächsten Stufe steht.
+
+
 ## Mehrere Agenten auf demselben Wertpapier (25. Dezember 2026)
 
 „Je Wertpapier kann nur einer handeln“ war ein **Geländer, keine Notwendigkeit**. Der Motor rechnet

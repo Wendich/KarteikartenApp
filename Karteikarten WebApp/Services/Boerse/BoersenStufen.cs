@@ -31,6 +31,81 @@ public static class BoersenStufen
         return Math.Clamp((int)Math.Ceiling(kostenRest / einheit - 0.05), 1, stufe);
     }
 
+    // ───────────────────────── Stufenprofile ─────────────────────────
+    //
+    // Bis zum 25.12.2026 war jede Stufe gleich groß: vier Stufen, viermal derselbe Betrag. Das ist
+    // eine Entscheidung, die nie jemand getroffen hat – sie war bloß die einfachste.
+    //
+    // Ein Profil verteilt **dasselbe Geld** anders über die vier Stufen. Die Gewichte eines Profils
+    // summieren sich deshalb immer auf die Zahl der Stufen: Wer viermal 100 Euro einsetzen wollte,
+    // setzt auch mit „von klein nach groß“ zusammen 400 Euro ein, nur eben 40/80/120/160. Damit
+    // bleiben alle Profile vergleichbar – sonst gewänne im Training immer das, das am meisten Geld
+    // in den Markt schiebt, und das wäre keine Erkenntnis, sondern eine Tautologie.
+
+    /// <summary>Ein Stufenprofil: wie sich das Geld über die Stufen verteilt.</summary>
+    /// <param name="Gewichte">Vielfache des Grundeinsatzes je Stufe; die Summe ist die Stufenzahl.</param>
+    public readonly record struct Profil(string Id, string Name, double[] Gewichte, string Erklaerung);
+
+    /// <summary>Die Stufenzahl, für die die Profile gebaut sind.</summary>
+    public const int Stufen = 4;
+
+    public static readonly Profil[] Profile =
+    [
+        new("gleich", "alle Stufen gleich groß", [1, 1, 1, 1],
+            "Jede Stufe setzt denselben Betrag. Das Einfachste, und bis Dezember 2026 das Einzige."),
+        new("steigend", "von klein nach groß", [0.4, 0.8, 1.2, 1.6],
+            "Vorsichtig hinein, nachlegen wenn es sich bewährt. Die erste Stufe tut kaum weh; "
+            + "der große Betrag kommt erst, wenn der Lerner schon dreimal kaufen wollte."),
+        new("stark-steigend", "zögernd, dann entschlossen", [0.25, 0.55, 1.2, 2.0],
+            "Dasselbe schärfer: Die letzte Stufe ist achtmal so groß wie die erste. Gut, wenn "
+            + "tiefe Rücksetzer selten sind, aber dann lohnen."),
+        new("fallend", "von groß nach klein", [1.6, 1.2, 0.8, 0.4],
+            "Gleich mit dem Hauptteil hinein, nur noch wenig nachlegen. Gut, wenn der erste "
+            + "Einstieg meist der beste war und Nachkaufen bisher nur Gebühr gekostet hat."),
+        new("stark-fallend", "fast alles beim ersten Kauf", [2.0, 1.2, 0.55, 0.25],
+            "Dasselbe schärfer. Wer so handelt, verlässt sich auf das erste Signal und hält die "
+            + "späteren Stufen nur als kleine Ergänzung."),
+        new("mitte", "die mittleren Stufen groß", [0.6, 1.4, 1.4, 0.6],
+            "Klein antasten, im Kern groß, am Ende wieder klein. Dazwischen liegt der Bereich, in "
+            + "dem ein Rücksetzer meist schon tief genug ist, aber noch nicht gekippt."),
+    ];
+
+    /// <summary>Ein Profil nachschlagen; ein unbekannter Name ergibt „alle Stufen gleich groß“.</summary>
+    public static Profil ProfilOder(string? id) =>
+        Profile.FirstOrDefault(x => x.Id == (id ?? "")) is { Id: not null and not "" } p ? p : Profile[0];
+
+    /// <summary>
+    /// Der Einsatz für die nächste Stufe. <paramref name="stufe"/> ist 0-basiert: 0 ist der erste
+    /// Kauf einer Runde. Stufen über das Profil hinaus bekommen das letzte Gewicht – lieber so als
+    /// plötzlich nichts, falls irgendwo mit mehr Stufen gerechnet wird als das Profil kennt.
+    /// </summary>
+    public static double Einsatz(string? profil, int stufe, double grundEinsatz)
+    {
+        var g = ProfilOder(profil).Gewichte;
+        if (g.Length == 0) return grundEinsatz;
+        return grundEinsatz * g[Math.Clamp(stufe, 0, g.Length - 1)];
+    }
+
+    /// <summary>
+    /// Wie die nächste Stufe im Verhältnis zu einer gleich großen dasteht – das, was ein Mensch
+    /// wissen will: „setzt er gerade viel?“. 1 heißt so viel wie bei gleichen Stufen.
+    /// </summary>
+    public static double Verhaeltnis(string? profil, int stufe)
+    {
+        var g = ProfilOder(profil).Gewichte;
+        return g.Length == 0 ? 1 : g[Math.Clamp(stufe, 0, g.Length - 1)];
+    }
+
+    /// <summary>Ein Wort dafür, wie groß die nächste Stufe ist – für das Tagebuch und die Anzeige.</summary>
+    public static string Groessenwort(double verhaeltnis) => verhaeltnis switch
+    {
+        >= 1.75 => "sehr viel",
+        >= 1.25 => "viel",
+        > 0.8 => "wie üblich",
+        > 0.45 => "wenig",
+        _ => "sehr wenig",
+    };
+
     /// <summary>
     /// Wie viel Prozent des Bestands wirklich verkauft werden. Bliebe ein Rest liegen, der einen
     /// eigenen Verkauf nicht mehr wert ist (unter einem Zwanzigstel einer Stufe), geht alles raus.

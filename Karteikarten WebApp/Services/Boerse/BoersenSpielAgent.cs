@@ -232,7 +232,10 @@ public sealed partial class BoersenSpiel
             var wert = a.HeldQty * kurs * anteil / 100.0;
             if (wert >= 1) return Math.Round(wert, 2);
         }
-        return r?.Einsatz ?? a.Amount;
+        // Nennt der Satz keinen eigenen Betrag, entscheidet das Stufenprofil: Dieselbe Summe über
+        // vier Stufen, nur anders verteilt. a.Steps ist die Zahl der schon gezogenen Stufen und
+        // damit genau der Index der nächsten.
+        return r?.Einsatz ?? BoersenStufen.Einsatz(a.Stufenprofil, a.Steps, a.Amount);
     }
 
     /// <summary>Durchschnittlicher Einstand des Agenten je Stück (Gebühr eingeschlossen).</summary>
@@ -330,6 +333,10 @@ public sealed partial class BoersenSpiel
         // Der Takt, in dem der Lerner denken soll. Fehlt er, bleibt es beim Tagestakt – und bei
         // einem Agenten, den es schon gibt, bleibt sein bisheriger Takt unangetastet.
         var taktWunsch = Text(d, "takt") is { Length: > 0 } tw ? BoersenTakt.Lesen(tw).Schluessel : null;
+        // Das Stufenprofil aus dem Training. Ein unbekannter Name wird zu „gleich“ – lieber die
+        // alte Verteilung als ein Agent, der sich wegen eines Tippfehlers nicht anlegen lässt.
+        var profilWunsch = Text(d, "stufenprofil") is { Length: > 0 } pw
+            ? BoersenStufen.ProfilOder(pw).Id : null;
         var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
@@ -382,6 +389,7 @@ public sealed partial class BoersenSpiel
                     Id = NeueId(), Symbol = sym!, Name = name!, Currency = waehrung,
                     Created = jetzt, RefPrice = bezug, RefAt = jetzt, Art = artWunsch ?? "saetze",
                     Takt = taktWunsch ?? "",
+                    Stufenprofil = profilWunsch ?? "",
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
@@ -443,6 +451,13 @@ public sealed partial class BoersenSpiel
                 // von 2400 bedeutet im neuen Takt etwas anderes als im alten.
                 AgentNotiz(agent, "info", $"Takt: {BoersenTakt.Lesen(agent.Takt).Name} – "
                     + "ein Lernschritt zählt ab jetzt so lang, und der Lerner fängt von vorn an");
+            }
+            if (profilWunsch is not null && profilWunsch != BoersenStufen.ProfilOder(agent.Stufenprofil).Id)
+            {
+                agent.Stufenprofil = profilWunsch == "gleich" ? "" : profilWunsch;
+                var pr = BoersenStufen.ProfilOder(agent.Stufenprofil);
+                AgentNotiz(agent, "info", $"Stufenprofil: {pr.Name} – "
+                    + string.Join(" / ", pr.Gewichte.Select(w => Fmt(w * agent.Amount))) + $" {s.Settings.Currency}");
             }
             if (artWunsch is not null && artWunsch != agent.Art)
             {
@@ -698,9 +713,15 @@ public sealed partial class BoersenSpiel
         // Das Hoch seit dem Einstieg beginnt beim Kaufkurs – eine nachgezogene Bremse darf im Takt
         // des Kaufs nicht schon auslösen, bloß weil vorher nichts gemerkt war.
         if (kursBasis > a.HighSinceBuy) a.HighSinceBuy = kursBasis;
+        // Wie groß diese Stufe war, bevor Steps weiterzählt – sonst stünde im Tagebuch die Größe
+        // der nächsten statt der gerade gekauften.
+        var verhaeltnis = BoersenStufen.Verhaeltnis(a.Stufenprofil, a.Steps);
         a.Steps++;
         a.Buys++;
-        return $"Stufe {a.Steps}: {Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft";
+        var wie = Math.Abs(verhaeltnis - 1) < 0.01 ? ""
+            : $" – {BoersenStufen.Groessenwort(verhaeltnis)} für eine Stufe "
+                + $"({Fmt(verhaeltnis, 2)}× der gleichen Stufe, Profil „{BoersenStufen.ProfilOder(a.Stufenprofil).Name}“)";
+        return $"Stufe {a.Steps}: {Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft{wie}";
     }
 
     /// <summary>Einen ausgeführten Verkauf des Agenten buchen und die Runde abschließen.</summary>

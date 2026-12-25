@@ -295,6 +295,27 @@ public sealed class BoersenAgent
     /// </summary>
     public double HighSinceBuy { get; set; }
 
+    /// <summary>
+    /// Wie sich das Geld über die vier Stufen verteilt – siehe <see cref="BoersenStufen.Profile"/>.
+    /// Leer oder „gleich“ heißt: jede Stufe gleich groß, so wie es vor dem 25.12.2026 das Einzige
+    /// war. Gesetzt wird es aus dem Schnell-Training, das die Profile durchprobiert.
+    /// </summary>
+    public string Stufenprofil { get; set; } = "";
+
+    /// <summary>
+    /// Nur Auskunft für die Anzeige: Was die <b>nächste</b> Stufe kosten soll. Bei gleichen Stufen
+    /// ist das immer der Einsatz; bei einem Profil wächst oder fällt es mit der Stufe.
+    /// </summary>
+    public double NaechsteStufe => Math.Round(BoersenStufen.Einsatz(Stufenprofil, Steps, Amount), 2);
+
+    /// <summary>
+    /// Nur Auskunft: „sehr viel“, „viel“, „wie üblich“, „wenig“, „sehr wenig“ – gemessen daran,
+    /// was eine gleich große Stufe kosten würde. Genau die Frage, die ein Mensch stellt, wenn er
+    /// den Agenten ansieht: Setzt er gerade viel?
+    /// </summary>
+    public string NaechsteStufeWort =>
+        BoersenStufen.Groessenwort(BoersenStufen.Verhaeltnis(Stufenprofil, Steps));
+
     public double KaufAb { get; set; }
     /// <summary>
     /// Kaufspanne, oberes Ende: Über diesem Kurs wird <b>nicht</b> gekauft (0 = aus). Gegen das
@@ -341,6 +362,9 @@ public sealed class BoersenAgent
 /// </summary>
 public sealed class BoersenFonds
 {
+    /// <summary>Das Stufenprofil aus dem Training – leer heißt gleich große Stufen.</summary>
+    public string Stufenprofil { get; set; } = "";
+
     public string Id { get; set; } = "";
     /// <summary>Die laufende Nummer. Zählt immer eins hoch, auch wenn dazwischen gelöscht wurde.</summary>
     public int Nummer { get; set; }

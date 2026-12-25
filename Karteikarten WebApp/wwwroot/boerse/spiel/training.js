@@ -1013,6 +1013,52 @@
     </div>`;
   }
 
+  /* ───────── Wie viel Geld auf welche Stufe ─────────
+     Vier Stufen gab es immer, aber sie waren immer gleich groß – eine Entscheidung, die nie
+     jemand getroffen hat. Jetzt verteilt ein Profil dasselbe Geld anders, und die Höhe selbst
+     wird mitgesucht. Die vier Beträge stehen ausdrücklich da: „viel auf die nächste Stufe“ ist
+     sonst ein Gefühl und keine Zahl. */
+  function stufenBlock(r) {
+    if (!r.stufenBetraege || !r.stufenBetraege.length) return '';
+    const b = r.stufenBetraege;
+    const gleich = b.reduce((a, x) => a + x, 0) / b.length;
+    const zeilen = (r.stufenSuche || []).slice(0, 14);
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Stufen: ${esc(r.stufenProfilName || 'alle gleich groß')}</b>
+      <div class="probe-karten" style="margin-top:10px">
+        ${b.map((x, i) => karte(`Stufe ${i + 1}`, money(x, r.waehrung),
+          Math.abs(x / gleich - 1) < 0.01 ? 'wie eine gleiche Stufe'
+            : `${nf(2, 2).format(x / gleich)}× einer gleichen Stufe`,
+          x / gleich >= 1.25 ? 'pos' : x / gleich <= 0.8 ? 'neg' : '')).join('')}
+      </div>
+      <p class="muted" style="margin:10px 0 0">${esc(r.stufenErklaerung || '')}
+        Zusammen sind es ${money(b.reduce((a, x) => a + x, 0), r.waehrung)} – <b>genauso viel wie bei
+        vier gleichen Stufen</b>. Verglichen wurden nur Verteilungen desselben Geldes; sonst gewönne
+        immer die, die am meisten in den Markt schiebt, und das wäre keine Erkenntnis.</p>
+      ${r.einsatzGeaendert ? `<p class="muted" style="margin:8px 0 0">Die <b>Höhe</b> hat das Training
+        auch gesucht: Du hattest ${money(r.einsatzVorgabe, r.waehrung)} je Stufe eingetippt, gefunden
+        wurde ${money(r.einsatz, r.waehrung)}. Daran hängt die Gebühr – bei kleinen Stufen frisst eine
+        feste Gebühr jeden kleinen Gewinn, deshalb wurde für jede Höhe eigens neu gelernt.</p>` : ''}
+      <p class="muted" style="margin:8px 0 0"><b>Der Agent weiß das später.</b> Bei ihm steht, was die
+        nächste Stufe kostet und ob das viel ist; im Tagebuch steht es bei jedem Kauf dazu.</p>
+      ${zeilen.length ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
+        <tr><th>Verteilung</th><th class="r">je Stufe</th><th>Notbremse</th><th class="r">Ertrag</th>
+          <th class="r">Rückschlag</th><th class="r">Käufe</th></tr>
+        ${zeilen.map(z => `<tr class="${z.gewaehlt ? 'on' : ''}">
+          <td>${z.gewaehlt ? '★ ' : ''}${esc(z.profilName)}${z.fein ? ' <span class="muted">(Feinsuche)</span>' : ''}
+            <div class="sub">${esc(z.gedaechtnis)}</div></td>
+          <td class="r">${money(z.einsatz, r.waehrung)}</td>
+          <td>${esc(z.bremse)}</td>
+          <td class="r ${klasse(z.ertrag)}">${proz(z.ertrag)}</td>
+          <td class="r">${p1(z.rueckschlag)} %</td>
+          <td class="r">${nf(0).format(z.kaeufe)}</td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Die mit „Feinsuche“ stammen aus dem engeren Abtasten rund um den besten Wert:
+        Ein grobes Raster trifft das Optimum fast nie genau, es trifft nur die Gegend. Alle Zahlen aus
+        dem <b>Lernteil</b> und deshalb geschönt.</small>` : ''}
+    </div>`;
+  }
+
   function zeigen(r) {
     const g = r.gewaehlt;
     $('#trErgebnis').innerHTML = `
@@ -1032,6 +1078,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${stufenBlock(r)}
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
@@ -1179,6 +1226,9 @@
         // Und ohne den Takt hieße das Lernfenster beim Agenten etwas anderes als hier: 800 Takte
         // im Stundentraining sind rund vier Monate, 800 Börsentage wären gut drei Jahre.
         takt: r.takt || '1d',
+        // Und das Stufenprofil: Ohne es setzte der Agent gleichmäßig, obwohl die Zahl oben mit
+        // einer ganz anderen Verteilung über die vier Stufen erzielt wurde.
+        stufenprofil: r.stufenProfil || 'gleich',
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -1441,6 +1491,7 @@
         takteLernen: r.takteLernen, taktePruefen: r.taktePruefen,
         start: r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
         verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
+        stufenprofil: r.stufenProfil || 'gleich',
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,

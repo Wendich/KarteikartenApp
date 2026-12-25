@@ -109,7 +109,7 @@ public sealed partial class BoersenSpiel
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
         int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10,
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
-        string bremsBezug = "einstand")
+        string bremsBezug = "einstand", string stufenProfil = "gleich")
     {
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
@@ -174,7 +174,10 @@ public sealed partial class BoersenSpiel
                     if (willKaufen && i < pauseBis) pausiert++;
                     else if (willKaufen && stufe < stufen)
                     {
-                        var stueck = AgentStueck(s, einsatz, kurs, typ);
+                        // Der Einsatz hängt an der Stufe: Ein Profil verteilt dasselbe Geld
+                        // anders über die vier Stufen (BoersenStufen.Einsatz).
+                        var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz);
+                        var stueck = AgentStueck(s, stufenEinsatz, kurs, typ);
                         var brutto = stueck * kurs;
                         var gebuehr = Gebuehr(s, brutto);
                         if (stueck > Eps && brutto + gebuehr <= geld + 0.005)
@@ -474,12 +477,27 @@ public sealed partial class BoersenSpiel
         public required string? Hinweis { get; init; }
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
-        private readonly ConcurrentDictionary<(int, int), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+        private readonly ConcurrentDictionary<(int, int, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
 
-        public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenQLernen q) =>
-            _tabellen.GetOrAdd((q.Lernfenster, q.Episoden), _ => new(() =>
-                BoersenQAgent.Mitschieben(Kerzen, Grund, Beginn, Grenze, q, GebuehrAnteil(S, Einsatz),
+        /// <summary>
+        /// Die Gewohnheitstabellen für ein Gedächtnis – gelernt mit dem Gebührenanteil, der zu
+        /// <paramref name="einsatz"/> gehört.
+        ///
+        /// <para>Der Einsatz steht im Schlüssel, seit das Training auch die Höhe durchprobiert
+        /// (25.12.2026): Was ein Handel kostet, hängt am Einsatz, und der Lerner richtet sein
+        /// ganzes Verhalten danach. Bei 50 Euro je Stufe frisst eine feste Gebühr jeden kleinen
+        /// Gewinn, bei 5000 Euro fällt sie kaum auf – derselbe Lerner müsste sich also ganz anders
+        /// verhalten. Mit einem Schlüssel ohne Einsatz hätte die Suche über die Höhe lauter
+        /// Tabellen benutzt, die für eine andere Höhe gelernt waren, und das Ergebnis wäre still
+        /// falsch gewesen.</para>
+        /// </summary>
+        public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenQLernen q, double? einsatz = null)
+        {
+            var e = einsatz ?? Einsatz;
+            return _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, (long)Math.Round(e * 100)), _ => new(() =>
+                BoersenQAgent.Mitschieben(Kerzen, Grund, Beginn, Grenze, q, GebuehrAnteil(S, e),
                     BoersenQAgent.NeuAlle(q.NeuAlle, Grenze - Beginn, Takt.MaxLernen)))).Value;
+        }
     }
 
     /// <summary>Ein Gedächtnis und was es auf dem Lernteil ergab.</summary>
@@ -633,6 +651,94 @@ public sealed partial class BoersenSpiel
     /// <summary>So viele der besten Gedächtnisse bekommen die volle Bremsensuche.</summary>
     private const int BremsGedaechtnisse = 3;
 
+    // ───────── Stufenprofil und Einsatzhöhe ─────────
+    //
+    // Bis zum 25.12.2026 war beides gesetzt: vier gleich große Stufen in der Höhe, die der Nutzer
+    // eingetippt hat. Beides sind aber Entscheidungen, die das Training genauso gut messen kann
+    // wie das Gedächtnis – und die Höhe ist sogar die folgenreichste von allen, weil an ihr die
+    // Gebühr hängt. Bei 50 Euro je Stufe frisst eine feste Gebühr jeden kleinen Gewinn.
+    //
+    // Deshalb wird hier **neu gelernt**: Jede Höhe bekommt ihre eigenen Gewohnheitstabellen. Das
+    // ist der teure Teil des ganzen Trainings, und es ist genau der Teil, der sich nicht sparen
+    // lässt, ohne dass die Zahlen still falsch werden.
+
+    /// <summary>Die Vielfachen der eingegebenen Einsatzhöhe, die durchprobiert werden.</summary>
+    private static readonly double[] HoehenFaktoren = [0.5, 0.75, 1, 1.5, 2];
+
+    /// <summary>So viele der besten Bremszeilen bekommen die Profil- und Höhensuche.</summary>
+    private const int ProfilZeilen = 3;
+
+    /// <summary>Ein durchgespieltes Paket aus Gedächtnis, Bremse, Verkaufsanteil, Stufenprofil und Höhe.</summary>
+    private readonly record struct StufenZeile(
+        string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
+        string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein);
+
+    /// <summary>
+    /// Schritt 2c: über den besten Bremszeilen jedes Stufenprofil in jeder Höhe. Danach eine
+    /// <b>Feinsuche um den Scheitelpunkt</b>: Rund um das beste Paket werden Höhe und Bremsweite
+    /// noch einmal enger abgetastet (±15 % und ±30 %), denn ein grobes Raster trifft das Optimum
+    /// fast nie genau – es trifft nur die Gegend.
+    ///
+    /// <para>Das Startguthaben wächst mit der Höhe mit: Sonst könnte die doppelte Stufe gar nicht
+    /// viermal ziehen, und das Profil verlöre gegen die kleineren, ohne je ausprobiert worden zu
+    /// sein. Verglichen wird deshalb der <b>Ertrag in Prozent</b>, nicht der Endwert in Euro.</para>
+    /// </summary>
+    private StufenZeile[] TrainingStufenSuche(TrainingGrundlage g, TrainingStellung e,
+        BremsZeile[] bremsen, int pause)
+    {
+        var basis = bremsen.Where(z => !z.Vergleich).Take(ProfilZeilen).ToArray();
+        if (basis.Length == 0) return [];
+
+        var grob = StufenLaeufe(g, e, pause, [.. from b in basis
+            from pr in BoersenStufen.Profile
+            from f in HoehenFaktoren
+            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false)]);
+
+        // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
+        var spitze = grob.OrderByDescending(z => Ertrag(z, g)).First();
+        var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)>();
+        var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
+            && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
+        var profil = BoersenStufen.ProfilOder(spitze.Profil);
+        foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
+            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz * hf, spitze.Faktor * hf, spitze.Bremse, true));
+        foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
+        {
+            var weite = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1);
+            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz, spitze.Faktor,
+                spitze.Bremse with { Prozent = weite, Woher = "Feinsuche um den besten Wert" }, true));
+        }
+        var fein = StufenLaeufe(g, e, pause, feinPlan);
+
+        return [.. grob.Concat(fein).OrderByDescending(z => Ertrag(z, g))];
+    }
+
+    /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
+    private static double Ertrag(StufenZeile z, TrainingGrundlage g)
+    {
+        var start = StufenStart(g, z.Faktor);
+        return start > 0 ? (z.Lauf.Endwert / start - 1) * 100 : 0;
+    }
+
+    /// <summary>Das Startguthaben wächst mit der Einsatzhöhe mit, sonst kann die große Stufe nicht ziehen.</summary>
+    private static double StufenStart(TrainingGrundlage g, double faktor) =>
+        faktor <= 1 ? g.Start : g.Start * faktor;
+
+    private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
+        List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)> plan)
+    {
+        var zeilen = new StufenZeile[plan.Count];
+        Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+        {
+            var (b, id, name, einsatz, faktor, br, fein) = plan[i];
+            var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, StufenStart(g, faktor), einsatz,
+                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, g.Grund,
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz), br.Bezug, id);
+            zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein);
+        });
+        return zeilen;
+    }
+
     /// <summary>
     /// Schritt 2: jedes Gedächtnis einmal über den Lernteil. Zurück kommen alle, das beste zuerst;
     /// bei Gleichstand bleibt die Reihenfolge der Kandidatenliste.
@@ -676,12 +782,15 @@ public sealed partial class BoersenSpiel
         // durchprobieren. Kostet fast nichts, weil die Tabellen schon gelernt sind.
         var pause = stellung.PauseEin < 0 ? g.Analyse.PauseTakte : stellung.PauseEin;
         var bremsen = TrainingBremsen(g, stellung, gedaechtnisse, pause);
-        return TrainingAuswerten(g, stellung, gedaechtnisse, bremsen);
+        // Schritt 2c: Stufenprofil und Einsatzhöhe – hier wird je Höhe neu gelernt, das ist der
+        // teure Teil. Danach die Feinsuche rund um den besten Wert.
+        var stufen = TrainingStufenSuche(g, stellung, bremsen, pause);
+        return TrainingAuswerten(g, stellung, gedaechtnisse, bremsen, stufen);
     }
 
     /// <summary>Schritt 3: die gewählte Einstellung einmal über den Prüfteil, und alles aufschreiben.</summary>
     private object TrainingAuswerten(TrainingGrundlage g, TrainingStellung e, TrainingErgebnis[] ergebnisse,
-        BremsZeile[] bremsen)
+        BremsZeile[] bremsen, StufenZeile[] stufenZeilen)
     {
         var (s, sym, kerzen, meta, beginn, grenze, hinweis, grund, analyse, takt, start, einsatz) =
             (g.S, g.Sym, g.Kerzen, g.Meta, g.Beginn, g.Grenze, g.Hinweis, g.Grund, g.Analyse, g.Takt, g.Start, g.Einsatz);
@@ -694,21 +803,33 @@ public sealed partial class BoersenSpiel
         // Sie enthält Gedächtnis, Notbremse und Verkaufsanteil als ein Paket; einzeln sind diese
         // drei nicht zu beurteilen, weil eine engere Bremse nur mit dem passenden Gedächtnis
         // zusammenpasst. Vergleichszeilen (ohne Bremse) stehen hinten und werden nie gewählt.
+        // Die Stufensuche hat das letzte Wort: Sie enthält alles, was die Bremssuche schon wusste,
+        // plus Stufenprofil und Einsatzhöhe. Nur wenn sie leer geblieben ist (kein Kandidat),
+        // bleibt es beim Sieger der Bremssuche.
+        var stufenSieger = stufenZeilen.Length > 0 ? stufenZeilen[0] : (StufenZeile?)null;
         var sieger = bremsen.FirstOrDefault(z => !z.Vergleich);
-        var beste = ergebnisse.FirstOrDefault(k => k.Q.Lernfenster == sieger.Q.Lernfenster
-            && k.Q.Episoden == sieger.Q.Episoden) is { Name: not null } tr ? tr : ergebnisse[0];
+        var siegerQ = stufenSieger?.Q ?? sieger.Q;
+        var beste = ergebnisse.FirstOrDefault(k => k.Q.Lernfenster == siegerQ.Lernfenster
+            && k.Q.Episoden == siegerQ.Episoden) is { Name: not null } tr ? tr : ergebnisse[0];
         var gewaehlt = beste.Q;
-        var bremse = sieger.Bremse;
+        var bremse = stufenSieger?.Bremse ?? sieger.Bremse;
         var verlust = bremse.Prozent > 0 ? bremse.Prozent : e.Verlust;
-        var verkaufAnteil = sieger.VerkaufAnteil > 0 ? sieger.VerkaufAnteil : e.VerkaufAnteil;
+        var verkaufAnteil = stufenSieger?.VerkaufAnteil ?? sieger.VerkaufAnteil;
+        if (verkaufAnteil <= 0) verkaufAnteil = e.VerkaufAnteil;
+        // Stufenprofil und Höhe. Die Höhe zieht das Startguthaben mit: Sonst könnte die doppelte
+        // Stufe gar nicht viermal ziehen, und der Prüfteil liefe mit anderem Geld als die Suche.
+        var profil = stufenSieger?.Profil ?? "gleich";
+        var profilName = stufenSieger?.ProfilName ?? BoersenStufen.Profile[0].Name;
+        einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
+        start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
         // sonst stünde oben ein Ertrag, den diese Einstellung nie erzielt hat.
-        beste = beste with { Lauf = sieger.Lauf };
+        beste = beste with { Lauf = stufenSieger?.Lauf ?? sieger.Lauf };
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
             meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude,
-            null, bremse.Bezug);
+            null, bremse.Bezug, profil);
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -814,6 +935,37 @@ public sealed partial class BoersenSpiel
                 geaendert = bremse.Nachgezogen || Math.Abs(bremse.Prozent - e.Verlust) > 0.05
                     || Math.Abs(verkaufAnteil - e.VerkaufAnteil) > 0.5,
             },
+            // ── Das gefundene Stufenprofil ──
+            // Dieselben vier Stufen, dasselbe Geld – nur anders verteilt. Die vier Beträge stehen
+            // ausdrücklich da, damit man sieht, was „viel auf die nächste Stufe“ heißt.
+            stufenProfil = profil,
+            stufenProfilName = profilName,
+            stufenBetraege = Enumerable.Range(0, TrainingStufen)
+                .Select(i => Math.Round(BoersenStufen.Einsatz(profil, i, einsatz), 2)),
+            stufenErklaerung = BoersenStufen.ProfilOder(profil).Erklaerung,
+            einsatzVorgabe = Math.Round(g.Einsatz, 2),
+            einsatzGeaendert = Math.Abs(einsatz - g.Einsatz) > 0.005,
+            // Die Suche über Profil und Höhe, das Beste zuerst. „fein“ markiert die Läufe aus der
+            // Feinsuche rund um den besten Wert.
+            stufenSuche = stufenZeilen.Take(24).Select(z => new
+            {
+                profil = z.Profil,
+                profilName = z.ProfilName,
+                gedaechtnis = z.Gedaechtnis,
+                einsatz = Math.Round(z.Einsatz, 2),
+                faktor = Math.Round(z.Faktor, 3),
+                bremse = z.Bremse.Name,
+                verkaufAnteil = z.VerkaufAnteil,
+                ertrag = Ertrag(z, g),
+                rueckschlag = z.Lauf.Rueckschlag,
+                kaeufe = z.Lauf.Kaeufe,
+                notbremsen = z.Lauf.Notbremsen,
+                fein = z.Fein,
+                gewaehlt = stufenSieger is { } sw && z.Profil == sw.Profil
+                    && Math.Abs(z.Einsatz - sw.Einsatz) < 0.005
+                    && Math.Abs(z.Bremse.Prozent - sw.Bremse.Prozent) < 0.05
+                    && z.Q.Lernfenster == sw.Q.Lernfenster && z.Q.Episoden == sw.Q.Episoden,
+            }),
             // Die ganze Suche zum Nachlesen: jede Bremse, jeder Verkaufsanteil, was dabei herauskam.
             // Die Zeile ohne Bremse ist als „vergleich“ gekennzeichnet und war nie wählbar.
             bremsen = bremsen.Select(z => new
