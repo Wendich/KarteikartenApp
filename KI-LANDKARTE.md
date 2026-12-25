@@ -2264,7 +2264,18 @@ einmal gerechnet und nie zur Auswahl benutzt.
 | **Lageraster-Weite** | 0,6 / 1 / 1,6 | **ja** (andere Lagen) |
 | **Gewinnmitnahme** | keine + 3 Ziele × 2 Anteile | nein |
 | **Stufenzahl** | 2 / 3 / 4 / 6 (nur Feinsuche) | ja (Gebühr) |
-| **Pause, Kauffreude** | je 3 (nur Feinsuche) | nein |
+| **Pause, Kauffreude** | je 3–4 (nur Feinsuche) | nein |
+
+**Die Kauffreude wird gegen NULL gemessen**, nicht gegen die Eingabe (`Abweichung + KaufFreude/100`
+in beiden Trainings). Sie ist ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den
+sie zusätzlich auslöst, kostet Gebühr – sie muss sich gegen „aus“ beweisen, nicht nur gegen das,
+was zufällig im Formular stand. In `KorbFein` heißt `KaufFreude = -1` „die eingestellte“, damit 0
+(„aus“) ein eigener, suchbarer Wert bleiben kann.
+
+**Die Automatik dünnt die Kauffreude nicht mehr aus.** Die Kürzung auf 0 und 30 ab drei Papieren
+stammte aus der Zeit, als das Raster zusätzlich über vier Verlustgrenzen und zwei Verkaufsanteile
+lief (32 Zeilen). Seit beide in der Feinsuche stecken, ist das **vollständige** Raster aus Pause
+und Kauffreude mit acht Zeilen kürzer als das gekürzte von früher.
 
 **Was Neulernen kostet, steht in der Feinsuche** – sonst vervielfachte es die ganze Suche. Was
 nichts kostet, darf ins grobe Raster.

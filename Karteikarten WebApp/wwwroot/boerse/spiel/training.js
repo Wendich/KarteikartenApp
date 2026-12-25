@@ -812,7 +812,8 @@
         ${r.stufen} Stufen je Papier, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
           r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
-          Lerners, rechne es zum Vergleich einmal mit „aus“` : ''}.
+          Lerners; sie hat sich in der Suche gegen „aus“ durchgesetzt, und zwar deutlich: Bei Gleichstand
+          hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 15, 30 und 50, keine war besser'}.
       </div>
 
       ${bremsBlock(r)}
@@ -1135,7 +1136,7 @@
                 ? ' · Raster ' + nf(2, 2).format(z.rasterWeite) : ''}${
               z.mitnahme && z.mitnahme !== 'keine' ? ' · ' + esc(z.mitnahme) : ''}${
               z.pause ? ' · Pause ' + nf(0).format(z.pause) : ''}${
-              z.kaufFreude ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}</div></td>
+              z.kaufFreude > 0 ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}</div></td>
           <td>${esc(z.bremse)}</td>
           <td class="r muted">${proz(z.ertrag)}</td>
           <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>

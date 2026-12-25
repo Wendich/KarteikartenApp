@@ -424,9 +424,14 @@ public partial class BoersenSpiel
         // dünner: zuerst fällt die Kauffreude auf zwei Stufen, dann der Verkaufsanteil. Beides sind
         // die Stellschrauben, die in der Messung am wenigsten ausmachen; Notbremse und Pause bleiben
         // vollständig. So bleibt die Rechenzeit ungefähr die eines einzelnen Papiers.
-        var n = g.Papiere.Length;
-        var kaufFreuden = n <= 2 ? AutoKaufFreude : [0, 30];
-        var ausgeduennt = kaufFreuden.Length < AutoKaufFreude.Length;
+        // ── Die Kauffreude wird wieder vollständig durchprobiert ──
+        // Sie war ab drei Papieren auf 0 und 30 gekürzt, weil das Raster damals noch zusätzlich
+        // über vier Verlustgrenzen und zwei Verkaufsanteile lief – das waren 32 Zeilen, jede mit
+        // allen Papieren und allen vier Umschichtungen. Seit Verlustgrenze und Verkaufsanteil in
+        // der Feinsuche stecken, besteht das Raster nur noch aus Pause und Kauffreude; vollständig
+        // sind das acht Zeilen statt zweiunddreißig. Es ist also nicht nur wieder bezahlbar,
+        // sondern billiger als vorher.
+        var kaufFreuden = AutoKaufFreude;
 
         // ── Die Feinsuche läuft jetzt in jeder Rasterzeile mit ──
         // Damit sucht jede Zeile ihre eigene Notbremse (sieben Weiten, beide Formen), ihren
@@ -511,16 +516,18 @@ public partial class BoersenSpiel
             + "sie weiter außen, käme jede Verlustgrenze derselben Pause auf dasselbe Ergebnis – das Raster "
             + "wäre achtmal so lang und seine Spalten sagten nichts. Was in den Spalten „Notbremse“ und "
             + "„Verkaufsanteil“ steht, ist deshalb das Gefundene.",
+            "Die Kauffreude wird vollständig durchprobiert (0, 15, 30 und 50), auch bei vielen Papieren. "
+            + "Sie war früher ab drei Papieren auf 0 und 30 gekürzt – damals lief das Raster aber noch "
+            + "zusätzlich über vier Verlustgrenzen und zwei Verkaufsanteile. Seit die in der Feinsuche "
+            + "stecken, ist das vollständige Raster kürzer als das gekürzte von früher.",
+            "Zusätzlich probiert das abschließende Korb-Training unten die Kauffreude noch einmal selbst, "
+            + "mit allen Gedächtnissen und der gefundenen Notbremse. Dabei gilt: Sie muss sich gegen „aus“ "
+            + "beweisen. Liegt sie gleichauf mit 0, gewinnt die 0 – sie ist eine Übersteuerung des Lerners, "
+            + "und jeder Handel, den sie zusätzlich auslöst, kostet Gebühr.",
             "Das Raster lief mit zwei Gedächtnissen je Papier statt mit allen, sonst dauerte es ein "
             + "Vielfaches. Das richtige Gedächtnis sucht das Korb-Training unten, mit der gefundenen "
             + "Einstellung und allen Gedächtnissen.",
         };
-        if (ausgeduennt)
-            hinweise.Add($"Weil dieser Korb {n} Wertpapiere hat und jede Rasterzeile sie alle durchrechnet, "
-                + "wurde das Raster ausgedünnt: Kauffreude nur 0 und 30"
-                + ". Die Pause wurde vollständig durchprobiert, und die Feinsuche jeder Zeile lief ungekürzt. "
-                + "Willst du die ausgelassenen Werte auch sehen, trag sie oben von Hand ein und drück auf "
-                + "„Korb-Training starten“.");
         if (ohneHandel == zeilen.Length)
             hinweise.Add("In keiner einzigen dieser Einstellungen wurde gehandelt. Dann sagt der Sieger "
                 + "nichts – alle Zahlen sind dasselbe unangetastete Startguthaben. Nimm einen gröberen "

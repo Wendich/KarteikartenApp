@@ -228,6 +228,13 @@ public sealed partial class BoersenSpiel
     /// <para>Zum Schluss die Feinsuche um den besten Wert (±15 % und ±30 % auf Höhe und
     /// Bremsweite) – ein grobes Raster trifft nur die Gegend des Optimums.</para>
     /// </summary>
+    /// <summary>
+    /// Welche Kauffreuden das Korb-Training durchprobiert. 0 ist der wichtigste Wert: Er sagt,
+    /// was der Lerner von sich aus täte. Alles darüber ist eine Übersteuerung, die jeder Handel
+    /// mit Gebühr bezahlt – sie muss sich also gegen die 0 beweisen.
+    /// </summary>
+    private static readonly double[] KaufFreuden = [0, 15, 30, 50];
+
     private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf, double)[] Alle) KorbFeinSuche(
         KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
         BoersenKorbLauf.KorbStrategie strategie)
@@ -260,7 +267,7 @@ public sealed partial class BoersenSpiel
                 // damit auch die Tabellen nicht – es ist nur ein weiterer Durchlauf.
                 from mn in mitnahmen
                 select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein, w,
-                    TrainingStufen, mn.Pct, mn.Anteil)];
+                    TrainingStufen, mn.Pct, mn.Anteil, e.KaufFreude)];
 
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
             HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
@@ -317,7 +324,12 @@ public sealed partial class BoersenSpiel
             BoersenWahl.Streng(Ertr(g, x.F, x.L), zweite.TryGetValue(x.F, out var h) ? h : Ertr(g, x.F, x.L));
         double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
             f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil)
-            + Math.Abs(f.RasterWeite - 1);
+            + Math.Abs(f.RasterWeite - 1)
+            // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist
+            // ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich
+            // auslöst, kostet Gebühr. Sie muss sich also gegen „aus“ beweisen, nicht nur gegen
+            // das, was zufällig im Formular stand.
+            + Math.Max(0, f.KaufFreude) / 100.0;
 
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
@@ -343,6 +355,14 @@ public sealed partial class BoersenSpiel
         // ganze Suche. Der Gesamteinsatz bleibt gleich, nur seine Aufteilung ändert sich.
         foreach (var st in StufenZahlen.Where(x => x != spitze.Stufen))
             feinPlan.Add(spitze with { Stufen = st, AusFeinsuche = true });
+        // ── Die Kauffreude ──
+        // Sie kostet nichts an Lernzeit: Sie ändert die Gebühr nicht und damit die gelernten
+        // Tabellen nicht, sie verschiebt nur, wie knapp „kaufen“ hinter dem Sieger liegen darf.
+        // Die Automatik probiert sie zwar im Raster, aber das abschließende Training übernahm
+        // bisher einfach ihren Fund – jetzt sucht es selbst, mit allen Gedächtnissen und der
+        // gefundenen Bremse.
+        foreach (var kf in KaufFreuden.Where(x => Math.Abs(x - spitze.KaufFreude) > 0.5))
+            feinPlan.Add(spitze with { KaufFreude = kf, AusFeinsuche = true });
         Laufen(feinPlan);
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
@@ -457,7 +477,10 @@ public sealed partial class BoersenSpiel
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
             g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
             fein?.Stufen ?? TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
-            e.KaufFreude, fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
+            // −1 heißt: die eingestellte. Nur so kann 0 („aus“) ein eigener, suchbarer Wert sein –
+            // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
+            fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,
+            fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
             fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100);
 
     /// <summary>
@@ -468,7 +491,8 @@ public sealed partial class BoersenSpiel
     private readonly record struct KorbFein(
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
         string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1,
-        int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100)
+        int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100,
+        double KaufFreude = -1)
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -508,10 +532,12 @@ public sealed partial class BoersenSpiel
     {
         var (s, takt, achse, beginn, grenze, start, gesamt, teilEinsatz, hinweise) =
             (g.S, g.Takt, g.Achse, g.Beginn, g.Grenze, g.Start, g.Gesamt, g.TeilEinsatz, g.Hinweise);
-        var (kaufFreude, pauseEin) = (e.KaufFreude, e.PauseEin);
+        var pauseEin = e.PauseEin;
         var (papiere, strategien, laeufe, besteStrat) = (wahl.Papiere, wahl.Strategien, wahl.Laeufe, wahl.Beste);
         // Was die Feinsuche gefunden hat, gilt ab hier – auch für den Prüfteil.
         var fein = wahl.Fein;
+        // Auch die Kauffreude kommt jetzt aus der Suche, nicht mehr aus der Eingabe allein.
+        var kaufFreude = fein.KaufFreude >= 0 ? fein.KaufFreude : e.KaufFreude;
         var verlust = fein.Verlust;
         var verkaufAnteil = fein.VerkaufAnteil;
         gesamt = Math.Round(gesamt * fein.Faktor, 2);
@@ -703,6 +729,7 @@ public sealed partial class BoersenSpiel
                 stufenZahl = x.F.Stufen,
                 mitnahme = x.F.GewinnPct <= 0 ? "keine"
                     : $"bei {Fmt(x.F.GewinnPct)} % Gewinn {Fmt(x.F.GewinnAnteil)} % verkaufen",
+                kaufFreude = x.F.KaufFreude,
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,

@@ -868,7 +868,11 @@ public sealed partial class BoersenSpiel
             z.Profil != "gleich", z.Faktor, z.VerkaufAnteil, e.VerkaufAnteil)
         // Auch eine andere Rasterweite ist eine Abweichung: Bei gleichem Ergebnis gewinnt die
         // Einteilung mit ungefähr gleich vollen Klassen, weil sie keine Annahme enthält.
-        + Math.Abs(z.Weite - 1);
+        + Math.Abs(z.Weite - 1)
+        // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist ausdrücklich
+        // eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich auslöst, kostet
+        // Gebühr. Sie muss sich gegen „aus“ beweisen.
+        + Math.Max(0, z.KaufFreude) / 100.0;
 
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
