@@ -2165,6 +2165,29 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Das Korb-Training sucht dasselbe (25. Dezember 2026)
+
+Nachgezogen, was das Einzel-Training schon konnte: Notbremse (fest oder nachgezogen, sieben
+Weiten), Verkaufsanteil, Stufenprofil und Einsatzhöhe, danach die Feinsuche um den Scheitelpunkt.
+`KorbFeinSuche` läuft **nach der Wahl der Umschichtung**, auf der gewählten Umschichtung – nicht
+vorher, sonst wären es vier Suchen übereinander auf demselben Lernteil.
+
+Zwei Dinge, die dabei falsch gewesen wären:
+
+* **Eine Bremse für den ganzen Korb**, nicht je Papier: Die Papiere teilen sich Kasse und
+  Umschichtung; eine Bremse je Papier wäre eine andere Strategie. Gemessen wird am **ruhigsten**
+  Papier, damit die engste Bremse nicht schon am zappeligsten reißt.
+* **Nach Höhe gruppiert rechnen**, nicht in einem großen `Parallel.For`: Die Tabellen hängen an der
+  Höhe und stehen in einem Feld von `KorbPapier` (kein record, also kein `with`). Sie innerhalb der
+  Schleife umzustellen wäre ein Wettlauf, bei dem ein Lauf mit den Tabellen einer fremden Höhe
+  rechnet – und niemand sieht es der Zahl an. Am Ende werden sie auf die Gewinnerhöhe zurückgestellt,
+  sonst liefe der Prüfteil mit fremden Tabellen.
+
+**Die Automatik schaltet die Feinsuche ab** (`feinSuche: false`): Sie ruft `KorbWaehlen` selbst
+schon in einem Raster über Verlustgrenze, Verkaufsanteil, Pause und Kauffreude auf. Ein Raster im
+Raster wäre aus einem Knopfdruck ein Minutenlauf geworden.
+
+
 ## Das Schnell-Training sucht jetzt viel mehr (25. Dezember 2026)
 
 Drei Dinge waren vorher gesetzt, obwohl sie messbar sind. Jetzt werden sie gesucht:

@@ -96,7 +96,7 @@ public static class BoersenKorbLauf
     /// </remarks>
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
-        bool kurve, double kaufFreude = 0)
+        bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich")
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -110,6 +110,11 @@ public static class BoersenKorbLauf
         // zu lesen: Eine Regel, die fast immer in bar liegt, kann weder gewinnen noch verlieren –
         // ihr Vorsprung in einem fallenden Markt sagt dann nichts über die Regel aus.
         var imMarktTakte = 0;
+        // Der höchste Kurs seit dem Einstieg, je Papier – Bezug einer nachgezogenen Notbremse.
+        // 0 heißt: hält gerade nichts. Siehe BoersenSpielTraining, dort steht dieselbe Regel für
+        // das einzelne Papier; beide müssen gleich rechnen, sonst misst der Korb etwas anderes.
+        var nachgezogen = bremsBezug == "hoch";
+        var hoechst = new double[n];
         // Nur für die Rotation: Hat der Lerner eines Papiers verkauft, bleibt es gesperrt, bis er
         // wieder von sich aus kaufen will. Ohne das wird sein „verkaufen“ im nächsten Takt, in dem
         // er nur noch „halten“ sagt, sofort wieder als Kaufsignal gelesen – gemessen waren das über
@@ -188,6 +193,9 @@ public static class BoersenKorbLauf
             if (menge[p] <= Eps)
             {
                 menge[p] = 0; kosten[p] = 0; stufe[p] = 0;
+                // Das Hoch beginnt mit der nächsten Runde neu; sonst hinge die nachgezogene
+                // Bremse beim nächsten Einstieg noch am Hoch der vorigen und löste sofort aus.
+                hoechst[p] = 0;
                 if (pausieren && papiere[p].Pause > 0) pauseBis[p] = i + papiere[p].Pause;
             }
             else
@@ -205,7 +213,9 @@ public static class BoersenKorbLauf
             var kurs = papiere[p].Kerzen[i].Close;
             if (kurs <= 0) return false;
             var kasse = strat.EigeneToepfe ? eigen[p] : frei;
-            var betrag = Math.Min(stufenGroesse[p], kasse);
+            // Das Stufenprofil verteilt dasselbe Geld ungleich über die Stufen – stufe[p] ist die
+            // Zahl der schon gezogenen und damit der Index der nächsten.
+            var betrag = Math.Min(BoersenStufen.Einsatz(stufenProfil, stufe[p], stufenGroesse[p]), kasse);
             if (betrag < 1) return false;
             // Höchstanteil: Was dieses Papier danach wert wäre, darf den Anteil nicht überschreiten.
             var schonDrin = menge[p] * kurs;
@@ -263,7 +273,11 @@ public static class BoersenKorbLauf
             {
                 if (menge[p] <= Eps || verlustPct <= 0) continue;
                 var kurs = papiere[p].Kerzen[i].Close;
-                if (kurs > 0 && kurs <= kosten[p] / menge[p] * (1 - verlustPct / 100))
+                if (kurs <= 0) continue;
+                // Das Hoch führen, bevor geprüft wird – sonst löste eine nachgezogene Bremse im
+                // Takt des Einstiegs sofort aus.
+                if (kurs > hoechst[p]) hoechst[p] = kurs;
+                if (kurs <= (nachgezogen ? hoechst[p] : kosten[p] / menge[p]) * (1 - verlustPct / 100))
                 {
                     Verkaufen(p, i, 100);
                     notbremsen++;

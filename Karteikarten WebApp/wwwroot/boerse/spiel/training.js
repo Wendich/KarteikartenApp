@@ -759,11 +759,14 @@
       <div class="probe-kopf">
         <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
         Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
-        ${r.stufen} Stufen je Papier, Notbremse bei ${p1(r.verlust)} % Verlust${
+        ${r.stufen} Stufen je Papier, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
           r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
           Lerners, rechne es zum Vergleich einmal mit „aus“` : ''}.
       </div>
+
+      ${bremsBlock(r)}
+      ${stufenBlock(r)}
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt

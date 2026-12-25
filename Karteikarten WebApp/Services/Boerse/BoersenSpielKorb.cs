@@ -67,18 +67,29 @@ public sealed partial class BoersenSpiel
         // denen das Gedächtnis ausgesucht wird, genau die, mit denen danach auch gehandelt wird.
         private int NeuAlle(BoersenQLernen q) => BoersenQAgent.NeuAlle(q.NeuAlle, Achse.Length - Beginn, Takt.MaxLernen);
 
-        private readonly ConcurrentDictionary<(int, int, int), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
+        private readonly ConcurrentDictionary<(int, int, int, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
 
-        /// <summary>Die Tabellen auf dem Lernteil.</summary>
-        public (int Ab, BoersenQModell Modell)[] Tabellen(int p, BoersenQLernen q) =>
-            _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden), _ => new(() =>
+        /// <summary>
+        /// Die Tabellen auf dem Lernteil – gelernt mit dem Gebührenanteil, der zu
+        /// <paramref name="teilEinsatz"/> gehört. Die Höhe steht im Schlüssel, seit das Training
+        /// sie durchprobiert: An ihr hängt die Gebühr, und danach richtet der Lerner sein ganzes
+        /// Verhalten. Dieselbe Begründung wie im Einzel-Training.
+        /// </summary>
+        public (int Ab, BoersenQModell Modell)[] Tabellen(int p, BoersenQLernen q, double? teilEinsatz = null)
+        {
+            var te = teilEinsatz ?? TeilEinsatz;
+            return _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden, (long)Math.Round(te * 100)), _ => new(() =>
                 BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Beginn, Grenze, q,
-                    GebuehrAnteil(S, TeilEinsatz), NeuAlle(q)))).Value;
+                    GebuehrAnteil(S, te), NeuAlle(q)))).Value;
+        }
 
         /// <summary>Dieselben Tabellen, über den Prüfteil weitergeschoben.</summary>
-        public (int Ab, BoersenQModell Modell)[] TabellenBisEnde(int p, BoersenQLernen q) =>
-            BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Grenze, Achse.Length, q,
-                GebuehrAnteil(S, TeilEinsatz), NeuAlle(q), Tabellen(p, q));
+        public (int Ab, BoersenQModell Modell)[] TabellenBisEnde(int p, BoersenQLernen q, double? teilEinsatz = null)
+        {
+            var te = teilEinsatz ?? TeilEinsatz;
+            return BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Grenze, Achse.Length, q,
+                GebuehrAnteil(S, te), NeuAlle(q), Tabellen(p, q, te));
+        }
     }
 
     /// <summary>
@@ -195,13 +206,98 @@ public sealed partial class BoersenSpiel
     /// sind aus der Wahl heraus, stehen aber weiter in der Tabelle.
     /// </param>
     private sealed record KorbWahl(BoersenKorbLauf.KorbPapier[] Papiere, BoersenKorbLauf.KorbStrategie[] Strategien,
-        BoersenKorbLauf.KorbLauf[] Laeufe, int Beste, int[] NichtVergleichbar);
+        BoersenKorbLauf.KorbLauf[] Laeufe, int Beste, int[] NichtVergleichbar,
+        KorbFein Fein, (KorbFein F, BoersenKorbLauf.KorbLauf L)[] Suche);
+
+    /// <summary>
+    /// Notbremse, Verkaufsanteil, Stufenprofil und Einsatzhöhe für den Korb – auf der gewählten
+    /// Umschichtung, über dem Lernteil. Dasselbe wie im Einzel-Training, nur dass hier **eine**
+    /// Wahl für den ganzen Korb gilt: Die Papiere teilen sich eine Kasse und eine Umschichtung,
+    /// eine Bremse je Papier wäre eine andere Strategie und nicht mehr dieselbe Zahl.
+    ///
+    /// <para>Zum Schluss die Feinsuche um den besten Wert (±15 % und ±30 % auf Höhe und
+    /// Bremsweite) – ein grobes Raster trifft nur die Gegend des Optimums.</para>
+    /// </summary>
+    private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf)[] Alle) KorbFeinSuche(
+        KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
+        BoersenKorbLauf.KorbStrategie strategie)
+    {
+        // Die Weiten und Bezüge wie im Einzel-Training; gemessen wird an dem Papier mit der
+        // ruhigsten Bewegung, damit die engste Bremse nicht schon am zappeligsten Papier reißt.
+        var leitAnalyse = papiere.OrderBy(x => x.Analyse.SchwankungTakt).First().Analyse;
+        var varianten = BremsVarianten(e.Verlust, leitAnalyse);
+        var anteile = BremsAnteile(e.VerkaufAnteil);
+
+        List<KorbFein> Plan(IEnumerable<(string Bezug, double Pct, string Woher)> br,
+            IEnumerable<double> faktoren, IEnumerable<BoersenStufen.Profil> profile, bool fein) =>
+            [.. from b in br from f in faktoren from pr in profile
+                from a in anteile
+                select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein)];
+
+        var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
+            HoehenFaktoren, BoersenStufen.Profile, false);
+
+        var ergebnisse = new List<(KorbFein, BoersenKorbLauf.KorbLauf)>();
+
+        // Gerechnet wird **nach Höhe gruppiert**: Die Tabellen hängen an der Höhe (an ihr hängt
+        // die Gebühr), und KorbPapier trägt sie in einem Feld. Die Papiere je Höhe einmal
+        // umzustellen und dann alle Varianten dieser Höhe nebenläufig zu rechnen ist sicher –
+        // sie innerhalb eines Parallel.For umzustellen wäre ein Wettlauf, bei dem ein Lauf mit
+        // den Tabellen einer fremden Höhe rechnet und niemand es der Zahl ansieht.
+        void Laufen(List<KorbFein> plan)
+        {
+            foreach (var gruppe in plan.GroupBy(f => Math.Round(f.Faktor, 4)))
+            {
+                var teil = Math.Max(1, Math.Round(g.Gesamt * gruppe.Key / papiere.Length / TrainingStufen, 2));
+                for (var p = 0; p < papiere.Length; p++) papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, teil);
+                var liste = gruppe.ToArray();
+                var aus = new (KorbFein, BoersenKorbLauf.KorbLauf)[liste.Length];
+                Parallel.For(0, liste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+                    aus[i] = (liste[i], KorbSpielen(g, e, papiere, strategie, g.Beginn, g.Grenze, kurve: false, liste[i])));
+                ergebnisse.AddRange(aus);
+            }
+        }
+        Laufen(grob);
+
+        static double Ertr(KorbGrundlage g, KorbFein f, BoersenKorbLauf.KorbLauf l)
+        {
+            var start = g.Start * f.Faktor;
+            return start > 0 ? (l.Endwert / start - 1) * 100 : 0;
+        }
+        var spitze = ergebnisse.OrderByDescending(x => Ertr(g, x.Item1, x.Item2)).First().Item1;
+
+        // Feinsuche: Höhe und Bremsweite enger um den Scheitelpunkt.
+        var feinPlan = new List<KorbFein>();
+        foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
+            feinPlan.Add(spitze with { Faktor = spitze.Faktor * hf, AusFeinsuche = true });
+        foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
+            feinPlan.Add(spitze with
+            {
+                Verlust = Math.Round(Math.Clamp(spitze.Verlust * bf, 1, 90), 1),
+                Woher = "Feinsuche um den besten Wert",
+                AusFeinsuche = true,
+            });
+        Laufen(feinPlan);
+
+        var sortiert = ergebnisse.OrderByDescending(x => Ertr(g, x.Item1, x.Item2)).ToArray();
+        // Die Papiere stehen jetzt auf den Tabellen der zuletzt gerechneten Höhe – für die
+        // Gewinnerhöhe zurückstellen, sonst liefe der Prüfteil mit fremden Tabellen.
+        var besteHoehe = Math.Max(1, Math.Round(g.Gesamt * sortiert[0].Item1.Faktor / papiere.Length / TrainingStufen, 2));
+        for (var p = 0; p < papiere.Length; p++) papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, besteHoehe);
+        return (sortiert[0].Item1, sortiert);
+    }
 
     /// <summary>
     /// Sucht auf dem Lernteil je Papier das beste Gedächtnis (mit dem Teilbudget, wie im
     /// Einzel-Training) und danach unter allen Umschichtungen die beste.
     /// </summary>
-    private KorbWahl KorbWaehlen(KorbGrundlage g, TrainingStellung e, bool knapp = false)
+    /// <param name="feinSuche">
+    /// Ob Notbremse, Stufenprofil und Einsatzhöhe mitgesucht werden. Die <b>Automatik</b> schaltet
+    /// das ab: Sie ruft diese Wahl selbst schon in einem Raster über Verlustgrenze, Verkaufsanteil,
+    /// Pause und Kauffreude auf – käme die Feinsuche in jeder Rasterzeile dazu, wäre es ein Raster
+    /// im Raster und der Knopfdruck liefe minutenlang. Dort entscheidet weiter das äußere Raster.
+    /// </param>
+    private KorbWahl KorbWaehlen(KorbGrundlage g, TrainingStellung e, bool knapp = false, bool feinSuche = true)
     {
         var papiere = new BoersenKorbLauf.KorbPapier[g.Papiere.Length];
         for (var p = 0; p < papiere.Length; p++)
@@ -258,13 +354,46 @@ public sealed partial class BoersenSpiel
         var besteStrat = vergleichbar[0];
         foreach (var i in vergleichbar) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
         var raus = Enumerable.Range(0, laeufe.Length).Where(i => !vergleichbar.Contains(i)).ToArray();
-        return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus);
+
+        // Erst jetzt, auf der gewählten Umschichtung: Notbremse, Verkaufsanteil, Stufenprofil und
+        // Einsatzhöhe. Nicht vorher – sonst wären es vier Suchen übereinander auf demselben
+        // Lernteil, und am Ende passte alles nur noch zur Vergangenheit.
+        if (!feinSuche)
+        {
+            // Ohne Feinsuche gilt, was eingestellt ist – als Eintrag, der genauso aussieht wie ein
+            // gefundener, damit die Auswertung keinen Sonderfall kennen muss.
+            var vorgabe = new KorbFein("einstand", e.Verlust, "deine Vorgabe", e.VerkaufAnteil,
+                "gleich", BoersenStufen.Profile[0].Name, 1, false);
+            return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus, vorgabe,
+                [(vorgabe, laeufe[besteStrat])]);
+        }
+        var (fein, suche) = KorbFeinSuche(g, e, papiere, strategien[besteStrat]);
+        // Der gewählte Lauf ersetzt den mit der Vorgabe: Sonst stünde oben eine Zahl, die diese
+        // Einstellung nie erzielt hat.
+        laeufe[besteStrat] = suche.First(x => x.Item1.Equals(fein)).Item2;
+        return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus, fein, suche);
     }
 
     private static BoersenKorbLauf.KorbLauf KorbSpielen(KorbGrundlage g, TrainingStellung e,
-        BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve) =>
-        BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie, g.Start, g.Gesamt,
-            TrainingStufen, e.Verlust, e.VerkaufAnteil, kurve, e.KaufFreude);
+        BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve,
+        KorbFein? fein = null) =>
+        BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
+            g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
+            TrainingStufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
+            e.KaufFreude, fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich");
+
+    /// <summary>
+    /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
+    /// Verkaufsanteil, Stufenprofil und Einsatzhöhe. Alles zusammen, weil es sich gegenseitig
+    /// bedingt – eine engere Bremse passt nur zu bestimmten Stufen.
+    /// </summary>
+    private readonly record struct KorbFein(
+        string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
+        string Profil, string ProfilName, double Faktor, bool AusFeinsuche)
+    {
+        public string BremsName => $"{Fmt(Verlust)} % unter dem "
+            + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
+    }
 
     /// <summary>
     /// Alle Tabellen aller Papiere auf einmal lernen. Zusammen statt Papier für Papier – das füllt
@@ -300,16 +429,23 @@ public sealed partial class BoersenSpiel
     {
         var (s, takt, achse, beginn, grenze, start, gesamt, teilEinsatz, hinweise) =
             (g.S, g.Takt, g.Achse, g.Beginn, g.Grenze, g.Start, g.Gesamt, g.TeilEinsatz, g.Hinweise);
-        var (verlust, verkaufAnteil, kaufFreude, pauseEin) = (e.Verlust, e.VerkaufAnteil, e.KaufFreude, e.PauseEin);
+        var (kaufFreude, pauseEin) = (e.KaufFreude, e.PauseEin);
         var (papiere, strategien, laeufe, besteStrat) = (wahl.Papiere, wahl.Strategien, wahl.Laeufe, wahl.Beste);
+        // Was die Feinsuche gefunden hat, gilt ab hier – auch für den Prüfteil.
+        var fein = wahl.Fein;
+        var verlust = fein.Verlust;
+        var verkaufAnteil = fein.VerkaufAnteil;
+        gesamt = Math.Round(gesamt * fein.Faktor, 2);
+        start = Math.Round(start * fein.Faktor, 2);
+        teilEinsatz = Math.Max(1, Math.Round(gesamt / papiere.Length / TrainingStufen, 2));
         var nichtVergleichbar = wahl.NichtVergleichbar;
         const int stufen = TrainingStufen;
         var symbole = papiere.Select(x => x.Symbol).ToArray();
 
         // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
         Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
-            papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q));
-        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true);
+            papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q, teilEinsatz));
+        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(laeufe[besteStrat].Endwert, start);
@@ -397,7 +533,45 @@ public sealed partial class BoersenSpiel
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
             start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis,
-            satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",
+            satz = fein.BremsBezug == "hoch"
+                ? $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem höchsten Kurs seit dem Einstieg liegt"
+                : $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",
+            // ── Was die Feinsuche gefunden hat ──
+            bremse = new
+            {
+                bezug = fein.BremsBezug,
+                nachgezogen = fein.BremsBezug == "hoch",
+                prozent = verlust,
+                name = fein.BremsName,
+                woher = fein.Woher,
+                vorgabe = e.Verlust,
+                geaendert = fein.BremsBezug == "hoch" || Math.Abs(verlust - e.Verlust) > 0.05
+                    || Math.Abs(verkaufAnteil - e.VerkaufAnteil) > 0.5,
+            },
+            stufenProfil = fein.Profil,
+            stufenProfilName = fein.ProfilName,
+            stufenBetraege = Enumerable.Range(0, TrainingStufen)
+                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz), 2)),
+            stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
+            einsatzVorgabe = Math.Round(g.Gesamt, 2),
+            einsatzGeaendert = Math.Abs(fein.Faktor - 1) > 0.005,
+            // Die Suche zum Nachlesen, das Beste zuerst.
+            stufenSuche = wahl.Suche.Take(20).Select(x => new
+            {
+                profil = x.F.Profil,
+                profilName = x.F.ProfilName,
+                gedaechtnis = $"Korb · {x.F.BremsName}",
+                einsatz = Math.Round(g.Gesamt * x.F.Faktor / papiere.Length / TrainingStufen, 2),
+                faktor = Math.Round(x.F.Faktor, 3),
+                bremse = x.F.BremsName,
+                verkaufAnteil = x.F.VerkaufAnteil,
+                ertrag = g.Start * x.F.Faktor > 0 ? (x.L.Endwert / (g.Start * x.F.Faktor) - 1) * 100 : 0,
+                rueckschlag = x.L.Rueckschlag,
+                kaeufe = x.L.Kaeufe,
+                notbremsen = x.L.Notbremsen,
+                fein = x.F.AusFeinsuche,
+                gewaehlt = x.F.Equals(fein),
+            }),
             pause = pauseEin,
             pausiert = pruef.Pausiert,
             papiere = papiere.Select((x, i) => new

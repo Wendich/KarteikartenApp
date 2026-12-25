@@ -441,7 +441,10 @@ public partial class BoersenSpiel
         {
             var r = raster[idx];
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude, "ausgewogen");
-            var wahl = KorbWaehlen(g, stellung, knapp: true);
+            // Ohne Feinsuche: Die Automatik ist selbst schon ein Raster über Verlustgrenze,
+            // Verkaufsanteil, Pause und Kauffreude. Käme in jeder Zeile noch die Suche über
+            // Bremsart, Stufenprofil und Höhe dazu, wäre es ein Raster im Raster.
+            var wahl = KorbWaehlen(g, stellung, knapp: true, feinSuche: false);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
             // Die Pause ist je Papier gemessen; für die Anzeige zählt die des ersten Papiers,
