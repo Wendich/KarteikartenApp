@@ -88,6 +88,8 @@ public sealed partial class BoersenSpiel
             VerkaufAnteil = Begrenzt(d["verkaufAnteil"], 1, 100),
             Satz = Kurz(Text(d, "satz"), 200) ?? "",
             Stufenprofil = BoersenStufen.ProfilOder(Text(d, "stufenprofil")).Id,
+            RasterWeite = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
+                ? Math.Clamp(rw, 0.3, 3.0) : 1,
             Umschichtung = Kurz(Text(d, "umschichtung"), 40),
             UmschichtungName = Kurz(Text(d, "umschichtungName"), 80),
             UmschichtungErklaerung = Kurz(Text(d, "umschichtungErklaerung"), 400),
@@ -264,6 +266,9 @@ public sealed partial class BoersenSpiel
                     // Dasselbe Stufenprofil wie im Training: Sonst setzte der Agent gleichmäßig,
                     // obwohl die Zahl im Fonds mit einer ganz anderen Verteilung erzielt wurde.
                     Stufenprofil = f.Stufenprofil,
+                    // Dieselbe Lageeinteilung wie im Training – sonst befragt der Agent eine
+                    // Tabelle, die eine andere Marktlage meint.
+                    RasterWeite = f.RasterWeite > 0 ? f.RasterWeite : 1,
                     Amount = jeStufe,
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),

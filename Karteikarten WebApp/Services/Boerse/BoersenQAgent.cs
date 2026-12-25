@@ -36,6 +36,14 @@ public sealed class BoersenQModell
     public int Schritte { get; init; }
     public int Lagen { get; init; }
     public double Gelernt { get; init; }
+    /// <summary>
+    /// Mit welchen Lagegrenzen diese Tabelle gelernt wurde. Sie reist mit, weil sonst beim
+    /// Befragen geraten werden müsste: Zeile 137 einer Tabelle mit gemessenen Grenzen ist eine
+    /// andere Marktlage als Zeile 137 einer Tabelle mit festen. Wer die falsche Einteilung
+    /// benutzt, bekommt eine Antwort auf eine Frage, die er nicht gestellt hat – und zwar ohne
+    /// jede Fehlermeldung.
+    /// </summary>
+    public BoersenGrenzen Grenzen { get; init; } = BoersenGrenzen.Festes;
 
     // Je Lage ohne Bestand, in der er lieber draußen bleibt: wie weit „kaufen“ zurückliegt, und
     // welcher Anteil dieser Fälle noch knapper ausgeht. Nach Abstand sortiert, einmal je Tabelle.
@@ -82,6 +90,49 @@ public sealed class BoersenQModell
     }
 }
 
+/// <summary>
+/// Die Grenzen, nach denen eine Marktlage in Klassen geteilt wird. Klein genug, um in jedem
+/// gelernten Modell mitzureisen – und genau das muss sie: Eine Tabelle, die mit anderen Grenzen
+/// gelernt wurde, bedeutet etwas anderes. Ihre Zeile 137 ist dann nicht dieselbe Marktlage, und
+/// wer sie trotzdem befragt, bekommt eine Antwort auf eine Frage, die er nicht gestellt hat.
+/// </summary>
+public readonly record struct BoersenGrenzen(
+    double Trend1, double Trend2, double Vola1, double Vola2, double Gewinn,
+    double Weite, double Schwankung, bool Fest)
+{
+    /// <summary>Das alte Raster mit festen Prozentzahlen – nur noch bei zu wenig Verlauf.</summary>
+    public static readonly BoersenGrenzen Festes = new(1, 3, 1, 2.5, 3, 0, 0, true);
+
+    /// <summary>Der kursabhängige Teil der Lage aus fertigen Merkmalen; die Spanne ist maßstabsfrei.</summary>
+    public int Klasse(double[] m)
+    {
+        var trend = m[1] < -Trend2 ? 0 : m[1] < -Trend1 ? 1 : m[1] < Trend1 ? 2 : m[1] < Trend2 ? 3 : 4;
+        var vola = m[3] < Vola1 ? 0 : m[3] < Vola2 ? 1 : 2;
+        var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
+        return (trend * 3 + vola) * 3 + spanne;
+    }
+}
+
+/// <summary>
+/// Der kursabhängige Teil der Lage für jeden Takt, zusammen mit den Grenzen, nach denen er
+/// eingeteilt wurde. Die Grenzen gehören dazu, weil zwei Tabellen, die mit verschiedenen Grenzen
+/// gelernt wurden, nicht dasselbe bedeuten – <see cref="Weite"/> gehört deshalb in jeden
+/// Zwischenspeicher-Schlüssel, der eine gelernte Tabelle aufbewahrt.
+/// </summary>
+public sealed class BoersenGrundlage
+{
+    /// <summary>Je Takt die Klasse aus Trend, Schwankung und Lage in der Spanne; −1 = zu wenig Verlauf.</summary>
+    public int[] Klassen { get; init; } = [];
+    public BoersenGrenzen Grenzen { get; init; } = BoersenGrenzen.Festes;
+
+    public double GewinnGrenze => Grenzen.Gewinn;
+    public double Weite => Grenzen.Weite;
+    public double Schwankung => Grenzen.Schwankung;
+    public bool Fest => Grenzen.Fest;
+    public double[] TrendGrenzen => [Grenzen.Trend1, Grenzen.Trend2];
+    public double[] VolaGrenzen => [Grenzen.Vola1, Grenzen.Vola2];
+}
+
 public static class BoersenQAgent
 {
     public const int Aktionen = 3;
@@ -104,14 +155,17 @@ public static class BoersenQAgent
     /// Die Lage des Takts <paramref name="i"/> als eine Zahl von 0 bis 359 – nur aus Kerzen bis
     /// einschließlich <paramref name="i"/> und dem eigenen Bestand. null bei zu wenig Verlauf.
     /// </summary>
-    public static int? Lage(IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct)
+    /// <param name="grenzen">
+    /// Die Einteilung, mit der die befragte Tabelle gelernt wurde. Ohne Angabe die alte, feste –
+    /// die gibt es nur noch für Aufrufer, die gar keine Tabelle befragen.
+    /// </param>
+    public static int? Lage(IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct,
+        BoersenGrenzen? grenzen = null)
     {
         if (BoersenLernAgent.Merkmale(k, i) is not double[] m) return null;
-        var trend = m[1] switch { < -3 => 0, < -1 => 1, < 1 => 2, < 3 => 3, _ => 4 };
-        var vola = m[3] switch { < 1 => 0, < 2.5 => 1, _ => 2 };
-        var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
-        var gewinn = !haelt ? 0 : gewinnPct switch { < -3 => 1, < 3 => 2, _ => 3 };
-        return ((((trend * VolaKlassen + vola) * LageKlassen + spanne) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
+        var g = grenzen ?? BoersenGrenzen.Festes;
+        var gewinn = !haelt ? 0 : gewinnPct < -g.Gewinn ? 1 : gewinnPct < g.Gewinn ? 2 : 3;
+        return ((g.Klasse(m) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
     }
 
     /// <summary>
@@ -122,26 +176,78 @@ public static class BoersenQAgent
     /// Kerzen und am Takt, nicht am Bestand. Beim Lernen wurde dieselbe Zahl bisher je Schritt
     /// zweimal aus 80 Kerzen neu gebildet – bei 100 Durchgängen also hundertmal dasselbe.
     /// </summary>
-    public static int[] Grundlagen(IReadOnlyList<Kerze> k)
+    public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1)
     {
-        var aus = new int[k.Count];
+        var klassen = new int[k.Count];
+        var merkmale = new double[k.Count][];
+        for (var i = 0; i < k.Count; i++)
+            merkmale[i] = BoersenLernAgent.Merkmale(k, i) ?? [];
+
+        // ── Das Raster aus der Bewegung dieses Papiers ──
+        // Vorher standen hier feste Prozentzahlen (Trend ±1/±3, Schwankung 1/2,5, Gewinn ±3). Die
+        // waren für Tageskerzen einer gewöhnlichen Aktie gewählt. Auf Stundenkerzen der Telekom
+        // bewegt sich der Kurs rund 0,5 Prozent je Takt – dann liegt „Schwankung unter 1 Prozent“
+        // IMMER zu, und das Merkmal ist für den Lerner keine Auskunft mehr, sondern eine Konstante.
+        // Ein Drittel des Lageraums war damit tot, bevor überhaupt gerechnet wurde. Umgekehrt bei
+        // einem Papier mit 105 Prozent Jahresschwankung: Dort war die mittlere Trendklasse fast leer.
+        // Dasselbe Raster, zwei gegenteilige Fehler, im selben Korb.
+        //
+        // Jetzt liegen die Grenzen dort, wo dieses Papier sie selbst hinlegt: am Mittelwert seiner
+        // eigenen üblichen Bewegung. Damit sind die Klassen ungefähr gleich voll – und nur ein
+        // Merkmal, dessen Klassen alle vorkommen, trägt überhaupt Auskunft.
+        var fest = !(weite > 0);
+        var gueltig = merkmale.Where(m => m.Length > 0).ToArray();
+        var schwankung = 0.0;
+        if (gueltig.Length >= 20)
+        {
+            // Der Mittelwert (Median) der 20-Takt-Schwankung ist genau die Größe, die gleich
+            // eingeteilt werden soll – deshalb wird an ihr selbst gemessen, nicht an einer
+            // hochgerechneten Jahreszahl.
+            var sortiert = gueltig.Select(m => m[3]).OrderBy(x => x).ToArray();
+            schwankung = sortiert[sortiert.Length / 2];
+        }
+        if (!(schwankung > 0)) fest = true;        // zu wenig Verlauf: lieber das alte Raster als Unsinn
+
+        // Trend über 5 Takte: Die Streuung wächst mit der Wurzel aus der Zahl der Takte.
+        // 0,25 und 0,84 Standardabweichungen teilen eine glockenförmige Verteilung in fünf
+        // ungefähr gleich große Teile – das ist der Sinn der Übung.
+        var s5 = schwankung * Math.Sqrt(5);
+        var trend1 = fest ? 1 : s5 * 0.25 * weite;
+        var trend2 = fest ? 3 : s5 * 0.84 * weite;
+        // Schwankung: ruhiger oder bewegter als für dieses Papier üblich. Die Faktoren 0,75 und
+        // 1,33 sind grob die Drittelgrenzen einer Schwankungsverteilung, die erfahrungsgemäß
+        // schief liegt (sehr ruhige Abschnitte sind häufiger als sehr wilde).
+        var vola1 = fest ? 1 : schwankung * (1 - 0.25 * weite);
+        var vola2 = fest ? 2.5 : schwankung * (1 + 0.33 * weite);
+        // Gewinn der eigenen Position: gemessen an dem, was dieses Papier in einer üblichen
+        // Haltedauer von etwa 20 Takten zurücklegt.
+        var gewinnGrenze = fest ? 3 : schwankung * Math.Sqrt(20) * 0.4 * weite;
+        var grenzen = new BoersenGrenzen(trend1, trend2, vola1, vola2, gewinnGrenze,
+            fest ? 0 : weite, schwankung, fest);
+
         for (var i = 0; i < k.Count; i++)
         {
-            if (BoersenLernAgent.Merkmale(k, i) is not double[] m) { aus[i] = -1; continue; }
-            var trend = m[1] switch { < -3 => 0, < -1 => 1, < 1 => 2, < 3 => 3, _ => 4 };
-            var vola = m[3] switch { < 1 => 0, < 2.5 => 1, _ => 2 };
-            var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
-            aus[i] = (trend * VolaKlassen + vola) * LageKlassen + spanne;
+            var m = merkmale[i];
+            if (m.Length == 0) { klassen[i] = -1; continue; }
+            // Die Lage in der Spanne ist schon maßstabsfrei (0 bis 100 Prozent der 60-Takte-Spanne)
+            // und bleibt deshalb unverändert – siehe BoersenGrenzen.Klasse.
+            klassen[i] = grenzen.Klasse(m);
         }
-        return aus;
+        return new BoersenGrundlage
+        {
+            Klassen = klassen,
+            Grenzen = new(trend1, trend2, vola1, vola2, gewinnGrenze, fest ? 0 : weite, schwankung, fest),
+        };
     }
 
     /// <summary>Die vollständige Lage aus einer vorgerechneten Grundlage und dem eigenen Bestand.</summary>
-    public static int? Lage(int[] grund, int i, bool haelt, double gewinnPct)
+    public static int? Lage(BoersenGrundlage grund, int i, bool haelt, double gewinnPct)
     {
-        if (i < 0 || i >= grund.Length || grund[i] < 0) return null;
-        var gewinn = !haelt ? 0 : gewinnPct switch { < -3 => 1, < 3 => 2, _ => 3 };
-        return (grund[i] * 2 + (haelt ? 1 : 0)) * GewinnKlassen + gewinn;
+        var kl = grund.Klassen;
+        if (i < 0 || i >= kl.Length || kl[i] < 0) return null;
+        var g = grund.GewinnGrenze;
+        var gewinn = !haelt ? 0 : gewinnPct < -g ? 1 : gewinnPct < g ? 2 : 3;
+        return (kl[i] * 2 + (haelt ? 1 : 0)) * GewinnKlassen + gewinn;
     }
 
     /// <summary>Dieselbe Lage in Worten – damit im Tagebuch steht, warum er so entschieden hat.</summary>
@@ -179,7 +285,7 @@ public static class BoersenQAgent
     /// </param>
     public static BoersenQModell? Lernen(IReadOnlyList<Kerze> k, int jetzt, BoersenQLernen e,
         double gebuehrAnteil, double zeit, BoersenQModell? weiter = null, int? episodenUeberschreiben = null,
-        int[]? grund = null)
+        BoersenGrundlage? grund = null)
     {
         var letzte = Math.Min(jetzt - 1, k.Count - 1);
         var erste = Math.Max(Vorlauf, letzte - Math.Clamp(e.Lernfenster, 60, 4000) + 1);
@@ -256,6 +362,9 @@ public static class BoersenQAgent
         {
             Q = q, Besuche = besuche, Episoden = episoden, Schritte = schritte,
             Lagen = besuche.Count(b => b > 0), Gelernt = zeit,
+            // Die Einteilung reist mit der Tabelle – sonst weiß beim Befragen niemand mehr,
+            // welche Marktlage Zeile 137 bedeutet.
+            Grenzen = grund.Grenzen,
         };
     }
 
@@ -282,7 +391,7 @@ public static class BoersenQAgent
     /// hätte er jedes Mal neu gelernt.</para>
     /// </summary>
     /// <param name="bisher">Ein früheres Stück derselben Reihe, das hier fortgesetzt wird.</param>
-    public static (int Ab, BoersenQModell Modell)[] Mitschieben(IReadOnlyList<Kerze> k, int[] grund, int von, int bis,
+    public static (int Ab, BoersenQModell Modell)[] Mitschieben(IReadOnlyList<Kerze> k, BoersenGrundlage grund, int von, int bis,
         BoersenQLernen q, double gebuehrAnteil, int neuAlle, (int Ab, BoersenQModell Modell)[]? bisher = null)
     {
         var aus = new List<(int Ab, BoersenQModell Modell)>(bisher ?? []);
@@ -308,7 +417,7 @@ public static class BoersenQAgent
     /// Massenrechnungen, wo jede Zuteilung eines Feldes ins Gewicht fällt. Dieselbe Regel wie
     /// <see cref="Entscheiden"/>; „kaufen“ heißt auch hier „nachkaufen“, wenn er schon hält.
     /// </summary>
-    public static int Handlung(BoersenQModell m, int[] grund, int i, bool haelt, double gewinnPct,
+    public static int Handlung(BoersenQModell m, BoersenGrundlage grund, int i, bool haelt, double gewinnPct,
         double kaufFreude = 0) =>
         Lage(grund, i, haelt, gewinnPct) is int lage ? Zug(m, lage, haelt, kaufFreude) : 0;
 
@@ -378,10 +487,13 @@ public static class BoersenQAgent
     /// Worten. <c>Besuche</c> sagt, wie oft diese Lage beim Lernen überhaupt vorkam.
     /// </summary>
     public static (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? Entscheiden(
-        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, int[]? grund = null,
+        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, BoersenGrundlage? grund = null,
         double kaufFreude = 0)
     {
-        if ((grund is null ? Lage(k, i, haelt, gewinnPct) : Lage(grund, i, haelt, gewinnPct)) is not int lage)
+        // Ohne vorgerechnete Grundlage wird aus den Kerzen eingeteilt – aber mit den Grenzen des
+        // Modells, nicht mit festen. Genau hier lag der Bruch: Das Modell wurde mit gemessenen
+        // Grenzen gelernt und mit festen befragt.
+        if ((grund is null ? Lage(k, i, haelt, gewinnPct, m.Grenzen) : Lage(grund, i, haelt, gewinnPct)) is not int lage)
             return null;
         // Beim Kaufen und Nachkaufen zählen die Werte ohne Bestand – die gehören dann auch ins Tagebuch.
         var aktion = Zug(m, lage, haelt, kaufFreude);

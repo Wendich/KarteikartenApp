@@ -39,7 +39,7 @@ public sealed partial class BoersenSpiel
     // ───────────────────────────── Schritt 1: laden ─────────────────────────────
 
     /// <summary>Ein Papier des Korbs, wie es feststeht, bevor eine Stellschraube ins Spiel kommt.</summary>
-    private sealed record KorbRoh(string Symbol, string Name, string Typ, List<Kerze> Kerzen, int[] Grund,
+    private sealed record KorbRoh(string Symbol, string Name, string Typ, List<Kerze> Kerzen, BoersenGrundlage Grund,
         BoersenKursAnalyse.Ergebnis Analyse);
 
     /// <summary>
@@ -67,7 +67,14 @@ public sealed partial class BoersenSpiel
         // denen das Gedächtnis ausgesucht wird, genau die, mit denen danach auch gehandelt wird.
         private int NeuAlle(BoersenQLernen q) => BoersenQAgent.NeuAlle(q.NeuAlle, Achse.Length - Beginn, Takt.MaxLernen);
 
-        private readonly ConcurrentDictionary<(int, int, int, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
+        private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
+        private readonly ConcurrentDictionary<(int, long), BoersenGrundlage> _raster = new();
+
+        /// <summary>Das Lageraster eines Papiers zu einer Rasterweite; 1 ist das vorgerechnete.</summary>
+        public BoersenGrundlage Raster(int p, double weite) =>
+            Math.Abs(weite - 1) < 0.001 ? Papiere[p].Grund
+                : _raster.GetOrAdd((p, (long)Math.Round(weite * 1000)),
+                    _ => BoersenQAgent.Grundlagen(Papiere[p].Kerzen, weite));
 
         /// <summary>
         /// Die Tabellen auf dem Lernteil – gelernt mit dem Gebührenanteil, der zu
@@ -75,20 +82,23 @@ public sealed partial class BoersenSpiel
         /// sie durchprobiert: An ihr hängt die Gebühr, und danach richtet der Lerner sein ganzes
         /// Verhalten. Dieselbe Begründung wie im Einzel-Training.
         /// </summary>
-        public (int Ab, BoersenQModell Modell)[] Tabellen(int p, BoersenQLernen q, double? teilEinsatz = null)
+        public (int Ab, BoersenQModell Modell)[] Tabellen(int p, BoersenQLernen q, double? teilEinsatz = null,
+            double weite = 1)
         {
             var te = teilEinsatz ?? TeilEinsatz;
-            return _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden, (long)Math.Round(te * 100)), _ => new(() =>
-                BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Beginn, Grenze, q,
+            return _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden, (long)Math.Round(te * 100),
+                (long)Math.Round(weite * 1000)), _ => new(() =>
+                BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Raster(p, weite), Beginn, Grenze, q,
                     GebuehrAnteil(S, te), NeuAlle(q)))).Value;
         }
 
         /// <summary>Dieselben Tabellen, über den Prüfteil weitergeschoben.</summary>
-        public (int Ab, BoersenQModell Modell)[] TabellenBisEnde(int p, BoersenQLernen q, double? teilEinsatz = null)
+        public (int Ab, BoersenQModell Modell)[] TabellenBisEnde(int p, BoersenQLernen q, double? teilEinsatz = null,
+            double weite = 1)
         {
             var te = teilEinsatz ?? TeilEinsatz;
-            return BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Grenze, Achse.Length, q,
-                GebuehrAnteil(S, te), NeuAlle(q), Tabellen(p, q, te));
+            return BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Raster(p, weite), Grenze, Achse.Length, q,
+                GebuehrAnteil(S, te), NeuAlle(q), Tabellen(p, q, te, weite));
         }
     }
 
@@ -236,13 +246,14 @@ public sealed partial class BoersenSpiel
         var anteile = BremsAnteile(e.VerkaufAnteil);
 
         List<KorbFein> Plan(IEnumerable<(string Bezug, double Pct, string Woher)> br,
-            IEnumerable<double> faktoren, IEnumerable<BoersenStufen.Profil> profile, bool fein) =>
+            IEnumerable<double> faktoren, IEnumerable<BoersenStufen.Profil> profile, bool fein,
+            IEnumerable<double>? weiten = null) =>
             [.. from b in br from f in faktoren from pr in profile
-                from a in anteile
-                select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein)];
+                from a in anteile from w in weiten ?? [1.0]
+                select new KorbFein(b.Bezug, b.Pct, b.Woher, a, pr.Id, pr.Name, f, fein, w)];
 
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
-            HoehenFaktoren, BoersenStufen.Profile, false);
+            HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
 
         // Die Mitte des Lernteils – Grenze der Gegenprobe (BoersenWahl.Streng).
         var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
@@ -256,10 +267,16 @@ public sealed partial class BoersenSpiel
         // den Tabellen einer fremden Höhe rechnet und niemand es der Zahl ansieht.
         void Laufen(List<KorbFein> plan)
         {
-            foreach (var gruppe in plan.GroupBy(f => Math.Round(f.Faktor, 4)))
+            // Jetzt nach Höhe UND Rasterweite gruppiert: An beiden hängen die gelernten Tabellen.
+            foreach (var gruppe in plan.GroupBy(f => (Math.Round(f.Faktor, 4), Math.Round(f.RasterWeite, 4))))
             {
-                var teil = Math.Max(1, Math.Round(g.Gesamt * gruppe.Key / papiere.Length / TrainingStufen, 2));
-                for (var p = 0; p < papiere.Length; p++) papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, teil);
+                var teil = Math.Max(1, Math.Round(g.Gesamt * gruppe.Key.Item1 / papiere.Length / TrainingStufen, 2));
+                var rw = gruppe.Key.Item2;
+                for (var p = 0; p < papiere.Length; p++)
+                {
+                    papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, teil, rw);
+                    papiere[p].Grund = g.Raster(p, rw);
+                }
                 var liste = gruppe.ToArray();
                 var aus = new (KorbFein, BoersenKorbLauf.KorbLauf)[liste.Length];
                 var hinten = new double[liste.Length];
@@ -289,7 +306,8 @@ public sealed partial class BoersenSpiel
         double Streng((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Streng(Ertr(g, x.F, x.L), zweite.TryGetValue(x.F, out var h) ? h : Ertr(g, x.F, x.L));
         double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
-            f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil);
+            f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil)
+            + Math.Abs(f.RasterWeite - 1);
 
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
@@ -307,6 +325,10 @@ public sealed partial class BoersenSpiel
                 Woher = "Feinsuche um den besten Wert",
                 AusFeinsuche = true,
             });
+        // Und die Lageeinteilung enger um die beste Weite. Teuerster Teil: Jede Weite braucht für
+        // jedes Papier ein eigenes Raster und eigene Tabellen.
+        foreach (var rf in new[] { 0.8, 1.25 })
+            feinPlan.Add(spitze with { RasterWeite = Math.Round(spitze.RasterWeite * rf, 3), AusFeinsuche = true });
         Laufen(feinPlan);
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
@@ -319,7 +341,12 @@ public sealed partial class BoersenSpiel
         // Die Papiere stehen jetzt auf den Tabellen der zuletzt gerechneten Höhe – für die
         // Gewinnerhöhe zurückstellen, sonst liefe der Prüfteil mit fremden Tabellen.
         var besteHoehe = Math.Max(1, Math.Round(g.Gesamt * sortiert[0].Item1.Faktor / papiere.Length / TrainingStufen, 2));
-        for (var p = 0; p < papiere.Length; p++) papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, besteHoehe);
+        var besteWeite = sortiert[0].Item1.RasterWeite;
+        for (var p = 0; p < papiere.Length; p++)
+        {
+            papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, besteHoehe, besteWeite);
+            papiere[p].Grund = g.Raster(p, besteWeite);
+        }
         return (sortiert[0].Item1, sortiert);
     }
 
@@ -425,7 +452,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct KorbFein(
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
-        string Profil, string ProfilName, double Faktor, bool AusFeinsuche)
+        string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1)
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -480,7 +507,7 @@ public sealed partial class BoersenSpiel
 
         // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
         Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
-            papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q, teilEinsatz));
+            papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q, teilEinsatz, fein.RasterWeite));
         var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
@@ -601,6 +628,24 @@ public sealed partial class BoersenSpiel
             stufenBetraege = Enumerable.Range(0, TrainingStufen)
                 .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
+            // ── Das Lageraster ──
+            // Beim Korb hat jedes Papier sein eigenes, aber alle mit derselben Weite. Angezeigt
+            // wird das des Papiers, das am unruhigsten läuft – dort fällt am meisten auf, wenn
+            // die Einteilung nicht passt.
+            raster = papiere.Select(x => x.Grund)
+                .OrderByDescending(x => x.Schwankung).Select(x => new
+                {
+                    weite = fein.RasterWeite,
+                    fest = x.Fest,
+                    schwankung = Math.Round(x.Schwankung, 3),
+                    trend1 = Math.Round(x.TrendGrenzen[0], 2),
+                    trend2 = Math.Round(x.TrendGrenzen[1], 2),
+                    vola1 = Math.Round(x.VolaGrenzen[0], 2),
+                    vola2 = Math.Round(x.VolaGrenzen[1], 2),
+                    gewinn = Math.Round(x.GewinnGrenze, 2),
+                    lagen = papiere.Max(y => y.Modelle.Length > 0 ? y.Modelle[^1].Modell.Lagen : 0),
+                }).First(),
+            rasterWeite = fein.RasterWeite,
             einsatzVorgabe = Math.Round(g.Gesamt, 2),
             einsatzGeaendert = Math.Abs(fein.Faktor - 1) > 0.005,
             // Die Suche zum Nachlesen, das Beste zuerst.
@@ -620,6 +665,7 @@ public sealed partial class BoersenSpiel
                 // Die Notbremse hat mehr als die Hälfte aller Verkäufe ausgelöst – dann ist sie
                 // die Strategie und nicht die Sicherung. Solche Zeilen können nicht gewinnen.
                 reisswolf = BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe),
+                rasterWeite = x.F.RasterWeite,
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,

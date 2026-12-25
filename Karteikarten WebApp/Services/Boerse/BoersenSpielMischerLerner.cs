@@ -56,7 +56,7 @@ public sealed partial class BoersenSpiel
     /// Zahl von Lernvorgängen); entschieden wird je Nutzung getrennt.
     /// </summary>
     private (NutzLauf[] Laeufe, int Lagen) QPfadSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen,
-        int[] grund, int von, int bis, BoersenQLernen q, QNutzung[] nutzungen,
+        BoersenGrundlage grund, int von, int bis, BoersenQLernen q, QNutzung[] nutzungen,
         double start, double einsatz, string typ, int maxLernen)
     {
         var gebuehrAnteil = GebuehrAnteil(s, einsatz);

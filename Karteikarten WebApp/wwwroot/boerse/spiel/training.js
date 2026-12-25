@@ -59,6 +59,8 @@
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
 
   const p1 = x => nf(1, 1).format(x);
+  // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
+  const p2 = x => nf(2, 2).format(x || 0);
   const proz = x => (x >= 0 ? '+' : '') + p1(x) + ' %';
   const klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
 
@@ -815,6 +817,7 @@
 
       ${bremsBlock(r)}
       ${stufenBlock(r)}
+      ${rasterBlock(r)}
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt
@@ -1122,6 +1125,43 @@
     </div>`;
   }
 
+  /* ───────── Das Lageraster ─────────
+     Der Q-Lerner sieht den Markt nicht als Kurs, sondern als eine von 360 Lagen. Wo die Grenzen
+     zwischen diesen Lagen liegen, war bis zum 25.12.2026 in festen Prozentzahlen verdrahtet – und
+     damit für Stundenkerzen einer ruhigen Aktie völlig falsch: Die Schwankungsklasse lag dann
+     IMMER gleich, ein Drittel des Lageraums war tot. Jetzt liegen die Grenzen dort, wo dieses
+     Papier sie selbst hinlegt. Die Zahl, an der man es nachprüft, ist „erkannte Lagen“. */
+  function rasterBlock(r) {
+    const x = r.raster;
+    if (!x) return '';
+    const anteil = x.lagen ? x.lagen / 360 : 0;
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Wie fein er den Markt sieht</b>
+      <div class="probe-karten" style="margin-top:10px">
+        ${karte('Erkannte Lagen', `${nf(0).format(x.lagen || 0)} von 360`,
+          anteil >= 0.4 ? 'gut unterschieden' : anteil >= 0.2 ? 'brauchbar' : 'sehr wenig',
+          anteil >= 0.4 ? 'pos' : anteil < 0.2 ? 'neg' : '')}
+        ${karte('Rasterweite', nf(2, 2).format(x.weite || 1),
+          Math.abs((x.weite || 1) - 1) < 0.01 ? 'gleich volle Klassen'
+            : (x.weite || 1) < 1 ? 'feiner als üblich' : 'gröber als üblich')}
+        ${karte('Übliche Bewegung', p2(x.schwankung) + ' %', 'je Takt, gemessen')}
+        ${karte('Trend-Grenzen', '±' + p2(x.trend1) + ' / ±' + p2(x.trend2) + ' %', 'über 5 Takte')}
+      </div>
+      <p class="muted" style="margin:10px 0 0">Der Lerner sieht den Markt nicht als Kurs, sondern als
+        eine von 360 <b>Lagen</b> – aus Trend, Schwankung, Lage in der Spanne und dem Stand der eigenen
+        Position. Wo die Grenzen zwischen diesen Lagen liegen, stand früher in festen Prozentzahlen.
+        Die passten zu Tageskerzen einer gewöhnlichen Aktie und sonst nirgends: Bei einem Papier, das
+        sich ${p2(x.schwankung)} % je Takt bewegt, lag „Schwankung unter 1 %“ immer zu – das Merkmal war
+        dann keine Auskunft mehr, sondern eine Konstante, und ein Drittel des Lageraums war tot.
+        ${x.fest ? '<b>Hier konnte nicht gemessen werden</b> (zu wenig Verlauf), es gilt noch das alte feste Raster.'
+          : 'Jetzt liegen die Grenzen dort, wo dieses Papier sie selbst hinlegt, und die Klassen sind ungefähr gleich voll.'}</p>
+      <p class="muted" style="margin:8px 0 0"><b>„Erkannte Lagen“ ist die Zahl, an der du es nachprüfst.</b>
+        Sie sagt, wie viele der 360 Lagen beim Lernen überhaupt vorkamen. Steht dort eine sehr kleine
+        Zahl, hat er fast alles über einen Kamm geschoren – dann hilft eine kleinere Rasterweite,
+        ein gröberer Takt oder ein längerer Zeitraum.</p>
+    </div>`;
+  }
+
   function zeigen(r) {
     const g = r.gewaehlt;
     $('#trErgebnis').innerHTML = `
@@ -1142,6 +1182,7 @@
 
       ${bremsBlock(r)}
       ${stufenBlock(r)}
+      ${rasterBlock(r)}
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
@@ -1292,6 +1333,9 @@
         // Und das Stufenprofil: Ohne es setzte der Agent gleichmäßig, obwohl die Zahl oben mit
         // einer ganz anderen Verteilung über die vier Stufen erzielt wurde.
         stufenprofil: r.stufenProfil || 'gleich',
+        // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
+        // gelernt wurde, meint eine andere Marktlage.
+        rasterWeite: r.raster?.weite || 1,
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -1555,6 +1599,9 @@
         start: r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
         verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
         stufenprofil: r.stufenProfil || 'gleich',
+        // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
+        // gelernt wurde, meint eine andere Marktlage.
+        rasterWeite: r.raster?.weite || 1,
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,

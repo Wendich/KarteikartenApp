@@ -99,7 +99,7 @@ public partial class BoersenSpiel
     /// </summary>
     private sealed record AutoGrundlage(
         BoersenTakt.Info Takt, List<Kerze> Kerzen, BoersenMeta Meta, int Beginn, int Grenze,
-        string? Hinweis, int[] Grundzahlen, BoersenKursAnalyse.Ergebnis Analyse,
+        string? Hinweis, BoersenGrundlage Grundzahlen, BoersenKursAnalyse.Ergebnis Analyse,
         List<(string Name, int Lernfenster, int Episoden)> Gedaechtnisse)
     {
         /// <summary>Wie viele Tage der handelbare Teil wirklich umfasst – zum Vergleich der Takte.</summary>

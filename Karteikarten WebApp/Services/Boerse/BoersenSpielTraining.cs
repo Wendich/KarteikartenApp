@@ -107,7 +107,7 @@ public sealed partial class BoersenSpiel
     /// </param>
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
-        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10,
+        int maxLernen = 60, double verkaufAnteil = 100, BoersenGrundlage? grund = null, int pause = 0, int rueckblick = 10,
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
         string bremsBezug = "einstand", string stufenProfil = "gleich")
     {
@@ -470,14 +470,23 @@ public sealed partial class BoersenSpiel
         public required double Einsatz { get; init; }
         public required BoersenTakt.Info Takt { get; init; }
         public required List<Kerze> Kerzen { get; init; }
-        public required int[] Grund { get; init; }
+        public required BoersenGrundlage Grund { get; init; }
         public required BoersenMeta Meta { get; init; }
         public required int Beginn { get; init; }
         public required int Grenze { get; init; }
         public required string? Hinweis { get; init; }
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
-        private readonly ConcurrentDictionary<(int, int, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+        private readonly ConcurrentDictionary<(int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+        private readonly ConcurrentDictionary<long, BoersenGrundlage> _raster = new();
+
+        /// <summary>
+        /// Das Lageraster zu einer Rasterweite. <c>Grund</c> ist das zur Weite 1, also das, mit dem
+        /// die Gedächtnisse ausgesucht werden; weitere entstehen erst, wenn die Suche sie braucht.
+        /// </summary>
+        public BoersenGrundlage Raster(double weite) =>
+            Math.Abs(weite - 1) < 0.001 ? Grund
+                : _raster.GetOrAdd((long)Math.Round(weite * 1000), _ => BoersenQAgent.Grundlagen(Kerzen, weite));
 
         /// <summary>
         /// Die Gewohnheitstabellen für ein Gedächtnis – gelernt mit dem Gebührenanteil, der zu
@@ -491,11 +500,18 @@ public sealed partial class BoersenSpiel
         /// Tabellen benutzt, die für eine andere Höhe gelernt waren, und das Ergebnis wäre still
         /// falsch gewesen.</para>
         /// </summary>
-        public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenQLernen q, double? einsatz = null)
+        /// <param name="weite">
+        /// Die Rasterweite. Sie steht aus demselben Grund im Schlüssel wie der Einsatz: Eine
+        /// Tabelle, die mit anderen Lagegrenzen gelernt wurde, bedeutet etwas anderes – ihre Zeile
+        /// 137 ist nicht dieselbe Marktlage. Ohne die Weite im Schlüssel benutzte die Suche
+        /// Tabellen eines fremden Rasters, und das Ergebnis wäre still falsch.
+        /// </param>
+        public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenQLernen q, double? einsatz = null, double weite = 1)
         {
             var e = einsatz ?? Einsatz;
-            return _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, (long)Math.Round(e * 100)), _ => new(() =>
-                BoersenQAgent.Mitschieben(Kerzen, Grund, Beginn, Grenze, q, GebuehrAnteil(S, e),
+            return _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, (long)Math.Round(e * 100),
+                (long)Math.Round(weite * 1000)), _ => new(() =>
+                BoersenQAgent.Mitschieben(Kerzen, Raster(weite), Beginn, Grenze, q, GebuehrAnteil(S, e),
                     BoersenQAgent.NeuAlle(q.NeuAlle, Grenze - Beginn, Takt.MaxLernen)))).Value;
         }
     }
@@ -679,6 +695,14 @@ public sealed partial class BoersenSpiel
     /// <summary>Die Vielfachen der eingegebenen Einsatzhöhe, die durchprobiert werden.</summary>
     private static readonly double[] HoehenFaktoren = [0.5, 0.75, 1, 1.5, 2];
 
+    /// <summary>
+    /// Wie weit die Lageklassen gezogen werden (1 = ungefähr gleich volle Klassen). Kleiner heißt
+    /// feiner: mehr verschiedene Lagen, aber je Lage weniger Erfahrung. Größer heißt gröber: Der
+    /// Lerner sieht weniger Unterschiede, dafür jeden öfter. Welches von beidem besser ist, hängt
+    /// an der Länge des Lernteils und ist deshalb nichts, was man vorher wissen kann.
+    /// </summary>
+    private static readonly double[] RasterWeiten = [0.6, 1, 1.6];
+
     /// <summary>So viele der besten Bremszeilen bekommen die Profil- und Höhensuche.</summary>
     private const int ProfilZeilen = 3;
 
@@ -686,6 +710,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct StufenZeile(
         string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
         string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein,
+        double Weite,
         // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
         double Hinten = 0);
 
@@ -717,22 +742,29 @@ public sealed partial class BoersenSpiel
         var grob = StufenLaeufe(g, e, pause, [.. from b in basis
             from pr in BoersenStufen.Profile
             from f in HoehenFaktoren
-            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false)]);
+            from w in RasterWeiten
+            select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false, w)]);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
         var spitze = BoersenWahl.WaehlenOhneReisswolf(grob, z => Streng(z, g), z => Abw(z, e), Reiss);
-        var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)>();
+        var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein, double Weite)>();
         var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
             && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
         var profil = BoersenStufen.ProfilOder(spitze.Profil);
         foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
-            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz * hf, spitze.Faktor * hf, spitze.Bremse, true));
+            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz * hf, spitze.Faktor * hf,
+                spitze.Bremse, true, spitze.Weite));
         foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
         {
-            var weite = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1);
+            var bremsWeite = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1);
             feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz, spitze.Faktor,
-                spitze.Bremse with { Prozent = weite, Woher = "Feinsuche um den besten Wert" }, true));
+                spitze.Bremse with { Prozent = bremsWeite, Woher = "Feinsuche um den besten Wert" }, true, spitze.Weite));
         }
+        // Und das Lageraster: enger und weiter um die beste Weite. Das ist der teuerste Teil der
+        // Feinsuche, weil jede Weite ein eigenes Raster und damit eigene Tabellen braucht.
+        foreach (var rf in new[] { 0.8, 1.25 })
+            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz, spitze.Faktor,
+                spitze.Bremse, true, Math.Round(spitze.Weite * rf, 3)));
         var fein = StufenLaeufe(g, e, pause, feinPlan);
 
         var alle = grob.Concat(fein).ToArray();
@@ -751,7 +783,10 @@ public sealed partial class BoersenSpiel
     /// <summary>Wie weit diese Zeile von dem abweicht, was ohne Suche gälte.</summary>
     private static double Abw(StufenZeile z, TrainingStellung e) =>
         BoersenWahl.Abweichung(z.Bremse.Nachgezogen, z.Bremse.Prozent, e.Verlust,
-            z.Profil != "gleich", z.Faktor, z.VerkaufAnteil, e.VerkaufAnteil);
+            z.Profil != "gleich", z.Faktor, z.VerkaufAnteil, e.VerkaufAnteil)
+        // Auch eine andere Rasterweite ist eine Abweichung: Bei gleichem Ergebnis gewinnt die
+        // Einteilung mit ungefähr gleich vollen Klassen, weil sie keine Annahme enthält.
+        + Math.Abs(z.Weite - 1);
 
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
@@ -765,25 +800,26 @@ public sealed partial class BoersenSpiel
         faktor <= 1 ? g.Start : g.Start * faktor;
 
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
-        List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)> plan)
+        List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein, double Weite)> plan)
     {
         var zeilen = new StufenZeile[plan.Count];
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
         {
-            var (b, id, name, einsatz, faktor, br, fein) = plan[i];
+            var (b, id, name, einsatz, faktor, br, fein, weite) = plan[i];
+            var raster = g.Raster(weite);
             var start = StufenStart(g, faktor);
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
-                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, g.Grund,
-                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz), br.Bezug, id);
+                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id);
             // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
             // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
             // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
             var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
             var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
-                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, g.Grund,
-                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz), br.Bezug, id);
+                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id);
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
-                start > 0 ? (h.Endwert / start - 1) * 100 : 0);
+                weite, start > 0 ? (h.Endwert / start - 1) * 100 : 0);
         });
         return zeilen;
     }
@@ -869,6 +905,10 @@ public sealed partial class BoersenSpiel
         // Stufe gar nicht viermal ziehen, und der Prüfteil liefe mit anderem Geld als die Suche.
         var profil = stufenSieger?.Profil ?? "gleich";
         var profilName = stufenSieger?.ProfilName ?? BoersenStufen.Profile[0].Name;
+        // Die gefundene Rasterweite – und damit das Lageraster, mit dem auch der Prüfteil laufen
+        // muss. Liefe er mit einem anderen, prüfte er einen anderen Agenten.
+        var rasterWeite = stufenSieger?.Weite ?? 1;
+        grund = g.Raster(rasterWeite);
         einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
         start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
@@ -992,6 +1032,21 @@ public sealed partial class BoersenSpiel
             stufenBetraege = Enumerable.Range(0, TrainingStufen)
                 .Select(i => Math.Round(BoersenStufen.Einsatz(profil, i, einsatz), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(profil).Erklaerung,
+            // ── Das Lageraster ──
+            raster = new
+            {
+                weite = rasterWeite,
+                fest = grund.Fest,
+                schwankung = Math.Round(grund.Schwankung, 3),
+                trend1 = Math.Round(grund.TrendGrenzen[0], 2),
+                trend2 = Math.Round(grund.TrendGrenzen[1], 2),
+                vola1 = Math.Round(grund.VolaGrenzen[0], 2),
+                vola2 = Math.Round(grund.VolaGrenzen[1], 2),
+                gewinn = Math.Round(grund.GewinnGrenze, 2),
+                // Wie viele der 360 Lagen beim Lernen überhaupt vorkamen – das Maß dafür, ob der
+                // Lerner den Markt überhaupt unterscheiden konnte.
+                lagen = beste.Lauf.Lagen,
+            },
             einsatzVorgabe = Math.Round(g.Einsatz, 2),
             einsatzGeaendert = Math.Abs(einsatz - g.Einsatz) > 0.005,
             // Die Suche über Profil und Höhe, das Beste zuerst. „fein“ markiert die Läufe aus der
@@ -1010,6 +1065,8 @@ public sealed partial class BoersenSpiel
                 // und zweiter Hälfte allein.
                 streng = Streng(z, g),
                 reisswolf = Reiss(z),
+                rasterWeite = z.Weite,
+                lagen = z.Lauf.Lagen,
                 rueckschlag = z.Lauf.Rueckschlag,
                 kaeufe = z.Lauf.Kaeufe,
                 notbremsen = z.Lauf.Notbremsen,

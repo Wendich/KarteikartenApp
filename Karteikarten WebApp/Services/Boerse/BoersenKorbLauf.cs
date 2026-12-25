@@ -62,7 +62,12 @@ public static class BoersenKorbLauf
         public required string Typ { get; init; }
         /// <summary>Die Kerzen auf der gemeinsamen Zeitachse.</summary>
         public required List<Kerze> Kerzen { get; init; }
-        public required int[] Grund { get; init; }
+        /// <summary>
+    /// Das Lageraster dieses Papiers. Nicht <c>init</c>, weil die Feinsuche die Rasterweite
+    /// durchprobiert und die Papiere dafür je Weite einmal umstellt – zusammen mit
+    /// <see cref="Modelle"/>, das zum selben Raster gehören muss.
+    /// </summary>
+    public required BoersenGrundlage Grund { get; set; }
         public BoersenKursAnalyse.Ergebnis Analyse { get; set; } = new();
         public BoersenQLernen Q { get; set; } = new();
         /// <summary>Pause nach einem Ausstieg, in Takten – je Papier, weil jedes anders fällt.</summary>

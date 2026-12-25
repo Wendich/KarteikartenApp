@@ -309,6 +309,19 @@ public sealed class BoersenAgent
     public double NaechsteStufe => Math.Round(BoersenStufen.Einsatz(Stufenprofil, Steps, Amount), 2);
 
     /// <summary>
+    /// Wie weit die Lageklassen seines Q-Lerners gezogen werden (siehe <c>BoersenQAgent.Grundlagen</c>).
+    /// 1 heißt: ungefähr gleich volle Klassen, gemessen an der Bewegung dieses Papiers. Kleiner ist
+    /// feiner, größer gröber. Das Schnell-Training sucht den Wert mit.
+    ///
+    /// <para>Der Vorgabewert 1 gilt auch für Agenten, die vor dem 25.12.2026 angelegt wurden –
+    /// absichtlich: Bis dahin stand das Raster in festen Prozentzahlen, die bei feinen Takten und
+    /// ruhigen Papieren ein Drittel des Lageraums tot gelegt haben. Das war ein Fehler, keine
+    /// Einstellung, und er wird auch für bestehende Agenten behoben. Sie lernen beim nächsten Mal
+    /// einmal neu.</para>
+    /// </summary>
+    public double RasterWeite { get; set; } = 1;
+
+    /// <summary>
     /// Nur Auskunft: „sehr viel“, „viel“, „wie üblich“, „wenig“, „sehr wenig“ – gemessen daran,
     /// was eine gleich große Stufe kosten würde. Genau die Frage, die ein Mensch stellt, wenn er
     /// den Agenten ansieht: Setzt er gerade viel?
@@ -364,6 +377,9 @@ public sealed class BoersenFonds
 {
     /// <summary>Das Stufenprofil aus dem Training – leer heißt gleich große Stufen.</summary>
     public string Stufenprofil { get; set; } = "";
+
+    /// <summary>Die Lageeinteilung aus dem Training (siehe <see cref="BoersenAgent.RasterWeite"/>).</summary>
+    public double RasterWeite { get; set; } = 1;
 
     public string Id { get; set; } = "";
     /// <summary>Die laufende Nummer. Zählt immer eins hoch, auch wenn dazwischen gelöscht wurde.</summary>

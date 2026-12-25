@@ -150,8 +150,12 @@ public sealed partial class BoersenSpiel
     /// eine Börsenstunde. Der Takt muss derselbe sein wie im Training, sonst bedeutet das
     /// Lernfenster etwas anderes als dort.
     /// </summary>
+    /// <param name="rasterWeite">
+    /// Wie weit die Lageklassen gezogen werden – aus <see cref="BoersenAgent.RasterWeite"/>.
+    /// </param>
     private async Task<(BoersenQModell? Modell, List<Kerze>? Kerzen, string? Hinweis)> QModellAsync(
-        string agentId, string sym, BoersenQLernen e, double gebuehrAnteil, BoersenTakt.Info takt)
+        string agentId, string sym, BoersenQLernen e, double gebuehrAnteil, BoersenTakt.Info takt,
+        double rasterWeite = 1)
     {
         List<Kerze> kerzen;
         try { kerzen = await BoersenKurse.TaktkerzenAsync(sym, takt); }
@@ -165,11 +169,16 @@ public sealed partial class BoersenSpiel
         if (kerzen.Count < BoersenQAgent.Vorlauf + 60)
             return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Takte à {takt.Name})");
 
-        var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}";
+        // Die Rasterweite gehört in den Schlüssel: Eine Tabelle mit anderen Lagegrenzen bedeutet
+        // etwas anderes, und ohne sie im Schlüssel bekäme ein umgestellter Agent die Tabelle
+        // seines alten Rasters zurück – ohne jede Fehlermeldung.
+        var weite = rasterWeite > 0 ? rasterWeite : 1;
+        var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}|r{weite:0.###}";
         var jetzt = BoersenKurse.Jetzt();
         if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > Haltbar(takt))
         {
-            modell = BoersenQAgent.Lernen(kerzen, kerzen.Count - 1, e, gebuehrAnteil, jetzt);
+            modell = BoersenQAgent.Lernen(kerzen, kerzen.Count - 1, e, gebuehrAnteil, jetzt,
+                grund: BoersenQAgent.Grundlagen(kerzen, weite));
             if (modell is null) return (null, kerzen, "Zu wenige Lernschritte möglich");
             QModelle[schluessel] = modell;
             if (QModelle.Count > 200) QModelle.Clear();
@@ -337,6 +346,10 @@ public sealed partial class BoersenSpiel
         // alte Verteilung als ein Agent, der sich wegen eines Tippfehlers nicht anlegen lässt.
         var profilWunsch = Text(d, "stufenprofil") is { Length: > 0 } pw
             ? BoersenStufen.ProfilOder(pw).Id : null;
+        // Die Lageeinteilung aus dem Training. Geklammert, damit kein unsinniger Wert einen
+        // Agenten blind macht: 0,2 wäre ein Raster, in dem fast jede Lage einmalig ist.
+        var rasterWunsch = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
+            ? Math.Clamp(rw, 0.3, 3.0) : (double?)null;
         var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
@@ -390,6 +403,7 @@ public sealed partial class BoersenSpiel
                     Created = jetzt, RefPrice = bezug, RefAt = jetzt, Art = artWunsch ?? "saetze",
                     Takt = taktWunsch ?? "",
                     Stufenprofil = profilWunsch ?? "",
+                    RasterWeite = rasterWunsch ?? 1,
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
@@ -451,6 +465,11 @@ public sealed partial class BoersenSpiel
                 // von 2400 bedeutet im neuen Takt etwas anderes als im alten.
                 AgentNotiz(agent, "info", $"Takt: {BoersenTakt.Lesen(agent.Takt).Name} – "
                     + "ein Lernschritt zählt ab jetzt so lang, und der Lerner fängt von vorn an");
+            }
+            if (rasterWunsch is double rwNeu && Math.Abs(rwNeu - agent.RasterWeite) > 0.005)
+            {
+                agent.RasterWeite = rwNeu;
+                AgentNotiz(agent, "info", $"Lageeinteilung auf {Fmt(rwNeu, 2)} gestellt – er lernt einmal neu");
             }
             if (profilWunsch is not null && profilWunsch != BoersenStufen.ProfilOder(agent.Stufenprofil).Id)
             {
@@ -805,7 +824,7 @@ public sealed partial class BoersenSpiel
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
             double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz,
-            BoersenTakt.Info Takt)>();
+            BoersenTakt.Info Takt, double RasterWeite)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -823,11 +842,13 @@ public sealed partial class BoersenSpiel
                         a.Amount,
                         // Der Takt des Agenten. Ein unbekannter Schlüssel darf den Motor nicht
                         // anhalten – dann lieber der Tagestakt, so wie es vor dem 25.12.2026 war.
-                        TaktOder(a.Takt)));
+                        TaktOder(a.Takt),
+                        // Die Lageeinteilung seines Q-Lerners. 0 oder Unsinn heißt: die gemessene.
+                        a.RasterWeite > 0 ? a.RasterWeite : 1));
             }
         if (offen.Count == 0) return;
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -869,7 +890,7 @@ public sealed partial class BoersenSpiel
                     if (e.Stand is not { } st || e.Geloescht) continue;
                     gebuehr = GebuehrAnteil(st, einsatzJeStufe);
                 }
-                (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr, takt);
+                (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr, takt, rasterWeite);
             }
 
             (string, long)? auftrag = null;
