@@ -293,6 +293,9 @@ public partial class BoersenSpiel
         // Je Takt ein grobes Raster; verglichen wird der beste Lauf. Der gewählte Takt ist immer
         // dabei, die übrigen nur, wenn der Kursdienst in ihnen den ganzen Zeitraum hergibt.
         var taktZeilen = new List<AutoTaktZeile>();
+        // Hinweise aus der Takt-Suche. Eigene Liste, weil die allgemeine erst weiter unten
+        // entsteht – sie wird dort angehängt.
+        var taktHinweise = new List<string>();
         var ausgelassen = new List<string>();
         AutoGrundlage? grundlage = null;
 
@@ -354,8 +357,45 @@ public partial class BoersenSpiel
             // das Eigentliche – wie viele Takte der Lernteil hergibt: Ein Ergebnis aus 3000
             // Takten ist verlässlicher gemessen als eines aus 300, und bei gleichem Ertrag
             // gewinnt die besser gemessene Zahl. Das Rauschen fällt mit ihrer Wurzel.
-            var meisteTakte = kandidatenLaeufe.Max(x => x.Takte);
-            var gewinnerTakt = BoersenWahl.Waehlen(kandidatenLaeufe, x => x.Ertrag, x =>
+            // ── Erst die Takte aussortieren, in denen der Stoff nicht reicht ──
+            // Der Wurzel-Abzug unten ist ein Abzug und kein Veto, und das genügt hier nicht:
+            // BoersenWahl.Waehlen behält nur Kandidaten im Umkreis einer Marge um den BESTEN
+            // Ertrag, und die liegt bei rund 1,5 Prozentpunkten. Ein überangepasster Tagestakt mit
+            // +90 Prozent Lernteil schlägt damit einen Stundentakt mit +20 Prozent, ehe der Abzug
+            // überhaupt zum Zug kommt – der Abzug entscheidet nur noch zwischen Gleichauf-Läufen.
+            //
+            // Genau das war am 25.12.2026 im DAX-40-Lauf zu sehen: durchweg Tages- bis Wochentakte,
+            // Lernteile von +50 bis +93 Prozent, Prüfteile um null, und 34 bis 169 Takte im
+            // Prüfteil. Mit 360 Fächern in der Q-Tabelle (BoersenQAgent.Lagen) war das weniger als
+            // eine Beobachtung je Fach.
+            //
+            // Deshalb hier eine harte Untergrenze VOR der Wahl. 1500 Takte im nutzbaren Bereich
+            // sind rund 1000 im Lernteil, also etwa drei Beobachtungen je möglichem Fach – ein
+            // Faustwert, und bewusst keine genauere Zahl: Wie ungleich der Markt die Fächer
+            // besucht, weiß man vorher nicht.
+            //
+            // Es ist eine VORAUSWAHL, kein Verbot: Gibt kein einziger Kandidat so viel her (etwa
+            // fünf Jahre im Tagestakt), wird wie bisher unter allen gewählt. Lieber der am besten
+            // belegte von lauter dünnen als gar keiner – die Datenlage-Tafel im Ergebnis sagt dann
+            // ohnehin, woran man ist.
+            const int StoffUntergrenze = 1500;
+            var reichhaltig = kandidatenLaeufe.Where(x => x.Takte >= StoffUntergrenze).ToList();
+            var auswahl = reichhaltig.Count > 0 ? reichhaltig : kandidatenLaeufe;
+            if (reichhaltig.Count > 0 && reichhaltig.Count < kandidatenLaeufe.Count)
+                taktHinweise.Add($"{kandidatenLaeufe.Count - reichhaltig.Count} von "
+                    + $"{kandidatenLaeufe.Count} Takten kamen nicht in die engere Wahl: Sie geben "
+                    + $"weniger als {StoffUntergrenze} Takte her, und damit hat die Q-Tabelle mit "
+                    + $"{BoersenQAgent.Lagen} Fächern zu wenig zu lernen. Ein hoher Lernteil wäre "
+                    + "dort auswendig gelernt, nicht gelernt.");
+            else if (reichhaltig.Count == 0)
+                taktHinweise.Add($"Kein Takt gibt {StoffUntergrenze} Takte her – bei "
+                    + $"{BoersenQAgent.Lagen} Fächern in der Q-Tabelle ist das für alle zu wenig. "
+                    + "Gewählt wurde trotzdem der beste; nimm einen längeren Zeitraum oder einen "
+                    + "feineren Takt. Achtung: Ab zwei Jahren fallen die feinen Takte heraus, weil "
+                    + "der Kursdienst sie nicht so weit zurück liefert.");
+
+            var meisteTakte = auswahl.Max(x => x.Takte);
+            var gewinnerTakt = BoersenWahl.Waehlen(auswahl, x => x.Ertrag, x =>
                 (x.Schluessel == vorgabeTakt ? 0 : 1)
                 + (meisteTakte > 0 ? 1 - Math.Sqrt((double)x.Takte / meisteTakte) : 0));
             grundlage = gewinnerTakt.G;
@@ -406,7 +446,9 @@ public partial class BoersenSpiel
         var abstand = sieger.Ertrag - mittelfeld;
         var ohneHandel = sortiert.Count(z => z.Handel == 0);
 
-        var hinweise = new List<string>();
+        // Die Hinweise aus der Takt-Suche stehen voran: Welcher Takt gewählt wurde und warum
+        // welche ausgeschieden sind, gehört vor alles, was danach auf diesem Takt gerechnet wurde.
+        var hinweise = new List<string>(taktHinweise);
         if (hinweis is not null) hinweise.Add(hinweis);
         hinweise.Add($"Durchprobiert wurden {zeilen.Length} Einstellungen auf dem Lernteil – Notbremse, "
             + "Verkaufsanteil, Pause und Kauffreude in allen Kombinationen. Zeitraum, Startguthaben "

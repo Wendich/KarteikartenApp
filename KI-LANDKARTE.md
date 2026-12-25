@@ -2389,6 +2389,35 @@ Weitere Entscheidungen:
   Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
 * `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
 
+### Neue Vorgabe: Stundentakt über 1,5 Jahre (25. Dezember 2026)
+
+**Vom Nutzer gewünscht als „Stunde über 2 Jahre“ — das geht nicht**, und zwar aus einem Grund, der
+nicht zu umgehen ist: `BoersenTakt` gibt `60m` ein `MaxTageZurueck` von **700** Tagen. Zwei Jahre
+sind 730, mit dem Sicherheitsrand der Takt-Suche 760. Die Daten existieren schlicht nicht.
+Gesetzt wurde deshalb das Nächstbeste, das trägt: **`takt: '60m'`, `jahre: 1.5`** (578 Tage, passt),
+rund **3000 Takte** statt der rund 500 aus zwei Jahren im Tagestakt. Neue Zeitraum-Stufe
+**1,5 Jahre**, weil es zwischen 1 und 2 nichts gab.
+
+**Zwei Dinge, ohne die die Vorgabe wirkungslos geblieben wäre:**
+
+1. **Der gespeicherte Formularstand hätte sie überschrieben.** `standLaden()` stellte Takt und
+   Zeitraum wieder her — ausgerechnet bei denen, die das Schnell-Training schon benutzt haben und
+   deshalb auf 2 Jahre / Tagestakt standen. Neu: `STAND_FASSUNG = 2`. Ein Stand ohne diese Nummer
+   gibt Takt und Zeitraum **nicht** mehr zurück; Wertpapiere und alle übrigen Felder bleiben.
+
+2. **Die Takt-Suche hätte sie sofort wieder überstimmt.** `BoersenWahl.Waehlen` behält nur
+   Kandidaten im Umkreis einer Marge um den **besten** Lernteil-Ertrag, und die liegt bei rund
+   1,5 Prozentpunkten (`Marge`: |bester| × 0,02 × geeicht). Ein überangepasster Tagestakt mit
+   +90 % schlägt damit einen Stundentakt mit +20 %, **ehe** der vorhandene Wurzel-Abzug für wenige
+   Takte überhaupt greift — der entscheidet nur zwischen Gleichauf-Läufen. Genau so kam der
+   DAX-Lauf zu seinen Tages- bis Wochentakten.
+
+   Neu daher eine **harte Untergrenze vor der Wahl**: `StoffUntergrenze = 1500` nutzbare Takte
+   (≈ 1000 im Lernteil ≈ 3 Beobachtungen je möglichem Fach). Es ist eine **Vorauswahl, kein
+   Verbot** — gibt kein Kandidat so viel her (etwa fünf Jahre im Tagestakt), wird wie bisher unter
+   allen gewählt, und ein Hinweis sagt es. Die Hinweise aus der Takt-Suche stehen jetzt voran
+   (eigene Liste `taktHinweise`, weil `hinweise` erst später entsteht).
+
 ### Der eigentliche Befund: weniger Beobachtungen als Fächer (25. Dezember 2026)
 
 **Aus dem ersten DAX-40-Lauf mit dem neuen Zufallstest**, 24 Wertpapiere. Die Zahlen beantworten

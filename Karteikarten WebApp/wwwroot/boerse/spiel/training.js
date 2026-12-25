@@ -13,7 +13,12 @@
 (() => {
   const T = {
     papiere: [{ symbol: 'SOL-USD', name: 'Solana USD' }],
-    jahre: 2, charakter: 'auto', takt: '1d',
+    // Vorgabe seit dem 25.12.2026: Stundentakt über 1,5 Jahre statt Tagestakt über 2 Jahre.
+    // Der Grund steht bei JAHRE und im Hinweis unter der Taktauswahl – kurz: 2 Jahre im Tagestakt
+    // geben rund 500 Börsentage für 360 Fächer, also weniger als eine Beobachtung je Fach. 1,5
+    // Jahre im Stundentakt geben rund 3000 Takte. Zwei Jahre im Stundentakt gingen nicht: Der
+    // Kursdienst liefert Stundenkerzen nur 700 Tage zurück, und 2 Jahre sind 730.
+    jahre: 1.5, charakter: 'auto', takt: '60m',
     laeuft: false, ergebnis: null, korb: null, weiter: null,
   };
   /// Das erste (bei einem Papier: das einzige) der gewählten Wertpapiere.
@@ -27,9 +32,13 @@
   // Kursdienst nicht gibt („4 Stunden“, „3 Tage“), setzt der Server aus kleineren Kerzen zusammen
   // (Services/Boerse/BoersenTakt.cs). Noch feinere Zahlen gibt es im Probelauf und beim Antrainieren.
   const TAKTE = [
-    ['60m', '1 Stunde', 'Reicht nur rund zwei Jahre zurück. Es wird viel öfter gehandelt – und jeder Handel '
-      + 'kostet Gebühr. In meinen Messungen hat im Stundentakt keine Einstellung verlässlich Geld verdient, '
-      + 'sie haben nur den Rückschlag klein gehalten.'],
+    ['60m', '1 Stunde', 'Die Vorgabe, zusammen mit 1,5 Jahren – weil nur so genug Stoff zusammenkommt: '
+      + 'rund 3000 Takte für eine Tabelle mit 360 Marktlagen. Im Tagestakt wären es über zwei Jahre '
+      + 'nur etwa 500, also weniger als eine Beobachtung je Lage, und dann lernt der Agent die '
+      + 'Vergangenheit auswendig, statt etwas zu lernen. ACHTUNG: Der Kursdienst liefert Stundenkerzen '
+      + 'nur rund 700 Tage zurück. Stellst du 2 Jahre oder mehr ein, fällt dieser Takt aus der Suche '
+      + 'heraus und du landest wieder bei Tageskerzen. Dafür wird viel öfter gehandelt, und jeder '
+      + 'Handel kostet Gebühr – prüf unten die Gebühren-Schmerzgrenze.'],
     ['4h', '4 Stunden', 'Vier Stundenkerzen zu einer zusammengefasst. Reicht rund zwei Jahre zurück. '
       + 'Deutlich weniger Handel als im Stundentakt, aber immer noch viel mehr als im Tagestakt.'],
     ['12h', '12 Stunden', 'Zwölf Stundenkerzen zu einer zusammengefasst – etwa zweimal am Tag bei '
@@ -193,7 +202,14 @@
     [50, 'hoch – auch, wenn „kaufen“ nur halb so gut aussieht'],
     [100, 'immer dabei – kaufen, solange er nicht verkaufen will'],
   ];
-  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
+  /* 1,5 Jahre ist am 25.12.2026 dazugekommen, und zwar aus einem handfesten Grund: Der
+     Stundentakt reicht beim Kursdienst nur 700 Tage zurück. Zwei Jahre sind 730 – damit fällt
+     er aus der Takt-Suche heraus (BoersenSpielAutomatik prüft jahre * 365 + 30 <= MaxTageZurueck),
+     und übrig bleiben Tages- bis Wochenkerzen. Genau dort reicht der Stoff aber nicht: Zwei Jahre
+     im Tagestakt sind rund 500 Börsentage für eine Q-Tabelle mit 360 Fächern.
+     1,5 Jahre braucht 578 Tage, passt also, und gibt im Stundentakt rund 3000 Takte. */
+  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
+    [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -648,6 +664,9 @@
      Ergebnisse werden NICHT gemerkt. Sie gehören zu Kursen, die beim nächsten Laden schon wieder
      andere sind; eine alte Zahl über einem neuen Formular wäre schlimmer als gar keine. */
   const STAND_SCHLUESSEL = 'bh-training-stand';
+  /// Hochzählen, wenn eine neue Vorgabe auch bei Leuten ankommen soll, die schon einen
+  /// gespeicherten Stand haben. 2 = Stundentakt über 1,5 Jahre (25.12.2026).
+  const STAND_FASSUNG = 2;
 
   function standSichern() {
     try {
@@ -660,6 +679,7 @@
       // samt der Trefferliste von vorgestern, hilft niemandem.
       delete felder.trSuche;
       localStorage.setItem(STAND_SCHLUESSEL, JSON.stringify({
+        fassung: STAND_FASSUNG,
         papiere: T.papiere, jahre: T.jahre, takt: T.takt, charakter: T.charakter, felder,
       }));
     } catch { /* Speicher voll oder gesperrt – dann eben nur für diese Sitzung */ }
@@ -678,8 +698,16 @@
         .map(x => ({ symbol: x.symbol, name: typeof x.name === 'string' && x.name ? x.name : x.symbol }));
       if (sauber.length) T.papiere = sauber;
     }
-    if (typeof v.jahre === 'number' && v.jahre > 0 && v.jahre <= 10) T.jahre = v.jahre;
-    if (typeof v.takt === 'string' && v.takt) T.takt = v.takt;
+    /* ── Einmalige Umstellung auf die neue Vorgabe (25.12.2026) ──
+       Takt und Zeitraum werden aus einem alten Stand NICHT übernommen. Sonst bekäme niemand die
+       neue Vorgabe zu sehen, der das Schnell-Training schon einmal benutzt hat – und das sind
+       genau die, bei denen bisher 2 Jahre im Tagestakt stand und deshalb weniger als eine
+       Beobachtung je Marktlage herauskam. Die Wertpapierauswahl und alle übrigen Felder bleiben
+       erhalten; nur diese zwei werden einmal zurückgesetzt. Danach merkt sich der Stand sie
+       wieder wie gewohnt, weil er dann die neue Fassungsnummer trägt. */
+    const neueFassung = v.fassung === STAND_FASSUNG;
+    if (neueFassung && typeof v.jahre === 'number' && v.jahre > 0 && v.jahre <= 10) T.jahre = v.jahre;
+    if (neueFassung && typeof v.takt === 'string' && v.takt) T.takt = v.takt;
     if (typeof v.charakter === 'string' && v.charakter) T.charakter = v.charakter;
     if (v.felder && typeof v.felder === 'object') {
       for (const [id, wert] of Object.entries(v.felder)) {
