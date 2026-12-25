@@ -2165,6 +2165,39 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Korb: warum „Nur der Stärkste“ nicht mehr automatisch gewinnt (25. Dezember 2026)
+
+Ein Nutzer meldete ein Korb-Ergebnis, das nicht stimmen konnte: „Nur der Stärkste“ gewann die
+Auswahl mit **+120 %** im Lernteil, lag dabei aber nur **20 %** der Takte überhaupt im Markt –
+gegen +97 % bei **89 %** Zeit im Markt. Im Prüfteil verlor die Regel dann 10,9 %, während bloßes
+Halten +3,6 % gebracht hätte. Dahinter steckten **zwei** Dinge, beide inzwischen behoben.
+
+**1. Ein Loch zwischen Ausstieg und Einstieg** (`BoersenKorbLauf.cs`, Abschnitt 4). Der Ausstieg
+verkaufte das gehaltene Papier, sobald ein anderes vorbeigezogen war; der Einstieg verlangte für
+das neue aber ein echtes Kaufsignal seines Lerners. Trafen beide nicht im selben Takt zusammen,
+war das Geld draußen und kam nicht wieder hinein – die Regel stand in bar, ohne dass das jemand
+entschieden hätte. Bei fünf Papieren wechselt die Führung ständig, also passierte das dauernd.
+Jetzt wird nur umgeschichtet, wenn der Platz danach auch besetzt werden kann; sonst bleibt das
+bisherige Papier liegen. Das fügt **keinen** Handel hinzu, es lässt nur die aus, die ins Leere
+führen.
+
+**2. Die Auswahl verglich Unvergleichbares** (`BoersenSpielKorb.cs`, `KorbWaehlen`). Sie nahm
+schlicht den höchsten Endwert. Die Umschichtungen können aber verschieden oft im Markt liegen:
+„Gemeinsame Kasse“ und „Jedem sein Topf“ halten alle Papiere gleichzeitig, „Nur der Stärkste“
+immer nur eines. Wessen Ertrag aus einem Fünftel der Takte stammt, dessen Zahl schwankt um ein
+Vielfaches stärker – und wer aus mehreren Zahlen die höchste nimmt, erwischt verlässlich die mit
+dem meisten Zufall darin. Jetzt tritt eine Umschichtung nur an, wenn sie **mindestens halb so oft
+im Markt lag wie die fleißigste**. Die Schwelle ist bewusst relativ: Liegen alle niedrig, bleibt
+das Feld vollständig und die bisherige Warnung greift. Ausgeschlossene verschwinden nicht, sie
+stehen weiter in der Tabelle, dort als „außer Konkurrenz“ gekennzeichnet, und ein Hinweis sagt
+warum. Der Fix sitzt in `KorbWaehlen` und wirkt damit für das Korb-Training **und** die
+Korb-Automatik.
+
+**Merke:** „im Markt“ ist der Anteil der Takte, in denen *irgendein* Papier gehalten wurde
+(`BoersenKorbLauf.cs`, `imMarktTakte`) – eine ehrliche Zahl. Stehen zwei Regeln mit sehr
+verschiedenen Werten nebeneinander, sind ihre Erträge keine vergleichbaren Größen.
+
+
 ## Zwischenspeicher: warum eine Änderung sofort zu sehen ist (Stand 25. Dezember 2026)
 
 **Das Börsenspiel hat das längst gelöst, und zwar richtig:**

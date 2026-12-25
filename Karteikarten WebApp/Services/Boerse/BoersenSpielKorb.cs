@@ -190,8 +190,12 @@ public sealed partial class BoersenSpiel
     // ───────────────────────────── Schritt 2: wählen ─────────────────────────────
 
     /// <summary>Was für eine Stellung herauskam: je Papier das Gedächtnis, dazu die beste Umschichtung.</summary>
+    /// <param name="NichtVergleichbar">
+    /// Umschichtungen, die zu selten im Markt lagen, um mit den übrigen verglichen zu werden – sie
+    /// sind aus der Wahl heraus, stehen aber weiter in der Tabelle.
+    /// </param>
     private sealed record KorbWahl(BoersenKorbLauf.KorbPapier[] Papiere, BoersenKorbLauf.KorbStrategie[] Strategien,
-        BoersenKorbLauf.KorbLauf[] Laeufe, int Beste);
+        BoersenKorbLauf.KorbLauf[] Laeufe, int Beste, int[] NichtVergleichbar);
 
     /// <summary>
     /// Sucht auf dem Lernteil je Papier das beste Gedächtnis (mit dem Teilbudget, wie im
@@ -225,9 +229,36 @@ public sealed partial class BoersenSpiel
 
         var strategien = BoersenKorbLauf.Strategien(papiere.Length);
         var laeufe = strategien.Select(x => KorbSpielen(g, e, papiere, x, g.Beginn, g.Grenze, kurve: false)).ToArray();
-        var besteStrat = 0;
-        for (var i = 1; i < laeufe.Length; i++) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
-        return new KorbWahl(papiere, strategien, laeufe, besteStrat);
+        // ── Welche Umschichtung gewinnt? ──
+        //
+        // Nicht einfach die mit dem höchsten Endwert. Die Umschichtungen unterscheiden sich darin,
+        // wie oft sie überhaupt im Markt liegen können: „Gemeinsame Kasse“ und „Jedem sein Topf“
+        // halten alle Papiere gleichzeitig und kommen auf 85 bis 90 Prozent der Takte, „Nur der
+        // Stärkste“ hält immer nur ein einziges und steigt auch nur ein, wenn ausgerechnet dessen
+        // Lerner gerade kaufen will – gemessen kommt sie damit auf ein Fünftel der Zeit.
+        //
+        // Deren Zahlen gegeneinanderzuhalten ist kein Vergleich. Ein Fünftel der Zeit im Markt
+        // heißt: Der ganze Ertrag stammt aus einer Handvoll Takte, in denen das ganze Geld in
+        // einem einzigen Papier stand. So eine Zahl schwankt um ein Vielfaches stärker als die
+        // einer Regel, die durchgehend über fünf Papiere streut – und wer aus mehreren Zahlen die
+        // höchste nimmt, erwischt dann verlässlich die mit dem meisten Zufall darin, nicht die
+        // beste. Genau das ist am 25.12.2026 gemeldet worden: „Nur der Stärkste“ gewann mit
+        // +120 Prozent bei 20 Prozent Zeit im Markt gegen +97 Prozent bei 89 Prozent – und verlor
+        // im Prüfteil 10,9 Prozent, während bloßes Halten 3,6 Prozent gebracht hätte.
+        //
+        // Deshalb wird gewählt, und erst danach verglichen: Eine Umschichtung tritt nur an, wenn
+        // sie mindestens halb so oft im Markt lag wie die fleißigste. Die Schwelle ist bewusst
+        // relativ – liegen alle niedrig, weil die Lerner schlicht kaum kaufen wollten, bleibt das
+        // Feld vollständig und die Warnung weiter unten sagt, was davon zu halten ist. Die
+        // Ausgeschlossenen verschwinden nicht, sie stehen weiter in der Tabelle und sind dort als
+        // nicht vergleichbar gekennzeichnet.
+        var meist = laeufe.Max(x => x.ImMarkt);
+        var schwelle = meist / 2;
+        var vergleichbar = Enumerable.Range(0, laeufe.Length).Where(i => laeufe[i].ImMarkt >= schwelle).ToArray();
+        var besteStrat = vergleichbar[0];
+        foreach (var i in vergleichbar) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
+        var raus = Enumerable.Range(0, laeufe.Length).Where(i => !vergleichbar.Contains(i)).ToArray();
+        return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus);
     }
 
     private static BoersenKorbLauf.KorbLauf KorbSpielen(KorbGrundlage g, TrainingStellung e,
@@ -271,6 +302,7 @@ public sealed partial class BoersenSpiel
             (g.S, g.Takt, g.Achse, g.Beginn, g.Grenze, g.Start, g.Gesamt, g.TeilEinsatz, g.Hinweise);
         var (verlust, verkaufAnteil, kaufFreude, pauseEin) = (e.Verlust, e.VerkaufAnteil, e.KaufFreude, e.PauseEin);
         var (papiere, strategien, laeufe, besteStrat) = (wahl.Papiere, wahl.Strategien, wahl.Laeufe, wahl.Beste);
+        var nichtVergleichbar = wahl.NichtVergleichbar;
         const int stufen = TrainingStufen;
         var symbole = papiere.Select(x => x.Symbol).ToArray();
 
@@ -313,6 +345,21 @@ public sealed partial class BoersenSpiel
                 + (mindest > 0 ? $", mehr Geld je Stufe (ab etwa {Fmt(mindest, 0)} {s.Settings.Currency} "
                     + "je Stufe bleibt die Gebühr unter einem halben Prozent)" : "")
                 + " oder lebhaftere Wertpapiere. ";
+        }
+
+        // Wurde eine Umschichtung aus der Wahl genommen, muss das dastehen – sonst sähe es aus, als
+        // hätte sie schlicht verloren, obwohl sie in der Tabelle mit der höchsten Zahl steht.
+        if (lernHandel > 0 && nichtVergleichbar.Length > 0)
+        {
+            var namen = string.Join(", ", nichtVergleichbar.Select(i => $"„{strategien[i].Name}“"));
+            var beste = nichtVergleichbar.OrderByDescending(i => laeufe[i].Endwert).First();
+            hinweise.Add($"Nicht in die Wahl gekommen: {namen}. Diese Umschichtung lag nur "
+                + $"{Fmt(laeufe[beste].ImMarkt, 0)} Prozent der Takte überhaupt im Markt, die fleißigste "
+                + $"dagegen {Fmt(laeufe.Max(x => x.ImMarkt), 0)} Prozent. Ihr Ertrag stammt damit aus einer "
+                + "Handvoll Takte, in denen das ganze Geld in einem einzigen Papier stand – so eine Zahl "
+                + "schwankt um ein Vielfaches stärker als die einer Regel, die durchgehend streut, und wer "
+                + "aus mehreren Zahlen die höchste nimmt, erwischt dann die mit dem meisten Zufall darin. "
+                + "Sie steht weiter in der Tabelle, aber sie entscheidet nichts.");
         }
 
         if (lernHandel > 0 && laeufe[besteStrat].ImMarkt < 25)
@@ -379,6 +426,7 @@ public sealed partial class BoersenSpiel
                 abgeschmolzen = laeufe[i].Abgeschmolzen,
                 imMarkt = laeufe[i].ImMarkt,
                 gewaehlt = i == besteStrat,
+                ausserKonkurrenz = nichtVergleichbar.Contains(i),
             }).OrderByDescending(x => x.ertrag).ToList(),
             gewaehlt = new
             {

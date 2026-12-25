@@ -187,11 +187,16 @@
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
         </div>
+        ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
+          <input type="checkbox" id="trTakteSuchen">
+          <span>Takt mitsuchen</span></label>
+        <small class="hint" id="trTakteInfo" style="margin:0 0 8px"></small>` : ''}
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
           durch – Notbremse, Verkaufsanteil, Pause und Kauffreude in allen Kombinationen, rund hundert – und rechnet
           dann mit der besten ein gewöhnliches Training. Beim <b>Korb</b> treten in jeder dieser Einstellungen
           zusätzlich die vier Umschichtungen gegeneinander an; das Raster läuft dort mit zwei Gedächtnissen je
-          Papier statt mit allen, sonst dauerte es ein Vielfaches. <b>Nicht</b> gesucht werden Zeitraum, Takt,
+          Papier statt mit allen, sonst dauerte es ein Vielfaches. Den <b>Takt</b> sucht sie auf Wunsch mit –
+          siehe den Schalter darunter. <b>Nicht</b> gesucht werden Zeitraum,
           Startguthaben und Einsatz: Die müssen von dir kommen, denn beim Suchen käme immer dasselbe
           heraus – der Zeitraum, in dem der Kurs am besten lief, und der volle Einsatz. Das wäre kein
           Ergebnis, sondern ein Blick in den Rückspiegel. Dauert länger als ein einzelnes Training.</small>`
@@ -234,6 +239,7 @@
     pauseFeld();
     $('#trStart2').onclick = starten;
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
+    if ($('#trTakteSuchen')) $('#trTakteSuchen').onchange = waehlen;
     if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
   }
@@ -371,6 +377,24 @@
         ? 'Automatik: alles durchprobieren (Korb)'
         : 'Automatik: alles durchprobieren';
     }
+    // Den Takt sucht nur die Einzel-Automatik mit: Beim Korb müsste jedes Papier in jedem Takt
+    // eigene Kurse und eigene Q-Tabellen bekommen, das wäre ein Vielfaches davon.
+    if ($('#trTakteZeile')) {
+      $('#trTakteZeile').style.display = mehrere() ? 'none' : '';
+      $('#trTakteInfo').style.display = mehrere() ? 'none' : '';
+      // Welche Takte überhaupt antreten können, hängt am Zeitraum: Im Stunden-Bereich reicht der
+      // Kursdienst nur rund zwei Jahre zurück. Dieselbe Grenze wie im Server (BoersenTakt.MaxTageZurueck).
+      const kurz = T.jahre * 365 + 30 <= 700;
+      const dabei = TAKTE.filter(t => kurz || !/h$|^60m$/.test(t[0])).map(t => t[1]);
+      $('#trTakteInfo').innerHTML = $('#trTakteSuchen') && $('#trTakteSuchen').checked
+        ? `Es treten an: ${dabei.map(esc).join(', ')}. Erst entscheidet ein grobes Raster je Takt, `
+          + 'welcher gewinnt, dann läuft auf dem Sieger das volle Raster. Das dauert etwa dreimal so '
+          + 'lange wie eine Automatik ohne Takt-Suche.'
+          + (kurz ? '' : ' Die Stunden-Takte bleiben draußen: Dort reicht der Kursdienst nur rund zwei '
+            + 'Jahre zurück, sie hätten einen kürzeren Prüfteil als die übrigen und wären nicht '
+            + 'vergleichbar. Stell den Zeitraum auf zwei Jahre oder weniger, wenn du sie mithaben willst.')
+        : 'Aus: Es wird nur der oben gewählte Takt gerechnet.';
+    }
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
@@ -492,6 +516,7 @@
     if (T.laeuft) return;
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const korb = mehrere();
+    const takteSuchen = !korb && !!($('#trTakteSuchen') && $('#trTakteSuchen').checked);
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
@@ -501,9 +526,15 @@
           ${T.papiere.length} Papiere einmal angelernt, dann werden rund hundert Einstellungen durchgespielt –
           jede mit allen vier Umschichtungen –, und zum Schluss das eigentliche Korb-Training mit der besten
           davon. Das dauert ein Mehrfaches eines einzelnen Korb-Trainings, je nach Takt mehrere Minuten.</p></div>`
-      : `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
-          werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
-          dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
+      : takteSuchen
+        ? `<div class="panel"><p class="muted">Die Automatik läuft mit Takt-Suche: Erst tritt jeder in
+            Frage kommende Takt mit einem groben Raster an, dann läuft auf dem Sieger das volle Raster mit
+            rund hundert Einstellungen, und zum Schluss das eigentliche Training. Jeder Takt braucht eigene
+            Kurse und eigene Q-Tabellen – das dauert etwa dreimal so lange wie eine Automatik ohne
+            Takt-Suche, also durchaus einige Minuten.</p></div>`
+        : `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
+            werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
+            dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
     try {
       const r = korb
         ? await api.post('/api/agent/korbautomatik', {
@@ -511,12 +542,18 @@
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
           })
         : await api.post('/api/agent/automatik', {
-            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
+            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt, takte: takteSuchen,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
       else { T.ergebnis = r.training; zeigen(r.training); }
       $('#trErgebnis').insertAdjacentHTML('afterbegin', autoPanel(r.automatik));
+      // Hat die Automatik den Takt mitgesucht, steht jetzt der gefundene oben im Formular – sonst
+      // zeigte es weiter den alten an, und ein Nachrechnen von Hand ergäbe etwas anderes.
+      if (r.automatik && r.automatik.takt && r.automatik.takt !== T.takt) {
+        T.takt = r.automatik.takt;
+        waehlen();
+      }
       autoUebernehmen(r.automatik.gewaehlt);
       verlaufMerken(r.training, korb, true);
     } catch (e) {
@@ -565,11 +602,29 @@
     // Beim Korb steht in der letzten Spalte nicht das Gedächtnis, sondern die Umschichtung, die
     // in dieser Zeile gewonnen hat – das Gedächtnis wird dort je Papier einzeln gewählt.
     const letzteSpalte = a.korb ? 'Umschichtung' : 'Gedächtnis';
+    // Die Vorrunde der Takte: nur wenn der Takt mitgesucht wurde. Sie steht über dem Hauptraster,
+    // weil sie die frühere Entscheidung ist – erst der Takt, dann die Stellschrauben darin.
+    const taktTafel = !a.takteGesucht || !(a.takte || []).length ? '' : `
+      <div class="table-wrap" style="margin:0 0 10px"><table class="tbl">
+        <thead><tr><th>Takt</th><th>Bester Lernteil</th><th>Handel</th><th>Takte</th><th>Zeitraum</th></tr></thead>
+        <tbody>${a.takte.map(t => `<tr${t.takt === a.takt ? ' style="font-weight:600"' : ''}>
+          <td>${esc(t.name)}${t.takt === a.takt ? ' ✓' : ''}</td>
+          <td class="${t.ertrag >= 0 ? 'pos' : 'neg'}">${t.ertrag >= 0 ? '+' : ''}${p1(t.ertrag)} %</td>
+          <td>${nf(0).format(t.handel)}</td>
+          <td>${nf(0).format(t.takteZahl)}</td>
+          <td class="muted">${nf(0).format(t.tage)} Tage</td></tr>`).join('')}</tbody>
+      </table></div>
+      <small class="hint" style="display:block;margin:0 0 12px">Das ist die <b>grobe</b> Vorrunde, mit der
+        allein der Takt entschieden wurde – nicht das Ergebnis. Die Spalte „Zeitraum“ muss bei allen
+        ungefähr gleich sein, sonst wäre der Vergleich schief.${
+        (a.ausgelassen || []).length ? ` Nicht angetreten: ${a.ausgelassen.map(esc).join(', ')}.` : ''}</small>`;
     return `
     <div class="panel">
       <div class="panel-head"><h2>Automatik: ${nf(0).format(a.versuche)} Einstellungen durchprobiert${
-        a.korb ? ` · Korb aus ${nf(0).format(a.papiere)} Papieren` : ''}</h2>
+        a.korb ? ` · Korb aus ${nf(0).format(a.papiere)} Papieren` : ''}${
+        a.takteGesucht ? ` · Takt „${esc(a.taktName || '')}“ gesucht` : ''}</h2>
         <span class="muted">gesucht auf dem Lernteil</span></div>
+      ${taktTafel}
       <div class="probe-kopf">
         <b>Gewonnen hat:</b> Notbremse ${p1(a.gewaehlt.verlust)} %, Verkauf von je
         ${p1(a.gewaehlt.verkaufAnteil)} % des Bestands, Pause ${esc(pauseText(a.gewaehlt))},
@@ -712,8 +767,11 @@
       <div class="table-wrap"><table class="tbl">
         <tr><th>Umschichtung</th><th class="r">Ertrag</th><th class="r">im Markt</th>
           <th class="r">Rückschlag</th><th class="r">Handel</th><th class="r">umgeschichtet</th></tr>
-        ${r.strategien.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}>
-          <td><b>${esc(x.name)}</b>${x.gewaehlt ? ' ✓' : ''}<br><span class="muted">${esc(x.erklaerung)}</span></td>
+        ${r.strategien.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}${
+          x.ausserKonkurrenz ? ' style="opacity:.6"' : ''}>
+          <td><b>${esc(x.name)}</b>${x.gewaehlt ? ' ✓' : ''}${
+            x.ausserKonkurrenz ? ' <span class="muted">(außer Konkurrenz)</span>' : ''
+          }<br><span class="muted">${esc(x.erklaerung)}</span></td>
           <td class="r ${klasse(x.ertrag)}">${proz(x.ertrag)}</td>
           <td class="r ${x.imMarkt < 25 ? 'neg' : ''}">${p1(x.imMarkt)} %<br>
             <span class="muted">der Zeit</span></td>
@@ -730,6 +788,12 @@
         sondern erst beim nächsten Kauf. „Abgeschmolzen“ heißt: Ein Papier war über seinen Höchstanteil
         hinausgewachsen und wurde auf ihn zurückgestutzt. Bei „Jedem sein Topf“ steht hier immer eine
         Null – dort bleibt das Geld bei seinem Papier, das ist ja der Vergleichsmaßstab.</small>
+      ${r.strategien.some(x => x.ausserKonkurrenz) ? `<small class="hint" style="display:block;margin-bottom:8px">
+        <b>„Außer Konkurrenz“</b> heißt: Diese Umschichtung lag weniger als halb so oft im Markt wie die
+        fleißigste, ihr Ertrag stammt also aus sehr viel weniger Takten. Solche Zahlen schwanken um ein
+        Vielfaches stärker; nähme man einfach die höchste, bekäme man verlässlich die mit dem meisten Zufall
+        darin statt der besten. Sie steht deshalb weiter in der Tabelle, entscheidet aber nichts. Willst du
+        sie trotzdem, wähle sie oben von Hand.</small>` : ''}
       <small class="hint"><b>„Im Markt“ ist die wichtigste Spalte.</b> Sie sagt, in wie vielen Takten überhaupt
         etwas im Depot lag. Eine Regel, die meist in bar liegt, kann weder gewinnen noch verlieren – in einem
         fallenden Abschnitt gewinnt sie trotzdem, weil Nichtstun dort am wenigsten kostet. Liegen alle Regeln

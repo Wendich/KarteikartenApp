@@ -47,8 +47,10 @@ public static class BoersenKorbLauf
         new("rotation", "Nur der Stärkste",
             "Gekauft wird nur das Papier mit dem stärksten Lauf der letzten 20 Takte, und auch das erst, wenn sein "
             + "Lerner kaufen will. Gehalten wird es dann, solange er es nicht verkaufen will – oder bis ein anderes "
-            + "Papier deutlich vorbeizieht; dann wird umgeschichtet. Die radikalste Umschichtung: Das ganze Geld "
-            + "steht in einem einzigen Papier.",
+            + "Papier deutlich vorbeizieht und dessen Lerner zugleich kaufen will; dann wird umgeschichtet. Zieht "
+            + "ein anderes zwar vorbei, will sein Lerner aber nicht kaufen, bleibt das bisherige liegen – sonst "
+            + "stünde die Regel in bar, ohne dass das jemand entschieden hätte. Die radikalste Umschichtung: Das "
+            + "ganze Geld steht in einem einzigen Papier.",
             EigeneToepfe: false, HoechstAnteil: 1.0, NachRuhe: false, NurStaerkster: true),
     ];
 
@@ -341,6 +343,28 @@ public static class BoersenKorbLauf
                 {
                     var schwelle = 2 * Math.Max(0.1, papiere[gehalten].Analyse.SchwankungTakt) / 100;
                     if (staerke[staerkster] - staerke[gehalten] <= schwelle) staerkster = gehalten;
+
+                    // Umschichten nur, wenn der Platz danach auch besetzt werden kann.
+                    //
+                    // Der Ausstieg unten verkauft das gehaltene Papier, sobald ein anderes vorbeigezogen
+                    // ist – der Einstieg weiter unten verlangt für das neue aber ein echtes Kaufsignal
+                    // seines Lerners. Trifft beides nicht im selben Takt zusammen, ist das Geld aus dem
+                    // alten Papier draußen und kommt ins neue nicht hinein: Die Regel steht in bar, ohne
+                    // dass das jemand entschieden hätte. Weil die Führung bei fünf Papieren ständig
+                    // wechselt, passiert das dauernd – gemessen am 25.12.2026 lag „Nur der Stärkste“
+                    // dadurch nur 20 Prozent der Takte im Markt, während die Regeln, die alle Papiere
+                    // gleichzeitig halten dürfen, auf 89 Prozent kamen. Das ist keine Vorsicht, das ist
+                    // ein Loch zwischen zwei Regeln.
+                    //
+                    // Also: Kann in das stärkere Papier gerade nicht eingestiegen werden, bleibt das
+                    // gehaltene liegen. Sein eigener Lerner hat ja nicht „verkaufen“ gesagt – sonst
+                    // griffe der gewöhnliche Ausstieg darunter. Das fügt keinen einzigen Handel hinzu,
+                    // es lässt nur die aus, die ins Leere führen.
+                    // Geprüft wird genau das, was der Einstieg unten verlangt: ein Kaufsignal und
+                    // keine laufende Pause. Die Sperre steht bewusst nicht dabei – sie wird dort vom
+                    // Kaufsignal im selben Takt aufgehoben, sie würde hier also zu Unrecht blockieren.
+                    if (staerkster != gehalten && (will[staerkster] != 1 || i < pauseBis[staerkster]))
+                        staerkster = gehalten;
                 }
             }
 
