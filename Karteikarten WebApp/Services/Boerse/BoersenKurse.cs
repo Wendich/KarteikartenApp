@@ -430,6 +430,36 @@ public static partial class BoersenKurse
         return k;
     }
 
+    /// <summary>
+    /// Kerzen im Takt eines Agenten – die Kursreihe, auf der sein Lerner denkt.
+    ///
+    /// Bis zum 25.12.2026 gab es das nicht: Jeder Agent lernte auf Tageskerzen, und ein Fonds aus
+    /// einem feineren Takt ließ sich deshalb gar nicht kaufen. Ein Lernfenster von 2400
+    /// Stunden-Takten hätte dort plötzlich 2400 Börsentage geheißen – also etwas ganz anderes.
+    ///
+    /// Beim Tagestakt kommt wörtlich dasselbe heraus wie bei <see cref="TageskerzenAsync"/>, und für
+    /// gebündelte Tagestakte („3 Tage“) wird dieselbe zwischengespeicherte Reihe gebündelt. Nur die
+    /// feinen Takte holen eine eigene Reihe – so weit zurück, wie der Kursdienst für diesen Abstand
+    /// hergibt (bei Stundenkerzen rund zwei Jahre).
+    /// </summary>
+    public static async Task<List<Kerze>> TaktkerzenAsync(string sym, BoersenTakt.Info takt)
+    {
+        if (takt.Intervall == "1d")
+            return BoersenTakt.Buendeln(await TageskerzenAsync(sym), takt.Buendel);
+
+        var jetzt = Jetzt();
+        // MaxTageZurueck steht bei Wochen- und Monatskerzen auf 100 000 („keine Grenze“). Daraus
+        // würde ein Startdatum im 18. Jahrhundert – gedeckelt auf zwanzig Jahre, das ist mehr
+        // Lernstoff, als ein Lernfenster je braucht.
+        var tage = Math.Min(takt.MaxTageZurueck, 7300);
+        var von = jetzt - tage * 86400.0;
+        // Kürzer vorhalten als eine Tagesreihe: Eine Stundenkerze ist nach einer Stunde veraltet,
+        // und der Motor läuft alle 20 Sekunden – ohne das liefe der Agent einem alten Kurs nach.
+        var ttl = Math.Clamp(takt.KalenderSek / 4, 300, 3600);
+        var (k, _) = await VerlaufAsync(sym, von, jetzt + 86400, takt.Intervall, ttl: ttl);
+        return BoersenTakt.Buendeln(k, takt.Buendel);
+    }
+
     /// <summary>Die letzte Kerze, die nicht nach <paramref name="ziel"/> liegt (Liste ist aufsteigend).</summary>
     private static double? SchlussVor(List<Kerze> kerzen, double ziel)
     {

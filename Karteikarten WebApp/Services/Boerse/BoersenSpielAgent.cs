@@ -41,8 +41,28 @@ public sealed partial class BoersenSpiel
     /// <summary>Dasselbe für die Gewohnheitstabellen des Q-Lerners.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BoersenQModell> QModelle = new();
 
-    /// <summary>So lange gilt ein gelerntes Modell, danach wird neu gelernt (Tageskurse ändern sich langsam).</summary>
+    /// <summary>Die längste Haltbarkeit eines gelernten Modells – siehe <see cref="Haltbar"/>.</summary>
     private const double ModellGueltig = 3600;
+
+    /// <summary>
+    /// Wie lange ein gelerntes Modell im Speicher gilt. Beim Tagestakt eine Stunde wie bisher; in
+    /// feinen Takten kürzer, denn dort ist nach einer Stunde schon eine neue Kerze fertig und das
+    /// Modell kennt die Lage von vorhin. Nie unter zehn Minuten – Lernen kostet Rechenzeit, und
+    /// der Motor läuft alle 20 Sekunden.
+    /// </summary>
+    private static double Haltbar(BoersenTakt.Info takt) =>
+        Math.Clamp(takt.KalenderSek, 600, ModellGueltig);
+
+    /// <summary>
+    /// Den Takt eines Agenten lesen, ohne daran zu scheitern. Steht dort Unsinn – etwa weil ein
+    /// Spielstand von Hand bearbeitet wurde –, gilt der Tagestakt. Ein einzelner kaputter Agent
+    /// darf den Motor nicht für alle anhalten.
+    /// </summary>
+    private static BoersenTakt.Info TaktOder(string? schluessel)
+    {
+        try { return BoersenTakt.Lesen(schluessel); }
+        catch (BoersenFehler) { return BoersenTakt.Lesen("1d"); }
+    }
 
     private const int MaxAgenten = 10;
     private const int MaxAgentLog = 40;
@@ -122,25 +142,28 @@ public sealed partial class BoersenSpiel
 
     /// <summary>
     /// Lernt (oder holt aus dem Speicher) die Gewohnheitstabelle und entscheidet für jetzt.
-    /// Gelernt wird auf Tageskerzen; ein Takt ist also ein Börsentag.
+    /// Gelernt wird im Takt des Agenten; ein Takt ist beim Tagestakt ein Börsentag, bei „1 Stunde“
+    /// eine Börsenstunde. Der Takt muss derselbe sein wie im Training, sonst bedeutet das
+    /// Lernfenster etwas anderes als dort.
     /// </summary>
     private async Task<(BoersenQModell? Modell, List<Kerze>? Kerzen, string? Hinweis)> QModellAsync(
-        string agentId, string sym, BoersenQLernen e, double gebuehrAnteil)
+        string agentId, string sym, BoersenQLernen e, double gebuehrAnteil, BoersenTakt.Info takt)
     {
         List<Kerze> kerzen;
-        try { kerzen = await BoersenKurse.TageskerzenAsync(sym); }
+        try { kerzen = await BoersenKurse.TaktkerzenAsync(sym, takt); }
         catch (KursdienstPause) { throw; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Börsenspiel: Tageskurse für Q-Lerner {Symbol} nicht verfügbar.", sym);
-            return (null, null, "Tageskurse gerade nicht verfügbar");
+            logger.LogDebug(ex, "Börsenspiel: Kurse im Takt {Takt} für Q-Lerner {Symbol} nicht verfügbar.",
+                takt.Schluessel, sym);
+            return (null, null, $"Kurse im Takt „{takt.Name}“ gerade nicht verfügbar");
         }
         if (kerzen.Count < BoersenQAgent.Vorlauf + 60)
-            return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Tage)");
+            return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Takte à {takt.Name})");
 
-        var schluessel = $"q|{agentId}|{e.Lernfenster}|{e.Episoden}";
+        var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}";
         var jetzt = BoersenKurse.Jetzt();
-        if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > ModellGueltig)
+        if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > Haltbar(takt))
         {
             modell = BoersenQAgent.Lernen(kerzen, kerzen.Count - 1, e, gebuehrAnteil, jetzt);
             if (modell is null) return (null, kerzen, "Zu wenige Lernschritte möglich");
@@ -162,25 +185,27 @@ public sealed partial class BoersenSpiel
 
     /// <summary>
     /// Lernt (oder holt aus dem Speicher) das Modell und schätzt die Zuversicht für jetzt.
-    /// Gelernt wird auf Tageskerzen; der Horizont zählt also in Börsentagen.
+    /// Gelernt wird im Takt des Agenten; der Horizont zählt also in dessen Takten.
     /// </summary>
     private async Task<(double? Zuversicht, BoersenLernModell? Modell, string? Hinweis)> ZuversichtAsync(
-        string agentId, string sym, BoersenLernen e)
+        string agentId, string sym, BoersenLernen e, BoersenTakt.Info takt)
     {
         List<Kerze> kerzen;
-        try { kerzen = await BoersenKurse.TageskerzenAsync(sym); }
+        try { kerzen = await BoersenKurse.TaktkerzenAsync(sym, takt); }
         catch (KursdienstPause) { throw; }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Börsenspiel: Tageskurse für Lern-Agent {Symbol} nicht verfügbar.", sym);
-            return (null, null, "Tageskurse gerade nicht verfügbar");
+            logger.LogDebug(ex, "Börsenspiel: Kurse im Takt {Takt} für Lern-Agent {Symbol} nicht verfügbar.",
+                takt.Schluessel, sym);
+            return (null, null, $"Kurse im Takt „{takt.Name}“ gerade nicht verfügbar");
         }
         if (kerzen.Count < BoersenLernAgent.Vorlauf + 60)
-            return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Tage, nötig sind rund {BoersenLernAgent.Vorlauf + 60})");
+            return (null, null, $"Zu wenig Kursverlauf zum Lernen ({kerzen.Count} Takte à {takt.Name}, "
+                + $"nötig sind rund {BoersenLernAgent.Vorlauf + 60})");
 
-        var schluessel = LernSchluessel(agentId, e);
+        var schluessel = LernSchluessel(agentId, e) + "|" + takt.Schluessel;
         var jetzt = BoersenKurse.Jetzt();
-        if (!LernModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > ModellGueltig)
+        if (!LernModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > Haltbar(takt))
         {
             modell = BoersenLernAgent.Lernen(kerzen, kerzen.Count - 1, e, jetzt);
             if (modell is null) return (null, null, "Zu wenige Proben mit bekanntem Ausgang zum Lernen");
@@ -298,6 +323,9 @@ public sealed partial class BoersenSpiel
         // nur die Felder, nicht die Sätze mit).
         // Betriebsart: „saetze“ (Vorgabe) oder „q“. Fehlt das Feld, bleibt sie, wie sie ist.
         var artWunsch = Text(d, "art") switch { "q" => "q", "saetze" => "saetze", _ => null };
+        // Der Takt, in dem der Lerner denken soll. Fehlt er, bleibt es beim Tagestakt – und bei
+        // einem Agenten, den es schon gibt, bleibt sein bisheriger Takt unangetastet.
+        var taktWunsch = Text(d, "takt") is { Length: > 0 } tw ? BoersenTakt.Lesen(tw).Schluessel : null;
         var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
@@ -346,6 +374,7 @@ public sealed partial class BoersenSpiel
                 {
                     Id = NeueId(), Symbol = sym!, Name = name!, Currency = waehrung,
                     Created = jetzt, RefPrice = bezug, RefAt = jetzt, Art = artWunsch ?? "saetze",
+                    Takt = taktWunsch ?? "",
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt");
@@ -397,6 +426,15 @@ public sealed partial class BoersenSpiel
                     // Offene Vorschläge stammen noch aus den alten Sätzen.
                     agent.Pending.Clear();
                 }
+            }
+            if (taktWunsch is not null && taktWunsch != (agent.Takt is { Length: > 0 } ? agent.Takt : "1d"))
+            {
+                agent.Takt = taktWunsch == "1d" ? "" : taktWunsch;
+                // Das gelernte Modell gehört zum alten Takt; der Schlüssel enthält den Takt, es
+                // wird also ohnehin neu gelernt. Gesagt werden muss es trotzdem: Ein Lernfenster
+                // von 2400 bedeutet im neuen Takt etwas anderes als im alten.
+                AgentNotiz(agent, "info", $"Takt: {BoersenTakt.Lesen(agent.Takt).Name} – "
+                    + "ein Lernschritt zählt ab jetzt so lang, und der Lerner fängt von vorn an");
             }
             if (artWunsch is not null && artWunsch != agent.Art)
             {
@@ -734,7 +772,8 @@ public sealed partial class BoersenSpiel
     {
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
-            double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz)>();
+            double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz,
+            BoersenTakt.Info Takt)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -749,11 +788,14 @@ public sealed partial class BoersenSpiel
                             Lernfenster = a.Q.Lernfenster, Episoden = a.Q.Episoden, NeuAlle = a.Q.NeuAlle,
                         } : null,
                         // Der Einsatz je Stufe: Damit lernt der Q-Lerner, was ein Handel ihn kostet.
-                        a.Amount));
+                        a.Amount,
+                        // Der Takt des Agenten. Ein unbekannter Schlüssel darf den Motor nicht
+                        // anhalten – dann lieber der Tagestakt, so wie es vor dem 25.12.2026 war.
+                        TaktOder(a.Takt)));
             }
         if (offen.Count == 0) return;
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -781,7 +823,7 @@ public sealed partial class BoersenSpiel
 
             // Lern-Agent: Modell lernen beziehungsweise aus dem Speicher holen und schätzen.
             (double? Zuversicht, BoersenLernModell? Modell, string? Hinweis) lern = (null, null, null);
-            if (lernen is not null) lern = await ZuversichtAsync(agentId, sym, lernen);
+            if (lernen is not null) lern = await ZuversichtAsync(agentId, sym, lernen, takt);
 
             // Q-Lerner: Gewohnheitstabelle lernen beziehungsweise aus dem Speicher holen.
             BoersenQModell? qModell = null;
@@ -795,7 +837,7 @@ public sealed partial class BoersenSpiel
                     if (e.Stand is not { } st || e.Geloescht) continue;
                     gebuehr = GebuehrAnteil(st, einsatzJeStufe);
                 }
-                (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr);
+                (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr, takt);
             }
 
             (string, long)? auftrag = null;
@@ -839,20 +881,25 @@ public sealed partial class BoersenSpiel
                 }
 
                 // ── Pause nach dem Ausstieg ──
-                // Gezählt wird in Börsentagen. Liegen die Tageskerzen ohnehin schon da (Q-Lerner),
-                // werden sie gezählt – das ist genau. Sonst der Kalender mit dem üblichen
-                // Verhältnis fünf Börsentage je Woche; auf einen Tag genau muss das nicht sein.
+                // Gezählt wird in Takten des Agenten – beim Tagestakt also in Börsentagen, bei
+                // „1 Stunde“ in Börsenstunden. Liegen die Kerzen ohnehin schon da (Q-Lerner),
+                // werden sie gezählt; das ist genau. Sonst der Kalender.
+                //
+                // Der Kalenderweg rechnete bis zum 25.12.2026 mit „TagSek * 7/5“. TagSek zählt die
+                // Wochenenden aber schon mit (120 960 s = 86 400 · 7/5), die Pause dauerte dort
+                // also rund vierzig Prozent zu lang. Jetzt steht die Kalenderzeit des Takts da,
+                // und für den Tagestakt ist das genau TagSek.
                 var pausiert = false;
                 if (a.PauseTage > 0 && a.PauseAb > 0)
                 {
                     var vergangen = qKerzen is not null
                         ? qKerzen.Count(k => k.Ts > a.PauseAb)
-                        : (int)((jetzt - a.PauseAb) / (BoersenTakt.TagSek * 7.0 / 5.0));
+                        : (int)((jetzt - a.PauseAb) / takt.KalenderSek);
                     if (vergangen < a.PauseTage) pausiert = true;
                     else if (a.PauseAb > 0)
                     {
                         a.PauseAb = 0;
-                        AgentNotiz(a, "info", $"Pause vorbei ({a.PauseTage} Börsentage) – er darf wieder kaufen");
+                        AgentNotiz(a, "info", $"Pause vorbei ({a.PauseTage} × {takt.Name}) – er darf wieder kaufen");
                     }
                 }
 

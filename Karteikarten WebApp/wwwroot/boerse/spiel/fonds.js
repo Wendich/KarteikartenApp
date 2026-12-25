@@ -82,9 +82,8 @@
           <td><b>${esc(x.name)}</b>${i === 0 ? ' ✓' : ''}<br>
             <span class="muted">${esc(x.taktName || x.takt)}${x.umschichtungName
               ? ' · ' + esc(x.umschichtungName) : ''}</span>${
-            // Auf einen Blick, welcher überhaupt kaufbar ist – sonst scrollt man durch alle und
-            // findet erst unten heraus, dass keiner aus dem Tagestakt stammt.
-            x.takt === TAKT_AGENT ? '' : '<br><span class="muted">nicht kaufbar – kein Tagestakt</span>'}</td>
+            // Seit dem 25.12.2026 ist jeder Takt kaufbar: Der Agent denkt im Takt seines Fonds.
+            ''}</td>
           <td>${x.papiere.map(q => esc(q.name || q.symbol)).join(', ')}</td>
           <td class="r ${klasse(x.pruefung.ertrag)}">${proz(x.pruefung.ertrag)}</td>
           <td class="r ${klasse(x.pruefung.haltenErtrag)}">${proz(x.pruefung.haltenErtrag)}</td>
@@ -94,11 +93,7 @@
       </table></div>
       <small class="hint">Sortiert nach dem <b>Unterschied zum Halten</b>, nicht nach dem Ertrag: Ein Fonds, der
         20 Prozent macht, während seine Papiere von allein 30 Prozent gestiegen sind, hat nichts geleistet.
-        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.${
-        mit.every(x => x.takt !== TAKT_AGENT)
-          ? ' <b>Keiner dieser Fonds lässt sich kaufen:</b> Alle sind in feineren Takten gerechnet, und ein '
-            + 'Agent im Spiel schaut einmal am Tag nach. Öffne einen und drück auf „Mit Tagestakt neu rechnen“.'
-          : ''}</small>
+        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.</small>
     </div>`;
   }
 
@@ -144,33 +139,6 @@
 
   function kaufBlock(f, papiere, imMarkt) {
     if (!kann('fondskaufen')) return '';
-
-    // Geht nicht? Dann steht hier, warum – an der Stelle, an der sonst der Kaufbogen stünde.
-    //
-    // Bis zum 25.12.2026 gab dieser Zweig schlicht einen leeren Text zurück: Der Kaufbogen fehlte
-    // ersatzlos, und die Begründung stand ganz unten, hinter einer langen Tabelle. Ein Nutzer hat
-    // den Reiter gefunden und trotzdem nicht kaufen können, ohne zu sehen warum. Eine Stelle, an
-    // der etwas Erwartetes fehlt, muss sagen was fehlt – sonst sucht der Mensch den Fehler bei
-    // sich.
-    if (f.takt !== TAKT_AGENT)
-      return `<div class="probe-kopf" style="margin-top:14px">
-        <b>Dieser Fonds lässt sich nicht kaufen</b> – er ist im Takt „${esc(f.taktName || f.takt)}“
-        gerechnet. Ein Agent im laufenden Spiel schaut <b>einmal am Tag</b> nach, immer auf Tageskerzen.
-        Ein Lernfenster von ${nf(0).format(papiere[0]?.lernfenster || 0)} Takten hieße dort
-        ${nf(0).format(papiere[0]?.lernfenster || 0)} Börsentage statt „${esc(f.taktName || f.takt)}“ –
-        also etwas ganz anderes. Die feineren Takte sind zum Ausprobieren da, nicht zum Übernehmen.
-        <div class="btns" style="margin-top:10px">
-          <button class="btn" data-fo-umrechnen="${esc(f.id)}">Im Tagestakt neu rechnen und aufheben</button>
-          <button class="btn ghost" data-fo-tagestakt="${esc(f.id)}">Nur ins Training laden</button>
-        </div>
-        <small class="hint">Der erste Knopf nimmt dieselben ${papiere.length} Wertpapiere und denselben
-          Zeitraum, rechnet alles im Tagestakt neu durch, hebt das Ergebnis als <b>neuen</b> Fonds auf und
-          öffnet gleich dessen Kaufbogen. Das dauert einen Moment. Dieser Fonds hier bleibt bestehen –
-          dann stehen beide nebeneinander und du siehst, was der Taktwechsel gekostet oder gebracht hat.
-          Dass andere Zahlen herauskommen, ist sicher: Im Tagestakt fällt viel weniger Gebühr an und der
-          Kurs läuft je Takt viel weiter. Der zweite Knopf lädt nur das Formular, wenn du vorher noch
-          etwas ändern willst.</small>
-      </div>`;
 
     if (f.laeuft) {
       const st = stand(f);
@@ -370,8 +338,13 @@
       ${kaufBlock(f, papiere, imMarkt)}
 
       <div class="btns" style="margin-top:14px">
-        ${!kann('fondskaufen') && f.takt === TAKT_AGENT
+        ${!kann('fondskaufen')
           ? `<button class="btn" data-fo-agenten="${esc(f.id)}">Agenten anlegen (${papiere.length})</button>`
+          : ''}
+        ${f.takt !== TAKT_AGENT
+          ? `<button class="btn ghost" data-fo-umrechnen="${esc(f.id)}"
+              title="Dieselben Papiere und denselben Zeitraum im Tagestakt neu durchrechnen und als neuen Fonds aufheben"
+              >Im Tagestakt neu rechnen</button>`
           : ''}
         <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Schnell-Training laden</button>
         ${papiere.map(q => `<button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="${esc(q.symbol)}"
@@ -379,11 +352,15 @@
             papiere.length > 1 ? ': ' + esc(q.name || q.symbol) : ''}</button>`).join('')}
         <button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button>
       </div>
-      <small class="hint">${f.takt === TAKT_AGENT
-        ? 'Gekauft wird je Wertpapier ein Agent mit seiner eigenen Einstellung; zusammen sind sie der Fonds.'
-        : `Aus dem Takt „${esc(f.taktName || f.takt)}“ lässt sich kein Fonds kaufen: Der Agent im laufenden `
-          + 'Spiel lernt immer auf Tageskerzen, ein Lernfenster bedeutete dort etwas ganz anderes. Lad den '
-          + 'Fonds ins Schnell-Training und rechne ihn mit Tagestakt neu.'}
+      <small class="hint">Gekauft wird je Wertpapier ein Agent mit seiner eigenen Einstellung; zusammen
+        sind sie der Fonds.${f.takt === TAKT_AGENT ? '' : ` Jeder von ihnen denkt im Takt „${
+          esc(f.taktName || f.takt)}“ – genau dem, in dem hier gerechnet wurde. Ein Lernfenster von ${
+          nf(0).format(papiere[0]?.lernfenster || 0)} Takten heißt dort dasselbe wie hier. Nachgeschaut wird
+        trotzdem fortlaufend; der Takt sagt, wie grob der Lerner die Welt sieht, nicht wie oft er hinsieht.`}
+        ${f.takt !== TAKT_AGENT
+          ? '<br>Der Kursdienst reicht in feinen Takten weniger weit zurück als im Tagestakt. Lernt ein '
+            + 'Agent deshalb zu wenig, steht das bei ihm als Hinweis – dann hilft „Im Tagestakt neu rechnen“.'
+          : ''}
         ${f.umschichtung && f.umschichtung !== 'getrennt'
           ? '<br><b>Zur Umschichtung:</b> Angelegte Agenten schichten nicht um – jeder bekommt seinen eigenen '
             + 'Einsatz und bleibt dabei. Das entspricht „Jedem sein Topf“. Die gefundene Umschichtung musst du '

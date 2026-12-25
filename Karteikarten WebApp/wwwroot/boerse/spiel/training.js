@@ -1131,6 +1131,9 @@
         art: 'q',
         // Ohne die Kauffreude handelte der echte Agent anders als das Training, das ihn empfohlen hat.
         kauffreude: r.kaufFreude ?? 0,
+        // Und ohne den Takt hieße das Lernfenster beim Agenten etwas anderes als hier: 800 Takte
+        // im Stundentraining sind rund vier Monate, 800 Börsentage wären gut drei Jahre.
+        takt: r.takt || '1d',
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');

@@ -221,6 +221,14 @@ public sealed class BoersenAgent
     /// </summary>
     public string Art { get; set; } = "saetze";
 
+    /// <summary>
+    /// Der Takt, in dem der Lerner dieses Agenten denkt: „1d“, „60m“, „4h“ … Leer heißt Tagestakt,
+    /// und genau das sind alle Agenten, die es vor dem 25.12.2026 schon gab – für sie ändert sich
+    /// nichts. Gesetzt wird er beim Kauf eines Fonds, aus dem Takt des Trainings; nur wenn beide
+    /// gleich sind, bedeutet ein Lernfenster von 2400 Takten hier dasselbe wie dort.
+    /// </summary>
+    public string Takt { get; set; } = "";
+
     /// <summary>Einstellungen des Q-Lerners.</summary>
     public BoersenQLernen Q { get; set; } = new();
 

@@ -204,6 +204,10 @@
               <div class="satz">${esc(a.q?.lage || '')}${a.q?.werte ? ` · ${a.q.werte.map(x => nf(2, 3).format(x)).join(' / ')}`
                 + ` · ${nf(0).format(a.q.besuche || 0)} Besuche` : ''}</div>
               <div class="satz">${nf(0).format(a.q?.lagen || 0)} Lagen gelernt${a.q?.gelernt ? ', zuletzt ' + dt(a.q.gelernt, false) : ''}</div>
+              ${a.takt && a.takt !== '1d'
+                ? `<div class="satz">Takt <b>${esc(taktName(a.takt))}</b> – ein Lernschritt ist hier ${
+                    esc(taktName(a.takt))}, nicht ein Börsentag. Nachgeschaut wird trotzdem fortlaufend.</div>`
+                : ''}
             </div>${(a.regeln || []).filter(r => r.side === 'sell').length ? '<div class="sub muted">Notbremse:</div>' : ''}
             ${(a.regeln || []).filter(r => r.side === 'sell').map(r => regelZeile(a, r)).join('')}`
             : ((a.regeln || []).map(r => regelZeile(a, r)).join('') || '<span class="muted">keine Sätze</span>')}</td>
@@ -590,6 +594,17 @@
   }
 
   /* ───────── Q-Lerner: Einstellungsblock ───────── */
+  /* „60m“ → „1 Stunde“, „4h“ → „4 Stunden“. Dieselben Namen wie im Schnell-Training; der Nutzer
+     soll am Agenten denselben Takt wiedererkennen, den er dort eingestellt hat. */
+  const TAKTNAMEN = { '5m': '5 Minuten', '15m': '15 Minuten', '60m': '1 Stunde', '1d': '1 Tag',
+    '1wk': '1 Woche', '1mo': '1 Monat' };
+  function taktName(t) {
+    if (TAKTNAMEN[t]) return TAKTNAMEN[t];
+    const m = /^(\d{1,3})(h|d)$/.exec(String(t || ''));
+    if (!m) return t || '1 Tag';
+    return m[1] + (m[2] === 'h' ? ' Stunden' : ' Tage');
+  }
+
   const QVORGABE = { lernfenster: 500, episoden: 150, neuAlle: 20 };
 
   // Fertige Einstellungen für den Q-Lerner. Die Zahlen stammen aus Probeläufen auf echten

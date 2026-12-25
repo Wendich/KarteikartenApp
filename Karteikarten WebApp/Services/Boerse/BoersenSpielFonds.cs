@@ -257,6 +257,11 @@ public sealed partial class BoersenSpiel
                     RefPrice = bezug,
                     RefAt = jetzt,
                     Art = "q",
+                    // Der Agent denkt im Takt seines Fonds. Vorher lernte jeder Agent auf
+                    // Tageskerzen, und ein Fonds aus einem feineren Takt war deshalb gar nicht
+                    // kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte dort 2400 Börsentage
+                    // geheißen – zehn Jahre statt vier Monaten.
+                    Takt = f.Takt,
                     Amount = jeStufe,
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),

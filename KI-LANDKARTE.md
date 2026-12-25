@@ -2165,6 +2165,38 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Agenten denken im Takt ihres Fonds (25. Dezember 2026)
+
+Bis hierher lernte **jeder** Agent auf Tageskerzen (`TageskerzenAsync`). Ein Fonds aus einem
+feineren Takt war deshalb nicht kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte beim Agenten
+2400 Börsentage geheißen – zehn Jahre statt vier Monaten. Da das Schnell-Training seit dem
+24.12.2026 die Takte selbst durchprobiert und fast immer einen feinen wählt, baute die Automatik
+zuverlässig Fonds, die niemand kaufen konnte. Im Depot des Nutzers waren vier von fünf so.
+
+**Der Takt steckte nie im Rhythmus, nur im Lernstoff.** Der Motor (`BoersenMotor`) läuft alle 20
+Sekunden und fragt jeden Agenten; der Takt sagt bloß, wie grob der Lerner die Welt sieht. Deshalb
+war der Umbau klein:
+
+* `BoersenKurse.TaktkerzenAsync(sym, takt)` – die Kursreihe im Takt. Beim Tagestakt wörtlich
+  dasselbe wie vorher, gebündelte Tagestakte („3 Tage“) bündeln die zwischengespeicherte Reihe,
+  nur feine Takte holen eine eigene (Stundenkerzen: rund zwei Jahre, 6550 Stück).
+* `BoersenAgent.Takt` – leer heißt Tagestakt. **Alle Agenten von vorher sind leer**, für sie
+  ändert sich nichts.
+* `QModellAsync` und `ZuversichtAsync` nehmen den Takt, und er steht im Schlüssel des
+  Modellspeichers – sonst bekäme ein umgestellter Agent das Modell des alten Takts.
+* `Haltbar(takt)` statt `ModellGueltig`: In feinen Takten ist das Modell nach einer Stunde alt.
+  Zwischen zehn Minuten und einer Stunde.
+* `TaktOder(...)` liest den Takt nachsichtig – ein kaputter Spielstand darf den Motor nicht für
+  alle anhalten.
+* Die Pause nach dem Ausstieg zählt in Takten statt in Börsentagen. **Nebenbei repariert:** Der
+  Kalenderweg rechnete mit `TagSek * 7/5`, aber `TagSek` zählt die Wochenenden schon mit – die
+  Pause dauerte dort rund vierzig Prozent zu lang.
+* `/api/agent` nimmt jetzt `takt`; das Schnell-Training gibt ihn beim Übernehmen mit.
+
+**Was bleibt:** Der Kursdienst reicht in feinen Takten weniger weit zurück. Passt das Lernfenster
+nicht in die verfügbaren Kerzen, steht das als Hinweis am Agenten – nicht stumm.
+
+
 ## Auto-Sätze: Zeitraum mit Datum (25. Dezember 2026)
 
 Feld 2 der Auto-Sätze kannte nur feste Stufen – halbes Jahr, 1, 2, 3, 5 Jahre –, und **alle enden
