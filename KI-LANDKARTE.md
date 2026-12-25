@@ -1042,6 +1042,16 @@ deployen, dann mergen.
   Notiz), sonst der Stand der Felder; geladen wird nur, was es im Schnell-Training gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
+- **Weitertraining / mehrmals rückwirkend** (`Services/Boerse/BoersenSpielWeiter.cs`, Route
+  `/boerse/api/agent/weitertraining`, Knopf im Schnell-Training-Ergebnis): schneidet den Zeitraum
+  in F+1 gleich lange Teile und geht **anchored walk-forward** vor – für Fenster f wird auf allem
+  davor gesucht und im Fenster f geprüft, F-mal nacheinander. Jedes Fenster startet die Suche bei
+  der Einstellung, die das vorige gefunden hat (das ist das „Weitertrainieren mit den ermittelten
+  Werten“), und darf in bis zu `MaxRunden` Runden nachsuchen: Runde 1 weit (`×0,6 … ×1,7` Lernfenster,
+  `×0,5 … ×2` Durchgänge), spätere Runden eng. **Abgebrochen wird am Suchteil, nie am Prüffenster** –
+  eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr; wer bis zum guten Prüfergebnis
+  weitersucht, würfelt bis zur Sechs. Ergibt „in keinem Fenster besser als Halten“, sagt das Urteil
+  genau das, statt weiterzusuchen. Rechenaufwand: grob das Sechsfache eines gewöhnlichen Trainings.
 - **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
   Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Schnell-Training
   antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der
@@ -1079,6 +1089,12 @@ deployen, dann mergen.
   auf den Cent, Schwelle der Notbremse von beiden Seiten, Obergrenze gegen Klumpen, Teilverkäufe).
   Oberfläche: Feld 1 des Schnell-Trainings nimmt eine **Liste** von Papieren (`T.papiere`,
   `korbZeigen()` in `training.js`); bei einem Papier läuft unverändert `TrainingAsync`.
+- **Die Gebühr, mit der gelernt wird** (`GebuehrAnteil(s, betrag)` in `BoersenSpielAgent.cs`): Der
+  Q-Lerner lernt nur dann, dass Hin und Her Geld kostet, wenn man ihm die **wirkliche Gebühr seiner
+  eigenen Stufe** gibt. Der Parameter ist deshalb Pflicht und muss der Einsatz je Stufe sein – nicht
+  der Gesamteinsatz, nicht ein fester Probebetrag. Früher stand dort fest 1000; bei fünf Papieren
+  mit 10.000 Einsatz (Stufe 500) hielt der Lerner Handeln für halb so teuer und handelte gemessen
+  doppelt so oft. Bei fester Gebühr je Handel ist das der Unterschied zwischen Plus und Minus.
 - **Kurs-Analyse** (`Services/Boerse/BoersenKursAnalyse.cs`, eigene Route
   `/boerse/api/agent/kursanalyse`, außerdem in jeder Trainingsantwort als `analyse`): misst am
   Kursverlauf **eines** Wertpapiers die Eigenschaften, die nachwirken, und leitet daraus Startwerte
@@ -1144,7 +1160,8 @@ deployen, dann mergen.
   die Hilfe `kann(name)`): **wwwroot geht mit dem Merge auf `main` sofort live, der Serverteil erst
   mit `entwicklung.sh deploy`.** In diesem Zwischenraum darf die Seite keine Knöpfe zeigen, hinter
   denen noch nichts steht – sie fragt deshalb nach, statt zu raten (`kann('vorlagen')`,
-  `kann('kursanalyse')`, `kann('korbtraining')`, `kann('fonds')`). Neue Namen dort eintragen,
+  `kann('kursanalyse')`, `kann('korbtraining')`, `kann('fonds')`, `kann('weitertraining')`). Neue
+  Namen dort eintragen,
   sobald eine Oberfläche sie braucht; alte nie entfernen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)

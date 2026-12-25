@@ -14,7 +14,7 @@
   const T = {
     papiere: [{ symbol: 'SOL-USD', name: 'Solana USD' }],
     jahre: 2, charakter: 'auto', takt: '1d',
-    laeuft: false, ergebnis: null, korb: null,
+    laeuft: false, ergebnis: null, korb: null, weiter: null,
   };
   /// Das erste (bei einem Papier: das einzige) der gewählten Wertpapiere.
   const erstes = () => T.papiere[0] || null;
@@ -544,8 +544,19 @@
      <div class="sub">${unten}</div></div>`;
 
   function abschnitt(titel, a, r, hinweis, extra = '') {
+    // „Nur halten“ legt das ganze Startguthaben an. Darf der Lerner weniger einsetzen, kann er in
+    // einem steigenden Markt gar nicht mitkommen – das muss dastehen, sonst hält man das für
+    // Versagen des Lerners.
+    // Beim Korb ist „einsatz“ schon die Summe für alle Papiere, beim einzelnen der Betrag je Stufe.
+    const imMarkt = Array.isArray(r.papiere) ? r.einsatz : r.einsatz * r.stufen;
+    const wenigerGeld = imMarkt < r.start * 0.999;
     return `<h3 class="probe-h3">${esc(titel)}</h3>
-      <p class="muted" style="margin:-6px 0 10px">${hinweis}</p>
+      <p class="muted" style="margin:-6px 0 10px">${hinweis}${wenigerGeld
+        ? ` <b>Zum Vergleich:</b> „Nur halten“ legt das <i>ganze</i> Startguthaben von
+          ${money(r.start, r.waehrung)} an, dein Lerner darf aber höchstens ${money(imMarkt, r.waehrung)}
+          einsetzen (Feld 5). Allein dadurch kann er in einem steigenden Markt nicht mitkommen – willst du
+          sie wirklich vergleichen, setz Feld 5 auf das Startguthaben.`
+        : ''}</p>
       <div class="probe-karten">
         ${karte('Aus ' + money(r.start, r.waehrung) + ' wurden', money(a.endwert, r.waehrung),
           proz(a.ertrag), klasse(a.ertrag))}
@@ -632,6 +643,18 @@
       <small class="hint"><b>Nimm den Prüfteil</b> – diesen Abschnitt hat die Auswahl nie gesehen. Weichen die
         Zahlen vom Prüfteil oben ab, gilt die aus dem Probelauf: Sie stammt aus der genaueren Rechnung.</small>
 
+      ${kann('weitertraining') ? `<h3 class="probe-h3">Mehrmals rückwirkend prüfen</h3>
+        <p class="muted" style="margin:-6px 0 10px">Der Prüfteil oben ist <b>eine</b> Stichprobe – ob die
+          Einstellung etwas taugt oder im letzten Drittel Glück hatte, kann er nicht unterscheiden. „Mehrmals
+          rückwirkend“ schneidet den Zeitraum in mehrere Fenster und geht Fenster für Fenster so vor, wie man es
+          in Wirklichkeit müsste: für Fenster 2 nur auf Fenster 1 suchen und auf Fenster 2 prüfen, für Fenster 3
+          auf 1+2 suchen und auf 3 prüfen, und so weiter. In jedem Fenster darf dabei <b>mit den gefundenen
+          Werten weitergesucht</b> werden – jede Runde enger um den bisherigen Sieger herum.</p>
+        <div class="btns"><button class="btn" id="trWeiter">Mehrmals rückwirkend trainieren</button></div>
+        <small class="hint">Das rechnet ein Vielfaches des gewöhnlichen Trainings und dauert entsprechend.
+          Abgebrochen wird eine Runde, sobald sie auf dem <b>Suchteil</b> das Halten schlägt – nie anhand des
+          Prüffensters, denn eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr.</small>` : ''}
+
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
         ${kann('fonds') ? '<button class="btn ghost" id="trFonds">Als Fonds aufheben</button>' : ''}
@@ -649,6 +672,7 @@
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
+    if ($('#trWeiter')) $('#trWeiter').onclick = weiterTraining;
     if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);
     if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
     $('#trProbePruef').onclick = () => probelauf(true);
@@ -699,6 +723,84 @@
       await refresh();
       setView('agent');
     } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
+  /* ───────── Mehrmals rückwirkend trainieren ─────────
+     Server: Services/Boerse/BoersenSpielWeiter.cs. Der Zeitraum wird in Fenster geschnitten; für
+     jedes Fenster wird nur auf der Zeit davor gesucht (in mehreren Runden, enger werdend) und dann
+     im Fenster geprüft. Jede Prüfzahl ist damit ungesehen – aber es gibt mehrere davon, und erst
+     daraus wird ein Urteil. */
+  async function weiterTraining() {
+    const r = T.ergebnis;
+    if (!r || T.laeuft) return;
+    T.laeuft = true;
+    $('#trWeiter').disabled = true;
+    $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="muted">Mehrmals rückwirkend trainieren:
+      Für jedes Fenster wird neu gesucht und geprüft. Das dauert ein Vielfaches des gewöhnlichen
+      Trainings.</p></div>`;
+    try {
+      const w = await api.post('/api/agent/weitertraining', {
+        symbol: r.symbol, jahre: T.jahre, takt: T.takt,
+        start: r.start, einsatz: r.einsatz * r.stufen,
+        verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
+        lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
+        runden: 2, fenster: 4,
+      });
+      T.weiter = w;
+      weiterZeigen(w);
+    } catch (e) {
+      $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+    } finally {
+      T.laeuft = false;
+      if ($('#trWeiter')) $('#trWeiter').disabled = false;
+    }
+  }
+
+  function weiterZeigen(w) {
+    const gut = w.besser === w.fenster;
+    $('#trAnalyseErgebnis').innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>Mehrmals rückwirkend: ${esc(w.name || w.symbol)}</h2>
+        <span class="muted">${w.fenster} Fenster · Takt ${esc(w.taktName)} ·
+          ${dt(w.von, false)} bis ${dt(w.bis, false)}</span></div>
+
+      <div class="probe-karten">
+        ${karte('Besser als Halten in', `${w.besser} von ${w.fenster}`, 'Fenstern',
+          gut ? 'pos' : w.besser === 0 ? 'neg' : '')}
+        ${karte('Im Mittel gegenüber Halten', proz(w.mittel), 'Prozentpunkte je Fenster', klasse(w.mittel))}
+        ${karte('Gesucht wurde ab', `${nf(0).format(w.startLernfenster)} / ${nf(0).format(w.startEpisoden)}`,
+          'Lernfenster / Durchgänge aus dem Training')}
+        ${karte('Zuletzt gefunden', `${nf(0).format(w.gewaehlt.lernfenster)} / ${nf(0).format(w.gewaehlt.episoden)}`,
+          'mit dieser Einstellung würdest du weiterarbeiten')}
+      </div>
+
+      <p class="${gut ? 'pos' : w.besser === 0 ? 'neg' : 'muted'}" style="font-weight:600;margin:14px 0 10px">
+        ${esc(w.urteil)}</p>
+
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Fenster</th><th>Gesucht auf</th><th class="r">Suchteil</th><th class="r">Geprüft im Fenster</th>
+          <th class="r">nur halten</th><th class="r">Unterschied</th><th class="r">Handel</th></tr>
+        ${w.ergebnisse.map(x => `<tr${x.besser ? ' class="gewaehlt"' : ''}>
+          <td><b>${x.nummer}</b> ${dt(x.von, false)}–${dt(x.bis, false)}<br>
+            <span class="muted">${nf(0).format(x.takte)} Takte · Lernfenster ${nf(0).format(x.lernfenster)},
+            ${nf(0).format(x.episoden)} Durchgänge${x.runden > 1 ? `, ${x.runden} Runden` : ''}</span></td>
+          <td class="muted">${dt(x.suchVon, false)}–${dt(x.suchBis, false)}<br>
+            ${nf(0).format(x.suchTakte)} Takte</td>
+          <td class="r ${klasse(x.suchErtrag - x.suchHalten)}">${proz(x.suchErtrag)}<br>
+            <span class="muted">halten ${proz(x.suchHalten)}</span></td>
+          <td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b><br>
+            <span class="muted">${money(x.endwert, w.waehrung)}</span></td>
+          <td class="r ${klasse(x.haltenErtrag)}">${proz(x.haltenErtrag)}</td>
+          <td class="r ${klasse(x.ertrag - x.haltenErtrag)}"><b>${proz(x.ertrag - x.haltenErtrag)}</b>
+            ${x.besser ? ' ✓' : ''}</td>
+          <td class="r">${nf(0).format(x.kaeufe + x.verkaeufe)}<br>
+            <span class="muted">${x.notbremsen} Notbremsen</span></td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Die Spalte <b>Suchteil</b> zeigt, was die Einstellung auf der Zeit <i>vor</i> dem Fenster
+        gebracht hat – darauf wurde sie ausgesucht, diese Zahl ist also geschönt. Die Spalte <b>Geprüft im
+        Fenster</b> hat die Auswahl nie gesehen. Nur wenn in den meisten Fenstern ein ✓ steht, hat der Lerner
+        wirklich etwas gekonnt und nicht bloß einmal Glück gehabt.</small>
+    </div>`;
+    $('#trAnalyseErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* ───────── Fonds ─────────

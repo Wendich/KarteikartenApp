@@ -479,6 +479,36 @@
             aufgehoben. So ermittelst du für ein bestimmtes Wertpapier belastbare Werte, statt dem ersten
             Trainingsergebnis zu glauben.</td></tr>
         </table>
+        <h3 class="hilfe-h3">Mehrmals rückwirkend trainieren – und was dabei verboten bleibt</h3>
+        <p class="muted">Der Prüfteil ist <b>eine</b> Stichprobe. Ob eine Einstellung etwas taugt oder im letzten
+          Drittel Glück hatte, lässt sich daran nicht unterscheiden. Der Knopf <b>„Mehrmals rückwirkend
+          trainieren“</b> unter dem Ergebnis schneidet den Zeitraum deshalb in mehrere Fenster und geht Fenster
+          für Fenster so vor, wie man es in Wirklichkeit auch müsste:</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Fenster</th><th>Gesucht wird auf</th><th>Geprüft wird auf</th></tr>
+          <tr><td>1</td><td>dem ersten Fünftel</td><td>dem zweiten Fünftel</td></tr>
+          <tr><td>2</td><td>den ersten zwei Fünfteln</td><td>dem dritten</td></tr>
+          <tr><td>3</td><td>den ersten drei Fünfteln</td><td>dem vierten</td></tr>
+          <tr><td>4</td><td>den ersten vier Fünfteln</td><td>dem Rest</td></tr>
+        </table>
+        <p class="muted">Jede Prüfzahl stammt so aus einem Abschnitt, den die Auswahl nie gesehen hat – aber es
+          gibt <b>mehrere</b> davon. Erst daraus wird ein Urteil: „in drei von vier Fenstern besser als Halten“
+          sagt etwas, „im letzten Drittel besser“ sagt wenig. In jedem Fenster darf dabei <b>mit den gefundenen
+          Werten weitergesucht</b> werden: Runde 1 probiert die Nachbarschaft weit aus, jede weitere Runde enger
+          um den bisherigen Sieger. Jedes Fenster fängt dort an, wo das vorige aufgehört hat.</p>
+        <p class="muted"><b>Abgebrochen wird am Suchteil, nie am Prüffenster.</b> Das ist die eine Regel, an der
+          hier nicht gerüttelt wird, und sie ist der Grund, warum dem Ergebnis überhaupt zu trauen ist: Eine Zahl,
+          auf die hin gesucht wurde, ist keine Prüfung mehr. Wer so lange weitersucht, bis das Prüffenster besser
+          aussieht als Halten, würfelt so lange, bis die Sechs kommt, und gibt die Sechs dann als Können aus –
+          <i>irgendeine</i> Einstellung sieht in der Vergangenheit immer gut aus. Steht am Ende „in keinem Fenster
+          besser als Halten“, dann ist das die Antwort auf die Frage und kein Grund, weiterzusuchen: Bei diesem
+          Papier, in diesem Takt und in diesem Zeitraum war Kaufen und Liegenlassen besser.</p>
+        <p class="muted"><b>Ein Hinweis zum Vergleich mit „nur halten“:</b> Der legt immer das <i>ganze</i>
+          Startguthaben an. Steht in Feld 5 weniger, als in Feld 4 vorhanden ist, kann der Lerner in einem
+          steigenden Markt gar nicht mitkommen – nicht weil er schlecht ist, sondern weil er weniger Geld im
+          Markt hat. Das Ergebnis sagt es dazu; willst du beide wirklich vergleichen, setz Feld 5 auf das
+          Startguthaben.</p>
+
         <h3 class="hilfe-h3">Mehrere Wertpapiere auf einmal: das Korb-Training</h3>
         <p class="muted">Stehen in Feld 1 zwei bis sechs Wertpapiere, läuft statt des Einzel-Trainings das
           <b>Korb-Training</b> (<code>Services/Boerse/BoersenSpielKorb.cs</code>). Jedes Papier behält seinen
