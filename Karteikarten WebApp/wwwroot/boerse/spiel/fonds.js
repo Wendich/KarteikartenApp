@@ -70,6 +70,9 @@
     alle('tagestakt', id => laden(id, true));
     alle('umrechnen', id => umrechnen(id));
     alle('as', (id, b) => zuAutoSaetzen(id, b.dataset.foSym));
+    alle('aendern', id => aendernZeigen(id));
+    alle('aendernab', id => aendernSenden(id));
+    alle('aendernzu', id => { const z = $('#foAendern-' + id); if (z) z.innerHTML = ''; });
     alle('weg', id => loeschen(id));
     alle('kaufen', id => fondsKaufen(id));
     alle('stop', id => fondsStoppen(id));
@@ -395,8 +398,11 @@
         ${papiere.map(q => `<button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="${esc(q.symbol)}"
           title="Zeitraum und Takt dieses Fonds in den Reiter Auto-Sätze übernehmen">Auto-Sätze${
             papiere.length > 1 ? ': ' + esc(q.name || q.symbol) : ''}</button>`).join('')}
+        ${kann('fondsbearbeiten') ? `<button class="btn ghost" data-fo-aendern="${esc(f.id)}"
+          >Bearbeiten</button>` : ''}
         <button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button>
       </div>
+      <div id="foAendern-${esc(f.id)}"></div>
       <small class="hint">Gekauft wird je Wertpapier ein Agent mit seiner eigenen Einstellung; zusammen
         sind sie der Fonds.${f.takt === TAKT_AGENT ? '' : ` Jeder von ihnen denkt im Takt „${
           esc(f.taktName || f.takt)}“ – genau dem, in dem hier gerechnet wurde. Ein Lernfenster von ${
@@ -521,6 +527,133 @@
     };
     if (!hin()) requestAnimationFrame(hin);
   };
+
+  /* ───────── Einen Fonds nachträglich ändern ─────────
+
+     Zwei Fälle, und der Unterschied ist wichtig genug, um ihn im Formular zu zeigen:
+
+     Vor dem Kauf ist der Fonds nur ein Zettel – da lässt sich alles Sinnvolle ändern.
+
+     Im Betrieb hängen an ihm Agenten mit offenen Positionen. Dann gehen nur die Regeln, die ein
+     Agent von Takt zu Takt ohnehin neu liest, und sie werden in einem Zug auch IN die Agenten
+     geschrieben. Sonst stünde im Fonds etwas anderes als das, wonach gehandelt wird – das wäre
+     schlimmer als gar keine Änderung. Einsatz, Stufenzahl, Rasterweite und Stufenprofil bleiben
+     gesperrt: Der Einsatz steckt in offenen Positionen, das Raster in den gelernten Tabellen.
+
+     Die Wertpapiere selbst lassen sich nie tauschen. An ihnen hängen die Zahlen aus dem Training;
+     tauscht man eines aus, stünden darüber weiter die Zahlen eines Laufs, der es nie gesehen hat.
+     Dann löge der Fonds über sich selbst. Dafür gibt es „Ins Schnell-Training laden“. */
+  function aendernZeigen(id) {
+    const f = liste().find(x => x.id === id);
+    const ziel = $('#foAendern-' + id);
+    if (!f || !ziel) return;
+    if (ziel.innerHTML) { ziel.innerHTML = ''; return; }
+    const laeuft = !!f.laeuft || (f.agentIds || []).length > 0;
+    const z = (x, v) => (x === undefined || x === null ? v : x);
+    ziel.innerHTML = `<div class="lernbox" style="margin:10px 0 0">
+      <p style="margin:0 0 8px"><b>${esc(f.name)} bearbeiten.</b>
+        ${laeuft
+          ? `Dieser Fonds <b>läuft</b>. Änderbar sind deshalb nur die Regeln, die seine
+             ${nf(0).format((f.agentIds || []).length)} Agenten ohnehin bei jedem Takt neu lesen –
+             und sie werden sofort auch in die Agenten geschrieben. Einsatz, Stufenzahl,
+             Rasterweite, Stufenprofil und Verlustgrenze bleiben gesperrt: Der Einsatz steckt in
+             offenen Positionen, das Raster in den gelernten Tabellen, und die Verlustgrenze ist
+             bei jedem Agenten eine eigene Regel.`
+          : 'Noch nicht gekauft – hier lässt sich alles Sinnvolle ändern.'}</p>
+      <div class="row2">
+        <label class="field"><span>Name</span>
+          <input id="foNa-${esc(f.id)}" type="text" maxlength="60" value="${esc(f.name || '')}"></label>
+        ${laeuft
+          ? `<div class="field"><span>Verlustgrenze</span>
+              <p class="muted" style="margin:4px 0 0">${nf(2).format(f.verlust || 0)} % –
+              <b>im Betrieb hier nicht änderbar.</b> Bei einem laufenden Agenten ist die Notbremse
+              keine Zahl, sondern eine eigene Regel, die ihre Treffer mitzählt und im Reiter
+              „KI-Agent“ von Hand geändert worden sein kann. Sie von hier aus zu überschreiben
+              würfe beides weg. Ändere sie beim Agenten selbst.</p></div>`
+          : `<label class="field"><span>Verlustgrenze (0 = aus)</span>
+              <input id="foVl-${esc(f.id)}" type="number" min="0" max="90" step="0.5" value="${z(f.verlust, 0)}">
+              <small class="muted">Prozent unter dem Einstand</small></label>`}
+      </div>
+      <div class="row2">
+        <label class="field"><span>Beim Verkaufen höchstens</span>
+          <input id="foVa-${esc(f.id)}" type="number" min="1" max="100" step="1" value="${z(f.verkaufAnteil, 100)}">
+          <small class="muted">Prozent des Bestands</small></label>
+        <label class="field"><span>Kauffreude</span>
+          <input id="foKf-${esc(f.id)}" type="number" min="0" max="100" step="1" value="${z(f.kaufFreude, 0)}">
+          <small class="muted">0 = aus</small></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Mindesthaltedauer</span>
+          <input id="foMh-${esc(f.id)}" type="number" min="0" max="2000" step="1" value="${z(f.mindestHalten, 0)}">
+          <small class="muted">Takte, 0 = keine</small></label>
+        <label class="field"><span>Sturmwarnung</span>
+          <input id="foSf-${esc(f.id)}" type="number" min="0" max="10" step="0.25" value="${z(f.sturmFaktor, 0)}">
+          <small class="muted">Vielfaches der üblichen Bewegung, 0 = aus</small></label>
+      </div>
+      <label class="zeile"><input type="checkbox" id="foSr-${esc(f.id)}" ${f.sturmRaus ? 'checked' : ''}>
+        <span>Im Sturm auch aussteigen (sonst nur nicht einsteigen)</span></label>
+      ${laeuft ? '' : `<div class="row2" style="margin-top:6px">
+        <label class="field"><span>Startguthaben</span>
+          <input id="foSt-${esc(f.id)}" type="number" min="100" step="100" value="${z(f.start, 10000)}"></label>
+        <label class="field"><span>Einsatz je Stufe</span>
+          <input id="foEi-${esc(f.id)}" type="number" min="1" step="1" value="${z(f.einsatz, 0)}"></label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Stufenzahl</span>
+          <input id="foSz-${esc(f.id)}" type="number" min="1" max="8" step="1" value="${z(f.stufen, 1)}"></label>
+        <label class="field"><span>Rasterweite</span>
+          <input id="foRw-${esc(f.id)}" type="number" min="0.1" max="6" step="0.05" value="${z(f.rasterWeite, 1)}">
+          <small class="muted">Ändert, welche Tabellen der Agent beim Kauf lernt</small></label>
+      </div>`}
+      <label class="field" style="margin-top:6px"><span>Notiz</span>
+        <input id="foNo-${esc(f.id)}" type="text" maxlength="400" value="${esc(f.notiz || '')}"></label>
+      <div class="btns" style="margin-top:10px">
+        <button class="btn" data-fo-aendernab="${esc(f.id)}">Änderungen übernehmen</button>
+        <button class="btn ghost" data-fo-aendernzu="${esc(f.id)}">Abbrechen</button>
+      </div>
+      <small class="hint">Die <b>Wertpapiere</b> lassen sich hier nicht tauschen. An ihnen hängen die
+        Zahlen aus dem Training – tauschtest du eines aus, stünden darüber weiter die Zahlen eines
+        Laufs, der es nie gesehen hat, und der Fonds löge über sich selbst. Für eine andere Mischung
+        nimm „Ins Schnell-Training laden“ und rechne neu.</small>
+    </div>`;
+    verdrahten(ziel);
+  }
+
+  async function aendernSenden(id) {
+    const f = liste().find(x => x.id === id);
+    if (!f) return;
+    const laeuft = !!f.laeuft || (f.agentIds || []).length > 0;
+    const num = (sel, fallback) => {
+      const el = $(sel);
+      if (!el) return undefined;
+      const v = parseFloat(String(el.value).replace(',', '.'));
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const daten = {
+      id,
+      name: ($('#foNa-' + id)?.value || '').trim() || f.name,
+      notiz: $('#foNo-' + id)?.value || '',
+      verkaufAnteil: num('#foVa-' + id, f.verkaufAnteil),
+      kauffreude: num('#foKf-' + id, f.kaufFreude),
+      mindestHalten: num('#foMh-' + id, f.mindestHalten),
+      sturmFaktor: num('#foSf-' + id, f.sturmFaktor),
+      sturmRaus: !!$('#foSr-' + id)?.checked,
+    };
+    // Die gesperrten Felder gar nicht erst mitschicken, wenn er läuft: Der Server weist eine
+    // Anfrage, die sie enthält, zurück – und zwar absichtlich, damit nichts still verschluckt wird.
+    if (!laeuft) {
+      daten.verlust = num('#foVl-' + id, f.verlust);
+      daten.start = num('#foSt-' + id, f.start);
+      daten.einsatz = num('#foEi-' + id, f.einsatz);
+      daten.stufen = num('#foSz-' + id, f.stufen);
+      daten.rasterWeite = num('#foRw-' + id, f.rasterWeite);
+    }
+    try {
+      const r = await api.post('/api/agent/fonds/bearbeiten', daten);
+      await refresh();
+      toast(`${r.name} geändert`, r.hinweis || 'Übernommen', 'ok');
+    } catch (e) { toast('Nicht geändert', e.message, 'err'); }
+  }
 
   async function loeschen(id) {
     const f = liste().find(x => x.id === id);

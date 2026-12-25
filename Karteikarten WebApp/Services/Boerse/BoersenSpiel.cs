@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten"];
 
     private sealed class Eintrag
     {

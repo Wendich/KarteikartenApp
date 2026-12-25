@@ -2356,6 +2356,36 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Fonds bearbeiten (25. Dezember 2026)
+
+**Vom Nutzer gewünscht.** `FondsBearbeitenAsync` in `BoersenSpielFonds.cs`, Endpunkt
+`/agent/fonds/bearbeiten`, Knopf „Bearbeiten“ je Fondskarte mit aufklappbarem Formular.
+Fähigkeit `fondsbearbeiten` in `BoersenSpiel.Koennen`.
+
+**Löschen gab es schon** — serverseitig samt der richtigen Weigerung bei laufenden Fonds, und der
+Knopf stand auch in der Oberfläche. Es fehlte nur das Bearbeiten.
+
+Drei Gruppen, und die Grenzen sind der eigentliche Inhalt dieser Arbeit:
+
+1. **Immer änderbar:** Name, Notiz, Verkaufsanteil, Kauffreude, Mindesthaltedauer, Sturmwarnung,
+   Modus. Das sind Dinge, die ein Agent bei jedem Takt ohnehin neu liest. Sie werden im selben
+   Zug **in die laufenden Agenten geschrieben** — sonst stünde im Fonds etwas anderes als das,
+   wonach gehandelt wird, und das wäre schlimmer als gar keine Änderung.
+2. **Nur vor dem Kauf:** Startguthaben, Einsatz, Stufenzahl, Rasterweite, Stufenprofil — und
+   **die Verlustgrenze**. Die ersten stecken in offenen Positionen bzw. in den gelernten
+   Tabellen. Die Verlustgrenze ist der interessante Fall: Beim Agenten ist sie keine Zahl,
+   sondern eine **Regel** (`BoersenAgentSatz`, aus `f.Satz` gelesen), die ihre Treffer mitzählt
+   und im Reiter „KI-Agent“ von Hand geändert worden sein kann. Sie zu überschreiben würfe beides
+   weg; sie *nicht* zu überschreiben ließe den Fonds über seine eigenen Agenten lügen. Ein klares
+   Nein ist besser als beides. (Das war ein Fehler im ersten Entwurf: Dort stand die Verlustgrenze
+   in Gruppe 1, und die Agentennotiz behauptete eine Änderung, die gar nicht stattfand.)
+3. **Nie änderbar:** die Wertpapiere. An ihnen hängen die Zahlen aus dem Training; tauscht man
+   eines aus, stünden darüber weiter die Zahlen eines Laufs, der es nie gesehen hat. Für eine
+   andere Mischung gibt es „Ins Schnell-Training laden“.
+
+Der Server weist eine Anfrage, die ein gesperrtes Feld enthält, **zurück**, statt es still zu
+verschlucken; die Oberfläche schickt es bei laufenden Fonds gar nicht erst mit.
+
 ### „Kaufspanne nach unten muss größer 0 sein“ – zum vierten Mal dieselbe Falle (25. Dezember 2026)
 
 **Vom Nutzer gemeldet**, der Fondskauf scheiterte im Normalfall. `Zahl(..., pflicht: false)` prüft

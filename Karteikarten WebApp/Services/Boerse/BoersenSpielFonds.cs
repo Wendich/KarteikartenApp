@@ -151,6 +151,126 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
+    /// Einen Fonds nachträglich ändern – vor dem Kauf alles Sinnvolle, im Betrieb die Regeln.
+    ///
+    /// <para><b>Was sich NICHT ändern lässt, und warum.</b> Die Wertpapiere selbst nicht. An ihnen
+    /// hängen die gelernten Zahlen aus dem Training (Lernteil, Prüfteil, Lernfenster je Papier) –
+    /// tauscht man ein Papier aus, stünden darüber weiter die Zahlen eines Laufs, der dieses
+    /// Papier nie gesehen hat. Dann log der Fonds über sich selbst. Für eine andere Mischung
+    /// gehört ein neuer Lauf gerechnet; das Schnell-Training trägt einen vorhandenen Fonds dafür
+    /// mit einem Klick ins Formular ein.</para>
+    ///
+    /// <para><b>Im Betrieb</b> ändern sich nur Dinge, die der Agent von Takt zu Takt neu liest:
+    /// Notbremse, Verkaufsanteil, Kauffreude, Mindesthaltedauer, Sturmwarnung, Modus und Name.
+    /// Sie werden in einem Zug auch in die laufenden Agenten geschrieben – sonst stünde im Fonds
+    /// etwas anderes als das, wonach seine Agenten handeln, und das wäre schlimmer als gar keine
+    /// Änderung. Einsatz, Stufenzahl, Rasterweite und Stufenprofil bleiben dagegen gesperrt: Die
+    /// erste Hälfte steckt schon in offenen Positionen, die zweite in den gelernten Tabellen.</para>
+    /// </summary>
+    public async Task<object> FondsBearbeitenAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var id = Text(d, "id");
+        (string, long) auftrag;
+        object antwort;
+        lock (e)
+        {
+            var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+            var agenten = s.Agents.Where(a => a.FondsId == f.Id).ToList();
+            var laeuft = f.Laeuft || agenten.Count > 0;
+
+            // ── Die Regeln, die immer gelten ──
+            if (Text(d, "name") is { Length: > 0 } nm) f.Name = Kurz(nm, 60) ?? f.Name;
+            if (d.ContainsKey("notiz")) f.Notiz = Kurz(Text(d, "notiz"), 400);
+            if (Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) is double va)
+            {
+                if (va is < 1 or > 100) throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
+                f.VerkaufAnteil = Math.Round(va, 1);
+            }
+            if (Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) is double kf)
+                f.KaufFreude = Math.Clamp(kf, 0, 100);
+            if (Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) is double mh)
+                f.MindestHalten = (int)Math.Clamp(mh, 0, 2000);
+            if (Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf)
+                f.SturmFaktor = Math.Clamp(sf, 0, 10);
+            if (d["sturmRaus"] is not null) f.SturmRaus = d["sturmRaus"]!.GetValue<bool>();
+            if (Text(d, "modus") is "auto" or "ask") f.Modus = Text(d, "modus")!;
+
+            // ── Nur vor dem Kauf ──
+            // Die Verlustgrenze steht hier bewusst mit dabei, obwohl der Agent sie von Takt zu Takt
+            // liest: Bei ihm ist sie keine Zahl, sondern eine REGEL (BoersenAgentSatz, aus f.Satz
+            // gelesen). Diese Regeln zählen ihre Treffer mit und können im Reiter „KI-Agent“ von
+            // Hand geändert worden sein. Sie hier zu überschreiben würfe beides weg; sie NICHT zu
+            // überschreiben ließe den Fonds über seine eigenen Agenten lügen. Beides ist schlechter
+            // als ein klares Nein – wer die Notbremse eines laufenden Agenten ändern will, tut das
+            // bei ihm.
+            foreach (var feld in new[] { "verlust", "start", "einsatz", "stufen", "rasterWeite", "stufenprofil" })
+                if (d.ContainsKey(feld) && laeuft)
+                    throw new BoersenFehler($"{f.Name} läuft bereits. Verlustgrenze, Einsatz, Stufenzahl, "
+                        + "Rasterweite und Stufenprofil lassen sich dann nicht mehr über den Fonds ändern – "
+                        + "der Einsatz steckt in offenen Positionen, das Raster in den gelernten Tabellen, und "
+                        + "die Verlustgrenze ist bei jedem Agenten eine eigene Regel mit eigener Trefferzahl. "
+                        + "Ändere sie beim Agenten selbst, oder halte den Fonds an.");
+            if (!laeuft)
+            {
+                if (Zahl(d["verlust"], "Verlustgrenze", pflicht: false, positiv: false) is double vl)
+                {
+                    if (vl is < 0 or > 90)
+                        throw new BoersenFehler("Die Verlustgrenze muss zwischen 0 und 90 Prozent liegen (0 = aus)");
+                    f.Verlust = Math.Round(vl, 2);
+                    // Der Satz ist das, was beim Kauf zur Agentenregel wird – er muss mitwandern.
+                    f.Satz = vl > 0
+                        ? $"Verkaufen, wenn der Kurs {Fmt(vl)} Prozent unter dem Einstand liegt" : "";
+                }
+                if (Zahl(d["start"], "Startguthaben", pflicht: false) is double st)
+                {
+                    if (st is < 100 or > 1e9) throw new BoersenFehler("Das Startguthaben muss zwischen 100 und 1.000.000.000 liegen");
+                    f.Start = Math.Round(st, 2);
+                }
+                if (Zahl(d["einsatz"], "Einsatz", pflicht: false) is double ei)
+                {
+                    if (ei < 1) throw new BoersenFehler("Der Einsatz je Stufe muss mindestens 1 betragen");
+                    f.Einsatz = Math.Round(ei, 2);
+                }
+                if (Zahl(d["stufen"], "Stufenzahl", pflicht: false) is double stz)
+                    f.Stufen = (int)Math.Clamp(stz, 1, 8);
+                if (Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) is double rw)
+                    f.RasterWeite = rw > 0 ? Math.Clamp(rw, 0.1, 6) : 1;
+                if (Text(d, "stufenprofil") is { Length: > 0 } sp)
+                    f.Stufenprofil = BoersenStufen.ProfilOder(sp).Id;
+            }
+
+            // ── Die laufenden Agenten mitziehen ──
+            // Ohne das stünde im Fonds etwas anderes als das, wonach gehandelt wird.
+            foreach (var a in agenten)
+            {
+                a.VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100);
+                a.KaufFreude = f.KaufFreude;
+                a.MindestHalten = f.MindestHalten;
+                a.SturmFaktor = f.SturmFaktor;
+                a.SturmRaus = f.SturmRaus;
+                a.Mode = f.Modus;
+                // Nur nennen, was hier wirklich geändert wurde. Die Notbremse steht absichtlich
+                // nicht dabei – sie ist eine eigene Regel und bleibt unangetastet.
+                AgentNotiz(a, "info", $"Über den Fonds geändert: Verkauf von je {Fmt(f.VerkaufAnteil, 1)} %, "
+                    + $"Kauffreude {Fmt(f.KaufFreude, 0)}, Mindesthaltedauer {f.MindestHalten} Takte, "
+                    + $"Sturmwarnung {Fmt(f.SturmFaktor)}. Die Notbremse blieb unverändert.");
+            }
+            antwort = new
+            {
+                ok = true, id = f.Id, name = f.Name, laeuft,
+                agenten = agenten.Count,
+                hinweis = laeuft
+                    ? $"Geändert – und in {agenten.Count} laufende Agenten übernommen."
+                    : "Geändert.",
+            };
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return antwort;
+    }
+
+    /// <summary>
     /// Merkt sich, dass aus einem Fonds Agenten angelegt wurden. Die Agenten selbst legt die
     /// Oberfläche über den gewöhnlichen Weg an (/boerse/api/agent), einen je Wertpapier – damit für
     /// sie dieselben Prüfungen gelten wie für jeden anderen Agenten und diese Prüfungen nicht an
