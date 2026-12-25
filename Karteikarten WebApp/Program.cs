@@ -1507,6 +1507,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/training", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
+    // Mehrere Papiere auf einmal samt Umschichtung (Services/Boerse/BoersenSpielKorb.cs)
+    boerse.MapPost("/agent/korbtraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
     // Vorlagen: Einstellungen unter einem Namen aufheben (Services/Boerse/BoersenSpielVorlagen.cs)

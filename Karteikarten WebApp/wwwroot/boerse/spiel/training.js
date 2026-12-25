@@ -3,13 +3,25 @@
    Sechs Felder, ein Knopf – die Einstellungen des Q-Lerners sucht der Server selbst
    (Services/Boerse/BoersenSpielTraining.cs) und prüft sie auf einem Abschnitt, den die
    Auswahl nicht gesehen hat.
+
+   Ein Wertpapier oder mehrere: Stehen in Feld 1 zwei bis sechs Papiere, läuft nicht das
+   Einzel-Training, sondern das Korb-Training (Services/Boerse/BoersenSpielKorb.cs). Dann kommt zur
+   Frage „wann kaufen“ die zweite dazu: wohin das Geld geht, wenn mehrere gleichzeitig kaufen
+   wollen – die Umschichtung. Die Felder sind dieselben, nur das Ergebnis sieht anders aus.
    Nutzt die Hilfen aus app.js ($, $$, esc, api, money, px, parseNum, toast, refresh, setView,
    base, cs, nf, dt, S). */
 (() => {
   const T = {
-    symbol: 'SOL-USD', name: 'Solana USD', jahre: 2, charakter: 'auto', takt: '1d',
-    laeuft: false, ergebnis: null,
+    papiere: [{ symbol: 'SOL-USD', name: 'Solana USD' }],
+    jahre: 2, charakter: 'auto', takt: '1d',
+    laeuft: false, ergebnis: null, korb: null,
   };
+  /// Das erste (bei einem Papier: das einzige) der gewählten Wertpapiere.
+  const erstes = () => T.papiere[0] || null;
+  /// Mehr als eines gewählt – dann läuft das Korb-Training.
+  const mehrere = () => T.papiere.length > 1;
+  /// So viele Wertpapiere passen in einen Korb (gleicher Wert in BoersenKorbLauf.MaxKorb).
+  const MAX_KORB = 6;
 
   // Der Takt ist die Aktualisierungsrate: so oft wird der Agent gefragt. Takte, die es beim
   // Kursdienst nicht gibt („4 Stunden“, „3 Tage“), setzt der Server aus kleineren Kerzen zusammen
@@ -55,14 +67,20 @@
         gegen acht feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
         <b>Abschnitt geprüft, den die Auswahl nicht gesehen hat</b>. Nur diese zweite Zahl ist ehrlich: Die erste sagt
         nur, wie gut sich eine Einstellung die Vergangenheit merken konnte.</p>
+      ${kann('korbtraining') ? `<p class="muted" style="margin:0 0 14px"><b>Mehrere Wertpapiere auf einmal:</b>
+        Trag in Feld 1 einfach zwei bis ${MAX_KORB} Papiere ein. Dann bekommt jedes seinen eigenen Lerner, und
+        zusätzlich wird die <b>Umschichtung</b> gesucht – die Regel dafür, wohin das Geld geht, wenn mehrere
+        gleichzeitig kaufen wollen, und ob Geld aus einem Verkauf bei diesem Papier liegen bleibt oder einem
+        anderen zugutekommt. Alles wird über denselben Zeitraum zusammengezählt.</p>` : ''}
 
       <form id="trForm" autocomplete="off" onsubmit="return false">
         ${window.vorlagen?.moeglich() ? window.vorlagen.zeile('tr') : ''}
-        <label class="field"><span>1. Wertpapier</span>
+        <label class="field"><span>1. Wertpapier – oder mehrere für einen Korb</span>
           <div class="search-box">
             <input id="trSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. Solana" autocomplete="off">
             <div class="search-results" id="trTreffer"></div>
           </div>
+          <div class="korb-liste" id="trListe"></div>
           <small class="hint" id="trGewaehlt"></small></label>
 
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
@@ -129,9 +147,8 @@
                 <div class="muted">${esc(x.symbol)}</div></div><div class="m">${esc(x.type)}</div></div>`).join('')
             : '<div class="sr muted">Nichts gefunden</div>';
           $$('#trTreffer .sr[data-s]').forEach(el => el.onclick = () => {
-            T.symbol = el.dataset.s; T.name = el.dataset.n;
+            papierDazu(el.dataset.s, el.dataset.n);
             $('#trTreffer').innerHTML = ''; $('#trSuche').value = '';
-            waehlen();
           });
         } catch (err) { $('#trTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
       }, 280);
@@ -158,7 +175,7 @@
     window.vorlagen.verdrahten('tr',
       () => {
         // Das Ergebnis zählt nur, wenn es zu dem gehört, was gerade oben steht.
-        const r = T.ergebnis && T.ergebnis.symbol === T.symbol ? T.ergebnis : null;
+        const r = !mehrere() && T.ergebnis && T.ergebnis.symbol === erstes()?.symbol ? T.ergebnis : null;
         const verlust = parseNum($('#trVerlust').value) || 15;
         const gesamt = parseNum($('#trEinsatz').value) || 10000;
         const heute = new Date().toISOString().slice(0, 10);
@@ -174,13 +191,20 @@
           takt: T.takt,
           von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
           bis: r ? vDatum(r.bis) : heute,
-          symbol: T.symbol, symbolName: T.name,
+          symbol: erstes()?.symbol, symbolName: erstes()?.name,
+          symbole: T.papiere.map(x => x.symbol),
           notiz: r ? `Schnell-Training ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
             + `nur halten ${proz(r.pruefung.haltenErtrag)}` : null,
         };
       },
       v => {
-        if (v.symbol) { T.symbol = v.symbol; T.name = v.symbolName || v.symbol; }
+        // Eine Korb-Vorlage bringt ihre ganze Liste mit, eine gewöhnliche nur ein Papier.
+        if (Array.isArray(v.symbole) && v.symbole.length > 1) {
+          T.papiere = v.symbole.slice(0, MAX_KORB).map(sy =>
+            T.papiere.find(x => x.symbol === sy) || { symbol: sy, name: sy });
+        } else if (v.symbol) {
+          T.papiere = [{ symbol: v.symbol, name: v.symbolName || v.symbol }];
+        }
         if (v.takt && TAKTE.some(x => x[0] === v.takt)) T.takt = v.takt;
         if (v.von && v.bis) {
           const jahre = (Date.parse(v.bis) - Date.parse(v.von)) / 31557600000;
@@ -195,8 +219,55 @@
       });
   }
 
+  /* Ein Wertpapier zur Liste legen. Dasselbe zweimal gibt es nicht, und mehr als MAX_KORB
+     bekommt der Server ohnehin nicht gerechnet – dann lieber hier sagen, warum. */
+  function papierDazu(symbol, name) {
+    if (!symbol) return;
+    if (T.papiere.some(x => x.symbol === symbol)) {
+      toast('Schon dabei', `${name || symbol} steht bereits in der Liste`, 'err');
+      return;
+    }
+    if (T.papiere.length >= 1 && !kann('korbtraining')) {
+      // Oberfläche ist sofort live, der Serverteil erst nach der nächsten Auslieferung.
+      T.papiere = [{ symbol, name: name || symbol }];
+      waehlen();
+      return;
+    }
+    if (T.papiere.length >= MAX_KORB) {
+      toast('Zu viele', `Mehr als ${MAX_KORB} Wertpapiere kann ein Korb nicht – erst eines herausnehmen`, 'err');
+      return;
+    }
+    T.papiere.push({ symbol, name: name || symbol });
+    waehlen();
+  }
+
+  function papierWeg(symbol) {
+    T.papiere = T.papiere.filter(x => x.symbol !== symbol);
+    waehlen();
+  }
+
+  function listeZeichnen() {
+    const l = $('#trListe');
+    if (!l) return;
+    l.innerHTML = T.papiere.length
+      ? T.papiere.map(x => `<span class="korb-papier"><b>${esc(x.name)}</b>
+          <span class="muted">${esc(x.symbol)}</span>
+          <button type="button" class="weg" data-weg="${esc(x.symbol)}"
+            title="${esc(x.name)} herausnehmen">×</button></span>`).join('')
+      : '<span class="muted">Noch nichts gewählt – oben suchen</span>';
+    $$('#trListe .weg').forEach(b => b.onclick = () => papierWeg(b.dataset.weg));
+  }
+
   function waehlen() {
-    $('#trGewaehlt').textContent = T.symbol ? `Gewählt: ${T.name} (${T.symbol})` : 'Noch nichts gewählt';
+    listeZeichnen();
+    $('#trGewaehlt').textContent = !erstes()
+      ? 'Noch nichts gewählt'
+      : mehrere()
+        ? `${T.papiere.length} Wertpapiere – es läuft das Korb-Training: Jedes bekommt seinen eigenen Lerner, `
+          + 'und gesucht wird zusätzlich die richtige Umschichtung zwischen ihnen.'
+        : `Gewählt: ${erstes().name} (${erstes().symbol}). Ein zweites Papier dazu, und es wird ein Korb.`;
+    if ($('#trAnalyse')) $('#trAnalyse').style.display = mehrere() ? 'none' : '';
+    if ($('#trStart2')) $('#trStart2').textContent = mehrere() ? 'Korb-Training starten' : 'Training starten';
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
@@ -214,14 +285,15 @@
      bleibt ungesehen, sonst wäre seine Zahl nichts mehr wert. */
   async function analysieren() {
     if (T.laeuft) return;
-    if (!T.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     T.laeuft = true;
     $('#trAnalyse').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '<div class="panel"><p class="muted">Die Kurse werden geholt und '
       + 'ausgemessen …</p></div>';
     try {
       const r = await api.post('/api/agent/kursanalyse', {
-        symbol: T.symbol, jahre: T.jahre, takt: T.takt, einsatz: parseNum($('#trEinsatz').value),
+        symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
+        einsatz: parseNum($('#trEinsatz').value),
       });
       T.analyse = r;
       $('#trAnalyseErgebnis').innerHTML = `<div class="panel">
@@ -297,14 +369,15 @@
 
   async function starten() {
     if (T.laeuft) return;
-    if (!T.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    if (mehrere()) { await korbStarten(); return; }
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Das Training läuft – acht Einstellungen werden
       durchgespielt. Das dauert ein paar Sekunden.</p></div>`;
     try {
       const r = await api.post('/api/agent/training', {
-        symbol: T.symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt,
+        symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt,
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
@@ -319,11 +392,147 @@
     }
   }
 
+  /* ───────── Korb: mehrere Wertpapiere auf einmal ─────────
+     Der Server (Services/Boerse/BoersenSpielKorb.cs) gibt jedem Papier seinen eigenen Q-Lerner und
+     probiert darüber vier Umschichtungs-Regeln aus: getrennte Töpfe, gemeinsame Kasse, gemeinsame
+     Kasse nach Ruhe gewichtet, und „nur der Stärkste“. Die beste aus dem Lernteil läuft einmal über
+     den Prüfteil. Hier wird nur angezeigt. */
+  async function korbStarten() {
+    T.laeuft = true;
+    $('#trStart2').disabled = true;
+    $('#trAnalyseErgebnis').innerHTML = '';
+    $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Das Korb-Training läuft:
+      ${T.papiere.length} Kursverläufe werden geholt, ausgemessen, jedes Papier bekommt seinen Lerner – und
+      danach treten vier Umschichtungs-Regeln gegeneinander an. Das dauert länger als bei einem Papier.</p></div>`;
+    try {
+      const r = await api.post('/api/agent/korbtraining', {
+        symbole: T.papiere.map(x => x.symbol),
+        jahre: T.jahre, charakter: T.charakter, takt: T.takt,
+        start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+        verlust: parseNum($('#trVerlust').value),
+        verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
+      });
+      T.korb = r;
+      korbZeigen(r);
+    } catch (e) {
+      $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+    } finally {
+      T.laeuft = false;
+      $('#trStart2').disabled = false;
+    }
+  }
+
+  function korbZeigen(r) {
+    const namen = r.papiere.map(x => x.name || x.symbol);
+    const um = a => karte('Umgeschichtet', nf(0).format(a.umschichtungen),
+      a.umschichtungen ? 'Geld von einem Papier ins andere' : 'kein Geld verschoben');
+    $('#trErgebnis').innerHTML = `
+    <div class="panel">
+      <div class="panel-head"><h2>Korb-Ergebnis: ${r.papiere.length} Wertpapiere</h2>
+        <span class="muted">Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+      <p class="muted" style="margin:0 0 12px">${namen.map(x => esc(x)).join(' · ')}</p>
+
+      ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zu Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
+
+      <div class="probe-kopf">
+        <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
+        Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
+        ${r.stufen} Stufen je Papier, Notbremse bei ${p1(r.verlust)} % Verlust${
+          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}.
+      </div>
+
+      ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
+        `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt
+         wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
+         <b>doppelt geschönt</b>.`, um(r.lern))}
+
+      ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
+        `Die letzten ${nf(0).format(r.taktePruefen)} Takte. Hier lief <b>nur</b> die ausgesuchte Umschichtung mit den
+         ausgesuchten Lernern, einmal, auf einem Abschnitt, den keine Auswahl gesehen hat.`, um(r.pruefung))}
+
+      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
+
+      ${(r.punkte || []).length > 2 ? `<h3 class="probe-h3">Der Korb im Prüfteil</h3>
+        <p class="muted" style="margin:-6px 0 8px">Der zusammengezählte Wert aller Papiere und des Geldes, das
+          gerade nicht im Markt steht.</p>
+        <div class="chart" id="trKorbChart" style="height:240px"></div>` : ''}
+
+      <h3 class="probe-h3">Die Umschichtungen im Vergleich (Lernteil)</h3>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Umschichtung</th><th class="r">Ertrag</th><th class="r">Rückschlag</th>
+          <th class="r">Handel</th><th class="r">umgeschichtet</th></tr>
+        ${r.strategien.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}>
+          <td><b>${esc(x.name)}</b>${x.gewaehlt ? ' ✓' : ''}<br><span class="muted">${esc(x.erklaerung)}</span></td>
+          <td class="r ${klasse(x.ertrag)}">${proz(x.ertrag)}</td>
+          <td class="r">${p1(x.rueckschlag)} %</td>
+          <td class="r">${nf(0).format(x.handel)}</td>
+          <td class="r">${nf(0).format(x.umschichtungen)}</td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Liegen die Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall. Gewinnt
+        „Jedem sein Topf“, hat Umschichten bei diesen Papieren nichts gebracht – das ist ein ehrliches
+        Ergebnis und kommt oft vor.</small>
+
+      <h3 class="probe-h3">Was die einzelnen Papiere beigetragen haben (Prüfteil)</h3>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Wertpapier</th><th>Gefundene Einstellung</th><th class="r">Beitrag</th>
+          <th class="r">im Depot</th><th class="r">Schwankung</th><th class="r">Vorschlag Notbremse</th></tr>
+        ${r.papiere.map(x => `<tr>
+          <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
+          <td>${x.einstellung.abgeleitet ? '★ ' : ''}${esc(x.einstellung.name)}<br>
+            <span class="muted">Lernfenster ${nf(0).format(x.einstellung.lernfenster)} Takte,
+            ${nf(0).format(x.einstellung.episoden)} Durchgänge</span></td>
+          <td class="r ${klasse(x.beitrag)}">${signed(x.beitrag, v => money(v, r.waehrung))}</td>
+          <td class="r">${p1(x.haltAnteil)} %<br><span class="muted">der Zeit</span></td>
+          <td class="r">${x.analyse?.schwankungJahr ? nf(0).format(x.analyse.schwankungJahr) + ' %' : '–'}<br>
+            <span class="muted">im Jahr</span></td>
+          <td class="r">${x.analyse?.verlust ? p1(x.analyse.verlust) + ' %' : '–'}</td></tr>`).join('')}
+      </table></div>
+      <small class="hint">★ heißt: Lernfenster aus dem Kursverlauf dieses Papiers abgeleitet. Der Beitrag ist
+        das, was dieses Papier im Prüfteil eingebracht oder gekostet hat – Gebühren eingerechnet. Die Spalte
+        „Vorschlag Notbremse“ zeigt, welche Verlustgrenze zu <i>diesem</i> Papier passen würde; gehandelt wurde
+        mit deiner einen Grenze von ${p1(r.verlust)} % für alle.</small>
+
+      ${r.papiere.some(x => x.analyse?.takte) ? `<details class="lernbox" style="margin-top:14px">
+        <summary><b>Was die Kurse sagen</b> – jedes Papier einzeln ausgemessen</summary>
+        ${r.papiere.filter(x => x.analyse?.takte).map(x => `<h3 class="probe-h3">${esc(x.name || x.symbol)}</h3>
+          ${analyseBlock(x.analyse, false)}`).join('')}
+      </details>` : ''}
+
+      <h3 class="probe-h3">Was du damit anfangen kannst</h3>
+      <p class="muted" style="margin:-6px 0 10px">Ein Korb lässt sich <b>nicht</b> als ein Agent anlegen: Im Spiel
+        gehört jeder Agent zu genau einem Wertpapier. Was du übernehmen kannst, ist die gefundene Einstellung je
+        Papier – lege für jedes einen eigenen Agenten an. Die Umschichtung selbst bleibt deine Entscheidung; das
+        Ergebnis sagt dir, ob sie sich bei diesen Papieren überhaupt gelohnt hätte. Am ehrlichsten liest du die
+        Tabelle so: Erst schauen, ob der Prüfteil „nur halten“ geschlagen hat, dann erst auf den Ertrag.</p>
+      <div class="btns">
+        ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trKorbVorlage">Als Vorlage speichern</button>' : ''}
+        <button class="btn ghost" id="trKorbAgenten">Zum Reiter „KI-Agent“</button>
+      </div>
+      <small class="hint">Die Vorlage hält die ganze Liste fest, dazu Takt, Zeitraum, Geld und Notbremse – damit
+        du denselben Korb später wieder aufrufen kannst.</small>
+    </div>`;
+
+    const el = $('#trKorbChart');
+    if (el) {
+      lineChart(el, (r.punkte || []).map(pt => [pt[0], pt[1]]), {
+        ref: r.start,
+        fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(r.waehrung),
+        empty: 'Keine Punkte',
+      });
+    }
+    if ($('#trKorbVorlage')) {
+      $('#trKorbVorlage').onclick = () => window.vorlagen.speichern('tr',
+        { notiz: `Korb aus ${r.papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“: `
+            + `Prüfteil ${proz(r.pruefung.ertrag)}, nur halten ${proz(r.pruefung.haltenErtrag)}` });
+    }
+    if ($('#trKorbAgenten')) $('#trKorbAgenten').onclick = () => setView('agent');
+  }
+
   const karte = (titel, wert, unten, cls = '') =>
     `<div class="probe-karte"><div class="t">${esc(titel)}</div><div class="v ${cls}">${wert}</div>
      <div class="sub">${unten}</div></div>`;
 
-  function abschnitt(titel, a, r, hinweis) {
+  function abschnitt(titel, a, r, hinweis, extra = '') {
     return `<h3 class="probe-h3">${esc(titel)}</h3>
       <p class="muted" style="margin:-6px 0 10px">${hinweis}</p>
       <div class="probe-karten">
@@ -334,6 +543,7 @@
         ${karte('Größter Rückschlag', p1(a.rueckschlag) + ' %', 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(a.kaeufe + a.verkaeufe), `${a.kaeufe} Käufe, ${a.verkaeufe} Verkäufe`)}
         ${karte('Notbremse gezogen', nf(0).format(a.notbremsen), a.notbremsen ? 'Verlustgrenze hat gegriffen' : 'nie nötig')}
+        ${extra}
       </div>`;
   }
 
@@ -394,6 +604,10 @@
           Liste. Liegen die oberen Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall – dann nimm
           lieber die mit dem kleineren Rückschlag.</small>
       </details>
+
+      ${kann('korbtraining') ? `<p class="muted" style="margin:14px 0 0">Noch ein Wertpapier in Feld 1 dazu,
+        und das Training rechnet den <b>Korb</b>: beide Lerner zusammen, dazu die Frage, wie zwischen ihnen
+        umgeschichtet wird.</p>` : ''}
 
       <h3 class="probe-h3">Die gefundenen Werte nachrechnen</h3>
       <p class="muted" style="margin:-6px 0 10px">Das Training rechnet schnell und deshalb mit einer schlanken

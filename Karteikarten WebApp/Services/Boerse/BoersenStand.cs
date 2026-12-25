@@ -297,6 +297,12 @@ public sealed class BoersenVorlage
     /// <summary>Wertpapier, an dem sie entstanden ist (nur als Vorschlag beim Laden).</summary>
     public string? Symbol { get; set; }
     public string? SymbolName { get; set; }
+    /// <summary>
+    /// Bei einem Korb (Schnell-Training mit mehreren Wertpapieren) die ganze Liste – sonst leer.
+    /// <see cref="Symbol"/> bleibt daneben stehen und hält das erste davon fest, damit eine
+    /// Korb-Vorlage auch dort noch etwas sagt, wo nur ein Wertpapier gemeint sein kann.
+    /// </summary>
+    public List<string> Symbole { get; set; } = [];
     /// <summary>Ergebnis des Probelaufs beim Speichern, reine Notiz („+34,2 %, nur halten +12,0 %“).</summary>
     public string? Notiz { get; set; }
 }

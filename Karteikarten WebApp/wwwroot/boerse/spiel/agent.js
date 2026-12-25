@@ -705,6 +705,9 @@
 
   const vorlageTitel = v => [
     typInfo(v.typ).name + (v.symbolName ? ' für ' + v.symbolName : ''),
+    // Eine Vorlage aus dem Korb-Training bringt mehrere Wertpapiere mit. Hier steht nur, dass es
+    // sie gibt; ein Korb lässt sich nur im Schnell-Training wieder laden.
+    (v.symbole || []).length > 1 ? `Korb aus ${v.symbole.length} Wertpapieren: ${v.symbole.join(', ')}` : '',
     v.notiz ? 'Probelauf: ' + v.notiz : '',
     `Einsatz ${money(v.amount)}, ${v.maxSteps} Stufen, höchstens ${inNum(v.verkaufAnteil)} % verkaufen`,
     ...(v.saetze || []),

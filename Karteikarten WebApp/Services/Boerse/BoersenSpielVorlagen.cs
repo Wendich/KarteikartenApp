@@ -58,6 +58,14 @@ public sealed partial class BoersenSpiel
             Von = Datum(Text(d, "von")), Bis = Datum(Text(d, "bis")),
             Symbol = Text(d, "symbol") is string sym && sym.Length is > 0 and <= 40 ? sym : null,
             SymbolName = Kurz(Text(d, "symbolName"), 80),
+            // Die Liste eines Korbs. Geprüft wie jedes Symbol, höchstens sechs – mehr rechnet das
+            // Korb-Training ohnehin nicht (BoersenKorbLauf.MaxKorb).
+            Symbole = [.. (d["symbole"] as JsonArray ?? [])
+                .Select(x => x?.GetValue<string>() ?? "")
+                .Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= 40)
+                .Select(BoersenKurse.SymbolPruefen)
+                .Distinct()
+                .Take(BoersenKorbLauf.MaxKorb)],
             Notiz = Kurz(Text(d, "notiz"), 200),
         };
         // Was der Lern-Agent zuletzt geschätzt hat, gehört zu seinem Agenten, nicht zur Vorlage.

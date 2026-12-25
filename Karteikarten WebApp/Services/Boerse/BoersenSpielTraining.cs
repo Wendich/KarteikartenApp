@@ -145,7 +145,10 @@ public sealed partial class BoersenSpiel
             void Verkaufen()
             {
                 var teil = menge * Math.Clamp(verkaufAnteil, 1, 100) / 100.0;
-                if (menge - teil <= Eps) teil = menge;
+                // Rest zu klein für einen eigenen Verkauf → alles raus. Ohne das halbiert ein
+                // Verkaufsanteil unter 100 Prozent den Bestand endlos weiter, und jeder dieser
+                // Mini-Verkäufe kostet die volle feste Gebühr.
+                if ((menge - teil) * kurs < Math.Max(1, einsatz / 20)) teil = menge;
                 var bruttoV = teil * kurs;
                 geld += bruttoV - Gebuehr(s, bruttoV);
                 var kostenAnteil = kosten * Math.Min(1, teil / menge);

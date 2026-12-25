@@ -472,6 +472,38 @@
             aufgehoben. So ermittelst du für ein bestimmtes Wertpapier belastbare Werte, statt dem ersten
             Trainingsergebnis zu glauben.</td></tr>
         </table>
+        <h3 class="hilfe-h3">Mehrere Wertpapiere auf einmal: das Korb-Training</h3>
+        <p class="muted">Stehen in Feld 1 zwei bis sechs Wertpapiere, läuft statt des Einzel-Trainings das
+          <b>Korb-Training</b> (<code>Services/Boerse/BoersenSpielKorb.cs</code>). Jedes Papier behält seinen
+          eigenen Q-Lerner – der entscheidet weiter, <i>wann</i> gekauft wird. Dazu kommt die zweite Frage, die es
+          bei einem Papier gar nicht gibt: <b>wohin das Geld geht</b>, wenn mehrere gleichzeitig kaufen wollen, und
+          ob Geld aus einem Verkauf bei diesem Papier liegen bleibt oder einem anderen zugutekommt. Das ist die
+          Umschichtung, und genau sie wird ausprobiert:</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Umschichtung</th><th>Was sie tut</th></tr>
+          <tr><td>Jedem sein Topf</td><td>Das Geld wird gleichmäßig aufgeteilt, jedes Papier wirtschaftet nur mit
+            seinem Teil. <b>Keine Umschichtung</b> – der Maßstab, an dem sich die anderen messen müssen.</td></tr>
+          <tr><td>Gemeinsame Kasse</td><td>Eine Kasse für alle. Wird bei einem Papier Geld frei, steht es sofort
+            den anderen zur Verfügung. Ein Papier darf höchstens den doppelten gleichen Anteil halten, damit
+            nicht alles in einem landet.</td></tr>
+          <tr><td>…nach Ruhe gewichtet</td><td>Wie die gemeinsame Kasse, aber die Stufen sind unterschiedlich
+            groß: Je ruhiger ein Papier läuft, desto größer seine Stufe. Ein Papier, das dreimal so stark
+            schwankt, bekommt ein Drittel – so wiegen alle etwa gleich schwer im Ergebnis. Das ist der einzige
+            Punkt, an dem die gemessene Schwankung direkt ins Geld eingreift.</td></tr>
+          <tr><td>Nur der Stärkste</td><td>Gehalten wird immer nur das Papier mit dem stärksten Lauf der letzten
+            20 Takte – und auch das nur, wenn sein Lerner kaufen will. Zieht ein anderes vorbei, wird
+            umgeschichtet. Die radikalste Variante, und die mit den meisten Gebühren.</td></tr>
+        </table>
+        <p class="muted">Verglichen wird immer mit <b>„alles gleich verteilt kaufen und liegen lassen“</b> – dem
+          Korb selbst. Wer den nicht schlägt, hat nur Gebühren erzeugt. Gewinnt „Jedem sein Topf“, hat Umschichten
+          bei diesen Papieren nichts gebracht; das kommt oft vor und ist ein ehrliches Ergebnis.</p>
+        <p class="muted"><b>Gerechnet wird nur auf gemeinsamen Takten</b>: auf den Zeitpunkten, zu denen es für
+          jedes Papier einen Kurs gibt. Mischst du eine Kryptowährung (handelt auch am Wochenende) mit einer Aktie
+          (handelt nicht), bleiben die Börsentage übrig – das sagt der Hinweis über dem Ergebnis. Und: Ein Korb
+          lässt sich <b>nicht</b> als ein Agent anlegen, denn im Spiel gehört jeder Agent zu genau einem
+          Wertpapier. Übernehmen kannst du die gefundene Einstellung je Papier; die Umschichtung bleibt deine
+          Entscheidung.</p>
+
         <h3 class="hilfe-h3">Was die Kurs-Analyse misst – und was sie bewusst nicht tut</h3>
         <p class="muted">Aus der Vergangenheit lässt sich die <b>Rendite</b> nicht fortschreiben; wer es versucht,
           rechnet sich nur die Vergangenheit schön. Ein paar Eigenschaften eines Kurses sind aber beständig genug,

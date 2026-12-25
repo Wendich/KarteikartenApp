@@ -1042,6 +1042,28 @@ deployen, dann mergen.
   Notiz), sonst der Stand der Felder; geladen wird nur, was es im Schnell-Training gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
+- **Korb-Training** (`Services/Boerse/BoersenSpielKorb.cs` holt die Kurse und ordnet an,
+  `Services/Boerse/BoersenKorbLauf.cs` rechnet, Route `/boerse/api/agent/korbtraining`): dasselbe
+  Schnell-Training, aber mit **zwei bis sechs Wertpapieren gleichzeitig** und einem gemeinsamen
+  Geld. Jedes Papier behält seinen eigenen Q-Lerner (der entscheidet *wann*), dazu kommt die Frage,
+  die es bei einem Papier nicht gibt: **wohin das Geld geht**, wenn mehrere kaufen wollen, und ob
+  Geld aus einem Verkauf beim selben Papier liegen bleibt. Vier Umschichtungen treten gegeneinander
+  an: „Jedem sein Topf“ (getrennte Töpfe, keine Umschichtung – der Maßstab), „Gemeinsame Kasse“
+  (eine Kasse, Höchstanteil doppelter gleicher Anteil), „nach Ruhe gewichtet“ (Stufengröße umgekehrt
+  zur gemessenen Schwankung – die einzige Stelle, an der die Kurs-Analyse direkt ins Geld eingreift)
+  und „Nur der Stärkste“ (Rotation nach dem Lauf der letzten 20 Takte). Ablauf: gemeinsame Zeitachse
+  aus der **Schnittmenge** der Zeitpunkte → je Papier Analyse und Kandidatensuche auf dem Lernteil →
+  je Papier die Q-Tabellen **einmal** entlang der Achse mitschieben und als Schnappschüsse aufheben
+  (sie hängen nur an den Kursen, deshalb lernt keine Strategie zweimal dasselbe) → alle Strategien
+  auf dem Lernteil → die beste einmal über den Prüfteil. Verglichen wird mit „gleich verteilt kaufen
+  und liegen lassen“. **Ein Korb ist kein Agent**: Im Spiel gehört jeder Agent zu genau einem
+  Wertpapier; übernehmbar ist nur die Einstellung je Papier. `BoersenKorbLauf` ist bewusst ohne
+  Spielstand, Datenbank und Kursdienst gebaut (die Gebühr kommt als `Func<double,double>` herein),
+  damit sich die Geldrechnung für sich allein nachrechnen lässt – mit selbstgebauten Q-Tabellen, die
+  immer kaufen oder immer verkaufen, wurde genau das geprüft (Gelderhaltung, Stufengrenze, Gebühren
+  auf den Cent, Schwelle der Notbremse von beiden Seiten, Obergrenze gegen Klumpen, Teilverkäufe).
+  Oberfläche: Feld 1 des Schnell-Trainings nimmt eine **Liste** von Papieren (`T.papiere`,
+  `korbZeigen()` in `training.js`); bei einem Papier läuft unverändert `TrainingAsync`.
 - **Kurs-Analyse** (`Services/Boerse/BoersenKursAnalyse.cs`, eigene Route
   `/boerse/api/agent/kursanalyse`, außerdem in jeder Trainingsantwort als `analyse`): misst am
   Kursverlauf **eines** Wertpapiers die Eigenschaften, die nachwirken, und leitet daraus Startwerte
@@ -1107,8 +1129,8 @@ deployen, dann mergen.
   die Hilfe `kann(name)`): **wwwroot geht mit dem Merge auf `main` sofort live, der Serverteil erst
   mit `entwicklung.sh deploy`.** In diesem Zwischenraum darf die Seite keine Knöpfe zeigen, hinter
   denen noch nichts steht – sie fragt deshalb nach, statt zu raten (`kann('vorlagen')`,
-  `kann('kursanalyse')`). Neue Namen dort eintragen, sobald eine Oberfläche sie braucht; alte nie
-  entfernen.
+  `kann('kursanalyse')`, `kann('korbtraining')`). Neue Namen dort eintragen, sobald eine Oberfläche
+  sie braucht; alte nie entfernen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

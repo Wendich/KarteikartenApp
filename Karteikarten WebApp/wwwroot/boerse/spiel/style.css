@@ -378,6 +378,13 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .vorlage .chip.weg { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none;
   padding-left: 7px; padding-right: 9px; color: var(--muted); }
 .vorlage .chip.weg:hover { color: var(--red); border-color: var(--red); }
+/* Die Liste der Wertpapiere im Schnell-Training (ein Papier oder ein ganzer Korb) */
+.korb-liste { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.korb-papier { display: inline-flex; align-items: center; gap: 7px; padding: 4px 5px 4px 11px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--panel2); font-size: 13px; }
+.korb-papier .weg { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px;
+  line-height: 1; padding: 1px 6px; border-radius: 999px; }
+.korb-papier .weg:hover { color: var(--red); background: var(--panel); }
 /* Die Knopfleisten des Probelaufs – unter dem Formular und noch einmal unter dem Ergebnis */
 .probe-aktionen { flex-wrap: wrap; margin-top: 18px; }
 /* Ein Zeitraum, der im gewählten Takt weiter zurückreicht, als es Kurse gibt */

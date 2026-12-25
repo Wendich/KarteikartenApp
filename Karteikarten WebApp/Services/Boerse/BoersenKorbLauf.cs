@@ -1,0 +1,294 @@
+namespace Karteikarten_WebApp.Services.Boerse;
+
+// Der Korblauf: mehrere Wertpapiere, ein gemeinsames Geld, eine Umschichtungs-Regel – und sonst
+// nichts. Bewusst ohne Spielstand, Datenbank und Kursdienst, damit sich diese Rechnung für sich
+// allein nachrechnen lässt; die Gebühr kommt als kleine Funktion herein. Wer sie aufruft und die
+// Kurse besorgt, steht in BoersenSpielKorb.cs.
+
+public static class BoersenKorbLauf
+{
+    /// <summary>Höchstens so viele Wertpapiere in einem Korb.</summary>
+    public const int MaxKorb = 6;
+
+    /// <summary>Beträge unter dieser Grenze gelten als null (Rundungsreste beim Rechnen mit Stücken).</summary>
+    private const double Eps = 1e-9;
+
+    /// <summary>Eine Umschichtungs-Strategie – was sie tut, steht in <see cref="Erklaerung"/>.</summary>
+    public readonly record struct KorbStrategie(
+        string Id, string Name, string Erklaerung,
+        bool EigeneToepfe,      // true: Jedes Papier hat sein eigenes Geld (keine Umschichtung)
+        double HoechstAnteil,   // Höchster Anteil des Gesamtgeldes, den ein Papier halten darf
+        bool NachRuhe,          // Stufengröße umgekehrt zur Schwankung gewichten
+        bool NurStaerkster);    // Nur das Papier mit dem stärksten Lauf darf gehalten werden
+
+    public static KorbStrategie[] Strategien(int n) =>
+    [
+        new("getrennt", "Jedem sein Topf",
+            "Das Geld wird gleichmäßig aufgeteilt, und jedes Papier wirtschaftet nur mit seinem Teil. "
+            + "Verkauft eines, bleibt das Geld bei ihm liegen. Keine Umschichtung – der Vergleichsmaßstab.",
+            EigeneToepfe: true, HoechstAnteil: 1.0 / n, NachRuhe: false, NurStaerkster: false),
+        new("kasse", "Gemeinsame Kasse",
+            "Eine Kasse für alle. Wer kaufen will, bekommt eine Stufe daraus – wird bei einem Papier Geld frei, "
+            + "steht es sofort den anderen zur Verfügung. Ein Papier darf höchstens den doppelten gleichen Anteil "
+            + "halten, damit nicht alles in einem landet.",
+            EigeneToepfe: false, HoechstAnteil: 2.0 / n, NachRuhe: false, NurStaerkster: false),
+        new("ruhe", "Gemeinsame Kasse, nach Ruhe gewichtet",
+            "Wie die gemeinsame Kasse, aber die Stufen sind unterschiedlich groß: Je ruhiger ein Papier läuft, "
+            + "desto größer seine Stufe. Ein Papier, das dreimal so stark schwankt, bekommt ein Drittel – so wiegen "
+            + "alle etwa gleich schwer im Ergebnis.",
+            EigeneToepfe: false, HoechstAnteil: 2.0 / n, NachRuhe: true, NurStaerkster: false),
+        new("rotation", "Nur der Stärkste",
+            "Gehalten wird immer nur das Papier mit dem stärksten Lauf der letzten 20 Takte – und auch das nur, "
+            + "wenn sein Lerner kaufen will. Zieht ein anderes vorbei, wird umgeschichtet. Das ist die radikalste "
+            + "Umschichtung und kostet die meisten Gebühren.",
+            EigeneToepfe: false, HoechstAnteil: 1.0, NachRuhe: false, NurStaerkster: true),
+    ];
+
+    /// <summary>Ein Papier im Korb, fertig vorbereitet.</summary>
+    public sealed class KorbPapier
+    {
+        public required string Symbol { get; init; }
+        public required string Name { get; init; }
+        public required string Typ { get; init; }
+        /// <summary>Die Kerzen auf der gemeinsamen Zeitachse.</summary>
+        public required List<Kerze> Kerzen { get; init; }
+        public required int[] Grund { get; init; }
+        public BoersenKursAnalyse.Ergebnis Analyse { get; set; } = new();
+        public BoersenQLernen Q { get; set; } = new();
+        public string EinstellungName { get; set; } = "";
+        public bool Abgeleitet { get; set; }
+        public double LernErtrag { get; set; }
+        /// <summary>Die mitgeschobenen Tabellen: ab welchem Takt welche gilt.</summary>
+        public (int Ab, BoersenQModell Modell)[] Modelle { get; set; } = [];
+
+        /// <summary>Die Tabelle, die zum Takt <paramref name="i"/> gehört (die jüngste davor).</summary>
+        public BoersenQModell? ModellFuer(int i)
+        {
+            BoersenQModell? m = null;
+            foreach (var (ab, modell) in Modelle)
+            {
+                if (ab > i) break;
+                m = modell;
+            }
+            return m;
+        }
+    }
+
+    /// <summary>Was ein Korblauf ergeben hat.</summary>
+    public readonly record struct KorbLauf(
+        double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen,
+        int Umschichtungen, double[] Beitrag, double[] HaltAnteil, List<double[]> Punkte);
+
+    // ───────────────────────────── Der Lauf ─────────────────────────────
+
+    /// <summary>
+    /// Spielt einen Abschnitt mit mehreren Papieren und einer Umschichtungs-Strategie durch.
+    /// Die Q-Tabellen sind vorgelernt (<see cref="KorbPapier.Modelle"/>), hier wird nur noch
+    /// entschieden und gehandelt.
+    /// </summary>
+    public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
+        KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
+        bool kurve)
+    {
+        var n = papiere.Length;
+        var frei = start;                       // Geld in der gemeinsamen Kasse
+        var eigen = new double[n];              // bei „Jedem sein Topf“: Geld, das diesem Papier gehört
+        var menge = new double[n];
+        var kosten = new double[n];
+        var stufe = new int[n];
+        var beitrag = new double[n];            // realisierter Gewinn/Verlust je Papier
+        var haltTakte = new int[n];
+        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0;
+
+        if (strat.EigeneToepfe)
+        {
+            for (var p = 0; p < n; p++) eigen[p] = start / n;
+            frei = 0;
+        }
+
+        // Stufengröße je Papier. „Nach Ruhe gewichtet“: umgekehrt zur gemessenen Schwankung, so
+        // normiert, dass im Mittel wieder die gewöhnliche Stufe herauskommt.
+        var stufenGroesse = new double[n];
+        var grundStufe = strat.NurStaerkster ? gesamt / stufen : gesamt / (n * stufen);
+        if (strat.NachRuhe)
+        {
+            var gewicht = new double[n];
+            double summe = 0;
+            for (var p = 0; p < n; p++)
+            {
+                var sch = Math.Max(0.05, papiere[p].Analyse.SchwankungTakt);
+                gewicht[p] = 1 / sch;
+                summe += gewicht[p];
+            }
+            for (var p = 0; p < n; p++) stufenGroesse[p] = gesamt / stufen * (gewicht[p] / summe);
+        }
+        else for (var p = 0; p < n; p++) stufenGroesse[p] = grundStufe;
+
+        var punkte = kurve ? new List<double[]>() : [];
+        double spitze = start, rueckschlag = 0;
+        // „Nur halten“ zum Vergleich: am ersten Takt gleichmäßig alles kaufen und liegen lassen.
+        var halteStueck = new double[n];
+        for (var p = 0; p < n; p++)
+        {
+            var teil = start / n;
+            var kurs0 = papiere[p].Kerzen[von].Close;
+            if (kurs0 > 0) halteStueck[p] = (teil - gebuehr(teil)) / kurs0;
+        }
+
+        double Wert(int i)
+        {
+            var w = frei;
+            for (var p = 0; p < n; p++) w += eigen[p] + menge[p] * papiere[p].Kerzen[i].Close;
+            return w;
+        }
+
+        // Verkauft von Papier p den Anteil „anteil“ (in Prozent des Bestands).
+        void Verkaufen(int p, int i, double anteil)
+        {
+            var kurs = papiere[p].Kerzen[i].Close;
+            if (menge[p] <= Eps || kurs <= 0) return;
+            var stueck = menge[p] * Math.Clamp(anteil, 1, 100) / 100;
+            // Was übrig bliebe, muss einen eigenen Verkauf noch wert sein. Sonst halbiert ein
+            // Verkaufsanteil von 50 Prozent den Bestand immer weiter und jeder dieser Mini-Verkäufe
+            // kostet die volle feste Gebühr – am Ende bezahlt man mehr Gebühr, als die Stücke wert
+            // sind. Also: Rest zu klein → alles raus.
+            if ((menge[p] - stueck) * kurs < Math.Max(1, stufenGroesse[p] / 20)) stueck = menge[p];
+            var brutto = stueck * kurs;
+            var netto = brutto - gebuehr(brutto);
+            var teilKosten = kosten[p] * (stueck / menge[p]);
+            beitrag[p] += netto - teilKosten;
+            menge[p] -= stueck;
+            kosten[p] -= teilKosten;
+            if (strat.EigeneToepfe) eigen[p] += netto; else frei += netto;
+            if (menge[p] <= Eps) { menge[p] = 0; kosten[p] = 0; stufe[p] = 0; }
+            verkaeufe++;
+        }
+
+        // Kauft für Papier p eine Stufe, wenn Geld und Höchstanteil es hergeben. true, wenn gekauft.
+        bool Kaufen(int p, int i, double gesamtWert)
+        {
+            if (stufe[p] >= stufen) return false;
+            var kurs = papiere[p].Kerzen[i].Close;
+            if (kurs <= 0) return false;
+            var kasse = strat.EigeneToepfe ? eigen[p] : frei;
+            var betrag = Math.Min(stufenGroesse[p], kasse);
+            if (betrag < 1) return false;
+            // Höchstanteil: Was dieses Papier danach wert wäre, darf den Anteil nicht überschreiten.
+            var schonDrin = menge[p] * kurs;
+            if (gesamtWert > 0 && schonDrin + betrag > strat.HoechstAnteil * gesamtWert * 1.0001)
+            {
+                betrag = Math.Max(0, strat.HoechstAnteil * gesamtWert - schonDrin);
+                if (betrag < Math.Max(1, stufenGroesse[p] / 4)) return false;
+                betrag = Math.Min(betrag, kasse);
+            }
+            if (betrag < 1) return false;
+            var kosten1 = gebuehr(betrag);
+            if (betrag <= kosten1) return false;
+            var stueck = (betrag - kosten1) / kurs;
+            menge[p] += stueck;
+            kosten[p] += betrag;
+            stufe[p]++;
+            if (strat.EigeneToepfe) eigen[p] -= betrag; else frei -= betrag;
+            kaeufe++;
+            return true;
+        }
+
+        for (var i = von; i < bis; i++)
+        {
+            var gesamtWert = Wert(i);
+            if (gesamtWert <= 0) break;
+
+            // ── 1. Notbremse zuerst, genau wie beim einzelnen Agenten ──
+            for (var p = 0; p < n; p++)
+            {
+                if (menge[p] <= Eps || verlustPct <= 0) continue;
+                var kurs = papiere[p].Kerzen[i].Close;
+                if (kurs > 0 && kurs <= kosten[p] / menge[p] * (1 - verlustPct / 100))
+                {
+                    Verkaufen(p, i, 100);
+                    notbremsen++;
+                }
+            }
+
+            // ── 2. Jeder Lerner sagt, was er täte ──
+            var will = new int[n];              // 0 halten, 1 kaufen, 2 verkaufen
+            for (var p = 0; p < n; p++)
+            {
+                will[p] = 0;
+                if (papiere[p].ModellFuer(i) is not { } modell) continue;
+                var haelt = menge[p] > Eps;
+                var einstand = haelt ? kosten[p] / menge[p] : 0;
+                var kurs = papiere[p].Kerzen[i].Close;
+                var gewinn = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
+                if (BoersenQAgent.Entscheiden(modell, papiere[p].Kerzen, i, haelt, gewinn, papiere[p].Grund)
+                    is { } ent) will[p] = ent.Aktion;
+            }
+
+            // ── 3. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
+            var staerke = new double[n];
+            for (var p = 0; p < n; p++)
+            {
+                var j = Math.Max(von, i - 20);
+                var alt = papiere[p].Kerzen[j].Close;
+                var neu = papiere[p].Kerzen[i].Close;
+                staerke[p] = alt > 0 && neu > 0 ? neu / alt - 1 : 0;
+            }
+            var staerkster = 0;
+            for (var p = 1; p < n; p++) if (staerke[p] > staerke[staerkster]) staerkster = p;
+
+            // ── 4. Verkaufen ──
+            for (var p = 0; p < n; p++)
+            {
+                if (menge[p] <= Eps) continue;
+                // Rotation: Wer nicht mehr der Stärkste ist, wird geräumt. Genau hier – und nur
+                // hier – wird eine Umschichtung gezählt: Geld verlässt ein Papier, weil ein anderes
+                // vorbeigezogen ist. Der Kauf danach ist dieselbe Umschichtung, kein zweite.
+                if (strat.NurStaerkster && p != staerkster)
+                {
+                    Verkaufen(p, i, 100);
+                    umschichtungen++;
+                    continue;
+                }
+                if (will[p] == 2) Verkaufen(p, i, verkaufAnteil);
+            }
+
+            // ── 5. Kaufen, in der Reihenfolge der Stärke ──
+            var reihe = Enumerable.Range(0, n).OrderByDescending(p => staerke[p]).ToArray();
+            var wertJetzt = Wert(i);
+            foreach (var p in reihe)
+            {
+                if (will[p] != 1) continue;
+                if (strat.NurStaerkster && p != staerkster) continue;
+                Kaufen(p, i, wertJetzt);
+            }
+
+            for (var p = 0; p < n; p++) if (menge[p] > Eps) haltTakte[p]++;
+
+            var wert = Wert(i);
+            if (wert > spitze) spitze = wert;
+            if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
+            if (kurve) punkte.Add([papiere[0].Kerzen[i].Ts, Math.Round(wert, 2)]);
+        }
+
+        var letzter = bis - 1;
+        var endwert = frei;
+        double halten = 0;
+        for (var p = 0; p < n; p++)
+        {
+            var kurs = papiere[p].Kerzen[letzter].Close;
+            endwert += eigen[p] + menge[p] * kurs;
+            // Offene Positionen zählen zum Beitrag, als würden sie jetzt bewertet (ohne Verkaufsgebühr).
+            beitrag[p] += menge[p] * kurs - kosten[p];
+            halten += halteStueck[p] * kurs;
+        }
+        var takte = Math.Max(1, bis - von);
+        return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
+            beitrag, [.. haltAnteilRechnen(haltTakte, takte)], punkte);
+
+        static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
+        {
+            foreach (var h in haltTakte) yield return Math.Round(100.0 * h / takte, 1);
+        }
+    }
+
+}
