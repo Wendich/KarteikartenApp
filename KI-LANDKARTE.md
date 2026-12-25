@@ -2165,6 +2165,39 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Warum der Lernteil immer besser aussieht – und was dagegen hilft (25. Dezember 2026)
+
+Der Nutzer fragte, warum der Lernteil prächtig aussieht und der Prüfteil nicht, und ob es nicht
+umgekehrt sein müsste. **Nein** – der Lernteil kann gar nicht schlechter aussehen, weil auf ihm
+ausgesucht wird. Aber die **Größe** des Abstands war unser Fehler, nicht seiner.
+
+Sein Beispiel: Lernteil +375,9 %, Prüfteil −38,9 %. Die Bremsensuche hatte 6,7 % gewählt, weil sie
+auf dem Lernteil mit +375,9 gegen +373,9 der eingestellten 40 % vorn lag – **zwei Punkte von
+dreihundertsechsundsiebzig**. Im Prüfteil griff die enge Bremse fünfmal und kostete 39 %.
+
+Drei Regeln stehen deshalb jetzt in `BoersenWahl.cs`, und beide Trainings benutzen sie:
+
+1. **Rauschmarge** (`Marge`): 2 % des besten Ergebnisses, mindestens ein halber Prozentpunkt. Was
+   enger beieinanderliegt, ist kein Unterschied.
+2. **Im Zweifel das Zahmere** (`Abweichung`, `Waehlen`): Innerhalb der Marge gewinnt nicht die
+   größte Zahl, sondern die kleinste Abweichung von dem, was ohne Suche gälte. Eine **engere**
+   Bremse zählt dabei doppelt so weit weg wie eine weitere – sie greift öfter, und jedes Greifen
+   kostet Geld. Damit das überhaupt greifen kann, wird die eingestellte Bremse in
+   `TrainingStufenSuche` **erzwungen** in die Basis aufgenommen, auch wenn sie nicht unter die
+   besten drei kam.
+3. **Gegenprobe in der zweiten Hälfte** (`Streng`): Jede Einstellung läuft zusätzlich über die
+   zweite Hälfte des Lernteils allein; gewertet wird die **schlechtere** der beiden Zahlen. Wer über
+   das Ganze glänzt, dort aber nicht, hat einen glücklichen Abschnitt über den Rest gemittelt. Der
+   Prüfteil darf dafür nicht herhalten – er wäre dann kein unabhängiger Abschnitt mehr.
+
+Die Suchtabelle zeigt jetzt **beide** Zahlen, die strenge fett. Sonst widerspräche die Liste der
+Wahl, statt sie zu erklären.
+
+**Neue Warnung**, weil sie im Beispiel die eigentliche Ursache war: Fällt „im Markt“ vom Lernteil
+zum Prüfteil auf unter ein Drittel (dort 80,9 % → 6,4 %), vergleicht man zwei verschiedene Dinge.
+Die Prüfzahl misst dann fast nur die wenigen Einstiege, bei denen die Bremse zuschlug.
+
+
 ## Das Korb-Training sucht dasselbe (25. Dezember 2026)
 
 Nachgezogen, was das Einzel-Training schon konnte: Notbremse (fest oder nachgezogen, sieben
@@ -2183,9 +2216,13 @@ Zwei Dinge, die dabei falsch gewesen wären:
   rechnet – und niemand sieht es der Zahl an. Am Ende werden sie auf die Gewinnerhöhe zurückgestellt,
   sonst liefe der Prüfteil mit fremden Tabellen.
 
-**Die Automatik schaltet die Feinsuche ab** (`feinSuche: false`): Sie ruft `KorbWaehlen` selbst
-schon in einem Raster über Verlustgrenze, Verkaufsanteil, Pause und Kauffreude auf. Ein Raster im
-Raster wäre aus einem Knopfdruck ein Minutenlauf geworden.
+**Die Automatik hat die Feinsuche jetzt auch** (auf Wunsch des Nutzers freigegeben). Damit mussten
+**Verlustgrenze und Verkaufsanteil aus dem äußeren Raster heraus**: Die Feinsuche überschreibt
+beide, also kämen alle vier Verlustgrenzen derselben Pause auf dasselbe Ergebnis – das Raster wäre
+achtmal so lang und seine Spalten sagten nichts. Übrig bleiben Pause und Kauffreude, die einzigen
+beiden, die die Feinsuche nicht anfasst; in den Spalten „Notbremse“ und „Verkaufsanteil“ steht
+seither das **Gefundene**. Die Ausdünnung des Verkaufsanteils bei vielen Papieren ist damit
+hinfällig und entfernt.
 
 
 ## Das Schnell-Training sucht jetzt viel mehr (25. Dezember 2026)

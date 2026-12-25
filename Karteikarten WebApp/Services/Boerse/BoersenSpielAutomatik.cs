@@ -426,31 +426,40 @@ public partial class BoersenSpiel
         // vollständig. So bleibt die Rechenzeit ungefähr die eines einzelnen Papiers.
         var n = g.Papiere.Length;
         var kaufFreuden = n <= 2 ? AutoKaufFreude : [0, 30];
-        var verkaufAnteile = n <= 4 ? AutoVerkaufAnteil : [100, 60];
-        var ausgeduennt = kaufFreuden.Length < AutoKaufFreude.Length
-            || verkaufAnteile.Length < AutoVerkaufAnteil.Length;
+        var ausgeduennt = kaufFreuden.Length < AutoKaufFreude.Length;
 
-        var raster = (from v in AutoVerlust
-                      from va in verkaufAnteile
-                      from p in pausen
+        // ── Die Feinsuche läuft jetzt in jeder Rasterzeile mit ──
+        // Damit sucht jede Zeile ihre eigene Notbremse (sieben Weiten, beide Formen), ihren
+        // Verkaufsanteil, ihr Stufenprofil und ihre Einsatzhöhe. Erst das macht den Vergleich
+        // zwischen den Zeilen fair: Vorher konnte eine Pause schon deshalb gewinnen, weil ihr
+        // zufällig die passendere Bremse zugeteilt war.
+        //
+        // Die Folge: Verlustgrenze und Verkaufsanteil dürfen nicht mehr im äußeren Raster stehen.
+        // Die Feinsuche überschreibt beide – alle vier Verlustgrenzen einer Pause kämen auf
+        // dasselbe Ergebnis, das Raster wäre achtmal so lang und seine Spalten sagten nichts mehr.
+        // Übrig bleiben die beiden Stellschrauben, die die Feinsuche NICHT anfasst: Pause und
+        // Kauffreude. Was in den Spalten „Notbremse“ und „Verkaufsanteil“ steht, ist deshalb das
+        // Gefundene, nicht das Eingestellte.
+        var startVerlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
+        var startAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
+        var raster = (from p in pausen
                       from kf in kaufFreuden
-                      select (Verlust: v, VerkaufAnteil: va, PauseEin: p, KaufFreude: kf)).ToArray();
+                      select (Verlust: startVerlust, VerkaufAnteil: startAnteil,
+                              PauseEin: p, KaufFreude: kf)).ToArray();
 
         var zeilen = new AutoKorbZeile[raster.Length];
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
             var r = raster[idx];
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude, "ausgewogen");
-            // Ohne Feinsuche: Die Automatik ist selbst schon ein Raster über Verlustgrenze,
-            // Verkaufsanteil, Pause und Kauffreude. Käme in jeder Zeile noch die Suche über
-            // Bremsart, Stufenprofil und Höhe dazu, wäre es ein Raster im Raster.
-            var wahl = KorbWaehlen(g, stellung, knapp: true, feinSuche: false);
+            var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
             // Die Pause ist je Papier gemessen; für die Anzeige zählt die des ersten Papiers,
             // denn „aus den Kursen“ heißt beim Korb ohnehin „jedes nach seinen eigenen Kursen“.
             var pauseTakte = r.PauseEin < 0 ? wahl.Papiere[0].Pause : r.PauseEin;
-            zeilen[idx] = new AutoKorbZeile(r.Verlust, r.VerkaufAnteil, r.PauseEin, pauseTakte, r.KaufFreude,
+            // Gefunden, nicht eingestellt – siehe den Kommentar am Raster.
+            zeilen[idx] = new AutoKorbZeile(wahl.Fein.Verlust, wahl.Fein.VerkaufAnteil, r.PauseEin, pauseTakte, r.KaufFreude,
                 lauf.Endwert, g.Start > 0 ? (lauf.Endwert / g.Start - 1) * 100 : 0,
                 lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id);
         });
@@ -484,23 +493,27 @@ public partial class BoersenSpiel
 
         var hinweise = new List<string>(g.Hinweise)
         {
-            $"Durchprobiert wurden {zeilen.Length} Einstellungen auf dem Lernteil, jede mit allen vier "
-            + "Umschichtungen – es zählte je Zeile die beste. Zeitraum, Takt, Startguthaben und Einsatz "
-            + "blieben, wie du sie eingestellt hast: Die ließe man besser nicht suchen, weil dabei immer "
-            + "dasselbe herauskäme – der Zeitraum, in dem der Kurs am besten lief, und der volle Einsatz.",
+            $"Durchprobiert wurden {zeilen.Length} Rasterzeilen auf dem Lernteil, jede mit allen vier "
+            + "Umschichtungen und jede mit der vollen Feinsuche – also zusätzlich sieben Bremsweiten in "
+            + "beiden Formen, zwei Verkaufsanteile, sechs Stufenprofile und fünf Einsatzhöhen. Zeitraum, "
+            + "Takt, Startguthaben und Einsatz blieben, wie du sie eingestellt hast: Die ließe man besser "
+            + "nicht suchen, weil dabei immer dasselbe herauskäme – der Zeitraum, in dem der Kurs am besten "
+            + "lief, und der volle Einsatz.",
+            "Im Raster stehen nur noch Pause und Kauffreude, nicht mehr Verlustgrenze und Verkaufsanteil: "
+            + "Die sucht seit der Freigabe der Feinsuche jede Zeile selbst, und zwar gründlicher. Stünden "
+            + "sie weiter außen, käme jede Verlustgrenze derselben Pause auf dasselbe Ergebnis – das Raster "
+            + "wäre achtmal so lang und seine Spalten sagten nichts. Was in den Spalten „Notbremse“ und "
+            + "„Verkaufsanteil“ steht, ist deshalb das Gefundene.",
             "Das Raster lief mit zwei Gedächtnissen je Papier statt mit allen, sonst dauerte es ein "
             + "Vielfaches. Das richtige Gedächtnis sucht das Korb-Training unten, mit der gefundenen "
             + "Einstellung und allen Gedächtnissen.",
         };
         if (ausgeduennt)
             hinweise.Add($"Weil dieser Korb {n} Wertpapiere hat und jede Rasterzeile sie alle durchrechnet, "
-                + "wurde das Raster ausgedünnt: "
-                + (kaufFreuden.Length < AutoKaufFreude.Length ? "Kauffreude nur 0 und 30" : "")
-                + (kaufFreuden.Length < AutoKaufFreude.Length && verkaufAnteile.Length < AutoVerkaufAnteil.Length
-                    ? ", " : "")
-                + (verkaufAnteile.Length < AutoVerkaufAnteil.Length ? "Verkaufsanteil nur 100 und 60 Prozent" : "")
-                + ". Notbremse und Pause wurden vollständig durchprobiert. Willst du die ausgelassenen Werte "
-                + "auch sehen, trag sie oben von Hand ein und drück auf „Korb-Training starten“.");
+                + "wurde das Raster ausgedünnt: Kauffreude nur 0 und 30"
+                + ". Die Pause wurde vollständig durchprobiert, und die Feinsuche jeder Zeile lief ungekürzt. "
+                + "Willst du die ausgelassenen Werte auch sehen, trag sie oben von Hand ein und drück auf "
+                + "„Korb-Training starten“.");
         if (ohneHandel == zeilen.Length)
             hinweise.Add("In keiner einzigen dieser Einstellungen wurde gehandelt. Dann sagt der Sieger "
                 + "nichts – alle Zahlen sind dasselbe unangetastete Startguthaben. Nimm einen gröberen "

@@ -671,7 +671,9 @@ public sealed partial class BoersenSpiel
     /// <summary>Ein durchgespieltes Paket aus Gedächtnis, Bremse, Verkaufsanteil, Stufenprofil und Höhe.</summary>
     private readonly record struct StufenZeile(
         string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
-        string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein);
+        string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein,
+        // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
+        double Hinten = 0);
 
     /// <summary>
     /// Schritt 2c: über den besten Bremszeilen jedes Stufenprofil in jeder Höhe. Danach eine
@@ -686,8 +688,17 @@ public sealed partial class BoersenSpiel
     private StufenZeile[] TrainingStufenSuche(TrainingGrundlage g, TrainingStellung e,
         BremsZeile[] bremsen, int pause)
     {
-        var basis = bremsen.Where(z => !z.Vergleich).Take(ProfilZeilen).ToArray();
-        if (basis.Length == 0) return [];
+        var echte = bremsen.Where(z => !z.Vergleich).ToArray();
+        if (echte.Length == 0) return [];
+        var basis = echte.Take(ProfilZeilen).ToArray();
+        // Die eingestellte Bremse muss mit in die Stufensuche, auch wenn sie es nicht unter die
+        // besten drei geschafft hat: Sonst kann die Sparsamkeitsregel sie gar nicht mehr wählen,
+        // und das Training empfähle in jedem Fall eine Abweichung – obwohl die eingestellte
+        // vielleicht innerhalb der Rauschmarge gleich gut war.
+        var vorgabe = echte.FirstOrDefault(z => !z.Bremse.Nachgezogen
+            && Math.Abs(z.Bremse.Prozent - e.Verlust) < 0.05
+            && Math.Abs(z.VerkaufAnteil - e.VerkaufAnteil) < 0.5);
+        if (vorgabe.Gedaechtnis is not null && !basis.Contains(vorgabe)) basis = [.. basis, vorgabe];
 
         var grob = StufenLaeufe(g, e, pause, [.. from b in basis
             from pr in BoersenStufen.Profile
@@ -695,7 +706,7 @@ public sealed partial class BoersenSpiel
             select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false)]);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
-        var spitze = grob.OrderByDescending(z => Ertrag(z, g)).First();
+        var spitze = BoersenWahl.Waehlen(grob, z => Streng(z, g), z => Abw(z, e));
         var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)>();
         var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
             && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
@@ -710,8 +721,20 @@ public sealed partial class BoersenSpiel
         }
         var fein = StufenLaeufe(g, e, pause, feinPlan);
 
-        return [.. grob.Concat(fein).OrderByDescending(z => Ertrag(z, g))];
+        var alle = grob.Concat(fein).ToArray();
+        var gewinner = BoersenWahl.Waehlen(alle, z => Streng(z, g), z => Abw(z, e));
+        // Angezeigt nach der strengen Zahl, Gewinner zuerst – sonst erklärte die Liste die Wahl
+        // nicht, sondern widerspräche ihr.
+        return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
     }
+
+    /// <summary>Die strenge Zahl: die schlechtere von ganzem Lernteil und zweiter Hälfte.</summary>
+    private static double Streng(StufenZeile z, TrainingGrundlage g) => BoersenWahl.Streng(Ertrag(z, g), z.Hinten);
+
+    /// <summary>Wie weit diese Zeile von dem abweicht, was ohne Suche gälte.</summary>
+    private static double Abw(StufenZeile z, TrainingStellung e) =>
+        BoersenWahl.Abweichung(z.Bremse.Nachgezogen, z.Bremse.Prozent, e.Verlust,
+            z.Profil != "gleich", z.Faktor, z.VerkaufAnteil, e.VerkaufAnteil);
 
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
@@ -731,10 +754,19 @@ public sealed partial class BoersenSpiel
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
         {
             var (b, id, name, einsatz, faktor, br, fein) = plan[i];
-            var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, StufenStart(g, faktor), einsatz,
+            var start = StufenStart(g, faktor);
+            var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, g.Grund,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz), br.Bezug, id);
-            zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein);
+            // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
+            // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
+            // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
+            var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
+            var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
+                TrainingStufen, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, g.Grund,
+                pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz), br.Bezug, id);
+            zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
+                start > 0 ? (h.Endwert / start - 1) * 100 : 0);
         });
         return zeilen;
     }
@@ -957,6 +989,9 @@ public sealed partial class BoersenSpiel
                 bremse = z.Bremse.Name,
                 verkaufAnteil = z.VerkaufAnteil,
                 ertrag = Ertrag(z, g),
+                // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
+                // und zweiter Hälfte allein.
+                streng = Streng(z, g),
                 rueckschlag = z.Lauf.Rueckschlag,
                 kaeufe = z.Lauf.Kaeufe,
                 notbremsen = z.Lauf.Notbremsen,

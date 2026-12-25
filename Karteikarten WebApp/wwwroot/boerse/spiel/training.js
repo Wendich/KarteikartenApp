@@ -1045,20 +1045,28 @@
       <p class="muted" style="margin:8px 0 0"><b>Der Agent weiß das später.</b> Bei ihm steht, was die
         nächste Stufe kostet und ob das viel ist; im Tagebuch steht es bei jedem Kauf dazu.</p>
       ${zeilen.length ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
-        <tr><th>Verteilung</th><th class="r">je Stufe</th><th>Notbremse</th><th class="r">Ertrag</th>
-          <th class="r">Rückschlag</th><th class="r">Käufe</th></tr>
+        <tr><th>Verteilung</th><th class="r">je Stufe</th><th>Notbremse</th><th class="r">ganzer Lernteil</th>
+          <th class="r">danach gewertet</th><th class="r">Rückschlag</th><th class="r">Käufe</th></tr>
         ${zeilen.map(z => `<tr class="${z.gewaehlt ? 'on' : ''}">
           <td>${z.gewaehlt ? '★ ' : ''}${esc(z.profilName)}${z.fein ? ' <span class="muted">(Feinsuche)</span>' : ''}
             <div class="sub">${esc(z.gedaechtnis)}</div></td>
           <td class="r">${money(z.einsatz, r.waehrung)}</td>
           <td>${esc(z.bremse)}</td>
-          <td class="r ${klasse(z.ertrag)}">${proz(z.ertrag)}</td>
+          <td class="r muted">${proz(z.ertrag)}</td>
+          <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>
           <td class="r">${p1(z.rueckschlag)} %</td>
           <td class="r">${nf(0).format(z.kaeufe)}</td></tr>`).join('')}
       </table></div>
-      <small class="hint">Die mit „Feinsuche“ stammen aus dem engeren Abtasten rund um den besten Wert:
-        Ein grobes Raster trifft das Optimum fast nie genau, es trifft nur die Gegend. Alle Zahlen aus
-        dem <b>Lernteil</b> und deshalb geschönt.</small>` : ''}
+      <small class="hint"><b>Gewertet wird die rechte Zahl</b>, nicht die linke: Jede Einstellung wurde
+        zweimal durchgespielt – einmal über den ganzen Lernteil und einmal über dessen <b>zweite Hälfte
+        allein</b> –, und gezählt hat die schlechtere. Wer über das Ganze glänzt, in der zweiten Hälfte
+        aber nicht, hat einen einzelnen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt;
+        genau die Einstellung fällt im Prüfteil durch. Und wenn mehrere dicht beieinanderliegen (weniger
+        als 2 % Unterschied), gewinnt nicht die größte Zahl, sondern die, die am wenigsten von deiner
+        eigenen Eingabe abweicht – ein Vorsprung von zwei Punkten bei dreihundert ist kein Können,
+        sondern Zufall, und eine engere Notbremse kostet echtes Geld, sobald sie greift. Deshalb steht
+        oben manchmal nicht die Zeile mit dem größten Wert. Die mit „Feinsuche“ stammen aus dem engeren
+        Abtasten rund um den besten Wert. Alle Zahlen aus dem <b>Lernteil</b> und deshalb geschönt.</small>` : ''}
     </div>`;
   }
 

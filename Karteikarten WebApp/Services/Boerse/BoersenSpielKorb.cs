@@ -207,7 +207,7 @@ public sealed partial class BoersenSpiel
     /// </param>
     private sealed record KorbWahl(BoersenKorbLauf.KorbPapier[] Papiere, BoersenKorbLauf.KorbStrategie[] Strategien,
         BoersenKorbLauf.KorbLauf[] Laeufe, int Beste, int[] NichtVergleichbar,
-        KorbFein Fein, (KorbFein F, BoersenKorbLauf.KorbLauf L)[] Suche);
+        KorbFein Fein, (KorbFein F, BoersenKorbLauf.KorbLauf L, double Streng)[] Suche);
 
     /// <summary>
     /// Notbremse, Verkaufsanteil, Stufenprofil und Einsatzhöhe für den Korb – auf der gewählten
@@ -218,7 +218,7 @@ public sealed partial class BoersenSpiel
     /// <para>Zum Schluss die Feinsuche um den besten Wert (±15 % und ±30 % auf Höhe und
     /// Bremsweite) – ein grobes Raster trifft nur die Gegend des Optimums.</para>
     /// </summary>
-    private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf)[] Alle) KorbFeinSuche(
+    private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf, double)[] Alle) KorbFeinSuche(
         KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
         BoersenKorbLauf.KorbStrategie strategie)
     {
@@ -237,7 +237,10 @@ public sealed partial class BoersenSpiel
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
             HoehenFaktoren, BoersenStufen.Profile, false);
 
+        // Die Mitte des Lernteils – Grenze der Gegenprobe (BoersenWahl.Streng).
+        var mitte = g.Beginn + (g.Grenze - g.Beginn) / 2;
         var ergebnisse = new List<(KorbFein, BoersenKorbLauf.KorbLauf)>();
+        var zweite = new Dictionary<KorbFein, double>();
 
         // Gerechnet wird **nach Höhe gruppiert**: Die Tabellen hängen an der Höhe (an ihr hängt
         // die Gebühr), und KorbPapier trägt sie in einem Feld. Die Papiere je Höhe einmal
@@ -252,9 +255,20 @@ public sealed partial class BoersenSpiel
                 for (var p = 0; p < papiere.Length; p++) papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, teil);
                 var liste = gruppe.ToArray();
                 var aus = new (KorbFein, BoersenKorbLauf.KorbLauf)[liste.Length];
+                var hinten = new double[liste.Length];
                 Parallel.For(0, liste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
-                    aus[i] = (liste[i], KorbSpielen(g, e, papiere, strategie, g.Beginn, g.Grenze, kurve: false, liste[i])));
+                {
+                    aus[i] = (liste[i], KorbSpielen(g, e, papiere, strategie, g.Beginn, g.Grenze, kurve: false, liste[i]));
+                    // Dieselbe Einstellung noch einmal, nur über die zweite Hälfte des Lernteils.
+                    // Wer über das Ganze glänzt, aber hier nicht, hat einen glücklichen Abschnitt
+                    // erwischt und ihn über den Rest gemittelt – genau die Einstellung, die im
+                    // Prüfteil durchfällt.
+                    var h = KorbSpielen(g, e, papiere, strategie, mitte, g.Grenze, kurve: false, liste[i]);
+                    var st = g.Start * liste[i].Faktor;
+                    hinten[i] = st > 0 ? (h.Endwert / st - 1) * 100 : 0;
+                });
                 ergebnisse.AddRange(aus);
+                for (var i = 0; i < liste.Length; i++) zweite[liste[i]] = hinten[i];
             }
         }
         Laufen(grob);
@@ -264,7 +278,13 @@ public sealed partial class BoersenSpiel
             var start = g.Start * f.Faktor;
             return start > 0 ? (l.Endwert / start - 1) * 100 : 0;
         }
-        var spitze = ergebnisse.OrderByDescending(x => Ertr(g, x.Item1, x.Item2)).First().Item1;
+        // Gewertet wird die schlechtere von ganzem Lernteil und zweiter Hälfte.
+        double Streng((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
+            BoersenWahl.Streng(Ertr(g, x.F, x.L), zweite.TryGetValue(x.F, out var h) ? h : Ertr(g, x.F, x.L));
+        double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
+            f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil);
+
+        var spitze = BoersenWahl.Waehlen(ergebnisse, Streng, x => Abw(x.Item1)).Item1;
 
         // Feinsuche: Höhe und Bremsweite enger um den Scheitelpunkt.
         var feinPlan = new List<KorbFein>();
@@ -279,7 +299,13 @@ public sealed partial class BoersenSpiel
             });
         Laufen(feinPlan);
 
-        var sortiert = ergebnisse.OrderByDescending(x => Ertr(g, x.Item1, x.Item2)).ToArray();
+        var gewinner = BoersenWahl.Waehlen(ergebnisse, Streng, x => Abw(x.Item1));
+        // Angezeigt wird nach der strengen Zahl sortiert, damit die Liste die Wahl erklärt und
+        // nicht ihr widerspricht; der Gewinner steht oben, auch wenn eine Zeile mit größerer Zahl
+        // innerhalb der Rauschmarge liegt.
+        var sortiert = ergebnisse.Where(x => !x.Item1.Equals(gewinner.Item1))
+            .OrderByDescending(Streng).Prepend(gewinner)
+            .Select(x => (x.Item1, x.Item2, Streng(x))).ToArray();
         // Die Papiere stehen jetzt auf den Tabellen der zuletzt gerechneten Höhe – für die
         // Gewinnerhöhe zurückstellen, sonst liefe der Prüfteil mit fremden Tabellen.
         var besteHoehe = Math.Max(1, Math.Round(g.Gesamt * sortiert[0].Item1.Faktor / papiere.Length / TrainingStufen, 2));
@@ -365,7 +391,7 @@ public sealed partial class BoersenSpiel
             var vorgabe = new KorbFein("einstand", e.Verlust, "deine Vorgabe", e.VerkaufAnteil,
                 "gleich", BoersenStufen.Profile[0].Name, 1, false);
             return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus, vorgabe,
-                [(vorgabe, laeufe[besteStrat])]);
+                [(vorgabe, laeufe[besteStrat], 0)]);
         }
         var (fein, suche) = KorbFeinSuche(g, e, papiere, strategien[besteStrat]);
         // Der gewählte Lauf ersetzt den mit der Vorgabe: Sonst stünde oben eine Zahl, die diese
@@ -504,6 +530,18 @@ public sealed partial class BoersenSpiel
                 + "Nichtstun fast immer, über die Regel selbst sagt das dann wenig. Schau in der Tabelle unten auf "
                 + "die Spalte „im Markt“: Liegen alle Regeln niedrig, wollten die Lerner schlicht kaum kaufen – "
                 + "dann hilft kein Umschichten, sondern ein gröberer Takt oder ein anderes Wertpapier. ";
+        // Der häufigste Grund, warum der Prüfteil einbricht, und der am wenigsten offensichtliche:
+        // Die Lerner wollten dort schlicht kaum noch kaufen. Dann vergleicht man zwei verschiedene
+        // Dinge – einen Abschnitt, in dem fast immer etwas im Depot lag, mit einem, in dem fast
+        // immer Geld herumlag. Die Prozentzahl des Prüfteils misst dann nicht die Regel, sondern
+        // die paar Male, in denen sie doch einstieg und die Notbremse zuschlug.
+        if (laeufe[besteStrat].ImMarkt > 40 && pruef.ImMarkt < laeufe[besteStrat].ImMarkt / 3)
+            warnung += $"Entscheidend ist hier „im Markt“: Im Lernteil lag in {Fmt(laeufe[besteStrat].ImMarkt)} % "
+                + $"der Takte etwas im Depot, im Prüfteil nur in {Fmt(pruef.ImMarkt)} %. Die Lerner wollten "
+                + "dort also kaum noch kaufen, und die Prüfzahl misst fast nur noch die wenigen Einstiege, "
+                + "bei denen die Notbremse zuschlug. Das ist kein Urteil über die Umschichtung, sondern ein "
+                + "Zeichen dafür, dass der Kursverlauf im Prüfteil ein anderer war als der, an dem gelernt "
+                + "wurde. Ein gröberer Takt oder ein längerer Zeitraum hilft hier mehr als jede Stellschraube. ";
         if (lernHandel == 0) { /* steht oben schon, nicht noch einmal deuten */ }
         else if (pruefErtrag < 0 && lernErtrag > 0)
             warnung += "Im geprüften Teil hat diese Umschichtung Geld verloren, obwohl sie im Lernteil vorn lag. "
@@ -566,6 +604,9 @@ public sealed partial class BoersenSpiel
                 bremse = x.F.BremsName,
                 verkaufAnteil = x.F.VerkaufAnteil,
                 ertrag = g.Start * x.F.Faktor > 0 ? (x.L.Endwert / (g.Start * x.F.Faktor) - 1) * 100 : 0,
+                // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
+                // und zweiter Hälfte allein.
+                streng = x.Streng,
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,
