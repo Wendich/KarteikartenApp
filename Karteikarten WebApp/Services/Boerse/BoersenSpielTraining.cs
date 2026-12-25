@@ -458,7 +458,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct TrainingStellung(
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
-        double Rechenzeit = MindestSekunden);
+        double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0);
 
     /// <summary>Liest die Stellschrauben aus dem Anfragekörper – für alle Trainings dieselbe Prüfung.</summary>
     private static TrainingStellung StellungLesen(JsonObject d)
@@ -477,7 +477,12 @@ public sealed partial class BoersenSpiel
         var rechenzeit = Math.Clamp(
             Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden,
             MindestSekunden, HoechstSekunden);
-        return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto", rechenzeit);
+        // Die Jagd: breiter streuen und weitersuchen, bis die Suchprüfung im Plus ist.
+        var jagd = d["jagd"] is JsonValue jv && jv.TryGetValue<bool>(out var jb) && jb;
+        var jagdZiel = Math.Clamp(
+            Zahl(d["jagdZiel"], "Jagd-Ziel", pflicht: false, positiv: false) ?? 0, 0, 50);
+        return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
+            rechenzeit, jagd, jagdZiel);
     }
 
     /// <summary>
@@ -555,6 +560,31 @@ public sealed partial class BoersenSpiel
         public required int Beginn { get; init; }
         public required int Grenze { get; init; }
         public required string? Hinweis { get; init; }
+
+        /// <summary>
+        /// Die Mitte des Prüfteils – die Trennlinie zwischen <b>Suchprüfung</b> und
+        /// <b>Schlussprüfung</b>.
+        ///
+        /// <para>Gebraucht wird sie für die Jagd. Wer so lange weitersucht, bis der Prüfteil im
+        /// Plus ist, hat hinterher keinen Prüfteil mehr: Er hat so oft hingesehen, bis ihm eine
+        /// Zahl gefiel, und das ist dieselbe Rosinenpickerei, gegen die die Rauschmarge und die
+        /// Drittelprüfung gebaut sind – nur eine Ebene höher.</para>
+        ///
+        /// <para>Deshalb wird der Prüfteil geteilt. Die Jagd darf in die <b>erste</b> Hälfte
+        /// sehen und so lange suchen, bis die im Plus ist. Die <b>zweite</b> sieht sie nie, und
+        /// nur die wird hinterher als Urteil ausgewiesen. Stehen beide verschieden da, war der
+        /// Fund der Jagd Rauschen – und genau das soll man dann sehen können.</para>
+        /// </summary>
+        public int PruefMitte => Grenze + (Kerzen.Count - Grenze) / 2;
+
+        /// <summary>
+        /// Was die Jagd getan hat. Steht hier und nicht im Rückgabewert der Suche, weil die
+        /// Auswertung in einer anderen Methode sitzt und die Suche sonst ihre Signatur ändern
+        /// müsste. Wird nur von der Jagd geschrieben, und die läuft einmal je Anfrage.
+        /// </summary>
+        public int JagdRunden { get; set; }
+        public bool JagdErreicht { get; set; }
+        public double JagdBest { get; set; }
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
         private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
@@ -840,6 +870,14 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private const int NachRunden = 8;
 
+    /// <summary>Höchstens so viele Jagdrunden, auch wenn die Zeit noch reicht – danach ist der
+    /// Faktorbereich so weit aufgezogen, dass die Einstellungen nichts mehr mit dem zu tun haben,
+    /// was jemand von Hand eingeben würde.</summary>
+    private const int JagdRundenMax = 12;
+
+    /// <summary>So viele der besten Zeilen je Jagdrunde bekommen einen Lauf auf der Suchprüfung.</summary>
+    private const int JagdProbe = 8;
+
     private static readonly double[] HoehenFaktoren = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2];
 
     /// <summary>
@@ -1038,6 +1076,84 @@ public sealed partial class BoersenSpiel
             }
             nach.AddRange(StufenLaeufe(g, e with { KaufFreude = sp.KaufFreude }, sp.Pause, plan,
                 sp.Halten, (sp.SturmFaktor, sp.SturmRaus, sp.SturmName)));
+        }
+
+        // ── Die Jagd: breiter streuen, bis die Suchprüfung im Plus ist ──
+        //
+        // Hier wird ausdrücklich etwas getan, was sonst verboten ist: Es wird gesucht, bis eine
+        // PRÜFZAHL gefällt. Das ist Rosinenpickerei, und sie ist nur deshalb vertretbar, weil die
+        // Jagd einen eigenen Prüfteil bekommt, den sie verbrauchen darf – die erste Hälfte. Die
+        // zweite Hälfte sieht sie nie und bleibt das ehrliche Urteil (siehe PruefMitte).
+        //
+        // „Breiter streuen“ heißt: Der Faktorbereich wächst mit jeder Runde über das übliche
+        // 0,4–2,0 hinaus, und die Auswahl nimmt nicht mehr die Sparsamkeitsregel als Maß, sondern
+        // das Schlechtere aus Lernteil und Suchprüfung. Wer auf beidem gleichzeitig gut ist, hat
+        // eher etwas gefunden als einer, der nur im Lernteil glänzt.
+        var jagdRunden = 0;
+        var jagdErreicht = false;
+        var jagdBest = double.NegativeInfinity;
+        if (e.Jagd)
+        {
+            var frist = Math.Max(budget, MindestSekunden);
+            double SuchPruef(StufenZeile z)
+            {
+                var st = StufenStart(g, z.Faktor);
+                var lauf = TrainingSpielen(g.S, g.Kerzen, g.Grenze, g.PruefMitte, z.Q, st,
+                    z.Einsatz, z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen,
+                    z.VerkaufAnteil, g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
+                    g.Tabellen(z.Q, z.Einsatz, z.Weite), z.Bremse.Bezug, z.Profil,
+                    z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Halten, z.SturmFaktor, z.SturmRaus);
+                return st > 0 ? (lauf.Endwert / st - 1) * 100 : 0;
+            }
+
+            while (!jagdErreicht && jagdRunden < JagdRundenMax && uhr.Elapsed.TotalSeconds < frist)
+            {
+                jagdRunden++;
+                // Der Bereich wächst: Runde 1 von 0,3 bis 2,6, Runde 2 von 0,2 bis 3,2 …
+                var unten = Math.Max(0.1, 0.4 - 0.1 * jagdRunden);
+                var oben = 2.0 + 0.6 * jagdRunden;
+                var punkte = 6 + 2 * jagdRunden;
+                var sp = BoersenWahl.WaehlenOhneReisswolf([.. grob, .. fein, .. umfeld, .. nach],
+                    z => Streng(z, g), z => Abw(z, e), Reiss);
+                var passend2 = basis.Where(b => b.Q.Lernfenster == sp.Q.Lernfenster
+                    && b.Q.Episoden == sp.Q.Episoden
+                    && Math.Abs(b.VerkaufAnteil - sp.VerkaufAnteil) < 0.5).ToArray();
+                var bz2 = passend2.Length > 0 ? passend2[0] : basisZeile;
+                var plan2 = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor,
+                    Bremse Br, bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
+                // Breiter streuen heißt auch: nicht nur um den Sieger, sondern über ALLE Profile
+                // und alle Gedächtnisse der Grundliste – die Jagd darf das Feld wechseln.
+                foreach (var bzz in basis)
+                    foreach (var prof in BoersenStufen.Profile)
+                        for (var i = 0; i < punkte; i++)
+                        {
+                            var f = unten + (oben - unten) * (i + 0.5) / punkte;
+                            plan2.Add((bzz, prof.Id, prof.Name, spitze.Einsatz * f, spitze.Faktor * f,
+                                sp.Bremse with
+                                {
+                                    Prozent = Math.Round(Math.Clamp(spitze.Bremse.Prozent * f, 1, 90), 1),
+                                    Woher = $"Jagd, Runde {jagdRunden}",
+                                }, true, Math.Round(Math.Clamp(spitze.Weite * f, 0.2, 4), 3),
+                                sp.Stufen, sp.Mitnahme));
+                        }
+                var runde = StufenLaeufe(g, e with { KaufFreude = sp.KaufFreude }, sp.Pause, plan2,
+                    sp.Halten, (sp.SturmFaktor, sp.SturmRaus, sp.SturmName));
+                nach.AddRange(runde);
+
+                // Nur die aussichtsreichsten bekommen einen Lauf auf der Suchprüfung – sie alle
+                // durchzurechnen kostete so viel wie die Runde selbst.
+                foreach (var z in runde.OrderByDescending(z => Streng(z, g)).Take(JagdProbe))
+                {
+                    var sp2 = SuchPruef(z);
+                    // Gewertet wird das SCHLECHTERE aus Lernteil und Suchprüfung. Wer nur auf
+                    // einem von beiden gut ist, hat nichts gefunden.
+                    jagdBest = Math.Max(jagdBest, Math.Min(Streng(z, g), sp2));
+                    if (sp2 >= e.JagdZiel && Streng(z, g) > 0) jagdErreicht = true;
+                }
+            }
+            g.JagdRunden = jagdRunden;
+            g.JagdErreicht = jagdErreicht;
+            g.JagdBest = double.IsNegativeInfinity(jagdBest) ? 0 : jagdBest;
         }
 
         var alle = grob.Concat(fein).Concat(umfeld).Concat(nach).ToArray();
@@ -1310,6 +1426,18 @@ public sealed partial class BoersenSpiel
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
             null, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
             sturm.Faktor, sturm.Raus);
+
+        // ── Die beiden Hälften des Prüfteils, einzeln ──
+        // Die erste darf die Jagd verbrauchen, die zweite nie. Berechnet werden sie immer, damit
+        // man auch ohne Jagd sieht, ob das Ergebnis über den Prüfteil hinweg stabil ist oder nur
+        // an einer Stelle hängt.
+        TrainingLauf HaelfteSpielen(int von, int bis) => TrainingSpielen(s, kerzen, von, bis,
+            gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "", takt.MaxLernen,
+            verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, null, bremse.Bezug, profil,
+            mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus);
+        var suchPruef = HaelfteSpielen(grenze, g.PruefMitte);
+        var schlussPruef = HaelfteSpielen(g.PruefMitte, kerzen.Count);
+        double Pct(TrainingLauf l) => start > 0 ? (l.Endwert / start - 1) * 100 : 0;
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -1637,6 +1765,31 @@ public sealed partial class BoersenSpiel
                 quote = pruef.Takte > 0
                     ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,
             },
+            // ── Die beiden Hälften des Prüfteils ──
+            // „such“ ist die, in die die Jagd sehen darf; „schluss“ ist die, die sie nie sieht.
+            // Ohne Jagd sind es einfach zwei unabhängige Prüfungen: Stehen sie verschieden da,
+            // hängt das Ergebnis an einer Stelle und nicht an der Einstellung.
+            haelften = new
+            {
+                suchErtrag = Math.Round(Pct(suchPruef), 2),
+                schlussErtrag = Math.Round(Pct(schlussPruef), 2),
+                suchHalten = Math.Round(start > 0 ? (suchPruef.Halten / start - 1) * 100 : 0, 2),
+                schlussHalten = Math.Round(start > 0 ? (schlussPruef.Halten / start - 1) * 100 : 0, 2),
+                suchTakte = suchPruef.Takte,
+                schlussTakte = schlussPruef.Takte,
+                einig = Math.Sign(Pct(suchPruef)) == Math.Sign(Pct(schlussPruef)),
+            },
+            jagd = e.Jagd ? new
+            {
+                an = true,
+                ziel = e.JagdZiel,
+                runden = g.JagdRunden,
+                erreicht = g.JagdErreicht,
+                bestes = Math.Round(g.JagdBest, 2),
+                // Das Urteil der Jagd ist NICHT die Zahl, auf die sie gejagt hat, sondern die
+                // andere Hälfte. Alles andere wäre, die eigene Hausaufgabe zu benoten.
+                urteil = Math.Round(Pct(schlussPruef), 2),
+            } : null,
             warnung,
             // Was die Kurse selbst hergeben – und ob die Wahl daher kam
             analyse,

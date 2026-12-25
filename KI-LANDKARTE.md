@@ -2342,6 +2342,31 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Die Jagd – und warum der Prüfteil dafür geteilt wird (25. Dezember 2026)
+
+Ein Knopf im Schnell-Training: **breiter streuen und weitersuchen, bis die Prüfung im Plus ist**
+(`jagd`, `jagdZiel` in der Anfrage). Die Jagd zieht den Faktorbereich je Runde weiter auf
+(Runde 1: 0,3–2,6, Runde 2: 0,2–3,2 …), probiert dabei **alle** Profile und **alle** Gedächtnisse
+der Grundliste durch und wertet nach dem **Schlechteren aus Lernteil und Suchprüfung**.
+
+**Das ist für sich genommen Rosinenpickerei.** Wer so lange sucht, bis eine Prüfzahl gefällt, hat
+hinterher keine Prüfung mehr. Es ist dieselbe Falle, gegen die Rauschmarge und Drittelprüfung
+gebaut sind – nur eine Ebene höher.
+
+**Deshalb wird der Prüfteil geteilt** (`TrainingGrundlage.PruefMitte`):
+
+| | wer sieht hinein | wofür |
+|---|---|---|
+| erste Hälfte („Suchprüfung") | die Jagd, beliebig oft | das Ziel, auf das sie hinarbeitet |
+| zweite Hälfte („Schlussprüfung") | **niemand während der Suche** | das ausgewiesene Urteil |
+
+Laufen die beiden auseinander, war der Fund Rauschen – und das steht dann auch so in der Anzeige.
+Beide Hälften werden **immer** gerechnet, auch ohne Jagd: Zwei aufeinanderfolgende Zeiträume mit
+verschiedenem Vorzeichen heißen, dass das Ergebnis am Zeitraum hängt und nicht an der Einstellung.
+
+Die Jagd läuft höchstens die am Regler eingestellte Zeit und höchstens `JagdRundenMax = 12`
+Runden. Je Runde bekommen nur die `JagdProbe = 8` besten Zeilen einen Lauf auf der Suchprüfung.
+
 ### Das Training rechnet nach der Uhr, nicht nach der Liste (25. Dezember 2026)
 
 **Einstellbar am Schieberegler: 20 Sekunden bis 5 Minuten** (`rechenzeit` in der Anfrage,

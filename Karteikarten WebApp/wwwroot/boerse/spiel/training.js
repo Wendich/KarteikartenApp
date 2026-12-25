@@ -83,6 +83,13 @@
      kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
      („90m“). Beides rechnet diese Funktion um, damit der Nutzer schlicht „1,5“ eintippen kann. */
   /// Die eingestellte Rechenzeit in Sekunden. 20 ist die Vorgabe und zugleich die Untergrenze.
+  /// Jagd an? Und auf welches Ziel?
+  function jagdAn() { return !!$('#trJagd')?.checked; }
+  function jagdZiel() {
+    const v = parseFloat(($('#trJagdZiel')?.value || '0').replace(',', '.'));
+    return Number.isFinite(v) ? Math.min(50, Math.max(0, v)) : 0;
+  }
+
   function rechenzeit() {
     const v = parseInt($('#trZeit')?.value, 10);
     return Number.isFinite(v) ? Math.min(300, Math.max(20, v)) : 20;
@@ -292,6 +299,26 @@
             Stellschrauben. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
             Einstellung, die näher am Optimum liegt; ab etwa zwei Minuten ist das Gitter feiner,
             als die Messung noch unterscheiden kann.</small></label>
+        <label class="zeile" style="margin:8px 0 0">
+          <input type="checkbox" id="trJagd">
+          <span><b>Jagd:</b> breiter streuen und weitersuchen, bis die Prüfung im Plus ist</span></label>
+        <div id="trJagdZeile" style="display:none;margin:4px 0 0 24px">
+          <label class="field"><span>Ziel in Prozent</span>
+            <input id="trJagdZiel" type="number" min="0" max="50" step="0.5" value="0"
+              style="max-width:8em"></label>
+          <small class="muted" style="display:block;margin:6px 0 0">
+            <b>Dieser Knopf tut etwas, was sonst verboten ist</b>, und du sollst wissen, was.
+            Normalerweise wird der Prüfteil einmal gerechnet und gilt. Wer dagegen so lange
+            weitersucht, bis die Prüfzahl gefällt, hat hinterher keine Prüfung mehr – sondern nur
+            noch die eine Einstellung, die zufällig auf diesem Stück Kurs gut aussah.<br><br>
+            Damit trotzdem eine ehrliche Zahl übrig bleibt, <b>wird der Prüfteil geteilt</b>: Die
+            Jagd darf in die erste Hälfte sehen und auf sie hinarbeiten. Die zweite Hälfte sieht
+            sie nie, und nur die wird hinterher als Urteil ausgewiesen.<br><br>
+            <b>Steht die zweite Hälfte schlechter da als die erste, war der Fund Rauschen.</b>
+            Das ist kein Fehler der Jagd – das ist genau die Auskunft, für die die Teilung da ist.
+            Die Jagd läuft höchstens die eingestellte Rechenzeit lang und bricht ab, wenn sie das
+            Ziel nicht erreicht; dann steht es auch so da.</small>
+        </div>
         ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
           <input type="checkbox" id="trTakteSuchen">
           <span>Takt mitsuchen</span></label>
@@ -391,6 +418,7 @@
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     if ($('#trTaktEigen')) $('#trTaktEigen').oninput = waehlen;
     if ($('#trZeit')) $('#trZeit').oninput = waehlen;
+    if ($('#trJagd')) $('#trJagd').onchange = waehlen;
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
     pauseFeld();
@@ -556,6 +584,7 @@
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
+    if ($('#trJagdZeile')) $('#trJagdZeile').style.display = $('#trJagd')?.checked ? '' : 'none';
     if ($('#trZeitInfo')) {
       const z = rechenzeit();
       $('#trZeitInfo').textContent = z < 60
@@ -708,11 +737,13 @@
             symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
             rechenzeit: rechenzeit(),
+        jagd: jagdAn(), jagdZiel: jagdZiel(),
           })
         : await api.post('/api/agent/automatik', {
             symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
             rechenzeit: rechenzeit(),
+        jagd: jagdAn(), jagdZiel: jagdZiel(),
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
       else { T.ergebnis = r.training; zeigen(r.training); }
@@ -843,6 +874,7 @@
         pause: pauseWert(),
         kauffreude: kaufFreude(),
         rechenzeit: rechenzeit(),
+        jagd: jagdAn(), jagdZiel: jagdZiel(),
       });
       T.ergebnis = r;
       zeigen(r);
@@ -883,6 +915,7 @@
         pause: pauseWert(),
         kauffreude: kaufFreude(),
         rechenzeit: rechenzeit(),
+        jagd: jagdAn(), jagdZiel: jagdZiel(),
       });
       T.korb = r;
       korbZeigen(r);
@@ -1163,7 +1196,52 @@
         ${extra}
       </div>
       ${gebuehrenSatz(a, r)}
-      ${titel.startsWith('Prüfteil') ? urteil(a) : ''}`;
+      ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
+      ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}`;
+  }
+
+  /* Die beiden Hälften des Prüfteils nebeneinander. Das ist die ehrlichste Auskunft im ganzen
+     Bericht: Zwei Hälften desselben Prüfteils, dieselbe Einstellung – wenn die auseinanderlaufen,
+     hängt das Ergebnis am Zeitraum und nicht an der Einstellung. */
+  function haelftenSatz(r) {
+    const h = r && r.haelften;
+    if (!h) return '';
+    const j = r.jagd;
+    const kl = x => x >= 0 ? 'pos' : 'neg';
+    const z = x => `${x >= 0 ? '+' : ''}${nf(2).format(x)} %`;
+    let satz;
+    if (j && j.an) {
+      satz = j.erreicht
+        ? (h.schlussErtrag >= 0
+          ? `<b class="pos">Die Jagd hat ihr Ziel erreicht – und die zweite Hälfte hält mit.</b>
+             Das ist der Fall, in dem der Fund etwas taugt: Gesucht wurde auf der ersten Hälfte,
+             bestätigt hat es die zweite, in die nie jemand gesehen hat.`
+          : `<b class="neg">Die Jagd hat ihr Ziel erreicht – aber nur auf der Hälfte, auf die sie
+             gejagt hat.</b> Die zweite Hälfte steht im Minus. Das heißt: Die Einstellung passt zu
+             diesem einen Stück Kurs und sonst nirgends. <b>Nimm sie nicht.</b> Genau dafür ist
+             die Teilung da.`)
+        : `<b>Die Jagd hat ihr Ziel nicht erreicht</b> – nach ${nf(0).format(j.runden)} Runden war
+           die Zeit um. Das Beste, was sie auf Lernteil und Suchprüfung gleichzeitig gefunden hat,
+           waren ${z(j.bestes)}. Mehr Zeit kann helfen; wahrscheinlicher ist, dass dieses Papier
+           in diesem Takt nichts hergibt.`;
+    } else {
+      satz = h.einig
+        ? `Beide Hälften zeigen in dieselbe Richtung – das Ergebnis hängt nicht an einer einzelnen
+           Stelle im Kursverlauf.`
+        : `<b>Die beiden Hälften widersprechen sich.</b> Dieselbe Einstellung, zwei
+           aufeinanderfolgende Zeiträume, zwei verschiedene Vorzeichen: Der Gesamtwert oben ist
+           dann eher Zufall als Können.`;
+    }
+    return `<div class="panel" style="margin-top:8px">
+      <div class="karten">
+        <div class="karte"><span>Erste Hälfte${j && j.an ? ' (für die Jagd)' : ''}</span>
+          <b class="${kl(h.suchErtrag)}">${z(h.suchErtrag)}</b>
+          <small>nur halten: ${z(h.suchHalten)} · ${nf(0).format(h.suchTakte)} Takte</small></div>
+        <div class="karte"><span>Zweite Hälfte${j && j.an ? ' (das Urteil)' : ''}</span>
+          <b class="${kl(h.schlussErtrag)}">${z(h.schlussErtrag)}</b>
+          <small>nur halten: ${z(h.schlussHalten)} · ${nf(0).format(h.schlussTakte)} Takte</small></div>
+      </div>
+      <p class="muted" style="margin:8px 0 0">${satz}</p></div>`;
   }
 
   // Dieselbe Einstellung mit der jeweils anderen Pause – das ist die einzige ehrliche Art zu sagen,
