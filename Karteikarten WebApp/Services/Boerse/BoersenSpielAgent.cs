@@ -118,9 +118,14 @@ public sealed partial class BoersenSpiel
             Lernfenster = (int)(Zahl(d["lernfenster"], "Lernfenster", pflicht: false) ?? 500),
             Episoden = (int)(Zahl(d["episoden"], "Episoden", pflicht: false) ?? 150),
             NeuAlle = (int)(Zahl(d["neuAlle"], "Neu lernen", pflicht: false) ?? 20),
+            // Wie weit er vorausplant. 0 heißt: die alte feste Abzinsung 0,95 – so bleiben
+            // bestehende Agenten bei dem, was sie gelernt haben, bis sie neu trainiert werden.
+            Weitblick = (int)(Zahl(d["weitblick"], "Weitblick", pflicht: false) ?? 0),
         };
         if (e.Lernfenster is < 60 or > 4000) throw new BoersenFehler("Lernfenster: 60 bis 4000 Takte");
         if (e.Episoden is < 10 or > 1000) throw new BoersenFehler("Durchgänge: 10 bis 1000");
+        if (e.Weitblick != 0 && e.Weitblick is < 3 or > 200)
+            throw new BoersenFehler("Weitblick: 3 bis 200 Takte (oder 0 für die alte feste Abzinsung)");
         if (e.NeuAlle is < 1 or > 250) throw new BoersenFehler("Neu lernen: alle 1 bis 250 Takte");
         return e;
     }
@@ -173,7 +178,10 @@ public sealed partial class BoersenSpiel
         // etwas anderes, und ohne sie im Schlüssel bekäme ein umgestellter Agent die Tabelle
         // seines alten Rasters zurück – ohne jede Fehlermeldung.
         var weite = rasterWeite > 0 ? rasterWeite : 1;
-        var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}|r{weite:0.###}";
+        // Der Weitblick gehört in den Schlüssel: Eine Tabelle, die mit anderer Abzinsung gelernt
+        // wurde, ist eine andere Tabelle. Ohne ihn bekäme ein umgestellter Agent still die alte.
+        var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}|r{weite:0.###}"
+            + $"|w{(e.Weitblick > 0 ? e.Weitblick : BoersenQAgent.WeitblickFest)}";
         var jetzt = BoersenKurse.Jetzt();
         if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > Haltbar(takt))
         {

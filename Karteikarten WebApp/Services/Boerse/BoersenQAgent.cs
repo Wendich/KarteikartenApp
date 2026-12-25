@@ -147,7 +147,38 @@ public static class BoersenQAgent
     internal const int LagenJeBild = 2 * GewinnKlassen;
 
     private const double Lernrate = 0.1;
-    private const double Abzinsung = 0.95;
+
+    /// <summary>
+    /// Der alte feste Weitblick in Takten. 20 Takte sind genau das, was die frühere feste
+    /// Abzinsung von 0,95 bedeutete: 1 − 1/20.
+    /// </summary>
+    public const int WeitblickFest = 20;
+
+    /// <summary>
+    /// Die Abzinsung aus dem Weitblick: γ = 1 − 1/H. Sie sagt, wie stark ein Gewinn zählt, der
+    /// erst in H Takten kommt – bei γ = 0,95 ist das rund ein Drittel so viel wie sofort.
+    /// </summary>
+    public static double AbzinsungAus(int weitblick) => 1 - 1.0 / Math.Clamp(weitblick, 3, 200);
+
+    /// <summary>
+    /// Der Weitblick aus dem Takt – die Antwort auf das eigentliche Problem der festen 0,95:
+    /// „20 Takte voraus“ sind im Stundentakt zwei Handelstage und im Wochentakt fünf Monate.
+    /// Dieselbe Zahl, völlig verschiedene Absichten. Gerechnet wird deshalb in <b>Zeit</b>:
+    /// rund zehn Handelstage, also etwa zwei Wochen.
+    /// <para>
+    /// Die Klammer auf 8 bis 80 Takte ist keine Feinheit, sondern die Grenze des Machbaren. Nach
+    /// oben: Ein Weitblick von 200 Takten bräuchte weit mehr Episoden, als hier gelernt werden,
+    /// um überhaupt zu einem stabilen Wert zu kommen. Nach unten: Unter 8 Takten sieht der Lerner
+    /// den Ausgang eines Geschäfts gar nicht mehr. Im feinen Takt greift deshalb immer die obere
+    /// Klammer, im Wochentakt immer die untere.
+    /// </para>
+    /// </summary>
+    public static int WeitblickAus(double taktSek)
+    {
+        if (!(taktSek > 0)) return WeitblickFest;
+        var ziel = 10 * BoersenTakt.TagSek;                 // rund zwei Wochen Kalenderzeit
+        return (int)Math.Clamp(Math.Round(ziel / taktSek), 8, 80);
+    }
     private const double NeugierStart = 0.35;
     private const double NeugierEnde = 0.03;
 
@@ -292,6 +323,9 @@ public static class BoersenQAgent
         if (letzte - erste < 40) return null;
 
         grund ??= Grundlagen(k);
+        // Wie weit der Lerner vorausplant. Ohne Angabe die alte feste 0,95 – so bleiben
+        // gespeicherte Agenten, die noch keinen Weitblick tragen, bei dem, was sie gelernt haben.
+        var abzinsung = AbzinsungAus(e.Weitblick > 0 ? e.Weitblick : WeitblickFest);
         var episoden = Math.Clamp(episodenUeberschreiben ?? e.Episoden, 1, 1000);
         var q = new double[Lagen, Aktionen];
         var besuche = new int[Lagen];
@@ -349,7 +383,7 @@ public static class BoersenQAgent
                 var naechsteLage = Lage(grund, i + 1, haelt, gewinnNeu);
                 var zukunft = naechsteLage is int nl ? Math.Max(q[nl, 0], Math.Max(q[nl, 1], q[nl, 2])) : 0;
 
-                q[lage, aktion] += Lernrate * (belohnung + Abzinsung * zukunft - q[lage, aktion]);
+                q[lage, aktion] += Lernrate * (belohnung + abzinsung * zukunft - q[lage, aktion]);
                 besuche[lage]++;
                 schritte++;
             }

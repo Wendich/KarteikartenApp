@@ -2342,11 +2342,40 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Der Weitblick – die Abzinsung kommt aus dem Takt (25. Dezember 2026)
+
+Die Abzinsung wird nicht mehr als `0.95` hingeschrieben, sondern aus dem **Weitblick** gerechnet:
+`AbzinsungAus(H) = 1 − 1/H`. 0,95 war genau H = 20 Takte – und „20 Takte“ heißt im Stundentakt
+zwei Handelstage und im Wochentakt fünf Monate. Dieselbe Zahl, völlig verschiedene Absichten.
+
+`WeitblickAus(taktSek)` zielt auf **zehn Handelstage Kalenderzeit**, geklammert auf 8…80 Takte:
+
+| Takt | H roh | H geklammert | Abzinsung | alt (H = 20) | neu |
+|---|---:|---:|---:|---:|---:|
+| 5 Minuten | 1090 | 80 | 0,9875 | 0,2 Tage | 0,7 Tage |
+| 15 Minuten | 363 | 80 | 0,9875 | 0,6 Tage | 2,2 Tage |
+| 1 Stunde | 98 | 80 | 0,9875 | 2,0 Tage | 8,2 Tage |
+| 1 Tag | 10 | 10 | 0,9000 | 20,0 Tage | 10,0 Tage |
+| 1 Woche | 2 | 8 | 0,8750 | 100 Tage | 40 Tage |
+| 1 Monat | 0 | 8 | 0,8750 | 435 Tage | 174 Tage |
+
+**Die Klammer greift überall außer im Tagestakt** – das Zeitziel bestimmt also nur dort direkt.
+Nach oben, weil ein Lerner mit sehr weitem Blick weit mehr Episoden bräuchte, als hier gelernt
+werden; nach unten, weil er sonst den Ausgang eines Geschäfts gar nicht mehr sieht.
+
+**Verordnet wird nichts.** Jedes Gedächtnis tritt **zweimal** an: mit dem abgeleiteten Weitblick
+und mit der alten festen 20. Der Lernteil entscheidet. Das verdoppelt den Lernschritt – den
+teuersten des ganzen Trainings –, war mir aber lieber, als eine Umstellung zu behaupten, deren
+Nutzen ich nicht belegen kann. Im Korb darf jedes Papier seinen eigenen Weitblick haben.
+
+**Der Weitblick gehört in jeden Tabellenschlüssel** (`_tabellen`, `_lernteil`, der Agentenschlüssel
+`q|…|w{H}`): Eine Tabelle, die mit anderer Abzinsung gelernt wurde, ist eine andere Tabelle.
+`BoersenQLernen.Weitblick = 0` heißt „die alte feste 0,95“ – so bleiben gespeicherte Agenten bei
+dem, was sie gelernt haben, bis sie neu trainiert werden.
+
 ### Noch offen
 
-`Lernrate 0.1`, `Abzinsung 0.95` und die Neugier (0,35 → 0,03) in `BoersenQAgent` sind weiter fest.
-0,95 heißt: Der Lerner plant etwa 20 Takte voraus – im Stundentakt zwei Tage, im Wochentakt fünf
-Monate. Dieselbe Zahl, völlig verschiedene Absichten. Sie müsste aus dem Takt kommen.
+`Lernrate 0.1` und die Neugier (0,35 → 0,03) in `BoersenQAgent` sind weiter fest.
 
 
 ## Das Korb-Training sucht dasselbe (25. Dezember 2026)

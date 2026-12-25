@@ -117,6 +117,13 @@ public sealed class BoersenQLernen
     /// <summary>Im Probelauf: alle so viele Takte wird neu gelernt und mitgeschoben.</summary>
     public int NeuAlle { get; set; } = 20;
 
+    /// <summary>
+    /// Wie viele Takte weit der Lerner vorausplant. Daraus kommt die Abzinsung (γ = 1 − 1/H).
+    /// 0 heißt: die alte feste 0,95, also 20 Takte – so bleiben gespeicherte Agenten bei dem,
+    /// was sie gelernt haben, bis sie neu trainiert werden.
+    /// </summary>
+    public int Weitblick { get; set; }
+
     // Nur zum Nachlesen in der Oberfläche
     public double? Gelernt { get; set; }
     /// <summary>Wie viele der 360 Lagen beim Lernen überhaupt vorkamen.</summary>
@@ -482,6 +489,9 @@ public sealed class BoersenFondsPapier
     public bool Abgeleitet { get; set; }
     public int Lernfenster { get; set; }
     public int Episoden { get; set; }
+
+    /// <summary>Der Weitblick dieses Papiers – 0 heißt: die alte feste Abzinsung 0,95.</summary>
+    public int Weitblick { get; set; }
     public int NeuAlle { get; set; }
     /// <summary>Was dieses Papier im Prüfteil eingebracht oder gekostet hat.</summary>
     public double Beitrag { get; set; }

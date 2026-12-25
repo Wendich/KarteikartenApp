@@ -347,7 +347,7 @@
           verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
           start: parseNum($('#trStart').value),
           mode: 'ask',
-          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle } : undefined,
+          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 } : undefined,
           takt: T.takt,
           von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
           bis: r ? vDatum(r.bis) : heute,
@@ -816,6 +816,7 @@
           hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 15, 30 und 50, keine war besser'}.
       </div>
 
+      ${weitblickBlock(r)}
       ${bremsBlock(r)}
       ${sturmBlock(r)}
       ${haltenBlock(r)}
@@ -884,7 +885,8 @@
           <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           <td>${x.einstellung.abgeleitet ? '★ ' : ''}${esc(x.einstellung.name)}<br>
             <span class="muted">Lernfenster ${nf(0).format(x.einstellung.lernfenster)} Takte,
-            ${nf(0).format(x.einstellung.episoden)} Durchgänge</span></td>
+            ${nf(0).format(x.einstellung.episoden)} Durchgänge${x.einstellung.weitblick
+              ? ' · Weitblick ' + nf(0).format(x.einstellung.weitblick) : ''}</span></td>
           <td class="r ${klasse(x.beitrag)}">${signed(x.beitrag, v => money(v, r.waehrung))}</td>
           <td class="r">${p1(x.haltAnteil)} %<br><span class="muted">der Zeit</span></td>
           <td class="r">${x.analyse?.schwankungJahr ? nf(0).format(x.analyse.schwankungJahr) + ' %' : '–'}<br>
@@ -1120,6 +1122,46 @@
      Kursen heraus. Der Lerner lernt weiter auch aus ihnen – er handelt in ihnen nur nicht mehr.
      Würde man sie herausschneiden, wüsste er gar nicht, was eine Krise ist, und der Prüfteil
      prüfte nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären. */
+  /* ───────── Weitblick ─────────
+     Die Abzinsung des Q-Lerners, aber in einer Einheit, die etwas bedeutet. „0,95“ sagt
+     niemandem etwas; „er plant 20 Takte voraus“ schon – und dann sieht man sofort, dass das im
+     Stundentakt zwei Handelstage und im Wochentakt fünf Monate sind. */
+  function weitblickBlock(r) {
+    const w = r.weitblick;
+    if (!w) return '';
+    if (w.jePapier) {
+      return `<div class="probe-kopf" style="margin-top:12px">
+        <b>Weitblick: ${w.gesucht ? 'je Papier gesucht' : nf(0).format(w.fest) + ' Takte'}</b>
+        <p class="muted" style="margin:8px 0 0">So weit plant der Lerner voraus. Daraus kommt die
+        Abzinsung – früher war sie fest 0,95, und das heißt <b>immer ${nf(0).format(w.fest)} Takte</b>,
+        bei diesem Takt also rund ${p1(w.festTage)} Tage. ${w.gesucht
+          ? `Jetzt tritt der aus dem Takt abgeleitete Wert von <b>${nf(0).format(w.ausTakt)} Takten</b>
+             (rund ${p1(w.tage)} Tage) dagegen an – je Papier, denn sie sind verschieden unruhig.
+             Welcher gewonnen hat, steht unten bei jedem Papier.`
+          : 'Bei diesem Takt kommt der abgeleitete Wert auf dieselbe Zahl, es gab also nichts zu wählen.'}</p>
+      </div>`;
+    }
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Weitblick: ${nf(0).format(w.takte)} Takte (rund ${p1(w.tage)} Tage)</b>
+      <p class="muted" style="margin:8px 0 0">So weit plant der Lerner voraus; daraus kommt die
+      Abzinsung <b>${p2(w.abzinsung * 100)} %</b>. Ein Gewinn, der erst in ${nf(0).format(w.takte)}
+      Takten kommt, zählt für ihn noch rund ein Drittel so viel wie einer sofort.</p>
+      <p class="muted" style="margin:8px 0 0">${w.abgeleitetGewonnen
+        ? `Das ist der <b>aus dem Takt abgeleitete</b> Wert. Er hat sich gegen die alte feste Zahl
+           von ${nf(0).format(w.fest)} Takten durchgesetzt, die bei diesem Takt
+           ${p1(w.festTage)} Tage bedeutet hätte.`
+        : `Das ist die <b>alte feste Zahl</b> (Abzinsung 0,95). Der aus dem Takt abgeleitete Wert von
+           ${nf(0).format(w.ausTakt)} Takten (${p1(w.tage)} Tage) trat an und war nicht besser –
+           bei diesem Papier bleibt es also dabei.`}</p>
+      ${w.geklammert ? `<p class="muted" style="margin:8px 0 0">Der abgeleitete Wert ist
+        <b>angestoßen</b>: Gerechnet wird auf etwa zwei Wochen Kalenderzeit, aber der Weitblick ist
+        auf 8 bis 80 Takte begrenzt. Nach oben, weil ein Lerner mit sehr weitem Blick weit mehr
+        Durchgänge bräuchte, als hier gelernt werden. Nach unten, weil er sonst den Ausgang eines
+        Geschäfts gar nicht mehr sieht. Im feinen Takt greift deshalb immer die obere Grenze, im
+        Wochen- und Monatstakt immer die untere.</p>` : ''}
+    </div>`;
+  }
+
   function sturmBlock(r) {
     const w = r.sturm;
     if (!w) return '';
@@ -1318,6 +1360,7 @@
             ${nf(0).format(r.pauseTage)} Kalendertage)` : ''}.
       </div>
 
+      ${weitblickBlock(r)}
       ${bremsBlock(r)}
       ${sturmBlock(r)}
       ${haltenBlock(r)}
@@ -1447,7 +1490,7 @@
       von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
       art: 'q',
       kauffreude: r.kaufFreude ?? 0,
-      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
+      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 },
     });
     toast('Werte in den Probelauf übernommen',
       (nurPruefteil ? 'Nur der Prüfteil' : 'Der ganze Zeitraum') + ' – unten auf „Probelauf starten“ drücken', 'ok');
@@ -1482,7 +1525,7 @@
         mindestHalten: r.halten?.takte || 0,
         sturmFaktor: r.sturm?.faktor || 0,
         sturmRaus: !!r.sturm?.raus,
-        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
+        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
       await refresh();
@@ -1721,6 +1764,7 @@
           symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
           abgeleitet: !!x.einstellung.abgeleitet,
           lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
+          weitblick: x.einstellung.weitblick || 0,
           neuAlle: x.einstellung.neuAlle,
           beitrag: x.beitrag, haltAnteil: x.haltAnteil,
           schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
@@ -1729,7 +1773,7 @@
         : [{
           symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
           abgeleitet: !!r.abgeleitetGewonnen,
-          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle,
+          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0,
           beitrag: 0, haltAnteil: 0,
           schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
           pause: r.pause || 0,

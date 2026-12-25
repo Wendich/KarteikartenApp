@@ -67,7 +67,7 @@ public sealed partial class BoersenSpiel
         // denen das Gedächtnis ausgesucht wird, genau die, mit denen danach auch gehandelt wird.
         private int NeuAlle(BoersenQLernen q) => BoersenQAgent.NeuAlle(q.NeuAlle, Achse.Length - Beginn, Takt.MaxLernen);
 
-        private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
+        private readonly ConcurrentDictionary<(int, int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
         private readonly ConcurrentDictionary<(int, long), BoersenGrundlage> _raster = new();
 
         /// <summary>Das Lageraster eines Papiers zu einer Rasterweite; 1 ist das vorgerechnete.</summary>
@@ -86,7 +86,9 @@ public sealed partial class BoersenSpiel
             double weite = 1)
         {
             var te = teilEinsatz ?? TeilEinsatz;
-            return _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden, (long)Math.Round(te * 100),
+            // Der Weitblick gehört aus demselben Grund in den Schlüssel: Eine Tabelle, die mit
+            // anderer Abzinsung gelernt wurde, ist eine andere Tabelle.
+            return _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden, q.Weitblick, (long)Math.Round(te * 100),
                 (long)Math.Round(weite * 1000)), _ => new(() =>
                 BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Raster(p, weite), Beginn, Grenze, q,
                     GebuehrAnteil(S, te), NeuAlle(q)))).Value;
@@ -433,13 +435,20 @@ public sealed partial class BoersenSpiel
             var roh = g.Papiere[p];
             var pause = e.PauseEin < 0 ? roh.Analyse.PauseTakte : e.PauseEin;
             (string Name, BoersenQLernen Q, bool Abgeleitet, double Endwert)? beste = null;
-            foreach (var k in TrainingKandidaten(roh.Analyse, g.Takt, e.Charakter, knapp))
+            // Jedes Gedächtnis einmal je Weitblick: der aus dem Takt abgeleitete gegen die alte
+            // feste Zahl 20 (= die frühere Abzinsung 0,95). Der Lernteil entscheidet.
+            foreach (var (k, w) in from k in TrainingKandidaten(roh.Analyse, g.Takt, e.Charakter, knapp)
+                                   from w in TrainingWeitblicke(g.Takt) select (k, w))
             {
-                var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
+                var q = new BoersenQLernen
+                {
+                    Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20, Weitblick = w,
+                };
                 var endwert = TrainingSpielen(g.S, roh.Kerzen, g.Beginn, g.Grenze, q, g.TeilStart, g.TeilEinsatz,
                     TrainingStufen, e.Verlust, roh.Typ, g.Takt.MaxLernen, e.VerkaufAnteil, roh.Grund, pause,
                     kaufFreude: e.KaufFreude, modelle: g.Tabellen(p, q)).Endwert;
-                if (beste is null || endwert > beste.Value.Endwert) beste = (k.Name, q, k.Abgeleitet, endwert);
+                var name = TrainingWeitblicke(g.Takt).Length > 1 ? $"{k.Name}, Weitblick {w}" : k.Name;
+                if (beste is null || endwert > beste.Value.Endwert) beste = (name, q, k.Abgeleitet, endwert);
             }
             var b = beste!.Value;
             papiere[p] = new BoersenKorbLauf.KorbPapier
@@ -537,9 +546,15 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static void KorbLernen(KorbGrundlage g, string charakter, bool knapp = false)
     {
-        var aufgaben = g.Papiere.SelectMany((x, p) => TrainingKandidaten(x.Analyse, g.Takt, charakter, knapp)
-            .Select(k => (P: p, Q: new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 })))
-            .ToArray();
+        // Je Papier, je Gedächtnis, je Weitblick – der abgeleitete tritt gegen die alte feste
+        // Zahl an. Das verdoppelt diesen Schritt; er ist der teuerste des ganzen Korb-Trainings.
+        var aufgaben = g.Papiere.SelectMany((x, p) =>
+            from k in TrainingKandidaten(x.Analyse, g.Takt, charakter, knapp)
+            from w in TrainingWeitblicke(g.Takt)
+            select (P: p, Q: new BoersenQLernen
+            {
+                Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20, Weitblick = w,
+            })).ToArray();
         Parallel.For(0, aufgaben.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             g.Tabellen(aufgaben[i].P, aufgaben[i].Q));
     }
@@ -702,6 +717,21 @@ public sealed partial class BoersenSpiel
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
             stufenZahl = stufen,
+            // ── Der Weitblick ──
+            // Beim Korb kann jedes Papier einen eigenen haben; hier steht, was gesucht wurde.
+            weitblick = new
+            {
+                ausTakt = BoersenQAgent.WeitblickAus(g.Takt.KalenderSek),
+                fest = BoersenQAgent.WeitblickFest,
+                gesucht = TrainingWeitblicke(g.Takt).Length > 1,
+                tage = g.Takt.KalenderSek > 0
+                    ? Math.Round(BoersenQAgent.WeitblickAus(g.Takt.KalenderSek) * g.Takt.KalenderSek
+                        / BoersenTakt.TagSek, 1) : 0,
+                festTage = g.Takt.KalenderSek > 0
+                    ? Math.Round(BoersenQAgent.WeitblickFest * g.Takt.KalenderSek / BoersenTakt.TagSek, 1) : 0,
+                jePapier = true,
+                geklammert = BoersenQAgent.WeitblickAus(g.Takt.KalenderSek) is 8 or 80,
+            },
             // ── Die Sturmwarnung ──
             sturm = new
             {
@@ -812,6 +842,10 @@ public sealed partial class BoersenSpiel
                 {
                     name = x.EinstellungName, lernfenster = x.Q.Lernfenster, episoden = x.Q.Episoden,
                     neuAlle = x.Q.NeuAlle, abgeleitet = x.Abgeleitet, pause = x.Pause,
+                    // Jedes Papier darf seinen eigenen Weitblick haben – sie sind verschieden
+                    // unruhig, und was für das eine zu weit vorausgeplant ist, ist für das
+                    // andere zu kurz gedacht.
+                    weitblick = x.Q.Weitblick > 0 ? x.Q.Weitblick : BoersenQAgent.WeitblickFest,
                 },
                 lernErtrag = x.LernErtrag,
                 analyse = x.Analyse,

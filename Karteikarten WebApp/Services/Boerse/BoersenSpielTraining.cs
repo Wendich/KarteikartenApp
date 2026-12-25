@@ -550,7 +550,7 @@ public sealed partial class BoersenSpiel
         public required string? Hinweis { get; init; }
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
-        private readonly ConcurrentDictionary<(int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+        private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
         private readonly ConcurrentDictionary<long, BoersenGrundlage> _raster = new();
 
         /// <summary>
@@ -582,7 +582,9 @@ public sealed partial class BoersenSpiel
         public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenQLernen q, double? einsatz = null, double weite = 1)
         {
             var e = einsatz ?? Einsatz;
-            return _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, (long)Math.Round(e * 100),
+            // Der Weitblick gehört aus demselben Grund in den Schlüssel wie Einsatz und Weite:
+            // Eine Tabelle, die mit anderer Abzinsung gelernt wurde, ist eine andere Tabelle.
+            return _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, q.Weitblick, (long)Math.Round(e * 100),
                 (long)Math.Round(weite * 1000)), _ => new(() =>
                 BoersenQAgent.Mitschieben(Kerzen, Raster(weite), Beginn, Grenze, q, GebuehrAnteil(S, e),
                     BoersenQAgent.NeuAlle(q.NeuAlle, Grenze - Beginn, Takt.MaxLernen)))).Value;
@@ -591,9 +593,13 @@ public sealed partial class BoersenSpiel
 
     /// <summary>Ein Gedächtnis und was es auf dem Lernteil ergab.</summary>
     private readonly record struct TrainingErgebnis(
-        string Name, int Lernfenster, int Episoden, bool Abgeleitet, TrainingLauf Lauf)
+        string Name, int Lernfenster, int Episoden, bool Abgeleitet, TrainingLauf Lauf,
+        int Weitblick = 0)
     {
-        public BoersenQLernen Q => new() { Lernfenster = Lernfenster, Episoden = Episoden, NeuAlle = 20 };
+        public BoersenQLernen Q => new()
+        {
+            Lernfenster = Lernfenster, Episoden = Episoden, NeuAlle = 20, Weitblick = Weitblick,
+        };
     }
 
     /// <summary>Schritt 1: die Vorgaben des Nutzers prüfen und die Kurse holen.</summary>
@@ -1027,8 +1033,14 @@ public sealed partial class BoersenSpiel
     /// bei Gleichstand bleibt die Reihenfolge der Kandidatenliste.
     /// </summary>
     private TrainingErgebnis[] TrainingWaehlen(TrainingGrundlage g, TrainingStellung e) =>
-        [.. TrainingKandidaten(g.Analyse, g.Takt, e.Charakter)
-            .Select(k => new TrainingErgebnis(k.Name, k.Lernfenster, k.Episoden, k.Abgeleitet, default))
+        [.. (from k in TrainingKandidaten(g.Analyse, g.Takt, e.Charakter)
+             // Jedes Gedächtnis einmal je Weitblick: Der aus dem Takt abgeleitete tritt gegen die
+             // alte feste Zahl an, und der Lernteil entscheidet.
+             from w in TrainingWeitblicke(g.Takt)
+             select new TrainingErgebnis(
+                 TrainingWeitblicke(g.Takt).Length > 1
+                     ? $"{k.Name}, Weitblick {w}" : k.Name,
+                 k.Lernfenster, k.Episoden, k.Abgeleitet, default, w))
             .Select(k => k with { Lauf = TrainingLernteil(g, e, k.Q, e.PauseEin < 0 ? g.Analyse.PauseTakte : e.PauseEin) })
             .OrderByDescending(k => k.Lauf.Endwert)];
 
@@ -1038,16 +1050,40 @@ public sealed partial class BoersenSpiel
             e.KaufFreude, g.Tabellen(q));
 
     /// <summary>
+    /// Welche Weitblicke durchprobiert werden: der aus dem Takt abgeleitete und – sofern er sich
+    /// unterscheidet – die alte feste Zahl 20, die genau der früheren Abzinsung 0,95 entspricht.
+    /// <para>
+    /// Zwei statt einem, weil ich nicht weiß, ob der abgeleitete wirklich besser ist. Er ist
+    /// besser <i>begründet</i>: „20 Takte voraus“ heißt im Stundentakt zwei Handelstage und im
+    /// Wochentakt fünf Monate, und das kann nicht beides gemeint sein. Ob die bessere Begründung
+    /// auch das bessere Ergebnis bringt, muss der Lernteil zeigen.
+    /// </para>
+    /// </summary>
+    private static int[] TrainingWeitblicke(BoersenTakt.Info takt)
+    {
+        var ausTakt = BoersenQAgent.WeitblickAus(takt.KalenderSek);
+        return ausTakt == BoersenQAgent.WeitblickFest
+            ? [BoersenQAgent.WeitblickFest]
+            : [ausTakt, BoersenQAgent.WeitblickFest];
+    }
+
+    /// <summary>
     /// Alle Tabellen auf einmal lernen, auf mehreren Kernen. Gleiche Deckelung wie bei den Mischern:
     /// Ein Knopfdruck darf nicht den ganzen Server belegen.
     /// </summary>
     private static void TrainingLernen(TrainingGrundlage g, string charakter)
     {
         var kandidaten = TrainingKandidaten(g.Analyse, g.Takt, charakter);
-        Parallel.For(0, kandidaten.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+        // Der Weitblick kommt jetzt aus dem Takt (BoersenQAgent.WeitblickAus) – aber er wird
+        // nicht verordnet: Die alte feste Zahl tritt als zweiter Kandidat mit an, damit die Suche
+        // entscheidet. Gelernt wird deshalb zweimal, einmal je Weitblick.
+        var weitblicke = TrainingWeitblicke(g.Takt);
+        var alle = (from k in kandidaten from w in weitblicke select (k, w)).ToArray();
+        Parallel.For(0, alle.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             g.Tabellen(new BoersenQLernen
             {
-                Lernfenster = kandidaten[i].Lernfenster, Episoden = kandidaten[i].Episoden, NeuAlle = 20,
+                Lernfenster = alle[i].k.Lernfenster, Episoden = alle[i].k.Episoden, NeuAlle = 20,
+                Weitblick = alle[i].w,
             }));
     }
 
@@ -1225,7 +1261,32 @@ public sealed partial class BoersenSpiel
             pauseTage = Math.Round(pause * takt.KalenderSek / 86400, 1),
             satz,
             // Die gewählte Einstellung – genau diese Zahlen übernimmt der Agent
-            gewaehlt = new { name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20 },
+            gewaehlt = new
+            {
+                name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20,
+                weitblick = beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest,
+            },
+            // ── Der Weitblick ──
+            // Wie weit der Lerner vorausplant, und was das in Zeit bedeutet. Früher war die
+            // Abzinsung fest 0,95 – das heißt 20 Takte, also im Stundentakt zwei Handelstage und
+            // im Wochentakt fünf Monate. Dieselbe Zahl, völlig verschiedene Absichten.
+            weitblick = new
+            {
+                takte = beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest,
+                abzinsung = Math.Round(
+                    BoersenQAgent.AbzinsungAus(beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest), 4),
+                tage = takt.KalenderSek > 0
+                    ? Math.Round((beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest)
+                        * takt.KalenderSek / BoersenTakt.TagSek, 1) : 0,
+                ausTakt = BoersenQAgent.WeitblickAus(takt.KalenderSek),
+                fest = BoersenQAgent.WeitblickFest,
+                festTage = takt.KalenderSek > 0
+                    ? Math.Round(BoersenQAgent.WeitblickFest * takt.KalenderSek / BoersenTakt.TagSek, 1) : 0,
+                // Hat die Suche den abgeleiteten genommen oder die alte feste Zahl?
+                abgeleitetGewonnen = (beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest)
+                    == BoersenQAgent.WeitblickAus(takt.KalenderSek),
+                geklammert = BoersenQAgent.WeitblickAus(takt.KalenderSek) is 8 or 80,
+            },
             // ── Die mitgesuchte Notbremse ──
             bremse = new
             {
@@ -1424,6 +1485,7 @@ public sealed partial class BoersenSpiel
             alle = ergebnisse.Select(x => new
             {
                 name = x.Name, lernfenster = x.Lernfenster, episoden = x.Episoden, abgeleitet = x.Abgeleitet,
+                weitblick = x.Weitblick > 0 ? x.Weitblick : BoersenQAgent.WeitblickFest,
                 ertrag = Proz(x.Lauf.Endwert, start), rueckschlag = x.Lauf.Rueckschlag,
                 handel = x.Lauf.Kaeufe + x.Lauf.Verkaeufe,
             }).ToList(),

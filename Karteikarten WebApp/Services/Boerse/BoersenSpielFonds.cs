@@ -56,6 +56,7 @@ public sealed partial class BoersenSpiel
                 Abgeleitet = Wahr(x, "abgeleitet") ?? false,
                 Lernfenster = Ganz(x["lernfenster"], 60, 4000),
                 Episoden = Ganz(x["episoden"], 1, 1000),
+                Weitblick = Ganz(x["weitblick"], 0, 200),
                 NeuAlle = Ganz(x["neuAlle"], 1, 250),
                 Beitrag = Begrenzt(x["beitrag"], -1e12, 1e12),
                 HaltAnteil = Begrenzt(x["haltAnteil"], 0, 100),
@@ -298,6 +299,8 @@ public sealed partial class BoersenSpiel
                         Lernfenster = Math.Clamp(p.Lernfenster, 60, 4000),
                         Episoden = Math.Clamp(p.Episoden, 1, 1000),
                         NeuAlle = Math.Clamp(p.NeuAlle <= 0 ? 20 : p.NeuAlle, 1, 250),
+                        // 0 bleibt 0: Das heißt „die alte feste Abzinsung“, nicht „ungültig“.
+                        Weitblick = p.Weitblick > 0 ? Math.Clamp(p.Weitblick, 3, 200) : 0,
                     },
                 };
                 AgentNotiz(a, "info", $"Aus {f.Name} angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt: "
