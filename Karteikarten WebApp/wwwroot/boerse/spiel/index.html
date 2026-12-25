@@ -90,13 +90,18 @@
       Namen („MSCI World“, „DWS Top Dividende“) oder nach der <b>ISIN</b> („IE00B4L5Y983“). Auch
       klassische Investmentfonds sind dabei; die haben Kürzel wie <code>0P00000G7B.F</code>, die man
       nicht kennen muss – die Suche findet sie über den Namen.</p>
-      <p class="muted">Nicht zu verwechseln mit dem Reiter <b>„Eigene Fonds“</b>: Dort liegen deine
-      aufgehobenen Schnell-Trainings, also selbst zusammengestellte Körbe aus Q-Lernern. Das sind keine
-      Wertpapiere, die es an einer Börse zu kaufen gäbe.</p>
+      <p class="muted">Deine <b>eigenen Fonds</b> aus dem Schnell-Training findest du hier auch: Tipp
+      den Namen oder die Nummer ein („Fonds 1“), und sie stehen über den Wertpapieren – mit ihrem
+      Kaufbogen gleich hier, ohne den Reiter zu wechseln. Sie sind keine Börsenpapiere, sondern von dir
+      zusammengestellte Körbe; gekauft wird je Wertpapier ein Agent mit der antrainierten Einstellung.</p>
       <p>Tipp: Für Xetra-Kurse in Euro Symbole mit <b>.DE</b> wählen (z. B. <code>EUNL.DE</code> für MSCI World, <code>SAP.DE</code>).<br>
       US-Aktien (z. B. <code>AAPL</code>) werden in USD gehandelt und automatisch umgerechnet.</p>
       <div class="chips" id="quickPicks"></div>
     </div>
+
+    <!-- Der Kaufbogen eines eigenen Fonds, hier in „Handeln“. Gefüllt von fonds.js
+         (window.fondsKaufbogen), weil es derselbe Bogen ist wie im Reiter „Eigene Fonds“. -->
+    <div id="tradeFonds" class="hidden"></div>
 
     <div id="tradeMain" class="trade-grid hidden">
       <div class="trade-left">

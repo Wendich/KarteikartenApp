@@ -2165,6 +2165,22 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Eigene Fonds kauft man unter „Handeln“ (25. Dezember 2026)
+
+Ein Suchtreffer unter „Handeln“ muss zum Kaufen führen – bei einer Aktie wie bei einem eigenen
+Fonds. Bis hierher sprang der Fondstreffer in den Reiter „Eigene Fonds“; der Nutzer wollte kaufen
+und landete in einem anderen Teil des Programms, wo er den Bogen erst wiederfinden musste.
+
+**Jetzt** steht derselbe Kaufbogen in „Handeln“, in `#tradeFonds`. Gefüllt wird er von
+`window.fondsKaufbogen(id, ziel)` aus `fonds.js` – **derselbe** `kaufBlock`, keine Abschrift: zwei
+Formulare für dieselbe Sache wären zwei Stellen zum Vergessen. Die Knöpfe macht `verdrahten(wo)`
+lebendig, das jetzt einen Behälter bekommt statt fest `#v-fonds` zu nehmen.
+
+**Was ein Fondskauf ist, bleibt unverändert:** je Wertpapier ein Agent mit der antrainierten
+Einstellung. Es gibt **kein** Papier „Fonds 1“ mit eigenem Kurs. Das wäre eine Erfindung – das
+Depot zeigte dann einen Wert, den an keiner Börse jemand zahlt.
+
+
 ## Agenten denken im Takt ihres Fonds (25. Dezember 2026)
 
 Bis hierher lernte **jeder** Agent auf Tageskerzen (`TageskerzenAsync`). Ein Fonds aus einem

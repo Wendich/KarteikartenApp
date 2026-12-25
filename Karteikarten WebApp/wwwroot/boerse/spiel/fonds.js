@@ -54,16 +54,53 @@
       : vergleich(f) + f.map(karte).join('')}`;
 
     if ($('#foZumTraining')) $('#foZumTraining').onclick = () => setView('training');
-    $$('#v-fonds [data-fo-agenten]').forEach(b => b.onclick = () => agentenAnlegen(b.dataset.foAgenten));
-    $$('#v-fonds [data-fo-laden]').forEach(b => b.onclick = () => laden(b.dataset.foLaden));
-    $$('#v-fonds [data-fo-tagestakt]').forEach(b => b.onclick = () => laden(b.dataset.foTagestakt, true));
-    $$('#v-fonds [data-fo-umrechnen]').forEach(b => b.onclick = () => umrechnen(b.dataset.foUmrechnen));
-    $$('#v-fonds [data-fo-as]').forEach(b => b.onclick = () => zuAutoSaetzen(b.dataset.foAs, b.dataset.foSym));
-    $$('#v-fonds [data-fo-weg]').forEach(b => b.onclick = () => loeschen(b.dataset.foWeg));
-    $$('#v-fonds [data-fo-kaufen]').forEach(b => b.onclick = () => fondsKaufen(b.dataset.foKaufen));
-    $$('#v-fonds [data-fo-stop]').forEach(b => b.onclick = () => fondsStoppen(b.dataset.foStop));
-    $$('#v-fonds [data-fo-agentenzeigen]').forEach(b => b.onclick = () => setView('agent'));
+    verdrahten($('#v-fonds'));
   }
+
+  /* Die Knöpfe eines Fondsbogens zum Leben erwecken – in irgendeinem Behälter, nicht nur im
+     eigenen Reiter. Denn derselbe Kaufbogen steht seit dem 25.12.2026 auch unter „Handeln“: Wer
+     dort nach seinem Fonds sucht, will ihn kaufen und nicht in einen anderen Reiter geschickt
+     werden. Zwei Abschriften desselben Formulars wären zwei Stellen zum Vergessen. */
+  function verdrahten(wo) {
+    if (!wo) return;
+    const alle = (name, fn) => wo.querySelectorAll(`[data-fo-${name}]`).forEach(b =>
+      (b.onclick = () => fn(b.dataset[`fo${name[0].toUpperCase()}${name.slice(1)}`], b)));
+    alle('agenten', id => agentenAnlegen(id));
+    alle('laden', id => laden(id));
+    alle('tagestakt', id => laden(id, true));
+    alle('umrechnen', id => umrechnen(id));
+    alle('as', (id, b) => zuAutoSaetzen(id, b.dataset.foSym));
+    alle('weg', id => loeschen(id));
+    alle('kaufen', id => fondsKaufen(id));
+    alle('stop', id => fondsStoppen(id));
+    alle('agentenzeigen', () => setView('agent'));
+    alle('ansehen', id => window.fondsOeffnen && window.fondsOeffnen(id));
+  }
+
+  /* Den Kaufbogen eines Fonds irgendwo hinstellen – gebraucht von „Handeln“ (app.js).
+     Gibt false zurück, wenn es den Fonds nicht mehr gibt; dann zeigt der Aufrufer seine eigene
+     Meldung, statt dass hier stumm nichts passiert. */
+  window.fondsKaufbogen = (id, ziel) => {
+    const f = liste().find(x => x.id === id);
+    if (!f || !ziel) return false;
+    const papiere = f.papiere || [];
+    const imMarkt = f.einsatz * f.stufen * Math.max(1, papiere.length);
+    ziel.innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>${esc(f.name)}</h2>
+        <span class="muted">${papiere.length === 1 ? 'Ein Wertpapier'
+          : 'Korb aus ' + papiere.length + ' Wertpapieren'} · Takt ${esc(f.taktName || f.takt)}
+          · aus dem Schnell-Training, nicht von einer Börse</span></div>
+      <p class="muted" style="margin:0 0 10px">${papiere.map(q => esc(q.name || q.symbol)).join(', ')}${
+        f.pruefung ? ` · im Prüfteil <b class="${klasse(f.pruefung.ertrag)}">${proz(f.pruefung.ertrag)}</b>
+          gegenüber <b>${proz(f.pruefung.haltenErtrag)}</b> fürs bloße Halten` : ''}</p>
+      ${kaufBlock(f, papiere, imMarkt)}
+      <div class="btns" style="margin-top:12px">
+        <button class="btn ghost" data-fo-ansehen="${esc(f.id)}">Alles zu diesem Fonds ansehen</button>
+      </div>
+    </div>`;
+    verdrahten(ziel);
+    return true;
+  };
 
   /* Die Übersicht: Welcher Fonds stand im Prüfteil am besten da? Sortiert nach dem Abstand zum
      Halten, nicht nach dem Ertrag – ein Fonds, der 20 Prozent macht, während sein Korb von allein
@@ -248,6 +285,10 @@
       await refresh();
       toast(`${f.name} läuft`, `${r.agenten} Agenten, ${money(r.jeStufe, f.waehrung)} je Stufe`, 'ok');
       aufbauen();
+      // Steht derselbe Bogen gerade unter „Handeln“, zeigte er sonst weiter das Kaufformular für
+      // einen Fonds, der schon läuft – der nächste Klick liefe in einen Fehler vom Server.
+      const imHandel = document.getElementById('tradeFonds');
+      if (imHandel && !imHandel.classList.contains('hidden')) window.fondsKaufbogen(id, imHandel);
     } catch (e) {
       toast('Nicht gekauft', e.message, 'err');
     }

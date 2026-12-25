@@ -152,7 +152,8 @@ function zurueckText() {
 }
 function handelStart() {
   T.symbol = null; T.quote = null; localStorage.removeItem('boerse-sym');
-  $('#tradeMain').classList.add('hidden'); $('#backBar').classList.add('hidden'); $('#tradeEmpty').classList.remove('hidden');
+  $('#tradeMain').classList.add('hidden'); $('#tradeFonds').classList.add('hidden');
+  $('#backBar').classList.add('hidden'); $('#tradeEmpty').classList.remove('hidden');
   if (view !== 'trade') setView('trade');
   window.scrollTo(0, 0);
 }
@@ -460,7 +461,7 @@ function renderSearch() {
       <div class="n">${esc(f.name)}</div>
       <div class="muted">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
         : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)}</div></div>
-      <div class="m">Eigener Fonds<br>${f.laeuft ? 'läuft' : 'aufgehoben'}</div></div>`;
+      <div class="m">Eigener Fonds<br>${f.laeuft ? 'läuft schon' : 'kaufen'}</div></div>`;
   }).join('');
   const wertpapiere = searchItems.length ? searchItems.map((r, i) =>
     `<div class="sr ${i === searchSel ? 'sel' : ''}" data-s="${esc(r.symbol)}"><div><div class="n">${esc(r.name)}</div><div class="muted">${esc(r.symbol)}</div></div><div class="m">${esc(r.type)}<br>${esc(r.exchange)}</div></div>`).join('')
@@ -470,10 +471,34 @@ function renderSearch() {
   $$('#searchResults .sr[data-s]').forEach(el => el.onclick = () => pick(el.dataset.s));
   $$('#searchResults .sr[data-fonds]').forEach(el => el.onclick = () => {
     $('#searchResults').innerHTML = ''; $('#search').value = '';
-    if (window.fondsOeffnen) window.fondsOeffnen(el.dataset.fonds); else setView('fonds');
+    fondsHandeln(el.dataset.fonds);
   });
 }
 function pick(sym) { $('#searchResults').innerHTML = ''; $('#search').value = ''; openSymbol(sym); }
+
+/* Einen eigenen Fonds hier in „Handeln“ öffnen – mit seinem Kaufbogen, an Ort und Stelle.
+
+   Bis zum 25.12.2026 sprang der Treffer in den Reiter „Eigene Fonds“. Das war gut gemeint und
+   falsch: Wer in der Handelssuche nach seinem Fonds sucht, will ihn kaufen. Stattdessen landete er
+   in einem anderen Teil des Programms und musste dort den Bogen erst wiederfinden. Ein Suchtreffer
+   unter „Handeln“ muss zum Kaufen führen, so wie bei jeder Aktie auch.
+
+   Gekauft wird weiterhin, was ein Fonds ist: je Wertpapier ein Agent mit der antrainierten
+   Einstellung. Es gibt kein Papier „Fonds 1“ mit einem eigenen Kurs – das wäre eine Erfindung, und
+   das Depot zeigte dann einen Wert, den niemand an einer Börse bekäme. */
+function fondsHandeln(id) {
+  if (view !== 'trade') setView('trade');
+  $('#tradeEmpty').classList.add('hidden');
+  $('#tradeMain').classList.add('hidden');
+  const ziel = $('#tradeFonds');
+  ziel.classList.remove('hidden');
+  if (!window.fondsKaufbogen || !window.fondsKaufbogen(id, ziel)) {
+    ziel.innerHTML = `<div class="panel"><p class="muted">Diesen Fonds gibt es nicht mehr –
+      vielleicht wurde er gelöscht. Im Reiter <b>Eigene Fonds</b> stehen die vorhandenen.</p></div>`;
+  }
+  $('#backBar').classList.remove('hidden'); zurueckText();
+  window.scrollTo(0, 0);
+}
 
 // Die ersten vier sind Fonds – drei ETFs und ein klassischer Investmentfonds. Sie stehen vorn und
 // heißen hier ausdrücklich „Fonds“, weil ein Nutzer lange gesucht hat, wo man Fonds kauft: Das Wort
@@ -496,6 +521,7 @@ async function openSymbol(sym, side, merken = true) {
   if (side) setSide(side);
   if (view !== 'trade') setView('trade');
   $('#tradeEmpty').classList.add('hidden');
+  $('#tradeFonds').classList.add('hidden');
   $('#tradeMain').classList.remove('hidden');
   $('#backBar').classList.remove('hidden'); zurueckText();
   window.scrollTo(0, 0);
@@ -581,7 +607,13 @@ $$('#chartRange button').forEach(b => b.onclick = () => {
 
 function renderTradeSide() {
   if (!S?.initialized) return;
-  if (!T.symbol) { $('#tradeEmpty').classList.remove('hidden'); $('#tradeMain').classList.add('hidden'); $('#backBar').classList.add('hidden'); return; }
+  if (!T.symbol) {
+    // Steht hier gerade ein Fondsbogen, bleibt er stehen – er gehört zu keinem Symbol, und ihn
+    // wegzuräumen hieße, dem Nutzer das Formular unter den Händen wegzunehmen.
+    if (!$('#tradeFonds').classList.contains('hidden')) return;
+    $('#tradeEmpty').classList.remove('hidden'); $('#tradeMain').classList.add('hidden');
+    $('#backBar').classList.add('hidden'); return;
+  }
   if (!T.quote) return;
   renderInst();
   const os = S.orders.filter(o => o.status === 'open' && o.symbol === T.symbol);
