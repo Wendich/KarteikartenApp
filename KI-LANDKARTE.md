@@ -2342,6 +2342,35 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Die Takt-Leiter: jede halbe Stunde von 0,5 bis 18,5 (25. Dezember 2026)
+
+`BoersenTakt.Lesen` nimmt jetzt **Kommastunden** (`0,5h`, `1,5h`) und **Minutentakte** (`30m`,
+`90m`, `210m`). Die Automatik probiert 47 Takte durch: jede halbe Stunde von 0,5 bis 18,5, dazu
+1d, 2d, 3d, 4d, 5d, 1wk, 10d, 14d, 21d, 1mo.
+
+**Ganze und halbe Stunden sind nicht gleich weit zu gebrauchen**, und das ist kein Schönheits-
+fehler, sondern eine Eigenschaft der Kursquelle:
+
+| | gebündelt aus | Verlauf | Takte auf vollem Verlauf |
+|---|---|---:|---:|
+| ganze Stunden (`3h`) | Stundenkerzen | 700 Tage | 1h: 6856 … 18h: 380 |
+| halbe Stunden (`90m`) | Viertelstundenkerzen | **55 Tage** | 0,5h: 1077 … 18,5h: **29** |
+
+Über 2,5 Stunden ergeben halbe Schritte zu wenige Takte zum Lernen und fallen in der Suche mit
+Grund heraus. Von 37 Halbstundenstufen sind auf vollem Verlauf **21** brauchbar.
+
+**Die Kalenderzeit der Minutentakte kommt aus der STUNDE, nicht aus der Grundkerze.** Die festen
+Einträge sind verschieden geeicht: `15m` rechnet mit 222 Sekunden Kalenderzeit je Minute, `60m`
+mit 205,8. Nähme man die Grundkerze, hieße ein Takt aus sechs Viertelstundenkerzen „1,6 Stunden“
+statt 1,5 – und eine Halbstundenleiter wäre keine. Die Bündelung bleibt unberührt, sie zählt
+Kerzen; nur Benennung und Umrechnung in Tage hängen daran.
+
+**Auch die Takt-Wahl geht jetzt durch `BoersenWahl.Waehlen`.** Vorher gewann schlicht der höchste
+Ertrag – die naive Regel, die in `benchmarks/02` am schlechtesten abschneidet, und mit 47 Takten
+statt 6 wiegt sie schwerer. Die Abweichung hat zwei Teile: der eingestellte Takt gewinnt bei
+Gleichstand, und bei gleichem Ertrag gewinnt der Takt mit **mehr Takten im Lernteil** – dessen
+Zahl ist besser gemessen, denn das Rauschen fällt mit deren Wurzel (`1 − √(takte/meiste)`).
+
 ### Die Belohnung ist logarithmisch (25. Dezember 2026) – der größte Fund
 
 `BoersenQAgent` belohnte den **schlichten** Prozentschritt: `(nachher − vorher) / vorher × 100`.

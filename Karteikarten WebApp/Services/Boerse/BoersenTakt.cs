@@ -63,7 +63,16 @@ public static partial class BoersenTakt
     /// <summary>Höchstens so viele Tage dürfen zu einem Takt zusammengefasst werden.</summary>
     public const int MaxTage = 90;
 
-    [GeneratedRegex(@"^(\d{1,3})\s*(h|d)$", RegexOptions.IgnoreCase)]
+    /// <summary>
+    /// Höchstens so viele Minuten dürfen zu einem Takt zusammengefasst werden. 1200 sind zwanzig
+    /// Stunden – genug für die Halbstundenleiter bis 18,5 Stunden. Die eigentliche Grenze ist
+    /// ohnehin eine andere: Viertelstundenkerzen gibt es nur 55 Tage weit zurück, und ein Takt
+    /// von 18,5 Stunden ergibt darin keine dreißig Takte. Solche Stufen fallen in der Suche von
+    /// selbst heraus, mit Grund.
+    /// </summary>
+    public const int MaxMinuten = 1_200;
+
+    [GeneratedRegex(@"^(\d{1,3}(?:[.,]\d{1,3})?)\s*(m|h|d)$", RegexOptions.IgnoreCase)]
     private static partial Regex EigeneZahl();
 
     /// <summary>
@@ -77,10 +86,63 @@ public static partial class BoersenTakt
         if (Feste.TryGetValue(s, out var fest)) return fest;
 
         var m = EigeneZahl().Match(s);
-        if (!m.Success || !int.TryParse(m.Groups[1].Value, out var n) || n < 1)
-            throw new BoersenFehler("Takt: 5m, 15m, 60m, 1d, 1wk, 1mo – oder eine eigene Zahl wie „4h“ oder „3d“");
+        // Kommazahlen sind erlaubt, damit der Takt in Stunden angegeben werden kann: „0,5h“ sind
+        // dreißig Minuten, „1,5h“ neunzig. Punkt und Komma gelten beide.
+        if (!m.Success || !double.TryParse(m.Groups[1].Value.Replace(',', '.'),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var zahl) || !(zahl > 0))
+            throw new BoersenFehler("Takt: 5m, 15m, 60m, 1d, 1wk, 1mo – oder eine eigene Zahl wie „0,5h“, „4h“ oder „3d“");
+        var einheit = m.Groups[2].Value.ToLowerInvariant();
 
-        if (m.Groups[2].Value == "h")
+        // ── Stunden mit Komma werden in Minuten umgerechnet ──
+        // Ganze Stunden bleiben Stundentakte: Für sie liefert der Kursdienst Stundenkerzen und
+        // damit 700 Tage Verlauf. Halbe Stunden gibt es nur aus Viertelstundenkerzen, und die
+        // reichen bloß 55 Tage zurück. Das ist kein Schönheitsfehler, sondern die Grenze, bis zu
+        // der sich ein halbstündiger Takt überhaupt prüfen lässt.
+        if (einheit == "h" && Math.Abs(zahl - Math.Round(zahl)) > 1e-9)
+        {
+            var minuten = (int)Math.Round(zahl * 60);
+            if (minuten % 5 != 0)
+                throw new BoersenFehler("Stundentakte in Schritten von fünf Minuten – also 0,25h, 0,5h, 0,75h, 1h …");
+            return Lesen($"{minuten}m");
+        }
+
+        var n = (int)Math.Round(zahl);
+        if (n < 1) throw new BoersenFehler("Der Takt muss größer als null sein");
+
+        // ── Zwischentakte in Minuten ──
+        // Gebündelt aus den feinsten Kerzen, die der Kursdienst liefert: 30m sind zwei
+        // 15-Minuten-Kerzen, 45m sind drei, 10m zwei Fünfminutenkerzen. Welche Grundlage
+        // genommen wird, entscheidet die größere, die glatt aufgeht – je weniger Kerzen
+        // gebündelt werden, desto weniger Abfall fällt am Anfang an.
+        if (einheit == "m")
+        {
+            if (Feste.TryGetValue($"{n}m", out var fm)) return fm;
+            if (n > MaxMinuten)
+                throw new BoersenFehler($"Höchstens {MaxMinuten} Minuten – für größere Abstände den Takt in Stunden angeben");
+            // 60 Minuten und Vielfache davon sind Stundentakte, die gibt es schon.
+            if (n % 60 == 0) return Lesen($"{n / 60}h");
+            var (basis, basisSek) = n % 15 == 0 ? (15, 3_330.0) : n % 5 == 0 ? (5, 1_110.0) : (0, 0.0);
+            if (basis == 0)
+                throw new BoersenFehler("Minutentakte nur in Schritten von 5 Minuten – etwa 10m, 30m, 45m, 90m");
+            // Benannt wird in Stunden, sobald es sich lohnt: „1,5 Stunden“ liest sich besser
+            // als „90 Minuten“, und der Nutzer stellt den Takt in Stunden ein.
+            var name = n >= 60
+                ? $"{(n / 60.0).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} Stunden"
+                : $"{n} Minuten";
+            // ── Die Kalenderzeit kommt aus der STUNDE, nicht aus der Grundkerze ──
+            // Die festen Einträge sind verschieden geeicht: 15m rechnet mit 222 Sekunden
+            // Kalenderzeit je Minute, 60m mit 205,8 – das eine unterstellt gut neun
+            // Börsenstunden am Tag, das andere knapp zehn. Nähme man die Grundkerze, hieße ein
+            // Takt aus sechs Viertelstundenkerzen „1,6 Stunden“ statt 1,5, und eine
+            // Halbstundenleiter wäre keine. Die Bündelung bleibt davon unberührt – sie zählt
+            // Kerzen, nicht Sekunden. Nur die Benennung und die Umrechnung in Tage hängen daran,
+            // und dafür ist die Stunde der richtige Maßstab.
+            _ = basisSek;
+            return new($"{n}m", name, $"{basis}m", n / basis, StundeSek * n / 60.0, 55, 40, false);
+        }
+
+        if (einheit == "h")
         {
             if (n == 1) return Feste["60m"];
             if (n > MaxStunden)

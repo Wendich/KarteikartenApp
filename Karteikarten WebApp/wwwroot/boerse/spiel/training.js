@@ -39,6 +39,27 @@
       + 'halb so viele Gebühren. Beliebig weit zurück.'],
     ['1wk', '1 Woche', 'Einmal die Woche. Für lange Zeiträume und sehr ruhige Agenten.'],
   ];
+  /* ───────── Eigener Takt in Stunden ─────────
+     Der Server nimmt Stunden nur ganzzahlig („3h“), weil er sie dann aus Stundenkerzen bündeln
+     kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
+     („90m“). Beides rechnet diese Funktion um, damit der Nutzer schlicht „1,5“ eintippen kann. */
+  function taktEigen() {
+    const roh = ($('#trTaktEigen')?.value || '').replace(',', '.').trim();
+    const h = parseFloat(roh);
+    if (!(h > 0)) return '1d';
+    // Auf die nächste halbe Stunde, denn nur die lässt sich aus den Kerzen sauber bauen.
+    const halbe = Math.max(0.5, Math.min(18.5, Math.round(h * 2) / 2));
+    return Number.isInteger(halbe) ? `${halbe}h` : `${Math.round(halbe * 60)}m`;
+  }
+  function taktWort(k) {
+    if (k === '1d') return '1 Tag';
+    const h = k.endsWith('h') ? parseFloat(k) : parseFloat(k) / 60;
+    const reichweite = Number.isInteger(h)
+      ? 'aus Stundenkerzen, reicht rund zwei Jahre zurück'
+      : 'aus Viertelstundenkerzen, reicht nur 55 Tage zurück';
+    return `${nf(0, 1).format(h)} Stunden (${reichweite})`;
+  }
+
   /// Nur aus dem Tagestakt lässt sich die Einstellung in einen echten Agenten übernehmen.
   const TAKT_UEBERNEHMBAR = '1d';
 
@@ -104,7 +125,17 @@
 
         <label class="field"><span>3. Wie oft soll er gefragt werden? (Takt)</span>
           <div class="chips links" id="trTakt">${TAKTE.map(([w, n]) =>
-            `<button type="button" class="chip" data-t="${w}">${esc(n)}</button>`).join('')}</div>
+            `<button type="button" class="chip" data-t="${w}">${esc(n)}</button>`).join('')}
+            <button type="button" class="chip" data-t="eigen">eigene Zahl</button></div>
+          <div id="trTaktEigenZeile" style="display:none;margin:6px 0 0">
+            <label class="field"><span>Takt in Stunden (Komma erlaubt)</span>
+              <input id="trTaktEigen" type="text" inputmode="decimal" value="1,5" style="max-width:10em">
+              <small class="muted">Halbe Stunden ab 0,5 – also 0,5 · 1 · 1,5 · 2 … bis 18,5.
+                <b>Ganze Stunden reichen rund zwei Jahre zurück, halbe nur 55 Tage</b>: Ganze werden
+                aus Stundenkerzen gebündelt, halbe aus Viertelstundenkerzen, und von denen hebt der
+                Kursdienst weniger auf. Über 2,5 Stunden ergeben halbe Schritte deshalb zu wenige
+                Takte zum Lernen.</small></label>
+          </div>
           <small class="hint" id="trTaktInfo"></small></label>
 
         <div class="row2">
@@ -205,6 +236,12 @@
         ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
           <input type="checkbox" id="trTakteSuchen">
           <span>Takt mitsuchen</span></label>
+        <small class="hint" style="margin:0 0 8px"><b>Probiert jede halbe Stunde von 0,5 bis 18,5
+          durch</b>, dazu die Tagesstufen bis zum Monat – 47 Takte. Welche davon antreten,
+          entscheidet dein Zeitraum: Was der Kursdienst nicht über die ganze Strecke hergibt,
+          fällt heraus und steht hinterher unter „ausgelassen“. Bei einem Jahreslauf bleiben die
+          ganzen Stunden und die Tagesstufen, bei einem Monatslauf fast alle.
+          <b>Das dauert entsprechend lange.</b></small>
         <small class="hint" id="trTakteInfo" style="margin:0 0 8px"></small>` : ''}
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
           durch – Notbremse, Verkaufsanteil, Pause und Kauffreude in allen Kombinationen, rund hundert – und rechnet
@@ -293,6 +330,7 @@
 
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
+    if ($('#trTaktEigen')) $('#trTaktEigen').oninput = waehlen;
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
     pauseFeld();
@@ -348,7 +386,7 @@
           start: parseNum($('#trStart').value),
           mode: 'ask',
           q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 } : undefined,
-          takt: T.takt,
+          takt: T.takt === 'eigen' ? taktEigen() : T.takt,
           von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
           bis: r ? vDatum(r.bis) : heute,
           symbol: erstes()?.symbol, symbolName: erstes()?.name,
@@ -365,7 +403,7 @@
         } else if (v.symbol) {
           T.papiere = [{ symbol: v.symbol, name: v.symbolName || v.symbol }];
         }
-        if (v.takt && TAKTE.some(x => x[0] === v.takt)) T.takt = v.takt;
+        if (v.takt && (TAKTE.some(x => x[0] === v.takt) || v.takt === 'eigen')) T.takt = v.takt;
         if (v.von && v.bis) {
           const jahre = (Date.parse(v.bis) - Date.parse(v.von)) / 31557600000;
           T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
@@ -457,7 +495,10 @@
     }
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
-    $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
+    if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
+    $('#trTaktInfo').textContent = T.takt === 'eigen'
+      ? `Daraus wird: ${taktWort(taktEigen())}`
+      : (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
     $('#trJahreInfo').textContent = /h$|^60m$/.test(T.takt) && T.jahre > 1.8
       ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse – der Zeitraum wird dann von selbst gekürzt.'
       : 'Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.';
@@ -479,7 +520,7 @@
       + 'ausgemessen …</p></div>';
     try {
       const r = await api.post('/api/agent/kursanalyse', {
-        symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
+        symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
         einsatz: parseNum($('#trEinsatz').value),
       });
       T.analyse = r;
@@ -599,11 +640,11 @@
     try {
       const r = korb
         ? await api.post('/api/agent/korbautomatik', {
-            symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt,
+            symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
           })
         : await api.post('/api/agent/automatik', {
-            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt, takte: takteSuchen,
+            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
@@ -727,7 +768,7 @@
       durchgespielt. Das dauert ein paar Sekunden.</p></div>`;
     try {
       const r = await api.post('/api/agent/training', {
-        symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt,
+        symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
@@ -765,7 +806,7 @@
     try {
       const r = await api.post('/api/agent/korbtraining', {
         symbole: T.papiere.map(x => x.symbol),
-        jahre: T.jahre, charakter: T.charakter, takt: T.takt,
+        jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
@@ -1673,7 +1714,7 @@
   function weiterAnfrage(fenster, runden) {
     const r = T.ergebnis;
     return api.post('/api/agent/weitertraining', {
-      symbol: r.symbol, jahre: T.jahre, takt: T.takt,
+      symbol: r.symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
       start: r.start, einsatz: r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
       lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,

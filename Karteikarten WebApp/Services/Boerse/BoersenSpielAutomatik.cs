@@ -73,7 +73,51 @@ public partial class BoersenSpiel
     /// Die Takte, die bei eingeschalteter Takt-Suche gegeneinander antreten – dieselben sechs, die
     /// auch im Schnell-Training zur Auswahl stehen (training.js, TAKTE).
     /// </summary>
-    private static readonly string[] AutoTakte = ["60m", "4h", "12h", "1d", "2d", "1wk"];
+    /// <summary>
+    /// Die volle Takt-Leiter, die die Automatik durchprobiert – von zehn Minuten bis zum Monat.
+    /// Welche davon antreten, entscheidet der Zeitraum: Der Kursdienst gibt Minutenkerzen nur
+    /// 55 Tage weit zurück und Stundenkerzen 700 Tage; alles darüber fällt von selbst heraus.
+    /// Bei einem Fünfjahreslauf bleiben also die Tagesstufen übrig, bei einem Monatslauf alle.
+    /// <para>
+    /// Die Zwischenstufen sind der Grund, warum sich die Leiter lohnt: Zwischen Stunde und Tag
+    /// lagen vorher nur 4h und 12h, zwischen Tag und Woche nur 2d. Und ein feinerer Takt ist
+    /// nach der Monte-Carlo-Probe in <c>benchmarks/03</c> die <b>einzige</b> Stellschraube, die
+    /// den Prüfteil wirklich verlässlicher macht – er bringt mehr Takte in den Lernteil, und das
+    /// Rauschen fällt mit der Wurzel aus deren Zahl. Dagegen steht die Gebühr: Jeder zusätzliche
+    /// Handel kostet, und feine Takte handeln viel. Welche Seite überwiegt, entscheidet die Suche.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// Die Takt-Leiter der Automatik: <b>jede halbe Stunde von 0,5 bis 18,5</b>, danach die
+    /// Tagesstufen bis zum Monat.
+    ///
+    /// <para>Ganze Stunden stehen als Stundenschlüssel da („3h“), halbe als Minuten („210m“).
+    /// Das ist kein Schönheitsfehler, sondern ein Unterschied in den Kursen: Ganze Stunden
+    /// bündelt der Dienst aus <b>Stundenkerzen</b> und liefert damit <b>700 Tage</b> Verlauf,
+    /// halbe nur aus <b>Viertelstundenkerzen</b> und damit bloß <b>55 Tage</b>. Ein halbstündiger
+    /// Takt lässt sich also nur auf kurzen Zeiträumen überhaupt prüfen.</para>
+    ///
+    /// <para>Welche Stufen antreten, entscheidet deshalb der Zeitraum von selbst: Bei einem
+    /// Jahreslauf bleiben die ganzen Stunden und die Tagesstufen übrig, bei einem Monatslauf
+    /// alle. Was herausfällt, steht hinterher unter „ausgelassen“ – mit Grund.</para>
+    ///
+    /// <para>Dass sich die Mühe lohnt, steht in <c>benchmarks/03</c>: Ein feinerer Takt ist die
+    /// einzige Stellschraube, die den Prüfteil wirklich verlässlicher macht, weil er mehr Takte
+    /// in den Lernteil bringt und das Rauschen mit deren Wurzel fällt. Dagegen steht die Gebühr –
+    /// feine Takte handeln viel, und jeder Handel kostet. Welche Seite überwiegt, entscheidet
+    /// die Suche, nicht die Vermutung.</para>
+    /// </summary>
+    private static readonly string[] AutoTakte =
+    [
+        "30m", "1h", "90m", "2h", "150m", "3h",
+        "210m", "4h", "270m", "5h", "330m", "6h",
+        "390m", "7h", "450m", "8h", "510m", "9h",
+        "570m", "10h", "630m", "11h", "690m", "12h",
+        "750m", "13h", "810m", "14h", "870m", "15h",
+        "930m", "16h", "990m", "17h", "1050m", "18h",
+        "1110m",
+        "1d", "2d", "3d", "4d", "5d", "1wk", "10d", "14d", "21d", "1mo",
+    ];
     /// <summary>
     /// Nur aus diesem Takt lässt sich eine Einstellung in einen echten Agenten übernehmen – der
     /// schaut im Spiel einmal am Tag nach (training.js, TAKT_UEBERNEHMBAR).
@@ -221,7 +265,8 @@ public partial class BoersenSpiel
                     kandidaten.Add(info);
             }
 
-            (AutoGrundlage Grundlage, double Endwert)? bester = null;
+            var kandidatenLaeufe = new List<(AutoGrundlage G, double Ertrag, string Schluessel, int Takte)>();
+            var vorgabeTakt = takt.Schluessel;
             foreach (var k in kandidaten)
             {
                 AutoGrundlage g;
@@ -239,11 +284,26 @@ public partial class BoersenSpiel
                 var top = grob.OrderByDescending(z => z.Endwert).First();
                 taktZeilen.Add(new AutoTaktZeile(k.Schluessel, k.Name, top.Ertrag, top.Handel,
                     g.Kerzen.Count - g.Beginn, Math.Round(g.Tage), grob.Length));
-                if (bester is null || top.Endwert > bester.Value.Endwert) bester = (g, top.Endwert);
+                kandidatenLaeufe.Add((g, top.Ertrag, k.Schluessel, g.Kerzen.Count - g.Beginn));
             }
-            if (bester is null)
+            if (kandidatenLaeufe.Count == 0)
                 throw new BoersenFehler("In keinem der Takte gab es genug Kurse für eine Suche");
-            grundlage = bester.Value.Grundlage;
+
+            // ── Auch die Takt-Wahl geht durch die Rauschmarge ──
+            // Bisher gewann schlicht der höchste Ertrag. Das ist genau die naive Regel, die in
+            // benchmarks/02 am schlechtesten abschneidet – und mit zwei Dutzend Takten statt
+            // sechs wiegt sie schwerer, nicht leichter.
+            //
+            // Die Abweichung hat hier zwei Teile. Erstens der eingestellte Takt: Er wurde nicht
+            // aus zwei Dutzend gefischt, also gewinnt er bei Gleichstand. Zweitens – und das ist
+            // das Eigentliche – wie viele Takte der Lernteil hergibt: Ein Ergebnis aus 3000
+            // Takten ist verlässlicher gemessen als eines aus 300, und bei gleichem Ertrag
+            // gewinnt die besser gemessene Zahl. Das Rauschen fällt mit ihrer Wurzel.
+            var meisteTakte = kandidatenLaeufe.Max(x => x.Takte);
+            var gewinnerTakt = BoersenWahl.Waehlen(kandidatenLaeufe, x => x.Ertrag, x =>
+                (x.Schluessel == vorgabeTakt ? 0 : 1)
+                + (meisteTakte > 0 ? 1 - Math.Sqrt((double)x.Takte / meisteTakte) : 0));
+            grundlage = gewinnerTakt.G;
             takt = grundlage.Takt;
             taktZeilen = [.. taktZeilen.OrderByDescending(z => z.Ertrag)];
         }
