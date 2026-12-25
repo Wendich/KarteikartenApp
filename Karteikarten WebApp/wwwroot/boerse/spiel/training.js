@@ -366,7 +366,12 @@
             Ziel nicht erreicht; dann steht es auch so da.</small>
         </div>
         ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
-          <input type="checkbox" id="trTakteSuchen">
+          <!-- Von Haus aus an (25.12.2026): Der Takt war an jedem bisher gerechneten Papier die
+               wirksamste einzelne Stellschraube - zwischen bestem und schlechtestem Takt lagen im
+               gemeldeten Lauf 25 Prozentpunkte, mehr als jede andere Schraube ausmacht. Wer ihn
+               nicht mitsucht, raet ihn. Dafuer dauert es etwa dreimal so lange; abschalten laesst
+               es sich hier weiterhin. -->
+          <input type="checkbox" id="trTakteSuchen" checked>
           <span>Takt mitsuchen</span></label>
         <small class="hint" style="margin:0 0 8px"><b>Probiert jede halbe Stunde von 0,5 bis 18,5
           durch</b>, dazu die Tagesstufen bis zum Monat – 47 Takte. Welche davon antreten,

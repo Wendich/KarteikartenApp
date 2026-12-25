@@ -2356,6 +2356,38 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Hat Solana einen Vorteil? Teils – aber nicht im Schnell-Training (25. Dezember 2026)
+
+**Vom Nutzer vermutet**, und die Vermutung trifft etwas Echtes, nur an anderer Stelle:
+
+* **Der Reiter „KI-Agent“** hat vier fertige Profile (`QPROFILE` in `agent.js`), deren Lernfenster
+  und Durchgänge aus Probeläufen auf **SOL-USD seit 2021** stammen (34 rollende Halbjahre im
+  Tagestakt). Sie heißen auch so: „Solana – vorsichtig“, „Solana – ausgewogen“. Diese Profile an
+  Solana zu messen heißt, sie an den Kursen zu messen, auf die sie eingestellt wurden. Der
+  Hilfetext in `index.html` sagt das jetzt dazu, statt es nur als Vorteil zu verkaufen.
+* **Das Schnell-Training benutzt sie nicht.** `TrainingKandidatenTag` / `-Stunde` ist eine
+  neutrale Leiter („kurzes/mittleres/langes Gedächtnis“), für jedes Papier dieselbe, und es wird
+  jedes Mal von vorn gelernt — das Training **speichert nichts** je Papier.
+
+Was Solana im Schnell-Training trotzdem bevorteilt, ist baulich und hat mit Einstellungen nichts
+zu tun: **Krypto handelt rund um die Uhr.** Im gemeldeten Lauf ergab Bechtle im 11-Stunden-Takt
+über 359 Tage **206 Takte** (also 6,3 Handelsstunden je Tag); Solana ergäbe bei 24 Stunden rund
+**783** — fast das Vierfache. Mehr Takte heißt mehr gelernte Lagen, heißt weniger „Lagen ohne
+Erfahrung“ im Prüfteil, heißt: Der Lerner hat dort überhaupt eine Meinung. Dazu erlaubt Krypto
+Bruchstücke (`BoersenSpiel.cs`: `if (q.Type == "CRYPTOCURRENCY") bruchstuecke = true;`), der
+Einsatz geht also glatt auf.
+
+**Was das nicht erklärt:** einen Vorsprung gegenüber bloßem Halten. Mehr Daten lassen den Lerner
+häufiger handeln und kompetenter aussehen; sie schenken ihm keinen Sieg über Kaufen und
+Liegenlassen.
+
+### „Takt mitsuchen“ von Haus aus an (25. Dezember 2026)
+
+Der Takt war an jedem bisher gerechneten Papier die wirksamste einzelne Stellschraube: Im
+gemeldeten Lauf lagen zwischen bestem und schlechtestem Takt **25 Prozentpunkte** (+24,8 % bei
+17 Stunden gegen −0,7 % bei 1 Stunde) — mehr, als jede andere Schraube ausmacht. Wer ihn nicht
+mitsucht, rät ihn. Kostet etwa die dreifache Rechenzeit; abschalten geht weiterhin.
+
 ### „Wieso nur so wenige Handel?“ – Lagen ohne Erfahrung (25. Dezember 2026)
 
 **Vom Nutzer gefragt.** Antwort: In einer Marktlage, die beim Lernen nie vorkam, tut der Lerner
