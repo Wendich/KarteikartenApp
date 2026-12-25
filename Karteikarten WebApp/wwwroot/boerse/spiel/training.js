@@ -817,6 +817,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${sturmBlock(r)}
       ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
@@ -1114,6 +1115,51 @@
   /* ───────── Mindesthaltedauer ─────────
      Die direkteste Stellschraube gegen Gebühren: Sie kürzt die Zahl der Runden selbst, während
      die Pause nur den Wiedereinstieg verzögert. Die Notbremse hält sie nie auf. */
+  /* ───────── Sturmwarnung ─────────
+     Der Krisenfilter. Wichtig und leicht misszuverstehen: Er schneidet die Krisen NICHT aus den
+     Kursen heraus. Der Lerner lernt weiter auch aus ihnen – er handelt in ihnen nur nicht mehr.
+     Würde man sie herausschneiden, wüsste er gar nicht, was eine Krise ist, und der Prüfteil
+     prüfte nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären. */
+  function sturmBlock(r) {
+    const w = r.sturm;
+    if (!w) return '';
+    if (!(w.faktor > 0)) {
+      return `<div class="probe-kopf" style="margin-top:12px">
+        <b>Sturmwarnung: keine</b>
+        <p class="muted" style="margin:8px 0 0">Durchprobiert wurden vier Stufen – ab der
+        1,5-fachen, doppelten und dreifachen üblichen Bewegung, teils nur ohne Einstieg, teils mit
+        Ausstieg. <b>Keine war besser.</b> Das ist der häufige Fall und kein Versehen: Eine
+        Sturmwarnung sagt voraus, dass auf Unruhe Verlust folgt. Das stimmt oft, aber nicht immer –
+        die stärksten Erholungen beginnen mitten im Sturm, und wer dann draußen steht, verpasst sie.</p>
+      </div>`;
+    }
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Sturmwarnung: ${esc(w.name)}</b>
+      <p class="muted" style="margin:8px 0 0">„Hohe Schwankung“ heißt bei jedem Papier etwas
+      anderes, deshalb wird sie <b>an jedem Papier selbst</b> gemessen${w.jePapier
+        ? ' – jedes hat seine eigene Grenze, es kann also gut sein, dass nur eines stürmt. Beim '
+          + `unruhigsten sind ${p2(w.ueblich)} % Bewegung je Takt üblich, dort gilt alles über `
+          + `<b>${p2(w.grenze)} %</b> als Sturm`
+        : `: Üblich sind hier <b>${p2(w.ueblich)} %</b> Bewegung je Takt, als Sturm gilt alles über `
+          + `<b>${p2(w.grenze)} %</b>`}. ${w.raus
+        ? 'Dann wird ausgestiegen und bis zur Beruhigung nicht wieder eingestiegen.'
+        : 'Dann wird nicht mehr eingestiegen; was schon gehalten wird, bleibt liegen.'}</p>
+      <p class="muted" style="margin:8px 0 0">Im <b>Lernteil</b> galten
+      ${nf(0).format(w.lernTakte)} Takte als Sturm (${p1(w.lernAnteil)} %), das hat
+      ${nf(0).format(w.lernKaeufe)} Käufe verhindert${w.lernAusstiege
+        ? ` und ${nf(0).format(w.lernAusstiege)} mal zum Ausstieg geführt` : ''}.
+      Im <b>Prüfteil</b> ${nf(0).format(w.pruefTakte)} Takte (${p1(w.pruefAnteil)} %),
+      ${nf(0).format(w.pruefKaeufe)} verhinderte Käufe${w.pruefAusstiege
+        ? `, ${nf(0).format(w.pruefAusstiege)} Ausstiege` : ''}.
+      ${w.pruefTakte === 0 ? `<b class="neg"> Achtung: Im Prüfteil gab es keinen einzigen Sturm.</b>
+        Dann ist die Warnung dort nie geprüft worden – sie hat sich nur im Lernteil bewährt.` : ''}</p>
+      <p class="muted" style="margin:8px 0 0"><b>Sie schneidet keine Krisen aus den Kursen.</b>
+      Der Lerner lernt weiter auch aus ihnen, er handelt in ihnen nur nicht. Krisen aus den Kursen
+      zu entfernen wäre das Gegenteil von hilfreich: Er wüsste dann gar nicht, was eine Krise ist,
+      und der Prüfteil prüfte nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären.</p>
+    </div>`;
+  }
+
   function haltenBlock(r) {
     const h = r.halten;
     if (!h) return '';
@@ -1193,7 +1239,8 @@
               z.mitnahme && z.mitnahme !== 'keine' ? ' · ' + esc(z.mitnahme) : ''}${
               z.pause ? ' · Pause ' + nf(0).format(z.pause) : ''}${
               z.kaufFreude > 0 ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}${
-              z.halten > 0 ? ' · hält ' + nf(0).format(z.halten) + ' Takte' : ''}</div></td>
+              z.halten > 0 ? ' · hält ' + nf(0).format(z.halten) + ' Takte' : ''}${
+              z.sturm && z.sturm !== 'keine' ? ' · Sturmwarnung' : ''}</div></td>
           <td>${esc(z.bremse)}</td>
           <td class="r muted">${proz(z.ertrag)}</td>
           <td class="r ${klasse(z.streng)}"><b>${proz(z.streng)}</b></td>
@@ -1272,6 +1319,7 @@
       </div>
 
       ${bremsBlock(r)}
+      ${sturmBlock(r)}
       ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
@@ -1432,6 +1480,8 @@
         // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
         satz2: r.mitnahme?.satz || '',
         mindestHalten: r.halten?.takte || 0,
+        sturmFaktor: r.sturm?.faktor || 0,
+        sturmRaus: !!r.sturm?.raus,
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -1701,6 +1751,8 @@
         // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
         satz2: r.mitnahme?.satz || '',
         mindestHalten: r.halten?.takte || 0,
+        sturmFaktor: r.sturm?.faktor || 0,
+        sturmRaus: !!r.sturm?.raus,
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,

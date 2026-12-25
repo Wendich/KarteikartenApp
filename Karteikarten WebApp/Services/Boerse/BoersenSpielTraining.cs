@@ -90,7 +90,13 @@ public sealed partial class BoersenSpiel
         /// <summary>Was alle Gebühren zusammen gekostet haben, in der Spielwährung.</summary>
         double Gebuehren = 0,
         /// <summary>Wie viele Takte der Abschnitt hatte – für „Handel je 100 Takte“.</summary>
-        int Takte = 0);
+        int Takte = 0,
+        /// <summary>Wie viele Takte als Sturm galten.</summary>
+        int Stuerme = 0,
+        /// <summary>Wie viele Käufe die Sturmwarnung verhindert hat.</summary>
+        int SturmKaeufe = 0,
+        /// <summary>Wie oft die Sturmwarnung zum Ausstieg geführt hat.</summary>
+        int SturmAusstiege = 0);
 
     /// <summary>
     /// Spielt einen Abschnitt mit dem Q-Lerner durch: kaufen in Stufen, verkaufen, wenn er es für
@@ -116,7 +122,8 @@ public sealed partial class BoersenSpiel
         int maxLernen = 60, double verkaufAnteil = 100, BoersenGrundlage? grund = null, int pause = 0, int rueckblick = 10,
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
         string bremsBezug = "einstand", string stufenProfil = "gleich",
-        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0)
+        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
+        double sturmFaktor = 0, bool sturmRaus = false)
     {
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
@@ -133,6 +140,9 @@ public sealed partial class BoersenSpiel
         var gebuehren = 0.0;
         // Wann zuletzt gekauft wurde – für die Mindesthaltedauer.
         var letzterKauf = int.MinValue / 2;
+        // Zähler für die Sturmwarnung: wie viele Takte als Sturm galten, wie viele Käufe sie
+        // verhindert hat und wie oft sie zum Ausstieg geführt hat.
+        int stuerme = 0, sturmKaeufe = 0, sturmAusstiege = 0;
         double spitze = start, rueckschlag = 0;
         var pauseBis = int.MinValue;            // bis zu diesem Takt darf nicht gekauft werden
         var pausiert = 0;                       // wie oft die Pause einen Kauf verhindert hat
@@ -194,12 +204,34 @@ public sealed partial class BoersenSpiel
             else if (modell is not null)
             {
                 var haelt = menge > Eps;
+                // ── Sturmwarnung ──
+                // „Hohe Schwankung“ hat je Papier eine andere Bedeutung, deshalb wird sie am
+                // Papier selbst gemessen: an der eigenen üblichen Bewegung (dem Median der
+                // 20-Takte-Schwankung, denselben Zahlen, aus denen auch das Lageraster kommt).
+                // Sturm heißt: Die Schwankung der letzten 20 Takte liegt über dem Vielfachen.
+                var sturm = false;
+                if (sturmFaktor > 0 && grund.Schwankung > 0)
+                {
+                    var mm = BoersenLernAgent.Merkmale(kerzen, i);
+                    sturm = mm is not null && mm[3] > grund.Schwankung * sturmFaktor;
+                    if (sturm) stuerme++;
+                }
+                // Im Sturm aussteigen, wenn das gewählt wurde. Vor der Kaufprüfung, damit nicht
+                // im selben Takt verkauft und wieder gekauft wird.
+                if (sturm && sturmRaus && haelt && i - letzterKauf >= mindestHalten)
+                {
+                    Verkaufen(100);
+                    sturmAusstiege++;
+                    haelt = menge > Eps;
+                }
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
                 {
                     // 1 heißt kaufen – oder nachkaufen, wenn er schon hält (BoersenQAgent.Zug).
                     var aktion = BoersenQAgent.Handlung(modell, grund, i, haelt, gewinn, kaufFreude);
                     var willKaufen = aktion == 1;
-                    if (willKaufen && i < pauseBis) pausiert++;
+                    // Im Sturm wird nicht eingestiegen – das ist der ganze Zweck der Warnung.
+                    if (willKaufen && sturm) sturmKaeufe++;
+                    else if (willKaufen && i < pauseBis) pausiert++;
                     else if (willKaufen && stufe < stufen)
                     {
                         // Der Einsatz hängt an der Stufe: Ein Profil verteilt dasselbe Geld
@@ -290,7 +322,7 @@ public sealed partial class BoersenSpiel
             zuFrueh > 0 ? Math.Round(zuFruehSumme / zuFrueh, 2) : 0,
             Math.Round(zuFruehSchlimmst, 2),
             wiederEin > 0 ? Math.Round((double)abstandSumme / wiederEin, 1) : 0,
-            mitnahmen, Math.Round(gebuehren, 2), bis - von);
+            mitnahmen, Math.Round(gebuehren, 2), bis - von, stuerme, sturmKaeufe, sturmAusstiege);
     }
 
     /// <summary>
@@ -787,6 +819,7 @@ public sealed partial class BoersenSpiel
         string Gedaechtnis, BoersenQLernen Q, Bremse Bremse, double VerkaufAnteil,
         string Profil, string ProfilName, double Einsatz, double Faktor, TrainingLauf Lauf, bool Fein,
         double Weite, int Stufen, Mitnahme Mitnahme, int Pause, double KaufFreude, int Halten,
+        double SturmFaktor, bool SturmRaus, string SturmName,
         // Der Ertrag über die zweite Hälfte des Lernteils allein – die Gegenprobe (BoersenWahl).
         double Hinten = 0);
 
@@ -873,6 +906,15 @@ public sealed partial class BoersenSpiel
         // nicht sofort wieder. Sie kostet kein Neulernen und steht deshalb in der Feinsuche.
         // Die Werte kommen aus dem Takt, nicht aus dem Bauch: nichts, ein Tag, drei Tage, zwei
         // Wochen – gerechnet in Takten. Im Stundentakt sind das 0, 7, 21 und 70 Takte.
+        // ── Die Sturmwarnung ──
+        // Sie kostet kein Neulernen: Der Lerner lernt weiter AUCH aus den Krisen – er handelt in
+        // ihnen nur nicht mehr. Das ist der wichtige Unterschied zum Herausschneiden der Krisen
+        // aus den Kursen: Dann wüsste er gar nicht, was eine Krise ist, und der Prüfteil prüfte
+        // nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären.
+        foreach (var sw in SturmVarianten.Where(x => x.Faktor > 0))
+            umfeld.AddRange(StufenLaeufe(g, e, pause, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
+                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen,
+                spitze2.Mitnahme)], spitze2.Halten, sw));
         foreach (var hl in HaltePlan(g).Where(x => x > 0))
             umfeld.AddRange(StufenLaeufe(g, e, pause, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen,
@@ -904,7 +946,13 @@ public sealed partial class BoersenSpiel
         // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist ausdrücklich
         // eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich auslöst, kostet
         // Gebühr. Sie muss sich gegen „aus“ beweisen.
-        + Math.Max(0, z.KaufFreude) / 100.0;
+        + Math.Max(0, z.KaufFreude) / 100.0
+        // Auch das Warten ist eine Abweichung: Bei gleichem Ergebnis gewinnt die Regel ohne
+        // Fessel, weil sie weniger über die Zukunft annimmt.
+        + z.Halten / 100.0
+        // Und die Sturmwarnung erst recht. Sie sagt voraus, dass auf Unruhe Verlust folgt – das
+        // stimmt oft, aber nicht immer, und in einer Erholung kostet sie den ganzen Aufschwung.
+        + (z.SturmFaktor > 0 ? 0.3 : 0);
 
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
@@ -916,6 +964,21 @@ public sealed partial class BoersenSpiel
     /// <summary>Das Startguthaben wächst mit der Einsatzhöhe mit, sonst kann die große Stufe nicht ziehen.</summary>
     private static double StufenStart(TrainingGrundlage g, double faktor) =>
         faktor <= 1 ? g.Start : g.Start * faktor;
+
+    /// <summary>
+    /// Die Sturmwarnung: ab welchem Vielfachen der eigenen üblichen Bewegung ein Takt als Sturm
+    /// gilt, und ob dann nur nicht gekauft oder auch ausgestiegen wird. 0 heißt: keine Warnung.
+    /// Gemessen wird am Papier selbst, nicht an einer festen Prozentzahl – „hohe Schwankung“
+    /// heißt bei einer Versorgeraktie etwas anderes als bei einem Rohstoffwert.
+    /// </summary>
+    internal static readonly (double Faktor, bool Raus, string Name)[] SturmVarianten =
+    [
+        (0, false, "keine"),
+        (1.5, false, "ab 1,5-facher Bewegung nicht mehr einsteigen"),
+        (2.0, false, "ab doppelter Bewegung nicht mehr einsteigen"),
+        (2.0, true, "ab doppelter Bewegung aussteigen und draußen bleiben"),
+        (3.0, true, "ab dreifacher Bewegung aussteigen und draußen bleiben"),
+    ];
 
     /// <summary>
     /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
@@ -930,7 +993,8 @@ public sealed partial class BoersenSpiel
 
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
         List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br,
-            bool Fein, double Weite, int Stufen, Mitnahme Mn)> plan, int halten = 0)
+            bool Fein, double Weite, int Stufen, Mitnahme Mn)> plan, int halten = 0,
+        (double Faktor, bool Raus, string Name) sturm = default)
     {
         var zeilen = new StufenZeile[plan.Count];
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
@@ -941,7 +1005,7 @@ public sealed partial class BoersenSpiel
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil, halten);
+                mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
             // Dieselbe Einstellung noch einmal über die zweite Hälfte des Lernteils allein – die
             // Gegenprobe aus BoersenWahl.Streng. Wer über das Ganze glänzt, hier aber nicht, hat
             // einen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt.
@@ -949,9 +1013,10 @@ public sealed partial class BoersenSpiel
             var h = TrainingSpielen(g.S, g.Kerzen, mitte, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil, halten);
+                mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
                 weite, stufenZahl, mn, pause, e.KaufFreude, halten,
+                sturm.Faktor, sturm.Raus, sturm.Name ?? "keine",
                 start > 0 ? (h.Endwert / start - 1) * 100 : 0);
         });
         return zeilen;
@@ -1015,6 +1080,8 @@ public sealed partial class BoersenSpiel
         var kaufFreude = e.KaufFreude;
         // Die Mindesthaltedauer in Takten – 0 heißt: keine. Kommt aus der Feinsuche.
         var halten = 0;
+        // Die Sturmwarnung – kommt aus der Feinsuche.
+        var sturm = (Faktor: 0.0, Raus: false, Name: "keine");
         var stufen = TrainingStufen;
         // Die Pause: entweder die eingestellte Zahl oder der aus den Kursen gemessene Vorschlag.
         var pause = e.PauseEin < 0 ? analyse.PauseTakte : e.PauseEin;
@@ -1049,7 +1116,11 @@ public sealed partial class BoersenSpiel
         stufen = stufenSieger?.Stufen ?? TrainingStufen;
         var mitnahme = stufenSieger?.Mitnahme ?? default;
         // Auch Pause und Kauffreude kommen jetzt aus der Suche, nicht mehr aus der Eingabe allein.
-        if (stufenSieger is { } ss) { pause = ss.Pause; kaufFreude = ss.KaufFreude; halten = ss.Halten; }
+        if (stufenSieger is { } ss)
+        {
+            pause = ss.Pause; kaufFreude = ss.KaufFreude; halten = ss.Halten;
+            sturm = (ss.SturmFaktor, ss.SturmRaus, ss.SturmName);
+        }
         einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
         start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
@@ -1059,7 +1130,10 @@ public sealed partial class BoersenSpiel
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
             meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude,
-            null, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil);
+            // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
+            // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
+            null, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
+            sturm.Faktor, sturm.Raus);
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -1174,6 +1248,25 @@ public sealed partial class BoersenSpiel
             // ── Die Mindesthaltedauer ──
             // In Takten gerechnet, aber auch in Tagen ausgewiesen: „21 Takte“ ist je nach Takt
             // drei Tage oder fünf Monate, und ohne die zweite Zahl ist sie nicht zu beurteilen.
+            // ── Die Sturmwarnung ──
+            sturm = new
+            {
+                faktor = sturm.Faktor,
+                raus = sturm.Raus,
+                name = sturm.Name,
+                lernTakte = beste.Lauf.Stuerme,
+                lernAnteil = beste.Lauf.Takte > 0
+                    ? Math.Round(100.0 * beste.Lauf.Stuerme / beste.Lauf.Takte, 1) : 0,
+                lernKaeufe = beste.Lauf.SturmKaeufe,
+                lernAusstiege = beste.Lauf.SturmAusstiege,
+                pruefTakte = pruef.Stuerme,
+                pruefAnteil = pruef.Takte > 0 ? Math.Round(100.0 * pruef.Stuerme / pruef.Takte, 1) : 0,
+                pruefKaeufe = pruef.SturmKaeufe,
+                pruefAusstiege = pruef.SturmAusstiege,
+                // Was „Sturm“ bei diesem Papier in Prozent bedeutet – sonst ist der Faktor blind.
+                grenze = sturm.Faktor > 0 ? Math.Round(grund.Schwankung * sturm.Faktor, 2) : 0,
+                ueblich = Math.Round(grund.Schwankung, 2),
+            },
             halten = new
             {
                 takte = halten,
@@ -1237,6 +1330,7 @@ public sealed partial class BoersenSpiel
                 stufenZahl = z.Stufen,
                 mitnahme = z.Mitnahme.Name,
                 halten = z.Halten,
+                sturm = z.SturmName,
                 pause = z.Pause,
                 kaufFreude = z.KaufFreude,
                 lagen = z.Lauf.Lagen,

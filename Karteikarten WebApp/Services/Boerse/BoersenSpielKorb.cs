@@ -343,7 +343,10 @@ public sealed partial class BoersenSpiel
             + Math.Max(0, f.KaufFreude) / 100.0
             // Auch das Warten ist eine Abweichung: Bei gleichem Ergebnis gewinnt die Regel ohne
             // Fessel, weil sie weniger annimmt.
-            + f.MindestHalten / 100.0;
+            + f.MindestHalten / 100.0
+            // Die Sturmwarnung sagt voraus, dass auf Unruhe Verlust folgt. Das stimmt oft, aber
+            // nicht immer – in einer Erholung kostet sie den ganzen Aufschwung.
+            + (f.SturmFaktor > 0 ? 0.3 : 0);
 
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
@@ -382,6 +385,15 @@ public sealed partial class BoersenSpiel
         // Papier: Jede Umschichtung handelt zweimal und kostet damit zweimal.
         foreach (var hl in HaltePlan(g.Takt).Where(x => x > 0 && x != spitze.MindestHalten))
             feinPlan.Add(spitze with { MindestHalten = hl, AusFeinsuche = true });
+        // ── Die Sturmwarnung ──
+        // Sie kostet kein Neulernen: Der Lerner lernt weiter AUCH aus den Krisen, er handelt in
+        // ihnen nur nicht. Krisen aus den Kursen zu schneiden wäre das Gegenteil – dann wüsste er
+        // gar nicht, was eine Krise ist, und der Prüfteil prüfte nichts mehr.
+        foreach (var sw in SturmVarianten.Where(x => x.Faktor > 0))
+            feinPlan.Add(spitze with
+            {
+                SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name, AusFeinsuche = true,
+            });
         Laufen(feinPlan);
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
@@ -500,7 +512,8 @@ public sealed partial class BoersenSpiel
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
             fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,
             fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
-            fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0);
+            fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0,
+            fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false);
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -511,7 +524,8 @@ public sealed partial class BoersenSpiel
         string BremsBezug, double Verlust, string Woher, double VerkaufAnteil,
         string Profil, string ProfilName, double Faktor, bool AusFeinsuche, double RasterWeite = 1,
         int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100,
-        double KaufFreude = -1, int MindestHalten = 0)
+        double KaufFreude = -1, int MindestHalten = 0,
+        double SturmFaktor = 0, bool SturmRaus = false, string SturmName = "keine")
     {
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
@@ -688,6 +702,31 @@ public sealed partial class BoersenSpiel
             stufenProfil = fein.Profil,
             stufenProfilName = fein.ProfilName,
             stufenZahl = stufen,
+            // ── Die Sturmwarnung ──
+            sturm = new
+            {
+                faktor = fein.SturmFaktor,
+                raus = fein.SturmRaus,
+                name = fein.SturmName,
+                lernTakte = laeufe[besteStrat].Stuerme,
+                lernAnteil = laeufe[besteStrat].Takte > 0 && g.Papiere.Length > 0
+                    ? Math.Round(100.0 * laeufe[besteStrat].Stuerme
+                        / (laeufe[besteStrat].Takte * g.Papiere.Length), 1) : 0,
+                lernKaeufe = laeufe[besteStrat].SturmKaeufe,
+                lernAusstiege = laeufe[besteStrat].SturmAusstiege,
+                pruefTakte = pruef.Stuerme,
+                pruefAnteil = pruef.Takte > 0 && g.Papiere.Length > 0
+                    ? Math.Round(100.0 * pruef.Stuerme / (pruef.Takte * g.Papiere.Length), 1) : 0,
+                pruefKaeufe = pruef.SturmKaeufe,
+                pruefAusstiege = pruef.SturmAusstiege,
+                // Beim Korb hat jedes Papier seine eigene Grenze – hier die des unruhigsten.
+                // Beim Korb hat jedes Papier seine eigene Grenze; gezeigt wird die des
+                // unruhigsten, weil die am weitesten von der Erwartung abweicht.
+                grenze = fein.SturmFaktor > 0
+                    ? Math.Round(g.Papiere.Max(x => x.Analyse.SchwankungTakt) * fein.SturmFaktor, 2) : 0,
+                ueblich = Math.Round(g.Papiere.Max(x => x.Analyse.SchwankungTakt), 2),
+                jePapier = true,
+            },
             // ── Die Mindesthaltedauer ──
             halten = new
             {
@@ -757,6 +796,7 @@ public sealed partial class BoersenSpiel
                     : $"bei {Fmt(x.F.GewinnPct)} % Gewinn {Fmt(x.F.GewinnAnteil)} % verkaufen",
                 kaufFreude = x.F.KaufFreude,
                 halten = x.F.MindestHalten,
+                sturm = x.F.SturmName,
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,

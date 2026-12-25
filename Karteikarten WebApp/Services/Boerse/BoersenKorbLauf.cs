@@ -89,7 +89,13 @@ public static class BoersenKorbLauf
         /// <summary>Was alle Gebühren zusammen gekostet haben, in der Spielwährung.</summary>
         double Gebuehren = 0,
         /// <summary>Wie viele Takte der Abschnitt hatte – für „Handel je 100 Takte“.</summary>
-        int Takte = 0);
+        int Takte = 0,
+        /// <summary>Wie viele Papier-Takte als Sturm galten.</summary>
+        int Stuerme = 0,
+        /// <summary>Wie viele Käufe die Sturmwarnung verhindert hat.</summary>
+        int SturmKaeufe = 0,
+        /// <summary>Wie oft die Sturmwarnung zum Ausstieg geführt hat.</summary>
+        int SturmAusstiege = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -108,7 +114,8 @@ public static class BoersenKorbLauf
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
-        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0)
+        double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
+        double sturmFaktor = 0, bool sturmRaus = false)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -131,6 +138,10 @@ public static class BoersenKorbLauf
         // getrennt: Ein Korb kauft nicht alle gleichzeitig.
         var letzterKauf = new int[n];
         Array.Fill(letzterKauf, int.MinValue / 2);
+        // Sturmwarnung je Papier: „hohe Schwankung“ heißt bei jedem etwas anderes, also wird sie
+        // an der eigenen üblichen Bewegung gemessen – nicht an einer gemeinsamen Prozentzahl.
+        var imSturm = new bool[n];
+        int stuerme = 0, sturmKaeufe = 0, sturmAusstiege = 0;
         // Nur für die Rotation: Hat der Lerner eines Papiers verkauft, bleibt es gesperrt, bis er
         // wieder von sich aus kaufen will. Ohne das wird sein „verkaufen“ im nächsten Takt, in dem
         // er nur noch „halten“ sagt, sofort wieder als Kaufsignal gelesen – gemessen waren das über
@@ -417,6 +428,16 @@ public static class BoersenKorbLauf
                 }
             }
 
+            // ── Sturmwarnung ──
+            if (sturmFaktor > 0)
+                for (var p = 0; p < n; p++)
+                {
+                    var sch = papiere[p].Grund.Schwankung;
+                    var mSt = sch > 0 ? BoersenLernAgent.Merkmale(papiere[p].Kerzen, i) : null;
+                    imSturm[p] = mSt is not null && mSt[3] > sch * sturmFaktor;
+                    if (imSturm[p]) stuerme++;
+                }
+
             // ── 5. Verkaufen ──
             for (var p = 0; p < n; p++)
             {
@@ -426,6 +447,14 @@ public static class BoersenKorbLauf
                 // und die Dauer bremste gar nichts. Die Notbremse weiter oben ist davon
                 // unberührt – ein Schutz, der auf einen Termin wartet, wäre keiner.
                 if (i - letzterKauf[p] < mindestHalten) continue;
+                // Im Sturm aussteigen, wenn das gewählt wurde – vor der Rotation, damit das Geld
+                // nicht im selben Takt in ein anderes Papier wandert, das ebenso im Sturm steht.
+                if (sturmRaus && imSturm[p])
+                {
+                    Verkaufen(p, i, 100);
+                    sturmAusstiege++;
+                    continue;
+                }
                 // Rotation: Wer nicht mehr der Stärkste ist, wird geräumt. Genau hier – und nur
                 // hier – wird eine Umschichtung gezählt: Geld verlässt ein Papier, weil ein anderes
                 // vorbeigezogen ist. Der Kauf danach ist dieselbe Umschichtung, kein zweite.
@@ -458,6 +487,14 @@ public static class BoersenKorbLauf
             foreach (var p in reihe)
             {
                 if (will[p] == 1) gesperrt[p] = false;     // ein eigenes Kaufsignal hebt die Sperre auf
+                // Im Sturm wird in dieses Papier nicht eingestiegen – das ist der Zweck der
+                // Warnung. Andere Papiere des Korbs bleiben davon unberührt; es kann gut sein,
+                // dass nur eines stürmt.
+                if (imSturm[p])
+                {
+                    if (will[p] == 1) sturmKaeufe++;
+                    continue;
+                }
                 // Die Pause hebt kein Kaufsignal auf – sie ist eine Regel über dem Lerner, so wie
                 // die Notbremse. Gezählt wird nur, wenn er wirklich kaufen wollte; sonst stünde da
                 // eine große Zahl für Takte, in denen ohnehin nichts passiert wäre.
@@ -511,7 +548,7 @@ public static class BoersenKorbLauf
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
             punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen, mitnahmen,
-            Math.Round(gebuehren, 2), takte);
+            Math.Round(gebuehren, 2), takte, stuerme, sturmKaeufe, sturmAusstiege);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

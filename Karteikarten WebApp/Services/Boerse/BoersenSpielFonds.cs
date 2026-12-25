@@ -93,6 +93,9 @@ public sealed partial class BoersenSpiel
                 ? Math.Clamp(rw, 0.3, 3.0) : 1,
             MindestHalten = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false) is double mh
                 ? (int)Math.Clamp(mh, 0, 400) : 0,
+            SturmFaktor = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false) is double sf && sf > 0
+                ? Math.Clamp(sf, 1.2, 5.0) : 0,
+            SturmRaus = d["sturmRaus"] is JsonValue sr && sr.TryGetValue<bool>(out var srb) && srb,
             Umschichtung = Kurz(Text(d, "umschichtung"), 40),
             UmschichtungName = Kurz(Text(d, "umschichtungName"), 80),
             UmschichtungErklaerung = Kurz(Text(d, "umschichtungErklaerung"), 400),
@@ -276,6 +279,8 @@ public sealed partial class BoersenSpiel
                     // Tabelle, die eine andere Marktlage meint.
                     RasterWeite = f.RasterWeite > 0 ? f.RasterWeite : 1,
                     MindestHalten = f.MindestHalten,
+                    SturmFaktor = f.SturmFaktor,
+                    SturmRaus = f.SturmRaus,
                     Amount = jeStufe,
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),

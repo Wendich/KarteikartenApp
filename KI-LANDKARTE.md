@@ -2276,6 +2276,30 @@ einzelne kostet Gebühr. „Umgeschichtet“ beim Korb ist **keine** zusätzlich
 Teilmenge der Käufe: die, die aus dem Geld eines Verkaufs bezahlt wurden. Eine nackte Zahl wie
 „698 Handel“ ist unvergleichbar; erst je 100 Takte wird daraus eine Größe.
 
+### Sturmwarnung (`SturmFaktor`, `SturmRaus`) – der Krisenfilter
+
+**Was sie ist:** Übersteigt die 20-Takte-Schwankung eines Papiers das Vielfache seiner **eigenen**
+üblichen Bewegung (`Grenzen.Schwankung`, derselbe Median, aus dem auch das Lageraster kommt), gilt
+der Takt als Sturm. Dann wird nicht eingestiegen – und bei `SturmRaus` auch ausgestiegen.
+Fünf Varianten in `SturmVarianten`, mitgesucht in der Feinsuche, kostet kein Neulernen.
+
+**Was sie NICHT ist, und das ist der Punkt:** Sie schneidet keine Krisen aus den Kursen. Der
+Lerner lernt weiter **auch** aus ihnen, er handelt in ihnen nur nicht. Krisen aus den Kursdaten zu
+entfernen wäre das Gegenteil von hilfreich, aus zwei Gründen:
+
+1. Der Lerner wüsste dann gar nicht, was eine Krise ist, und träfe die erste mit echtem Geld.
+2. Aus dem **Prüfteil** verschwänden die schweren Stellen ebenfalls – er prüfte dann nichts mehr.
+   Ein Prüfteil ohne schwere Stellen ist genau die Überanpassung, gegen die der ganze Rest gebaut
+   ist (`BoersenWahl`, die Gegenprobe auf der zweiten Lernteil-Hälfte, die Reißwolf-Regel).
+
+Deshalb zählt sie mit **0,3** als Abweichung (`Abw`): Sie sagt voraus, dass auf Unruhe Verlust
+folgt. Das stimmt oft, aber nicht immer – die stärksten Erholungen beginnen mitten im Sturm. Sie
+muss sich gegen „keine“ beweisen. Die Oberfläche warnt ausdrücklich, wenn im **Prüfteil kein
+einziger Sturm** vorkam: Dann hat sich die Warnung nur im Lernteil bewährt.
+
+Im Korb misst **jedes Papier für sich** – es kann gut sein, dass nur eines stürmt.
+Die Notbremse bleibt davon unberührt; sie steht über allem.
+
 ### Mindesthaltedauer (`MindestHalten`)
 
 Die direkteste Bremse gegen Gebühren: Nach einem Kauf wird N Takte lang nicht **freiwillig**

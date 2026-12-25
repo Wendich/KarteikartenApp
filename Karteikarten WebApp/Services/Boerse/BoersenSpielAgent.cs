@@ -354,6 +354,13 @@ public sealed partial class BoersenSpiel
         // Agenten nicht für Jahre festnagelt: 400 Takte sind im Stundentakt gut zwei Monate.
         var haltenWunsch = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false) is double mh
             ? (int)Math.Clamp(mh, 0, 400) : (int?)null;
+        // Die Sturmwarnung aus dem Training. Geklammert: unter 1,2 wäre fast jeder Takt ein
+        // Sturm, über 5 praktisch keiner.
+        var sturmWunsch = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false) is double sf
+            ? (sf <= 0 ? 0 : Math.Clamp(sf, 1.2, 5.0)) : (double?)null;
+        var sturmRausWunsch = d["sturmRaus"] is JsonValue sr
+            && (sr.TryGetValue<bool>(out var srb) ? srb
+                : sr.TryGetValue<string>(out var srs) && srs is "true" or "1" or "ja");
         var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
@@ -409,6 +416,8 @@ public sealed partial class BoersenSpiel
                     Stufenprofil = profilWunsch ?? "",
                     RasterWeite = rasterWunsch ?? 1,
                     MindestHalten = haltenWunsch ?? 0,
+                    SturmFaktor = sturmWunsch ?? 0,
+                    SturmRaus = sturmRausWunsch,
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
@@ -475,6 +484,16 @@ public sealed partial class BoersenSpiel
             {
                 agent.RasterWeite = rwNeu;
                 AgentNotiz(agent, "info", $"Lageeinteilung auf {Fmt(rwNeu, 2)} gestellt – er lernt einmal neu");
+            }
+            if (sturmWunsch is double sfNeu && Math.Abs(sfNeu - agent.SturmFaktor) > 0.005)
+            {
+                agent.SturmFaktor = sfNeu;
+                agent.SturmRaus = sturmRausWunsch;
+                AgentNotiz(agent, "info", sfNeu > 0
+                    ? $"Sturmwarnung: Ab der {Fmt(sfNeu, 1)}-fachen üblichen Bewegung "
+                        + (agent.SturmRaus ? "steigt er aus und bleibt draußen." : "steigt er nicht mehr ein.")
+                        + " Die Notbremse gilt davon unberührt weiter."
+                    : "Sturmwarnung aufgehoben – er handelt wieder auch in unruhigen Zeiten");
             }
             if (haltenWunsch is int mhNeu && mhNeu != agent.MindestHalten)
             {
@@ -946,6 +965,27 @@ public sealed partial class BoersenSpiel
                         var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
                         qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qKerzen.Count - 1, haelt, gewinn,
                             kaufFreude: a.KaufFreude);
+                        // ── Sturmwarnung ──
+                        // Gemessen am Papier selbst: an der üblichen Bewegung, die im Modell
+                        // steht (demselben Wert, aus dem auch die Lageeinteilung kommt).
+                        // Sie greift NACH dem Lerner und überstimmt ihn nur in eine Richtung –
+                        // nicht kaufen. Was sie nicht tut: die Notbremse aufhalten.
+                        if (a.SturmFaktor > 0 && qModell.Grenzen.Schwankung > 0
+                            && BoersenLernAgent.Merkmale(qKerzen, qKerzen.Count - 1) is { } mSt
+                            && mSt[3] > qModell.Grenzen.Schwankung * a.SturmFaktor)
+                        {
+                            a.Q.Hinweis = $"Sturm: {Fmt(mSt[3], 2)} % Bewegung gegen sonst "
+                                + $"{Fmt(qModell.Grenzen.Schwankung, 2)} %. "
+                                + (a.SturmRaus ? "Er steigt aus." : "Er steigt nicht ein.");
+                            if (qEnt is { Aktion: 1 } kauf)
+                            {
+                                qEnt = kauf with { Aktion = 0 };
+                                AgentNotiz(a, "skip", "Er will kaufen, aber die Sturmwarnung steht: "
+                                    + a.Q.Hinweis);
+                            }
+                            else if (a.SturmRaus && haelt)
+                                qEnt = qEnt is { } halt ? halt with { Aktion = 2 } : qEnt;
+                        }
                         (a.Q.Gelernt, a.Q.Lagen, a.Q.Schritte) = (qModell.Gelernt, qModell.Lagen, qModell.Schritte);
                         if (qEnt is { } x)
                             (a.Q.Lage, a.Q.Aktion, a.Q.Werte, a.Q.Besuche)

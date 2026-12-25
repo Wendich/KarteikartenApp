@@ -329,6 +329,15 @@ public sealed class BoersenAgent
     public int MindestHalten { get; set; }
 
     /// <summary>
+    /// Sturmwarnung: Ab diesem Vielfachen der üblichen Bewegung des Papiers gilt ein Takt als
+    /// Sturm. 0 heißt: keine Warnung. Gemessen am Papier selbst, nicht in festen Prozenten.
+    /// </summary>
+    public double SturmFaktor { get; set; }
+
+    /// <summary>Im Sturm auch aussteigen, statt nur nicht einzusteigen.</summary>
+    public bool SturmRaus { get; set; }
+
+    /// <summary>
     /// Zeitpunkt des letzten Kaufs als Unix-Sekunde – Bezugspunkt für <see cref="MindestHalten"/>.
     /// Als Zeit gespeichert und nicht als Taktnummer, weil der Agent keine fortlaufende Taktnummer
     /// führt und ein Taktwechsel die Nummerierung sonst stillschweigend verschöbe.
@@ -397,6 +406,12 @@ public sealed class BoersenFonds
 
     /// <summary>Mindesthaltedauer in Takten, die der Fonds an seine Agenten weitergibt.</summary>
     public int MindestHalten { get; set; }
+
+    /// <summary>Sturmwarnung, die der Fonds an seine Agenten weitergibt.</summary>
+    public double SturmFaktor { get; set; }
+
+    /// <summary>Im Sturm aussteigen – gilt für alle Agenten des Fonds.</summary>
+    public bool SturmRaus { get; set; }
 
     /// <summary>
     /// Ein zweiter Satz aus dem Training: die Gewinnmitnahme. Leer heißt keine. Er steht neben
