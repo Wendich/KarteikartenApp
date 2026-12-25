@@ -1519,6 +1519,72 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             if (aufraeumen) Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Fertig(nutzer);
         }
     }
+    /// <summary>
+    /// Wie BoerseAusfuehren, aber für Anfragen, die MINUTEN rechnen dürfen.
+    ///
+    /// <para>Vor der Anwendung steht ein Cloudflare-Tunnel, und Cloudflare bricht jede Anfrage ab,
+    /// die nach <b>100 Sekunden</b> noch keine Antwort begonnen hat (Fehler 524). Zurück kommt
+    /// dann Cloudflares HTML-Fehlerseite. Die Oberfläche sah „kein JSON“ und meldete „Sitzung
+    /// abgelaufen – bitte die Seite neu laden und anmelden“, obwohl die Anmeldung nie das Problem
+    /// war: Der Server rechnete einfach noch. Genau das passierte beim Korb mit fünf Papieren,
+    /// seit die Suchgitter am 25.12.2026 vielfach größer wurden.</para>
+    ///
+    /// <para>Die Lösung ist kein höheres Zeitlimit – das lässt sich bei Cloudflare nicht stellen –,
+    /// sondern eine Antwort, die sofort <b>anfängt</b> und dann offen bleibt: Kopfzeilen raus,
+    /// und solange gerechnet wird, alle paar Sekunden ein Leerzeichen. Eine begonnene Antwort
+    /// läuft nicht in die 100 Sekunden. Führende Leerzeichen sind in JSON erlaubt, der Browser
+    /// liest das Ergebnis also unverändert.</para>
+    ///
+    /// <para>Ein Preis dabei: Sobald das erste Byte draußen ist, lässt sich der Statuscode nicht
+    /// mehr ändern. Fehler kommen hier deshalb mit 200 und einem <c>error</c>-Feld – die
+    /// Oberfläche prüft seit derselben Auslieferung beides.</para>
+    /// </summary>
+    static async Task BoerseLang(HttpContext c, Func<string, Task<object?>> aktion)
+    {
+        var nutzer = c.User.Identity!.Name!;
+        var r = c.Response;
+        r.StatusCode = 200;
+        r.ContentType = "application/json; charset=utf-8";
+        r.Headers["Cache-Control"] = "no-store";
+        // Falls je ein puffernder Vermittler davorkommt: nicht puffern, sonst nützt das Rieseln nichts.
+        r.Headers["X-Accel-Buffering"] = "no";
+        await r.Body.FlushAsync(c.RequestAborted);
+
+        var arbeit = aktion(nutzer);
+        try
+        {
+            while (true)
+            {
+                // Zehn Sekunden sind reichlich Abstand zu den 100 und erzeugen selbst bei einem
+                // Fünf-Minuten-Lauf nur rund 30 Leerzeichen.
+                var fertig = await Task.WhenAny(arbeit, Task.Delay(10_000, c.RequestAborted));
+                if (fertig == arbeit) break;
+                await r.WriteAsync(" ", c.RequestAborted);
+                await r.Body.FlushAsync(c.RequestAborted);
+            }
+            var wert = await arbeit ?? new { ok = true };
+            await System.Text.Json.JsonSerializer.SerializeAsync(r.Body, wert, wert.GetType(),
+                cancellationToken: c.RequestAborted);
+        }
+        catch (Exception ex) when (ex is Karteikarten_WebApp.Services.Boerse.BoersenFehler or ArgumentException
+            or Karteikarten_WebApp.Services.Boerse.KursdienstPause or InvalidOperationException)
+        {
+            await r.WriteAsJsonAsync(new { error = ex.Message }, c.RequestAborted);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        {
+            await r.WriteAsJsonAsync(new { error = "Kursdienst gerade nicht erreichbar" }, c.RequestAborted);
+        }
+        catch (OperationCanceledException)
+        {
+            // Der Browser ist weg – es gibt niemanden mehr, dem man etwas schreiben könnte.
+        }
+        finally
+        {
+            Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Fertig(nutzer);
+        }
+    }
+
     static async Task<System.Text.Json.Nodes.JsonObject> BoerseDaten(HttpContext c) =>
         await c.Request.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>() ?? new();
 
@@ -1580,7 +1646,7 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/agent/kursanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/training", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
     // Automatik: alle Stellschrauben durchprobieren (Services/Boerse/BoersenSpielAutomatik.cs)
     // Wo ein laufendes Training gerade steht – für den Fortschrittsbalken
     // (Services/Boerse/BoersenFortschritt.cs). Nur lesen, kostet nichts.
@@ -1593,16 +1659,16 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(n) };
         }));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));
     // Mehrmals rückwirkend trainieren (Services/Boerse/BoersenSpielWeiter.cs)
     boerse.MapPost("/agent/weitertraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.WeiterTrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await s.WeiterTrainingAsync(n, await BoerseDaten(c))));
     // Mehrere Papiere auf einmal samt Umschichtung (Services/Boerse/BoersenSpielKorb.cs)
     boerse.MapPost("/agent/korbtraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
     // Automatik für den Korb (Services/Boerse/BoersenSpielAutomatik.cs)
     boerse.MapPost("/agent/korbautomatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.KorbAutomatikAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await s.KorbAutomatikAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
     // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).

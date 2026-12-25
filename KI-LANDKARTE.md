@@ -2356,6 +2356,53 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### „Sitzung abgelaufen“ war Cloudflare, nicht die Anmeldung (25. Dezember 2026)
+
+**Vom Nutzer gemeldet**, und die Ursache lag nicht dort, wo die Meldung hinzeigte.
+
+Vor der Anwendung steht ein **Cloudflare-Tunnel** (`blueprinthub-tunnel.service`, `cloudflared`;
+Caddy und nginx laufen nicht). Cloudflare bricht jede Anfrage ab, die nach **100 Sekunden** noch
+keine Antwort *begonnen* hat — Fehler 524, zurück kommt eine HTML-Seite. `antwortLesen` in
+`app.js` sah „kein JSON“ und meldete „Sitzung abgelaufen – bitte die Seite neu laden und
+anmelden“. Angemeldet war der Nutzer die ganze Zeit; der Server rechnete nur noch.
+
+Ausgelöst hat es die Arbeit von heute selbst: Der Korb mit fünf Papieren lief nach der
+Kauffreude-Kreuzung (×7), der Stufenzahl-Spalte (×4) und den breiteren Verkaufsanteilen (×1,7)
+weit über die 100 Sekunden.
+
+**Die Lösung ist kein höheres Zeitlimit** — das lässt sich bei Cloudflare nicht stellen —,
+sondern `BoerseLang` in `Program.cs`: Kopfzeilen sofort raus, und solange gerechnet wird, alle
+zehn Sekunden ein **Leerzeichen**. Eine begonnene Antwort läuft nicht in die 100 Sekunden, und
+führende Leerzeichen sind in JSON erlaubt. Die fünf langen Endpunkte (training, automatik,
+weitertraining, korbtraining, korbautomatik) gehen darüber.
+
+**Der Preis:** Sobald das erste Byte draußen ist, lässt sich der Statuscode nicht mehr ändern.
+Fehler kommen dort mit **200** und einem `error`-Feld; `antwortLesen` prüft jetzt beides. Ein
+Namenskonflikt besteht nicht — kein Ergebnis trägt selbst ein `error`-Feld.
+
+Nebenbei: Meine eigenen Deploys haben seine laufenden Aufträge mehrfach abgeschossen (jeder
+Deploy startet den Dienst neu). Das ist unvermeidlich, aber es erklärt einen Teil der Abbrüche.
+
+### Was das mehrmals rückwirkende Prüfen taugt (25. Dezember 2026)
+
+`benchmarks/06-rueckwirkend.py`, Zahlen in `ERGEBNISSE.txt`. Zwei Funde:
+
+1. **Das Zählen ist das schwache Glied.** „In allen vier Fenstern besser als Halten“ lässt bei
+   20 % guten Kandidaten immer noch mehr als die Hälfte Wertlose durch (43 % danach wirklich gut).
+   Bei gleicher Fehlalarmquote erkennt das **Mitteln** des Mehrertrags rund anderthalb- bis
+   dreimal so viele gute Einstellungen wie das Zählen — und wird mit mehr Fenstern besser,
+   während das Zählen zerfällt.
+2. **Die Prüfung prüfte einen anderen Agenten als den gefundenen.** `BoersenSpielWeiter.cs` las
+   nur Notbremse und Verkaufsanteil und hatte `const int stufen = 4`. Kauffreude, Rasterweite,
+   Stufenzahl und -profil, Gewinnmitnahme, Mindesthaltedauer, Sturmwarnung und Pause liefen auf
+   Vorgabewerten — die Kauffreude schickte die Oberfläche sogar mit, und der Server las sie nicht.
+   Das war der eigentliche Grund, warum die Prüfung wenig brachte. Jetzt wird alles gelesen und
+   weitergereicht, samt Lageraster in der gefundenen Weite.
+
+Nicht geändert, weil der Benchmark es **nicht** stützt: die Auswahl auf dem Suchteil (roher
+Endwert schlägt die strenge Zahl in beiden geprüften Welten) und die Übernahme des
+Vorrundensiegers (praktisch gleichauf mit frischer Suche, aber billiger).
+
 ### Die Stufenzahl galt nur halb (25. Dezember 2026)
 
 Nachtrag zum Formularfeld von vorhin: `TrainingStufen = 4` stand noch an sechs Stellen, an denen

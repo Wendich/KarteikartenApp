@@ -8,9 +8,23 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // Die Schnittstelle liegt auf BlueprintHub unter /boerse/api (nur angemeldet, siehe Program.cs).
 async function antwortLesen(r) {
   if (r.status === 429) throw new Error('Zu viele Anfragen – bitte kurz warten');
+  // 520–527 kommen von Cloudflare, nicht von uns: 524 heißt „die Anwendung hat 100 Sekunden lang
+  // nicht geantwortet“. Das als „Sitzung abgelaufen“ zu melden war falsch und hat in die Irre
+  // geführt – angemeldet war man die ganze Zeit, der Server rechnete nur noch. Lange Läufe halten
+  // die Leitung seit dem 25.12.2026 mit Leerzeichen offen (BoerseLang in Program.cs); bleibt
+  // trotzdem einer hängen, soll wenigstens dastehen, woran es lag.
+  if (r.status >= 520 && r.status <= 527)
+    throw new Error('Die Rechnung hat zu lange gedauert – Cloudflare hat abgebrochen. '
+      + 'Weniger Wertpapiere, kürzerer Zeitraum oder weniger Rechenzeit hilft.');
+  if (r.status === 504 || r.status === 502)
+    throw new Error('Der Server hat zu lange gebraucht oder wurde gerade neu gestartet – bitte noch einmal versuchen');
   const typ = r.headers.get('Content-Type') || '';
   if (r.redirected || !typ.includes('application/json')) throw new Error('Sitzung abgelaufen – bitte die Seite neu laden und anmelden');
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+  const j = await r.json();
+  // Lange Läufe antworten immer mit 200: Sobald das erste Byte draußen ist, lässt sich der
+  // Statuscode nicht mehr ändern. Deshalb zählt hier auch ein error-Feld in einer 200er-Antwort.
+  if (!r.ok || (j && typeof j.error === 'string')) throw new Error(j.error || r.statusText);
+  return j;
 }
 const api = {
   async get(p) { return antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); },

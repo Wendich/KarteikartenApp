@@ -71,3 +71,32 @@ teils schlechter. B (mehr Kurse je Einstellung) bringt es wirklich.
 
 Uebersetzt: Ein laengerer Zeitraum oder ein feinerer Takt - also MEHR
 TAKTE im Lernteil - ist die Stellschraube. Noch eine Suchrichtung ist es nicht.
+
+════════════════════════════════════════════════════════════════════════════
+06-rueckwirkend.py — Bringt das mehrmals rückwirkende Prüfen etwas? (25.12.2026)
+════════════════════════════════════════════════════════════════════════════
+Geeicht: 2 Jahre Tagestakt = 500 Takte, 12 pp Streuung je 100 Takte, eine gute
+Einstellung bringt +5 pp je 100 Takte, 20 % der Kandidaten taugen etwas.
+
+ACHTUNG, Eichfehler der ersten Fassung: Sie hielt die Streuung je Fenster fest.
+Falsch — bei festem Zeitraum sind k Fenster KÜRZERE Fenster (1/(k+1) davon),
+dafür mehr Prüfzeit insgesamt (k/(k+1) statt 1/3 beim gewöhnlichen Training).
+
+Teil 1 — „in allen k Fenstern besser als Halten“, danach wirklich gut:
+    k=1  27 %   k=2  33 %   k=3  39 %   k=4  43 %   k=5  48 %   k=6  52 %
+  Also: Selbst „in allen vier Fenstern besser“ ist eine Münze mit Drall.
+
+Teil 2 — Zählen oder mitteln (gleiche Fehlalarmquote 10 %):
+    k      2       3       4       5       6
+  zählen  0,0 %   0,0 %  19,1 %  11,1 %   6,8 %
+  mitteln 29,5 %  31,2 %  32,5 %  33,5 %  34,0 %
+  → Das Mitteln gewinnt immer und wird mit mehr Fenstern besser; das Zählen
+    zerfällt, weil es wegwirft, um WIE VIEL ein Fenster besser war.
+
+Teil 3 — Auswahl auf dem Suchteil: roher Endwert schlägt die strenge Zahl in
+  BEIDEN geprüften Welten (+1,77/+1,69 gleichmäßig, +1,83/+1,76 launisch).
+  Die strenge Zahl wird hier also NICHT gestützt. Nicht geändert: Das Modell
+  kennt weder echte Regimewechsel noch Ausreißer, gegen die sie gebaut ist.
+
+Teil 4 — Übernahme des Vorrundensiegers ≈ frische Suche (+1,66 / +1,81).
+  Nicht geändert, die Übernahme ist vor allem billiger.

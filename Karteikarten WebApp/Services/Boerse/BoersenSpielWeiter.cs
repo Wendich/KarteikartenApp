@@ -85,7 +85,37 @@ public sealed partial class BoersenSpiel
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
         var runden = Math.Clamp((int)(Zahl(d["runden"], "Runden", pflicht: false) ?? 2), 1, MaxRunden);
         var anzahlFenster = Math.Clamp((int)(Zahl(d["fenster"], "Fenster", pflicht: false) ?? 4), 2, 6);
-        const int stufen = 4;
+
+        // ── Der Agent, der geprüft werden soll ──
+        //
+        // Hier stand bis zum 25.12.2026 nur Notbremse und Verkaufsanteil, dazu „const int
+        // stufen = 4“. Alles andere, was das Schnell-Training findet – Kauffreude, Rasterweite,
+        // Stufenzahl und -profil, Gewinnmitnahme, Mindesthaltedauer, Sturmwarnung, Pause –, fiel
+        // unter den Tisch und lief hier auf dem Vorgabewert. Die Kauffreude schickte die
+        // Oberfläche sogar mit, und der Server las sie nicht.
+        //
+        // Damit prüfte die rückwirkende Prüfung einen ANDEREN Agenten als den gefundenen, und
+        // ihr Urteil galt nicht für das, was oben im Bericht stand. Das war der eigentliche
+        // Grund, warum sie wenig brachte.
+        var stufen = (int)Math.Clamp(Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? 4, 1, 8);
+        var kaufFreude = Math.Clamp(
+            Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
+        var rasterWeite = Math.Clamp(
+            Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) ?? 1, 0.1, 6);
+        if (rasterWeite <= 0) rasterWeite = 1;
+        var stufenProfil = BoersenStufen.ProfilOder(Text(d, "stufenProfil")).Id;
+        var mitnahmePct = Math.Clamp(
+            Zahl(d["mitnahmeProzent"], "Gewinnmitnahme", pflicht: false, positiv: false) ?? 0, 0, 500);
+        var mitnahmeAnteil = Math.Clamp(
+            Zahl(d["mitnahmeAnteil"], "Mitnahmeanteil", pflicht: false, positiv: false) ?? 100, 1, 100);
+        var mindestHalten = (int)Math.Clamp(
+            Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) ?? 0, 0, 2000);
+        var sturmFaktor = Math.Clamp(
+            Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) ?? 0, 0, 10);
+        var sturmRaus = d["sturmRaus"]?.GetValue<bool>() ?? false;
+        var bremsBezug = Text(d, "bremsBezug") is "hoch" ? "hoch" : "einstand";
+        var pause = (int)Math.Clamp(
+            Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, 0, 500);
         var einsatz = Math.Max(1, Math.Round(gesamt / stufen, 2));
 
         // Startpunkt der Suche: die mitgegebenen Werte (aus einem vorangegangenen Training) oder,
@@ -99,6 +129,9 @@ public sealed partial class BoersenSpiel
         var (kerzen, meta, beginn, _, hinweis) =
             await TrainingKurseAsync(s, sym, jahre, takt, kandidatenListe.Max(k => k.Lernfenster));
         var grund = BoersenQAgent.Grundlagen(kerzen);
+        // Mit der gefundenen Rasterweite – liefe die Prüfung auf einem anderen Raster, prüfte sie
+        // einen anderen Agenten. Dieselbe Regel wie im Schnell-Training.
+        var raster = BoersenQAgent.Grundlagen(kerzen, rasterWeite);
         var handelbar = kerzen.Count - beginn;
         // Jedes Fenster braucht genug Takte, um überhaupt etwas zu zeigen, und davor muss Suchzeit
         // liegen. Deshalb: ein Suchteil plus die Fenster, alle gleich lang.
@@ -141,7 +174,9 @@ public sealed partial class BoersenSpiel
                             Lernfenster = kandidaten[i].Lernfenster, Episoden = kandidaten[i].Episoden, NeuAlle = 20,
                         };
                         werte[i] = TrainingSpielen(s, kerzen, suchVon, suchBis, q, start, einsatz, stufen, verlust,
-                            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund);
+                            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, raster, pause, 10, kaufFreude, null,
+                            bremsBezug, stufenProfil, mitnahmePct, mitnahmeAnteil, mindestHalten,
+                            sturmFaktor, sturmRaus);
                     });
                 for (var i = 0; i < kandidaten.Count; i++)
                     if (werte[i].Endwert > besterWert)
@@ -159,7 +194,9 @@ public sealed partial class BoersenSpiel
             // ── Einmal durch das Fenster, mit der gefundenen Einstellung ──
             var qF = new BoersenQLernen { Lernfenster = besteLf, Episoden = besteEp, NeuAlle = 20 };
             var lauf = TrainingSpielen(s, kerzen, fVon, fBis, qF, start, einsatz, stufen, verlust,
-                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund);
+                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, raster, pause, 10, kaufFreude, null,
+                bremsBezug, stufenProfil, mitnahmePct, mitnahmeAnteil, mindestHalten,
+                sturmFaktor, sturmRaus);
             fenster.Add(new WeiterFenster(fVon, fBis, suchVon, suchBis, besteLf, besteEp, gebraucht,
                 besterWert, suchHalten, lauf));
             // Die nächste Runde fängt dort an, wo diese aufgehört hat – das ist das „Weitertrainieren“.
