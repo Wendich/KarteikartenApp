@@ -2356,6 +2356,29 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### „Kaufspanne nach unten muss größer 0 sein“ – zum vierten Mal dieselbe Falle (25. Dezember 2026)
+
+**Vom Nutzer gemeldet**, der Fondskauf scheiterte im Normalfall. `Zahl(..., pflicht: false)` prüft
+`positiv` **vor** jeder eigenen Bereichsprüfung, die danach im Code steht — eine 0 fliegt also
+raus, obwohl die Zeile zwei weiter ausdrücklich „0 = aus“ erlaubt.
+
+Das war heute schon bei Mindesthaltedauer, Sturmwarnung, Rasterweite und Weitblick so. Damit es
+nicht ein fünftes Mal kommt, hier die Regel zum Nachgreifen:
+
+> **Steht hinter dem `Zahl(...)`-Aufruf ein `?? 0`, dann ist 0 ein gültiger Wert — und dann MUSS
+> `positiv: false` dabeistehen.**
+
+Danach abgesucht, zwei Fundorte, beide behoben:
+
+* `BoersenSpielFonds.cs` – `kaufAbProz` und `kaufBisProz` (der gemeldete Fehler).
+* `BoersenSpielVorlagen.cs` – `startGeld`. Das hätte **„Jetzige Werte als Vorlage speichern“** bei
+  leerem Startguthaben-Feld getroffen; die Prüfung dahinter fängt erst unter 0 an, 0 ist also
+  gewollt.
+
+Übrig bleibt nur `BoersenKurse.cs:285` (`regularMarketPrice`), und das ist ein anderer Fall: Dort
+wird die Antwort des Kursdienstes gelesen, kein Nutzerfeld, und ein Kurs von 0 wäre tatsächlich
+ein Fehler.
+
 ### Hat Solana einen Vorteil? Teils – aber nicht im Schnell-Training (25. Dezember 2026)
 
 **Vom Nutzer vermutet**, und die Vermutung trifft etwas Echtes, nur an anderer Stelle:

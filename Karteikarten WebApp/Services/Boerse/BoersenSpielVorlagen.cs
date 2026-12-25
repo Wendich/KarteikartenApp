@@ -45,7 +45,12 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
 
         var takt = d["takt"] is null ? null : BoersenTakt.Lesen(Text(d, "takt")).Schluessel;
-        var startGeld = Zahl(d["start"], "Startguthaben", pflicht: false) ?? 0;
+        // positiv: false – 0 heißt „in dieser Vorlage ist kein Startguthaben hinterlegt“ und ist
+        // gültig, wie die Prüfung in der nächsten Zeile selbst zulässt (sie fängt erst unter 0 an).
+        // Ohne das warf Zahl() vorher „Startguthaben muss größer 0 sein“, und das Aufheben einer
+        // Vorlage mit leerem Feld scheiterte. Dieselbe Regel wie bei der Kaufspanne: Steht hinter
+        // dem Aufruf ein „?? 0“, muss positiv: false dabeistehen.
+        var startGeld = Zahl(d["start"], "Startguthaben", pflicht: false, positiv: false) ?? 0;
         if (startGeld is < 0 or > 1e12) throw new BoersenFehler("Das Startguthaben ist zu groß");
         var vorlage = new BoersenVorlage
         {

@@ -196,8 +196,17 @@ public sealed partial class BoersenSpiel
         // also dem Kurs in dem Augenblick, in dem der Fonds gekauft wird. Das ist derselbe Bezug,
         // den der Agent ohnehin als RefPrice festhält, und er steht danach im Tagebuch, sodass
         // nachher nachzulesen ist, welche zwei Kurse wirklich gelten.
-        var kaufAbProz = Zahl(d["kaufAbProz"], "Kaufspanne nach unten", pflicht: false) ?? 0;
-        var kaufBisProz = Zahl(d["kaufBisProz"], "Kaufspanne nach oben", pflicht: false) ?? 0;
+        // positiv: false bei beiden – 0 heißt hier „keine Kaufspanne“ und ist ausdrücklich gültig,
+        // wie die Fehlertexte zwei Zeilen tiefer selbst sagen („0 = aus“). Ohne das warf Zahl()
+        // schon vorher „Kaufspanne nach unten muss größer 0 sein“, und der Fondskauf scheiterte im
+        // Normalfall – genau derselbe Fehler wie am 25.12.2026 bei Mindesthaltedauer, Sturmwarnung
+        // und Rasterweite.
+        //
+        // DIE REGEL, an der man es erkennt: Steht hinter dem Aufruf ein „?? 0“, dann ist 0 ein
+        // gültiger Wert, und dann MUSS positiv: false dabeistehen. Zahl() prüft „positiv“ nämlich
+        // vor jeder eigenen Bereichsprüfung, die danach im Code folgt.
+        var kaufAbProz = Zahl(d["kaufAbProz"], "Kaufspanne nach unten", pflicht: false, positiv: false) ?? 0;
+        var kaufBisProz = Zahl(d["kaufBisProz"], "Kaufspanne nach oben", pflicht: false, positiv: false) ?? 0;
         if (kaufAbProz is < 0 or > 90)
             throw new BoersenFehler("Die untere Kaufspanne muss zwischen 0 und 90 Prozent liegen (0 = aus)");
         if (kaufBisProz is < 0 or > 500)
