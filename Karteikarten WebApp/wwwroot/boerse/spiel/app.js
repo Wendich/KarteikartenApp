@@ -298,16 +298,25 @@ function renderOverview() {
   fondsZeile();
 }
 
-/* Laufende Fonds im Depot.
-   Ein Fonds ist kein Wertpapier – man kann ihn nicht in der Positionsliste suchen, denn dort stehen
-   die Stücke, die seine Agenten gekauft haben, einzeln. Diese Tafel ist die Klammer darum: Sie
-   zeigt, welcher Fonds gerade arbeitet und was dabei herauskommt. Gefüllt aus den Agenten, die
-   seine Kennung tragen (fondsId). Der Reiter „Fonds“ selbst steht in fonds.js. */
+/* Fonds im Depot – zwei Tafeln.
+
+   Ein Fonds ist kein Wertpapier: In der Positionsliste darüber stehen die einzelnen Stücke, die
+   seine Agenten gekauft haben. Diese Tafeln sind die Klammer darum.
+
+   1. „Laufende Fonds“ – die gekauften, gefüllt aus den Agenten, die ihre Kennung tragen (fondsId).
+   2. „Aufgehobene Fonds“ – die, die nur gespeichert sind und (noch) nicht handeln. Die standen
+      früher allein im Reiter „Fonds“ und waren vom Depot aus nicht zu sehen; wer einen angelegt
+      hatte, fand ihn hier nicht wieder.
+
+   Ein Klick auf eine Zeile springt in den Reiter „Fonds“ zu genau diesem Fonds
+   (fonds.js → window.fondsOeffnen). */
 function fondsZeile() {
   const ziel = $('#fondsLauf');
   if (!ziel) return;
-  const laufen = (S?.fonds || []).filter(f => f.laeuft);
-  if (!laufen.length) { ziel.innerHTML = ''; return; }
+  const alle = S?.fonds || [];
+  const laufen = alle.filter(f => f.laeuft);
+  const ruhen = alle.filter(f => !f.laeuft).slice().sort((a, b) => b.nummer - a.nummer);
+  if (!laufen.length && !ruhen.length) { ziel.innerHTML = ''; return; }
   const zeilen = laufen.map(f => {
     const ag = (S.agents || []).filter(a => a.fondsId === f.id);
     let wert = 0, einstand = 0, gebucht = 0, drin = 0, warten = 0;
@@ -331,7 +340,31 @@ function fondsZeile() {
       <td class="r">${warten ? `<span class="neg">${warten} Vorschläge</span>` : '–'}</td>
     </tr>`;
   }).join('');
-  ziel.innerHTML = `<div class="panel">
+  // Die aufgehobenen: Sie besitzen nichts und kosten nichts – gezeigt wird deshalb, was sie im
+  // Prüfteil geleistet haben, und zwar der Abstand zum bloßen Halten. Das ist die ehrliche Zahl.
+  // signed() schreibt Geld; hier geht es um Prozent – deshalb eine eigene kleine Schreibweise.
+  const proz = v => (v > 0 ? '+' : '') + nf(1, 1).format(v) + ' %';
+  const ruheZeilen = ruhen.map(f => {
+    const pr = f.pruefung;
+    const papiere = f.papiere || [];
+    const gegenHalten = pr ? pr.ertrag - pr.haltenErtrag : null;
+    return `<tr class="click" data-fonds="${esc(f.id)}">
+      <td><div class="name">${esc(f.name)}</div>
+        <div class="sub">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
+          : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)} ·
+          aufgehoben ${dt(f.created, false)}</div></td>
+      <td class="r">${papiere.length}</td>
+      <td class="r">${money(f.start, f.waehrung)}<div class="sub">im Training</div></td>
+      <td class="r ${pr ? cls(pr.ertrag) : 'muted'}">${pr ? proz(pr.ertrag) : '–'}
+        <div class="sub">Prüfteil</div></td>
+      <td class="r ${gegenHalten === null ? 'muted' : cls(gegenHalten)}">${
+        gegenHalten === null ? '–' : proz(gegenHalten)}<div class="sub">gegen Halten</div></td>
+      <td class="r muted">${f.angelegt ? f.angelegt + '×' : '–'}<div class="sub">angelegt</div></td>
+    </tr>`;
+  }).join('');
+
+  ziel.innerHTML = `
+  ${laufen.length ? `<div class="panel">
     <div class="panel-head"><h2>Laufende Fonds</h2>
       <span class="muted">${laufen.length} Fonds · angelegt im Schnell-Training</span></div>
     <div class="table-wrap"><table class="tbl">
@@ -342,8 +375,21 @@ function fondsZeile() {
     <small class="hint">Ein Fonds besitzt nichts: Seine Agenten kaufen auf deinen Namen, die Stücke stehen
       oben bei den Positionen. Diese Tafel fasst nur zusammen, was zu welchem Fonds gehört. Zum Anhalten
       oder Nachsehen auf die Zeile klicken.</small>
-  </div>`;
-  $$('#fondsLauf tr[data-fonds]').forEach(tr => tr.onclick = () => setView('fonds'));
+  </div>` : ''}
+  ${ruhen.length ? `<div class="panel">
+    <div class="panel-head"><h2>Aufgehobene Fonds</h2>
+      <span class="muted">${ruhen.length} gespeichert · handeln nicht</span></div>
+    <div class="table-wrap"><table class="tbl">
+      <tr><th>Fonds</th><th class="r">Papiere</th><th class="r">Startguthaben</th><th class="r">Prüfteil</th>
+        <th class="r">gegen Halten</th><th class="r">Agenten</th></tr>
+      ${ruheZeilen}
+    </table></div>
+    <small class="hint">Diese Fonds sind Aufzeichnungen aus dem Schnell-Training: Sie besitzen nichts und
+      kaufen nichts, sie kosten also auch nichts. Die Zahlen sind <b>Prüfteil</b>-Zahlen aus der
+      Vergangenheit, kein Guthaben. Auf die Zeile klicken, um sie anzusehen, zu kaufen oder zu löschen.</small>
+  </div>` : ''}`;
+  $$('#fondsLauf tr[data-fonds]').forEach(tr => tr.onclick = () =>
+    (window.fondsOeffnen ? window.fondsOeffnen(tr.dataset.fonds) : setView('fonds')));
 }
 function bindSymRows(sel) {
   $$(sel + ' tr[data-sym]').forEach(tr => tr.onclick = e => {
@@ -358,16 +404,26 @@ $$('#histRange button').forEach(b => b.onclick = () => {
 });
 
 /* ───────── Suche ───────── */
-let searchTimer = null, searchSel = -1, searchItems = [];
+let searchTimer = null, searchSel = -1, searchItems = [], searchLaeuft = false;
 $('#search').addEventListener('input', e => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (q.length < 1) { $('#searchResults').innerHTML = ''; return; }
+  // Die eigenen Fonds stehen schon im Browser – die sofort zeigen, statt auf den Kursdienst zu warten.
+  searchItems = [];
+  searchLaeuft = true;
+  renderSearch();
   searchTimer = setTimeout(async () => {
     try {
       searchItems = await api.get('/api/search?q=' + encodeURIComponent(q));
-      searchSel = -1; renderSearch();
-    } catch (err) { $('#searchResults').innerHTML = `<div class="sr"><span class="neg">${esc(err.message)}</span></div>`; }
+      searchSel = -1; searchLaeuft = false; renderSearch();
+    } catch (err) {
+      searchItems = [];
+      searchLaeuft = false;
+      renderSearch();
+      $('#searchResults').insertAdjacentHTML('beforeend',
+        `<div class="sr"><span class="neg">${esc(err.message)}</span></div>`);
+    }
   }, 280);
 });
 $('#search').addEventListener('keydown', e => {
@@ -379,11 +435,43 @@ $('#search').addEventListener('keydown', e => {
   } else if (e.key === 'Escape') { $('#searchResults').innerHTML = ''; }
 });
 document.addEventListener('click', e => { if (!e.target.closest('.search-box')) $('#searchResults').innerHTML = ''; });
+/* Eigene Fonds, die zum Suchwort passen – nach Name, Nummer oder einem ihrer Wertpapiere.
+   Sie stehen über den Wertpapieren, weil es die eigenen Sachen sind und weil man sonst gar nicht
+   auf die Idee käme, hier nach ihnen zu suchen. Gesucht wird im Browser, im schon geladenen
+   Spielstand – dafür braucht es keine Anfrage an den Kursdienst. */
+function fondsTreffer(q) {
+  const n = (q || '').trim().toLowerCase();
+  if (!n) return [];
+  return (S?.fonds || []).filter(f =>
+    (f.name || '').toLowerCase().includes(n)
+    || String(f.nummer) === n
+    || (f.papiere || []).some(p => (p.symbol || '').toLowerCase().includes(n)
+      || (p.name || '').toLowerCase().includes(n)))
+    .slice()
+    .sort((a, b) => b.nummer - a.nummer)
+    .slice(0, 5);
+}
+
 function renderSearch() {
-  $('#searchResults').innerHTML = searchItems.length ? searchItems.map((r, i) =>
+  const fonds = fondsTreffer($('#search').value);
+  const fondsZeilen = fonds.map(f => {
+    const papiere = f.papiere || [];
+    return `<div class="sr" data-fonds="${esc(f.id)}"><div>
+      <div class="n">${esc(f.name)}</div>
+      <div class="muted">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
+        : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)}</div></div>
+      <div class="m">Eigener Fonds<br>${f.laeuft ? 'läuft' : 'aufgehoben'}</div></div>`;
+  }).join('');
+  const wertpapiere = searchItems.length ? searchItems.map((r, i) =>
     `<div class="sr ${i === searchSel ? 'sel' : ''}" data-s="${esc(r.symbol)}"><div><div class="n">${esc(r.name)}</div><div class="muted">${esc(r.symbol)}</div></div><div class="m">${esc(r.type)}<br>${esc(r.exchange)}</div></div>`).join('')
-    : '<div class="sr muted">Nichts gefunden</div>';
+    : (searchLaeuft ? '<div class="sr muted">Sucht Wertpapiere …</div>'
+      : (fonds.length ? '' : '<div class="sr muted">Nichts gefunden</div>'));
+  $('#searchResults').innerHTML = fondsZeilen + wertpapiere;
   $$('#searchResults .sr[data-s]').forEach(el => el.onclick = () => pick(el.dataset.s));
+  $$('#searchResults .sr[data-fonds]').forEach(el => el.onclick = () => {
+    $('#searchResults').innerHTML = ''; $('#search').value = '';
+    if (window.fondsOeffnen) window.fondsOeffnen(el.dataset.fonds); else setView('fonds');
+  });
 }
 function pick(sym) { $('#searchResults').innerHTML = ''; $('#search').value = ''; openSymbol(sym); }
 

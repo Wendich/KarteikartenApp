@@ -301,6 +301,42 @@
     toast('Werte in den Probelauf übernommen', 'Nur der Prüfteil – unten auf „Probelauf starten“ drücken', 'ok');
   }
 
+  /* Von außen füllen – heute aus dem Reiter „Fonds“ (fonds.js → zuAutoSaetzen).
+
+     Übernommen werden Wertpapier, Zeitraum und Takt. Beides kennt hier nur feste Stufen, deshalb
+     wird auf die nächstgelegene gerundet; ist der Takt des Fonds hier gar nicht wählbar (z. B. ein
+     Monatstakt), bleibt der eingestellte stehen und es wird gesagt, warum. Gestartet wird nicht
+     von selbst: Der Einsatz je Stufe gehört dem Nutzer, und die Suche kostet Rechenzeit. */
+  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, woher } = {}) => {
+    if (!symbol) return;
+    aufbauen();
+    A.symbol = symbol;
+    A.name = name || symbol;
+
+    const anmerkungen = [];
+    if (jahre > 0) {
+      const naechste = JAHRE.map(x => x[0]).reduce((a, b) =>
+        Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a);
+      if (Math.abs(naechste - jahre) > 0.26)
+        anmerkungen.push(`Zeitraum auf ${JAHRE.find(x => x[0] === naechste)[1].toLowerCase()} gerundet`);
+      A.jahre = naechste;
+    }
+    if (takt) {
+      if (TAKTE.some(x => x[0] === takt)) A.takt = takt;
+      else anmerkungen.push(`den Takt „${takt}“ gibt es hier nicht – es bleibt bei „${
+        (TAKTE.find(x => x[0] === A.takt) || ['', A.takt])[1]}“`);
+    }
+
+    setView('autosaetze');
+    waehlen();
+    $('#asErgebnis').innerHTML = '';
+    const el = $('#v-autosaetze');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('Aus dem Fonds übernommen', woher
+      ? `${woher} · ${A.name}${anmerkungen.length ? ' – ' + anmerkungen.join('; ') : ''}`
+      : A.name, 'ok');
+  };
+
   window.autoSaetzeAnzeigen = v => {
     // Den Reiter gibt es erst, wenn der Server die wählbare Schrittweite kennt – wwwroot ist sofort
     // live, der Serverteil erst nach dem Deploy.

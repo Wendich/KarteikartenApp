@@ -932,8 +932,28 @@ deployen, dann mergen.
   wird genau einmal berührt, vom abschließenden `TrainingAsync`. Die Rückgabe ist
   `{ art, automatik{versuche, gewaehlt, liste, hinweise, …}, training }`; `training` ist ein
   unverändertes Schnell-Training-Ergebnis, das die Oberfläche durch `zeigen()` schickt. Nur für ein
-  einzelnes Papier – beim Korb wäre jede Rasterzeile ein Vielfaches teurer, der Knopf ist dort
-  ausgeblendet.
+  einzelnes Papier.
+- **Automatik für den Korb** (`KorbAutomatikAsync` in derselben Datei,
+  `POST /boerse/api/agent/korbautomatik`, seit 25.12.2026): dasselbe Raster, nur dass in jeder Zeile
+  zusätzlich die **vier Umschichtungen** gegeneinander antreten und die beste zählt. Am Ende läuft
+  ein gewöhnliches `KorbTrainingAsync` mit der Siegereinstellung und allen Gedächtnissen.
+
+  **Warum das bezahlbar ist:** Das Teure am Korb sind die Q-Tabellen, und die hängen von **keiner**
+  Stellschraube ab – nur von Papier und Gedächtnis. Deshalb lernt `KorbLernen` sie **einmal**
+  (`KorbGrundlage.Tabellen` ist ein `ConcurrentDictionary` mit `Lazy`), und jede Rasterzeile ist
+  danach nur noch Durchspielen. Zusätzlich läuft das Raster mit **zwei** Gedächtnissen je Papier
+  statt mit allen: dafür gibt es `TrainingKandidaten(…, knapp: true)`, durchgereicht von
+  `KorbLernen(…, knapp)` und `KorbWaehlen(…, knapp)`.
+
+  **Das Raster dünnt mit der Korbgröße aus**, weil jede Zeile alle Papiere durchrechnet: ab 3
+  Papieren nur noch Kauffreude 0/30, ab 5 zusätzlich Verkaufsanteil 100/60. Notbremse und Pause
+  bleiben immer vollständig. So bleibt die Rechenzeit ungefähr die eines einzelnen Papiers – ohne
+  das liefe der Knopfdruck bei sechs Papieren in die Zeitüberschreitung statt in ein Ergebnis. Die
+  Oberfläche sagt im Ergebnis, dass und wie ausgedünnt wurde.
+
+  Oberfläche: derselbe Knopf in `training.js` (`#trAuto`), der beim Korb nur anders beschriftet ist;
+  das Ergebnis geht durch `korbZeigen()` statt `zeigen()`, und in der Tafel steht in der letzten
+  Spalte die **Umschichtung** statt des Gedächtnisses (`automatik.korb` sagt, welche Form es ist).
 - **Kauffreude** (`BoersenAgent.KaufFreude`, 0–100, Vorgabe 0; wirkt in `BoersenQAgent.Beste`, seit
   25.12.2026): ein Daumen auf der Waagschale von „kaufen“. Hintergrund: Der Lerner rechnet die
   Gebühr mit; in feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück mehr, als der Kurs
@@ -1167,6 +1187,24 @@ deployen, dann mergen.
   aber **nichts** – die Stücke gehören dem Spieler. Ein laufender Fonds lässt sich nicht löschen,
   sonst blieben seine Agenten als Waisen zurück. Nur aus dem Tagestakt (`BoersenAgent` lernt live
   immer auf Tageskerzen).
+- **Einen Fonds wiederfinden** (seit 25.12.2026): Ein aufgehobener Fonds stand früher allein im
+  Reiter „Fonds“ – wer einen angelegt hatte, fand ihn vom Depot aus nicht wieder. Jetzt an drei
+  Stellen: (1) Im **Depot** zeigt `app.js` → `fondsZeile` neben „Laufende Fonds“ auch eine Tafel
+  „Aufgehobene Fonds“ mit Prüfteil-Ertrag und Abstand zum Halten. (2) Die **Suchleiste** unter
+  „Handeln“ bringt eigene Fonds über den Wertpapieren (`app.js` → `fondsTreffer`); gesucht wird im
+  Browser über Name, Nummer und die Wertpapiere des Fonds, ohne Anfrage an den Kursdienst, und
+  deshalb sofort. (3) Beide springen über `window.fondsOeffnen(id)` in den Reiter und scrollen zur
+  Karte (`id="fonds-<id>"`). **Wichtig bleibt:** Ein Fonds besitzt nichts. Die Zahlen in beiden
+  Tafeln sind Prüfteil-Zahlen aus der Vergangenheit, kein Guthaben – das steht auch darunter.
+- **Fonds in die Auto-Sätze übernehmen** (`fonds.js` → `zuAutoSaetzen`, `autosaetze.js` →
+  `window.autoSaetzeFuellen`, seit 25.12.2026): Je Wertpapier ein Knopf auf der Fondskarte.
+  Übernommen werden **nur** Wertpapier, Zeitraum und Takt – also das, worauf trainiert wurde, damit
+  auf denselben Kursen gesucht wird und die Ergebnisse vergleichbar sind. Die Einstellung des Fonds
+  wird **nicht** übernommen: Ein Fonds hält das Kaufverhalten eines Q-Lerners fest, die Auto-Sätze
+  suchen ausgeschriebene Sätze – das sind zwei verschiedene Dinge. Zeitraum und Takt kennen dort nur
+  feste Stufen; gerundet wird auf die nächstgelegene, und ein Takt, den es dort nicht gibt (etwa
+  Monatskerzen), bleibt stehen und wird im Hinweis genannt. **Gestartet wird nicht von selbst** –
+  der Einsatz je Stufe gehört dem Nutzer, und die Suche kostet Rechenzeit.
 - **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
   Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Schnell-Training
   antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der

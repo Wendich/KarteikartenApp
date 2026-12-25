@@ -189,7 +189,9 @@
         </div>
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
           durch – Notbremse, Verkaufsanteil, Pause und Kauffreude in allen Kombinationen, rund hundert – und rechnet
-          dann mit der besten ein gewöhnliches Training. <b>Nicht</b> gesucht werden Zeitraum, Takt,
+          dann mit der besten ein gewöhnliches Training. Beim <b>Korb</b> treten in jeder dieser Einstellungen
+          zusätzlich die vier Umschichtungen gegeneinander an; das Raster läuft dort mit zwei Gedächtnissen je
+          Papier statt mit allen, sonst dauerte es ein Vielfaches. <b>Nicht</b> gesucht werden Zeitraum, Takt,
           Startguthaben und Einsatz: Die müssen von dir kommen, denn beim Suchen käme immer dasselbe
           heraus – der Zeitraum, in dem der Kurs am besten lief, und der volle Einsatz. Das wäre kein
           Ergebnis, sondern ein Blick in den Rückspiegel. Dauert länger als ein einzelnes Training.</small>`
@@ -361,11 +363,13 @@
         : `Gewählt: ${erstes().name} (${erstes().symbol}). Ein zweites Papier dazu, und es wird ein Korb.`;
     if ($('#trAnalyse')) $('#trAnalyse').style.display = mehrere() ? 'none' : '';
     if ($('#trStart2')) $('#trStart2').textContent = mehrere() ? 'Korb-Training starten' : 'Training starten';
-    // Die Automatik rechnet 96 Einstellungen durch – beim Korb wäre das ein Vielfaches davon und
-    // würde den Server für Minuten belegen. Deshalb gibt es sie dort (noch) nicht.
+    // Die Automatik gibt es auch für den Korb. Dort kostet sie mehr, weil in jeder Rasterzeile
+    // zusätzlich die vier Umschichtungen antreten – deshalb der deutlichere Hinweis.
     if ($('#trAuto')) {
-      $('#trAuto').style.display = mehrere() ? 'none' : '';
       $('#trAuto').disabled = !erstes();
+      $('#trAuto').textContent = mehrere()
+        ? 'Automatik: alles durchprobieren (Korb)'
+        : 'Automatik: alles durchprobieren';
     }
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
@@ -487,23 +491,34 @@
   async function automatik() {
     if (T.laeuft) return;
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-    if (mehrere()) { toast('Die Automatik gibt es nur für ein einzelnes Wertpapier', '', 'err'); return; }
+    const korb = mehrere();
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
-    $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
-      werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
-      dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
+    $('#trAnalyseErgebnis').innerHTML = '';
+    $('#trErgebnis').innerHTML = korb
+      ? `<div class="panel"><p class="muted">Die Korb-Automatik läuft: Erst werden die Lerner aller
+          ${T.papiere.length} Papiere einmal angelernt, dann werden rund hundert Einstellungen durchgespielt –
+          jede mit allen vier Umschichtungen –, und zum Schluss das eigentliche Korb-Training mit der besten
+          davon. Das dauert ein Mehrfaches eines einzelnen Korb-Trainings, je nach Takt mehrere Minuten.</p></div>`
+      : `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
+          werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
+          dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
     try {
-      const r = await api.post('/api/agent/automatik', {
-        symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
-        start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
-      });
-      T.ergebnis = r.training;
-      zeigen(r.training);
+      const r = korb
+        ? await api.post('/api/agent/korbautomatik', {
+            symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt,
+            start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+          })
+        : await api.post('/api/agent/automatik', {
+            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
+            start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+          });
+      if (korb) { T.korb = r.training; korbZeigen(r.training); }
+      else { T.ergebnis = r.training; zeigen(r.training); }
       $('#trErgebnis').insertAdjacentHTML('afterbegin', autoPanel(r.automatik));
       autoUebernehmen(r.automatik.gewaehlt);
-      verlaufMerken(r.training, false, true);
+      verlaufMerken(r.training, korb, true);
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
@@ -547,14 +562,20 @@
     const liste = a.liste || [];
     const oben = liste.slice(0, 12);
     const unten = liste.length > 13 ? liste[liste.length - 1] : null;
+    // Beim Korb steht in der letzten Spalte nicht das Gedächtnis, sondern die Umschichtung, die
+    // in dieser Zeile gewonnen hat – das Gedächtnis wird dort je Papier einzeln gewählt.
+    const letzteSpalte = a.korb ? 'Umschichtung' : 'Gedächtnis';
     return `
     <div class="panel">
-      <div class="panel-head"><h2>Automatik: ${nf(0).format(a.versuche)} Einstellungen durchprobiert</h2>
+      <div class="panel-head"><h2>Automatik: ${nf(0).format(a.versuche)} Einstellungen durchprobiert${
+        a.korb ? ` · Korb aus ${nf(0).format(a.papiere)} Papieren` : ''}</h2>
         <span class="muted">gesucht auf dem Lernteil</span></div>
       <div class="probe-kopf">
         <b>Gewonnen hat:</b> Notbremse ${p1(a.gewaehlt.verlust)} %, Verkauf von je
         ${p1(a.gewaehlt.verkaufAnteil)} % des Bestands, Pause ${esc(pauseText(a.gewaehlt))},
-        Kauffreude ${nf(0).format(a.gewaehlt.kauffreude)} – auf dem Lernteil
+        Kauffreude ${nf(0).format(a.gewaehlt.kauffreude)}${
+          a.korb && a.gewaehlt.umschichtung ? `, Umschichtung „${esc(a.gewaehlt.umschichtung)}“` : ''
+        } – auf dem Lernteil
         ${a.gewaehlt.ertrag >= 0 ? '+' : ''}${p1(a.gewaehlt.ertrag)} % bei
         ${nf(0).format(a.gewaehlt.handel)} Handelsvorgängen.<br>
         Diese Werte stehen jetzt oben im Formular – du kannst sie von Hand nachrechnen oder weiterdrehen.
@@ -562,7 +583,7 @@
       ${(a.hinweise || []).map(h => `<p class="muted" style="margin:0 0 8px">${esc(h)}</p>`).join('')}
       <div class="table-wrap"><table class="tbl">
         <thead><tr><th>#</th><th>Notbremse</th><th>Verkaufsanteil</th><th>Pause</th><th>Kauffreude</th>
-          <th>Lernteil</th><th>Handel</th><th>Gedächtnis</th></tr></thead>
+          <th>Lernteil</th><th>Handel</th><th>${letzteSpalte}</th></tr></thead>
         <tbody>
           ${oben.map(zeile).join('')}
           ${unten ? `<tr><td colspan="8" class="muted">… ${nf(0).format(liste.length - 13)} weitere …</td></tr>

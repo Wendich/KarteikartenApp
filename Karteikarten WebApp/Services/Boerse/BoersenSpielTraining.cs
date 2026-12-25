@@ -376,8 +376,15 @@ public sealed partial class BoersenSpiel
     /// sieht man, ob die Ableitung etwas taugt –, und sie kommen mit zwei Nachbarn, weil die Zahl
     /// eine Schätzung ist und kein Punkt.
     /// </summary>
+    /// <param name="knapp">
+    /// true: nur zwei Gedächtnisse statt aller – das aus den Kursen abgeleitete und eines aus der
+    /// festen Liste. Dafür gibt es die Automatik: Sie rechnet dasselbe Papier hundertfach durch,
+    /// und das volle Feld an Gedächtnissen je Rasterzeile wäre ein Vielfaches an Rechenzeit, ohne
+    /// die Rangfolge der Stellschrauben zu ändern. Das richtige Gedächtnis sucht danach das
+    /// gewöhnliche Training mit der Siegereinstellung.
+    /// </param>
     private static List<(string Name, int Lernfenster, int Episoden, bool Abgeleitet)> TrainingKandidaten(
-        BoersenKursAnalyse.Ergebnis analyse, BoersenTakt.Info takt, string charakter)
+        BoersenKursAnalyse.Ergebnis analyse, BoersenTakt.Info takt, string charakter, bool knapp = false)
     {
         var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
         var mitte = liste[liste.Length / 2].Lernfenster;
@@ -407,7 +414,16 @@ public sealed partial class BoersenSpiel
             }
         }
         aus.AddRange(fest.Select(k => (k.Name, k.Lernfenster, k.Episoden, false)));
-        return aus;
+        if (!knapp) return aus;
+
+        // Knapp: das erste abgeleitete und das erste feste Gedächtnis, mehr nicht. Doppelt
+        // genannte fallen schon oben weg, deshalb kann hier auch nur eines übrig bleiben.
+        var zwei = new List<(string Name, int Lernfenster, int Episoden, bool Abgeleitet)>();
+        var ersteAbgeleitet = aus.FindIndex(x => x.Abgeleitet);
+        if (ersteAbgeleitet >= 0) zwei.Add(aus[ersteAbgeleitet]);
+        var ersteFeste = aus.FindIndex(x => !x.Abgeleitet);
+        if (ersteFeste >= 0) zwei.Add(aus[ersteFeste]);
+        return zwei.Count > 0 ? zwei : aus;
     }
 
     /// <summary>

@@ -197,7 +197,7 @@ public sealed partial class BoersenSpiel
     /// Sucht auf dem Lernteil je Papier das beste Gedächtnis (mit dem Teilbudget, wie im
     /// Einzel-Training) und danach unter allen Umschichtungen die beste.
     /// </summary>
-    private KorbWahl KorbWaehlen(KorbGrundlage g, TrainingStellung e)
+    private KorbWahl KorbWaehlen(KorbGrundlage g, TrainingStellung e, bool knapp = false)
     {
         var papiere = new BoersenKorbLauf.KorbPapier[g.Papiere.Length];
         for (var p = 0; p < papiere.Length; p++)
@@ -205,7 +205,7 @@ public sealed partial class BoersenSpiel
             var roh = g.Papiere[p];
             var pause = e.PauseEin < 0 ? roh.Analyse.PauseTakte : e.PauseEin;
             (string Name, BoersenQLernen Q, bool Abgeleitet, double Endwert)? beste = null;
-            foreach (var k in TrainingKandidaten(roh.Analyse, g.Takt, e.Charakter))
+            foreach (var k in TrainingKandidaten(roh.Analyse, g.Takt, e.Charakter, knapp))
             {
                 var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
                 var endwert = TrainingSpielen(g.S, roh.Kerzen, g.Beginn, g.Grenze, q, g.TeilStart, g.TeilEinsatz,
@@ -239,9 +239,9 @@ public sealed partial class BoersenSpiel
     /// Alle Tabellen aller Papiere auf einmal lernen. Zusammen statt Papier für Papier – das füllt
     /// die Kerne besser –, und gedeckelt wie bei den Mischern.
     /// </summary>
-    private static void KorbLernen(KorbGrundlage g, string charakter)
+    private static void KorbLernen(KorbGrundlage g, string charakter, bool knapp = false)
     {
-        var aufgaben = g.Papiere.SelectMany((x, p) => TrainingKandidaten(x.Analyse, g.Takt, charakter)
+        var aufgaben = g.Papiere.SelectMany((x, p) => TrainingKandidaten(x.Analyse, g.Takt, charakter, knapp)
             .Select(k => (P: p, Q: new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 })))
             .ToArray();
         Parallel.For(0, aufgaben.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>

@@ -52,6 +52,7 @@
     if ($('#foZumTraining')) $('#foZumTraining').onclick = () => setView('training');
     $$('#v-fonds [data-fo-agenten]').forEach(b => b.onclick = () => agentenAnlegen(b.dataset.foAgenten));
     $$('#v-fonds [data-fo-laden]').forEach(b => b.onclick = () => laden(b.dataset.foLaden));
+    $$('#v-fonds [data-fo-as]').forEach(b => b.onclick = () => zuAutoSaetzen(b.dataset.foAs, b.dataset.foSym));
     $$('#v-fonds [data-fo-weg]').forEach(b => b.onclick = () => loeschen(b.dataset.foWeg));
     $$('#v-fonds [data-fo-kaufen]').forEach(b => b.onclick = () => fondsKaufen(b.dataset.foKaufen));
     $$('#v-fonds [data-fo-stop]').forEach(b => b.onclick = () => fondsStoppen(b.dataset.foStop));
@@ -221,7 +222,7 @@
     const pr = f.pruefung;
     const papiere = f.papiere || [];
     const imMarkt = f.einsatz * f.stufen * papiere.length;
-    return `<div class="panel">
+    return `<div class="panel" id="fonds-${esc(f.id)}">
       <div class="panel-head"><h2>${esc(f.name)}</h2>
         <span class="muted">${f.art === 'korb' ? 'Korb aus ' + papiere.length + ' Wertpapieren' : 'Ein Wertpapier'}
           · Takt ${esc(f.taktName || f.takt)} · angelegt ${dt(f.created, false)}</span></div>
@@ -289,6 +290,9 @@
           ? `<button class="btn" data-fo-agenten="${esc(f.id)}">Agenten anlegen (${papiere.length})</button>`
           : ''}
         <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Schnell-Training laden</button>
+        ${papiere.map(q => `<button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="${esc(q.symbol)}"
+          title="Zeitraum und Takt dieses Fonds in den Reiter Auto-Sätze übernehmen">Auto-Sätze${
+            papiere.length > 1 ? ': ' + esc(q.name || q.symbol) : ''}</button>`).join('')}
         <button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button>
       </div>
       <small class="hint">${f.takt === TAKT_AGENT
@@ -355,6 +359,42 @@
     if (!window.trainingFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
     window.trainingFuellen(f);
   }
+
+  /* Einen Fonds in den Reiter „Auto-Sätze“ übernehmen.
+
+     Ein Fonds hält fest, *wie viel* und *wann* gekauft wird – das Kaufverhalten des Q-Lerners.
+     Die Auto-Sätze suchen etwas anderes: ausgeschriebene Sätze, nach denen ein Agent handelt.
+     Übernommen wird deshalb nur, was beiden gemeinsam ist und was man sonst von Hand abtippen
+     müsste: das Wertpapier, der Zeitraum und der Takt, auf denen der Fonds trainiert wurde. So
+     wird auf denselben Kursen gesucht, und die Ergebnisse sind vergleichbar.
+
+     Beim Korb gibt es je Wertpapier einen Knopf: Die Auto-Sätze gelten immer für genau ein Papier,
+     denn ein Satz nennt eine Schwelle, und die hat jedes Papier für sich. */
+  function zuAutoSaetzen(id, symbol) {
+    const f = liste().find(x => x.id === id);
+    if (!f) return;
+    if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auto-Sätze“ fehlt auf diesem Server.', 'err'); return; }
+    if (!window.autoSaetzeFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
+    const papier = (f.papiere || []).find(q => q.symbol === symbol) || (f.papiere || [])[0];
+    if (!papier) { toast('Kein Wertpapier', 'Dieser Fonds hat keines gespeichert.', 'err'); return; }
+    // Der Zeitraum steht im Fonds als Anfang und Ende in Sekunden – die Auto-Sätze rechnen in
+    // Jahren und kennen nur feste Stufen. Genommen wird die nächstgelegene, nie mehr als gemessen.
+    const jahre = f.von > 0 && f.bis > f.von ? (f.bis - f.von) / (365.25 * 24 * 3600) : 0;
+    window.autoSaetzeFuellen({
+      symbol: papier.symbol,
+      name: papier.name || papier.symbol,
+      jahre,
+      takt: f.takt,
+      woher: `${f.name}${(f.papiere || []).length > 1 ? ` · ${papier.name || papier.symbol}` : ''}`,
+    });
+  }
+
+  /// Von außen (Depot, Suchleiste): den Reiter öffnen und zu diesem Fonds springen.
+  window.fondsOeffnen = id => {
+    setView('fonds');
+    const el = $('#fonds-' + (id || ''));
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   async function loeschen(id) {
     const f = liste().find(x => x.id === id);
