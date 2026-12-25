@@ -1397,7 +1397,34 @@ if (Directory.Exists(dawHandbuch))
 // /dawwolke, nicht mit dem Anmelde-Plätzchen - openDAW kennt nur diesen einen Kopf.
 Karteikarten_WebApp.Services.DawWolke.Registrieren(app);
 
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = statischeTypen });
+// Eigener Programmtext (JS, CSS, HTML) wird bei jedem Abruf nachgefragt, alles andere darf
+// lange liegen bleiben.
+//
+// Warum das sein muss: Die Dateien tragen keine Versionsnummer im Namen – index.html lädt schlicht
+// „training.js“. Ohne Cache-Control schickt ASP.NET nur ETag und Last-Modified; Cloudflare macht
+// daraus seine Vorgabe für Programmtext, vier Stunden, und reicht die auch an den Browser weiter.
+// Die Folge war jedes Mal dieselbe: Eine Änderung an der Oberfläche ging zwar sofort mit dem Merge
+// live, war aber bis zu vier Stunden lang nicht zu sehen – weder für Besucher noch beim Nachsehen,
+// ob die Auslieferung angekommen ist. Genau das ist am 25.12.2026 beim Automatik-Knopf passiert.
+//
+// „no-cache“ heißt nicht „nicht aufheben“, sondern „vor dem Benutzen nachfragen“: Der Browser
+// behält die Datei und schickt ihr ETag mit; ist sie unverändert, antwortet der Server mit 304 und
+// ohne Inhalt. Das kostet eine kurze Anfrage und spart die Übertragung.
+//
+// Bilder, Schriften, Töne und die großen fertigen Anwendungen bleiben außen vor: Die ändern sich
+// nicht unter demselben Namen, und bei ihnen zählt die gesparte Übertragung wirklich.
+var sofortSichtbar = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".js", ".css", ".html", ".htm", ".json" };
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = statischeTypen,
+    OnPrepareResponse = ctx =>
+    {
+        var endung = Path.GetExtension(ctx.File.Name);
+        ctx.Context.Response.Headers["Cache-Control"] = sofortSichtbar.Contains(endung)
+            ? "public, no-cache"
+            : "public, max-age=2592000";
+    }
+});
 // Doppelte Inhalte vermeiden: /Werkzeuge und /werkzeuge sind sonst dieselbe Seite.
 // Der Freigabe-Link enthält einen Schlüssel, bei dem die Schreibweise zählt, und bleibt unberührt.
 app.Use(async (kontext, next) =>

@@ -2165,6 +2165,35 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Zwischenspeicher: warum eine Änderung sofort zu sehen ist (Stand 25. Dezember 2026)
+
+Dateien unter `wwwroot` tragen keine Versionsnummer im Namen – `index.html` lädt schlicht
+`training.js`. Bis zum 25.12.2026 schickte `UseStaticFiles` dafür **kein** `Cache-Control`; ASP.NET
+sendet dann nur ETag und Last-Modified. Cloudflare setzt in dem Fall seine eigene Vorgabe für
+Programmtext ein – **vier Stunden** – und reicht sie als `max-age=14400` an den Browser weiter.
+
+Die Folge war jedes Mal dieselbe und hat schon zweimal Zeit gekostet: Eine Änderung an der
+Oberfläche ging mit dem Merge sofort live, war aber bis zu vier Stunden lang **nicht zu sehen** –
+weder für Besucher noch beim Nachprüfen, ob die Auslieferung angekommen ist. Wer dann mit `curl`
+nachsah, bekam die alte Datei und hielt die Auslieferung für fehlgeschlagen.
+
+**Jetzt:** `Program.cs` setzt beim letzten `UseStaticFiles` (wwwroot) eine Regel nach Endung –
+`.js`, `.css`, `.html`, `.htm`, `.json` bekommen `public, no-cache`, alles andere
+`public, max-age=2592000` (30 Tage). `no-cache` heißt nicht „nicht aufheben“, sondern „vor dem
+Benutzen nachfragen“: Der Browser behält die Datei und schickt ihr ETag mit; ist sie unverändert,
+kommt ein 304 ohne Inhalt zurück. Bilder, Schriften und Töne bleiben lange liegen – die ändern sich
+nicht unter demselben Namen.
+
+Die Versionsnummern `?v=20261225` in `wwwroot/boerse/spiel/index.html` sind **einmalig** und müssen
+nicht gepflegt werden; sie holen nur die Kopien aus dem Zwischenspeicher, die noch mit der alten
+Vier-Stunden-Regel darin lagen. Steht dort eine Datei neu dazu, braucht sie keine.
+
+**Merke beim Prüfen nach einer Auslieferung:** `curl` auf `https://blueprinthub.org/…` geht über
+Cloudflare. `cf-cache-status: HIT` in den Kopfzeilen heißt, dass die Antwort aus dem
+Zwischenspeicher kommt und über den neuen Stand nichts aussagt – dann die Datei auf der Platte
+ansehen (`KI-Ordner/Karteikarten App/Karteikarten WebApp/wwwroot/…`), die ist sofort live.
+
+
 ## Modell-Mitschrift: wer benutzt das Sprachmodell?
 
 **Warum.** Das eigene Modell hat **einen** Rechenplatz. Wenn es belegt ist, warten alle anderen.
