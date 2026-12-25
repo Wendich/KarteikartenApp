@@ -94,6 +94,13 @@ public class LoeschenModel : PageModel
             // Mitschrift der Modellnutzung (Services/Modellmitschrift.cs) – die
             // Datenschutzerklaerung sagt zu, dass sie mit dem Konto verschwindet.
             "DELETE FROM Modellnutzungen WHERE Benutzer = {0}",
+            // Bedeutungs-Vektoren der semantischen Suche. Sie stehen zwar fuer sich, lassen
+            // sich aber dem Konto zuordnen und haetten ohne Karten und Notizen keinen Zweck mehr.
+            "DELETE FROM Einbettungen WHERE UserId = {0}",
+            // Die beiden Zugangstoken haengen an der Benutzer-Id, nicht am Namen – deshalb
+            // ueber eine Unterabfrage, und zwingend vor dem Loeschen der Benutzerzeile.
+            "DELETE FROM PcBrueckeSchluessel WHERE BenutzerId IN (SELECT Id FROM Benutzer WHERE Benutzername = {0})",
+            "DELETE FROM DawWolkeSchluessel WHERE BenutzerId IN (SELECT Id FROM Benutzer WHERE Benutzername = {0})",
             "DELETE FROM Benutzer WHERE Benutzername = {0}",
         };
         foreach (var befehl in sql)
