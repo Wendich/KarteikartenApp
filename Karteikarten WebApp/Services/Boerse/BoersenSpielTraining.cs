@@ -126,8 +126,19 @@ public sealed partial class BoersenSpiel
         double kaufFreude = 0, (int Ab, BoersenQModell Modell)[]? modelle = null,
         string bremsBezug = "einstand", string stufenProfil = "gleich",
         double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
-        double sturmFaktor = 0, bool sturmRaus = false)
+        double sturmFaktor = 0, bool sturmRaus = false,
+        // ── Zwei Zusätze, beide nur für die Nachbeurteilung des Prüfteils ──
+        // spannen: Wird eine Liste übergeben, trägt der Lauf jede Zeitspanne ein, in der er
+        //   überhaupt etwas hielt (erster Kauf bis vollständiger Ausstieg). Der Zufalls-Gegenspieler
+        //   braucht genau diese Spannen, um dieselbe Marktzeit zu bekommen. Standard null, weil der
+        //   Lauf im Raster tausendfach aufgerufen wird und dort keine Liste anlegen soll.
+        // gebuehrErsatz: Rechnet den Lauf mit einer ANDEREN Gebühr durch, ohne die Einstellungen des
+        //   Spielers anzufassen – für die Gebühren-Schmerzgrenze. Standard null = die echte Gebühr.
+        List<(int Ein, int Aus)>? spannen = null,
+        Func<double, double>? gebuehrErsatz = null)
     {
+        // Einmal auflösen statt bei jedem Handel zu fragen.
+        var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
         grund ??= BoersenQAgent.Grundlagen(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
             BoersenQAgent.NeuAlle(q.NeuAlle, bis - von, maxLernen));
@@ -143,6 +154,8 @@ public sealed partial class BoersenSpiel
         var gebuehren = 0.0;
         // Wann zuletzt gekauft wurde – für die Mindesthaltedauer.
         var letzterKauf = int.MinValue / 2;
+        // Beginn der laufenden Marktzeit-Spanne; -1 heißt „gerade nichts im Markt“.
+        var spanneAb = -1;
         // Zähler für die Sturmwarnung: wie viele Takte als Sturm galten, wie viele Käufe sie
         // verhindert hat und wie oft sie zum Ausstieg geführt hat.
         int stuerme = 0, sturmKaeufe = 0, sturmAusstiege = 0;
@@ -250,7 +263,7 @@ public sealed partial class BoersenSpiel
             var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen);
                         var stueck = AgentStueck(s, stufenEinsatz, kurs, typ);
                         var brutto = stueck * kurs;
-                        var gebuehr = Gebuehr(s, brutto);
+                        var gebuehr = geb(brutto);
                         if (stueck > Eps && brutto + gebuehr <= geld + 0.005)
                         {
                             // Erst hier zählen: Reicht das Geld nicht, findet der Kauf nicht statt
@@ -259,6 +272,8 @@ public sealed partial class BoersenSpiel
                             geld -= brutto + gebuehr;
                             menge += stueck;
                             kosten += brutto + gebuehr;
+                            // Erste Stufe einer neuen Lage: Hier beginnt eine Marktzeit-Spanne.
+                            if (spannen is not null && stufe == 0) spanneAb = i;
                             stufe++; kaeufe++; letzterKauf = i;
                             // Erster Kauf nach einem Ausstieg: nachsehen, wie es weiterging.
                             if (letzterAusstieg >= 0)
@@ -299,7 +314,7 @@ public sealed partial class BoersenSpiel
             {
                 var teil = menge * BoersenStufen.Anteil(menge, anteil, kurs, einsatz) / 100.0;
                 var bruttoV = teil * kurs;
-                var gebuehrV = Gebuehr(s, bruttoV);
+                var gebuehrV = geb(bruttoV);
                 gebuehren += gebuehrV;
                 geld += bruttoV - gebuehrV;
                 var kostenAnteil = kosten * Math.Min(1, teil / menge);
@@ -316,6 +331,8 @@ public sealed partial class BoersenSpiel
                 {
                     stufe = 0;
                     letzterAusstieg = i;
+                    // Vollständig draußen: Die Spanne ist zu Ende.
+                    if (spannen is not null && spanneAb >= 0) { spannen.Add((spanneAb, i)); spanneAb = -1; }
                     if (pause > 0) pauseBis = i + pause;   // Ausstieg – ab jetzt gilt die Pause
                 }
                 // Teilverkauf: Die Stufen folgen dem Geld, das noch drinsteckt (BoersenStufen).
@@ -324,7 +341,10 @@ public sealed partial class BoersenSpiel
             }
         }
 
-        var haltenStueck = (start - Gebuehr(s, start)) / kerzen[von].Close;
+        // Hält er am Ende noch, bleibt die letzte Spanne offen. Sie hier zu schließen ist wichtig:
+        // Bei einem Lerner, der zum Schluss im Markt sitzt, ist das oft die längste von allen.
+        if (spannen is not null && spanneAb >= 0) spannen.Add((spanneAb, bis - 1));
+        var haltenStueck = (start - geb(start)) / kerzen[von].Close;
         return new TrainingLauf(geld + menge * kerzen[bis - 1].Close, haltenStueck * kerzen[bis - 1].Close,
             rueckschlag, kaeufe, verkaeufe, notbremsen, modelle.Length > 0 ? modelle[^1].Modell.Lagen : 0, pausiert,
             unbekannteLagen,
@@ -1574,12 +1594,41 @@ public sealed partial class BoersenSpiel
         beste = beste with { Lauf = stufenSieger?.Lauf ?? sieger.Lauf };
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
+        // Die Marktzeit-Spannen werden hier mitgeschrieben (und nur hier) – der Zufalls-Gegenspieler
+        // weiter unten braucht sie, um dieselbe Zeit im Markt zu stehen wie der Lerner.
+        var pruefSpannen = new List<(int Ein, int Aus)>();
+        // Die Tabellen EINMAL lernen und an alle Prüfläufe weiterreichen. Ohne das lernte jeder der
+        // dreizehn Läufe der Gebühren-Schmerzgrenze sie neu – dreizehnmal dasselbe Ergebnis, denn
+        // das Lernen hat einen festen Startwert (BoersenQAgent, Random(12345)), aber auch
+        // dreizehnmal dieselbe Rechenzeit. Der Lauf selbst täte es sonst von allein (modelle ??=).
+        var pruefModelle = BoersenQAgent.Mitschieben(kerzen, grund, grenze, kerzen.Count, gewaehlt,
+            GebuehrAnteil(s, einsatz),
+            BoersenQAgent.NeuAlle(gewaehlt.NeuAlle, kerzen.Count - grenze, takt.MaxLernen));
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
             meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude,
             // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
-            null, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
-            sturm.Faktor, sturm.Raus);
+            pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
+            sturm.Faktor, sturm.Raus, pruefSpannen);
+
+        // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
+        var zufall = ZufallsVergleich(s, kerzen, grenze, kerzen.Count, start, einsatz, stufen,
+            meta.Type ?? "", pruefSpannen, pruef.Gebuehren, pruef.Endwert);
+
+        // ── B: Die Gebühren-Schmerzgrenze (BoersenSpielProbe.cs) ──
+        // Derselbe Prüfteil, nur mit einer anderen Gebühr. Der Lerner wird NICHT neu gelernt: Die
+        // Frage ist, was dieses Verhalten bei anderen Gebühren kostet.
+        var gebuehrGrenze = GebuehrenGrenze(
+            geb =>
+            {
+                var l = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz,
+                    stufen, verlust, meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause,
+                    analyse.DipTakte, kaufFreude, pruefModelle, bremse.Bezug, profil, mitnahme.Prozent,
+                    mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, null, geb);
+                return (start > 0 ? (l.Endwert / start - 1) * 100 : 0,
+                        start > 0 ? (l.Halten / start - 1) * 100 : 0);
+            },
+            Gebuehr(s, einsatz));
 
         // ── Die beiden Hälften des Prüfteils, einzeln ──
         // Die erste darf die Jagd verbrauchen, die zweite nie. Berechnet werden sie immer, damit
@@ -1912,6 +1961,11 @@ public sealed partial class BoersenSpiel
                 rueckschlag = gegen.Rueckschlag, handel = gegen.Kaeufe + gegen.Verkaeufe, pausiert = gegen.Pausiert,
                 besser = gegen.Endwert > beste.Lauf.Endwert,
             } : null,
+            // ── Die beiden neuen Nachbeurteilungen (BoersenSpielProbe.cs) ──
+            // Sie stehen NEBEN dem bisherigen Urteil, nicht an seiner Stelle: Erst der Vergleich
+            // beider zeigt, wo sie auseinanderlaufen, und das ist die eigentliche Auskunft.
+            zufall,
+            gebuehrGrenze,
             pruefung = new
             {
                 endwert = pruef.Endwert, ertrag = pruefErtrag,

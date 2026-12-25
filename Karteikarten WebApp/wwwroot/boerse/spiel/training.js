@@ -1425,9 +1425,11 @@
         ist.</p>` : ''}
       <p class="muted" style="margin:-6px 0 10px">${hinweis}${wenigerGeld
         ? ` <b>Zum Vergleich:</b> „Nur halten“ legt das <i>ganze</i> Startguthaben von
-          ${money(r.start, r.waehrung)} an, dein Lerner darf aber höchstens ${money(imMarkt, r.waehrung)}
-          einsetzen (Feld 5). Allein dadurch kann er in einem steigenden Markt nicht mitkommen – willst du
-          sie wirklich vergleichen, setz Feld 5 auf das Startguthaben.`
+          ${money(r.start, r.waehrung)} an, dein Lerner hatte aber nur ${money(imMarkt, r.waehrung)}
+          im Markt. Allein dadurch kann er in einem steigenden Markt nicht mitkommen. Seit dem
+          25.12.2026 gibt es dafür keine Eingabe mehr – der Einsatz ist immer das volle
+          Startguthaben. Bleibt hier trotzdem etwas übrig, lag es daran, dass sich der Betrag nicht
+          glatt in ganze Aktien teilen ließ.`
         : ''}</p>
       <div class="probe-karten">
         ${karte('Aus ' + money(r.start, r.waehrung) + ' wurden', money(a.endwert, r.waehrung),
@@ -1458,11 +1460,100 @@
       ${wenigHandelSatz(a)}
       ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
       ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}
-      ${titel.startsWith('Prüfteil') ? gewichteBlock(r) : ''}`;
+      ${titel.startsWith('Prüfteil') ? probeBlock(r) + gewichteBlock(r) : ''}`;
   }
 
   /* Welche Stellschraube den Prüfteil trägt. Gemessen auf der ERSTEN Hälfte des Prüfteils –
      die zweite bleibt das Urteil und wird dafür nie angefasst. */
+  /* ───────── Die zwei Nachbeurteilungen (Server: BoersenSpielProbe.cs) ─────────
+
+     Sie stehen NEBEN dem bisherigen Urteil, nicht an seiner Stelle. Der Grund: Erst wenn beide
+     nebeneinander stehen, sieht man, wo sie auseinanderlaufen – und genau das ist die Auskunft.
+     Ein Lauf, der „schlägt das Halten um 8 Prozentpunkte“ sagt und zugleich „lag im Mittelfeld der
+     Zufallshändler“, hat nichts gekonnt; er stand nur zur richtigen Zeit im Markt. Das wäre mit
+     nur einer der beiden Zahlen unsichtbar. */
+  function probeBlock(r) {
+    const z = r.zufall;
+    const gg = r.gebuehrGrenze;
+    if (!z && !gg) return '';
+    return `<details class="lernbox" open style="margin-top:12px">
+      <summary><b>Zweite Meinung: taugte das Kaufverhalten?</b></summary>
+      ${z ? zufallTeil(z) : `<p class="muted">Der Lerner war im Prüfteil nie im Markt – es gibt
+        kein Kaufverhalten, das sich beurteilen ließe.</p>`}
+      ${gg ? gebuehrTeil(gg) : ''}
+    </details>`;
+  }
+
+  function zufallTeil(z) {
+    // Die Farbe richtet sich nach dem p-Wert, nicht nach dem Ertrag: Ein hoher Ertrag mit p = 0,6
+    // ist kein guter Lauf, sondern ein glücklicher.
+    const farbe = z.pWert <= 0.05 ? 'pos' : z.pWert <= 0.2 ? '' : 'neg';
+    return `<p style="margin:0 0 8px"><b>A – Gegen ${nf(0).format(z.proben)} Zufallshändler mit
+      genau derselben Marktzeit.</b> Sie kaufen ${nf(0).format(z.segmente)}-mal wie er, halten
+      Spanne für Spanne gleich lang, setzen gleich viel ein und zahlen zusammen dieselben Gebühren –
+      nur zu gewürfelten Zeitpunkten. Der Lerner stand
+      <b>${nf(1).format(z.marktzeit)} %</b> der Zeit im Markt.</p>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th></th><th class="r">Ertrag im Prüfteil</th></tr>
+        <tr class="gewaehlt"><td><b>Der Lerner</b></td>
+          <td class="r ${klasse(z.agentErtrag)}"><b>${proz(z.agentErtrag)}</b></td></tr>
+        <tr><td>Zufall, bester von ${nf(0).format(z.proben)}</td>
+          <td class="r ${klasse(z.bestErtrag)}">${proz(z.bestErtrag)}</td></tr>
+        <tr><td>Zufall, Mittelwert</td>
+          <td class="r ${klasse(z.mittelErtrag)}">${proz(z.mittelErtrag)} <span class="muted">±
+            ${nf(2).format(z.streuung)}</span></td></tr>
+        <tr><td>Zufall, schlechtester</td>
+          <td class="r ${klasse(z.schlechtErtrag)}">${proz(z.schlechtErtrag)}</td></tr>
+      </table></div>
+      <p style="margin:8px 0 0"><b class="${farbe}">${nf(1).format(z.perzentil)}. Perzentil ·
+        p = ${nf(3).format(z.pWert)}</b></p>
+      <p class="muted" style="margin:4px 0 0">${esc(z.urteil)}</p>
+      <p class="muted" style="margin:6px 0 0;font-size:.9em">Gewürfelt wird hier nicht die
+        Handelsrichtung, sondern die <b>Reihenfolge der Zeitabschnitte</b>. Das ist Absicht: Die
+        einfachere Bauart ist bei einem Lerner, der nur kaufen und verkaufen kann, nachweislich
+        blind – in einem steigenden Markt bleibt der Trend in der Mischung erhalten, und der Test
+        bescheinigt Können, wo keines ist. So frisst der Zufallshändler denselben Trend wie der
+        Lerner, und übrig bleibt nur der Unterschied in den Zeitpunkten. Der Würfel hat einen
+        festen Startwert: Derselbe Lauf gibt dasselbe Urteil, damit man nicht so lange neu rechnen
+        kann, bis es gefällt.</p>`;
+  }
+
+  function gebuehrTeil(gg) {
+    const p = gg.punkte || [];
+    return `<p style="margin:14px 0 8px"><b>B – Wo kippt es wegen der Gebühren?</b>
+      Derselbe Prüfteil, derselbe Lerner, dieselben Entscheidungen – nur die Gebühr je Handel wird
+      verändert. Du zahlst gerade <b>${nf(2).format(gg.echteGebuehr)}</b> je Handel.</p>
+      ${gg.traegtNie
+        ? '<p class="neg" style="margin:0 0 8px"><b>Schon bei kostenlosem Handel liegt er hinten.</b> '
+          + 'An den Gebühren liegt es hier also nicht – die Regel selbst trägt nicht.</p>'
+        : gg.traegtImmer
+          ? '<p class="pos" style="margin:0 0 8px"><b>Der Vorsprung trägt bis 50 je Handel.</b> '
+            + 'Gebühren sind bei dieser Einstellung kein Thema.</p>'
+          : gg.grenze !== null && gg.grenze !== undefined
+            ? `<p style="margin:0 0 8px"><b class="${gg.grenze > gg.echteGebuehr ? 'pos' : 'neg'}"
+                >Die Schmerzgrenze liegt bei ${nf(2).format(gg.grenze)} je Handel.</b> ${
+                gg.grenze > gg.echteGebuehr
+                  ? `Du zahlst ${nf(2).format(gg.echteGebuehr)} – der Vorsprung hält, aber du weißt
+                     jetzt, wie viel Luft bleibt.`
+                  : `Du zahlst ${nf(2).format(gg.echteGebuehr)}, also mehr. <b>Der Vorsprung ist von
+                     den Gebühren aufgezehrt</b>, nicht von der Regel.`}</p>`
+            : ''}
+      <div class="table-wrap"><table class="tbl">
+        <tr><th class="r">Gebühr je Handel</th><th class="r">Lerner</th><th class="r">Nur halten</th>
+          <th class="r">Vorsprung</th></tr>
+        ${p.map(x => `<tr${Math.abs(x.gebuehr - gg.echteGebuehr) < 0.01 ? ' class="gewaehlt"' : ''}>
+          <td class="r">${nf(2).format(x.gebuehr)}${
+            Math.abs(x.gebuehr - gg.echteGebuehr) < 0.01 ? ' <b>← deine</b>' : ''}</td>
+          <td class="r ${klasse(x.ertrag)}">${proz(x.ertrag)}</td>
+          <td class="r muted">${proz(x.halten)}</td>
+          <td class="r ${klasse(x.vorsprung)}"><b>${proz(x.vorsprung)}</b></td></tr>`).join('')}
+      </table></div>
+      <small class="hint">Der Lerner wird dabei <b>nicht neu gelernt</b>. Seine Tabellen sind unter
+        deiner echten Gebühr entstanden und bleiben, wie sie sind. Die Frage lautet „was kostet
+        dieses Verhalten bei anderen Gebühren“ – nicht „wie verhielte er sich, wenn Handeln
+        billiger wäre“. Das wäre eine andere Rechnung, und eine viel teurere.</small>`;
+  }
+
   function gewichteBlock(r) {
     const gw = r && r.gewichte;
     if (!gw || !gw.length) return '';

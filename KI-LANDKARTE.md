@@ -2389,6 +2389,55 @@ Weitere Entscheidungen:
   Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
 * `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
 
+### Zweite Meinung: Zufallstest und Gebühren-Schmerzgrenze (25. Dezember 2026)
+
+**Vom Nutzer gewünscht**, nach Recherche gemeinsam ausgewählt: A und B gebaut, **neben** dem
+bisherigen Urteil, nicht an seiner Stelle. C (entwerteter Sharpe / PBO) folgt später.
+`Services/Boerse/BoersenSpielProbe.cs`, Anzeige in `training.js` (`probeBlock`).
+
+**Warum überhaupt.** Der Vergleich mit „nur halten“ sagt, ob am Ende mehr Geld da war. Er sagt
+nicht, **woher** es kam. Ein Lerner, der die halbe Zeit im Markt stand, verdient in einem
+steigenden Markt Geld, ohne etwas zu wissen – und verliert gegen „nur halten“, ohne etwas falsch
+gemacht zu haben. Beides sieht in der alten Zahl gleich aus.
+
+**A – Zufalls-Gegenspieler mit gleicher Marktzeit** (Monte-Carlo-Permutationstest, 200 Proben).
+Gewürfelt wird **nicht die Handelsrichtung**, sondern die **Reihenfolge der Zeitabschnitte**. Das
+ist der entscheidende Konstruktionspunkt, und die Recherche hat die erste Idee gekippt: Die
+Richtungs-Variante ist bei Nur-Kaufen-Systemen nachweislich blind, weil der Aufwärtstrend in der
+Mischung erhalten bleibt (gemeldete Fehlalarmquote 5,3 % statt 5 %). Beim Mischen der Abschnitte
+bleiben Anzahl und Dauer Stück für Stück erhalten, nur ihre Lage ändert sich – der Zufallshändler
+frisst also denselben Trend.
+
+Die **Gebühren werden gleich gemacht**, nicht nur ähnlich: Der Zufallshändler zahlt genau den
+Gebührenbetrag des Lerners, gleichmäßig auf seine Spannen verteilt. Sonst gewänne er allein
+dadurch, dass er seltener handelt (der Lerner steigt über mehrere Stufen ein).
+
+Fester Würfel-Startwert (`Random(20261225)`): Ein Perzentil, das bei jedem Neuladen wackelt, lädt
+dazu ein, so lange neu zu rechnen, bis es gefällt – also genau die Überanpassung, die der Test
+aufdecken soll.
+
+Dafür schreibt `TrainingSpielen` auf Wunsch die **Marktzeit-Spannen** mit (neuer Parameter
+`spannen`, im Raster null, damit dort nichts angelegt wird).
+
+**B – Gebühren-Schmerzgrenze.** Derselbe Prüfteil bei zwölf Gebührenhöhen von 0 bis 50 je Handel;
+gesucht ist die Stelle, an der der Vorsprung auf null fällt, linear zwischen den Stützpunkten
+geschätzt. Neuer Parameter `gebuehrErsatz` in `TrainingSpielen`. Der Lerner wird dabei **nicht neu
+gelernt** – die Frage lautet „was kostet dieses Verhalten bei anderen Gebühren“, nicht „wie
+verhielte er sich, wenn Handeln billiger wäre“.
+
+**Dabei nötig geworden:** Der Prüfteil lernte seine Tabellen bisher selbst (`modelle = null`). Bei
+dreizehn Läufen wäre das dreizehnmal dieselbe Arbeit gewesen. Sie werden jetzt einmal vorab
+gelernt (`pruefModelle`) und an alle Läufe gereicht. Das Lernen hat einen festen Startwert
+(`Random(12345)`), die Kurve ist also eine echte Gebührenkurve und kein Rauschen – geprüft, bevor
+gebaut.
+
+**Die Massenabfertigung nutzt A mit:** `pWert` und `perzentil` je Zeile, eigene Spalte, dritte
+Sortierung **„Zufallstest ↑“** (kleinster p-Wert zuerst) und in der Übersicht „bestanden x von y,
+bei reinem Zufall wären es rund z“. Das ist die einzige Ordnung, die nach **Können** sortiert statt
+nach Ergebnis – vierzig Papiere nach rohem Ertrag zu sortieren liefert die glücklichsten.
+
+**Nebenbei behoben:** Der Prüfbericht verwies noch auf „Feld 5“, das am selben Tag entfallen war.
+
 ### Fonds direkt löschen (25. Dezember 2026)
 
 **Vom Nutzer gewünscht.** Den Knopf gab es schon — aber ganz unten in der Karte, hinter dem

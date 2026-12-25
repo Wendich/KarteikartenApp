@@ -83,6 +83,10 @@
     const kopie = gefiltert.slice();
     if (sortierung === 'pruef') kopie.sort((a, b) => b.pruef - a.pruef);
     else if (sortierung === 'unterschied') kopie.sort((a, b) => b.unterschied - a.unterschied);
+    // Nach dem Zufallstest: kleinster p-Wert zuerst. Das ist die einzige der drei Ordnungen, die
+    // nach KÖNNEN sortiert statt nach Ergebnis – nicht gerechnete Zeilen (−1) stehen hinten.
+    else if (sortierung === 'koennen')
+      kopie.sort((a, b) => ((a.pWert < 0 ? 9 : a.pWert) - (b.pWert < 0 ? 9 : b.pWert)));
     else kopie.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'));
     return kopie;
   }
@@ -136,6 +140,14 @@
         Der Lerner lag im Mittel <b class="${klasse(mittel)}">${proz(mittel)}</b> gegenüber bloßem
         Halten und stand bei <b>${z0.format(vorn)} von ${z0.format(z.length)}</b> vorn.
         Nur halten ergab im Schnitt <b class="${klasse(haltenSchnitt)}">${proz(haltenSchnitt)}</b>.</p>
+      <p style="margin:0 0 6px">Den <b>Zufallstest</b> bestanden
+        <b class="${z.filter(x => x.pWert >= 0 && x.pWert <= 0.05).length > 0 ? 'pos' : 'neg'}"
+          >${z0.format(z.filter(x => x.pWert >= 0 && x.pWert <= 0.05).length)} von
+          ${z0.format(z.filter(x => x.pWert >= 0).length)}</b> gerechneten Wertpapieren
+        (p ≤ 0,05). <span class="muted">Bei reinem Zufall wäre etwa jedes zwanzigste dabei – bei
+        ${z0.format(z.filter(x => x.pWert >= 0).length)} geprüften also rund
+        ${z2.format(z.filter(x => x.pWert >= 0).length * 0.05)}. Wer deutlich darüber liegt, hat
+        mehr gefunden als Rauschen; wer darunter oder gleichauf liegt, hat nichts.</span></p>
       <p class="muted" style="margin:0">Gebühren im Schnitt
         <b class="${gebuehrSchnitt >= 10 ? 'neg' : ''}">${z2.format(gebuehrSchnitt)} %</b> vom
         Startgeld · ratlos in <b>${z2.format(ratlosSchnitt)} %</b> der Takte.
@@ -160,14 +172,16 @@
       <div class="btns" style="margin-bottom:8px">
         ${knopf('pruef', 'Wertsteigerung ↓', 'Nach dem Prüfteil, größter Ertrag zuerst')}
         ${knopf('unterschied', 'Abstand zum Halten ↓', 'Nach dem Vorsprung gegenüber bloßem Halten')}
+        ${knopf('koennen', 'Zufallstest ↑', 'Nach dem p-Wert: wo die Zeitpunkte nachweislich etwas '
+          + 'taugten, nicht wo das Ergebnis am größten war')}
         ${knopf('name', 'Nach Name', 'Alphabetisch')}
         <button type="button" class="btn ghost small${nurPositive ? ' gewaehlt' : ''}" data-re-pos="1"
           title="Nur Wertpapiere mit positivem Prüfteil zeigen">Nur positive</button>
       </div>
       <table class="tbl">
         <tr><th>#</th><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
-          <th class="r">Unterschied</th><th class="r">Handel</th><th class="r">Gebühren</th>
-          <th>Einstellung</th><th></th></tr>
+          <th class="r">Unterschied</th><th class="r">Zufallstest</th><th class="r">Handel</th>
+          <th class="r">Gebühren</th><th>Einstellung</th><th></th></tr>
         ${z.map((x, i) => `<tr${i === 0 && sortierung !== 'name' ? ' class="gewaehlt"' : ''}>
           <td class="muted">${i + 1}</td>
           <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
@@ -176,6 +190,9 @@
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
           <td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b>${
             warum(x) ? `<br>${warum(x)}` : ''}</td>
+          <td class="r ${x.pWert < 0 ? 'muted' : x.pWert <= 0.05 ? 'pos' : x.pWert <= 0.2 ? '' : 'neg'}">${
+            x.pWert < 0 ? '–' : `p ${z2.format(x.pWert)}<br>
+              <span class="muted">${z0.format(x.perzentil)}. Perzentil</span>`}</td>
           <td class="r">${z0.format(x.handel)}<br>
             <span class="muted">${z0.format(x.takte || 0)} Takte</span></td>
           <td class="r ${(x.gebuehrAnteil ?? 0) >= 10 ? 'neg' : ''}">${

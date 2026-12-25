@@ -38,6 +38,10 @@ public sealed partial class BoersenSpiel
         double GebuehrAnteil,
         double UnbekanntAnteil,
         int Takte,
+        /// <summary>Der p-Wert aus dem Zufallstest (BoersenSpielProbe). −1 heißt: nicht gerechnet,
+        /// weil der Lerner im Prüfteil nie im Markt war.</summary>
+        double PWert,
+        double Perzentil,
         string Einstellung,
         string Takt,
         string TaktName,
@@ -200,7 +204,7 @@ public sealed partial class BoersenSpiel
                     // in jedem Index stecken ein paar, die zu jung sind oder gerade nicht geliefert
                     // werden. Es kommt mit seinem Grund in die Liste und die Reihe geht weiter.
                     lock (stand.Zeilen)
-                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "", "",
+                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, "", "", "",
                             (DateTimeOffset.UtcNow - beginn).TotalSeconds, ex.Message));
                 }
                 // Dem Kursdienst eine Atempause: Vierzig Abrufe in Folge sind sonst der sicherste
@@ -257,6 +261,12 @@ public sealed partial class BoersenSpiel
             GebuehrAnteil: Z(p, "gebuehrenAnteil"),
             UnbekanntAnteil: Z(p, "unbekanntAnteil"),
             Takte: (int)Z(p, "takte"),
+            // Der Zufallstest beantwortet in einer Reihe die eigentliche Frage: Welche Kandidaten
+            // hatten Können, nicht bloß Glück? Vierzig Papiere nach rohem Ertrag zu sortieren
+            // liefert die glücklichsten; nach dem p-Wert sortiert liefert es die, bei denen die
+            // Zeitpunkte etwas taugten. Fehlt der Block (nie im Markt gewesen), steht hier −1.
+            PWert: t["zufall"]?["pWert"]?.GetValue<double>() ?? -1,
+            Perzentil: t["zufall"]?["perzentil"]?.GetValue<double>() ?? 0,
             Einstellung: t["gewaehlt"]?["name"]?.GetValue<string>() ?? "",
             Takt: t["takt"]?.GetValue<string>() ?? "",
             TaktName: t["taktName"]?.GetValue<string>() ?? "",
@@ -298,6 +308,7 @@ public sealed partial class BoersenSpiel
                 pruef = x.Pruef, halten = x.Halten, unterschied = x.Unterschied, lern = x.Lern,
                 handel = x.Handel, rueckschlag = x.Rueckschlag,
                 gebuehrAnteil = x.GebuehrAnteil, unbekanntAnteil = x.UnbekanntAnteil, takte = x.Takte,
+                pWert = x.PWert, perzentil = x.Perzentil,
                 einstellung = x.Einstellung, takt = x.Takt, taktName = x.TaktName,
                 sekunden = x.Sekunden, fehler = x.Fehler,
             }),
