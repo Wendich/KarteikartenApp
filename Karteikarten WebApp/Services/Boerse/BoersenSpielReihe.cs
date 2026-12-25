@@ -35,6 +35,9 @@ public sealed partial class BoersenSpiel
         double Lern,
         int Handel,
         double Rueckschlag,
+        double GebuehrAnteil,
+        double UnbekanntAnteil,
+        int Takte,
         string Einstellung,
         string Takt,
         string TaktName,
@@ -136,6 +139,12 @@ public sealed partial class BoersenSpiel
             ["takt"] = Text(d, "takt") ?? "1d",
             ["takte"] = d["takte"]?.GetValue<bool>() ?? false,
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
+            // Müssen mit, sonst rechnet die Reihe mit anderen Werten als ein Einzellauf desselben
+            // Papiers – und dann vergleicht man Zahlen, die nicht vergleichbar sind.
+            ["stufen"] = Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen,
+            ["rasterWeite"] = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) ?? 1,
+            ["jagd"] = d["jagd"]?.GetValue<bool>() ?? false,
+            ["jagdZiel"] = Zahl(d["jagdZiel"], "Jagdziel", pflicht: false, positiv: false) ?? 0,
         };
         if (d["pause"] is not null) vorlage["pause"] = d["pause"]!.DeepClone();
 
@@ -191,7 +200,7 @@ public sealed partial class BoersenSpiel
                     // in jedem Index stecken ein paar, die zu jung sind oder gerade nicht geliefert
                     // werden. Es kommt mit seinem Grund in die Liste und die Reihe geht weiter.
                     lock (stand.Zeilen)
-                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, "", "", "",
+                        stand.Zeilen.Add(new ReihenZeile(sym, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "", "",
                             (DateTimeOffset.UtcNow - beginn).TotalSeconds, ex.Message));
                 }
                 // Dem Kursdienst eine Atempause: Vierzig Abrufe in Folge sind sonst der sicherste
@@ -236,8 +245,18 @@ public sealed partial class BoersenSpiel
             Halten: halten,
             Unterschied: pruef - halten,
             Lern: Z(l, "ertrag"),
-            Handel: (int)Z(p, "handel"),
+            // Der Prüfteil hat KEIN Feld „handel“ – nur „kaeufe“ und „verkaeufe“ getrennt. Vorher
+            // stand hier Z(p, "handel"), und die Spalte zeigte deshalb bei jedem Wertpapier eine
+            // Null. Das sah aus, als hätte der Lerner nie gehandelt, und verdeckte zugleich die
+            // einzige Zahl, an der man die wahre Ursache eines schlechten Prüfteils ablesen kann.
+            Handel: (int)(Z(p, "kaeufe") + Z(p, "verkaeufe")),
             Rueckschlag: Z(p, "rueckschlag"),
+            // Die drei Zahlen, die einen schlechten Prüfteil erklären, statt ihn nur zu melden:
+            // wie viel vom Startgeld in Gebühren ging, wie oft der Lerner vor einer Lage stand,
+            // die er nie gelernt hat, und wie viele Takte der Prüfteil überhaupt lang war.
+            GebuehrAnteil: Z(p, "gebuehrenAnteil"),
+            UnbekanntAnteil: Z(p, "unbekanntAnteil"),
+            Takte: (int)Z(p, "takte"),
             Einstellung: t["gewaehlt"]?["name"]?.GetValue<string>() ?? "",
             Takt: t["takt"]?.GetValue<string>() ?? "",
             TaktName: t["taktName"]?.GetValue<string>() ?? "",
@@ -278,6 +297,7 @@ public sealed partial class BoersenSpiel
                 symbol = x.Symbol, name = x.Name,
                 pruef = x.Pruef, halten = x.Halten, unterschied = x.Unterschied, lern = x.Lern,
                 handel = x.Handel, rueckschlag = x.Rueckschlag,
+                gebuehrAnteil = x.GebuehrAnteil, unbekanntAnteil = x.UnbekanntAnteil, takte = x.Takte,
                 einstellung = x.Einstellung, takt = x.Takt, taktName = x.TaktName,
                 sekunden = x.Sekunden, fehler = x.Fehler,
             }),

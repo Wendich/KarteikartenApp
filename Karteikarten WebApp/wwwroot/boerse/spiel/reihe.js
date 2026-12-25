@@ -87,13 +87,76 @@
     return kopie;
   }
 
+  /* Warum steht dieser Prüfteil so weit unter dem bloßen Halten? Die Antwort steckt immer in
+     einer von drei Zahlen, und die Reihe liefert jetzt alle drei mit:
+
+       1. GEBÜHREN. Jeder Handel kostet, und bei einer Mindestgebühr kostet ein kleiner Handel
+          anteilig genauso viel wie ein großer. Wer den Einsatz auf acht Stufen verteilt, handelt
+          mit einem Achtel – und zahlt dieselbe Gebühr. „gebuehrAnteil“ sagt, wie viel vom
+          Startgeld allein dafür draufging.
+       2. RATLOSIGKEIT. Eine Marktlage, die im Lernteil nie vorkam, zählt weder als Kauf- noch als
+          Verkaufssignal: Der Lerner tut nichts, nicht aus Überzeugung, sondern aus Unkenntnis.
+          „unbekanntAnteil“ ist der Anteil solcher Takte.
+       3. EIN STEIGENDER MARKT. Hat das Papier von allein stark zugelegt, ist „nur halten“ ein
+          harter Gegner, und jedes Zögern kostet Vorsprung. Dann ist die Zahl ehrlich und kein
+          Fehler.
+
+     Genannt wird die stärkste Ursache, nicht alle – ein Hinweis, der drei Gründe auf einmal
+     aufzählt, wird nicht gelesen. */
+  function warum(x) {
+    if (x.unterschied > -5) return '';
+    if ((x.gebuehrAnteil ?? 0) >= 10)
+      return `<span class="muted" title="Gebühren fraßen ${z2.format(x.gebuehrAnteil)} % vom Startgeld"
+        >Gebühren ${z0.format(x.gebuehrAnteil)} %</span>`;
+    if ((x.unbekanntAnteil ?? 0) >= 15)
+      return `<span class="muted" title="In ${z0.format(x.unbekanntAnteil)} % der Takte stand der Lerner
+        vor einer Lage, die er nie gelernt hat">ratlos in ${z0.format(x.unbekanntAnteil)} %</span>`;
+    if (x.halten > 20)
+      return `<span class="muted" title="Das Papier ist von allein stark gestiegen – „nur halten“ ist
+        hier ein harter Gegner">Markt lief davon</span>`;
+    return '';
+  }
+
   function tafel() {
     if (!stand || !stand.da || !stand.zeilen.length) return '';
     const z = sortiert();
     const kaputt = stand.zeilen.filter(x => x.fehler);
     const knopf = (id, text, titel) => `<button type="button" class="btn ghost small${
       sortierung === id ? ' gewaehlt' : ''}" data-re-sort="${id}" title="${esc(titel)}">${esc(text)}</button>`;
-    return `<div class="table-wrap" style="margin-top:12px">
+    // ── Die Übersicht über allem ──
+    // Eine einzelne schlechte Zeile ist Pech, vierzig schlechte sind eine Ursache. Diese Zahlen
+    // beantworten genau diese Frage, und zwar bevor man die Tafel liest.
+    const mittel = z.length ? z.reduce((a, x) => a + x.unterschied, 0) / z.length : 0;
+    const vorn = z.filter(x => x.unterschied > 0).length;
+    const gebuehrSchnitt = z.length ? z.reduce((a, x) => a + (x.gebuehrAnteil || 0), 0) / z.length : 0;
+    const ratlosSchnitt = z.length ? z.reduce((a, x) => a + (x.unbekanntAnteil || 0), 0) / z.length : 0;
+    const haltenSchnitt = z.length ? z.reduce((a, x) => a + x.halten, 0) / z.length : 0;
+    const uebersicht = !z.length ? '' : `<div class="lernbox" style="margin-top:12px">
+      <p style="margin:0 0 6px"><b>Über alle ${z0.format(z.length)} gerechneten Wertpapiere:</b>
+        Der Lerner lag im Mittel <b class="${klasse(mittel)}">${proz(mittel)}</b> gegenüber bloßem
+        Halten und stand bei <b>${z0.format(vorn)} von ${z0.format(z.length)}</b> vorn.
+        Nur halten ergab im Schnitt <b class="${klasse(haltenSchnitt)}">${proz(haltenSchnitt)}</b>.</p>
+      <p class="muted" style="margin:0">Gebühren im Schnitt
+        <b class="${gebuehrSchnitt >= 10 ? 'neg' : ''}">${z2.format(gebuehrSchnitt)} %</b> vom
+        Startgeld · ratlos in <b>${z2.format(ratlosSchnitt)} %</b> der Takte.
+        ${gebuehrSchnitt >= 10
+          ? '<br><b>Das sind die Gebühren.</b> Bei einer Mindestgebühr kostet ein kleiner Handel '
+            + 'anteilig genauso viel wie ein großer: Wer den Einsatz auf acht Stufen verteilt, '
+            + 'handelt mit einem Achtel und zahlt dieselbe Gebühr. Setz das Startguthaben höher '
+            + 'oder die Stufenzahl niedriger – oder nimm einen gröberen Takt, dann wird seltener '
+            + 'gehandelt.'
+          : ratlosSchnitt >= 15
+            ? '<br><b>Das ist Ratlosigkeit, nicht Zurückhaltung.</b> In so vielen Takten stand der '
+              + 'Lerner vor einer Marktlage, die im Lernteil nie vorkam – dort tut er nichts, weil '
+              + 'er nichts weiß. Ein längerer Zeitraum oder ein feinerer Takt gibt ihm mehr Takte '
+              + 'zum Lernen, eine gröbere Rasterweite weniger Lagen zu unterscheiden.'
+            : haltenSchnitt > 20
+              ? '<br>Der Markt lief im gewählten Zeitraum von allein stark nach oben. Dann ist '
+                + '„nur halten“ ein harter Gegner, und ein negativer Unterschied ist kein Fehler, '
+                + 'sondern die ehrliche Auskunft, dass Handeln hier nichts gebracht hätte.'
+              : ''}</p>
+    </div>`;
+    return uebersicht + `<div class="table-wrap" style="margin-top:12px">
       <div class="btns" style="margin-bottom:8px">
         ${knopf('pruef', 'Wertsteigerung ↓', 'Nach dem Prüfteil, größter Ertrag zuerst')}
         ${knopf('unterschied', 'Abstand zum Halten ↓', 'Nach dem Vorsprung gegenüber bloßem Halten')}
@@ -103,15 +166,20 @@
       </div>
       <table class="tbl">
         <tr><th>#</th><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
-          <th class="r">Unterschied</th><th class="r">Handel</th><th>Einstellung</th><th></th></tr>
+          <th class="r">Unterschied</th><th class="r">Handel</th><th class="r">Gebühren</th>
+          <th>Einstellung</th><th></th></tr>
         ${z.map((x, i) => `<tr${i === 0 && sortierung !== 'name' ? ' class="gewaehlt"' : ''}>
           <td class="muted">${i + 1}</td>
           <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           <td class="r ${klasse(x.pruef)}"><b>${proz(x.pruef)}</b><br>
             <span class="muted">Lernteil ${proz(x.lern)}</span></td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
-          <td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td>
-          <td class="r">${z0.format(x.handel)}</td>
+          <td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b>${
+            warum(x) ? `<br>${warum(x)}` : ''}</td>
+          <td class="r">${z0.format(x.handel)}<br>
+            <span class="muted">${z0.format(x.takte || 0)} Takte</span></td>
+          <td class="r ${(x.gebuehrAnteil ?? 0) >= 10 ? 'neg' : ''}">${
+            z2.format(x.gebuehrAnteil ?? 0)} %</td>
           <td class="muted">${esc(x.einstellung || '–')}${
             x.taktName ? `<br>${esc(x.taktName)}` : ''}</td>
           <td class="r"><button type="button" class="btn ghost small" data-re-laden="${esc(x.symbol)}"
@@ -262,11 +330,15 @@
   function csvSpeichern() {
     const z = sortiert();
     const kopf = ['Rang', 'Wertpapier', 'Kuerzel', 'Wertsteigerung %', 'Nur halten %',
-      'Unterschied pp', 'Lernteil %', 'Handel', 'Rueckschlag %', 'Einstellung', 'Takt'];
+      'Unterschied pp', 'Lernteil %', 'Handel', 'Takte', 'Gebuehren % vom Startgeld',
+      'Ratlos % der Takte', 'Rueckschlag %', 'Einstellung', 'Takt'];
     const zeilen = z.map((x, i) => [i + 1, x.name, x.symbol,
       (x.pruef ?? 0).toFixed(2).replace('.', ','), (x.halten ?? 0).toFixed(2).replace('.', ','),
       (x.unterschied ?? 0).toFixed(2).replace('.', ','), (x.lern ?? 0).toFixed(2).replace('.', ','),
-      x.handel, (x.rueckschlag ?? 0).toFixed(2).replace('.', ','), x.einstellung, x.taktName || x.takt]);
+      x.handel, x.takte ?? 0,
+      (x.gebuehrAnteil ?? 0).toFixed(2).replace('.', ','),
+      (x.unbekanntAnteil ?? 0).toFixed(1).replace('.', ','),
+      (x.rueckschlag ?? 0).toFixed(2).replace('.', ','), x.einstellung, x.taktName || x.takt]);
     const txt = [kopf, ...zeilen]
       .map(r => r.map(f => `"${String(f ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const a = document.createElement('a');

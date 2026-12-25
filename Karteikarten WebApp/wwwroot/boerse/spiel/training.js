@@ -51,6 +51,12 @@
     start: parseNum($('#trStart').value),
     einsatz: parseNum($('#trStart').value),
     rechenzeit: rechenzeit(),
+    // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
+    // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
+    stufen: stufenWert(),
+    rasterWeite: rasterWert(),
+    jagd: jagdAn(),
+    jagdZiel: jagdZiel(),
   });
 
   /* Ein Wertpapier von außen ins Formular setzen – gebraucht von der Rangliste der Reihe. */

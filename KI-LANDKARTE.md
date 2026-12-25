@@ -2389,6 +2389,35 @@ Weitere Entscheidungen:
   Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
 * `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
 
+### „Unterschied fast 95 Prozent im Minus“ nach der ersten DAX-Reihe (25. Dezember 2026)
+
+**Vom Nutzer gemeldet**, gleich nach der ersten Massenabfertigung. Zwei eigene Fehler und eine
+echte Ursache.
+
+**Eigener Fehler 1: Die Spalte „Handel“ stand bei jedem Wertpapier auf null.** `ZeileLesen` las
+`pruefung.handel` — ein Feld, das es nicht gibt. Der Prüfteil liefert `kaeufe` und `verkaeufe`
+getrennt. Das sah aus, als hätte der Lerner nie gehandelt, und verdeckte zugleich die Zahl, an der
+die wahre Ursache abzulesen ist. Jetzt `kaeufe + verkaeufe`.
+
+**Eigener Fehler 2: Die Reihe schickte vier Felder weniger als ein Einzellauf** — `stufen`,
+`rasterWeite`, `jagd`, `jagdZiel`. Damit rechnete sie mit anderen Einstellungen als ein Einzellauf
+desselben Papiers, also genau dem Vergleich, für den sie gedacht ist. Alle vier gehen jetzt mit,
+client- wie serverseitig.
+
+**Die echte Ursache liegt bei den Gebühren**, und sie ist nachgemessen, nicht geraten: Im
+Spielstand steht `feeFixed = 1`, `feePct = 0`, **`feeMin = 5`** — also **5 € auf jeden Handel,
+egal wie klein**. `GebuehrAnteil` rechnet das auf den Einsatz **je Stufe** um, und die Automatik
+probiert `AutoStufen = [1, 2, 4, 8]`. Bei acht Stufen handelt der Lerner mit einem Achtel des
+Einsatzes und zahlt dieselben 5 €, der Gebührenanteil verachtfacht sich also gegenüber einer Stufe.
+`GebuehrAnteil` deckelt erst bei 5 % **je Handel** — ab einem Einsatz von 100 € oder weniger je
+Stufe kostet jeder Handel ein Zwanzigstel des Einsatzes.
+
+Damit man das nicht wieder erraten muss, liefert die Reihe jetzt drei Diagnosezahlen je Zeile
+(`gebuehrAnteil`, `unbekanntAnteil`, `takte`), zeigt Gebühren und Taktzahl als eigene Spalten und
+schreibt neben einen Unterschied unter −5 Prozentpunkten die **stärkste** Ursache: „Gebühren x %“,
+„ratlos in x %“ oder „Markt lief davon“. Über der Tafel steht eine Übersicht über alle Zeilen mit
+derselben Unterscheidung — eine schlechte Zeile ist Pech, vierzig schlechte sind eine Ursache.
+
 ### Sortieren im Verlauf und bei den Fonds (25. Dezember 2026)
 
 Beide Listen behalten „neueste zuerst“ als Grundordnung und bekommen Knöpfe: **Wertsteigerung ↓**,
