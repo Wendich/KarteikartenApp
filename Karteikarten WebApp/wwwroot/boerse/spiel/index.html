@@ -64,6 +64,8 @@
       <div class="panel-head"><h2>Positionen</h2><span class="muted" id="posInfo"></span></div>
       <div class="table-wrap"><table class="tbl" id="posTable"></table></div>
     </div>
+    <!-- Laufende Fonds: wird nur gefüllt, wenn wirklich einer läuft (app.js → fondsZeile) -->
+    <div id="fondsLauf"></div>
   </section>
 
   <!-- HANDELN -->
@@ -671,14 +673,30 @@
           <tr><td>Lernteil und Prüfteil in Zahlen</td><td>Ertrag, „nur halten“, Rückschlag, Handel, Notbremsen –
             genau die Zahlen, die du im Ergebnis gesehen hast.</td></tr>
         </table>
-        <p class="muted"><b>Ein Fonds handelt nicht.</b> Er besitzt nichts, kauft nichts und taucht in „Meine
-          Agenten“ nicht auf – er ist eine Aufzeichnung. Drei Knöpfe machen etwas daraus:</p>
+        <h4 class="hilfe-h4">Einen Fonds kaufen und laufen lassen</h4>
+        <p class="muted">Der Fonds selbst handelt nicht: Er besitzt keine Stücke und gibt keine Order. <b>„Fonds
+          kaufen“</b> heißt deshalb: Für jedes seiner Wertpapiere wird ein <b>Agent</b> angelegt, mit genau der
+          Einstellung, die das Training für dieses Papier gefunden hat – Lernfenster, Durchgänge, Notbremse,
+          Verkaufsanteil und Pause. Zusammen <i>sind</i> diese Agenten der Fonds. Du sagst nur, wie viel Geld er
+          bekommen soll; das wird auf die Papiere und deren Stufen verteilt.</p>
+        <p class="muted">Deshalb findest du einen Fonds auch <b>nicht in der Liste der Wertpapiere</b> – man kann
+          ihn nicht wie eine Aktie kaufen. Er steht im Depot in einer eigenen Tafel <b>„Laufende Fonds“</b> unter
+          den Positionen: wie viele seiner Papiere im Markt sind, was sie im Depot wert sind, was schon
+          abgerechnet ist und wie viel Gewinn oder Verlust das zusammen ergibt. Die <i>Stücke</i> selbst stehen
+          ganz normal oben bei den Positionen, denn sie gehören dir und nicht dem Fonds.</p>
+        <p class="muted"><b>„Nur vorschlagen“ ist der ehrliche Anfang.</b> Dann siehst du erst einmal, was der
+          Fonds vorhat, und bestätigst jeden Handel im Reiter „KI-Agenten“. Erst wenn das eine Weile vernünftig
+          aussieht, lohnt sich „selbst handeln“. <b>Anhalten</b> entfernt die Agenten wieder; die gekauften Stücke
+          bleiben liegen und werden <i>nicht</i> verkauft – das wäre ein Eingriff in dein Depot, den niemand
+          verlangt hat. Verkaufen kannst du sie danach von Hand unter „Handeln“.</p>
+        <p class="muted">Gekauft werden kann nur aus dem <b>Tagestakt</b>, weil der Agent im laufenden Spiel immer
+          auf Tageskerzen lernt, und nur, wenn für keines der Papiere schon ein Agent läuft – je Wertpapier kann
+          nur einer handeln. Entweder alle oder keiner: Ein halb gestarteter Fonds wäre schlimmer als gar
+          keiner.</p>
+
+        <p class="muted">Weiter mit dem Fonds als Aufzeichnung – zwei Knöpfe machen daraus etwas anderes:</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Knopf</th><th>Was er tut</th></tr>
-          <tr><td>Agenten anlegen</td><td>Legt <b>einen Agenten je Wertpapier</b> an, jeden mit seiner eigenen
-            Einstellung; sie machen zunächst nur Vorschläge. Gibt es für ein Papier schon einen Agenten, wird es
-            übersprungen – je Wertpapier kann es nur einen geben. Geht nur aus dem <b>Tagestakt</b>, weil der Agent
-            im laufenden Spiel immer auf Tageskerzen lernt.</td></tr>
           <tr><td>Ins Schnell-Training laden</td><td>Legt Wertpapiere, Takt, Zeitraum und alle Beträge zurück ins
             Formular – zum Neurechnen mit anderem Takt oder längerem Zeitraum.</td></tr>
           <tr><td>Löschen</td><td>Nimmt den Fonds weg. Schon angelegte Agenten bleiben, wie sie sind.</td></tr>

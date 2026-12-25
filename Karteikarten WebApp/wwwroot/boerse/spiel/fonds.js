@@ -53,6 +53,9 @@
     $$('#v-fonds [data-fo-agenten]').forEach(b => b.onclick = () => agentenAnlegen(b.dataset.foAgenten));
     $$('#v-fonds [data-fo-laden]').forEach(b => b.onclick = () => laden(b.dataset.foLaden));
     $$('#v-fonds [data-fo-weg]').forEach(b => b.onclick = () => loeschen(b.dataset.foWeg));
+    $$('#v-fonds [data-fo-kaufen]').forEach(b => b.onclick = () => fondsKaufen(b.dataset.foKaufen));
+    $$('#v-fonds [data-fo-stop]').forEach(b => b.onclick = () => fondsStoppen(b.dataset.foStop));
+    $$('#v-fonds [data-fo-agentenzeigen]').forEach(b => b.onclick = () => setView('agent'));
   }
 
   /* Die Übersicht: Welcher Fonds stand im Prüfteil am besten da? Sortiert nach dem Abstand zum
@@ -83,6 +86,135 @@
         20 Prozent macht, während seine Papiere von allein 30 Prozent gestiegen sind, hat nichts geleistet.
         Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.</small>
     </div>`;
+  }
+
+  /* ───────── Einen Fonds kaufen und laufen lassen ─────────
+     Gekauft heißt: Für jedes Wertpapier des Fonds wird ein Agent mit der antrainierten Einstellung
+     angelegt (Server: BoersenSpielFonds.FondsKaufenAsync). Der Fonds selbst handelt nicht – er ist
+     die Klammer um diese Agenten und macht sie mit einem Griff wieder abschaltbar. */
+
+  // Die Agenten, die zu diesem Fonds gehören, mit ihrem heutigen Stand.
+  function seineAgenten(f) {
+    return (S?.agents || []).filter(a => a.fondsId === f.id);
+  }
+  function stand(f) {
+    const ag = seineAgenten(f);
+    let wert = 0, einstand = 0, gebucht = 0, offen = 0, haltend = 0, vorschlaege = 0;
+    for (const a of ag) {
+      const kurs = S?.quotes?.[a.symbol]?.priceBase ?? null;
+      if (a.heldQty > 0) { haltend++; if (kurs) wert += a.heldQty * kurs; else wert += a.heldCost; }
+      einstand += a.heldCost || 0;
+      gebucht += a.realized || 0;
+      offen += (a.pending || []).length;
+      vorschlaege += (a.pending || []).length;
+    }
+    return { ag, wert, einstand, gebucht, haltend, offen, vorschlaege, gv: wert - einstand + gebucht };
+  }
+
+  function kaufBlock(f, papiere, imMarkt) {
+    if (!kann('fondskaufen')) return '';
+    if (f.takt !== TAKT_AGENT) return '';
+
+    if (f.laeuft) {
+      const st = stand(f);
+      return `<div class="probe-kopf" style="margin-top:14px">
+        <b>${esc(f.name)} läuft</b> seit ${dt(f.gestartet, false)} mit ${nf(0).format(st.ag.length)}
+        Agenten · ${money(f.einsatzLive, f.waehrung)} eingeplant ·
+        ${f.modus === 'auto' ? 'handelt selbst' : 'macht nur Vorschläge'}
+        <div class="probe-karten" style="margin-top:10px">
+          ${karteK('Im Depot', money(st.wert, f.waehrung),
+            `${st.haltend} von ${st.ag.length} Papieren gekauft`)}
+          ${karteK('Dafür bezahlt', money(st.einstand, f.waehrung), 'Einstand der offenen Stücke')}
+          ${karteK('Schon abgerechnet', signed(st.gebucht, v => money(v, f.waehrung)),
+            'abgeschlossene Runden', klasse(st.gebucht))}
+          ${karteK('Gewinn / Verlust', signed(st.gv, v => money(v, f.waehrung)),
+            'offen und abgerechnet zusammen', klasse(st.gv))}
+        </div>
+        ${st.vorschlaege ? `<p class="muted" style="margin:10px 0 0"><b>${st.vorschlaege} Vorschläge warten</b>
+          im Reiter „KI-Agenten“ auf deine Bestätigung.</p>` : ''}
+        <div class="btns" style="margin-top:12px">
+          <button class="btn ghost" data-fo-stop="${esc(f.id)}">Fonds anhalten</button>
+          <button class="btn ghost" data-fo-agentenzeigen="${esc(f.id)}">Seine Agenten ansehen</button>
+        </div>
+        <small class="hint">Anhalten entfernt die Agenten. <b>Die gekauften Stücke bleiben im Depot
+          liegen</b> – sie gehören dir, nicht dem Fonds. Verkaufen kannst du sie danach von Hand unter
+          „Handeln“.</small>
+      </div>`;
+    }
+
+    const belegt = papiere.filter(q => (S?.agents || []).some(a => a.symbol === q.symbol));
+    const geld = S?.available ?? S?.cash ?? 0;
+    const vorschlag = Math.min(Math.round(imMarkt), Math.floor(geld));
+    return `<div class="probe-kopf" style="margin-top:14px">
+      <b>Diesen Fonds kaufen</b> – für jedes seiner ${papiere.length} Wertpapiere wird ein Agent mit
+      genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
+      ${papiere.some(q => q.pause > 0) ? 'und Pause nach dem Ausstieg ' : ''}je Papier.
+      ${belegt.length ? `<p class="neg" style="margin:10px 0 0">Für
+        <b>${belegt.map(q => esc(q.symbol)).join(', ')}</b> gibt es schon einen Agenten. Je Wertpapier kann nur
+        einer handeln – lösche ihn im Reiter „KI-Agenten“ oder halte den Fonds an, zu dem er gehört.</p>` : `
+      <div class="row2" style="margin-top:10px">
+        <label class="field"><span>Wie viel Geld soll der Fonds bekommen?</span>
+          <div class="input-row"><input id="foBetrag-${esc(f.id)}" type="text" inputmode="decimal"
+            value="${inNum(vorschlag)}"><span class="unit">${esc(cs(f.waehrung))}</span></div>
+          <small class="hint">Wird auf ${papiere.length} Wertpapiere und ${f.stufen} Stufen verteilt, also
+            ${money(vorschlag / papiere.length / f.stufen, f.waehrung)} je Kauf. Verfügbar sind
+            ${money(geld, f.waehrung)}. Er kauft nicht alles auf einmal – jeder Agent zieht seine Stufen,
+            wenn sein Lerner kaufen will.</small></label>
+        <label class="field"><span>Wie sollen die Agenten handeln?</span>
+          <select id="foModus-${esc(f.id)}">
+            <option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option>
+            <option value="auto">Selbst handeln – ohne Rückfrage</option>
+          </select>
+          <small class="hint">„Nur vorschlagen“ ist der ehrliche Anfang: Du siehst eine Woche lang, was er
+            vorhat, bevor er es darf.</small></label>
+      </div>
+      <div class="btns" style="margin-top:10px">
+        <button class="btn" data-fo-kaufen="${esc(f.id)}">Fonds kaufen</button>
+      </div>`}
+    </div>`;
+  }
+
+  // Kleine Karte wie im Training – eigene Hilfe, weil karte() hier der Fondsbogen ist.
+  const karteK = (t, v, s, k = '') =>
+    `<div class="probe-karte"><div class="t">${t}</div><div class="v ${k}">${v}</div>
+      <div class="sub">${s}</div></div>`;
+
+  async function fondsKaufen(id) {
+    const f = liste().find(x => x.id === id);
+    if (!f) return;
+    const betrag = parseNum($(`#foBetrag-${id}`).value);
+    const modus = $(`#foModus-${id}`).value;
+    if (!(betrag > 0)) { toast('Betrag fehlt', 'Trag ein, wie viel Geld der Fonds bekommen soll', 'err'); return; }
+    const frage = `${f.name} kaufen: ${f.papiere.length} Agenten mit zusammen ${money(betrag, f.waehrung)}.`
+      + (modus === 'auto'
+        ? '\n\nSie handeln dann OHNE Rückfrage. Wirklich so?'
+        : '\n\nSie machen nur Vorschläge, die du bestätigen musst.');
+    if (!confirm(frage)) return;
+    try {
+      const r = await api.post('/api/agent/fonds/kaufen', { id, betrag, modus });
+      await refresh();
+      toast(`${f.name} läuft`, `${r.agenten} Agenten, ${money(r.jeStufe, f.waehrung)} je Stufe`, 'ok');
+      aufbauen();
+    } catch (e) {
+      toast('Nicht gekauft', e.message, 'err');
+    }
+  }
+
+  async function fondsStoppen(id) {
+    const f = liste().find(x => x.id === id);
+    if (!f) return;
+    if (!confirm(`${f.name} anhalten? Seine Agenten werden entfernt. Die gekauften Stücke bleiben im Depot `
+      + 'liegen – sie gehören dir und werden nicht verkauft.')) return;
+    try {
+      const r = await api.post('/api/agent/fonds/stoppen', { id });
+      await refresh();
+      toast(`${f.name} angehalten`, r.offen > 0
+        ? `${r.entfernt} Agenten entfernt · ${money(r.offen, f.waehrung)} bleiben im Depot liegen`
+        : `${r.entfernt} Agenten entfernt`, 'ok');
+      aufbauen();
+    } catch (e) {
+      toast('Nicht angehalten', e.message, 'err');
+    }
   }
 
   function karte(f) {
@@ -134,7 +266,8 @@
           <td><b>${esc(q.name || q.symbol)}</b><br><span class="muted">${esc(q.symbol)}</span></td>
           <td>${q.abgeleitet ? '★ ' : ''}${esc(q.einstellung)}<br>
             <span class="muted">Lernfenster ${nf(0).format(q.lernfenster)} Takte,
-            ${nf(0).format(q.episoden)} Durchgänge</span></td>
+            ${nf(0).format(q.episoden)} Durchgänge${q.pause > 0
+              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}</span></td>
           <td class="r ${klasse(q.beitrag)}">${q.beitrag ? signed(q.beitrag, v => money(v, f.waehrung)) : '–'}</td>
           <td class="r">${q.haltAnteil ? p1(q.haltAnteil) + ' %' : '–'}</td>
           <td class="r">${q.schwankung ? nf(0).format(q.schwankung) + ' % Schwankung' : '–'}${q.verlustVorschlag
@@ -149,17 +282,18 @@
         ${f.angelegt ? `<br>Daraus wurden schon <b>${f.angelegt}-mal Agenten angelegt</b>.` : ''}
         ${f.notiz ? `<br><span class="muted">${esc(f.notiz)}</span>` : ''}</p>
 
+      ${kaufBlock(f, papiere, imMarkt)}
+
       <div class="btns" style="margin-top:14px">
-        ${f.takt === TAKT_AGENT
+        ${!kann('fondskaufen') && f.takt === TAKT_AGENT
           ? `<button class="btn" data-fo-agenten="${esc(f.id)}">Agenten anlegen (${papiere.length})</button>`
           : ''}
         <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Schnell-Training laden</button>
         <button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button>
       </div>
       <small class="hint">${f.takt === TAKT_AGENT
-        ? 'Angelegt wird ein Agent je Wertpapier, jeder mit seiner eigenen Einstellung. Sie machen zunächst '
-          + '<b>nur Vorschläge</b> – handeln dürfen sie erst, wenn du das im Reiter „KI-Agent“ umstellst.'
-        : `Aus dem Takt „${esc(f.taktName || f.takt)}“ lässt sich kein Agent anlegen: Der Agent im laufenden `
+        ? 'Gekauft wird je Wertpapier ein Agent mit seiner eigenen Einstellung; zusammen sind sie der Fonds.'
+        : `Aus dem Takt „${esc(f.taktName || f.takt)}“ lässt sich kein Fonds kaufen: Der Agent im laufenden `
           + 'Spiel lernt immer auf Tageskerzen, ein Lernfenster bedeutete dort etwas ganz anderes. Lad den '
           + 'Fonds ins Schnell-Training und rechne ihn mit Tagestakt neu.'}
         ${f.umschichtung && f.umschichtung !== 'getrennt'

@@ -1064,6 +1064,16 @@ deployen, dann mergen.
   unter drei Episoden. Jedes Trainingsergebnis liefert dazu zwei Zahlen: `frueh` (wie oft er nach
   einem Ausstieg in einen noch fallenden Kurs zurückkaufte, gemessen am Lauf **ohne** Pause) und
   `gegenprobe` (dieselbe Einstellung mit der jeweils anderen Pause, auf dem Lernteil).
+- **Einen Fonds kaufen** (`FondsKaufenAsync`/`FondsStoppenAsync`, Routen `/boerse/api/agent/fonds/kaufen`
+  und `/fonds/stoppen`, Oberfläche in `fonds.js` → `kaufBlock`/`fondsKaufen`, Tafel „Laufende Fonds“
+  im Depot in `app.js` → `fondsZeile`): Kaufen heißt, je Wertpapier des Fonds **einen Agenten** mit
+  der antrainierten Einstellung anzulegen (`BoersenAgent.FondsId` ist die Klammer). Der Fonds selbst
+  handelt weiterhin nicht – jede Order läuft durch den gewöhnlichen Agentenweg, damit es keinen
+  zweiten Handelspfad im Motor gibt. **Entweder alle oder keiner**: Ist für ein Papier schon ein
+  Agent da oder fehlt ein Kurs, wird gar nicht gestartet. Anhalten entfernt die Agenten, verkauft
+  aber **nichts** – die Stücke gehören dem Spieler. Ein laufender Fonds lässt sich nicht löschen,
+  sonst blieben seine Agenten als Waisen zurück. Nur aus dem Tagestakt (`BoersenAgent` lernt live
+  immer auf Tageskerzen).
 - **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
   Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Schnell-Training
   antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der

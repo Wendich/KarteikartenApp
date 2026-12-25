@@ -924,6 +924,7 @@
           neuAlle: x.einstellung.neuAlle,
           beitrag: x.beitrag, haltAnteil: x.haltAnteil,
           schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
+          pause: x.einstellung.pause || 0,
         }))
         : [{
           symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
@@ -931,6 +932,7 @@
           lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle,
           beitrag: 0, haltAnteil: 0,
           schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
+          pause: r.pause || 0,
         }];
       // Im Korb ist „einsatz“ die Summe für alle, im Einzel-Training schon der Betrag je Stufe.
       const jeStufe = korb

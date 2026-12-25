@@ -11,12 +11,20 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // zusammen trainiert wurden, welche Einstellung jeder Lerner bekam, nach welcher Regel
 // umgeschichtet wurde – und was im Prüfteil dabei herauskam.
 //
-// ───── Was ein Fonds NICHT ist ─────
-// Er handelt nicht. Im Motor taucht er nirgends auf, er besitzt nichts und kauft nichts. Er ist
-// eine Aufzeichnung, aus der sich mit einem Knopf echte Agenten anlegen lassen – einer je
-// Wertpapier, denn im Spiel gehört jeder Agent zu genau einem Papier. Das Anlegen läuft über den
-// gewöhnlichen Weg (/boerse/api/agent), damit für Fonds-Agenten dieselben Prüfungen gelten wie für
-// alle anderen.
+// ───── Was ein Fonds ist und was nicht ─────
+// Der Fonds selbst handelt nicht: Im Motor taucht er nirgends auf, er besitzt keine Stücke und
+// gibt keine Order. Er ist die Klammer um eine Gruppe von Agenten.
+//
+// „Fonds kaufen“ heißt deshalb: Für jedes seiner Wertpapiere wird ein Agent angelegt, mit genau
+// der Einstellung, die im Schnell-Training für dieses Papier herauskam – Lernfenster, Durchgänge,
+// Notbremse, Verkaufsanteil und Pause nach dem Ausstieg. Diese Agenten handeln ab dann wie jeder
+// andere Agent im Spiel, und das eingesetzte Geld fließt wie bei jedem Kauf aus dem Guthaben.
+// Anhalten entfernt die Agenten wieder; die gekauften Stücke bleiben im Depot liegen, denn sie
+// gehören dem Spieler und nicht dem Fonds.
+//
+// Warum Agenten und nicht ein eigenes Gebilde im Motor: Jede Order, jede Gebühr, jede Notbremse
+// läuft damit durch denselben geprüften Weg wie der Rest des Spiels. Ein zweiter Handelspfad
+// neben dem bestehenden wäre die Sorte Abkürzung, die man ein Jahr später bereut.
 //
 // ───── Woher die Zahlen kommen ─────
 // Sie kommen aus dem Trainingsergebnis, das die Oberfläche zurückschickt. Das ist Absicht: Der
@@ -53,6 +61,7 @@ public sealed partial class BoersenSpiel
                 HaltAnteil = Begrenzt(x["haltAnteil"], 0, 100),
                 Schwankung = Begrenzt(x["schwankung"], 0, 100000),
                 VerlustVorschlag = Begrenzt(x["verlustVorschlag"], 0, 100),
+                Pause = Ganz(x["pause"], 0, 500),
             })
             .Where(x => x.Symbol.Length > 0)
             .DistinctBy(x => x.Symbol)
@@ -113,7 +122,13 @@ public sealed partial class BoersenSpiel
         (string, long) auftrag;
         lock (e)
         {
-            if (s.Fonds.RemoveAll(f => f.Id == id) == 0) throw new BoersenFehler("Fonds nicht gefunden");
+            // Einen laufenden Fonds zu löschen würde seine Agenten als Waisen zurücklassen: Sie
+            // handelten weiter, gehörten aber zu nichts mehr und tauchten in keiner Übersicht auf.
+            var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+            if (f.Laeuft || s.Agents.Any(a => a.FondsId == f.Id))
+                throw new BoersenFehler($"{f.Name} läuft noch. Halte ihn erst an – dann sind auch seine "
+                    + "Agenten weg und du kannst ihn löschen.");
+            s.Fonds.Remove(f);
             auftrag = Vormerken(e);
         }
         await SchreibenAsync(nutzer, e, auftrag);
@@ -139,6 +154,158 @@ public sealed partial class BoersenSpiel
         }
         await SchreibenAsync(nutzer, e, auftrag);
         return new { angelegt = wievielmal };
+    }
+
+    /// <summary>
+    /// Einen Fonds kaufen: für jedes seiner Wertpapiere einen Agenten mit der antrainierten
+    /// Einstellung anlegen. Entweder alle oder keiner – ein halb gestarteter Fonds wäre schlimmer
+    /// als gar keiner, weil das Umschichten dann auf Papiere zeigt, die es nicht gibt.
+    /// </summary>
+    public async Task<object> FondsKaufenAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var id = Text(d, "id");
+        var modus = Text(d, "modus") == "auto" ? "auto" : "ask";
+
+        // Erst lesen, was gebraucht wird – Kurse holen geht nicht unter dem Schloss.
+        BoersenFonds vorlage;
+        lock (e) vorlage = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+        if (vorlage.Laeuft) throw new BoersenFehler($"{vorlage.Name} läuft schon. Halte ihn erst an.");
+        if (vorlage.Papiere.Count == 0) throw new BoersenFehler("Dieser Fonds hat keine Wertpapiere");
+
+        var betrag = Pflicht(d["betrag"], "Betrag");
+        if (betrag < 4 * vorlage.Papiere.Count)
+            throw new BoersenFehler($"Für {vorlage.Papiere.Count} Wertpapiere braucht es mindestens "
+                + $"{Fmt(4.0 * vorlage.Papiere.Count, 0)} {s.Settings.Currency}");
+        if (betrag > 1e9) throw new BoersenFehler("Der Betrag ist zu groß");
+        if (betrag > s.Cash + 0.005)
+            throw new BoersenFehler($"So viel Geld ist nicht da: verfügbar sind {Fmt(s.Cash)} {s.Settings.Currency}. "
+                + "Der Fonds kauft nicht alles auf einmal, aber er soll nicht mehr einplanen, als du hast.");
+
+        var stufen = Math.Clamp(vorlage.Stufen <= 0 ? 4 : vorlage.Stufen, 1, 10);
+        var jeStufe = Math.Round(betrag / vorlage.Papiere.Count / stufen, 2);
+        if (jeStufe < 1)
+            throw new BoersenFehler("Der Betrag reicht nicht: Auf alle Papiere und Stufen verteilt bliebe "
+                + "weniger als 1 je Kauf übrig");
+
+        // Die Notbremse aus dem Fonds – derselbe Satz, den das Training angezeigt hat.
+        var satz = vorlage.Satz.Length > 0
+            ? vorlage.Satz
+            : $"Verkaufen, wenn der Kurs {Fmt(vorlage.Verlust)} Prozent unter dem Einstand liegt";
+        // Einmal lesen, um einen falschen Satz sofort zu melden; je Agent wird gleich neu gelesen,
+        // damit nicht sechs Agenten dieselben Regel-Objekte teilen (sie zählen ihre Treffer mit).
+        BoersenAgentSatz.LesenAlle([satz], pflicht: false);
+
+        // Kurse und Namen für alle Papiere holen (einpegeln), bevor irgendetwas angelegt wird.
+        var vorbereitet = new List<(BoersenFondsPapier P, string Name, string Waehrung, double Bezug)>();
+        var ohneKurs = new List<string>();
+        foreach (var p in vorlage.Papiere)
+        {
+            var meta = await BoersenKurse.MetaAsync(p.Symbol);
+            var q = await BoersenKurse.KursAsync(p.Symbol, s.Settings.Currency);
+            if (q.PriceBase is not double pb || pb <= 0) { ohneKurs.Add(p.Symbol); continue; }
+            vorbereitet.Add((p, meta.Name ?? p.Name, q.Currency ?? s.Settings.Currency, pb));
+        }
+        if (ohneKurs.Count > 0)
+            throw new BoersenFehler($"Für {string.Join(", ", ohneKurs)} ist gerade kein Kurs zu bekommen – "
+                + "versuch es später noch einmal.");
+
+        (string, long) auftrag;
+        int angelegt;
+        lock (e)
+        {
+            if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+            var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+            if (f.Laeuft) throw new BoersenFehler($"{f.Name} läuft schon");
+
+            // Je Wertpapier kann es nur einen Agenten geben. Lieber gar nicht starten als halb:
+            // sonst steht ein Fonds im System, dem die Hälfte seiner Papiere fehlt.
+            var belegt = vorbereitet.Where(x => s.Agents.Any(a => a.Symbol == x.P.Symbol)).Select(x => x.P.Symbol).ToList();
+            if (belegt.Count > 0)
+                throw new BoersenFehler($"Für {string.Join(", ", belegt)} gibt es schon einen Agenten. "
+                    + "Je Wertpapier kann nur einer handeln – lösche ihn im Reiter „KI-Agenten“ oder "
+                    + "halte den Fonds an, zu dem er gehört.");
+            if (s.Agents.Count + vorbereitet.Count > MaxAgenten)
+                throw new BoersenFehler($"Das würden {s.Agents.Count + vorbereitet.Count} Agenten – "
+                    + $"erlaubt sind {MaxAgenten}. Halte einen anderen Fonds an oder lösche Agenten.");
+
+            var jetzt = BoersenKurse.Jetzt();
+            f.AgentIds.Clear();
+            foreach (var (p, name, waehrung, bezug) in vorbereitet)
+            {
+                var a = new BoersenAgent
+                {
+                    Id = NeueId(),
+                    Symbol = p.Symbol,
+                    Name = $"{f.Name}: {name}",
+                    Currency = waehrung,
+                    Created = jetzt,
+                    RefPrice = bezug,
+                    RefAt = jetzt,
+                    Art = "q",
+                    Amount = jeStufe,
+                    MaxSteps = stufen,
+                    VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),
+                    PauseTage = Math.Clamp(p.Pause, 0, 250),
+                    Mode = modus,
+                    Active = true,
+                    FondsId = f.Id,
+                    Regeln = BoersenAgentSatz.LesenAlle([satz], pflicht: false),
+                    Q = new BoersenQLernen
+                    {
+                        Lernfenster = Math.Clamp(p.Lernfenster, 60, 4000),
+                        Episoden = Math.Clamp(p.Episoden, 1, 1000),
+                        NeuAlle = Math.Clamp(p.NeuAlle <= 0 ? 20 : p.NeuAlle, 1, 250),
+                    },
+                };
+                AgentNotiz(a, "info", $"Aus {f.Name} angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt: "
+                    + $"{Fmt(jeStufe)} je Stufe, {stufen} Stufen, Lernfenster {a.Q.Lernfenster}, "
+                    + $"{a.Q.Episoden} Durchgänge"
+                    + (a.PauseTage > 0 ? $", Pause {a.PauseTage} Börsentage nach dem Ausstieg" : "")
+                    + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
+                if (satz.Length > 0) AgentNotiz(a, "info", "Notbremse: " + satz);
+                s.Agents.Add(a);
+                f.AgentIds.Add(a.Id);
+            }
+            f.Laeuft = true;
+            f.Gestartet = jetzt;
+            f.EinsatzLive = Math.Round(jeStufe * stufen * vorbereitet.Count, 2);
+            f.Modus = modus;
+            f.Angelegt++;
+            angelegt = vorbereitet.Count;
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return new
+        {
+            id = vorlage.Id, name = vorlage.Name, agenten = angelegt, jeStufe, stufen, modus,
+            eingeplant = Math.Round(jeStufe * stufen * angelegt, 2),
+        };
+    }
+
+    /// <summary>
+    /// Einen laufenden Fonds anhalten: Seine Agenten werden entfernt, die gekauften Stücke bleiben
+    /// liegen. Sie gehören dem Spieler, nicht dem Fonds – sie einfach zu verkaufen wäre ein
+    /// Eingriff ins Depot, den niemand verlangt hat.
+    /// </summary>
+    public async Task<object> FondsStoppenAsync(string nutzer, string? id)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        (string, long) auftrag;
+        int weg;
+        double offen;
+        lock (e)
+        {
+            var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+            var seine = s.Agents.Where(a => a.FondsId == f.Id).ToList();
+            offen = seine.Sum(a => a.HeldQty * a.RefPrice);
+            weg = s.Agents.RemoveAll(a => a.FondsId == f.Id);
+            f.Laeuft = false;
+            f.AgentIds.Clear();
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return new { entfernt = weg, offen = Math.Round(offen, 2) };
     }
 
     private static BoersenFondsZahlen? ZahlenLesen(JsonNode? n) => n is not JsonObject o ? null : new BoersenFondsZahlen

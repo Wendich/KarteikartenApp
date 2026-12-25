@@ -313,6 +313,7 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 /* Einstellungs-Überblick */
 #agentHilfe > summary { cursor: pointer; font-size: 14px; }
 #agentHilfe .hilfe-h3 { font-size: 14px; margin: 18px 0 6px; }
+#agentHilfe .hilfe-h4 { font-size: 13px; margin: 14px 0 4px; color: var(--fg); }
 #agentHilfe .hilfe-tbl td:first-child { white-space: nowrap; font-weight: 600; vertical-align: top; width: 1%; }
 #agentHilfe .hilfe-tbl td { vertical-align: top; }
 #agentHilfe p.muted { font-size: 12.5px; margin: 8px 0 0; }

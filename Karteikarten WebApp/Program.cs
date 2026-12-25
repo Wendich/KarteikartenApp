@@ -1525,6 +1525,15 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             await s.FondsLoeschenAsync(n, d["id"]?.GetValue<string>());
             return new { ok = true };
         }));
+    // Einen Fonds kaufen: je Wertpapier einen Agenten mit der antrainierten Einstellung
+    boerse.MapPost("/agent/fonds/kaufen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.FondsKaufenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/fonds/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            return await s.FondsStoppenAsync(n, d["id"]?.GetValue<string>());
+        }));
     boerse.MapPost("/agent/fonds/angelegt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n =>
         {

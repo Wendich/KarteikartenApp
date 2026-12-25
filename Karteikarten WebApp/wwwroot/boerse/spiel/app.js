@@ -294,6 +294,55 @@ function renderOverview() {
   $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>` +
     (rows || `<tr class="empty-row"><td colspan="8">Noch keine Positionen – unter „Handeln“ das erste Wertpapier kaufen.</td></tr>`);
   bindSymRows('#posTable');
+  fondsZeile();
+}
+
+/* Laufende Fonds im Depot.
+   Ein Fonds ist kein Wertpapier – man kann ihn nicht in der Positionsliste suchen, denn dort stehen
+   die Stücke, die seine Agenten gekauft haben, einzeln. Diese Tafel ist die Klammer darum: Sie
+   zeigt, welcher Fonds gerade arbeitet und was dabei herauskommt. Gefüllt aus den Agenten, die
+   seine Kennung tragen (fondsId). Der Reiter „Fonds“ selbst steht in fonds.js. */
+function fondsZeile() {
+  const ziel = $('#fondsLauf');
+  if (!ziel) return;
+  const laufen = (S?.fonds || []).filter(f => f.laeuft);
+  if (!laufen.length) { ziel.innerHTML = ''; return; }
+  const zeilen = laufen.map(f => {
+    const ag = (S.agents || []).filter(a => a.fondsId === f.id);
+    let wert = 0, einstand = 0, gebucht = 0, drin = 0, warten = 0;
+    for (const a of ag) {
+      const k = S.quotes?.[a.symbol]?.priceBase ?? null;
+      if (a.heldQty > 0) { drin++; wert += k ? a.heldQty * k : a.heldCost; }
+      einstand += a.heldCost || 0;
+      gebucht += a.realized || 0;
+      warten += (a.pending || []).length;
+    }
+    const gv = wert - einstand + gebucht;
+    return `<tr class="click" data-fonds="${esc(f.id)}">
+      <td><div class="name">${esc(f.name)}</div>
+        <div class="sub">${ag.length} Agent${ag.length === 1 ? '' : 'en'} ·
+          ${f.modus === 'auto' ? 'handelt selbst' : 'schlägt nur vor'} · seit ${dt(f.gestartet, false)}</div></td>
+      <td class="r">${drin} / ${ag.length}<div class="sub">im Markt</div></td>
+      <td class="r">${money(f.einsatzLive)}<div class="sub">eingeplant</div></td>
+      <td class="r"><b>${money(wert)}</b><div class="sub">Einstand ${money(einstand)}</div></td>
+      <td class="r ${cls(gebucht)}">${signed(gebucht)}<div class="sub">abgerechnet</div></td>
+      <td class="r ${cls(gv)}"><b>${signed(gv)}</b></td>
+      <td class="r">${warten ? `<span class="neg">${warten} Vorschläge</span>` : '–'}</td>
+    </tr>`;
+  }).join('');
+  ziel.innerHTML = `<div class="panel">
+    <div class="panel-head"><h2>Laufende Fonds</h2>
+      <span class="muted">${laufen.length} Fonds · angelegt im Schnell-Training</span></div>
+    <div class="table-wrap"><table class="tbl">
+      <tr><th>Fonds</th><th class="r">Papiere</th><th class="r">Geld</th><th class="r">im Depot</th>
+        <th class="r">abgerechnet</th><th class="r">G/V</th><th class="r">offen</th></tr>
+      ${zeilen}
+    </table></div>
+    <small class="hint">Ein Fonds besitzt nichts: Seine Agenten kaufen auf deinen Namen, die Stücke stehen
+      oben bei den Positionen. Diese Tafel fasst nur zusammen, was zu welchem Fonds gehört. Zum Anhalten
+      oder Nachsehen auf die Zeile klicken.</small>
+  </div>`;
+  $$('#fondsLauf tr[data-fonds]').forEach(tr => tr.onclick = () => setView('fonds'));
 }
 function bindSymRows(sel) {
   $$(sel + ' tr[data-sym]').forEach(tr => tr.onclick = e => {
