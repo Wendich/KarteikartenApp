@@ -2356,6 +2356,30 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### „Wieso nur so wenige Handel?“ – Lagen ohne Erfahrung (25. Dezember 2026)
+
+**Vom Nutzer gefragt.** Antwort: In einer Marktlage, die beim Lernen nie vorkam, tut der Lerner
+nichts — und zwar nicht, weil Nichtstun sich gelohnt hätte, sondern weil er keine Meinung hat.
+Das steht so im Code: `BoersenQAgent.Einstieg` lässt eine unbesuchte Lage nie als Kaufsignal
+gelten, und `Zug` verlangt für einen Verkauf ausdrücklich `m.Besuche[lage] > 0`. `Beste()` fängt
+bei Handlung 0 (= halten) an und wechselt nur bei *echt* größerem Q-Wert; bei lauter Nullen bleibt
+es bei halten.
+
+Im Lernteil kommt das kaum vor — dort stammen die Lagen aus denselben Kursen. Im Prüfteil oft. Im
+gemeldeten Lauf standen nur 118 der 360 Lagen überhaupt zur Verfügung, und die Handelsquote fiel
+von 43 je 100 Takte (Lernteil) auf 4,3 (Prüfteil) — **ein Zehntel**.
+
+**Gemessen statt behauptet:** `BoersenQAgent.HandlungMitKenntnis` meldet jetzt mit, ob die
+befragte Zeile je besucht wurde; `TrainingLauf.UnbekannteLagen` zählt sie. Im Bericht steht eine
+Karte „Lagen ohne Erfahrung“ und ein Satz, der die geringe Handelszahl einordnet — er trennt
+ausdrücklich die beiden Fälle: *ratlos* (hoher Anteil unbekannter Lagen) gegen *er wollte nicht*
+(niedriger Anteil). Dazu die Mechanik: Bei einer Stufe gibt es je Runde genau einen Kauf, und ein
+Verkaufsanteil unter 100 % braucht mehrere Verkäufe zum vollständigen Ausstieg — „1 Kauf,
+2 Verkäufe“ ist dann eine einzige Runde.
+
+Abhilfe, die der Text nennt: längerer Zeitraum, gröberer Takt oder **kleinere** Rasterweite (die
+fasst mehr Marktzustände zu derselben Lage zusammen, sodass weniger unbekannt bleiben).
+
 ### Warum die Automatik so lange lud – sie lernte 160-mal dasselbe (25. Dezember 2026)
 
 **Vom Nutzer gefragt**, und die Antwort war nicht „zu viele Zeilen“, sondern eine fehlende

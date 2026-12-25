@@ -75,6 +75,9 @@ public sealed partial class BoersenSpiel
     private readonly record struct TrainingLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen,
         int Pausiert = 0,
+        /// <summary>Takte, in denen die Marktlage beim Lernen nie vorkam – dort tut er nichts,
+        /// weil er keine Meinung hat, nicht weil Nichtstun sich gelohnt hätte.</summary>
+        int UnbekannteLagen = 0,
         /// <summary>Wie oft nach einem vollständigen Ausstieg wieder gekauft wurde.</summary>
         int WiederEin = 0,
         /// <summary>Davon: wie oft der Kurs danach noch tiefer stand – der Rückkauf also zu früh kam.</summary>
@@ -146,6 +149,7 @@ public sealed partial class BoersenSpiel
         double spitze = start, rueckschlag = 0;
         var pauseBis = int.MinValue;            // bis zu diesem Takt darf nicht gekauft werden
         var pausiert = 0;                       // wie oft die Pause einen Kauf verhindert hat
+        var unbekannteLagen = 0;                // Takte in einer Lage, die beim Lernen nie vorkam
 
         // ── Ist er zu früh wieder eingestiegen? ──
         // Nach jedem vollständigen Ausstieg wird der erste Rückkauf beobachtet: Stand der Kurs in
@@ -227,7 +231,12 @@ public sealed partial class BoersenSpiel
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
                 {
                     // 1 heißt kaufen – oder nachkaufen, wenn er schon hält (BoersenQAgent.Zug).
-                    var aktion = BoersenQAgent.Handlung(modell, grund, i, haelt, gewinn, kaufFreude);
+                    // „Unbekannt“ heißt: Diese Marktlage kam beim Lernen nie vor. Dann ist Nichtstun
+                    // keine Entscheidung, sondern Ratlosigkeit – und genau das will man wissen,
+                    // wenn im Prüfteil kaum noch gehandelt wird.
+                    var (aktion, unbekannt) = BoersenQAgent.HandlungMitKenntnis(
+                        modell, grund, i, haelt, gewinn, kaufFreude);
+                    if (unbekannt) unbekannteLagen++;
                     var willKaufen = aktion == 1;
                     // Im Sturm wird nicht eingestiegen – das ist der ganze Zweck der Warnung.
                     if (willKaufen && sturm) sturmKaeufe++;
@@ -318,6 +327,7 @@ public sealed partial class BoersenSpiel
         var haltenStueck = (start - Gebuehr(s, start)) / kerzen[von].Close;
         return new TrainingLauf(geld + menge * kerzen[bis - 1].Close, haltenStueck * kerzen[bis - 1].Close,
             rueckschlag, kaeufe, verkaeufe, notbremsen, modelle.Length > 0 ? modelle[^1].Modell.Lagen : 0, pausiert,
+            unbekannteLagen,
             wiederEin, zuFrueh,
             zuFrueh > 0 ? Math.Round(zuFruehSumme / zuFrueh, 2) : 0,
             Math.Round(zuFruehSchlimmst, 2),
@@ -1873,6 +1883,12 @@ public sealed partial class BoersenSpiel
                 // vergleichbar – 698 Handel sagen allein nichts, 698 auf 2622 Takte schon.
                 quote = beste.Lauf.Takte > 0
                     ? Math.Round(100.0 * (beste.Lauf.Kaeufe + beste.Lauf.Verkaeufe) / beste.Lauf.Takte, 1) : 0,
+                // Zum Vergleich mit dem Prüfteil: Hier ist der Anteil fast immer klein, denn die
+                // Lagen stammen aus genau diesen Kursen. Weicht der Prüfteil stark ab, liegt
+                // daran die geringe Handelszahl.
+                unbekannt = beste.Lauf.UnbekannteLagen,
+                unbekanntAnteil = beste.Lauf.Takte > 0
+                    ? Math.Round(100.0 * beste.Lauf.UnbekannteLagen / beste.Lauf.Takte, 1) : 0,
             },
             // Ist er in der Vergangenheit zu früh zurück in den Kurs? Gemessen am Lauf ohne Pause.
             frueh = new
@@ -1905,6 +1921,15 @@ public sealed partial class BoersenSpiel
                 takte = pruef.Takte,
                 quote = pruef.Takte > 0
                     ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,
+                // ── Wieso so wenige Handel? ──
+                // Takte, in denen die Marktlage beim Lernen nie vorkam. Dort ist Nichtstun keine
+                // Entscheidung, sondern Ratlosigkeit: Eine unbekannte Lage zählt weder als
+                // Kaufsignal (BoersenQAgent.Einstieg) noch als Verkaufssignal (Zug prüft
+                // Besuche > 0). Ohne diese Zahl sah man nur „drei Handel“ und konnte nicht
+                // unterscheiden, ob er abwartete oder nichts erkannte.
+                unbekannt = pruef.UnbekannteLagen,
+                unbekanntAnteil = pruef.Takte > 0
+                    ? Math.Round(100.0 * pruef.UnbekannteLagen / pruef.Takte, 1) : 0,
             },
             // ── Die beiden Hälften des Prüfteils ──
             // „such“ ist die, in die die Jagd sehen darf; „schluss“ ist die, die sie nie sieht.

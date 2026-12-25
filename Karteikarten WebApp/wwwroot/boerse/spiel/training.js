@@ -1279,6 +1279,37 @@
      Jede einzelne kostet Gebühr. „Umgeschichtet“ beim Korb ist keine zusätzliche Gebühr, sondern
      eine Teilmenge der Käufe – nämlich die, die aus dem Geld eines Verkaufs bezahlt wurden.
      Die Quote je 100 Takte macht zwei Läufe erst vergleichbar: 698 Handel sagen allein nichts. */
+  /* Wieso handelt er so selten?
+
+     Die häufigste Antwort steht nicht in den Gebühren, sondern in den Lagen: Der Lerner kennt 360
+     Marktlagen, hat beim Lernen aber nur die gesehen, die im Lernteil vorkamen. Eine Lage ohne
+     Erfahrung zählt für ihn weder als Kauf- noch als Verkaufssignal – er tut dann nichts, nicht
+     weil Nichtstun sich gelohnt hätte, sondern weil er keine Meinung hat. Im Prüfteil ist dieser
+     Anteil oft viel höher als im Lernteil, und genau das erklärt den Einbruch der Handelszahl. */
+  function wenigHandelSatz(a) {
+    if (!a.takte) return '';
+    const anteil = a.unbekanntAnteil || 0;
+    const wenig = a.quote < 8;
+    if (anteil < 15 && !wenig) return '';
+    const teile = [];
+    if (anteil >= 15) teile.push(`In <b>${p1(anteil)} %</b> der Takte
+      (${nf(0).format(a.unbekannt)} von ${nf(0).format(a.takte)}) stand der Markt in einer Lage, die
+      beim Lernen <b>nie vorkam</b>. Dort tut er nichts – nicht weil Abwarten sich gelohnt hätte,
+      sondern weil er zu dieser Lage keine Erfahrung hat. Eine unbekannte Lage zählt weder als
+      Kauf- noch als Verkaufssignal.`);
+    if (wenig && anteil < 15) teile.push(`Die Handelszahl ist niedrig, aber nicht aus Ratlosigkeit:
+      Nur ${p1(anteil)} % der Takte lagen in einer Lage ohne Erfahrung. Er wollte schlicht nicht
+      handeln.`);
+    if (wenig) teile.push(`Dazu kommt die Mechanik: Bei <b>einer</b> Stufe gibt es je Runde genau
+      einen Kauf, und ein Verkaufsanteil unter 100 % braucht mehrere Verkäufe, um ganz
+      herauszukommen. „1 Kauf, 2 Verkäufe“ ist dann eine einzige vollständige Runde.`);
+    if (anteil >= 15) teile.push(`Dagegen hilft: ein <b>längerer Zeitraum</b> (mehr Lagen werden
+      gelernt), ein <b>gröberer Takt</b>, oder eine <b>kleinere Rasterweite</b> – die fasst mehr
+      Marktzustände zu derselben Lage zusammen, sodass weniger davon unbekannt bleiben.`);
+    return `<p class="muted" style="margin:8px 0 0"><b>Wieso so wenige Handel?</b>
+      ${teile.join(' ')}</p>`;
+  }
+
   function gebuehrenSatz(a, r) {
     if (!a.takte || !(a.kaeufe + a.verkaeufe)) return '';
     const anteil = a.gebuehrenAnteil || 0;
@@ -1369,12 +1400,17 @@
         ${a.gebuehren && (a.kaeufe + a.verkaeufe) > 0
           ? karte('Je Ausführung', money(a.gebuehren / (a.kaeufe + a.verkaeufe), r.waehrung),
             'Gebühr im Schnitt') : ''}
+        ${a.unbekanntAnteil > 0 ? karte('Lagen ohne Erfahrung',
+          p1(a.unbekanntAnteil) + ' %',
+          `${nf(0).format(a.unbekannt)} von ${nf(0).format(a.takte)} Takten nie gelernt`,
+          a.unbekanntAnteil >= 50 ? 'neg' : a.unbekanntAnteil >= 20 ? '' : 'pos') : ''}
         ${karte('Notbremse gezogen', nf(0).format(a.notbremsen), a.notbremsen ? 'Verlustgrenze hat gegriffen' : 'nie nötig')}
         ${r.pause > 0 ? karte('Pause nach dem Ausstieg', `${nf(0).format(r.pause)} Takte`,
           a.pausiert ? `hat ${nf(0).format(a.pausiert)} Käufe verhindert` : 'hat nie gegriffen') : ''}
         ${extra}
       </div>
       ${gebuehrenSatz(a, r)}
+      ${wenigHandelSatz(a)}
       ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
       ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}
       ${titel.startsWith('Prüfteil') ? gewichteBlock(r) : ''}`;

@@ -472,6 +472,28 @@ public static class BoersenQAgent
         Lage(grund, i, haelt, gewinnPct) is int lage ? Zug(m, lage, haelt, kaufFreude) : 0;
 
     /// <summary>
+    /// Wie <see cref="Handlung"/>, sagt aber zusätzlich, ob er diese Lage beim Lernen <b>je gesehen
+    /// hat</b>.
+    ///
+    /// <para>Das ist die Antwort auf „wieso handelt er im Prüfteil kaum noch?“. Eine Lage ohne
+    /// Besuche ist für ihn kein Signal – weder zum Kaufen (siehe <see cref="Einstieg"/>) noch zum
+    /// Verkaufen (siehe <see cref="Zug"/>, dort steht <c>m.Besuche[lage] &gt; 0</c>). Er tut dann
+    /// nichts, nicht weil Nichtstun sich gelohnt hätte, sondern weil er keine Meinung hat.</para>
+    ///
+    /// <para>Im Lernteil kommt das kaum vor – dort stammen die Lagen ja aus denselben Kursen. Im
+    /// Prüfteil dagegen oft, und bis zum 25.12.2026 stand davon nirgends eine Zahl: Man sah nur
+    /// „drei Handel“ und konnte nicht unterscheiden, ob er abwartete oder ratlos war.</para>
+    /// </summary>
+    public static (int Aktion, bool Unbekannt) HandlungMitKenntnis(BoersenQModell m, BoersenGrundlage grund,
+        int i, bool haelt, double gewinnPct, double kaufFreude = 0)
+    {
+        if (Lage(grund, i, haelt, gewinnPct) is not int lage) return (0, true);
+        // Gefragt wird dieselbe Zeile, die Zug() befragt: beim Einstieg die Lage „kein Bestand“.
+        var gefragt = haelt ? lage : lage - lage % LagenJeBild;
+        return (Zug(m, lage, haelt, kaufFreude), m.Besuche[gefragt] == 0);
+    }
+
+    /// <summary>
     /// <b>Die</b> Entscheidungsregel – eine Stelle für Motor, Probelauf, Training, Korb und Mischer.
     ///
     /// <para><b>Ohne Bestand</b> gibt es nur zwei Möglichkeiten, einsteigen oder draußen bleiben;
