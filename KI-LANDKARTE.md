@@ -2165,6 +2165,32 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Rückwirkend prüfen: der Fächer, und warum er keinen Sieger kennt (25. Dezember 2026)
+
+Feld 11 („Gleich mehrmals rückwirkend prüfen“) hat eine dritte Stufe: **„an, und mit mehreren
+Einteilungen prüfen“**. Sie rechnet die rückwirkende Prüfung acht Mal – ein Kreuz, kein Raster:
+die Fensterzahl von 2 bis 6 bei der eingestellten Rundenzahl, die Rundenzahl von 1 bis 4 bei der
+eingestellten Fensterzahl. Ein volles Raster wären zwanzig Läufe, und der zweite Nutzen jedes
+weiteren ist klein.
+
+**Hier wird nichts gesucht, und es gibt keinen Sieger – mit Absicht.** Die Fensterzahl ist keine
+Stellschraube des Agenten, sondern die Einstellung des Messgeräts. Wer unter acht Prüfverfahren das
+günstigste aussucht und dessen Zahl hinschreibt, hat nicht gemessen, sondern ausgewählt, und zwar
+ausgerechnet an der Zahl, die das rückwirkende Prüfen überhaupt erst glaubwürdig machen soll. Wenn
+hier jemals ein „bestes Fenster“ eingebaut wird, ist das kein Ausbau, sondern die Zerstörung des
+einzigen ehrlichen Maßes im Börsenspiel.
+
+Der Nutzen ist ein anderer: Die Tafel zeigt die **Spannweite** des Abstands zum bloßen Halten über
+alle acht Prüfungen. Bleibt er durchweg positiv, hängt das Urteil nicht an der Einteilung. Wechselt
+er das Vorzeichen, trug das erste Ergebnis nicht – gemessen war dann die Einteilung, nicht das
+Papier. Genau das steht auch unter der Tafel.
+
+**Außerdem:** Der Schalter in Feld 11 wirkte bisher nur nach dem gewöhnlichen Training. Wer die
+**Automatik** drückte, bekam die rückwirkende Prüfung schlicht nicht, ohne dass irgendwo stand
+warum. Beide laufen jetzt über dieselbe Stelle (`weiterAnschluss()` in `training.js`). Beim Korb
+gibt es die rückwirkende Prüfung weiterhin nicht.
+
+
 ## Korb: warum „Nur der Stärkste“ nicht mehr automatisch gewinnt (25. Dezember 2026)
 
 Ein Nutzer meldete ein Korb-Ergebnis, das nicht stimmen konnte: „Nur der Stärkste“ gewann die

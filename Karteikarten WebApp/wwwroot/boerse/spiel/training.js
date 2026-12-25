@@ -165,12 +165,21 @@
             <select id="trWeiterAn">
               <option value="0" selected>aus – nur das gewöhnliche Training</option>
               <option value="1">an – im Anschluss automatisch</option>
+              <option value="2">an, und mit mehreren Einteilungen prüfen</option>
             </select>
             <small class="hint">Der Prüfteil des gewöhnlichen Trainings ist <b>eine</b> Stichprobe. Steht
               dieser Schalter auf „an“, wird nach dem Training sofort der Zeitraum in mehrere Fenster
               geschnitten und Fenster für Fenster geprüft – dieselbe Rechnung wie der Knopf „Mehrmals
               rückwirkend trainieren“ unten am Ergebnis, nur ohne zweites Drücken. Das dauert ein
-              Vielfaches; bei einem Korb geht es nicht.</small></label>
+              Vielfaches; bei einem Korb geht es nicht. Gilt auch für die <b>Automatik</b>: Steht der
+              Schalter auf „an“, wird im Anschluss an die Automatik geprüft.<br><br>
+              <b>„Mit mehreren Einteilungen“</b> rechnet die Prüfung acht Mal – die Fensterzahl von 2 bis 6
+              und die Rundenzahl von 1 bis 4 – und stellt die Ergebnisse nebeneinander. Es wird dabei
+              <b>nicht</b> die beste Einteilung gesucht und es gibt keinen Sieger: Die Fensterzahl ist
+              keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts, und wer sich davon
+              die günstigste aussucht, hat nicht gemessen, sondern ausgewählt. Der Nutzen ist ein anderer:
+              Du siehst, ob das Urteil überhaupt trägt oder nur an der Einteilung hing. Das dauert
+              entsprechend acht Mal so lange.</small></label>
           <label class="field"><span>Wie gründlich?</span>
             <div class="input-row">
               <input id="trWeiterFenster" type="text" inputmode="numeric" value="4" style="max-width:4.5rem">
@@ -208,6 +217,7 @@
     </div>
     <div id="trVerlauf"></div>
     <div id="trAnalyseErgebnis"></div>
+    <div id="trFaecher"></div>
     <div id="trErgebnis"></div>`;
 
     waehlen();
@@ -517,6 +527,7 @@
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const korb = mehrere();
     const takteSuchen = !korb && !!($('#trTakteSuchen') && $('#trTakteSuchen').checked);
+    let fertig = false;
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
@@ -556,6 +567,7 @@
       }
       autoUebernehmen(r.automatik.gewaehlt);
       verlaufMerken(r.training, korb, true);
+      fertig = !korb;
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
@@ -563,6 +575,9 @@
       $('#trStart2').disabled = false;
       $('#trAuto').disabled = false;
     }
+    // Wie nach dem gewöhnlichen Training – und aus demselben Grund erst nach dem „finally“.
+    // Beim Korb gibt es die rückwirkende Prüfung nicht, deshalb nur beim Einzelpapier.
+    if (fertig) await weiterAnschluss();
   }
 
   /// Die gefundene Einstellung ins Formular schreiben. Nur die vier gesuchten Felder – Zeitraum,
@@ -681,7 +696,7 @@
     }
     // Der Schalter aus Feld 10: gleich weiterrechnen. Erst hier, nach dem „finally“ – vorher steht
     // T.laeuft noch auf true und das Weitertraining würde sich selbst abweisen.
-    if (fertig && $('#trWeiterAn')?.value === '1') await weiterTraining();
+    if (fertig) await weiterAnschluss();
   }
 
   /* ───────── Korb: mehrere Wertpapiere auf einmal ─────────
@@ -1117,6 +1132,30 @@
   const weiterZahl = (wahl, standard, unten, oben) =>
     Math.round(Math.min(oben, Math.max(unten, parseNum($(wahl)?.value) || standard)));
 
+  /// Was nach einem fertigen Einzel-Training folgt, je nach Schalter in Feld 11. Steht an einer
+  /// Stelle, damit das gewöhnliche Training und die Automatik sich gleich verhalten – vorher kannte
+  /// nur das gewöhnliche Training den Schalter, und wer die Automatik drückte, bekam die
+  /// rückwirkende Prüfung schlicht nicht, ohne dass irgendwo stand warum.
+  async function weiterAnschluss() {
+    const wahl = $('#trWeiterAn')?.value;
+    if (wahl === '1') await weiterTraining();
+    else if (wahl === '2') await weiterFaecher();
+  }
+
+  /// Eine einzelne rückwirkende Prüfung. Die Einstellung kommt aus dem Training, das gerade
+  /// gelaufen ist – nur Fenster und Runden werden von außen bestimmt.
+  function weiterAnfrage(fenster, runden) {
+    const r = T.ergebnis;
+    return api.post('/api/agent/weitertraining', {
+      symbol: r.symbol, jahre: T.jahre, takt: T.takt,
+      start: r.start, einsatz: r.einsatz * r.stufen,
+      verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
+      lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
+      kauffreude: r.kaufFreude ?? kaufFreude(),
+      runden, fenster,
+    });
+  }
+
   async function weiterTraining() {
     const r = T.ergebnis;
     if (!r || T.laeuft) return;
@@ -1126,15 +1165,7 @@
       Für jedes Fenster wird neu gesucht und geprüft. Das dauert ein Vielfaches des gewöhnlichen
       Trainings.</p></div>`;
     try {
-      const w = await api.post('/api/agent/weitertraining', {
-        symbol: r.symbol, jahre: T.jahre, takt: T.takt,
-        start: r.start, einsatz: r.einsatz * r.stufen,
-        verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
-        lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
-        kauffreude: r.kaufFreude ?? kaufFreude(),
-        runden: weiterZahl('#trWeiterRunden', 2, 1, 4),
-        fenster: weiterZahl('#trWeiterFenster', 4, 2, 6),
-      });
+      const w = await weiterAnfrage(weiterZahl('#trWeiterFenster', 4, 2, 6), weiterZahl('#trWeiterRunden', 2, 1, 4));
       T.weiter = w;
       weiterZeigen(w);
     } catch (e) {
@@ -1143,6 +1174,113 @@
       T.laeuft = false;
       if ($('#trWeiter')) $('#trWeiter').disabled = false;
     }
+  }
+
+  /* ───────── Mehrere Fenster- und Rundenzahlen: ein Fächer, keine Suche ─────────
+
+     Hier wird ausdrücklich **nicht** die beste Fenster- oder Rundenzahl gesucht, und das Ergebnis
+     kennt keinen Sieger. Der Grund ist nicht Bequemlichkeit, sondern dass die Suche das Ergebnis
+     wertlos machen würde: Die Fensterzahl ist keine Stellschraube des Agenten, sondern die
+     Einstellung des Messgeräts. Wer unter neun Prüfverfahren das günstigste aussucht und dessen
+     Zahl hinschreibt, hat nicht gemessen, sondern ausgewählt – und zwar an genau der Zahl, die das
+     ganze rückwirkende Prüfen überhaupt erst glaubwürdig machen soll.
+
+     Wofür es dann gut ist: zu sehen, **woran das Urteil hängt**. Stehen bei allen Fensterzahlen
+     ähnliche Werte, trägt das Urteil. Kippt es zwischen „in 4 von 4 Fenstern vorn“ und „in 1 von 6“,
+     war die ursprüngliche Zahl ein Zufall der Einteilung und sagt über das Papier nichts.
+
+     Gerechnet wird ein Kreuz, kein Raster: einmal die Fensterzahl von 2 bis 6 bei der eingestellten
+     Rundenzahl, einmal die Rundenzahl von 1 bis 4 bei der eingestellten Fensterzahl. Das sind acht
+     Durchläufe statt der zwanzig eines vollen Rasters, und der zweite Nutzen jedes weiteren ist
+     klein – beide Reihen zusammen zeigen schon, ob eine der zwei Zahlen das Urteil trägt. */
+  async function weiterFaecher() {
+    const r = T.ergebnis;
+    if (!r || T.laeuft) return;
+    const fGew = weiterZahl('#trWeiterFenster', 4, 2, 6);
+    const rGew = weiterZahl('#trWeiterRunden', 2, 1, 4);
+    const plan = [];
+    for (let f = 2; f <= 6; f++) plan.push({ fenster: f, runden: rGew, reihe: 'Fenster' });
+    for (let rd = 1; rd <= 4; rd++) if (rd !== rGew) plan.push({ fenster: fGew, runden: rd, reihe: 'Runden' });
+
+    T.laeuft = true;
+    if ($('#trWeiter')) $('#trWeiter').disabled = true;
+    const fertig = [];
+    try {
+      for (let i = 0; i < plan.length; i++) {
+        faecherZeigen(fertig, plan, i, fGew, rGew);
+        const w = await weiterAnfrage(plan[i].fenster, plan[i].runden);
+        // Der Server darf die Fensterzahl kürzen, wenn die Kurse nicht reichen – dann steht in
+        // w.fenster eine andere Zahl als angefragt. Gezeigt wird, was wirklich gerechnet wurde.
+        fertig.push({ ...plan[i], fenster: w.fenster, besser: w.besser, mittel: w.mittel });
+        // Die eingestellte Kombination ist die, mit der weitergearbeitet wird – sie bekommt
+        // zusätzlich die gewohnte ausführliche Tafel.
+        if (plan[i].fenster === fGew && plan[i].runden === rGew) { T.weiter = w; weiterZeigen(w); }
+      }
+      faecherZeigen(fertig, plan, plan.length, fGew, rGew);
+    } catch (e) {
+      faecherZeigen(fertig, plan, plan.length, fGew, rGew, e.message);
+    } finally {
+      T.laeuft = false;
+      if ($('#trWeiter')) $('#trWeiter').disabled = false;
+    }
+  }
+
+  /// Die Fächer-Tafel. Wächst mit – nach jedem fertigen Durchlauf neu gezeichnet, damit man bei
+  /// acht Läufen nicht minutenlang auf ein leeres Feld schaut.
+  function faecherZeigen(fertig, plan, bisher, fGew, rGew, fehler) {
+    const ziel = $('#trFaecher');
+    if (!ziel) return;
+    const lauf = bisher < plan.length
+      ? `<p class="muted">Läuft: ${bisher + 1} von ${plan.length} – gerade ${plan[bisher].fenster} Fenster,
+         ${plan[bisher].runden} Runden. Jeder Durchlauf ist eine vollständige rückwirkende Prüfung.</p>`
+      : '';
+    const reihe = (titel, zeilen) => !zeilen.length ? '' : `
+      <h3 class="probe-h3">${esc(titel)}</h3>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Fenster</th><th>Runden</th><th class="r">vorn in</th><th class="r">Ø gegen Halten</th></tr>
+        ${zeilen.map(x => `<tr${x.fenster === fGew && x.runden === rGew ? ' class="gewaehlt"' : ''}>
+          <td>${nf(0).format(x.fenster)}${x.fenster === fGew && x.runden === rGew ? ' ✓' : ''}</td>
+          <td>${nf(0).format(x.runden)}</td>
+          <td class="r">${nf(0).format(x.besser)} von ${nf(0).format(x.fenster)}</td>
+          <td class="r ${klasse(x.mittel)}">${proz(x.mittel)}<br>
+            <span class="muted">Prozentpunkte</span></td></tr>`).join('')}
+      </table></div>`;
+
+    // Das eigentliche Urteil steht nicht in einer einzelnen Zeile, sondern in der Spannweite.
+    let schluss = '';
+    if (fertig.length > 1) {
+      const werte = fertig.map(x => x.mittel);
+      const tief = Math.min(...werte);
+      const hoch = Math.max(...werte);
+      const alleVorn = fertig.every(x => x.besser * 2 > x.fenster);
+      const alleHinten = fertig.every(x => x.besser * 2 <= x.fenster);
+      schluss = `<p class="muted" style="margin:10px 0 0"><b>Was das zusammen sagt:</b> Der Abstand zum
+        bloßen Halten liegt über alle ${nf(0).format(fertig.length)} Prüfungen zwischen ${proz(tief)} und
+        ${proz(hoch)} Prozentpunkten. ${
+        tief > 0 ? 'Er bleibt in jeder Einteilung positiv – das Urteil hängt also nicht daran, wie man schneidet.'
+        : hoch < 0 ? 'Er bleibt in jeder Einteilung negativ – auch das ist ein klares Urteil, nur das andere.'
+        : 'Er wechselt das Vorzeichen, je nachdem wie man schneidet. Dann trägt das Ergebnis nicht: Was die '
+          + 'erste Prüfung gesagt hat, war die Einteilung und nicht das Papier.'}${
+        alleVorn ? ' In jeder Prüfung lag der Lerner in der Mehrzahl der Fenster vorn.'
+        : alleHinten ? ' In keiner einzigen Prüfung lag er in der Mehrzahl der Fenster vorn.' : ''}</p>`;
+    }
+
+    ziel.innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>Mehrere Einteilungen geprüft</h2>
+        <span class="muted">${nf(0).format(fertig.length)} von ${nf(0).format(plan.length)} gerechnet</span></div>
+      ${fehler ? `<p class="neg">Abgebrochen: ${esc(fehler)}</p>` : lauf}
+      ${reihe('Fensterzahl durchvariiert (Runden ' + rGew + ')', fertig.filter(x => x.reihe === 'Fenster'))}
+      ${reihe('Rundenzahl durchvariiert (Fenster ' + fGew + ')', fertig.filter(x => x.reihe === 'Runden'))}
+      ${schluss}
+      <small class="hint" style="display:block;margin-top:10px">Hier wird <b>nicht</b> die beste Fenster-
+        oder Rundenzahl gesucht, und es gibt keinen Sieger. Das wäre der größte Fehler, den man an dieser
+        Stelle machen kann: Die Fensterzahl ist keine Stellschraube des Agenten, sondern die Einstellung
+        des Messgeräts. Wer unter acht Prüfverfahren das günstigste aussucht und dessen Zahl hinschreibt,
+        hat nicht gemessen, sondern ausgewählt – ausgerechnet an der Zahl, die das rückwirkende Prüfen
+        glaubwürdig machen soll. Die Tafel ist dazu da, zu sehen, <b>woran das Urteil hängt</b>. Das ✓
+        steht bei der Einteilung, die du oben eingestellt hast; nur deren ausführliche Tafel steht
+        darüber.</small>
+    </div>`;
   }
 
   function weiterZeigen(w) {
