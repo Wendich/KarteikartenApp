@@ -2356,6 +2356,34 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Die Stufenzahl galt nur halb (25. Dezember 2026)
+
+Nachtrag zum Formularfeld von vorhin: `TrainingStufen = 4` stand noch an sechs Stellen, an denen
+die **eingegebene** Zahl gelten muss. Die Folge war ein Lauf, der sich selbst widersprach – wer 2
+eintrug, bekam eine Gebührenschätzung für halbe Stufen und ein Spiel mit Vierteln.
+
+* `KorbGrundlage.TeilEinsatz` teilte durch 4, während die Kursanalyse im selben Lauf schon mit der
+  Eingabe rechnete. Die Klasse hat jetzt ein `Stufen`-Feld, das beim Anlegen gesetzt wird.
+* Drei weitere Korb-Stellen rechneten den Betrag je Stufe mit der 4 aus (`g.Stufen`, bzw. beim
+  Ergebnis `x.F.Stufen`, weil dort die **gefundene** Zahl gilt).
+* **`TrainingLernteil` wog die Gedächtnisse mit vier Stufen ab.** `g.Einsatz` ist der Betrag *je
+  Stufe* und schon mit der Eingabe gerechnet – bei einer Eingabe von 2 kamen also doppelt so viele
+  Euro in den Markt wie gewollt, und das Gedächtnis wurde unter Bedingungen ausgesucht, unter denen
+  danach nie gehandelt wurde. Das war der schwerste der sechs.
+* Zwei Rückfallwerte in `TrainingAuswerten` fielen auf 4 statt auf die Eingabe zurück.
+
+### Takt-Listen anderswo nachgezogen (25. Dezember 2026)
+
+`agent.js` entschied mit `/^(2h|4h|12h|2d|3d)$/`, ob der Hinweis „gezählt werden Kerzen, nicht
+Uhrzeit“ erscheint. Seit der Takt-Leiter fehlte er genau bei den neuen Halbstundenstufen. Jetzt
+umgekehrt gefragt: Alles, was **keine Grundkerze** ist (`5m|15m|60m|1d|1wk|1mo`), entsteht durch
+Zusammenfassen und bekommt den Hinweis.
+
+`autosaetze.js` kannte sechs Takte, jetzt zehn (15m, 60m, 2h, 4h, 12h, 1d, 2d, 3d, 1wk, 1mo). Die
+halben Stunden stehen dort bewusst **nicht**: Sie entstehen aus 15-Minuten-Kerzen, die es nur für
+knapp zwei Monate gibt – zu wenig Geschichte für einen Satz, der dauerhaft laufen soll. Die Liste
+meldete einen unbekannten Takt schon vorher als Anmerkung, verschluckte ihn also nicht.
+
 ### Feld 5 „Wie viel Geld darf er einsetzen?“ ist entfallen (25. Dezember 2026)
 
 Es war fast immer dieselbe Zahl wie das Startguthaben, und die Einsatzhöhe sucht das Training

@@ -1420,8 +1420,12 @@ public sealed partial class BoersenSpiel
             .Select(k => k with { Lauf = TrainingLernteil(g, e, k.Q, e.PauseEin < 0 ? g.Analyse.PauseTakte : e.PauseEin) })
             .OrderByDescending(k => k.Lauf.Endwert)];
 
+    // e.Stufen, nicht die feste Vier: g.Einsatz ist der Betrag JE STUFE und wurde schon mit der
+    // eingegebenen Stufenzahl ausgerechnet. Mit vier Stufen gespielt kämen bei einer Eingabe von
+    // 2 doppelt so viele Euro in den Markt wie gewollt – und das Gedächtnis würde unter
+    // Bedingungen ausgesucht, unter denen danach nie gehandelt wird.
     private TrainingLauf TrainingLernteil(TrainingGrundlage g, TrainingStellung e, BoersenQLernen q, int pause) =>
-        TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, q, g.Start, g.Einsatz, TrainingStufen, e.Verlust,
+        TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, q, g.Start, g.Einsatz, e.Stufen, e.Verlust,
             g.Meta.Type ?? "", g.Takt.MaxLernen, e.VerkaufAnteil, g.Grund, pause, g.Analyse.DipTakte,
             e.KaufFreude, g.Tabellen(q));
 
@@ -1499,7 +1503,9 @@ public sealed partial class BoersenSpiel
         var halten = 0;
         // Die Sturmwarnung – kommt aus der Feinsuche.
         var sturm = (Faktor: 0.0, Raus: false, Name: "keine");
-        var stufen = TrainingStufen;
+        // Rückfallwert ist die eingegebene Stufenzahl, nicht die feste Vier – falls die Stufensuche
+        // gar keinen Kandidaten gefunden hat, gilt, was im Formular steht.
+        var stufen = e.Stufen;
         // Die Pause: entweder die eingestellte Zahl oder der aus den Kursen gemessene Vorschlag.
         var pause = e.PauseEin < 0 ? analyse.PauseTakte : e.PauseEin;
 
@@ -1530,7 +1536,7 @@ public sealed partial class BoersenSpiel
         grund = g.Raster(rasterWeite);
         // Die gefundene Stufenzahl. Sie steht nicht nur im Ergebnis, sie gilt auch für den
         // Prüflauf – sonst prüfte er einen anderen Agenten als den gefundenen.
-        stufen = stufenSieger?.Stufen ?? TrainingStufen;
+        stufen = stufenSieger?.Stufen ?? e.Stufen;
         var mitnahme = stufenSieger?.Mitnahme ?? default;
         // Auch Pause und Kauffreude kommen jetzt aus der Suche, nicht mehr aus der Eingabe allein.
         if (stufenSieger is { } ss)

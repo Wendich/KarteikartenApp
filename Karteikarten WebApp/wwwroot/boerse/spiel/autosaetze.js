@@ -30,8 +30,14 @@
 
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'],
     [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
-  const TAKTE = [['60m', '1 Stunde'], ['4h', '4 Stunden'], ['12h', '12 Stunden'],
-    ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']];
+  // Sechs Takte waren es bis zum 25.12.2026; es fehlten die, die das Schnell-Training längst
+  // kennt. Die halben Stunden (30m, 90m, …) stehen bewusst NICHT hier: Sie entstehen aus
+  // 15-Minuten-Kerzen, und die gibt es nur für die letzten knapp zwei Monate – für einen Satz,
+  // der dauerhaft laufen soll, ist das zu wenig Geschichte. Wer sie braucht, nimmt das
+  // Schnell-Training mit eigener Zahl.
+  const TAKTE = [['15m', '15 Minuten'], ['60m', '1 Stunde'], ['2h', '2 Stunden'],
+    ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'],
+    ['3d', '3 Tage'], ['1wk', '1 Woche'], ['1mo', '1 Monat']];
   const RASTER = [
     ['', 'automatisch – das feinste, das in ein paar Sekunden durchläuft'],
     ['grob', 'grob – ein paar tausend Pläne, sofort fertig'],

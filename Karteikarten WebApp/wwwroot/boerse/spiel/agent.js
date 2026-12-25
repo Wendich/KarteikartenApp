@@ -1523,7 +1523,11 @@
           ? 'Eigene Zahl in Stunden (1 bis 72). Der Server fasst dafür Stundenkerzen zusammen.'
           : 'Eigene Zahl in Börsentagen (1 bis 90). Der Server fasst dafür Tageskerzen zusammen.')
         : (TAKT_OPTIONEN.find(x => x[0] === sel.value) || ['', ''])[1];
-      if (eigen || /^(2h|4h|12h|2d|3d)$/.test(sel.value))
+      // Der Hinweis gehört zu JEDEM zusammengefassten Takt, nicht zu einer Handvoll aufgezählter.
+      // Hier stand bis zum 25.12.2026 /^(2h|4h|12h|2d|3d)$/ – seit der Takt-Leiter mit ihren
+      // Halbstundenstufen (30m bis 1110m) fehlte der Hinweis genau dort, wo er am nötigsten ist.
+      // Grundkerzen sind 5m, 15m, 60m, 1d, 1wk und 1mo; alles andere entsteht durch Zusammenfassen.
+      if (eigen || !/^(5m|15m|60m|1d|1wk|1mo)$/.test(sel.value))
         info.textContent += ' Gezählt werden Kerzen, nicht Uhrzeit: Bei Aktien dauert ein Börsentag nur gut '
           + 'sechs Stunden, „alle 4 Stunden“ heißt dort also knapp zweimal am Tag. Bei Kryptowährungen stimmt es auf die Stunde.';
       if (beiWechsel) beiWechsel();

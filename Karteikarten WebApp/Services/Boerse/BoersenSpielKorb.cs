@@ -59,9 +59,17 @@ public sealed partial class BoersenSpiel
         public required int Grenze { get; init; }
         public required List<string> Hinweise { get; init; }
 
+        /// <summary>
+        /// Auf wie viele Stufen der Einsatz verteilt wird – die Zahl aus dem Formular, nicht mehr
+        /// die feste Vier. Hier stand bis zum 25.12.2026 <c>TrainingStufen</c>, während die
+        /// Kursanalyse im selben Lauf schon mit der eingegebenen Zahl rechnete: Wer 2 eintrug,
+        /// bekam eine Gebührenschätzung für halbe Stufen und ein Spiel mit Vierteln.
+        /// </summary>
+        public int Stufen { get; init; } = TrainingStufen;
+
         /// <summary>Was ein Papier bekäme, wenn das Geld gleich verteilt wird.</summary>
         public double TeilStart => Start / Papiere.Length;
-        public double TeilEinsatz => Math.Max(1, Math.Round(Gesamt / Papiere.Length / TrainingStufen, 2));
+        public double TeilEinsatz => Math.Max(1, Math.Round(Gesamt / Papiere.Length / Stufen, 2));
 
         // Ein Takt für das Neulernen, vom Beginn bis zum Ende der Achse: So sind die Tabellen, mit
         // denen das Gedächtnis ausgesucht wird, genau die, mit denen danach auch gehandelt wird.
@@ -185,6 +193,7 @@ public sealed partial class BoersenSpiel
         {
             S = s, Start = start, Gesamt = gesamt, Takt = takt, Papiere = papiere,
             Achse = achse, Beginn = beginn, Grenze = grenze, Hinweise = hinweise,
+            Stufen = stufenZahl,
         };
     }
 
@@ -316,7 +325,7 @@ public sealed partial class BoersenSpiel
             // Jetzt nach Höhe UND Rasterweite gruppiert: An beiden hängen die gelernten Tabellen.
             foreach (var gruppe in plan.GroupBy(f => (Math.Round(f.Faktor, 4), Math.Round(f.RasterWeite, 4))))
             {
-                var teil = Math.Max(1, Math.Round(g.Gesamt * gruppe.Key.Item1 / papiere.Length / TrainingStufen, 2));
+                var teil = Math.Max(1, Math.Round(g.Gesamt * gruppe.Key.Item1 / papiere.Length / g.Stufen, 2));
                 var rw = gruppe.Key.Item2;
                 for (var p = 0; p < papiere.Length; p++)
                 {
@@ -487,7 +496,7 @@ public sealed partial class BoersenSpiel
             .Select(x => (x.Item1, x.Item2, Streng(x))).ToArray();
         // Die Papiere stehen jetzt auf den Tabellen der zuletzt gerechneten Höhe – für die
         // Gewinnerhöhe zurückstellen, sonst liefe der Prüfteil mit fremden Tabellen.
-        var besteHoehe = Math.Max(1, Math.Round(g.Gesamt * sortiert[0].Item1.Faktor / papiere.Length / TrainingStufen, 2));
+        var besteHoehe = Math.Max(1, Math.Round(g.Gesamt * sortiert[0].Item1.Faktor / papiere.Length / g.Stufen, 2));
         var besteWeite = sortiert[0].Item1.RasterWeite;
         for (var p = 0; p < papiere.Length; p++)
         {
@@ -903,7 +912,7 @@ public sealed partial class BoersenSpiel
                 profil = x.F.Profil,
                 profilName = x.F.ProfilName,
                 gedaechtnis = $"Korb · {x.F.BremsName}",
-                einsatz = Math.Round(g.Gesamt * x.F.Faktor / papiere.Length / TrainingStufen, 2),
+                einsatz = Math.Round(g.Gesamt * x.F.Faktor / papiere.Length / x.F.Stufen, 2),
                 faktor = Math.Round(x.F.Faktor, 3),
                 bremse = x.F.BremsName,
                 verkaufAnteil = x.F.VerkaufAnteil,
