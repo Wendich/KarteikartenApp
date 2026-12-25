@@ -346,9 +346,20 @@ public sealed partial class BoersenSpiel
         }
         Laufen(grob);
 
+        // Dieselbe Regel wie beim einzelnen Papier (BoersenSpielTraining.StufenStart): Das
+        // Startguthaben WÄCHST mit der Einsatzhöhe mit, aber es SCHRUMPFT nicht mit ihr.
+        //
+        // Nach oben muss es mitwachsen, sonst könnte eine große Stufe gar nicht bezahlt werden und
+        // der Vergleich wäre unfair. Nach unten gibt es keinen solchen Grund: Wer kleinere Stufen
+        // setzt, braucht deswegen nicht weniger Geld auf dem Konto. Hier wurde es trotzdem
+        // geschrumpft, und deshalb stand im Bericht eines Korbs ein Startguthaben wie
+        // „6.614,06 €“, obwohl 10.000 € eingetippt waren – bei jedem Lauf ein anderes, weil der
+        // Faktor jedes Mal ein anderer war.
+        static double KorbStart(double start, double faktor) => faktor <= 1 ? start : start * faktor;
+
         static double Ertr(KorbGrundlage g, KorbFein f, BoersenKorbLauf.KorbLauf l)
         {
-            var start = g.Start * f.Faktor;
+            var start = KorbStart(g.Start, f.Faktor);
             return start > 0 ? (l.Endwert / start - 1) * 100 : 0;
         }
         // Gewertet wird die schlechtere aus ganzem Lernteil und mittlerem Drittel.
@@ -645,8 +656,10 @@ public sealed partial class BoersenSpiel
         var kaufFreude = fein.KaufFreude >= 0 ? fein.KaufFreude : e.KaufFreude;
         var verlust = fein.Verlust;
         var verkaufAnteil = fein.VerkaufAnteil;
+        // Der Einsatz folgt dem Faktor in beide Richtungen – das ist ja die gesuchte Größe.
+        // Das Startguthaben nur nach oben, siehe KorbStart in der Feinsuche.
         gesamt = Math.Round(gesamt * fein.Faktor, 2);
-        start = Math.Round(start * fein.Faktor, 2);
+        start = fein.Faktor <= 1 ? start : Math.Round(start * fein.Faktor, 2);
         var stufenZahl = fein.Stufen;
         teilEinsatz = Math.Max(1, Math.Round(gesamt / papiere.Length / stufenZahl, 2));
         var nichtVergleichbar = wahl.NichtVergleichbar;

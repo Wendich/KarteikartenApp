@@ -730,6 +730,10 @@
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
+    // Auch die Tafel der mehrfachen Einteilungen: Sie wurde bisher nie geleert und blieb nach
+    // einem Lauf stehen. Danach las man die Meldung des ALTEN Laufs über dem neuen Ergebnis –
+    // im schlimmsten Fall ein „Abgebrochen“, obwohl gerade alles durchgelaufen war.
+    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     balkenAn('#trErgebnis', korb
       ? `Die Korb-Automatik läuft: Erst werden die Lerner aller ${T.papiere.length} Papiere angelernt, `
         + 'dann rund hundert Einstellungen durchgespielt – jede mit allen vier Umschichtungen –, und zum '
@@ -876,6 +880,10 @@
     T.laeuft = true;
     let fertig = false;
     $('#trStart2').disabled = true;
+    // Alte Tafeln weg, ehe die neue Rechnung anläuft – sonst stehen Meldungen des letzten Laufs
+    // über dem neuen Ergebnis.
+    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
+    if ($('#trAnalyseErgebnis')) $('#trAnalyseErgebnis').innerHTML = '';
     balkenAn('#trErgebnis', `Das Training läuft – es rechnet mindestens ${zeitWort()} und `
       + 'verdichtet bis dahin sein Gitter über alle Stellschrauben.');
     try {
@@ -916,6 +924,10 @@
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
+    // Auch die Tafel der mehrfachen Einteilungen: Sie wurde bisher nie geleert und blieb nach
+    // einem Lauf stehen. Danach las man die Meldung des ALTEN Laufs über dem neuen Ergebnis –
+    // im schlimmsten Fall ein „Abgebrochen“, obwohl gerade alles durchgelaufen war.
+    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
       + `gegeneinander an. Es rechnet mindestens ${zeitWort()} und verdichtet bis dahin.`);
@@ -1885,9 +1897,18 @@
   /// gelaufen ist – nur Fenster und Runden werden von außen bestimmt.
   function weiterAnfrage(fenster, runden) {
     const r = T.ergebnis;
+    // Ohne Einzel-Ergebnis gibt es nichts zu prüfen. Das kann vorkommen, wenn zuletzt ein Korb
+    // gerechnet wurde: Die rückwirkende Prüfung kennt nur ein Papier, und T.ergebnis hielte dann
+    // noch die Zahlen eines viel älteren Laufs.
+    if (!r || !r.symbol) throw new Error('Die rückwirkende Prüfung gibt es nur für ein einzelnes Wertpapier');
     return api.post('/api/agent/weitertraining', {
       symbol: r.symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-      start: r.start, einsatz: r.einsatz * r.stufen,
+      // r.gesamt ist der Einsatz über alle Stufen; r.einsatz ist der je Stufe. Hier stand
+      // r.einsatz * r.stufen, was dasselbe sein sollte – aber nach der Einsatzhöhen-Suche und dem
+      // Runden war es das nicht immer, und ein Cent zu viel ließ die Prüfung mit „Der Einsatz
+      // muss mindestens 4 betragen und darf das Startguthaben nicht übersteigen“ abbrechen.
+      // Deshalb der gemeldete Gesamtbetrag, und sicherheitshalber am Startguthaben gedeckelt.
+      start: r.start, einsatz: Math.min(r.gesamt || r.einsatz * r.stufen, r.start),
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
       lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
       kauffreude: r.kaufFreude ?? kaufFreude(),

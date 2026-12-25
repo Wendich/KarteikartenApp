@@ -2356,6 +2356,31 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Korb schrumpfte das Startguthaben – behoben (25. Dezember 2026)
+
+Das Einzeltraining lässt das Startguthaben mit der Einsatzhöhe **wachsen**, aber nicht
+**schrumpfen** (`StufenStart`: `faktor <= 1 ? g.Start : g.Start * faktor`). Nach oben muss es
+mitwachsen, sonst ließe sich eine große Stufe gar nicht bezahlen; nach unten gibt es keinen
+solchen Grund.
+
+Der Korb multiplizierte dagegen in **beide** Richtungen (`start = start * fein.Faktor`). Bei einem
+gefundenen Faktor von 0,66 stand im Bericht deshalb ein Startguthaben von „6.614,06 €“, obwohl
+10.000 € eingetippt waren – **und bei jedem Lauf ein anderes**, weil der Faktor jedes Mal ein
+anderer war. Jetzt gilt im Korb dieselbe Regel.
+
+### `#trFaecher` wurde nie geleert (25. Dezember 2026)
+
+Die Tafel der mehrfachen Einteilungen blieb nach einem Lauf stehen – sie war die einzige der vier
+Ergebnisflächen ohne Aufräumen. Danach las man die Meldung des **alten** Laufs über dem neuen
+Ergebnis, im schlimmsten Fall ein „Abgebrochen“, obwohl gerade alles durchgelaufen war. Jetzt
+leeren alle drei Starter (`starten`, `korbStarten`, Automatik) `#trFaecher` **und**
+`#trAnalyseErgebnis`, ehe sie anlaufen.
+
+Dazu: `weiterAnfrage` schickte `r.einsatz * r.stufen` statt des gemeldeten `r.gesamt`. Nach der
+Einsatzhöhen-Suche und dem Runden war das nicht immer dasselbe, und ein Cent zu viel brach die
+Prüfung mit „Der Einsatz muss mindestens 4 betragen …“ ab. Jetzt `r.gesamt`, am Startguthaben
+gedeckelt, und eine Wache gegen den Fall, dass zuletzt ein Korb gerechnet wurde.
+
 ### Die Taktleser-Regex muss vier Ziffern können (25. Dezember 2026)
 
 `EigeneZahl()` in `BoersenTakt.cs` hatte `\d{1,3}`. Die Taktleiter geht bis 18,5 Stunden, und das
