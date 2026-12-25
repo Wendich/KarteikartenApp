@@ -143,7 +143,7 @@ public partial class BoersenSpiel
             ["charakter"] = "auto",
             ["verlust"] = sieger.Verlust,
             ["verkaufAnteil"] = sieger.VerkaufAnteil,
-            ["pause"] = sieger.PauseEin,
+            ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
         };
         var training = await TrainingAsync(nutzer, dNeu);

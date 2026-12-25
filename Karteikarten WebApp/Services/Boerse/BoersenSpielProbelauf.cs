@@ -160,7 +160,7 @@ public sealed partial class BoersenSpiel
             Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
             Regeln = regeln, RefPrice = kerzen[beginn].Close * fx, RefAt = kerzen[beginn].Ts,
             Lernen = lernen, Art = art, Q = qEin,
-            KaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false) ?? 0, 0, 100),
+            KaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100),
             VerkaufAnteil = Math.Clamp(Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100, 1, 100),
         };
 

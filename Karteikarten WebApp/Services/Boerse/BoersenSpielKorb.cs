@@ -61,7 +61,7 @@ public sealed partial class BoersenSpiel
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
         // Kauffreude: ein Daumen auf der Waagschale von „kaufen“, wenn der Lerner sonst gar nicht
         // handeln würde (BoersenQAgent.Beste). 0 = unverändert.
-        var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false) ?? 0, 0, 100);
+        var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
         // Pause nach einem Ausstieg, in Takten. -1 heißt: je Papier das nehmen, was seine eigene
         // Kurs-Analyse gemessen hat – die Papiere fallen schließlich verschieden lang.
         var pauseEin = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);

@@ -307,7 +307,7 @@ public sealed partial class BoersenSpiel
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false);
         // Kauffreude des Q-Lerners (0–100). Fehlt das Feld, bleibt sie, wie sie ist.
-        var kaufFreude = Zahl(d["kauffreude"], "Kauffreude", pflicht: false);
+        var kaufFreude = Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false);
         if (kaufFreude is < 0 or > 100) throw new BoersenFehler("Die Kauffreude muss zwischen 0 und 100 liegen");
         var pauseTage = Zahl(d["pause"], "Pause", pflicht: false, positiv: false) is double pz
             ? (int)Math.Clamp(pz, 0, 250) : (int?)null;
