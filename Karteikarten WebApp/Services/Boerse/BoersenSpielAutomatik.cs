@@ -340,6 +340,8 @@ public partial class BoersenSpiel
             ["verkaufAnteil"] = sieger.VerkaufAnteil,
             ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
+            // Der Regler gilt auch hier: Das Abschlusstraining ist die Suche, die verdichten soll.
+            ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
         var training = await TrainingAsync(nutzer, dNeu);
 
@@ -522,7 +524,10 @@ public partial class BoersenSpiel
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
             var r = raster[idx];
-            var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude, "ausgewogen");
+            // Rechenzeit 0: Diese Probe ist eine von rund hundert und darf nicht ins Zeitbudget
+            // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
+            var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
+                "ausgewogen", 0);
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
@@ -560,6 +565,7 @@ public partial class BoersenSpiel
             ["verkaufAnteil"] = startAnteil,
             ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
+            ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
         var training = await KorbTrainingAsync(nutzer, dNeu);
 

@@ -82,6 +82,18 @@
      Der Server nimmt Stunden nur ganzzahlig („3h“), weil er sie dann aus Stundenkerzen bündeln
      kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
      („90m“). Beides rechnet diese Funktion um, damit der Nutzer schlicht „1,5“ eintippen kann. */
+  /// Die eingestellte Rechenzeit in Sekunden. 20 ist die Vorgabe und zugleich die Untergrenze.
+  function rechenzeit() {
+    const v = parseInt($('#trZeit')?.value, 10);
+    return Number.isFinite(v) ? Math.min(300, Math.max(20, v)) : 20;
+  }
+
+  /// Die eingestellte Zeit, wie man sie vorliest.
+  function zeitWort() {
+    const z = rechenzeit();
+    return z < 60 ? `${z} Sekunden` : `${nf(0, 1).format(z / 60)} Minuten`;
+  }
+
   function taktEigen() {
     const roh = ($('#trTaktEigen')?.value || '').replace(',', '.').trim();
     const h = parseFloat(roh);
@@ -272,6 +284,14 @@
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
         </div>
+        <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
+          <input id="trZeit" type="range" min="20" max="300" step="10" value="20">
+          <small class="hint" id="trZeitInfo"></small>
+          <small class="muted">Die Suche hört auf, wenn die Zeit um ist – nicht, wenn ihre Liste
+            durch ist. Was an Zeit übrig bleibt, geht in ein immer feineres Gitter über alle
+            Stellschrauben. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
+            Einstellung, die näher am Optimum liegt; ab etwa zwei Minuten ist das Gitter feiner,
+            als die Messung noch unterscheiden kann.</small></label>
         ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
           <input type="checkbox" id="trTakteSuchen">
           <span>Takt mitsuchen</span></label>
@@ -370,6 +390,7 @@
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     if ($('#trTaktEigen')) $('#trTaktEigen').oninput = waehlen;
+    if ($('#trZeit')) $('#trZeit').oninput = waehlen;
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
     pauseFeld();
@@ -535,6 +556,13 @@
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
+    if ($('#trZeitInfo')) {
+      const z = rechenzeit();
+      $('#trZeitInfo').textContent = z < 60
+        ? `${z} Sekunden – das Mindeste.`
+        : `${nf(0, 1).format(z / 60)} Minuten`
+          + (z >= 180 ? ' – sehr gründlich, und für die Automatik entsprechend lang.' : '.');
+    }
     $('#trTaktInfo').textContent = T.takt === 'eigen'
       ? `Daraus wird: ${taktWort(taktEigen())}`
       : (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
@@ -679,10 +707,12 @@
         ? await api.post('/api/agent/korbautomatik', {
             symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+            rechenzeit: rechenzeit(),
           })
         : await api.post('/api/agent/automatik', {
             symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
             start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+            rechenzeit: rechenzeit(),
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
       else { T.ergebnis = r.training; zeigen(r.training); }
@@ -802,8 +832,8 @@
     T.laeuft = true;
     let fertig = false;
     $('#trStart2').disabled = true;
-    balkenAn('#trErgebnis', 'Das Training läuft – es rechnet mindestens 20 Sekunden und schärft '
-      + 'bis dahin immer enger um den besten Fund nach.');
+    balkenAn('#trErgebnis', `Das Training läuft – es rechnet mindestens ${zeitWort()} und `
+      + 'verdichtet bis dahin sein Gitter über alle Stellschrauben.');
     try {
       const r = await api.post('/api/agent/training', {
         symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
@@ -812,6 +842,7 @@
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
         kauffreude: kaufFreude(),
+        rechenzeit: rechenzeit(),
       });
       T.ergebnis = r;
       zeigen(r);
@@ -841,7 +872,7 @@
     $('#trAnalyseErgebnis').innerHTML = '';
     balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
-      + 'gegeneinander an. Es rechnet mindestens 20 Sekunden und schärft bis dahin nach.');
+      + `gegeneinander an. Es rechnet mindestens ${zeitWort()} und verdichtet bis dahin.`);
     try {
       const r = await api.post('/api/agent/korbtraining', {
         symbole: T.papiere.map(x => x.symbol),
@@ -851,6 +882,7 @@
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
         kauffreude: kaufFreude(),
+        rechenzeit: rechenzeit(),
       });
       T.korb = r;
       korbZeigen(r);

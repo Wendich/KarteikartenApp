@@ -457,7 +457,8 @@ public sealed partial class BoersenSpiel
     /// sich ausprobieren. <c>PauseEin</c> = -1 heißt „so lang, wie die Kurse es vorschlagen“.
     /// </summary>
     private readonly record struct TrainingStellung(
-        double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter);
+        double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
+        double Rechenzeit = MindestSekunden);
 
     /// <summary>Liest die Stellschrauben aus dem Anfragekörper – für alle Trainings dieselbe Prüfung.</summary>
     private static TrainingStellung StellungLesen(JsonObject d)
@@ -470,7 +471,13 @@ public sealed partial class BoersenSpiel
         // positiv: false – die 0 ist hier die Vorgabe und heißt „aus“, kein Tippfehler.
         var pause = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
         var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
-        return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto");
+        // Die Rechenzeit: wie lange die Suche mindestens verdichten soll, ehe sie aufhört.
+        // Geklammert auf 20 Sekunden bis 5 Minuten – darunter bliebe keine Zeit zum Verdichten,
+        // darüber läuft der Browser in seine eigene Wartegrenze.
+        var rechenzeit = Math.Clamp(
+            Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden,
+            MindestSekunden, HoechstSekunden);
+        return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto", rechenzeit);
     }
 
     /// <summary>
@@ -809,8 +816,9 @@ public sealed partial class BoersenSpiel
     // bei neun bei 2,1 % (benchmarks/04-raster.py). Unter rund 7 % lohnt kein feineres Gitter
     // mehr, weil die Messung selbst nicht genauer ist.
     /// <summary>
-    /// So lange soll eine Suche mindestens rechnen, ehe sie aufhört. Ist sie vorher fertig, geht
-    /// die übrige Zeit ins Nachschärfen um die gefundene Spitze.
+    /// Die <b>Untergrenze</b> des Schiebereglers und zugleich die Vorgabe, wenn nichts geschickt
+    /// wird: So lange rechnet eine Suche mindestens, ehe sie aufhört. Ist sie vorher fertig, geht
+    /// die übrige Zeit ins Verdichten des Gitters.
     ///
     /// <para>Der Wunsch dahinter war ausdrücklich: „so ausführlich, dass es immer mindestens
     /// 20 Sekunden lädt“. Das ist keine Schikane an der Maschine, sondern die ehrlichere
@@ -821,6 +829,9 @@ public sealed partial class BoersenSpiel
     /// Runde läuft zu Ende. Die Gesamtdauer liegt deshalb über 20 Sekunden, nicht darunter.</para>
     /// </summary>
     private const double MindestSekunden = 20;
+
+    /// <summary>Die Obergrenze des Schiebereglers: fünf Minuten.</summary>
+    private const double HoechstSekunden = 300;
 
     /// <summary>
     /// Höchstens so viele Verdichtungsrunden. Runde n legt 2^n Stützstellen in den Bereich, also
@@ -987,7 +998,12 @@ public sealed partial class BoersenSpiel
         // sind es Stützstellen auf einer stetigen Kurve: Zwischen zwei guten Werten liegt wieder
         // ein guter, und das Verdichten findet ihn, statt neu zu würfeln.
         var nach = new List<StufenZeile>();
-        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < MindestSekunden; runde++)
+        // Rechenzeit 0 heißt ausdrücklich „gar nicht verdichten“. Das ist kein fehlender Wert,
+        // sondern was die Automatik für ihre inneren Proben braucht: Sie ruft diese Suche rund
+        // hundertmal auf, und liefe jede davon ins Zeitbudget, dauerte ein Durchgang das
+        // Hundertfache. Verdichtet wird nur die abschließende Suche.
+        var budget = e.Rechenzeit;
+        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < budget; runde++)
         {
             // Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, Runde 3 deren 8 … und zwar
             // immer in die Lücken: (i + ½) / Punkte trifft nie einen schon gerechneten Wert.

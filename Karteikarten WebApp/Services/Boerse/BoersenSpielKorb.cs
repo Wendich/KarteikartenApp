@@ -423,7 +423,9 @@ public sealed partial class BoersenSpiel
         // über den GANZEN Bereich dichter, statt sich um den bisherigen Sieger zusammenzuziehen.
         // Warum herum, steht in benchmarks/05-nachschaerfen.py: Das enge Fenster glaubt seinem
         // ersten Treffer und kommt nie wieder davon los.
-        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < MindestSekunden; runde++)
+        // 0 heißt „gar nicht verdichten“ – siehe BoersenSpielTraining.cs.
+        var budget = e.Rechenzeit;
+        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < budget; runde++)
         {
             var punkte = 1 << runde;
             var sp = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;

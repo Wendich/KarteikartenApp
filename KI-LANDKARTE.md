@@ -2344,8 +2344,14 @@ in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
 ### Das Training rechnet nach der Uhr, nicht nach der Liste (25. Dezember 2026)
 
-`MindestSekunden = 20` in `BoersenSpielTraining.cs`. Die Suche hört auf, wenn die Zeit um ist,
-nicht wenn ihre Liste zu Ende ist. Was übrig bleibt, geht in ein immer **feineres Gitter über den
+**Einstellbar am Schieberegler: 20 Sekunden bis 5 Minuten** (`rechenzeit` in der Anfrage,
+`TrainingStellung.Rechenzeit`, geklammert in `StellungLesen`). Die Suche hört auf, wenn die Zeit
+um ist, nicht wenn ihre Liste zu Ende ist.
+
+**`Rechenzeit = 0` heißt ausdrücklich „gar nicht verdichten“** – kein fehlender Wert. Das brauchen
+die inneren Proben der Automatik: Sie ruft die Suche rund hundertmal auf, und liefe jede davon
+ins Zeitbudget, dauerte ein Durchgang das Hundertfache. Verdichtet wird nur die abschließende
+Suche; deren `dNeu` bekommt den Reglerwert durchgereicht. Was übrig bleibt, geht in ein immer **feineres Gitter über den
 ganzen Bereich** (Runde n legt 2ⁿ Stützstellen hinein, immer in die Lücken). Gilt für das
 einzelne Papier und für den Korb. Geprüft wird die Zeit vor jeder Runde – eine angefangene Runde
 läuft zu Ende, die Gesamtdauer liegt also über 20 Sekunden, nicht darunter.
