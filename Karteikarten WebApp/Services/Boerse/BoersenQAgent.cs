@@ -224,6 +224,35 @@ public static class BoersenQAgent
         return m.Besuche[lage] > 0 ? Beste(m.Q, lage) : 0;
     }
 
+    /// <summary>
+    /// Taugt dieses Kursbild zum Einstieg? Gefragt wird die Tabelle in der Lage <b>„kein
+    /// Bestand“</b> – auch dann, wenn schon etwas im Depot liegt.
+    ///
+    /// <para><b>Warum nicht einfach die gewöhnliche Entscheidung?</b> Gelernt wird oben in einer
+    /// Welt mit genau einer Position: ganz drin oder ganz draußen (siehe <see cref="Lernen"/>,
+    /// „im Training immer die ganze Position“). „Kaufen, während ich schon halte“ ist dort nie
+    /// geübt worden – dieser Eintrag der Tabelle wird nur von zufälligen Neugier-Zügen gestreift,
+    /// bei denen gar nichts passiert, und steht am Ende etwa gleichauf mit „halten“. Welcher der
+    /// beiden gewinnt, entscheidet damit Rauschen in der letzten Nachkommastelle.</para>
+    ///
+    /// <para>Die Folge war im Schnell-Training deutlich zu sehen: Ein Papier wurde <b>einmal</b>
+    /// gekauft – eine einzige Stufe, also ein Viertel des vorgesehenen Geldes – und danach nie
+    /// wieder angefasst, nur noch nach und nach verkauft. Die Stufen 2 bis 4 kamen allenfalls
+    /// durch Zufall zustande.</para>
+    ///
+    /// <para>Deshalb diese zweite, saubere Frage. Sie trennt, was ohnehin zwei Dinge sind: Der
+    /// Lerner sagt, ob das <i>Kursbild</i> zum Einsteigen taugt – das hat er gelernt, in genau
+    /// dieser Lage, und zwar gut. Die Stufen sagen, wie viel Geld das wert ist; sie sind eine
+    /// Regel <b>über</b> dem Lerner, wie Notbremse und Pause. Verkaufen hat überall Vorrang: Sagt
+    /// seine wirkliche Lage „verkaufen“, wird nicht nachgekauft.</para>
+    /// </summary>
+    public static bool WillRein(BoersenQModell m, IReadOnlyList<Kerze> k, int i, int[]? grund = null)
+    {
+        if ((grund is null ? Lage(k, i, false, 0) : Lage(grund, i, false, 0)) is not int lage)
+            return false;
+        return m.Besuche[lage] > 0 && Beste(m.Q, lage) == 1;
+    }
+
     private static int Beste(double[,] q, int lage)
     {
         var beste = 0;

@@ -313,9 +313,14 @@ public static class BoersenKorbLauf
 
             // ── 3. Jeder Lerner sagt, was er täte ──
             var will = new int[n];              // 0 halten, 1 kaufen, 2 verkaufen
+            // Nachkaufen: Er hält schon, will nicht verkaufen, und das Kursbild taugt zum Einstieg.
+            // Ohne diese zweite Frage kam jedes Papier über eine einzige Stufe nie hinaus – warum,
+            // steht in BoersenQAgent.WillRein.
+            var nachkauf = new bool[n];
             for (var p = 0; p < n; p++)
             {
                 will[p] = 0;
+                nachkauf[p] = false;
                 if (papiere[p].ModellFuer(i) is not { } modell) continue;
                 var haelt = menge[p] > Eps;
                 var einstand = haelt ? kosten[p] / menge[p] : 0;
@@ -323,6 +328,8 @@ public static class BoersenKorbLauf
                 var gewinn = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
                 if (BoersenQAgent.Entscheiden(modell, papiere[p].Kerzen, i, haelt, gewinn, papiere[p].Grund)
                     is { } ent) will[p] = ent.Aktion;
+                nachkauf[p] = haelt && will[p] != 2
+                    && BoersenQAgent.WillRein(modell, papiere[p].Kerzen, i, papiere[p].Grund);
             }
 
             // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
@@ -396,6 +403,8 @@ public static class BoersenKorbLauf
                 }
                 if (strat.NurStaerkster)
                 {
+                    // Die Sperre der Rotation bleibt auch fürs Nachkaufen zu: Sie ist gegen das
+                    // Hin und Her gebaut, das dort über 500 Handel in 800 Takten erzeugt hat.
                     if (gesperrt[p]) continue;
                     // Eingestiegen wird wie überall auf ein echtes Kaufsignal (die Sperre oben
                     // sorgt dafür). Der Unterschied: Danach **bleibt** die Rotation drin, solange
@@ -408,7 +417,7 @@ public static class BoersenKorbLauf
                     if (p != staerkster || will[p] == 2) continue;
                     if (menge[p] <= Eps && will[p] != 1) continue;   // Einstieg nur auf Kaufsignal
                 }
-                else if (will[p] != 1) continue;
+                else if (will[p] != 1 && !nachkauf[p]) continue;
                 Kaufen(p, i, wertJetzt);
             }
 

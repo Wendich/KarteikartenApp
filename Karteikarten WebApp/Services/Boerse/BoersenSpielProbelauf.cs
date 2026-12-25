@@ -318,7 +318,8 @@ public sealed partial class BoersenSpiel
             // Probelauf ein anderes Verhalten als der Agent später wirklich hat. Gezählt wird in
             // Kerzen, also in Börsentagen.
             var pausiert = agent.PauseTage > 0 && pauseAb >= 0 && i - pauseAb < agent.PauseTage;
-            if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt, pausiert) is { } schritt)
+            var qWillRein = qModell is not null && BoersenQAgent.WillRein(qModell, kerzen, i);
+            if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt, pausiert, qWillRein) is { } schritt)
             {
                 var regel = schritt.Regel;
                 if (regel is not null)

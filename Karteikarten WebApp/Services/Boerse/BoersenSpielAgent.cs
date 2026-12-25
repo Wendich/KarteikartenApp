@@ -844,8 +844,11 @@ public sealed partial class BoersenSpiel
                     }
                 }
 
+                var qWillRein = qModell is not null && qKerzen is not null
+                    && BoersenQAgent.WillRein(qModell, qKerzen, qKerzen.Count - 1);
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert) is { } schritt)
+                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert, qWillRein)
+                        is { } schritt)
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
                     // Der Satz hat Vorrang; sagt er nichts (oder entscheidet der Q-Lerner), gilt
@@ -975,7 +978,8 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static (string Seite, string Grund, BoersenAgentRegel? Regel)? AgentSchritt(
         BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?>? kursVor = null,
-        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false)
+        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false,
+        bool qWillRein = false)
     {
         var nurNotbremse = a.Art == "q";                         // im Q-Betrieb ruhen die Kaufsätze
         (string, string, BoersenAgentRegel?)? treffer = null;
@@ -1006,6 +1010,11 @@ public sealed partial class BoersenSpiel
             return ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
         if (ent.Aktion == 2 && a.HeldQty > Eps)
             return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
+        // Nachkaufen in Stufen: Er hält schon, will nicht verkaufen, und das Kursbild taugt zum
+        // Einstieg (BoersenQAgent.WillRein – dort steht, warum das eine eigene Frage ist).
+        if (qWillRein && a.HeldQty > Eps && a.Steps < a.MaxSteps && !pausiert)
+            return ("buy", $"{kopf} → nachkaufen, Stufe {a.Steps + 1} von {a.MaxSteps}: Das Kursbild "
+                + $"taugt zum Einstieg ({werte})", null);
         return null;
     }
 

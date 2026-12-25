@@ -147,8 +147,14 @@ public sealed partial class BoersenSpiel
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
                 if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn, grund) is { } ent)
                 {
-                    if (ent.Aktion == 1 && i < pauseBis) pausiert++;
-                    else if (ent.Aktion == 1 && stufe < stufen)
+                    // Kaufen will er, wenn seine wirkliche Lage „kaufen“ sagt – oder wenn er schon
+                    // hält, nicht verkaufen will und das Kursbild zum Einstieg taugt. Das zweite
+                    // ist das Nachkaufen in Stufen; warum es die eigene Frage braucht, steht in
+                    // BoersenQAgent.WillRein.
+                    var willKaufen = ent.Aktion == 1
+                        || (haelt && ent.Aktion != 2 && BoersenQAgent.WillRein(modell, kerzen, i, grund));
+                    if (willKaufen && i < pauseBis) pausiert++;
+                    else if (willKaufen && stufe < stufen)
                     {
                         var stueck = AgentStueck(s, einsatz, kurs, typ);
                         var brutto = stueck * kurs;

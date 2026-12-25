@@ -916,6 +916,21 @@ deployen, dann mergen.
   **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
   Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
   Einstellungs-Übersicht in `index.html`.
+- **Nachkaufen in Stufen** (`BoersenQAgent.WillRein`, seit 25.12.2026): Der Q-Lerner lernt in
+  `Lernen` in einer Welt mit **genau einer Position** – ganz drin oder ganz draußen. „Kaufen,
+  während ich schon halte“ ist dort nie geübt; dieser Eintrag der Tabelle wird nur von zufälligen
+  Neugier-Zügen gestreift, bei denen gar nichts passiert, und liegt am Ende etwa gleichauf mit
+  „halten“. Welcher gewinnt, entschied damit Rauschen – **in der Praxis wurde ein Papier einmal
+  gekauft (eine Stufe = ein Viertel des Geldes) und danach nur noch verkauft**, genau wie es ein
+  Nutzer am 25.12.2026 in der Kurve sah. Deshalb fragt jeder Läufer jetzt zusätzlich
+  `WillRein(modell, kerzen, i)`: Taugt das **Kursbild** zum Einstieg? Gefragt wird die Tabelle in
+  der Lage „kein Bestand“ – die ist gut gelernt. Nachgekauft wird nur, wenn er hält, seine
+  wirkliche Lage **nicht** „verkaufen“ sagt und noch Stufen frei sind; Verkaufen hat überall
+  Vorrang. Die Stufen sind damit ausdrücklich eine Regel **über** dem Lerner, wie Notbremse und
+  Pause: Er sagt *ob*, die Stufen sagen *wie viel*. Umgesetzt in `TrainingSpielen`,
+  `BoersenKorbLauf` (`nachkauf[]`), `BoersenSpielMischerLerner`, `AgentSchritt` (Parameter
+  `qWillRein`, gefüllt vom Motor und vom Probelauf). Ausgenommen bleibt die **Sperre der
+  Rotation** – sie ist gegen Hin und Her gebaut und bleibt auch fürs Nachkaufen zu.
 - **Verkaufsanteil** (`BoersenAgent.VerkaufAnteil`, 1–100, Vorgabe 100): gilt, wenn der Satz selbst
   keinen Anteil nennt – und für den Q-Lerner, der ohne Sätze entscheidet. Ein Satz mit eigenem
   Anteil (`Regel.Anteil < 100`) hat Vorrang. **Wichtig:** Nach jedem Verkauf, der weniger als

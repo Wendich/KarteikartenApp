@@ -110,7 +110,11 @@ public sealed partial class BoersenSpiel
                 {
                     var gewinn = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
                     var aktion = BoersenQAgent.Handlung(modell, grund, i, haelt, gewinn);
-                    if (aktion == 1 && stufe[v] < n.Stufen)
+                    // Dasselbe Nachkaufen wie im Ernstfall (BoersenQAgent.WillRein) – sonst misst
+                    // die Suche ein Verhalten, das der Agent später gar nicht zeigt.
+                    var willKaufen = aktion == 1
+                        || (haelt && aktion != 2 && BoersenQAgent.WillRein(modell, kerzen, i, grund));
+                    if (willKaufen && stufe[v] < n.Stufen)
                     {
                         var stueck = AgentStueck(s, einsatz, kurs, typ);
                         var brutto = stueck * kurs;
