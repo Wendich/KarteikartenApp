@@ -12,11 +12,13 @@ public class IndexModel : PageModel
 {
     private readonly AppDbContext _db;
     private readonly LokaleKi _lokal;
+    private readonly Modellmitschrift _mitschrift;
 
-    public IndexModel(AppDbContext db, LokaleKi lokal)
+    public IndexModel(AppDbContext db, LokaleKi lokal, Modellmitschrift mitschrift)
     {
         _db = db;
         _lokal = lokal;
+        _mitschrift = mitschrift;
     }
 
     public List<ChatOrdner> Ordner { get; set; } = new();
@@ -383,6 +385,8 @@ public class IndexModel : PageModel
         var denkprozess = "";
         int tokensEin = 0, tokensAus = 0;
         var stoppuhr = System.Diagnostics.Stopwatch.StartNew();
+        var geklappt = true;
+        var fehlerArt = "";
         try
         {
             var ergebnis = await AiClient.SendeAsync(zugang.Anbieter, zugang.BaseUrl, zugang.ApiKey, model, verlauf, systemPrompt, parameter);
@@ -394,8 +398,12 @@ public class IndexModel : PageModel
         catch (Exception ex)
         {
             antwort = "⚠️ Fehler: " + ex.Message;
+            geklappt = false;
+            fehlerArt = ex.GetType().Name;
         }
         stoppuhr.Stop();
+        _mitschrift.Festhalten(Benutzer, Modellmitschrift.DienstChat, zugang.Anbieter, model,
+            tokensEin, tokensAus, stoppuhr.ElapsedMilliseconds, geklappt, fehlerArt);
 
         // Leere Antworten (Randfall der API) sichtbar machen statt nichts zu speichern.
         if (string.IsNullOrWhiteSpace(antwort))
@@ -585,12 +593,17 @@ public class IndexModel : PageModel
                 systemPrompt = chat.SystemPrompt + "\n\n" + systemPrompt;
 
             datei.Runden++;
+            // Jede Runde ist eine eigene Anfrage ans Modell und belegt den Rechenplatz –
+            // deshalb bekommt auch jede Runde ihre eigene Zeile in der Mitschrift.
+            var rundenUhr = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 var ergebnis = await AiClient.SendeAsync(zugang.Anbieter, zugang.BaseUrl, zugang.ApiKey, model,
                     new[] { ("user", rundenPrompt) }, systemPrompt, roundParameter);
                 tokensEin += ergebnis.TokensEin;
                 tokensAus += ergebnis.TokensAus;
+                _mitschrift.Festhalten(Benutzer, Modellmitschrift.DienstChatDatei, zugang.Anbieter, model,
+                    ergebnis.TokensEin, ergebnis.TokensAus, rundenUhr.ElapsedMilliseconds);
 
                 var ausgewertet = ChatDateiHelfer.ZeilenAuswerten(ergebnis.Text, format,
                     format == "csv" && string.IsNullOrWhiteSpace(datei.Kopf));
@@ -625,6 +638,8 @@ public class IndexModel : PageModel
             {
                 datei.Fehlversuche++;
                 datei.LetzterFehler = ex.Message;
+                _mitschrift.Festhalten(Benutzer, Modellmitschrift.DienstChatDatei, zugang.Anbieter, model,
+                    dauerMs: rundenUhr.ElapsedMilliseconds, erfolg: false, hinweis: ex.GetType().Name);
             }
 
             await _db.SaveChangesAsync();

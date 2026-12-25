@@ -148,6 +148,7 @@
                                 @if (StatistikZugriff.IstAdm(User))
                                 {
                                     <a class="btn btn-sm btn-outline-light w-100 @(statistikAktiv ? "active" : "")" asp-page="/Statistik/Index">Statistiken</a>
+                                    <a class="btn btn-sm btn-outline-light w-100 mt-1" asp-page="/Statistik/Modellnutzung" title="Wer benutzt das Sprachmodell?">Modellnutzung</a>
                                 }
                                 <ul class="list-unstyled m-0">
                                     <li><a class="dropdown-item" asp-page="/Konto/PasswortAendern">🔒 Passwort ändern</a></li>

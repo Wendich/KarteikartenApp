@@ -121,7 +121,7 @@ public static class LibreChatModell
     public static void Endpunkte(WebApplication app)
     {
         app.MapMethods("/internal/librechat/qwen/v1/{**pfad}", ["GET", "POST"],
-            async (HttpContext kontext, AppDbContext db, LokaleKi lokal,
+            async (HttpContext kontext, AppDbContext db, LokaleKi lokal, Modellmitschrift mitschrift,
                 IHttpForwarder proxy, LibreChatModellTransport transport, ILoggerFactory protokolle) =>
         {
             var anmeldung = await kontext.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
@@ -196,6 +196,7 @@ public static class LibreChatModell
                     await KoerperOrdnenAsync(kontext, LibreChatEntwicklung.IstEntwickler(benutzer.Benutzername)
                         ? LibreChatEntwicklung.Arbeitsanweisung : null);
                 }
+                var stoppuhr = System.Diagnostics.Stopwatch.StartNew();
                 var fehler = await proxy.SendAsync(kontext, lokal.BaseUrl.TrimEnd('/') + "/",
                     transport.Client, new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
                     new ModellTransformation(pfad!, lokal.ApiKey));
@@ -204,6 +205,18 @@ public static class LibreChatModell
                     var detail = kontext.GetForwarderErrorFeature();
                     protokolle.CreateLogger("LibreChatModell").LogError(detail?.Exception,
                         "Weiterleitung zum lokalen Modell fehlgeschlagen: {Fehler}", fehler);
+                }
+
+                // Für die Mitschrift zählt nur das echte Rechnen, nicht die Modellliste.
+                // Tokens liefert die Weiterleitung nicht mit: Die Antwort geht im Strom
+                // direkt an LibreChat, die Webapp liest sie unterwegs nicht mit.
+                if (pfad == "chat/completions")
+                {
+                    mitschrift.Festhalten(benutzer.Benutzername, Modellmitschrift.DienstLibreChat,
+                        LokaleKi.Kennung, lokal.StandardModell,
+                        dauerMs: stoppuhr.ElapsedMilliseconds,
+                        erfolg: fehler == ForwarderError.None,
+                        hinweis: fehler.ToString());
                 }
             }
         }).AllowAnonymous().RequireRateLimiting("librechat-intern");

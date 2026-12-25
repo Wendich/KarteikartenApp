@@ -45,6 +45,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 public sealed class BoersenFirma(
     IServiceScopeFactory scopes,
     LokaleKi lokal,
+    Modellmitschrift mitschrift,
     IConfiguration konfiguration,
     ILogger<BoersenFirma> protokoll)
 {
@@ -130,6 +131,7 @@ public sealed class BoersenFirma(
             throw new BoersenFehler("Das Sprachmodell arbeitet gerade an einem anderen Auftrag – "
                 + "gleich noch einmal versuchen.");
         FirmaDaten neu;
+        var stoppuhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             using var frist = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
@@ -147,9 +149,13 @@ public sealed class BoersenFirma(
                 });
 
             neu = Auswerten(antwort.Text, meldungen, alt, stufe, Modell);
+            mitschrift.Festhalten(benutzer, Modellmitschrift.DienstBoerse, LokaleKi.Kennung, Modell,
+                antwort.TokensEin, antwort.TokensAus, stoppuhr.ElapsedMilliseconds);
         }
         catch (OperationCanceledException) when (!abbruch.IsCancellationRequested)
         {
+            mitschrift.Festhalten(benutzer, Modellmitschrift.DienstBoerse, LokaleKi.Kennung, Modell,
+                dauerMs: stoppuhr.ElapsedMilliseconds, erfolg: false, hinweis: "Zeitgrenze");
             throw new BoersenFehler($"Das Modell hat länger als {stufe.Sekunden} Sekunden gebraucht. "
                 + "Versuch es mit einem kleineren Rechercheaufwand.");
         }
@@ -160,6 +166,8 @@ public sealed class BoersenFirma(
         catch (Exception ex)
         {
             protokoll.LogWarning(ex, "Firmentext für {Symbol} ist schiefgegangen.", sym);
+            mitschrift.Festhalten(benutzer, Modellmitschrift.DienstBoerse, LokaleKi.Kennung, Modell,
+                dauerMs: stoppuhr.ElapsedMilliseconds, erfolg: false, hinweis: ex.GetType().Name);
             throw new BoersenFehler("Das Sprachmodell hat nicht geantwortet. Läuft es gerade?");
         }
         finally

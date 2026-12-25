@@ -31,11 +31,13 @@ public class KiErstellenModel : PageModel
 
     private readonly AppDbContext _db;
     private readonly LokaleKi _lokal;
+    private readonly Modellmitschrift _mitschrift;
 
-    public KiErstellenModel(AppDbContext db, LokaleKi lokal)
+    public KiErstellenModel(AppDbContext db, LokaleKi lokal, Modellmitschrift mitschrift)
     {
         _db = db;
         _lokal = lokal;
+        _mitschrift = mitschrift;
     }
 
     [BindProperty]
@@ -99,6 +101,7 @@ public class KiErstellenModel : PageModel
         }
 
         string antwort;
+        var stoppuhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var ergebnis = await AiClient.SendeAsync(zugang.Anbieter, zugang.BaseUrl, zugang.ApiKey, profil.Model,
@@ -106,9 +109,13 @@ public class KiErstellenModel : PageModel
                 art.Anweisung + " Gib ausschließlich das Ergebnis aus.",
                 new AiParameter { MaxTokens = 4096 });
             antwort = ergebnis.Text;
+            _mitschrift.Festhalten(Benutzer, Modellmitschrift.DienstNotiz, zugang.Anbieter, profil.Model,
+                ergebnis.TokensEin, ergebnis.TokensAus, stoppuhr.ElapsedMilliseconds);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _mitschrift.Festhalten(Benutzer, Modellmitschrift.DienstNotiz, zugang.Anbieter, profil.Model,
+                dauerMs: stoppuhr.ElapsedMilliseconds, erfolg: false, hinweis: ex.GetType().Name);
             Fehler = "Die KI-Anfrage ist fehlgeschlagen. Bitte API-Zugang, Modell und Verbindung prüfen.";
             return Page();
         }

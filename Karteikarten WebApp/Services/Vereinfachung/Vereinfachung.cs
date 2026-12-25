@@ -16,6 +16,7 @@ namespace Karteikarten_WebApp.Services.Vereinfachung;
 public sealed class Vereinfachung
 {
     private readonly LokaleKi _lokal;
+    private readonly Modellmitschrift _mitschrift;
     private readonly ILogger<Vereinfachung> _protokoll;
     private readonly int _hoechstZeichen;
     private readonly int _zeitgrenzeSekunden;
@@ -40,9 +41,11 @@ public sealed class Vereinfachung
         Erklärung, keine Anführungszeichen um den Text.
         """;
 
-    public Vereinfachung(LokaleKi lokal, IConfiguration einstellungen, ILogger<Vereinfachung> protokoll)
+    public Vereinfachung(LokaleKi lokal, Modellmitschrift mitschrift, IConfiguration einstellungen,
+        ILogger<Vereinfachung> protokoll)
     {
         _lokal = lokal;
+        _mitschrift = mitschrift;
         _protokoll = protokoll;
         var abschnitt = einstellungen.GetSection("Vereinfachung");
         _hoechstZeichen = abschnitt.GetValue("HoechstZeichen", 6000);
@@ -75,6 +78,7 @@ public sealed class Vereinfachung
             return null;
 
         await _bremse.WaitAsync(abbruch);
+        var stoppuhr = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             using var frist = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
@@ -94,15 +98,24 @@ public sealed class Vereinfachung
                 new AiParameter { DenkAufwand = "aus", Temperatur = 0.3, MaxTokens = tokens });
 
             var ergebnis = Aufraeumen(antwort.Text);
+            _mitschrift.Festhalten(benutzer, Modellmitschrift.DienstEinfacheSprache, LokaleKi.Kennung,
+                _lokal.StandardModell, antwort.TokensEin, antwort.TokensAus,
+                stoppuhr.ElapsedMilliseconds, ergebnis.Length > 0, "leere Antwort");
             return ergebnis.Length == 0 ? null : ergebnis;
         }
         catch (OperationCanceledException)
         {
+            _mitschrift.Festhalten(benutzer, Modellmitschrift.DienstEinfacheSprache, LokaleKi.Kennung,
+                _lokal.StandardModell, dauerMs: stoppuhr.ElapsedMilliseconds, erfolg: false,
+                hinweis: "abgebrochen oder Zeitgrenze");
             throw;
         }
         catch (Exception ex)
         {
             _protokoll.LogWarning(ex, "Das Vereinfachen ist schiefgegangen.");
+            _mitschrift.Festhalten(benutzer, Modellmitschrift.DienstEinfacheSprache, LokaleKi.Kennung,
+                _lokal.StandardModell, dauerMs: stoppuhr.ElapsedMilliseconds, erfolg: false,
+                hinweis: ex.GetType().Name);
             return null;
         }
         finally
