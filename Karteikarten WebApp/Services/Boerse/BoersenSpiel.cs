@@ -202,7 +202,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         double? limit = null, double? stop = null, double? trailPct = null, double? trailRef = null, double? gueltigBis = null,
         BoersenAnhang? anhang = null, string? oco = null, string? eltern = null, double reserviert = 0)
     {
-        var jetzt = BoersenKurse.Jetzt();
+        var jetzt = Uhr();
         return new BoersenOrder
         {
             Id = NeueId(), Created = jetzt, Symbol = sym, Name = name, Currency = waehrung, Side = seite, Type = typ, Qty = stueck,
@@ -415,6 +415,10 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     public async Task MotorDurchlaufAsync()
     {
         await AlleLadenAsync();
+        // Zuerst die Auszeit nachholen: Was damals gekauft worden wäre, kommt vor dem, was jetzt ansteht.
+        try { await AgentenNachholenAsync(); }
+        catch (KursdienstPause) { }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Nachholen fehlgeschlagen."); }
         try { await SparplaeneAusfuehrenAsync(); }
         catch (KursdienstPause) { }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Sparpläne fehlgeschlagen."); }

@@ -3696,3 +3696,18 @@ Schreiben. Beim Löschen eines Kontos gehen die Zeilen mit (`Pages/Konto/Loesche
 - Die gekürzte Modelldatei (int8, 118 MB) wurde gegen die volle (470 MB) gemessen: gleiche Werte
   bis auf die dritte Stelle, knapp doppelt so schnell. Deshalb ist sie die Voreinstellung.
 - Einstellungen in appsettings unter `Semantik`.
+
+## Agenten holen eine Auszeit des Servers nach (25. Dezember 2026)
+
+`Services/Boerse/BoersenSpielNachholen.cs`. `BoersenAgent.GeprueftBis` merkt sich, bis wann der Motor
+den Agenten geprüft hat (mindestens alle zehn Minuten gespeichert). Liegt das nach dem Start über
+30 Minuten zurück, spielt `AgentenNachholenAsync` die Zeit dazwischen nach und bucht echte Käufe und
+Verkäufe mit dem damaligen Zeitpunkt. Bis das geklappt hat, handelt dieser Agent nicht live.
+
+* **Kein Kurs aus der Zukunft:** entschieden wird auf der letzten fertigen Kerze, gekauft zur
+  Eröffnung der nächsten; Modelle lernen nur aus Kerzen, die damals fertig waren (`LueckeLernen`).
+* `AgentEntscheiden` (BoersenSpielAgent.cs) ist die eine Stelle für live und Nachholen.
+* `Uhr()` statt `BoersenKurse.Jetzt()` in allem, was für einen Agenten bucht – sonst trägt das
+  Nachgeholte die heutige Zeit.
+* Geprüft wird je Stundenkerze, nicht alle 20 Sekunden. Nur Betriebsart „auto“; angehaltene Agenten
+  holen nichts nach. Minutentakte reichen beim Kursdienst nur 55 Tage zurück.

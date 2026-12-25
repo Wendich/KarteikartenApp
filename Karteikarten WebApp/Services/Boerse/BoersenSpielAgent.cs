@@ -82,7 +82,7 @@ public sealed partial class BoersenSpiel
     {
         a.LastNote = text;
         if (a.Log.Count > 0 && a.Log[^1].Kind == art && a.Log[^1].Text == text) return;
-        a.Log.Add(new BoersenAgentNotiz { Ts = BoersenKurse.Jetzt(), Kind = art, Text = text });
+        a.Log.Add(new BoersenAgentNotiz { Ts = Uhr(), Kind = art, Text = text });
         if (a.Log.Count > MaxAgentLog) a.Log.RemoveRange(0, a.Log.Count - MaxAgentLog);
     }
 
@@ -702,7 +702,7 @@ public sealed partial class BoersenSpiel
             o.Agent = a.Id;
             s.Orders.Add(o);
             if (q.Open || s.Settings.AfterHours)
-                OrderVerarbeiten(s, o, [new Kerze(BoersenKurse.Jetzt(), handel, handel, handel, handel, Pseudo: true)], q.Fx);
+                OrderVerarbeiten(s, o, [new Kerze(Uhr(), handel, handel, handel, handel, Pseudo: true)], q.Fx);
             if (o.Status == "filled")
             {
                 var text = AgentKaufBuchen(s, a, o, einsatz) + $" – {grund}";
@@ -741,7 +741,7 @@ public sealed partial class BoersenSpiel
         so.Agent = a.Id;
         s.Orders.Add(so);
         if (q.Open || s.Settings.AfterHours)
-            OrderVerarbeiten(s, so, [new Kerze(BoersenKurse.Jetzt(), handel, handel, handel, handel, Pseudo: true)], q.Fx);
+            OrderVerarbeiten(s, so, [new Kerze(Uhr(), handel, handel, handel, handel, Pseudo: true)], q.Fx);
         if (so.Status == "filled")
         {
             var text = AgentVerkaufBuchen(s, a, so, menge) + $" – {grund}";
@@ -770,7 +770,7 @@ public sealed partial class BoersenSpiel
         a.HeldCost += bezahlt;
         // Ab jetzt läuft die Mindesthaltedauer. Auch ein Nachkauf setzt sie neu – wer gerade
         // nachgelegt hat, sollte erst recht nicht im nächsten Takt wieder verkaufen.
-        a.LetzterKaufZeit = BoersenKurse.Jetzt();
+        a.LetzterKaufZeit = Uhr();
         a.LastBuyPrice = kursBasis;          // immer in Spielwährung
         // Das Hoch seit dem Einstieg beginnt beim Kaufkurs – eine nachgezogene Bremse darf im Takt
         // des Kaufs nicht schon auslösen, bloß weil vorher nichts gemerkt war.
@@ -819,7 +819,7 @@ public sealed partial class BoersenSpiel
         a.Steps = 0;
         a.LastBuyPrice = null;
         a.RefPrice = kursBasis;              // Runde zu Ende: hier wird neu eingepegelt
-        a.RefAt = BoersenKurse.Jetzt();
+        a.RefAt = Uhr();
         if (a.PauseTage > 0) a.PauseAb = a.RefAt;   // ab jetzt läuft die Pause
         var rest = a.HeldQty > Eps ? $"; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück liegen" : "";
         return $"Verkauft zu {Fmt(kursBasis)} {w}, Runde {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}"
@@ -872,7 +872,7 @@ public sealed partial class BoersenSpiel
             lock (e)
             {
                 if (e.Stand is not { } s || e.Geloescht) continue;
-                foreach (var a in s.Agents.Where(a => a.Active))
+                foreach (var a in s.Agents.Where(a => a.Active && !MussNachholen(a, jetzt)))
                     offen.Add((nutzer, e, a.Id, a.Symbol, s.Settings.Currency,
                         [.. a.Regeln.Where(r => r.Aktiv && r.Mass == "zeitraum").Select(r => r.Fenster).Distinct()],
                         a.Lernen.Aktiv && a.Regeln.Any(r => r.Aktiv && r.Mass == "zuversicht")
@@ -942,14 +942,11 @@ public sealed partial class BoersenSpiel
                 if (e.Stand is not { } s || e.Geloescht) continue;
                 var a = s.Agents.FirstOrDefault(x => x.Id == agentId);
                 if (a is null || !a.Active) continue;
+                a.GeprueftBis = jetzt;
                 var vorher = (a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count,
                     Treffer: a.Regeln.Sum(r => r.Treffer));
 
                 AgentNachtragen(s, a);
-                // Das Hoch seit dem Einstieg führen, bevor die Sätze prüfen: Eine nachgezogene
-                // Bremse misst gegen dieses Hoch, und ein Takt zu spät gezählt hieße, dass sie um
-                // genau diesen Takt zu früh greift.
-                if (a.HeldQty > Eps && kurs > a.HighSinceBuy) a.HighSinceBuy = kurs;
                 if (lernen is not null)
                 {
                     a.Lernen.Stand = lern.Zuversicht;
@@ -962,87 +959,11 @@ public sealed partial class BoersenSpiel
                 if (a.Pending.RemoveAll(v => jetzt > v.Until) > 0)
                     AgentNotiz(a, "skip", "Vorschlag abgelaufen – der Kurs hat sich weiterbewegt");
 
-                // Die Entscheidung des Q-Lerners für die jetzige Lage – mit dem wirklichen Bestand.
-                (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null;
-                if (qEin is not null)
-                {
-                    a.Q.Hinweis = qHinweis;
-                    if (qModell is not null && qKerzen is not null)
-                    {
-                        var haelt = a.HeldQty > Eps;
-                        var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
-                        qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qKerzen.Count - 1, haelt, gewinn,
-                            kaufFreude: a.KaufFreude);
-                        // ── Sturmwarnung ──
-                        // Gemessen am Papier selbst: an der üblichen Bewegung, die im Modell
-                        // steht (demselben Wert, aus dem auch die Lageeinteilung kommt).
-                        // Sie greift NACH dem Lerner und überstimmt ihn nur in eine Richtung –
-                        // nicht kaufen. Was sie nicht tut: die Notbremse aufhalten.
-                        if (a.SturmFaktor > 0 && qModell.Grenzen.Schwankung > 0
-                            && BoersenLernAgent.Merkmale(qKerzen, qKerzen.Count - 1) is { } mSt
-                            && mSt[3] > qModell.Grenzen.Schwankung * a.SturmFaktor)
-                        {
-                            a.Q.Hinweis = $"Sturm: {Fmt(mSt[3], 2)} % Bewegung gegen sonst "
-                                + $"{Fmt(qModell.Grenzen.Schwankung, 2)} %. "
-                                + (a.SturmRaus ? "Er steigt aus." : "Er steigt nicht ein.");
-                            if (qEnt is { Aktion: 1 } kauf)
-                            {
-                                qEnt = kauf with { Aktion = 0 };
-                                AgentNotiz(a, "skip", "Er will kaufen, aber die Sturmwarnung steht: "
-                                    + a.Q.Hinweis);
-                            }
-                            else if (a.SturmRaus && haelt)
-                                qEnt = qEnt is { } halt ? halt with { Aktion = 2 } : qEnt;
-                        }
-                        (a.Q.Gelernt, a.Q.Lagen, a.Q.Schritte) = (qModell.Gelernt, qModell.Lagen, qModell.Schritte);
-                        if (qEnt is { } x)
-                            (a.Q.Lage, a.Q.Aktion, a.Q.Werte, a.Q.Besuche)
-                                = (x.Text, BoersenQAgent.AktionNamen[x.Aktion], x.Werte, x.Besuche);
-                    }
-                }
-
-                // ── Pause nach dem Ausstieg ──
-                // Gezählt wird in Takten des Agenten – beim Tagestakt also in Börsentagen, bei
-                // „1 Stunde“ in Börsenstunden. Liegen die Kerzen ohnehin schon da (Q-Lerner),
-                // werden sie gezählt; das ist genau. Sonst der Kalender.
-                //
-                // Der Kalenderweg rechnete bis zum 25.12.2026 mit „TagSek * 7/5“. TagSek zählt die
-                // Wochenenden aber schon mit (120 960 s = 86 400 · 7/5), die Pause dauerte dort
-                // also rund vierzig Prozent zu lang. Jetzt steht die Kalenderzeit des Takts da,
-                // und für den Tagestakt ist das genau TagSek.
-                var pausiert = false;
-                if (a.PauseTage > 0 && a.PauseAb > 0)
-                {
-                    var vergangen = qKerzen is not null
-                        ? qKerzen.Count(k => k.Ts > a.PauseAb)
-                        : (int)((jetzt - a.PauseAb) / takt.KalenderSek);
-                    if (vergangen < a.PauseTage) pausiert = true;
-                    else if (a.PauseAb > 0)
-                    {
-                        a.PauseAb = 0;
-                        AgentNotiz(a, "info", $"Pause vorbei ({a.PauseTage} × {takt.Name}) – er darf wieder kaufen");
-                    }
-                }
-
-                // Die Kaufspanne: einmal melden, wenn der Kurs sie verlässt, und einmal, wenn er
-                // zurückkommt. Nicht bei jedem Durchlauf – der Motor läuft alle 20 Sekunden.
-                if (a.KaufAb > 0 || a.KaufBis > 0)
-                {
-                    var draussen = (a.KaufAb > 0 && kurs < a.KaufAb) || (a.KaufBis > 0 && kurs > a.KaufBis);
-                    if (draussen != a.KaufGesperrt)
-                    {
-                        a.KaufGesperrt = draussen;
-                        AgentNotiz(a, "info", draussen
-                            ? $"Kurs {Fmt(kurs)} {basis} liegt außerhalb der Kaufspanne "
-                              + $"({Spanne(a, basis)}) – es wird nicht mehr gekauft. Verkaufen bleibt erlaubt."
-                            : $"Kurs {Fmt(kurs)} {basis} ist wieder in der Kaufspanne ({Spanne(a, basis)}) "
-                              + "– er darf wieder kaufen.");
-                    }
-                }
+                var schrittJetzt = AgentEntscheiden(s, a, kurs, q, f => damals.GetValueOrDefault(f),
+                    qModell, qKerzen, (qKerzen?.Count ?? 0) - 1, qHinweis, takt, jetzt);
 
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert)
-                        is { } schritt)
+                    && schrittJetzt is { } schritt)
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
                     // Der Satz hat Vorrang; sagt er nichts (oder entscheidet der Q-Lerner), gilt
@@ -1078,9 +999,110 @@ public sealed partial class BoersenSpiel
                     Kuerzen(s);
                     auftrag = Vormerken(e);
                 }
+                else if (jetzt - _herzschlag.GetValueOrDefault(nutzer) > HerzschlagAbstand)
+                    auftrag = Vormerken(e);      // damit GeprueftBis einen Stromausfall übersteht
+                if (auftrag is not null) _herzschlag[nutzer] = jetzt;
             }
             if (auftrag is { } auf) await SchreibenAsync(nutzer, e, auf);
         }
+    }
+
+    /// <summary>
+    /// Was der Agent zu einem Zeitpunkt täte. Eine Stelle für den laufenden Betrieb und für das
+    /// Nachholen nach einer Auszeit (BoersenSpielNachholen.cs) – zwei Fassungen liefen irgendwann
+    /// auseinander. Aufruf immer unter lock(e).
+    /// </summary>
+    /// <param name="qIndex">Die Kerze, auf der entschieden wird; spätere darf er nicht kennen.</param>
+    /// <param name="zeit">Der Zeitpunkt der Entscheidung – im laufenden Betrieb jetzt.</param>
+    private static (string Seite, string Grund, BoersenAgentRegel? Regel)? AgentEntscheiden(
+        BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?> kursVor,
+        BoersenQModell? qModell, List<Kerze>? qKerzen, int qIndex, string? qHinweis,
+        BoersenTakt.Info takt, double zeit)
+    {
+        var basis = s.Settings.Currency;
+        // Das Hoch seit dem Einstieg führen, bevor die Sätze prüfen: Eine nachgezogene
+        // Bremse misst gegen dieses Hoch, und ein Takt zu spät gezählt hieße, dass sie um
+        // genau diesen Takt zu früh greift.
+        if (a.HeldQty > Eps && kurs > a.HighSinceBuy) a.HighSinceBuy = kurs;
+        // Die Entscheidung des Q-Lerners für die jetzige Lage – mit dem wirklichen Bestand.
+        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null;
+        if (a.Art == "q")
+        {
+            a.Q.Hinweis = qHinweis;
+            if (qModell is not null && qKerzen is not null)
+            {
+                var haelt = a.HeldQty > Eps;
+                var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
+                qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qIndex, haelt, gewinn,
+                    kaufFreude: a.KaufFreude);
+                // ── Sturmwarnung ──
+                // Gemessen am Papier selbst: an der üblichen Bewegung, die im Modell
+                // steht (demselben Wert, aus dem auch die Lageeinteilung kommt).
+                // Sie greift NACH dem Lerner und überstimmt ihn nur in eine Richtung –
+                // nicht kaufen. Was sie nicht tut: die Notbremse aufhalten.
+                if (a.SturmFaktor > 0 && qModell.Grenzen.Schwankung > 0
+                    && BoersenLernAgent.Merkmale(qKerzen, qIndex) is { } mSt
+                    && mSt[3] > qModell.Grenzen.Schwankung * a.SturmFaktor)
+                {
+                    a.Q.Hinweis = $"Sturm: {Fmt(mSt[3], 2)} % Bewegung gegen sonst "
+                        + $"{Fmt(qModell.Grenzen.Schwankung, 2)} %. "
+                        + (a.SturmRaus ? "Er steigt aus." : "Er steigt nicht ein.");
+                    if (qEnt is { Aktion: 1 } kauf)
+                    {
+                        qEnt = kauf with { Aktion = 0 };
+                        AgentNotiz(a, "skip", "Er will kaufen, aber die Sturmwarnung steht: "
+                            + a.Q.Hinweis);
+                    }
+                    else if (a.SturmRaus && haelt)
+                        qEnt = qEnt is { } halt ? halt with { Aktion = 2 } : qEnt;
+                }
+                (a.Q.Gelernt, a.Q.Lagen, a.Q.Schritte) = (qModell.Gelernt, qModell.Lagen, qModell.Schritte);
+                if (qEnt is { } x)
+                    (a.Q.Lage, a.Q.Aktion, a.Q.Werte, a.Q.Besuche)
+                        = (x.Text, BoersenQAgent.AktionNamen[x.Aktion], x.Werte, x.Besuche);
+            }
+        }
+
+        // ── Pause nach dem Ausstieg ──
+        // Gezählt wird in Takten des Agenten – beim Tagestakt also in Börsentagen, bei
+        // „1 Stunde“ in Börsenstunden. Liegen die Kerzen ohnehin schon da (Q-Lerner),
+        // werden sie gezählt; das ist genau. Sonst der Kalender.
+        //
+        // Der Kalenderweg rechnete bis zum 25.12.2026 mit „TagSek * 7/5“. TagSek zählt die
+        // Wochenenden aber schon mit (120 960 s = 86 400 · 7/5), die Pause dauerte dort
+        // also rund vierzig Prozent zu lang. Jetzt steht die Kalenderzeit des Takts da,
+        // und für den Tagestakt ist das genau TagSek.
+        var pausiert = false;
+        if (a.PauseTage > 0 && a.PauseAb > 0)
+        {
+            var vergangen = qKerzen is not null
+                ? qKerzen.Count(k => k.Ts > a.PauseAb && k.Ts <= zeit)
+                : (int)((zeit - a.PauseAb) / takt.KalenderSek);
+            if (vergangen < a.PauseTage) pausiert = true;
+            else if (a.PauseAb > 0)
+            {
+                a.PauseAb = 0;
+                AgentNotiz(a, "info", $"Pause vorbei ({a.PauseTage} × {takt.Name}) – er darf wieder kaufen");
+            }
+        }
+
+        // Die Kaufspanne: einmal melden, wenn der Kurs sie verlässt, und einmal, wenn er
+        // zurückkommt. Nicht bei jedem Durchlauf – der Motor läuft alle 20 Sekunden.
+        if (a.KaufAb > 0 || a.KaufBis > 0)
+        {
+            var draussen = (a.KaufAb > 0 && kurs < a.KaufAb) || (a.KaufBis > 0 && kurs > a.KaufBis);
+            if (draussen != a.KaufGesperrt)
+            {
+                a.KaufGesperrt = draussen;
+                AgentNotiz(a, "info", draussen
+                    ? $"Kurs {Fmt(kurs)} {basis} liegt außerhalb der Kaufspanne "
+                      + $"({Spanne(a, basis)}) – es wird nicht mehr gekauft. Verkaufen bleibt erlaubt."
+                    : $"Kurs {Fmt(kurs)} {basis} ist wieder in der Kaufspanne ({Spanne(a, basis)}) "
+                      + "– er darf wieder kaufen.");
+            }
+        }
+
+        return AgentSchritt(s, a, kurs, q, kursVor, qEnt, pausiert);
     }
 
     /// <summary>
@@ -1228,7 +1250,7 @@ public sealed partial class BoersenSpiel
             // Notbremse steht weiter oben und wird davon nicht berührt – sie muss jederzeit
             // greifen können, sonst ist sie kein Schutz.
             var taktSek = Math.Max(1, TaktOder(a.Takt).KalenderSek);
-            var seit = (int)((BoersenKurse.Jetzt() - a.LetzterKaufZeit) / taktSek);
+            var seit = (int)((Uhr() - a.LetzterKaufZeit) / taktSek);
             if (a.MindestHalten > 0 && a.LetzterKaufZeit > 0 && seit < a.MindestHalten)
             {
                 // Nicht handeln, aber im Tagebuch festhalten – sonst sieht man später nur, dass

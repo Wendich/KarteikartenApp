@@ -385,6 +385,12 @@ public sealed class BoersenAgent
     /// </summary>
     public string? FondsId { get; set; }
 
+    /// <summary>
+    /// Bis wann der Motor diesen Agenten geprüft hat (Unix-Sekunden, 0 = noch nie). Liegt das nach
+    /// einem Neustart lange zurück, war der Server aus, und die Zeit dazwischen wird nachgeholt.
+    /// </summary>
+    public double GeprueftBis { get; set; }
+
     public double Created { get; set; }
     public double? LastRun { get; set; }
     public string? LastNote { get; set; }
