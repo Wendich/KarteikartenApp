@@ -2165,6 +2165,31 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Auto-Sätze: Zeitraum mit Datum (25. Dezember 2026)
+
+Feld 2 der Auto-Sätze kannte nur feste Stufen – halbes Jahr, 1, 2, 3, 5 Jahre –, und **alle enden
+heute**. Für die Übernahme eines eigenen Fonds war das falsch: Ein Training vom Februar bis
+Dezember wurde auf „letztes Jahr“ gerundet, also auf einen ganz anderen Abschnitt. Verglichen
+wurden dann zwei Verfahren auf zwei verschiedenen Kursreihen, und das Ergebnis sagte nichts.
+
+**Jetzt** stehen neben den Stufen zwei Datumsfelder (`asVon`, `asBis`). Sind beide gesetzt, gilt
+der eigene Zeitraum und die Stufen sind aus; eine Stufe anzuklicken löscht die Daten wieder. Zwei
+Zeiträume gleichzeitig gibt es nicht, und still den einen gewinnen zu lassen wäre schlimmer als ihn
+zu löschen.
+
+**Serverseite** (`BoersenSpielAntrainieren.cs`): `vonDatum` und `bisDatum` im Format `yyyy-MM-dd`,
+gelesen von `DatumLesen` – ein unleserliches Datum gibt `null` und wird nicht stillschweigend zu
+„heute“. Der Endtag zählt ganz mit (`bd.AddDays(1)`), mindestens 21 Tage Abstand, höchstens zehn
+Jahre zurück. **Wichtig:** `frueheste` misst ab *jetzt*, nicht ab `bis` – wie weit der Kursdienst
+zurückreicht, hängt am Abrufzeitpunkt, nicht am gewünschten Ende. Stünde dort `bis.AddDays(...)`,
+dürfte man mit einem „bis“ in der Vergangenheit scheinbar beliebig weit zurück und bekäme leere
+Kurse.
+
+**Die Übernahme aus dem Fonds** (`fonds.js` → `zuAutoSaetzen` → `autoSaetzeFuellen`) gibt jetzt
+`von` und `bis` des Fonds mit und setzt die Datumsfelder genau. Nur wenn die Zeitstempel fehlen,
+wird wie früher auf eine Stufe gerundet.
+
+
 ## Zwei Dinge hießen „Fonds“ (25. Dezember 2026)
 
 Das Börsenspiel benutzte dasselbe Wort für zwei völlig verschiedene Sachen:

@@ -464,6 +464,10 @@
       symbol: papier.symbol,
       name: papier.name || papier.symbol,
       jahre,
+      // Die zwei Zeitstempel des Fonds: Damit übernehmen die Auto-Sätze den Zeitraum genau, statt
+      // ihn auf eine feste Stufe zu runden, die bis heute reicht. Nur auf denselben Kursen sind
+      // die Ergebnisse überhaupt vergleichbar – darum geht es bei dieser Übernahme.
+      von: f.von, bis: f.bis,
       takt: f.takt,
       woher: `${f.name}${(f.papiere || []).length > 1 ? ` · ${papier.name || papier.symbol}` : ''}`,
     });

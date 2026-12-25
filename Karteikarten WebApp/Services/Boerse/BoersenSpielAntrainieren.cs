@@ -27,6 +27,21 @@ public sealed partial class BoersenSpiel
     /// <summary>Ein Durchlauf mit festen Satz-Schwellen.</summary>
     private readonly record struct SatzLauf(double Endwert, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen);
 
+
+    /// <summary>
+    /// Ein Datum aus der Oberfläche lesen: „2025-03-17“, wie es ein &lt;input type="date"&gt; schickt.
+    /// Null bei allem anderen – ein unleserliches Datum darf nicht stillschweigend zu „heute“
+    /// werden, sonst rechnete das Spiel mit einem Zeitraum, den niemand eingestellt hat.
+    /// Gelesen wird als UTC-Mitternacht; das „bis“ zählt den Tag selbst noch mit.
+    /// </summary>
+    private static DateTimeOffset? DatumLesen(string? text) =>
+        DateTime.TryParseExact((text ?? "").Trim(), "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+            out var t)
+            ? new DateTimeOffset(t, TimeSpan.Zero)
+            : null;
+
     /// <summary>
     /// Spielt die drei Standardsätze mit festen Schwellen durch: Gewinnziel über dem Einstand,
     /// Nachkauf unter dem letzten Kauf (vor dem ersten Kauf: unter dem Bezugskurs) und die
@@ -142,14 +157,38 @@ public sealed partial class BoersenSpiel
             "lernen" => 800,
             _ => 0,
         };
-        var bis = DateTimeOffset.UtcNow;
+        var jetzt = DateTimeOffset.UtcNow;
+        var bis = jetzt;
         var von = bis.AddDays(-jahre * 365);
+        string? hinweis = null;
+
+        // ── Eigener Zeitraum mit Datum ──
+        // Die festen Stufen (halbes Jahr, 1, 2, 3, 5 Jahre) enden immer heute. Wer einen Fonds in
+        // die Auto-Sätze übernimmt, will aber auf **denselben** Kursen suchen wie das Training –
+        // und das lag in der Regel nicht bis heute. Mit zwei Daten geht das genau; ohne sie bleibt
+        // alles wie bisher.
+        if (DatumLesen(Text(d, "vonDatum")) is { } vd && DatumLesen(Text(d, "bisDatum")) is { } bd)
+        {
+            // Der gewählte Endtag soll ganz dabei sein: Wer „bis 17.03.“ einstellt, meint den
+            // Schlusskurs des 17., nicht dessen Mitternacht. Deshalb einen Tag drauf.
+            bd = bd.AddDays(1);
+            // Die Zukunft gibt es nicht, und mehr als zehn Jahre liefert auch der Kursdienst nicht.
+            if (bd > jetzt) bd = jetzt;
+            if (vd < jetzt.AddYears(-10)) vd = jetzt.AddYears(-10);
+            if (bd - vd < TimeSpan.FromDays(21))
+                throw new BoersenFehler("Der Zeitraum ist zu kurz – zwischen „von“ und „bis“ müssen "
+                    + "mindestens drei Wochen liegen");
+            (von, bis) = (vd, bd);
+        }
+
         var wunschVorlauf = (BoersenLernAgent.Vorlauf + groesstesFenster + 61) * takt.KalenderSek;
         // „beginn“ wird später auf den Vorlauf gezogen; bei den Mischern der Lerner muss davor
         // genug Kursverlauf liegen, sonst lernt der erste Takt aus zu wenig Proben.
         var mindestVorlauf = (BoersenLernAgent.Vorlauf + 120) * takt.KalenderSek;
-        var frueheste = bis.AddDays(-takt.MaxTageZurueck);
-        string? hinweis = null;
+        // Gemessen ab **heute**, nicht ab „bis“: Wie weit der Kursdienst zurückreicht, hängt am
+        // Abrufzeitpunkt. Stünde hier bis.AddDays(...), dürfte man mit einem „bis“ in der
+        // Vergangenheit scheinbar beliebig weit zurück – und bekäme dann leere Kurse.
+        var frueheste = jetzt.AddDays(-takt.MaxTageZurueck);
         var holenAb = von.AddSeconds(-wunschVorlauf);
         if (holenAb < frueheste)
         {
@@ -164,6 +203,10 @@ public sealed partial class BoersenSpiel
         }
         if (von >= bis.AddDays(-20))
             throw new BoersenFehler($"Im Takt „{takt.Name}“ bleibt für diesen Zeitraum zu wenig übrig");
+        if (bis <= frueheste)
+            throw new BoersenFehler($"Im Takt „{takt.Name}“ reicht der Kursdienst nur rund "
+                + $"{takt.MaxTageZurueck} Tage zurück – dein „bis“ liegt davor. Nimm einen gröberen Takt "
+                + "oder ein späteres Enddatum.");
 
         List<Kerze> kerzen;
         BoersenMeta meta;

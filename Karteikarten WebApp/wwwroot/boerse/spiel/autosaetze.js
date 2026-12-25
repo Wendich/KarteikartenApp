@@ -21,7 +21,12 @@
    Nutzt die Hilfen aus app.js ($, $$, esc, api, money, parseNum, toast, refresh, setView, base,
    cs, nf, dt, S) und window.probelaufFuellen aus agent.js. */
 (() => {
-  const A = { symbol: null, name: null, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null };
+  const A = { symbol: null, name: null, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
+    // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
+    vonDatum: '', bisDatum: '' };
+  /// Ein Unix-Zeitstempel (Sekunden) als „2025-03-17“ – die Schreibweise, die <input type="date"> will.
+  const alsDatum = ts => !(ts > 0) ? '' : new Date(ts * 1000).toISOString().slice(0, 10);
+  const eigenerZeitraum = () => !!(A.vonDatum && A.bisDatum);
 
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'],
     [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
@@ -68,6 +73,14 @@
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
           <div class="chips links" id="asJahre">${JAHRE.map(([j, n]) =>
             `<button type="button" class="chip" data-j="${j}">${esc(n)}</button>`).join('')}</div>
+          <div class="input-row" style="margin-top:8px">
+            <span class="unit">oder genau von</span>
+            <input id="asVon" type="date" style="max-width:10rem">
+            <span class="unit">bis</span>
+            <input id="asBis" type="date" style="max-width:10rem">
+            <button type="button" class="btn ghost small" id="asDatumWeg">zurück zu den Stufen</button>
+          </div>
+          <small class="hint" id="asZeitraumInfo"></small>
           <small class="hint">Die ersten zwei Drittel sind der Lernteil – dort wird gesucht. Das letzte
             Drittel ist der Prüfteil, den die Auswahl nie zu sehen bekommt.</small></label>
 
@@ -122,7 +135,20 @@
       }, 280);
     };
 
-    $$('#asJahre .chip').forEach(b => b.onclick = () => { A.jahre = +b.dataset.j; waehlen(); });
+    // Eine feste Stufe anzuklicken hebt den eigenen Zeitraum auf: Zwei Zeiträume gleichzeitig
+    // gibt es nicht, und still den einen gewinnen zu lassen wäre schlimmer als ihn zu löschen.
+    $$('#asJahre .chip').forEach(b => b.onclick = () => {
+      A.jahre = +b.dataset.j; A.vonDatum = ''; A.bisDatum = '';
+      $('#asVon').value = ''; $('#asBis').value = '';
+      waehlen();
+    });
+    $('#asVon').onchange = () => { A.vonDatum = $('#asVon').value; waehlen(); };
+    $('#asBis').onchange = () => { A.bisDatum = $('#asBis').value; waehlen(); };
+    $('#asDatumWeg').onclick = () => {
+      A.vonDatum = ''; A.bisDatum = '';
+      $('#asVon').value = ''; $('#asBis').value = '';
+      waehlen();
+    };
     $$('#asTakt .chip').forEach(b => b.onclick = () => { A.takt = b.dataset.t; waehlen(); });
     $('#asRaster').onchange = () => { A.raster = $('#asRaster').value; };
     $('#asStart').onclick = starten;
@@ -132,7 +158,24 @@
     $('#asGewaehlt').textContent = A.symbol
       ? `Gewählt: ${A.name} (${A.symbol})`
       : 'Noch nichts gewählt – oben suchen';
-    $$('#asJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === A.jahre));
+    $$('#asJahre .chip').forEach(b =>
+      b.classList.toggle('on', !eigenerZeitraum() && +b.dataset.j === A.jahre));
+    if ($('#asZeitraumInfo')) {
+      const tage = eigenerZeitraum()
+        ? Math.round((new Date(A.bisDatum) - new Date(A.vonDatum)) / 86400000) : 0;
+      $('#asZeitraumInfo').innerHTML = !eigenerZeitraum()
+        ? (A.vonDatum || A.bisDatum
+          ? '<b class="neg">Es fehlt noch ein Datum</b> – solange beide nicht gesetzt sind, gilt die '
+            + 'angeklickte Stufe darüber.'
+          : 'Die Stufen enden immer heute. Brauchst du genau den Zeitraum eines Trainings – etwa um '
+            + 'einen übernommenen Fonds auf denselben Kursen zu vergleichen –, trag ihn hier mit Datum ein.')
+        : tage < 21
+          ? `<b class="neg">Zu kurz: ${nf(0).format(tage)} Tage.</b> Zwischen „von“ und „bis“ müssen `
+            + 'mindestens drei Wochen liegen, sonst bleibt nach dem Vorlauf nichts zum Prüfen übrig.'
+          : `<b>Eigener Zeitraum: ${nf(0).format(tage)} Tage</b> – die festen Stufen darüber sind damit `
+            + 'aus. Der Endtag zählt ganz mit. In feinen Takten reicht der Kursdienst nur rund zwei Jahre '
+            + 'zurück; liegt dein „von“ davor, wird gekürzt und das steht im Ergebnis.';
+    }
     $$('#asTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === A.takt));
     $('#asTaktInfo').textContent = /h$|^60m$/.test(A.takt)
       ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, und jeder Handel kostet Gebühr. Die gefundenen '
@@ -154,6 +197,8 @@
       const r = await api.post('/api/agent/antrainieren', {
         symbol: A.symbol, art: 'mix',
         jahre: A.jahre, takt: A.takt,
+        vonDatum: eigenerZeitraum() ? A.vonDatum : null,
+        bisDatum: eigenerZeitraum() ? A.bisDatum : null,
         amount: einsatz, maxSteps: 4, verkaufAnteil: 100,
         raster: A.raster || null,
       });
@@ -301,20 +346,31 @@
     toast('Werte in den Probelauf übernommen', 'Nur der Prüfteil – unten auf „Probelauf starten“ drücken', 'ok');
   }
 
-  /* Von außen füllen – heute aus dem Reiter „Fonds“ (fonds.js → zuAutoSaetzen).
+  /* Von außen füllen – heute aus dem Reiter „Eigene Fonds“ (fonds.js → zuAutoSaetzen).
 
-     Übernommen werden Wertpapier, Zeitraum und Takt. Beides kennt hier nur feste Stufen, deshalb
-     wird auf die nächstgelegene gerundet; ist der Takt des Fonds hier gar nicht wählbar (z. B. ein
-     Monatstakt), bleibt der eingestellte stehen und es wird gesagt, warum. Gestartet wird nicht
-     von selbst: Der Einsatz je Stufe gehört dem Nutzer, und die Suche kostet Rechenzeit. */
-  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, woher } = {}) => {
+     Übernommen werden Wertpapier, Zeitraum und Takt. Bringt der Fonds seine zwei Zeitstempel mit
+     (von/bis), wird der Zeitraum **genau** übernommen – das ist der Sinn der Übung: Nur auf
+     denselben Kursen sind die Ergebnisse vergleichbar. Vorher gab es hier nur die festen Stufen,
+     und ein Training vom Februar bis Dezember wurde auf „letztes Jahr“ gerundet, also auf einen
+     ganz anderen Abschnitt, der bis heute reichte. Fehlen die Zeitstempel, bleibt es beim Runden.
+
+     Ist der Takt des Fonds hier gar nicht wählbar (z. B. ein Monatstakt), bleibt der eingestellte
+     stehen und es wird gesagt, warum. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
+     dem Nutzer, und die Suche kostet Rechenzeit. */
+  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, von, bis, woher } = {}) => {
     if (!symbol) return;
     aufbauen();
     A.symbol = symbol;
     A.name = name || symbol;
 
     const anmerkungen = [];
-    if (jahre > 0) {
+    A.vonDatum = '';
+    A.bisDatum = '';
+    if (von > 0 && bis > von) {
+      A.vonDatum = alsDatum(von);
+      A.bisDatum = alsDatum(bis);
+      anmerkungen.push(`Zeitraum genau übernommen: ${A.vonDatum} bis ${A.bisDatum}`);
+    } else if (jahre > 0) {
       const naechste = JAHRE.map(x => x[0]).reduce((a, b) =>
         Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a);
       if (Math.abs(naechste - jahre) > 0.26)
@@ -328,6 +384,8 @@
     }
 
     setView('autosaetze');
+    if ($('#asVon')) $('#asVon').value = A.vonDatum;
+    if ($('#asBis')) $('#asBis').value = A.bisDatum;
     waehlen();
     $('#asErgebnis').innerHTML = '';
     const el = $('#v-autosaetze');
