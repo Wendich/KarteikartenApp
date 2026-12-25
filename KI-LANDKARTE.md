@@ -2184,9 +2184,15 @@ Benutzen nachfragen“: Der Browser behält die Datei und schickt ihr ETag mit; 
 kommt ein 304 ohne Inhalt zurück. Bilder, Schriften und Töne bleiben lange liegen – die ändern sich
 nicht unter demselben Namen.
 
-Die Versionsnummern `?v=20261225` in `wwwroot/boerse/spiel/index.html` sind **einmalig** und müssen
-nicht gepflegt werden; sie holen nur die Kopien aus dem Zwischenspeicher, die noch mit der alten
-Vier-Stunden-Regel darin lagen. Steht dort eine Datei neu dazu, braucht sie keine.
+**Aber Cloudflare überschreibt das – noch.** Am 25.12.2026 nachgemessen: Der Server antwortet mit
+`Cache-Control: public, no-cache`, am Browser kommt `max-age=14400` an. Ursache ist eine Einstellung
+im Cloudflare-Konto: **Caching → Configuration → Browser Cache TTL** steht auf vier Stunden statt
+auf **„Respect Existing Headers“** und überschreibt damit die Kopfzeile des Servers. Das lässt sich
+nur im Cloudflare-Konto ändern, nicht hier im Quelltext.
+
+**Bis das umgestellt ist** gilt: Wer eine Datei unter `wwwroot/boerse/spiel/` ändert, zählt die
+Versionsnummer `?v=20261225` in `index.html` hoch (Datum genügt) – sonst ist die Änderung bis zu
+vier Stunden lang nicht zu sehen. Danach kann das `?v=` ersatzlos weg.
 
 **Merke beim Prüfen nach einer Auslieferung:** `curl` auf `https://blueprinthub.org/…` geht über
 Cloudflare. `cf-cache-status: HIT` in den Kopfzeilen heißt, dass die Antwort aus dem

@@ -797,18 +797,23 @@
 
 <div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
 <div class="toasts" id="toasts"></div>
-<!-- Das „?v=“ ist einmalig und muss nicht mehr gepflegt werden.
+<!-- WICHTIG: Diese Zahl beim Ändern einer dieser Dateien hochzählen (Datum genügt).
 
-     Hintergrund: Bis zum 25.12.2026 schickte der Server für diese Dateien kein Cache-Control.
-     Cloudflare setzte daraufhin seine Vorgabe für Programmtext – vier Stunden – und reichte sie an
-     den Browser weiter. Eine Änderung an der Oberfläche war deshalb bis zu vier Stunden lang nicht
-     zu sehen, obwohl sie längst ausgeliefert war. Seit demselben Tag schickt der Server
-     „no-cache“ (Program.cs, UseStaticFiles für wwwroot): Browser und Cloudflare fragen vor dem
-     Benutzen nach und bekommen ein 304, wenn sich nichts geändert hat.
+     Warum: Die Dateien tragen keine Versionsnummer im Namen. Der Server schickt seit dem
+     25.12.2026 zwar „Cache-Control: public, no-cache“ (Program.cs, UseStaticFiles für wwwroot) –
+     also „vor dem Benutzen nachfragen“ –, aber Cloudflare ersetzt das durch „max-age=14400“, vier
+     Stunden. Nachgemessen am selben Tag: Der Server antwortet mit „no-cache“, am Browser kommt
+     „max-age=14400“ an. Ursache ist eine Einstellung im Cloudflare-Konto (Caching → Configuration
+     → Browser Cache TTL), die auf vier Stunden steht statt auf „Respect Existing Headers“ und
+     damit die Kopfzeile des Servers überschreibt.
 
-     Diese Zahl löst nur das Henne-Ei-Problem der Umstellung: Die alten Kopien lagen mit den alten
-     vier Stunden im Zwischenspeicher und wären sonst erst abgelaufen. Eine neue Adresse holt sie
-     sofort neu. Wer die Dateien künftig ändert, braucht hier nichts anzufassen. -->
+     Solange diese Einstellung so steht, ist eine geänderte Oberfläche bis zu vier Stunden lang
+     nicht zu sehen – obwohl sie längst ausgeliefert ist. Eine neue Zahl hier gibt der Datei eine
+     neue Adresse, und die ist sofort da.
+
+     Sobald im Cloudflare-Konto „Respect Existing Headers“ eingestellt ist, kann das „?v=“ hier
+     ersatzlos weg: Dann greift das „no-cache“ des Servers, und der Browser bekommt ein 304,
+     wenn sich nichts geändert hat. -->
 <script src="app.js?v=20261225"></script>
 <script src="markt.js?v=20261225"></script>
 <script src="extras.js?v=20261225"></script>
