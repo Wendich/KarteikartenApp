@@ -10,6 +10,13 @@ public sealed class BoersenEinstellungen
     public double FeeFixed { get; set; } = 1.0;
     public double FeePct { get; set; }
     public double FeeMin { get; set; }
+
+    /// <summary>
+    /// Höchstgebühr je Order; 0 heißt: keine. Jede deutsche Direktbank hat eine – ING deckelt
+    /// bei 69,90 €, comdirect bei 59,90 €, Consorsbank bei 69,00 €. Ohne diesen Deckel rechnete
+    /// das Spiel bei großen Orders deutlich zu teuer: 0,25 % von 100 000 € wären 250 € statt 70.
+    /// </summary>
+    public double FeeMax { get; set; }
     public bool Fractional { get; set; } = true;
     public bool AfterHours { get; set; }
     /// <summary>Name in Rangliste und Gruppen (leer = Benutzername).</summary>

@@ -794,7 +794,11 @@ function computeQty() {
   q = bruch() ? Math.floor(q * 1e6) / 1e6 : Math.floor(q);
   return q;
 }
-function fee(amount) { const s = S.settings; return Math.max(s.feeFixed + amount * s.feePct / 100, s.feeMin || 0); }
+function fee(amount) {
+  const s = S.settings;
+  const g = Math.max(s.feeFixed + amount * s.feePct / 100, s.feeMin || 0);
+  return s.feeMax > 0 ? Math.min(g, s.feeMax) : g;   // jede Direktbank deckelt nach oben
+}
 
 function updateTicket() {
   if (!S?.initialized || !T.quote) return;
@@ -1058,28 +1062,38 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
    gedacht, nicht als Angebot: Jeder dieser Anbieter staffelt nach Handelsplatz, Ordergröße und
    Aktionen, und das ändert sich laufend. Die Zahl, auf die es ankommt, steht jeweils dabei.
    [Name, fix, prozentual, mindestens, Erklärung] */
+/* [Name, fix, prozentual, mindestens, höchstens, Erklärung] */
 const FEE_PRESETS = [
-  ['Neobroker', 1, 0, 0,
-    'Trade Republic, Scalable Capital (Free Broker) und ähnliche: 1 € pro Order, sonst nichts. '
-    + 'Günstigste reale Wahl für kleine und mittlere Orders.'],
-  ['Flatrate', 0, 0, 0,
-    'Scalable „Prime+“, finanzen.net zero und ähnliche: Monatsbeitrag statt Ordergebühr, der Handel '
-    + 'selbst kostet nichts. Für das Spiel heißt das 0 – den Monatsbeitrag musst du selbst gegenrechnen.'],
-  ['Onlinebroker', 4.9, 0.25, 9.9,
-    'ING, Consorsbank, comdirect und ähnliche: Grundgebühr plus Prozentsatz, nach unten und oben '
-    + 'gedeckelt. Bei kleinen Orders ist das Vielfache eines Neobrokers.'],
-  ['Filialbank', 0, 1, 25,
+  ['Neobroker', 1, 0, 0, 0,
+    'Trade Republic: 1 € je Order über die automatisch gewählte Börse, 2 € bei selbst gewählter. '
+    + 'Scalable Capital im Free Broker: 0,99 € über die hauseigene EIX, 1,99 € über gettex oder Xetra. '
+    + 'Für kleine und mittlere Orders die günstigste reale Wahl.'],
+  ['Flatrate', 0, 0, 0, 0,
+    'Scalable „Prime+“: 4,99 € im Monat, dafür sind Orders ab 250 € über die EIX kostenlos. '
+    + 'Lohnt sich ab etwa fünf bis zehn Orders im Monat. Für das Spiel heißt das 0 – den '
+    + 'Monatsbeitrag musst du selbst gegenrechnen.'],
+  ['Direktbank günstig', 4.9, 0.25, 4.9, 69.9,
+    'ING: 4,90 € plus 0,25 %, mindestens 4,90 €, höchstens 69,90 €. Handelsplatzentgelt von '
+    + '0 bis 14,90 € kommt je nach Börse dazu und ist hier NICHT enthalten.'],
+  ['Direktbank', 4.9, 0.25, 9.9, 59.9,
+    'comdirect: 4,90 € plus 0,25 %, mindestens 9,90 €, höchstens 59,90 €. Consorsbank liegt mit '
+    + '4,95 € plus 0,25 %, mindestens 9,95 €, höchstens 69 € dicht daneben. Bei 1000 € Order sind '
+    + 'das rund 9,90 € – gegenüber 1 € beim Neobroker das Zehnfache.'],
+  ['Filialbank', 0, 1, 25, 0,
     'Sparkasse, Volksbank und ähnliche: rund 1 % vom Ordervolumen, mindestens etwa 25 €. '
-    + 'Bei häufigem Handel ist das der mit Abstand teuerste Weg.'],
+    + 'Bei häufigem Handel der mit Abstand teuerste Weg.'],
 ];
 function feeFields(s) {
   const w = (S?.settings?.currency) || 'EUR';
   const z = w === 'EUR' ? '€' : w === 'USD' ? '$' : w;
-  return `<div class="presets">${FEE_PRESETS.map(([n, a, b, c, t]) =>
-      `<button type="button" class="btn ghost small" data-fee="${a}|${b}|${c}" title="${esc(t)}">${n}</button>`).join('')}</div>
+  return `<div class="presets">${FEE_PRESETS.map(([n, a, b, c, d, t]) =>
+      `<button type="button" class="btn ghost small" data-fee="${a}|${b}|${c}|${d}" title="${esc(t)}">${n}</button>`).join('')}</div>
     <p class="muted" id="feeHinweis" style="margin:6px 0 10px;font-size:.85em">
-      <b>Stand Dezember 2026, als Größenordnung.</b> Jeder Anbieter staffelt nach Handelsplatz und
-      Ordergröße; fahr mit der Maus über eine Vorlage, dann steht dort, wer gemeint ist.
+      <b>Stand Dezember 2026, aus öffentlichen Vergleichsportalen – als Größenordnung, nicht als
+      Angebot.</b> Die Quellen widersprechen sich in Details, und jeder Anbieter staffelt nach
+      Handelsplatz, Ordergröße und Aktionen. Fahr mit der Maus über eine Vorlage, dann steht dort,
+      wer gemeint ist und was nicht enthalten ist. Prüf die Zahlen beim Anbieter nach, bevor du
+      danach handelst.<br>
       <b>Die Gebühr fällt bei jedem Kauf <i>und</i> jedem Verkauf an</b> – eine abgeschlossene Runde
       kostet sie also zweimal.</p>
     <div class="row2">
@@ -1095,6 +1109,11 @@ function feeFields(s) {
         <input id="fMin" type="text" inputmode="decimal" value="${inNum(s.feeMin) || '0'}">
         <small class="muted">Untergrenze: Kommt aus Fix plus Prozent weniger heraus, wird dieser
           Betrag berechnet. 0 heißt: keine Untergrenze.</small></label>
+      <label class="field"><span>Höchstgebühr (${z})</span>
+        <input id="fMax" type="text" inputmode="decimal" value="${inNum(s.feeMax) || '0'}">
+        <small class="muted">Obergrenze je Order. <b>Jede Direktbank hat eine</b> – ING 69,90 €,
+          comdirect 59,90 €. Ohne sie rechnet das Spiel bei großen Orders viel zu teuer.
+          0 heißt: keine Obergrenze.</small></label>
     </div>
     <p class="muted" id="feeBeispiel" style="margin:10px 0 0;font-size:.85em"></p>`;
 }
@@ -1108,8 +1127,9 @@ function feeBeispiel() {
   const pct = parseNum($('#fPct')?.value) || 0;
   const min = parseNum($('#fMin')?.value) || 0;
   const w = (S?.settings?.currency) || 'EUR';
-  const g = b => Math.max(fix + b * pct / 100, min);
-  const zeilen = [500, 2000, 10000].map(b => {
+  const max = parseNum($('#fMax')?.value) || 0;
+  const g = b => { const x = Math.max(fix + b * pct / 100, min); return max > 0 ? Math.min(x, max) : x; };
+  const zeilen = [500, 2000, 10000, 50000].map(b => {
     const hin = g(b) + g(b);                       // Kauf und Verkauf
     return `${money(b, w)}: <b>${money(hin, w)}</b> hin und zurück (${nf(2, 2).format(hin / b * 100)} %)`;
   });
@@ -1119,15 +1139,16 @@ function feeBeispiel() {
 }
 function bindFeePresets() {
   $$('#modal [data-fee]').forEach(b => b.onclick = () => {
-    const [a, p, m] = b.dataset.fee.split('|');
-    $('#fFix').value = a.replace('.', ','); $('#fPct').value = p.replace('.', ','); $('#fMin').value = m.replace('.', ',');
+    const [a, p, m, x] = b.dataset.fee.split('|');
+    $('#fFix').value = a.replace('.', ','); $('#fPct').value = p.replace('.', ',');
+    $('#fMin').value = m.replace('.', ','); if ($('#fMax')) $('#fMax').value = (x || '0').replace('.', ',');
     feeBeispiel();
   });
-  ['#fFix', '#fPct', '#fMin'].forEach(id => { const el = $(id); if (el) el.oninput = feeBeispiel; });
+  ['#fFix', '#fPct', '#fMin', '#fMax'].forEach(id => { const el = $(id); if (el) el.oninput = feeBeispiel; });
   feeBeispiel();
 }
 function showNewGame(first = false) {
-  const s = S?.settings || { feeFixed: 1, feePct: 0, feeMin: 0, fractional: true, afterHours: false, currency: 'EUR' };
+  const s = S?.settings || { feeFixed: 1, feePct: 0, feeMin: 0, feeMax: 0, fractional: true, afterHours: false, currency: 'EUR' };
   modal(`<h2>${first ? 'Willkommen beim Börsenspiel' : 'Neues Spiel starten'}</h2>
     ${first ? '<p>Handle echte Aktien, ETFs und Kryptos mit Live-Kursen – mit Spielgeld.</p>' : '<p class="neg">Achtung: Depot, Orders und Verlauf werden zurückgesetzt. Die Watchlist bleibt.</p>'}
     <h3>Startkapital</h3>
@@ -1142,7 +1163,7 @@ function showNewGame(first = false) {
   $$('#modal [data-cap]').forEach(b => b.onclick = () => $('#nCap').value = nf(0, 0).format(+b.dataset.cap));
   $('#startGame').onclick = async () => {
     try {
-      await api.post('/api/new', { startCapital: parseNum($('#nCap').value), currency: $('#nCur').value, feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#nFrac').checked, afterHours: S?.settings?.afterHours || false });
+      await api.post('/api/new', { startCapital: parseNum($('#nCap').value), currency: $('#nCur').value, feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, feeMax: parseNum($('#fMax')?.value) || 0, fractional: $('#nFrac').checked, afterHours: S?.settings?.afterHours || false });
       closeModal(); seenTx = null; T.quote = null; await refresh();
       toast('Spiel gestartet', `Startkapital ${money(S.cash)}`, 'ok');
       if (T.symbol && view === 'trade') openSymbol(T.symbol);
@@ -1170,7 +1191,7 @@ $('#btnSettings').onclick = () => {
   bindFeePresets();
   $('#saveSet').onclick = async () => {
     try {
-      await api.post('/api/settings', { feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, fractional: $('#sFrac').checked, afterHours: $('#sAfter').checked, playerName: $('#sName').value, ranking: $('#sRank').checked });
+      await api.post('/api/settings', { feeFixed: parseNum($('#fFix').value) || 0, feePct: parseNum($('#fPct').value) || 0, feeMin: parseNum($('#fMin').value) || 0, feeMax: parseNum($('#fMax')?.value) || 0, fractional: $('#sFrac').checked, afterHours: $('#sAfter').checked, playerName: $('#sName').value, ranking: $('#sRank').checked });
       closeModal(); toast('Einstellungen gespeichert', '', 'ok'); refresh();
     } catch (e) { toast('Fehler', e.message, 'err'); }
   };

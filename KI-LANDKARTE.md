@@ -2342,6 +2342,26 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Die Belohnung ist logarithmisch (25. Dezember 2026) – der größte Fund
+
+`BoersenQAgent` belohnte den **schlichten** Prozentschritt: `(nachher − vorher) / vorher × 100`.
+Ein Q-Lerner maximiert die **Summe** seiner Belohnungen – und die Summe schlichter Prozentschritte
+ist nicht das Endvermögen. Jetzt: `ln(nachher / vorher) × 100`, denn Σ ln(W₁/W₀) = ln(W_Ende/W_Start).
+Damit heißt „Summe der Belohnungen maximieren“ wortwörtlich „am Ende das meiste Geld haben“.
+
+Nachgemessen (`benchmarks/01-belohnung.py`), drei Wege über zwölf Takte:
+
+| Weg | alte Belohnung | neue Belohnung | wirklich |
+|---|---:|---:|---:|
+| ruhig: +1 % zwölfmal | 12,0 | 11,9 | **+12,7 %** |
+| mittel: +6 %/−4 % wechselnd | 12,0 | 10,5 | **+11,0 %** |
+| wild: +50 %/−38 % wechselnd | **72,0** | −43,5 | **−35,3 %** |
+
+Der wilde Weg sah unter der alten Belohnung mit Abstand am besten aus und verliert in Wirklichkeit
+ein Drittel des Geldes. Die neue Spalte stimmt mit der Wirklichkeit überein – das ist der Punkt.
+Bei reinem Rauschen ohne Trend sah die alte Belohnung eine Null, wo der wahre Erwartungswert
+negativ ist; der Fehler wächst mit der Schwankung.
+
 ### Warum mehr Durchprobieren den Prüfteil SCHLECHTER macht (25. Dezember 2026)
 
 Die wichtigste Einsicht dieses Tages, und sie läuft der Erwartung zuwider. Mehr Suchrichtungen
@@ -2365,6 +2385,30 @@ Zwei Änderungen, beide in diese Richtung:
    - Kosten: rund **ein Drittel** mehr Rechenzeit, nicht das Doppelte (1 + 3·⅓ statt 1 + ½ an
      durchgerechneter Länge).
 
+### Wohin die Rechenzeit gehört – nachgemessen
+
+`benchmarks/03-wohin-die-rechenzeit.py`, 800 Durchgänge je Zeile, **gleicher Aufwand** in beiden
+Spalten:
+
+| Aufwand | A: mehr Kandidaten | B: längerer Lernteil |
+|---|---|---|
+| 1× | 2,77 Prüfteil, 16 % negativ | 2,68 Prüfteil, 18 % negativ |
+| 4× | 2,81 Prüfteil, 16 % negativ | 4,62 Prüfteil, **4 %** negativ |
+| 16× | 3,35 Prüfteil, 13 % negativ | **6,89** Prüfteil, **0 %** negativ |
+
+**Mehr Suchrichtungen bringen fast nichts; mehr Takte im Lernteil bringen alles.** Das Rauschen
+fällt mit der Wurzel aus der Zahl der Takte. Die Oberfläche rechnet dem Nutzer deshalb aus, wie
+viele Takte er für eine belastbare Aussage bräuchte (`rat()` in `training.js`), und nennt die zwei
+Wege dahin: längerer Zeitraum oder feinerer Takt.
+
+Und der Vergleich der Auswahlregeln selbst (`benchmarks/02-auswahlregeln.py`, 1500 Kandidaten):
+
+| Regel | Lernteil | Prüfteil | Lücke | negativ |
+|---|---:|---:|---:|---:|
+| naiv: bester Ertrag | 41,73 | 2,34 | 39,39 | 21 % |
+| alt: Hälfte + 2 % | 32,75 | 2,63 | 30,12 | 20 % |
+| neu: Drittel + √(2·ln N) | 29,84 | **3,03** | **26,81** | **14 %** |
+
 ### Die ehrliche Messlatte ist „nur halten“, nicht die Null
 
 Ein **negativer** Prüfteil ist kein Versagen, wenn der Markt gefallen ist; ein **positiver** ist
@@ -2375,6 +2419,13 @@ Dazu wird die **gemessene Unsicherheit** gezeigt: Die Spanne dreier Werte ist im
 Streuungen breit, der Mittelwert aus dreien streut um √3 weniger – daraus `± x Punkte`. Ist diese
 Unsicherheit größer als das Ergebnis, steht das ausdrücklich da: Dann ist die Einstellung von
 „tut gar nichts“ nicht zu unterscheiden, und ein negativer Prüfteil ist genau das Erwartbare.
+
+### Höchstgebühr je Order (`FeeMax`, 25. Dezember 2026)
+
+Das Spiel kannte Fix, Prozent und Mindestgebühr – aber **keinen Deckel**, und jede deutsche
+Direktbank hat einen: ING 69,90 €, comdirect 59,90 €, Consorsbank 69,00 €. Ohne ihn rechnete das
+Spiel bei großen Orders weit zu teuer (0,25 % von 100 000 € wären 250 € statt 70) und der Lerner
+mied große Orders aus einem Grund, den es in Wirklichkeit nicht gibt.
 
 ### Ordergebühren-Einstellungen (25. Dezember 2026)
 

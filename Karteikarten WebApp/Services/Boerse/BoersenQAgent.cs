@@ -377,7 +377,23 @@ public static class BoersenQAgent
                 var naechsterKurs = k[i + 1].Close;
                 if (naechsterKurs <= 0) continue;
                 var wertNachher = geld + stueck * naechsterKurs;
-                var belohnung = (wertNachher - wertVorher) / wertVorher * 100;
+                // ── Die Belohnung ist der LOGARITHMISCHE Schrittertrag, nicht der schlichte ──
+                //
+                // Das ist kein Feinschliff, sondern macht aus dem Ziel des Lerners erst das, was
+                // gemeint ist. Ein Q-Lerner maximiert die Summe seiner Belohnungen. Summiert man
+                // schlichte Prozentschritte, ergibt das NICHT das Endvermögen: +50 % und dann
+                // −50 % sind in Prozentschritten zusammen null, in Wirklichkeit aber ein Viertel
+                // des Geldes weg. Der Lerner hielt diesen Weg also für kostenlos.
+                //
+                // Logarithmische Schritte addieren sich dagegen exakt zum Endvermögen:
+                // Σ ln(W₁/W₀) = ln(W_Ende/W_Start). Damit heißt „Summe der Belohnungen maximieren“
+                // wortwörtlich „am Ende das meiste Geld haben“ – und schwankende Wege, die Kapital
+                // auffressen, werden endlich korrekt bestraft statt belohnt.
+                //
+                // Für kleine Schritte sind beide fast gleich (ln(1+x) ≈ x), der Unterschied wächst
+                // mit der Schwankung. Genau dort, wo bisher die größten Fehlentscheidungen lagen.
+                if (!(wertVorher > 0) || !(wertNachher > 0)) continue;
+                var belohnung = Math.Log(wertNachher / wertVorher) * 100;
 
                 var gewinnNeu = haelt && einstand > 0 ? (naechsterKurs - einstand) / einstand * 100 : 0;
                 var naechsteLage = Lage(grund, i + 1, haelt, gewinnNeu);

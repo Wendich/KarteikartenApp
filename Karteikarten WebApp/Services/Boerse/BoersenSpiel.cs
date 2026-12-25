@@ -147,8 +147,16 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
 
     private static string Fmt(double x, int d = 2) => x.ToString("N" + d, CultureInfo.GetCultureInfo("de-DE"));
 
-    private static double Gebuehr(BoersenStand s, double betrag) =>
-        Math.Max(s.Settings.FeeFixed + betrag * s.Settings.FeePct / 100.0, s.Settings.FeeMin);
+    /// <summary>
+    /// Die Ordergebühr: fix plus Prozent, nach unten durch die Mindest- und nach oben durch die
+    /// Höchstgebühr begrenzt. Der Deckel ist neu (25.12.2026) – ohne ihn rechnete das Spiel bei
+    /// großen Orders viel zu teuer, denn jede Direktbank deckelt.
+    /// </summary>
+    private static double Gebuehr(BoersenStand s, double betrag)
+    {
+        var g = Math.Max(s.Settings.FeeFixed + betrag * s.Settings.FeePct / 100.0, s.Settings.FeeMin);
+        return s.Settings.FeeMax > 0 ? Math.Min(g, s.Settings.FeeMax) : g;
+    }
 
     private static double ReserviertesGeld(BoersenStand s) =>
         s.Orders.Where(o => o.Status == "open" && o.Side == "buy").Sum(o => o.Reserved);
@@ -571,7 +579,8 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     private static BoersenEinstellungen GebuehrenLesen(JsonObject d, BoersenEinstellungen st)
     {
         foreach (var (feld, setzen) in new (string, Action<double>)[]
-                 { ("feeFixed", v => st.FeeFixed = v), ("feePct", v => st.FeePct = v), ("feeMin", v => st.FeeMin = v) })
+                 { ("feeFixed", v => st.FeeFixed = v), ("feePct", v => st.FeePct = v), ("feeMin", v => st.FeeMin = v),
+                   ("feeMax", v => st.FeeMax = v) })
         {
             if (!d.ContainsKey(feld)) continue;
             var v = Zahl(d[feld], "Gebühr", pflicht: false, positiv: false) ?? 0;
@@ -795,7 +804,8 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         {
             var neu = GebuehrenLesen(d, new BoersenEinstellungen
             {
-                Currency = s.Settings.Currency, FeeFixed = s.Settings.FeeFixed, FeePct = s.Settings.FeePct, FeeMin = s.Settings.FeeMin,
+                Currency = s.Settings.Currency, FeeFixed = s.Settings.FeeFixed, FeePct = s.Settings.FeePct,
+                FeeMin = s.Settings.FeeMin, FeeMax = s.Settings.FeeMax,
                 Fractional = Wahr(d, "fractional") ?? s.Settings.Fractional,
                 AfterHours = Wahr(d, "afterHours") ?? s.Settings.AfterHours,
                 PlayerName = d.ContainsKey("playerName") ? SpielernamePruefen(Text(d, "playerName")) : s.Settings.PlayerName,

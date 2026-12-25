@@ -1,0 +1,73 @@
+========================================================================
+BENCHMARK 1 - Warum die logarithmische Belohnung noetig war
+========================================================================
+
+Drei Wege, alle mit demselben SCHLICHTEN Prozent-Ergebnis. Was der Lerner
+bisher als gleichwertig ansah, und was wirklich herauskommt:
+
+Weg                                Summe Prozent   Summe log    wirklich
+ruhig: +1% zwoelfmal                       12.0%       11.9       12.7%
+mittel: +6%/-4% abwechselnd x6             12.0%       10.5       11.0%
+wild: +50%/-38% abwechselnd x6             72.0%      -43.5      -35.3%
+
+Die Spalte 'Summe Prozent' war die alte Belohnung. Der wilde Weg sah damit
+mit Abstand am besten aus (+72) und verliert in Wirklichkeit 13 Prozent.
+Die Spalte 'Summe log' stimmt mit 'wirklich' ueberein - das ist der Punkt.
+
+========================================================================
+BENCHMARK 2 - Wie stark die Belohnung sich unterscheidet, nach Schwankung
+========================================================================
+
+  Schwankung je Takt   alt (Summe %)   neu (log)    Fehler
+               0.5%         0.0016      0.0004   0.0012
+               1.0%         0.0012     -0.0038   0.0050
+               2.0%        -0.0041     -0.0240   0.0200
+               4.0%        -0.0076     -0.0879   0.0803
+               8.0%         0.0246     -0.2981   0.3228
+
+Bei reinem Rauschen ohne Trend ist der wahre Erwartungswert NEGATIV
+(Schwankung frisst Kapital). Die alte Belohnung sah dort eine Null.
+Je unruhiger das Papier, desto groesser der Fehler - und desto eher
+hat der Lerner Handel fuer kostenlos gehalten, der Geld verbrennt.
+
+==============================================================================
+BENCHMARK 3 - Was die Auswahlregeln im Pruefteil wirklich bringen
+==============================================================================
+
+1000 Durchgaenge je Zeile. 'Pruefteil' ist das WAHRE Koennen der gewaehlten
+Einstellung - also das, was spaeter wirklich herauskommt. 'Lernteil' ist,
+was sie vorher angezeigt hat. Die Luecke dazwischen ist die Selbsttaeuschung.
+
+ Kandidaten Regel                   Lernteil  Pruefteil   Luecke   neg.
+         30 naiv: bester Ertrag       25.44      1.43    24.01    32%
+         30 alt: Haelfte + 2%         18.19      1.69    16.50    28%
+         30 neu: Drittel + V(2lnN)    17.54      1.70    15.84    28%
+
+        300 naiv: bester Ertrag       35.49      2.13    33.36    23%
+        300 alt: Haelfte + 2%         27.45      2.21    25.24    22%
+        300 neu: Drittel + V(2lnN)    25.37      2.52    22.84    19%
+
+       1500 naiv: bester Ertrag       41.73      2.34    39.39    21%
+       1500 alt: Haelfte + 2%         32.75      2.63    30.12    20%
+       1500 neu: Drittel + V(2lnN)    29.84      3.03    26.81    14%
+
+
+============================================================================
+BENCHMARK 4 - Wohin die Rechenzeit gehen soll
+============================================================================
+
+Die Frage war: mehr Rechenschritte muessten doch helfen. Sie helfen -
+aber nur in EINE der beiden Richtungen. Beide Zeilen kosten gleich viel.
+
+ Rechenaufwand  A: mehr Kandidaten            B: laengerer Lernteil       
+            1x    2.77 Pruefteil,  16% neg     2.68 Pruefteil,  18% neg
+            2x    2.80 Pruefteil,  16% neg     3.58 Pruefteil,  11% neg
+            4x    2.81 Pruefteil,  16% neg     4.62 Pruefteil,   4% neg
+            8x    3.15 Pruefteil,  13% neg     5.86 Pruefteil,   1% neg
+           16x    3.35 Pruefteil,  13% neg     6.89 Pruefteil,   0% neg
+
+A (mehr Einstellungen durchprobieren) bringt fast nichts und macht es
+teils schlechter. B (mehr Kurse je Einstellung) bringt es wirklich.
+
+Uebersetzt: Ein laengerer Zeitraum oder ein feinerer Takt - also MEHR
+TAKTE im Lernteil - ist die Stellschraube. Noch eine Suchrichtung ist es nicht.
