@@ -2342,6 +2342,20 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Reihenfolge im Schnell-Manager: erst die Zahl, dann die Erklärung (25. Dezember 2026)
+
+Beide Ergebnisansichten (`zeigen` und `korbZeigen` in `training.js`) zeigen jetzt **zuerst den
+Prüfteil, dann den Lernteil**, und erst darunter den gewählten Satz, die Erklärblöcke
+(`auswahlBlock`, `weitblickBlock`, `bremsBlock`, `sturmBlock`, `haltenBlock`, `mitnahmeBlock`,
+`stufenBlock`, `rasterBlock`, `fruehBlock`, `pauseVergleich`) und die Tabellen.
+
+Der Prüfteil steht **vor** dem Lernteil, weil er die Zahl ist, die zählt – der Lernteil ist
+geschönt und nur als Vergleich interessant.
+
+Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Automatik-Tafel wird mit
+`beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
+dorthin.
+
 ### Kauffreude ging beim Aufheben verloren – behoben (25. Dezember 2026)
 
 `BoersenFonds` hatte **kein** Feld `KaufFreude`, und weder `fondsAufheben()` noch `uebernehmen()`

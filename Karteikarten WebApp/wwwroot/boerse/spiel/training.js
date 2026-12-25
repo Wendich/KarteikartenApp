@@ -83,6 +83,14 @@
      kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
      („90m“). Beides rechnet diese Funktion um, damit der Nutzer schlicht „1,5“ eintippen kann. */
   /// Die eingestellte Rechenzeit in Sekunden. 20 ist die Vorgabe und zugleich die Untergrenze.
+  /* Nach dem Rechnen ans Ergebnis springen. Der Bericht ist lang, und bis eben musste man nach
+     einem fertigen Lauf erst an Verlauf, Automatik-Tafel und Erklärblöcken vorbeiscrollen, ehe die
+     Zahl kam, auf die man gewartet hat. 'start' statt 'center', damit die Überschrift oben steht. */
+  function zumErgebnis() {
+    const z = $('#trErgebnis');
+    if (z) requestAnimationFrame(() => z.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
   /// Jagd an? Und auf welches Ziel?
   function jagdAn() { return !!$('#trJagd')?.checked; }
   function jagdZiel() {
@@ -344,10 +352,12 @@
           Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
       </form>
     </div>
-    <div id="trVerlauf"></div>
     <div id="trAnalyseErgebnis"></div>
     <div id="trFaecher"></div>
-    <div id="trErgebnis"></div>`;
+    <div id="trErgebnis"></div>
+    <!-- Der Verlauf steht UNTER dem Ergebnis: Er ist der Rückblick auf frühere Läufe, und wer
+         gerade eben gerechnet hat, will zuerst die neue Zahl sehen, nicht die alten. -->
+    <div id="trVerlauf"></div>`;
 
     waehlen();
     verlaufZeichnen();
@@ -747,7 +757,10 @@
           });
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
       else { T.ergebnis = r.training; zeigen(r.training); }
-      $('#trErgebnis').insertAdjacentHTML('afterbegin', autoPanel(r.automatik));
+      zumErgebnis();
+      // Ans Ende, nicht an den Anfang: Die Automatik-Tafel erklärt, WIE gesucht wurde – das ist
+      // die Frage danach, nicht die zuerst. Oben steht jetzt der Prüfteil.
+      $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik));
       // Hat die Automatik den Takt mitgesucht, steht jetzt der gefundene oben im Formular – sonst
       // zeigte es weiter den alten an, und ein Nachrechnen von Hand ergäbe etwas anderes.
       if (r.automatik && r.automatik.takt && r.automatik.takt !== T.takt) {
@@ -878,6 +891,7 @@
       });
       T.ergebnis = r;
       zeigen(r);
+      zumErgebnis();
       verlaufMerken(r, false);
       fertig = true;
     } catch (e) {
@@ -919,6 +933,7 @@
       });
       T.korb = r;
       korbZeigen(r);
+      zumErgebnis();
       verlaufMerken(r, true);
       return true;
     } catch (e) {
@@ -952,6 +967,17 @@
 
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zu Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 
+      ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
+        `Die letzten ${nf(0).format(r.taktePruefen)} Takte. Hier lief <b>nur</b> die ausgesuchte Umschichtung mit den
+         ausgesuchten Lernern, einmal, auf einem Abschnitt, den keine Auswahl gesehen hat.`, um(r.pruefung))}
+
+      ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
+        `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt
+         wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
+         <b>doppelt geschönt</b>.`, um(r.lern))}
+
+      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
+    <!-- Die Erklärungen stehen bewusst UNTER den Zahlen: Wer das Ergebnis sucht, soll es sofort sehen. -->
       <div class="probe-kopf">
         <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
         Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
@@ -971,16 +997,6 @@
       ${stufenBlock(r)}
       ${rasterBlock(r)}
 
-      ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
-        `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt
-         wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
-         <b>doppelt geschönt</b>.`, um(r.lern))}
-
-      ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
-        `Die letzten ${nf(0).format(r.taktePruefen)} Takte. Hier lief <b>nur</b> die ausgesuchte Umschichtung mit den
-         ausgesuchten Lernern, einmal, auf einem Abschnitt, den keine Auswahl gesehen hat.`, um(r.pruefung))}
-
-      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
       ${(r.punkte || []).length > 2 ? `<h3 class="probe-h3">Der Korb im Prüfteil</h3>
         <p class="muted" style="margin:-6px 0 8px">Der zusammengezählte Wert aller Papiere und des Geldes, das
@@ -1657,7 +1673,17 @@
 
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zum Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 
-      <div class="probe-kopf">
+      ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
+        `Die letzten ${nf(0).format(r.taktePruefen)} Takte (je ${esc(r.taktName)}). Hier lief <b>nur</b> die ausgesuchte Einstellung,
+         einmal. Die Auswahl kannte diesen Abschnitt nicht – so nah kommt man der Wirklichkeit.`)}
+
+      ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
+        `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
+         ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von vielen sieht immer gut aus.`)}
+
+      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
+
+      <div class="probe-kopf" style="margin-top:14px">
         <b>Gewählt wurde: ${esc(g.name)}${r.abgeleitetGewonnen ? ' ★' : ''}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
         ${nf(0).format(g.episoden)} Durchgänge. Einsatz ${money(r.einsatz, r.waehrung)} je Stufe,
         ${r.stufen} Stufen, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
@@ -1674,19 +1700,8 @@
       ${mitnahmeBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
-
-      ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
-        `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
-         ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von vielen sieht immer gut aus.`)}
-
       ${fruehBlock(r)}
       ${pauseVergleich(r)}
-
-      ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
-        `Die letzten ${nf(0).format(r.taktePruefen)} Takte (je ${esc(r.taktName)}). Hier lief <b>nur</b> die ausgesuchte Einstellung,
-         einmal. Die Auswahl kannte diesen Abschnitt nicht – so nah kommt man der Wirklichkeit.`)}
-
-      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
       ${r.analyse ? `<details class="lernbox" style="margin-top:14px" id="trAnalyseBox">
         <summary><b>Was die Kurse sagen</b> – gemessen am Lernteil, daraus die Startwerte</summary>
