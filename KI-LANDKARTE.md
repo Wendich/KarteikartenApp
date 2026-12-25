@@ -2165,6 +2165,27 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Reiter dürfen nicht an einem Skript hängen (25. Dezember 2026)
+
+Die Reiter **Auto-Sätze** und **Fonds** standen im Markup auf `display:none` und wurden erst von
+ihrem eigenen Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein
+Übergang: `wwwroot` geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
+hätte dort ein Reiter gestanden, der nichts speichern kann.
+
+Dieser Übergang ist lange vorbei, und die Konstruktion hatte einen Preis: Stolpert das Skript aus
+irgendeinem Grund, bleibt der Reiter **unauffindbar** – ohne Fehlermeldung, ohne Hinweis. Ein
+Nutzer hat am 25.12.2026 genau danach gesucht. Beide stehen jetzt von Anfang an im Markup;
+ausgeblendet werden sie nur noch, wenn `kann(...)` wirklich false ist.
+
+**Merke:** Etwas, das der Nutzer sonst nicht findet, nicht hinter einem Skript verstecken, das
+beim Laden auch scheitern kann. Sichtbar voreinstellen und bei Bedarf ausblenden, nicht umgekehrt.
+
+Dazu kam ein zweiter Grund, warum man den Reiter übersieht: Die Leiste hat inzwischen **fünfzehn**
+Einträge und lief in einer Zeile. `overflow-x: auto` machte sie erreichbar, aber bei überlagerten
+Rollbalken ohne sichtbaren Hinweis, dass rechts noch etwas ist. Sie darf jetzt umbrechen
+(`flex-wrap: wrap`) – lieber zwei Zeilen als ein unsichtbarer Reiter.
+
+
 ## Kaufspanne: zwei Kurse, zwischen denen überhaupt gekauft wird (25. Dezember 2026)
 
 `BoersenAgent.KaufAb` und `BoersenAgent.KaufBis` (0 = aus) sind **feste Kurse**, kein Prozentwert.

@@ -25,11 +25,16 @@
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
   <button data-view="training">Schnell-Training</button>
-  <!-- Der Reiter wird von fonds.js eingeblendet, sobald der Server Fonds kennt (BoersenSpiel.Koennen).
-       Die Oberfläche geht mit dem Hauptzweig sofort live, der Serverteil erst beim Deploy – bis dahin
-       gäbe es hier nur einen Reiter, der nichts speichern kann. -->
-  <button data-view="autosaetze" id="autoSaetzeTab" style="display:none">Auto-Sätze</button>
-  <button data-view="fonds" id="fondsTab" style="display:none">Fonds <span class="badge" id="fondsCount"></span></button>
+  <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
+       Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
+       wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
+       hätte hier ein Reiter gestanden, der nichts speichern kann.
+       Dieser Übergang ist lange vorbei, und die Konstruktion hatte einen Preis: Stolperte das
+       Skript aus irgendeinem Grund, blieb der Reiter unauffindbar – ohne Fehlermeldung, ohne
+       Hinweis. Ein Nutzer hat genau danach gesucht. Sie stehen deshalb jetzt von Anfang an da;
+       ausgeblendet werden sie nur noch, wenn der Server die Fähigkeit wirklich nicht meldet. -->
+  <button data-view="autosaetze" id="autoSaetzeTab">Auto-Sätze</button>
+  <button data-view="fonds" id="fondsTab">Fonds <span class="badge" id="fondsCount"></span></button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
