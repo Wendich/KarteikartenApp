@@ -2165,6 +2165,27 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Wo etwas Erwartetes fehlt, muss stehen warum (25. Dezember 2026)
+
+Ein Fonds lässt sich nur kaufen, wenn er im **Tagestakt** gerechnet wurde – ein Agent im laufenden
+Spiel schaut einmal am Tag nach, und ein Lernfenster von 2000 Takten hieße im Stundentakt etwas
+ganz anderes als im Tagestakt. Die Regel ist richtig. Falsch war, wie sie sich zeigte:
+`kaufBlock()` in `fonds.js` gab für einen Fonds aus einem anderen Takt einfach `''` zurück. Der
+Kaufbogen fehlte **ersatzlos**, und die Begründung stand ganz unten, hinter einer langen Tabelle.
+Ein Nutzer hat den Reiter gefunden und trotzdem nicht kaufen können, ohne zu sehen warum.
+
+**Jetzt** steht an genau der Stelle, an der sonst der Kaufbogen stünde, ein Kasten mit dem Grund
+und einem Knopf **„Mit Tagestakt neu rechnen“** – der lädt dieselben Papiere und denselben
+Zeitraum ins Schnell-Training und stellt den Takt auf „1 Tag“
+(`window.trainingFuellen(f, tagestakt)`). In der Vergleichstafel oben steht außerdem je Zeile
+„nicht kaufbar – kein Tagestakt“, und wenn **keiner** kaufbar ist, sagt das ein Satz unter der
+Tafel.
+
+**Merke:** Eine Stelle, an der etwas Erwartetes fehlt, muss sagen was fehlt und was zu tun ist.
+Fehlt sie kommentarlos, sucht der Mensch den Fehler bei sich. Dasselbe Muster wie beim Reiter
+darunter – beide am selben Tag von demselben Nutzer gemeldet.
+
+
 ## Reiter dürfen nicht an einem Skript hängen (25. Dezember 2026)
 
 Die Reiter **Auto-Sätze** und **Fonds** standen im Markup auf `display:none` und wurden erst von

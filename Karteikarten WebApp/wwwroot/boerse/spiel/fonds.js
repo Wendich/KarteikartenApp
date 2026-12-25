@@ -52,6 +52,7 @@
     if ($('#foZumTraining')) $('#foZumTraining').onclick = () => setView('training');
     $$('#v-fonds [data-fo-agenten]').forEach(b => b.onclick = () => agentenAnlegen(b.dataset.foAgenten));
     $$('#v-fonds [data-fo-laden]').forEach(b => b.onclick = () => laden(b.dataset.foLaden));
+    $$('#v-fonds [data-fo-tagestakt]').forEach(b => b.onclick = () => laden(b.dataset.foTagestakt, true));
     $$('#v-fonds [data-fo-as]').forEach(b => b.onclick = () => zuAutoSaetzen(b.dataset.foAs, b.dataset.foSym));
     $$('#v-fonds [data-fo-weg]').forEach(b => b.onclick = () => loeschen(b.dataset.foWeg));
     $$('#v-fonds [data-fo-kaufen]').forEach(b => b.onclick = () => fondsKaufen(b.dataset.foKaufen));
@@ -75,7 +76,10 @@
         ${mit.map((x, i) => `<tr${i === 0 ? ' class="gewaehlt"' : ''}>
           <td><b>${esc(x.name)}</b>${i === 0 ? ' ✓' : ''}<br>
             <span class="muted">${esc(x.taktName || x.takt)}${x.umschichtungName
-              ? ' · ' + esc(x.umschichtungName) : ''}</span></td>
+              ? ' · ' + esc(x.umschichtungName) : ''}</span>${
+            // Auf einen Blick, welcher überhaupt kaufbar ist – sonst scrollt man durch alle und
+            // findet erst unten heraus, dass keiner aus dem Tagestakt stammt.
+            x.takt === TAKT_AGENT ? '' : '<br><span class="muted">nicht kaufbar – kein Tagestakt</span>'}</td>
           <td>${x.papiere.map(q => esc(q.name || q.symbol)).join(', ')}</td>
           <td class="r ${klasse(x.pruefung.ertrag)}">${proz(x.pruefung.ertrag)}</td>
           <td class="r ${klasse(x.pruefung.haltenErtrag)}">${proz(x.pruefung.haltenErtrag)}</td>
@@ -85,7 +89,11 @@
       </table></div>
       <small class="hint">Sortiert nach dem <b>Unterschied zum Halten</b>, nicht nach dem Ertrag: Ein Fonds, der
         20 Prozent macht, während seine Papiere von allein 30 Prozent gestiegen sind, hat nichts geleistet.
-        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.</small>
+        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.${
+        mit.every(x => x.takt !== TAKT_AGENT)
+          ? ' <b>Keiner dieser Fonds lässt sich kaufen:</b> Alle sind in feineren Takten gerechnet, und ein '
+            + 'Agent im Spiel schaut einmal am Tag nach. Öffne einen und drück auf „Mit Tagestakt neu rechnen“.'
+          : ''}</small>
     </div>`;
   }
 
@@ -131,7 +139,30 @@
 
   function kaufBlock(f, papiere, imMarkt) {
     if (!kann('fondskaufen')) return '';
-    if (f.takt !== TAKT_AGENT) return '';
+
+    // Geht nicht? Dann steht hier, warum – an der Stelle, an der sonst der Kaufbogen stünde.
+    //
+    // Bis zum 25.12.2026 gab dieser Zweig schlicht einen leeren Text zurück: Der Kaufbogen fehlte
+    // ersatzlos, und die Begründung stand ganz unten, hinter einer langen Tabelle. Ein Nutzer hat
+    // den Reiter gefunden und trotzdem nicht kaufen können, ohne zu sehen warum. Eine Stelle, an
+    // der etwas Erwartetes fehlt, muss sagen was fehlt – sonst sucht der Mensch den Fehler bei
+    // sich.
+    if (f.takt !== TAKT_AGENT)
+      return `<div class="probe-kopf" style="margin-top:14px">
+        <b>Dieser Fonds lässt sich nicht kaufen</b> – er ist im Takt „${esc(f.taktName || f.takt)}“
+        gerechnet. Ein Agent im laufenden Spiel schaut <b>einmal am Tag</b> nach, immer auf Tageskerzen.
+        Ein Lernfenster von ${nf(0).format(papiere[0]?.lernfenster || 0)} Takten hieße dort
+        ${nf(0).format(papiere[0]?.lernfenster || 0)} Börsentage statt „${esc(f.taktName || f.takt)}“ –
+        also etwas ganz anderes. Die feineren Takte sind zum Ausprobieren da, nicht zum Übernehmen.
+        <div class="btns" style="margin-top:10px">
+          <button class="btn" data-fo-tagestakt="${esc(f.id)}">Mit Tagestakt neu rechnen</button>
+        </div>
+        <small class="hint">Der Knopf lädt dieselben ${papiere.length} Wertpapiere und denselben Zeitraum
+          ins Schnell-Training und stellt den Takt auf „1 Tag“. Rechnen musst du selbst – und das Ergebnis
+          wird ein anderes sein als dieses hier, denn im Tagestakt fällt viel weniger Gebühr an und der
+          Kurs läuft je Takt viel weiter. Danach „Aufheben und Agenten anlegen“, und du bist hier
+          wieder, nur kaufbar.</small>
+      </div>`;
 
     if (f.laeuft) {
       const st = stand(f);
@@ -398,11 +429,11 @@
 
   /* Den Fonds zurück ins Schnell-Training legen: dieselben Papiere, derselbe Takt, dieselben
      Beträge. Das Formular steht dort, ein zweites hier wäre dieselbe Sache ein zweites Mal. */
-  function laden(id) {
+  function laden(id, tagestakt = false) {
     const f = liste().find(x => x.id === id);
     if (!f) return;
     if (!window.trainingFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
-    window.trainingFuellen(f);
+    window.trainingFuellen(f, tagestakt);
   }
 
   /* Einen Fonds in den Reiter „Auto-Sätze“ übernehmen.

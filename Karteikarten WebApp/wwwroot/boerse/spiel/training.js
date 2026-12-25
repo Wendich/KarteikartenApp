@@ -1597,10 +1597,15 @@
   }
 
   /* Einen Fonds zurück ins Formular legen – aufgerufen aus fonds.js. */
-  window.trainingFuellen = f => {
+  /// @param tagestakt true: nicht den Takt des Fonds übernehmen, sondern den Tagestakt. Für den
+  ///        Weg aus der Sackgasse „dieser Fonds ist im Stundentakt gerechnet und lässt sich
+  ///        deshalb nicht kaufen“ – sonst müsste der Nutzer den Takt von Hand umstellen und käme
+  ///        beim nächsten Versuch genau dort wieder heraus.
+  window.trainingFuellen = (f, tagestakt = false) => {
     if (!f) return;
     T.papiere = (f.papiere || []).slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
-    if (f.takt && TAKTE.some(x => x[0] === f.takt)) T.takt = f.takt;
+    if (tagestakt) T.takt = TAKT_UEBERNEHMBAR;
+    else if (f.takt && TAKTE.some(x => x[0] === f.takt)) T.takt = f.takt;
     if (f.von && f.bis) {
       const jahre = (f.bis - f.von) / 31557600;
       T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
@@ -1613,7 +1618,9 @@
     if (f.verlust > 0) $('#trVerlust').value = inNum(f.verlust);
     if (f.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(f.verkaufAnteil);
     waehlen();
-    toast(`${f.name} geladen`, 'Die Werte stehen im Formular – unten auf „Training starten“', 'ok');
+    toast(`${f.name} geladen`, tagestakt
+      ? 'Takt auf „1 Tag“ gestellt – unten auf „Training starten“, dann lässt er sich kaufen'
+      : 'Die Werte stehen im Formular – unten auf „Training starten“', 'ok');
   };
 
   window.trainingAnzeigen = v => { if (v === 'training') aufbauen(); };
