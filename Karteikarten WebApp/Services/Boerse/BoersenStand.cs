@@ -224,6 +224,13 @@ public sealed class BoersenAgent
     /// <summary>Einstellungen des Q-Lerners.</summary>
     public BoersenQLernen Q { get; set; } = new();
 
+    /// <summary>
+    /// Kauffreude des Q-Lerners, 0 bis 100 (Vorgabe 0 = unverändert). Ein Daumen auf der Waagschale
+    /// von „kaufen“, wenn er sonst gar nicht handeln würde – erklärt in <c>BoersenQAgent.Beste</c>.
+    /// Verkaufen behält Vorrang. Wirkt nur in der Betriebsart „q“.
+    /// </summary>
+    public double KaufFreude { get; set; }
+
     // Die drei festen Bemaßungen von früher. Sie werden nur noch gelesen: alte Spielstände ohne
     // Sätze bekommen daraus beim ersten Laden ihre drei Sätze (BoersenAgentSatz.Nachruesten).
     /// <summary>Alt: kaufen, sobald der Kurs um so viel Prozent unter den Bezugskurs fällt.</summary>

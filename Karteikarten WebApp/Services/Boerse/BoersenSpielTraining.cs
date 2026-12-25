@@ -94,7 +94,8 @@ public sealed partial class BoersenSpiel
     /// </param>
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
-        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10)
+        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10,
+        double kaufFreude = 0)
     {
         var gebuehrAnteil = GebuehrAnteil(s, einsatz);
         var geld = start;
@@ -145,14 +146,15 @@ public sealed partial class BoersenSpiel
             {
                 var haelt = menge > Eps;
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
-                if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn, grund) is { } ent)
+                if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn, grund, kaufFreude) is { } ent)
                 {
                     // Kaufen will er, wenn seine wirkliche Lage „kaufen“ sagt – oder wenn er schon
                     // hält, nicht verkaufen will und das Kursbild zum Einstieg taugt. Das zweite
                     // ist das Nachkaufen in Stufen; warum es die eigene Frage braucht, steht in
                     // BoersenQAgent.WillRein.
                     var willKaufen = ent.Aktion == 1
-                        || (haelt && ent.Aktion != 2 && BoersenQAgent.WillRein(modell, kerzen, i, grund));
+                        || (haelt && ent.Aktion != 2
+                            && BoersenQAgent.WillRein(modell, kerzen, i, grund, kaufFreude));
                     if (willKaufen && i < pauseBis) pausiert++;
                     else if (willKaufen && stufe < stufen)
                     {
@@ -352,6 +354,9 @@ public sealed partial class BoersenSpiel
         var verlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
         if (verlust is < 1 or > 90) throw new BoersenFehler("Die Verlustgrenze muss zwischen 1 und 90 Prozent liegen");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
+        // Kauffreude: ein Daumen auf der Waagschale von „kaufen“, wenn der Lerner sonst gar nicht
+        // handeln würde (BoersenQAgent.Beste). 0 = unverändert.
+        var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false) ?? 0, 0, 100);
         if (verkaufAnteil is < 1 or > 100)
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
@@ -426,7 +431,7 @@ public sealed partial class BoersenSpiel
             var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
             ergebnisse[idx] = (k.Name, k.Lernfenster, k.Episoden, k.Abgeleitet,
                 TrainingSpielen(s, kerzen, beginn, grenze, q, start, einsatz, stufen, verlust, meta.Type ?? "",
-                    takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte));
+                    takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude));
         });
 
         var beste = ergebnisse.OrderByDescending(e => e.Lauf.Endwert).First();
@@ -434,7 +439,7 @@ public sealed partial class BoersenSpiel
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
-            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte);
+            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude);
 
         // ── Die Gegenprobe zur Pause ──
         // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
@@ -443,7 +448,7 @@ public sealed partial class BoersenSpiel
         var gegenPause = pause > 0 ? 0 : analyse.PauseTakte;
         var gegenprobe = gegenPause != pause
             ? TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust,
-                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, gegenPause, analyse.DipTakte)
+                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, gegenPause, analyse.DipTakte, kaufFreude)
             : (TrainingLauf?)null;
 
         // Der Lauf ohne Pause ist die Antwort auf „ist er in der Vergangenheit zu früh wieder
@@ -520,6 +525,7 @@ public sealed partial class BoersenSpiel
             stufen,
             verlust,
             verkaufAnteil,
+            kaufFreude,
             pause,
             pauseTage = Math.Round(pause * takt.KalenderSek / 86400, 1),
             satz,

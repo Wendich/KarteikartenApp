@@ -218,10 +218,11 @@ public static class BoersenQAgent
     /// Massenrechnungen wie den Mischer, wo jede Zuteilung eines Feldes ins Gewicht fällt.
     /// Kennt er die Lage nicht, hält er.
     /// </summary>
-    public static int Handlung(BoersenQModell m, int[] grund, int i, bool haelt, double gewinnPct)
+    public static int Handlung(BoersenQModell m, int[] grund, int i, bool haelt, double gewinnPct,
+        double kaufFreude = 0)
     {
         if (Lage(grund, i, haelt, gewinnPct) is not int lage) return 0;
-        return m.Besuche[lage] > 0 ? Beste(m.Q, lage) : 0;
+        return m.Besuche[lage] > 0 ? Beste(m.Q, lage, kaufFreude) : 0;
     }
 
     /// <summary>
@@ -246,18 +247,50 @@ public static class BoersenQAgent
     /// Regel <b>über</b> dem Lerner, wie Notbremse und Pause. Verkaufen hat überall Vorrang: Sagt
     /// seine wirkliche Lage „verkaufen“, wird nicht nachgekauft.</para>
     /// </summary>
-    public static bool WillRein(BoersenQModell m, IReadOnlyList<Kerze> k, int i, int[]? grund = null)
+    public static bool WillRein(BoersenQModell m, IReadOnlyList<Kerze> k, int i, int[]? grund = null,
+        double kaufFreude = 0)
     {
         if ((grund is null ? Lage(k, i, false, 0) : Lage(grund, i, false, 0)) is not int lage)
             return false;
-        return m.Besuche[lage] > 0 && Beste(m.Q, lage) == 1;
+        return m.Besuche[lage] > 0 && Beste(m.Q, lage, kaufFreude) == 1;
     }
 
-    private static int Beste(double[,] q, int lage)
+    /// <summary>
+    /// Die Handlung mit dem größten Q-Wert – und, wenn eine <paramref name="kaufFreude"/> gesetzt
+    /// ist, ein Daumen auf der Waagschale von „kaufen“.
+    ///
+    /// <para><b>Wozu.</b> Der Lerner rechnet die Gebühr mit (<c>gebuehrAnteil</c> in
+    /// <see cref="Lernen"/>). In feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück
+    /// mehr, als der Kurs in mehreren Takten überhaupt zurücklegt – dann lernt er das einzig
+    /// Richtige: gar nicht handeln. Heraus kommt ein Abschnitt ohne einen einzigen Handel, in dem
+    /// alle Einstellungen gleich aussehen. Wer trotzdem sehen will, <i>was</i> er täte, dreht hier
+    /// auf.</para>
+    ///
+    /// <para><b>Die Zahl.</b> 0 heißt: nur kaufen, wenn „kaufen“ von sich aus vorn liegt – Vorgabe,
+    /// ändert nichts. 100 heißt: immer kaufen, solange er nicht verkaufen will. Dazwischen zählt,
+    /// wie knapp „kaufen“ hinter dem Sieger liegt, gemessen in Anteilen der <b>Spanne dieser
+    /// Lage</b> (bester minus schlechtester Q-Wert). Das macht die Zahl unabhängig von Wertpapier
+    /// und Takt: 30 heißt überall „kaufen, wenn es höchstens ein knappes Drittel der Spanne hinter
+    /// dem Sieger liegt“.</para>
+    ///
+    /// <para><b>Verkaufen behält Vorrang</b> – auch bei 100. Die Kauffreude macht ihn mutiger,
+    /// nicht blind.</para>
+    ///
+    /// <para><b>Ehrlich bleiben:</b> Das ist keine bessere Einsicht, sondern eine Übersteuerung.
+    /// Jeder Handel kostet weiter Gebühr, und die zahlt der Ertrag. Wollte der Lerner bei 0 nicht
+    /// handeln, hatte er dafür meistens recht.</para>
+    /// </summary>
+    private static int Beste(double[,] q, int lage, double kaufFreude = 0)
     {
         var beste = 0;
         for (var a = 1; a < Aktionen; a++) if (q[lage, a] > q[lage, beste]) beste = a;
-        return beste;
+        if (kaufFreude <= 0 || beste != 0) return beste;   // nichts zu tun – kaufen oder verkaufen liegt vorn
+        var hoch = q[lage, 0];
+        var tief = Math.Min(q[lage, 0], Math.Min(q[lage, 1], q[lage, 2]));
+        var spanne = hoch - tief;
+        // Liegen alle drei gleichauf, ist jede Wahl gleich gut begründet – dann entscheidet der Daumen.
+        if (spanne <= 0) return 1;
+        return q[lage, 1] >= hoch - Math.Clamp(kaufFreude, 0, 100) / 100.0 * spanne ? 1 : beste;
     }
 
     /// <summary>
@@ -266,13 +299,14 @@ public static class BoersenQAgent
     /// der Agent keine Erfahrung und es wird gehalten.
     /// </summary>
     public static (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? Entscheiden(
-        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, int[]? grund = null)
+        BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, int[]? grund = null,
+        double kaufFreude = 0)
     {
         if ((grund is null ? Lage(k, i, haelt, gewinnPct) : Lage(grund, i, haelt, gewinnPct)) is not int lage)
             return null;
         var werte = new[] { m.Q[lage, 0], m.Q[lage, 1], m.Q[lage, 2] };
         var besuche = m.Besuche[lage];
-        var aktion = besuche > 0 ? Beste(m.Q, lage) : 0;
+        var aktion = besuche > 0 ? Beste(m.Q, lage, kaufFreude) : 0;
         return (aktion, werte, lage, LageText(lage), besuche);
     }
 }

@@ -916,6 +916,21 @@ deployen, dann mergen.
   **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
   Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
   Einstellungs-Übersicht in `index.html`.
+- **Kauffreude** (`BoersenAgent.KaufFreude`, 0–100, Vorgabe 0; wirkt in `BoersenQAgent.Beste`, seit
+  25.12.2026): ein Daumen auf der Waagschale von „kaufen“. Hintergrund: Der Lerner rechnet die
+  Gebühr mit; in feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück mehr, als der Kurs
+  in mehreren Takten zurücklegt – dann lernt er, gar nicht zu handeln, und der ganze Abschnitt
+  bleibt ohne einen einzigen Handel. 0 ändert nichts. 100 heißt „kaufen, solange er nicht verkaufen
+  will“. Dazwischen zählt, wie knapp „kaufen“ hinter dem Sieger liegt, **gemessen in Anteilen der
+  Spanne dieser Lage** (bester minus schlechtester Q-Wert) – dadurch bedeutet dieselbe Zahl bei
+  jedem Papier und Takt dasselbe. **Verkaufen behält Vorrang**, auch bei 100. Durchgereicht als
+  optionaler Parameter in `Entscheiden`, `Handlung` und `WillRein`; gesetzt aus
+  `TrainingSpielen`/`BoersenKorbLauf` (Rumpffeld `kauffreude`), aus dem Agenten (`a.KaufFreude`, im
+  Spielstand, über `/boerse/api/agent`) und im Probelauf. Der Mischer-Lerner lässt sie bei 0 – er
+  sucht andere Dinge. Oberfläche: Feld 10 im Schnell-Training, im Verlauf mit angezeigt und in der
+  CSV mit ausgegeben; „Übernehmen“ und „Probelauf“ geben sie mit, sonst handelte der echte Agent
+  anders als das Training, das ihn empfohlen hat. **Ehrlich bleiben:** keine bessere Einsicht,
+  sondern eine Übersteuerung – das steht auch in der Oberfläche neben dem Feld.
 - **Nachkaufen in Stufen** (`BoersenQAgent.WillRein`, seit 25.12.2026): Der Q-Lerner lernt in
   `Lernen` in einer Welt mit **genau einer Position** – ganz drin oder ganz draußen. „Kaufen,
   während ich schon halte“ ist dort nie geübt; dieser Eintrag der Tabelle wird nur von zufälligen
@@ -1165,7 +1180,8 @@ deployen, dann mergen.
   bei den beiden Kassen-Regeln stand in der Oberfläche „kein Geld verschoben“, obwohl ständig
   welches verschoben wurde. Die Rotation zählt jetzt **nicht** mehr beim Verkauf – sonst stünde
   dieselbe Verschiebung zweimal drin. Ablauf: gemeinsame Zeitachse
-  aus der **Schnittmenge** der Zeitpunkte → je Papier Analyse und Kandidatensuche auf dem Lernteil →
+  aus der **Schnittmenge der Zeitfächer** (seit 25.12.2026, vorher: der rohen Zeitstempel – siehe
+  unten) → je Papier Analyse und Kandidatensuche auf dem Lernteil →
   je Papier die Q-Tabellen **einmal** entlang der Achse mitschieben und als Schnappschüsse aufheben
   (sie hängen nur an den Kursen, deshalb lernt keine Strategie zweimal dasselbe) → alle Strategien
   auf dem Lernteil → die beste einmal über den Prüfteil. Verglichen wird mit „gleich verteilt kaufen
@@ -1177,6 +1193,17 @@ deployen, dann mergen.
   auf den Cent, Schwelle der Notbremse von beiden Seiten, Obergrenze gegen Klumpen, Teilverkäufe).
   Oberfläche: Feld 1 des Schnell-Trainings nimmt eine **Liste** von Papieren (`T.papiere`,
   `korbZeigen()` in `training.js`); bei einem Papier läuft unverändert `TrainingAsync`.
+- **Gemeinsame Zeitachse des Korbs: Fächer statt Zeitstempel** (25.12.2026): Verglichen wird der
+  Zeitabschnitt, nicht die Sekunde. Jeder Markt hat seine eigene Uhrzeit – die Tageskerze einer
+  deutschen Aktie trägt 07:00 UTC, die einer amerikanischen 13:30, die einer Kryptowährung 00:00.
+  Auf die Sekunde genau schneiden sich solche Reihen **nie**, und vorher kam dann „zu wenige
+  gemeinsame Handelstage“, obwohl beide an genau denselben Tagen gehandelt wurden. Fachbreite:
+  bei feinen Takten `takt.KalenderSek`, sonst mindestens ein Kalendertag; mehrere Kerzen in einem
+  Fach → die letzte gilt (ersetzt das frühere `GroupBy(k => k.Ts)`). Auch `beginn` wird in Fächern
+  bestimmt, sonst verschöbe sich der Start je nach Börsenzeit um Stunden. Übrig bleibt nur, was
+  wirklich auseinanderliegt: Wochenenden bei Kryptowährung neben Aktie und die paar Feiertage. Die
+  Fehlermeldung nennt jetzt zusätzlich **das Papier mit der kürzesten Reihe**, statt den Nutzer
+  blind probieren zu lassen.
 - **Verlauf im Schnell-Training** (`training.js`, `verlauf*`, seit 25.12.2026): Jede gerechnete
   Runde – einzeln wie Korb – landet in einer Liste unter dem Formular, neueste oben, mit
   Wertsteigerung des Prüfteils, „nur halten“ im selben Zeitraum und dem Unterschied in

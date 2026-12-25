@@ -160,6 +160,7 @@ public sealed partial class BoersenSpiel
             Amount = Math.Round(betrag, 2), MaxSteps = stufen, Mode = "auto", Active = true,
             Regeln = regeln, RefPrice = kerzen[beginn].Close * fx, RefAt = kerzen[beginn].Ts,
             Lernen = lernen, Art = art, Q = qEin,
+            KaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false) ?? 0, 0, 100),
             VerkaufAnteil = Math.Clamp(Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100, 1, 100),
         };
 
@@ -302,7 +303,8 @@ public sealed partial class BoersenSpiel
                 {
                     var haelt = agent.HeldQty > Eps;
                     var gewinn = haelt && agent.HeldQty > 0 ? (kurs - agent.HeldCost / agent.HeldQty) / (agent.HeldCost / agent.HeldQty) * 100 : 0;
-                    qEnt = BoersenQAgent.Entscheiden(qModell, kerzen, i, haelt, gewinn);
+                    qEnt = BoersenQAgent.Entscheiden(qModell, kerzen, i, haelt, gewinn,
+                        kaufFreude: agent.KaufFreude);
                     if (qEnt is { } qx)
                     {
                         qAktionen[qx.Aktion]++;
@@ -318,7 +320,8 @@ public sealed partial class BoersenSpiel
             // Probelauf ein anderes Verhalten als der Agent später wirklich hat. Gezählt wird in
             // Kerzen, also in Börsentagen.
             var pausiert = agent.PauseTage > 0 && pauseAb >= 0 && i - pauseAb < agent.PauseTage;
-            var qWillRein = qModell is not null && BoersenQAgent.WillRein(qModell, kerzen, i);
+            var qWillRein = qModell is not null
+                && BoersenQAgent.WillRein(qModell, kerzen, i, kaufFreude: agent.KaufFreude);
             if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt, pausiert, qWillRein) is { } schritt)
             {
                 var regel = schritt.Regel;

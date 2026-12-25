@@ -306,6 +306,9 @@ public sealed partial class BoersenSpiel
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false);
+        // Kauffreude des Q-Lerners (0–100). Fehlt das Feld, bleibt sie, wie sie ist.
+        var kaufFreude = Zahl(d["kauffreude"], "Kauffreude", pflicht: false);
+        if (kaufFreude is < 0 or > 100) throw new BoersenFehler("Die Kauffreude muss zwischen 0 und 100 liegen");
         var pauseTage = Zahl(d["pause"], "Pause", pflicht: false, positiv: false) is double pz
             ? (int)Math.Clamp(pz, 0, 250) : (int?)null;
         if (verkaufAnteil is < 1 or > 100)
@@ -375,6 +378,14 @@ public sealed partial class BoersenSpiel
                         ? "Verkaufsanteil: wieder der ganze Bestand"
                         : $"Verkaufsanteil: Ein Verkauf umfasst nur noch {Fmt(va)} Prozent des Bestands");
                 agent.VerkaufAnteil = va;
+            }
+            if (kaufFreude is double kf)
+            {
+                if (id is not null && Math.Abs(agent.KaufFreude - kf) > 0.001)
+                    AgentNotiz(agent, "info", kf <= 0
+                        ? "Kauffreude: aus – der Q-Lerner entscheidet wieder allein"
+                        : $"Kauffreude: {Fmt(kf, 0)} – er kauft auch, wenn „kaufen“ knapp hinter „halten“ liegt");
+                agent.KaufFreude = kf;
             }
             if (regeln is not null)
             {
@@ -818,7 +829,8 @@ public sealed partial class BoersenSpiel
                     {
                         var haelt = a.HeldQty > Eps;
                         var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
-                        qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qKerzen.Count - 1, haelt, gewinn);
+                        qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qKerzen.Count - 1, haelt, gewinn,
+                            kaufFreude: a.KaufFreude);
                         (a.Q.Gelernt, a.Q.Lagen, a.Q.Schritte) = (qModell.Gelernt, qModell.Lagen, qModell.Schritte);
                         if (qEnt is { } x)
                             (a.Q.Lage, a.Q.Aktion, a.Q.Werte, a.Q.Besuche)
@@ -845,7 +857,7 @@ public sealed partial class BoersenSpiel
                 }
 
                 var qWillRein = qModell is not null && qKerzen is not null
-                    && BoersenQAgent.WillRein(qModell, qKerzen, qKerzen.Count - 1);
+                    && BoersenQAgent.WillRein(qModell, qKerzen, qKerzen.Count - 1, kaufFreude: a.KaufFreude);
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
                     && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert, qWillRein)
                         is { } schritt)

@@ -59,6 +59,9 @@ public sealed partial class BoersenSpiel
         var verlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
         if (verlust is < 1 or > 90) throw new BoersenFehler("Die Verlustgrenze muss zwischen 1 und 90 Prozent liegen");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
+        // Kauffreude: ein Daumen auf der Waagschale von „kaufen“, wenn der Lerner sonst gar nicht
+        // handeln würde (BoersenQAgent.Beste). 0 = unverändert.
+        var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false) ?? 0, 0, 100);
         // Pause nach einem Ausstieg, in Takten. -1 heißt: je Papier das nehmen, was seine eigene
         // Kurs-Analyse gemessen hat – die Papiere fallen schließlich verschieden lang.
         var pauseEin = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
@@ -83,13 +86,43 @@ public sealed partial class BoersenSpiel
             if (kurse.Hinweis is not null && !hinweise.Contains(kurse.Hinweis)) hinweise.Add(kurse.Hinweis);
         }
 
-        // ── 2. Gemeinsame Zeitachse: nur Takte, zu denen es für jedes Papier einen Kurs gibt ──
-        var gemeinsam = roh[0].Kerzen.Select(k => k.Ts).ToHashSet();
-        for (var p = 1; p < roh.Length; p++) gemeinsam.IntersectWith(roh[p].Kerzen.Select(k => k.Ts));
-        var achse = gemeinsam.OrderBy(x => x).ToArray();
-        if (achse.Length < 120)
-            throw new BoersenFehler("Diese Wertpapiere haben zu wenige gemeinsame Handelstage – "
-                + "längeren Zeitraum, gröberen Takt oder Papiere mit gleichen Handelszeiten wählen");
+        // ── 2. Gemeinsame Zeitachse ──
+        // Verglichen wird der *Zeitabschnitt*, nicht der Zeitstempel auf die Sekunde. Jeder Markt
+        // hat seine eigene Uhrzeit: Die Tageskerze einer deutschen Aktie trägt 07:00 UTC, die einer
+        // amerikanischen 13:30, die einer Kryptowährung 00:00. Auf die Sekunde genau schneiden sich
+        // solche Reihen **nie** – vorher blieb dann „zu wenige gemeinsame Handelstage“ stehen,
+        // obwohl beide Papiere an genau denselben Tagen gehandelt wurden. Mit Tagesfächern bleibt
+        // nur liegen, was wirklich auseinanderliegt: Wochenenden bei Kryptowährung neben Aktie und
+        // die paar Feiertage, an denen eine Börse zu hat und die andere offen.
+        var fachSek = takt.Fein
+            ? Math.Max(60.0, takt.KalenderSek)
+            : Math.Max(86400.0, takt.KalenderSek);
+        long Fach(double ts) => (long)Math.Floor(ts / fachSek);
+
+        var nachFach = new Dictionary<long, Kerze>[roh.Length];
+        for (var p = 0; p < roh.Length; p++)
+        {
+            nachFach[p] = [];
+            // Liegen mehrere Kerzen im selben Fach (etwa eine Pseudo-Kerze mit dem aktuellen Kurs),
+            // gilt die letzte – dieselbe Regel wie früher beim Nachschlagen nach Zeitstempel.
+            foreach (var k in roh[p].Kerzen) nachFach[p][Fach(k.Ts)] = k;
+        }
+        var gemeinsam = new HashSet<long>(nachFach[0].Keys);
+        for (var p = 1; p < roh.Length; p++) gemeinsam.IntersectWith(nachFach[p].Keys);
+        var faecher = gemeinsam.OrderBy(x => x).ToArray();
+        if (faecher.Length < 120)
+        {
+            // Sagen, *welches* Papier die Schnittmenge klein hält – sonst probiert der Nutzer blind
+            // herum. Gemeint ist das mit den wenigsten eigenen Abschnitten.
+            var knapp = 0;
+            for (var p = 1; p < roh.Length; p++) if (nachFach[p].Count < nachFach[knapp].Count) knapp = p;
+            throw new BoersenFehler($"Diese Wertpapiere haben nur {faecher.Length} gemeinsame Takte – "
+                + $"zu wenige zum Rechnen. Die kürzeste Reihe ist {roh[knapp].Meta.Name} "
+                + $"({symbole[knapp]}) mit {nachFach[knapp].Count} Takten; vermutlich reicht sie nicht so "
+                + "weit zurück wie die anderen. Nimm einen kürzeren Zeitraum, einen gröberen Takt oder "
+                + "ein anderes Papier.");
+        }
+        var achse = faecher.Select(f => nachFach[0][f].Ts).ToArray();
         var verloren = roh.Max(x => x.Kerzen.Count) - achse.Length;
         if (verloren > achse.Length / 10)
             hinweise.Add($"Die Papiere haben unterschiedliche Handelstage (etwa Kryptowährung neben Aktie). "
@@ -97,23 +130,22 @@ public sealed partial class BoersenSpiel
                 + $"{verloren} fielen weg.");
 
         var papiere = new BoersenKorbLauf.KorbPapier[symbole.Length];
-        double vonTs = 0;
+        double vonFach = 0;
         for (var p = 0; p < roh.Length; p++)
         {
-            // Nach Zeitpunkt nachschlagen. Gruppiert, nicht einfach ToDictionary: Käme derselbe
-            // Zeitpunkt zweimal vor (etwa eine Pseudo-Kerze mit dem aktuellen Kurs), gäbe das sonst
-            // mitten im Training einen Serverfehler.
-            var nachTs = roh[p].Kerzen.GroupBy(k => k.Ts).ToDictionary(g => g.Key, g => g.Last());
-            var reihe = achse.Select(ts => nachTs[ts]).ToList();
+            var reihe = faecher.Select(f => nachFach[p][f]).ToList();
             papiere[p] = new BoersenKorbLauf.KorbPapier
             {
                 Symbol = symbole[p], Name = roh[p].Meta.Name, Typ = roh[p].Meta.Type ?? "",
                 Kerzen = reihe, Grund = BoersenQAgent.Grundlagen(reihe),
             };
-            vonTs = Math.Max(vonTs, roh[p].Kerzen[Math.Clamp(roh[p].Beginn, 0, roh[p].Kerzen.Count - 1)].Ts);
+            // Auch hier in Fächern rechnen: Ein Vergleich roher Zeitstempel verschöbe den Beginn
+            // je nach Börsenzeit um Stunden.
+            vonFach = Math.Max(vonFach,
+                Fach(roh[p].Kerzen[Math.Clamp(roh[p].Beginn, 0, roh[p].Kerzen.Count - 1)].Ts));
         }
 
-        var beginn = Array.FindIndex(achse, ts => ts >= vonTs);
+        var beginn = Array.FindIndex(faecher, f => f >= vonFach);
         if (beginn < 0) beginn = 0;
         if (beginn < BoersenQAgent.Vorlauf) beginn = Math.Min(BoersenQAgent.Vorlauf, achse.Length - 1);
         var handelbar = achse.Length - beginn;
@@ -143,7 +175,8 @@ public sealed partial class BoersenSpiel
             var (p, _, lf, ep, _) = aufgaben[idx];
             var q = new BoersenQLernen { Lernfenster = lf, Episoden = ep, NeuAlle = 20 };
             werte[idx] = TrainingSpielen(s, papiere[p].Kerzen, beginn, grenze, q, teilStart, teilEinsatz, stufen,
-                verlust, papiere[p].Typ, takt.MaxLernen, verkaufAnteil, papiere[p].Grund).Endwert;
+                verlust, papiere[p].Typ, takt.MaxLernen, verkaufAnteil, papiere[p].Grund,
+                kaufFreude: kaufFreude).Endwert;
         });
         for (var p = 0; p < papiere.Length; p++)
         {
@@ -185,14 +218,15 @@ public sealed partial class BoersenSpiel
         var laeufe = new BoersenKorbLauf.KorbLauf[strategien.Length];
         Parallel.For(0, strategien.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             laeufe[i] = BoersenKorbLauf.Spielen(b => Gebuehr(s, b), papiere, beginn, grenze, strategien[i],
-                start, gesamt, stufen, verlust, verkaufAnteil, kurve: false));
+                start, gesamt, stufen, verlust, verkaufAnteil, kurve: false, kaufFreude: kaufFreude));
 
         var besteStrat = 0;
         for (var i = 1; i < laeufe.Length; i++) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
 
         // ── 6. Die Gewinnerin einmal über den Prüfteil ──
         var pruef = BoersenKorbLauf.Spielen(b => Gebuehr(s, b), papiere, grenze, achse.Length,
-            strategien[besteStrat], start, gesamt, stufen, verlust, verkaufAnteil, kurve: true);
+            strategien[besteStrat], start, gesamt, stufen, verlust, verkaufAnteil, kurve: true,
+            kaufFreude: kaufFreude);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(laeufe[besteStrat].Endwert, start);
@@ -264,7 +298,7 @@ public sealed partial class BoersenSpiel
             waehrung = s.Settings.Currency,
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
-            start, einsatz = gesamt, stufen, verlust, verkaufAnteil, hinweis,
+            start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis,
             satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",
             pause = pauseEin,
             pausiert = pruef.Pausiert,

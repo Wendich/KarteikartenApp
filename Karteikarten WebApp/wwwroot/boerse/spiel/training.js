@@ -48,6 +48,14 @@
     ['ausgewogen', 'Ausgewogen', 'Mittleres Gedächtnis – im Test der beste mittlere Ertrag.'],
     ['mutig', 'Mutig', 'Kurzes Gedächtnis, reagiert schnell – große Ausschläge nach oben wie unten.'],
   ];
+  // Kauffreude: ein Daumen auf der Waagschale von „kaufen“. Gegenstück: BoersenQAgent.Beste.
+  const KAUFFREUDE = [
+    [0, 'aus – er kauft nur, wenn er es selbst für richtig hält (Vorgabe)'],
+    [15, 'ein wenig – auch, wenn „kaufen“ knapp hinter „halten“ liegt'],
+    [30, 'mittel – auch, wenn es ein knappes Drittel zurückliegt'],
+    [50, 'hoch – auch, wenn „kaufen“ nur halb so gut aussieht'],
+    [100, 'immer dabei – kaufen, solange er nicht verkaufen will'],
+  ];
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
 
   const p1 = x => nf(1, 1).format(x);
@@ -134,8 +142,26 @@
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
 
+        <div class="row2">
+          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Kauffreude</span>
+            <select id="trKaufFreude">${KAUFFREUDE.map(([w, n]) =>
+              `<option value="${w}">${esc(n)}</option>`).join('')}</select>
+            <small class="hint">Gegen den Fall „hier wurde gar nicht gehandelt“. Der Lerner rechnet die
+              Gebühr mit; in feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück mehr, als der
+              Kurs in mehreren Takten zurücklegt – dann ist Nichtstun für ihn das einzig Richtige, und du
+              siehst einen Abschnitt ohne einen einzigen Handel. Hier legst du den Daumen auf die
+              Waagschale: Wie knapp darf „kaufen“ hinter dem Sieger liegen, damit trotzdem gekauft wird?
+              Gemessen in Anteilen der Spanne dieser Lage, also unabhängig von Papier und Takt.
+              <b>Verkaufen behält immer Vorrang.</b></small></label>
+          <label class="field"><span>Was das nicht ist</span>
+            <div class="probe-kopf" style="margin:0">Keine bessere Einsicht, sondern eine
+              <b>Übersteuerung</b>. Jeder Handel kostet weiter Gebühr, und die zahlt der Ertrag. Wollte der
+              Lerner bei „aus“ nicht handeln, hatte er dafür meistens recht – vergleich das Ergebnis also
+              immer mit dem bei „aus“. Der Verlauf unten hält beide nebeneinander fest.</div></label>
+        </div>
+
         ${kann('weitertraining') ? `<div class="row2">
-          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Gleich mehrmals rückwirkend prüfen</span>
+          <label class="field"><span>${kann('pause') ? '11.' : '10.'} Gleich mehrmals rückwirkend prüfen</span>
             <select id="trWeiterAn">
               <option value="0" selected>aus – nur das gewöhnliche Training</option>
               <option value="1">an – im Anschluss automatisch</option>
@@ -210,6 +236,9 @@
     $('#trPause').style.display = eigen ? '' : 'none';
     $('#trPauseEinheit').style.display = eigen ? '' : 'none';
   }
+  /// Der Wert aus Feld 10 (0–100). Fehlt das Feld, ist die Kauffreude aus.
+  const kaufFreude = () => Math.max(0, Math.min(100, +($('#trKaufFreude')?.value ?? 0) || 0));
+
   function pauseWert() {
     const art = $('#trPauseArt');
     if (!art) return 0;
@@ -453,6 +482,7 @@
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
+        kauffreude: kaufFreude(),
       });
       T.ergebnis = r;
       zeigen(r);
@@ -489,6 +519,7 @@
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
         pause: pauseWert(),
+        kauffreude: kaufFreude(),
       });
       T.korb = r;
       korbZeigen(r);
@@ -526,7 +557,9 @@
         <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
         Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
         ${r.stufen} Stufen je Papier, Notbremse bei ${p1(r.verlust)} % Verlust${
-          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}.
+          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
+          r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
+          Lerners, rechne es zum Vergleich einmal mit „aus“` : ''}.
       </div>
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
@@ -851,6 +884,7 @@
       amount: r.einsatz, maxSteps: r.stufen, verkaufAnteil: r.verkaufAnteil, start: r.start,
       von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
       art: 'q',
+      kauffreude: r.kaufFreude ?? 0,
       q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
     });
     toast('Werte in den Probelauf übernommen',
@@ -870,6 +904,8 @@
         mode: 'ask',
         active: true,
         art: 'q',
+        // Ohne die Kauffreude handelte der echte Agent anders als das Training, das ihn empfohlen hat.
+        kauffreude: r.kaufFreude ?? 0,
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -901,6 +937,7 @@
         start: r.start, einsatz: r.einsatz * r.stufen,
         verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
         lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
+        kauffreude: r.kaufFreude ?? kaufFreude(),
         runden: weiterZahl('#trWeiterRunden', 2, 1, 4),
         fenster: weiterZahl('#trWeiterFenster', 4, 2, 6),
       });
@@ -1065,6 +1102,7 @@
       // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
+      kaufFreude: r.kaufFreude ?? 0,
       pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
       pauseEigen: Math.max(0, Math.round(parseNum($('#trPause')?.value) || 0)),
       einstellung: r.gewaehlt?.name || '',
@@ -1080,7 +1118,8 @@
     const unterschied = e.pruef.ertrag - e.pruef.haltenErtrag;
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
-      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${esc(e.einstellung || '–')}</span></td>
+      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${esc(e.einstellung || '–')}${
+        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}</span></td>
       <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
         ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
@@ -1156,7 +1195,7 @@
      eine deutsche Tabellenkalkulation es ohne Nachfragen richtig liest. */
   function verlaufCsv() {
     const kopf = ['Gerechnet', 'Art', 'Wertpapiere', 'Takt', 'Von', 'Bis', 'Gewaehlte Einstellung',
-      'Startguthaben', 'Hoechstens im Markt', 'Waehrung', 'Verlustgrenze %',
+      'Startguthaben', 'Hoechstens im Markt', 'Waehrung', 'Verlustgrenze %', 'Kauffreude',
       'Wertsteigerung Pruefteil %', 'Nur halten Pruefteil %', 'Unterschied Prozentpunkte',
       'Wertsteigerung Lernteil %', 'Nur halten Lernteil %'];
     const z = v => (v == null ? '' : String(v).replace('.', ','));
@@ -1168,7 +1207,7 @@
       e.taktName || e.takt || '',
       d(e.von), d(e.bis),
       e.einstellung || '',
-      z(e.start), z(e.imMarkt), e.waehrung || '', z(e.verlust),
+      z(e.start), z(e.imMarkt), e.waehrung || '', z(e.verlust), z(e.kaufFreude ?? 0),
       z(e.pruef.ertrag.toFixed(2)), z(e.pruef.haltenErtrag.toFixed(2)),
       z((e.pruef.ertrag - e.pruef.haltenErtrag).toFixed(2)),
       z(e.lern.ertrag.toFixed(2)), z(e.lern.haltenErtrag.toFixed(2)),
@@ -1189,6 +1228,8 @@
     if (e.imMarkt > 0) $('#trEinsatz').value = inNum(e.imMarkt);
     if (e.verlust > 0) $('#trVerlust').value = inNum(e.verlust);
     if (e.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(e.verkaufAnteil);
+    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === (e.kaufFreude ?? 0)))
+      $('#trKaufFreude').value = String(e.kaufFreude ?? 0);
     const art = $('#trPauseArt');
     if (art && e.pauseArt != null) {
       art.value = e.pauseArt;

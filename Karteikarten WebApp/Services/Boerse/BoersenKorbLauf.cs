@@ -106,7 +106,7 @@ public static class BoersenKorbLauf
     /// </remarks>
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
-        bool kurve)
+        bool kurve, double kaufFreude = 0)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -326,10 +326,10 @@ public static class BoersenKorbLauf
                 var einstand = haelt ? kosten[p] / menge[p] : 0;
                 var kurs = papiere[p].Kerzen[i].Close;
                 var gewinn = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
-                if (BoersenQAgent.Entscheiden(modell, papiere[p].Kerzen, i, haelt, gewinn, papiere[p].Grund)
-                    is { } ent) will[p] = ent.Aktion;
+                if (BoersenQAgent.Entscheiden(modell, papiere[p].Kerzen, i, haelt, gewinn, papiere[p].Grund,
+                    kaufFreude) is { } ent) will[p] = ent.Aktion;
                 nachkauf[p] = haelt && will[p] != 2
-                    && BoersenQAgent.WillRein(modell, papiere[p].Kerzen, i, papiere[p].Grund);
+                    && BoersenQAgent.WillRein(modell, papiere[p].Kerzen, i, papiere[p].Grund, kaufFreude);
             }
 
             // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
