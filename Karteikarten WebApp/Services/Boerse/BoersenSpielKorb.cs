@@ -59,6 +59,9 @@ public sealed partial class BoersenSpiel
         var verlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
         if (verlust is < 1 or > 90) throw new BoersenFehler("Die Verlustgrenze muss zwischen 1 und 90 Prozent liegen");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
+        // Pause nach einem Ausstieg, in Takten. -1 heißt: je Papier das nehmen, was seine eigene
+        // Kurs-Analyse gemessen hat – die Papiere fallen schließlich verschieden lang.
+        var pauseEin = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
         if (verkaufAnteil is < 1 or > 100)
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
@@ -126,6 +129,7 @@ public sealed partial class BoersenSpiel
         {
             papiere[p].Analyse = BoersenKursAnalyse.Rechnen(papiere[p].Kerzen, beginn, grenze, takt,
                 Gebuehr(s, teilEinsatz) / teilEinsatz, teilEinsatz, s.Settings.FeeFixed, s.Settings.FeePct);
+            papiere[p].Pause = pauseEin < 0 ? papiere[p].Analyse.PauseTakte : pauseEin;
         }
 
         // Alle (Papier, Kandidat)-Paare auf einmal – das füllt die 16 Kerne besser als Papier für Papier.
@@ -230,13 +234,15 @@ public sealed partial class BoersenSpiel
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
             start, einsatz = gesamt, stufen, verlust, verkaufAnteil, hinweis,
             satz = $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",
+            pause = pauseEin,
+            pausiert = pruef.Pausiert,
             papiere = papiere.Select((x, i) => new
             {
                 symbol = x.Symbol, name = x.Name, typ = x.Typ,
                 einstellung = new
                 {
                     name = x.EinstellungName, lernfenster = x.Q.Lernfenster, episoden = x.Q.Episoden,
-                    neuAlle = x.Q.NeuAlle, abgeleitet = x.Abgeleitet,
+                    neuAlle = x.Q.NeuAlle, abgeleitet = x.Abgeleitet, pause = x.Pause,
                 },
                 lernErtrag = x.LernErtrag,
                 analyse = x.Analyse,

@@ -48,6 +48,12 @@ public static class BoersenKursAnalyse
         public double Dip90 { get; init; }
         /// <summary>Die tiefste gemessene Gegenbewegung, in Prozent.</summary>
         public double DipMax { get; init; }
+        /// <summary>Wie viele Rückschläge von der Größe der Verlustgrenze im Abschnitt vorkamen.</summary>
+        public int PauseEpisoden { get; init; }
+        /// <summary>In wie viel Prozent davon es nach dem Reißen der Grenze überhaupt weiter abwärts ging.</summary>
+        public double PauseWeiterAnteil { get; init; }
+        /// <summary>Wie viele Takte es nach dem Reißen der Grenze im schlimmsten Fall noch weiter fiel.</summary>
+        public int PauseMaxTakte { get; init; }
         /// <summary>Gebühr eines Kaufs in Prozent des Einsatzes.</summary>
         public double GebuehrAnteil { get; init; }
         /// <summary>Wie viele Takte gewöhnlicher Bewegung ein Hin und Zurück an Gebühren kostet.</summary>
@@ -67,6 +73,12 @@ public static class BoersenKursAnalyse
         // ── Abgeleitet ──
         /// <summary>Vorschlag für die Verlustgrenze in Prozent.</summary>
         public double Verlust { get; init; }
+        /// <summary>
+        /// Vorschlag für die Pause nach einem Ausstieg, in Takten: So lange fiel der Kurs nach einem
+        /// Rückschlag dieser Größe im Mittel noch weiter. 0 heißt „kein Vorschlag“ – entweder gab es
+        /// zu wenige solche Rückschläge, oder es ging danach gleich wieder aufwärts.
+        /// </summary>
+        public int PauseTakte { get; init; }
         /// <summary>Vorschlag für das Lernfenster in Takten.</summary>
         public int Lernfenster { get; init; }
         /// <summary>Vorschlag für die Durchgänge.</summary>
@@ -128,6 +140,68 @@ public static class BoersenKursAnalyse
         var dip75 = dips.Count > 0 ? Quantil(dips, 0.75) : 0;
         var dip90 = dips.Count > 0 ? Quantil(dips, 0.90) : 0;
         var dipMax = dips.Count > 0 ? dips.Max() : 0;
+
+        // ── Wie lange es nach einem Rückschlag noch weiter abwärts geht ──
+        // Die Frage hinter der Pause: Wenn die Notbremse gegriffen hat – war das der Tiefpunkt oder
+        // der Anfang? Gemessen an Rückschlag-Episoden. Bezugspunkt ist das laufende Zwischenhoch,
+        // also der höchste Kurs seit dem Ende der letzten Episode – genau der Punkt, an dem man
+        // gekauft hätte. Fällt der Kurs mehr als die Verlustgrenze darunter, beginnt eine Episode;
+        // sie endet, wenn er sich um die halbe Grenze vom Tief erholt hat (oder nach einer Weile).
+        // Festgehalten wird, wie viele Takte vom Reißen der Grenze bis zum Tief vergingen. Der
+        // Median daraus ist der Pausenvorschlag.
+        //
+        // Das Zwischenhoch darf nicht auf ein kurzes Fenster beschränkt werden: Ein langsamer
+        // Abstieg von einem Prozent je Takt reißt in zehn Takten keine Schwelle, läuft aber ein
+        // halbes Jahr. Gemessen am laufenden Hoch wird er als das erkannt, was er ist.
+        //
+        // Warum nicht „bis der Kurs wieder über dem Verkaufskurs steht“: Das kann Jahre dauern oder
+        // nie eintreten; als Wartezeit wäre es unbrauchbar. „Bis es aufhört zu fallen“ ist das, was
+        // man wissen will, und es ist nach oben begrenzt.
+        var pauseGrenze = Math.Clamp(dip90, 3, 60);       // dieselbe Schwelle, die unten zur Verlustgrenze wird
+        var pauseLaengen = new List<double>();
+        var pauseMax = 0;
+        {
+            var drin = false;
+            int startIdx = 0, tiefIdx = 0;
+            double tief = double.MaxValue, hoch = 0;
+            // Nach dieser Zeit gilt eine Episode auch ohne Erholung als ausgewertet – sonst
+            // verschluckt ein einziger Dauerfall alle übrigen Rückschläge des Abschnitts.
+            var deckel = 4 * dipTakte;
+            for (var i = von; i < bis; i++)
+            {
+                var kurs = kerzen[i].Close;
+                if (kurs <= 0) continue;
+                if (!drin)
+                {
+                    if (kurs > hoch) { hoch = kurs; continue; }
+                    if (hoch > 0 && kurs <= hoch * (1 - pauseGrenze / 100))
+                    {
+                        drin = true; startIdx = i; tiefIdx = i; tief = kurs;
+                    }
+                    continue;
+                }
+                if (kurs < tief) { tief = kurs; tiefIdx = i; }
+                // Erholt oder lange genug beobachtet – Episode abschließen.
+                if (kurs >= tief * (1 + pauseGrenze / 200) || i - startIdx >= deckel)
+                {
+                    pauseLaengen.Add(tiefIdx - startIdx);
+                    pauseMax = Math.Max(pauseMax, tiefIdx - startIdx);
+                    drin = false; tief = double.MaxValue; hoch = kurs;
+                }
+            }
+            if (drin)
+            {
+                pauseLaengen.Add(tiefIdx - startIdx);
+                pauseMax = Math.Max(pauseMax, tiefIdx - startIdx);
+            }
+        }
+        // Unter drei Episoden ist ein Median geraten, nicht gemessen – dann lieber kein Vorschlag.
+        var pauseTakte = pauseLaengen.Count >= 3
+            ? (int)Math.Clamp(Math.Round(Median([.. pauseLaengen])), 0, 2 * dipTakte)
+            : 0;
+        var pauseWeiter = pauseLaengen.Count > 0
+            ? 100.0 * pauseLaengen.Count(x => x > 0) / pauseLaengen.Count
+            : 0;
 
         // ── Gebührenlast ──
         // Ein Hin und Zurück kostet zweimal Gebühr. Gemessen in „Takten gewöhnlicher Bewegung“:
@@ -209,6 +283,20 @@ public static class BoersenKursAnalyse
                     ? $" Unter {Zahl(einsatzMin, 0)} je Stufe wird die Gebühr spürbar – so viel sollte eine Stufe "
                         + "mindestens groß sein."
                     : ""),
+            pauseLaengen.Count < 3
+                ? $"Rückschläge von {Zahl(pauseGrenze, 1)} Prozent kamen im angeschauten Abschnitt nur "
+                    + $"{pauseLaengen.Count}-mal vor – zu selten, um daraus eine Pause abzuleiten. Lass sie aus "
+                    + "oder nimm einen längeren Zeitraum."
+                : pauseTakte == 0
+                    ? $"Nach den {pauseLaengen.Count} Rückschlägen von {Zahl(pauseGrenze, 1)} Prozent ging es "
+                        + "meist sofort wieder aufwärts – eine Pause nach dem Ausstieg würde hier nur den "
+                        + "Wiedereinstieg verzögern."
+                    : $"Nach den {pauseLaengen.Count} Rückschlägen von {Zahl(pauseGrenze, 1)} Prozent fiel der "
+                        + $"Kurs im Mittel noch {pauseTakte} Takte weiter (in {Zahl(pauseWeiter, 0)} Prozent der "
+                        + $"Fälle ging es überhaupt weiter abwärts, im schlimmsten noch {pauseMax} Takte). Deshalb "
+                        + $"der Vorschlag, nach einem Ausstieg {pauseTakte} Takte zu pausieren: So lange ist "
+                        + "Wiedereinsteigen erfahrungsgemäß das schlechtere Geschäft – und jeder vermiedene "
+                        + "Fehlkauf spart zweimal Gebühr.",
             trend > 1.15
                 ? $"Bewegungen setzten sich eher fort als sich umzukehren (Trendmaß {Zahl(trend, 2)}). Ein kurzes "
                     + "Gedächtnis darf hier schneller zugreifen."
@@ -225,11 +313,12 @@ public static class BoersenKursAnalyse
             Takte = r.Count,
             SchwankungTakt = Rund(medianBetrag, 3), SchwankungJahr = Rund(schwankungJahr, 1),
             DipTakte = dipTakte, Dip75 = Rund(dip75, 2), Dip90 = Rund(dip90, 2), DipMax = Rund(dipMax, 1),
+            PauseEpisoden = pauseLaengen.Count, PauseWeiterAnteil = Rund(pauseWeiter, 0), PauseMaxTakte = pauseMax,
             GebuehrAnteil = Rund(gebuehrAnteil * 100, 3), KostenInTakten = Rund(kostenInTakten, 2),
             Trendmass = Rund(trend, 3), RegimeTakte = regime,
             AufwaertsAnteil = Rund(100.0 * auf / r.Count, 1),
             Jahresertrag = Rund(Jahr(kerzen, von, bis, takteJahr), 1),
-            Verlust = verlust, Lernfenster = lernfenster, Episoden = episoden,
+            Verlust = verlust, PauseTakte = pauseTakte, Lernfenster = lernfenster, Episoden = episoden,
             EinsatzMindestens = einsatzMin,
             TaktRat = taktRat,
             Begruendung = [.. begruendung],

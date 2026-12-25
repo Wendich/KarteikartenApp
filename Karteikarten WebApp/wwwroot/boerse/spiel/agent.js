@@ -842,6 +842,12 @@
           value="${inNum(a.verkaufAnteil ?? 100)}"><span class="unit">%</span></div>
         <small class="hint">Gilt, wenn der Satz selbst nichts anderes sagt. <b>99 heißt: Es bleibt immer ein Rest
           liegen.</b></small></label>
+      ${kann('pause') ? `<label class="field"><span>Pause nach dem Ausstieg</span>
+        <div class="input-row"><input id="agPause" type="text" inputmode="numeric"
+          value="${inNum(a.pauseTage ?? 0)}"><span class="unit">Börsentage</span></div>
+        <small class="hint">Ist er <b>ganz</b> ausgestiegen, kauft er dieses Wertpapier so viele Börsentage lang
+          nicht wieder – gegen das Zurückspringen in einen noch fallenden Kurs. 0 heißt aus. Ein Teilverkauf
+          zählt nicht als Ausstieg. Das Schnell-Training misst den passenden Wert aus dem Kursverlauf.</small></label>` : ''}
       <label class="field"><span>Wie soll er handeln?</span>
         <select id="agModus">
           <option value="ask" ${(a.mode || 'ask') === 'ask' ? 'selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
@@ -1423,6 +1429,7 @@
           amount: parseNum($('#agBetrag').value),
           maxSteps: +$('#agStufen').value,
           verkaufAnteil: parseNum($('#agVerkaufAnteil').value),
+          pause: $('#agPause') ? Math.max(0, Math.round(parseNum($('#agPause').value) || 0)) : undefined,
           mode: modus, active: a.active ?? true,
           ...artWerte(),
         });

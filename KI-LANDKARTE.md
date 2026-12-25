@@ -1052,6 +1052,18 @@ deployen, dann mergen.
   eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr; wer bis zum guten Prüfergebnis
   weitersucht, würfelt bis zur Sechs. Ergibt „in keinem Fenster besser als Halten“, sagt das Urteil
   genau das, statt weiterzusuchen. Rechenaufwand: grob das Sechsfache eines gewöhnlichen Trainings.
+- **Pause nach dem Ausstieg** (gemessen in `BoersenKursAnalyse` als `PauseTakte`, angewandt in
+  `TrainingSpielen`, `BoersenKorbLauf` (`KorbPapier.Pause`), `BoersenSpielProbelauf` und im echten
+  Agenten (`BoersenAgent.PauseTage`/`PauseAb`, Sperre in `AgentSchritt`)): Nach einem **vollständigen**
+  Ausstieg wird das Papier so viele Takte nicht wieder gekauft. Ein Teilverkauf löst sie nicht aus
+  (sonst wäre das Nachkaufen in Stufen blockiert), und beim Korb löst das Umschichten sie nicht aus
+  (sonst läge das Depot in bar). Die Pause ist eine Regel **über** dem Lerner wie die Notbremse: Er
+  lernt nicht mit ihr. Gemessen wird sie an Rückschlag-Episoden gegen das **laufende Zwischenhoch**
+  (nicht gegen ein kurzes Fenster – ein langsamer Abstieg reißt in zehn Takten keine Schwelle):
+  Median der Takte vom Reißen der Grenze bis zum Tief, gedeckelt auf 2 × Dip-Fenster, kein Vorschlag
+  unter drei Episoden. Jedes Trainingsergebnis liefert dazu zwei Zahlen: `frueh` (wie oft er nach
+  einem Ausstieg in einen noch fallenden Kurs zurückkaufte, gemessen am Lauf **ohne** Pause) und
+  `gegenprobe` (dieselbe Einstellung mit der jeweils anderen Pause, auf dem Lernteil).
 - **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
   Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Schnell-Training
   antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der

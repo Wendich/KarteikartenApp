@@ -64,7 +64,18 @@ public sealed partial class BoersenSpiel
 
     /// <summary>Ergebnis eines einzelnen Trainingslaufs.</summary>
     private readonly record struct TrainingLauf(
-        double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen);
+        double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen,
+        int Pausiert = 0,
+        /// <summary>Wie oft nach einem vollständigen Ausstieg wieder gekauft wurde.</summary>
+        int WiederEin = 0,
+        /// <summary>Davon: wie oft der Kurs danach noch tiefer stand – der Rückkauf also zu früh kam.</summary>
+        int ZuFrueh = 0,
+        /// <summary>Wie viel tiefer es in diesen Fällen im Mittel noch ging, in Prozent.</summary>
+        double ZuFruehMittel = 0,
+        /// <summary>Der schlimmste dieser Fälle, in Prozent.</summary>
+        double ZuFruehMax = 0,
+        /// <summary>Wie viele Takte im Mittel zwischen Ausstieg und Rückkauf lagen.</summary>
+        double AbstandMittel = 0);
 
     /// <summary>
     /// Spielt einen Abschnitt mit dem Q-Lerner durch: kaufen in Stufen, verkaufen, wenn er es für
@@ -74,9 +85,16 @@ public sealed partial class BoersenSpiel
     /// Vorgerechnete Lagen (<c>BoersenQAgent.Grundlagen</c>) – spart bei vielen Läufen auf derselben
     /// Kursreihe sehr viel Rechenzeit. Fehlt sie, rechnet der Q-Lerner sie selbst aus.
     /// </param>
+    /// <param name="pause">
+    /// Takte, die nach einem <b>vollständigen</b> Ausstieg gewartet wird, bevor dasselbe Papier
+    /// wieder gekauft werden darf. 0 = aus. Ein Teilverkauf löst keine Pause aus – er ist kein
+    /// Ausstieg, und sonst wäre das gestaffelte Nachkaufen blockiert. Die Pause ist eine Regel
+    /// <i>über</i> dem Lerner, so wie die Notbremse: Der Lerner kennt sie nicht und lernt auch
+    /// nicht mit ihr; sie hält ihn nur davon ab, in einen noch fallenden Kurs zurückzuspringen.
+    /// </param>
     private TrainingLauf TrainingSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
-        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null)
+        int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null, int pause = 0, int rueckblick = 10)
     {
         var gebuehrAnteil = GebuehrAnteil(s, einsatz);
         var geld = start;
@@ -91,6 +109,17 @@ public sealed partial class BoersenSpiel
         if (takte / neuAlle > maxLernen) neuAlle = (int)Math.Ceiling((double)takte / maxLernen);
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, lagen = 0;
         double spitze = start, rueckschlag = 0;
+        var pauseBis = int.MinValue;            // bis zu diesem Takt darf nicht gekauft werden
+        var pausiert = 0;                       // wie oft die Pause einen Kauf verhindert hat
+
+        // ── Ist er zu früh wieder eingestiegen? ──
+        // Nach jedem vollständigen Ausstieg wird der erste Rückkauf beobachtet: Stand der Kurs in
+        // den nächsten „rueckblick“ Takten noch tiefer, war der Rückkauf verfrüht, und die Differenz
+        // ist das, was Warten gebracht hätte. Das ist die Zahl, an der man sieht, ob eine Pause
+        // überhaupt nötig ist – ohne sie wäre Feld 8 bloß ein Bauchgefühl.
+        var letzterAusstieg = -1;
+        int wiederEin = 0, zuFrueh = 0, abstandSumme = 0;
+        double zuFruehSumme = 0, zuFruehSchlimmst = 0;
 
         for (var i = von; i < bis; i++)
         {
@@ -118,7 +147,8 @@ public sealed partial class BoersenSpiel
                 var gewinn = haelt ? (kurs - kosten / menge) / (kosten / menge) * 100 : 0;
                 if (BoersenQAgent.Entscheiden(modell, kerzen, i, haelt, gewinn, grund) is { } ent)
                 {
-                    if (ent.Aktion == 1 && stufe < stufen)
+                    if (ent.Aktion == 1 && i < pauseBis) pausiert++;
+                    else if (ent.Aktion == 1 && stufe < stufen)
                     {
                         var stueck = AgentStueck(s, einsatz, kurs, typ);
                         var brutto = stueck * kurs;
@@ -129,6 +159,23 @@ public sealed partial class BoersenSpiel
                             menge += stueck;
                             kosten += brutto + gebuehr;
                             stufe++; kaeufe++;
+                            // Erster Kauf nach einem Ausstieg: nachsehen, wie es weiterging.
+                            if (letzterAusstieg >= 0)
+                            {
+                                wiederEin++;
+                                abstandSumme += i - letzterAusstieg;
+                                letzterAusstieg = -1;
+                                var tief = double.MaxValue;
+                                for (var j = i + 1; j < Math.Min(i + 1 + rueckblick, bis); j++)
+                                    if (kerzen[j].Low > 0) tief = Math.Min(tief, kerzen[j].Low);
+                                if (tief < kurs && kurs > 0)
+                                {
+                                    var weiter = (1 - tief / kurs) * 100;
+                                    zuFrueh++;
+                                    zuFruehSumme += weiter;
+                                    zuFruehSchlimmst = Math.Max(zuFruehSchlimmst, weiter);
+                                }
+                            }
                         }
                     }
                     else if (ent.Aktion == 2 && menge > Eps) Verkaufen();
@@ -156,14 +203,23 @@ public sealed partial class BoersenSpiel
                 menge -= teil;
                 kosten -= kostenAnteil;
                 if (menge <= Eps) { menge = 0; kosten = 0; }
-                if (menge <= vorherMenge * 0.05) stufe = 0;
+                if (menge <= vorherMenge * 0.05)
+                {
+                    stufe = 0;
+                    letzterAusstieg = i;
+                    if (pause > 0) pauseBis = i + pause;   // Ausstieg – ab jetzt gilt die Pause
+                }
                 verkaeufe++;
             }
         }
 
         var haltenStueck = (start - Gebuehr(s, start)) / kerzen[von].Close;
         return new TrainingLauf(geld + menge * kerzen[bis - 1].Close, haltenStueck * kerzen[bis - 1].Close,
-            rueckschlag, kaeufe, verkaeufe, notbremsen, lagen);
+            rueckschlag, kaeufe, verkaeufe, notbremsen, lagen, pausiert,
+            wiederEin, zuFrueh,
+            zuFrueh > 0 ? Math.Round(zuFruehSumme / zuFrueh, 2) : 0,
+            Math.Round(zuFruehSchlimmst, 2),
+            wiederEin > 0 ? Math.Round((double)abstandSumme / wiederEin, 1) : 0);
     }
 
     /// <summary>
@@ -289,6 +345,9 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         var charakter = Text(d, "charakter") ?? "auto";
+        // Pause nach einem Ausstieg, in Takten. „-1“ heißt: nimm, was die Kurs-Analyse vorschlägt –
+        // der Wert steht erst fest, wenn die Kurse da sind, deshalb unten.
+        var pauseEin = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
         // Takt aus Services/Boerse/BoersenTakt.cs – fest („1d“, „60m“) oder eigene Zahl („4h“, „3d“).
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
         var taktSchluessel = takt.Schluessel;
@@ -308,6 +367,9 @@ public sealed partial class BoersenSpiel
         // Nur auf dem Lernteil: Sähe die Analyse den Prüfteil mit, wäre dessen Zahl nichts mehr wert.
         var analyse = BoersenKursAnalyse.Rechnen(kerzen, beginn, grenze, takt,
             Gebuehr(s, einsatz) / Math.Max(1, einsatz), einsatz, s.Settings.FeeFixed, s.Settings.FeePct);
+
+        // Die Pause: entweder die eingestellte Zahl oder der aus den Kursen gemessene Vorschlag.
+        var pause = pauseEin < 0 ? analyse.PauseTakte : pauseEin;
 
         // ── Lernteil: alle Einstellungen durchprobieren (oder nur die gewählte) ──
         // „vorsichtig“ heißt langes Gedächtnis, „mutig“ kurzes – die Grenzen hängen am Takt.
@@ -353,7 +415,7 @@ public sealed partial class BoersenSpiel
             var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
             ergebnisse[idx] = (k.Name, k.Lernfenster, k.Episoden, k.Abgeleitet,
                 TrainingSpielen(s, kerzen, beginn, grenze, q, start, einsatz, stufen, verlust, meta.Type ?? "",
-                    takt.MaxLernen, verkaufAnteil, grund));
+                    takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte));
         });
 
         var beste = ergebnisse.OrderByDescending(e => e.Lauf.Endwert).First();
@@ -361,7 +423,21 @@ public sealed partial class BoersenSpiel
 
         // ── Prüfteil: nur die gewählte Einstellung, einmal ──
         var pruef = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz, stufen, verlust,
-            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund);
+            meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte);
+
+        // ── Die Gegenprobe zur Pause ──
+        // Dieselbe Einstellung noch einmal auf dem Lernteil, aber mit der anderen Pause: Lief eben
+        // mit Pause, läuft sie jetzt ohne – und umgekehrt mit dem gemessenen Vorschlag. Erst dieser
+        // Vergleich sagt, ob die Pause bei diesem Papier überhaupt etwas bringt. Ein Lauf extra.
+        var gegenPause = pause > 0 ? 0 : analyse.PauseTakte;
+        var gegenprobe = gegenPause != pause
+            ? TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust,
+                meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, gegenPause, analyse.DipTakte)
+            : (TrainingLauf?)null;
+
+        // Der Lauf ohne Pause ist die Antwort auf „ist er in der Vergangenheit zu früh wieder
+        // eingestiegen?“. Läuft das Training selbst schon mit Pause, liefert ihn die Gegenprobe.
+        var ohnePause = pause > 0 && gegenprobe is { } gp ? gp : beste.Lauf;
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(beste.Lauf.Endwert, start);
@@ -415,6 +491,8 @@ public sealed partial class BoersenSpiel
             stufen,
             verlust,
             verkaufAnteil,
+            pause,
+            pauseTage = Math.Round(pause * takt.KalenderSek / 86400, 1),
             satz,
             // Die gewählte Einstellung – genau diese Zahlen übernimmt der Agent
             gewaehlt = new { name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20 },
@@ -424,7 +502,27 @@ public sealed partial class BoersenSpiel
                 halten = beste.Lauf.Halten, haltenErtrag = Proz(beste.Lauf.Halten, start),
                 rueckschlag = beste.Lauf.Rueckschlag, kaeufe = beste.Lauf.Kaeufe,
                 verkaeufe = beste.Lauf.Verkaeufe, notbremsen = beste.Lauf.Notbremsen, lagen = beste.Lauf.Lagen,
+                pausiert = beste.Lauf.Pausiert,
             },
+            // Ist er in der Vergangenheit zu früh zurück in den Kurs? Gemessen am Lauf ohne Pause.
+            frueh = new
+            {
+                ausstiege = ohnePause.WiederEin,
+                zuFrueh = ohnePause.ZuFrueh,
+                mittel = ohnePause.ZuFruehMittel,
+                schlimmst = ohnePause.ZuFruehMax,
+                abstand = ohnePause.AbstandMittel,
+                fenster = analyse.DipTakte,
+                ausGegenprobe = pause > 0,
+            },
+            // Dieselbe Einstellung mit der jeweils anderen Pause – nur zum Vergleich auf dem Lernteil.
+            gegenprobe = gegenprobe is { } g ? new
+            {
+                pause = gegenPause,
+                endwert = g.Endwert, ertrag = Proz(g.Endwert, start),
+                rueckschlag = g.Rueckschlag, handel = g.Kaeufe + g.Verkaeufe, pausiert = g.Pausiert,
+                besser = g.Endwert > beste.Lauf.Endwert,
+            } : null,
             pruefung = new
             {
                 endwert = pruef.Endwert, ertrag = pruefErtrag,

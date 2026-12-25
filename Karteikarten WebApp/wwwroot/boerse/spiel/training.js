@@ -117,7 +117,19 @@
         </div>
 
         <div class="row2">
-          <label class="field"><span>8. Charakter</span>
+          ${kann('pause') ? `<label class="field"><span>8. Pause nach dem Ausstieg</span>
+            <div class="input-row">
+              <select id="trPauseArt" style="flex:1">
+                <option value="0">aus – er darf sofort wieder kaufen</option>
+                <option value="-1" selected>aus den Kursen berechnen</option>
+                <option value="n">eigene Zahl</option>
+              </select>
+              <input id="trPause" type="text" inputmode="numeric" value="10" style="max-width:5.5rem;display:none">
+              <span class="unit" id="trPauseEinheit" style="display:none">Takte</span></div>
+            <small class="hint">Ist er ganz ausgestiegen, wartet er so viele Takte, bevor er dasselbe Papier
+              wieder kauft. Gegen das Zurückspringen in einen noch fallenden Kurs. „Berechnen“ misst, wie lange
+              dieses Papier nach einem Rückschlag gewöhnlich weiter fällt.</small></label>` : ''}
+          <label class="field"><span>${kann('pause') ? '9.' : '8.'} Charakter</span>
             <select id="trCharakter">${CHARAKTER.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
@@ -158,9 +170,27 @@
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
+    if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
+    pauseFeld();
     $('#trStart2').onclick = starten;
     if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
+  }
+
+  /* Zeigt das Zahlenfeld nur bei „eigene Zahl“ und gibt den gewählten Wert zurück.
+     0 = aus, -1 = der Server nimmt, was die Kurs-Analyse gemessen hat. */
+  function pauseFeld() {
+    const art = $('#trPauseArt');
+    if (!art) return;
+    const eigen = art.value === 'n';
+    $('#trPause').style.display = eigen ? '' : 'none';
+    $('#trPauseEinheit').style.display = eigen ? '' : 'none';
+  }
+  function pauseWert() {
+    const art = $('#trPauseArt');
+    if (!art) return 0;
+    if (art.value === 'n') return Math.max(0, Math.round(parseNum($('#trPause').value) || 0));
+    return +art.value;
   }
 
   /* ───────── Vorlagen ─────────
@@ -334,6 +364,11 @@
           'so weit zurück schwankt es wie heute')}
         ${karte('Takte mit Plus', p1(a.aufwaertsAnteil) + ' %',
           `Kurs selbst ${proz(a.jahresertrag)} im Jahr`, klasse(a.jahresertrag))}
+        ${karte('Fällt nach dem Rückschlag noch',
+          a.pauseEpisoden < 3 ? '–' : `${nf(0).format(a.pauseTakte)} Takte`,
+          a.pauseEpisoden < 3
+            ? `nur ${nf(0).format(a.pauseEpisoden)} Rückschläge – zu wenige zum Messen`
+            : `${nf(0).format(a.pauseEpisoden)} Rückschläge, schlimmster Fall ${nf(0).format(a.pauseMaxTakte)}`)}
       </div>
       <h3 class="probe-h3">Was daraus folgt</h3>
       <ul class="mix-gemeinsam">${a.begruendung.map(z => `<li>${esc(z)}</li>`).join('')}</ul>
@@ -345,13 +380,17 @@
           <td class="muted">Sucht das Training selbst – diese Zahl tritt als zusätzlicher Kandidat an.</td></tr>
         <tr><td>Durchgänge</td><td class="r">${nf(0).format(a.episoden)}</td>
           <td class="muted">Gehört zum abgeleiteten Lernfenster.</td></tr>
+        <tr><td>Pause nach dem Ausstieg</td>
+          <td class="r">${a.pauseTakte > 0 ? nf(0).format(a.pauseTakte) + ' Takte' : 'keine'}</td>
+          <td class="muted">Feld 8 – so lange fiel der Kurs nach einem Rückschlag im Mittel noch weiter.</td></tr>
         ${a.einsatzMindestens > 0 ? `<tr><td>Einsatz je Stufe mindestens</td>
           <td class="r">${money(a.einsatzMindestens, base())}</td>
           <td class="muted">Darunter wiegt die feste Gebühr über ein halbes Prozent.</td></tr>` : ''}
       </table></div>
       ${a.taktRat ? `<p class="neg" style="font-weight:600">⚠ ${esc(a.taktRat)}</p>` : ''}
       ${mitKnopf ? `<div class="btns"><button class="btn" id="trAnalyseNehmen">Verlustgrenze
-        ${p1(a.verlust)} % übernehmen</button></div>` : ''}
+        ${p1(a.verlust)} %${a.pauseTakte > 0 ? ` und Pause ${nf(0).format(a.pauseTakte)} Takte` : ''}
+        übernehmen</button></div>` : ''}
       <small class="hint">Abgeleitet wird nur aus Eigenschaften, die erfahrungsgemäß nachwirken – Schwankung,
         Gegenbewegung, Gebühr. <b>Aus der Rendite wird nichts abgeleitet</b>: Sie ist die eine Größe, die sich
         aus der Vergangenheit gerade nicht fortschreiben lässt. Die Vorschläge sind ein guter Anfang, kein
@@ -363,7 +402,13 @@
     if (!b || !a) return;
     b.onclick = () => {
       $('#trVerlust').value = inNum(a.verlust);
-      toast('Übernommen', `Verlustgrenze ${p1(a.verlust)} % – jetzt das Training starten`, 'ok');
+      if (a.pauseTakte > 0 && $('#trPauseArt')) {
+        $('#trPauseArt').value = 'n';
+        $('#trPause').value = String(a.pauseTakte);
+        pauseFeld();
+      }
+      toast('Übernommen', `Verlustgrenze ${p1(a.verlust)} %`
+        + (a.pauseTakte > 0 ? `, Pause ${a.pauseTakte} Takte` : '') + ' – jetzt das Training starten', 'ok');
       $('#trVerlust').scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
   }
@@ -382,6 +427,7 @@
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
+        pause: pauseWert(),
       });
       T.ergebnis = r;
       zeigen(r);
@@ -412,6 +458,7 @@
         start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
         verlust: parseNum($('#trVerlust').value),
         verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
+        pause: pauseWert(),
       });
       T.korb = r;
       korbZeigen(r);
@@ -565,8 +612,54 @@
         ${karte('Größter Rückschlag', p1(a.rueckschlag) + ' %', 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(a.kaeufe + a.verkaeufe), `${a.kaeufe} Käufe, ${a.verkaeufe} Verkäufe`)}
         ${karte('Notbremse gezogen', nf(0).format(a.notbremsen), a.notbremsen ? 'Verlustgrenze hat gegriffen' : 'nie nötig')}
+        ${r.pause > 0 ? karte('Pause nach dem Ausstieg', `${nf(0).format(r.pause)} Takte`,
+          a.pausiert ? `hat ${nf(0).format(a.pausiert)} Käufe verhindert` : 'hat nie gegriffen') : ''}
         ${extra}
       </div>`;
+  }
+
+  // Dieselbe Einstellung mit der jeweils anderen Pause – das ist die einzige ehrliche Art zu sagen,
+  // ob die Pause bei diesem Papier etwas bringt.
+  // „Ist er zu früh wieder eingestiegen?“ – gemessen am Lauf ohne Pause: Wie oft stand der Kurs
+  // nach einem Rückkauf noch tiefer, und wie viel tiefer. Das ist der eigentliche Grund für Feld 8.
+  function fruehBlock(r) {
+    const f = r.frueh;
+    if (!f || !f.ausstiege) return '';
+    const quote = f.zuFrueh / f.ausstiege * 100;
+    const schlimm = quote >= 60 && f.mittel >= 1.5;
+    return `<p class="${schlimm ? 'neg' : 'muted'}" style="margin:10px 0 0">
+      <b>Ist er zu früh wieder eingestiegen?</b> ${f.ausGegenprobe
+        ? 'Gemessen am Lauf <i>ohne</i> Pause – mit Pause wäre die Frage ja schon beantwortet. '
+        : ''}Nach ${nf(0).format(f.ausstiege)} vollständigen Ausstiegen kaufte er im Mittel
+      ${nf(1, 1).format(f.abstand)} Takte später zurück.
+      ${f.zuFrueh === 0
+        ? 'In keinem Fall fiel der Kurs danach noch tiefer – hier war nichts verfrüht, eine Pause braucht es nicht.'
+        : `In <b>${nf(0).format(f.zuFrueh)} von ${nf(0).format(f.ausstiege)}</b> Fällen
+           (${nf(0).format(quote)} %) stand der Kurs in den ${nf(0).format(f.fenster)} Takten danach noch
+           <b>${p1(f.mittel)} %</b> tiefer, im schlimmsten Fall ${p1(f.schlimmst)} %.
+           ${schlimm
+             ? 'Das ist genau das Muster, gegen das die Pause gebaut ist: Er kauft in einen Kurs zurück, der noch fällt.'
+             : 'Das ist wenig – so dringend ist eine Pause hier nicht.'}`}</p>`;
+  }
+
+  function pauseVergleich(r) {
+    const g = r.gegenprobe;
+    if (!g) return '';
+    const mit = r.pause > 0;
+    const unterschied = r.lern.ertrag - g.ertrag;
+    return `<p class="${g.besser ? 'neg' : 'pos'}" style="margin:10px 0 0">
+      <b>Gegenprobe zur Pause:</b> Dieselbe Einstellung ${mit ? 'ohne' : 'mit'} Pause
+      ${mit ? '' : `(${nf(0).format(g.pause)} Takte) `}hätte im Lernteil ${proz(g.ertrag)} ergeben –
+      ${Math.abs(unterschied) < 0.05
+        ? 'also praktisch dasselbe. Die Pause macht hier keinen Unterschied.'
+        : g.besser
+          ? `also ${p1(Math.abs(unterschied))} Prozentpunkte <b>mehr</b>. Die Pause
+             ${mit ? 'kostet hier mehr, als sie bringt – stell Feld 8 auf „aus“.'
+                   : 'würde hier helfen – stell Feld 8 auf „berechnen“.'}`
+          : `also ${p1(Math.abs(unterschied))} Prozentpunkte <b>weniger</b>. Die Pause
+             ${mit ? 'hat sich hier gelohnt.' : 'würde hier nichts bringen – lass Feld 8 auf „aus“.'}`}
+      <span class="muted">Gerechnet auf dem Lernteil, nicht auf dem Prüfteil: Der Prüfteil darf keine
+      Entscheidung sehen, sonst ist er keine Prüfung mehr.</span></p>`;
   }
 
   function zeigen(r) {
@@ -582,12 +675,17 @@
         <b>Gewählt wurde: ${esc(g.name)}${r.abgeleitetGewonnen ? ' ★' : ''}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
         ${nf(0).format(g.episoden)} Durchgänge. Einsatz ${money(r.einsatz, r.waehrung)} je Stufe,
         ${r.stufen} Stufen, Notbremse bei ${p1(r.verlust)} % Verlust${
-          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}.
+          r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
+          r.pause > 0 ? `, Pause von ${nf(0).format(r.pause)} Takten nach dem Ausstieg (rund
+            ${nf(0).format(r.pauseTage)} Kalendertage)` : ''}.
       </div>
 
       ${abschnitt('Lernteil – hier wurde ausgesucht', r.lern, r,
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
          ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von acht sieht immer gut aus.`)}
+
+      ${fruehBlock(r)}
+      ${pauseVergleich(r)}
 
       ${abschnitt('Prüfteil – diese Zahl zählt', r.pruefung, r,
         `Die letzten ${nf(0).format(r.taktePruefen)} Takte (je ${esc(r.taktName)}). Hier lief <b>nur</b> die ausgesuchte Einstellung,

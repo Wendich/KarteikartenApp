@@ -251,6 +251,23 @@ public sealed class BoersenAgent
     /// <summary>Wie viele Kaufstufen in der laufenden Runde schon gezogen sind.</summary>
     public int Steps { get; set; }
 
+    /// <summary>
+    /// Pause nach einem Ausstieg, in Börsentagen: So lange kauft der Agent dieses Wertpapier nicht
+    /// wieder, nachdem er ganz ausgestiegen ist. 0 = aus. Gedacht gegen das Zurückspringen in einen
+    /// noch fallenden Kurs – das Schnell-Training misst den passenden Wert aus dem Kursverlauf.
+    /// Ein Teilverkauf löst keine Pause aus; er ist kein Ausstieg.
+    /// </summary>
+    public int PauseTage { get; set; }
+    /// <summary>Wann der letzte vollständige Ausstieg war (0 = keiner). Grundlage der Pause.</summary>
+    public double PauseAb { get; set; }
+
+    /// <summary>
+    /// Gehört dieser Agent zu einem Fonds, steht hier dessen Id – sonst null. Nur eine Zuordnung:
+    /// Der Agent handelt genauso wie jeder andere, die Kennung bündelt ihn nur in der Anzeige und
+    /// macht ihn mit einem Griff wieder abschaltbar.
+    /// </summary>
+    public string? FondsId { get; set; }
+
     public double Created { get; set; }
     public double? LastRun { get; set; }
     public string? LastNote { get; set; }
@@ -267,11 +284,6 @@ public sealed class BoersenAgent
     public List<BoersenAgentNotiz> Log { get; set; } = [];
 }
 
-/// <summary>
-/// Eine gespeicherte Vorlage: die Einstellung eines Agenten ohne den Agenten selbst. Damit lässt
-/// sich dieselbe Einstellung später wieder in den Dialog oder in den Probelauf laden – auch für
-/// ein anderes Wertpapier. Gehalten wird nur, was der Nutzer eingestellt hat; nichts Gelerntes.
-/// </summary>
 /// <summary>
 /// Ein Fonds: das im Schnell-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
 ///
@@ -318,6 +330,21 @@ public sealed class BoersenFonds
     public string? Notiz { get; set; }
     /// <summary>Wie oft aus diesem Fonds schon Agenten angelegt wurden.</summary>
     public int Angelegt { get; set; }
+
+    // ── Der gekaufte Fonds ──
+    // Ein Fonds kann gekauft werden: Dann legt das Spiel für jedes seiner Wertpapiere einen Agenten
+    // mit der antrainierten Einstellung an, und die handeln ab da von selbst. Der Fonds selbst
+    // handelt weiterhin nicht – er ist die Klammer um diese Agenten.
+    /// <summary>Läuft der Fonds gerade, hat also eigene Agenten im Spiel?</summary>
+    public bool Laeuft { get; set; }
+    /// <summary>Wann er gekauft wurde.</summary>
+    public double Gestartet { get; set; }
+    /// <summary>Wie viel Geld beim Kauf eingeplant wurde (Summe über alle Papiere und Stufen).</summary>
+    public double EinsatzLive { get; set; }
+    /// <summary>„auto“ (handelt selbst) oder „ask“ (schlägt nur vor).</summary>
+    public string Modus { get; set; } = "ask";
+    /// <summary>Die Agenten, die zu diesem Fonds gehören.</summary>
+    public List<string> AgentIds { get; set; } = [];
 }
 
 /// <summary>Ein Wertpapier in einem Fonds samt der Einstellung, die das Training dafür fand.</summary>
@@ -338,6 +365,8 @@ public sealed class BoersenFondsPapier
     /// <summary>Gemessene Jahresschwankung und die dazu passende Verlustgrenze (nur zum Nachlesen).</summary>
     public double Schwankung { get; set; }
     public double VerlustVorschlag { get; set; }
+    /// <summary>Pause nach einem Ausstieg, in Takten – aus der Kurs-Analyse dieses Papiers.</summary>
+    public int Pause { get; set; }
 }
 
 /// <summary>Was ein Abschnitt (Lernteil oder Prüfteil) ergeben hat.</summary>
@@ -354,6 +383,11 @@ public sealed class BoersenFondsZahlen
     public int Umschichtungen { get; set; }
 }
 
+/// <summary>
+/// Eine gespeicherte Vorlage: die Einstellung eines Agenten ohne den Agenten selbst. Damit lässt
+/// sich dieselbe Einstellung später wieder in den Dialog oder in den Probelauf laden – auch für
+/// ein anderes Wertpapier. Gehalten wird nur, was der Nutzer eingestellt hat; nichts Gelerntes.
+/// </summary>
 public sealed class BoersenVorlage
 {
     public string Id { get; set; } = "";

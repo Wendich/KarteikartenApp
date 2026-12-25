@@ -306,6 +306,8 @@ public sealed partial class BoersenSpiel
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
         var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false);
+        var pauseTage = Zahl(d["pause"], "Pause", pflicht: false, positiv: false) is double pz
+            ? (int)Math.Clamp(pz, 0, 250) : (int?)null;
         if (verkaufAnteil is < 1 or > 100)
             throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var art = Text(d, "mode") == "auto" ? "auto" : "ask";
@@ -358,6 +360,14 @@ public sealed partial class BoersenSpiel
             var warAktiv = agent.Active;
             (agent.Amount, agent.MaxSteps, agent.Mode, agent.Active)
                 = (Math.Round(betrag, 2), stufen, art, aktiv);
+            if (pauseTage is int pt && agent.PauseTage != pt)
+            {
+                AgentNotiz(agent, "info", pt == 0
+                    ? "Pause nach dem Ausstieg: aus"
+                    : $"Pause nach dem Ausstieg: {pt} Börsentage, bevor er wieder kauft");
+                agent.PauseTage = pt;
+                if (pt == 0) agent.PauseAb = 0;
+            }
             if (verkaufAnteil is double va)
             {
                 if (id is not null && Math.Abs(agent.VerkaufAnteil - va) > 0.001)
@@ -660,6 +670,7 @@ public sealed partial class BoersenSpiel
         a.LastBuyPrice = null;
         a.RefPrice = kursBasis;              // Runde zu Ende: hier wird neu eingepegelt
         a.RefAt = BoersenKurse.Jetzt();
+        if (a.PauseTage > 0) a.PauseAb = a.RefAt;   // ab jetzt läuft die Pause
         var rest = a.HeldQty > Eps ? $"; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück liegen" : "";
         return $"Verkauft zu {Fmt(kursBasis)} {w}, Runde {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}"
             + $"{rest}; neu eingepegelt bei {Fmt(kursBasis)} {w}";
@@ -808,8 +819,26 @@ public sealed partial class BoersenSpiel
                     }
                 }
 
+                // ── Pause nach dem Ausstieg ──
+                // Gezählt wird in Börsentagen. Liegen die Tageskerzen ohnehin schon da (Q-Lerner),
+                // werden sie gezählt – das ist genau. Sonst der Kalender mit dem üblichen
+                // Verhältnis fünf Börsentage je Woche; auf einen Tag genau muss das nicht sein.
+                var pausiert = false;
+                if (a.PauseTage > 0 && a.PauseAb > 0)
+                {
+                    var vergangen = qKerzen is not null
+                        ? qKerzen.Count(k => k.Ts > a.PauseAb)
+                        : (int)((jetzt - a.PauseAb) / (BoersenTakt.TagSek * 7.0 / 5.0));
+                    if (vergangen < a.PauseTage) pausiert = true;
+                    else if (a.PauseAb > 0)
+                    {
+                        a.PauseAb = 0;
+                        AgentNotiz(a, "info", $"Pause vorbei ({a.PauseTage} Börsentage) – er darf wieder kaufen");
+                    }
+                }
+
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt) is { } schritt)
+                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert) is { } schritt)
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
                     // Der Satz hat Vorrang; sagt er nichts (oder entscheidet der Q-Lerner), gilt
@@ -939,7 +968,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static (string Seite, string Grund, BoersenAgentRegel? Regel)? AgentSchritt(
         BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?>? kursVor = null,
-        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null)
+        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false)
     {
         var nurNotbremse = a.Art == "q";                         // im Q-Betrieb ruhen die Kaufsätze
         (string, string, BoersenAgentRegel?)? treffer = null;
@@ -948,6 +977,9 @@ public sealed partial class BoersenSpiel
             var darf = seite == "sell" ? a.HeldQty > Eps        // nichts zu verkaufen
                 : a.Steps < a.MaxSteps;                          // alle Stufen gezogen
             if (nurNotbremse && seite == "buy") darf = false;
+            // Die Pause gilt für beide Betriebsarten und steht über dem Lerner wie über den Sätzen:
+            // Verkaufen darf er immer, kaufen erst wieder nach Ablauf.
+            if (pausiert && seite == "buy") darf = false;
             foreach (var r in a.Regeln)
             {
                 if (!r.Aktiv || r.Side != seite) continue;
@@ -963,7 +995,7 @@ public sealed partial class BoersenSpiel
         // Der Q-Lerner entscheidet. Bei 0 Besuchen kennt er die Lage nicht und hält.
         var werte = $"halten {Fmt(ent.Werte[0], 3)} / kaufen {Fmt(ent.Werte[1], 3)} / verkaufen {Fmt(ent.Werte[2], 3)}";
         var kopf = $"Q-Lerner: Lage „{ent.Text}“";
-        if (ent.Aktion == 1 && a.Steps < a.MaxSteps)
+        if (ent.Aktion == 1 && a.Steps < a.MaxSteps && !pausiert)
             return ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
         if (ent.Aktion == 2 && a.HeldQty > Eps)
             return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);

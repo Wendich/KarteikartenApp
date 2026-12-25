@@ -56,6 +56,8 @@ public static class BoersenKorbLauf
         public required int[] Grund { get; init; }
         public BoersenKursAnalyse.Ergebnis Analyse { get; set; } = new();
         public BoersenQLernen Q { get; set; } = new();
+        /// <summary>Pause nach einem Ausstieg, in Takten – je Papier, weil jedes anders fällt.</summary>
+        public int Pause { get; set; }
         public string EinstellungName { get; set; } = "";
         public bool Abgeleitet { get; set; }
         public double LernErtrag { get; set; }
@@ -78,7 +80,8 @@ public static class BoersenKorbLauf
     /// <summary>Was ein Korblauf ergeben hat.</summary>
     public readonly record struct KorbLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen,
-        int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte);
+        int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte,
+        int Pausiert = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -87,6 +90,13 @@ public static class BoersenKorbLauf
     /// Die Q-Tabellen sind vorgelernt (<see cref="KorbPapier.Modelle"/>), hier wird nur noch
     /// entschieden und gehandelt.
     /// </summary>
+    /// <remarks>
+    /// Die Pause (<see cref="KorbPapier.Pause"/>) hält ein Papier nach einem <b>vollständigen
+    /// Ausstieg</b> so viele Takte lang vom Wiederkauf ab. Ausstieg heißt: Die Notbremse hat
+    /// geräumt oder der Lerner wollte ganz raus – <b>nicht</b> das Umschichten der Rotation. Dort
+    /// geht das Geld ja sofort in ein anderes Papier; eine Pause würde die Rotation nur lahmlegen
+    /// und das Depot läge in bar.
+    /// </remarks>
     public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve)
@@ -108,6 +118,10 @@ public static class BoersenKorbLauf
         // er nur noch „halten“ sagt, sofort wieder als Kaufsignal gelesen – gemessen waren das über
         // 500 Handel in 800 Takten, praktisch alles Gebühr.
         var gesperrt = new bool[n];
+        // Die Pause: bis zu diesem Takt wird das Papier nach einem Ausstieg nicht wieder gekauft.
+        var pauseBis = new int[n];
+        for (var p = 0; p < n; p++) pauseBis[p] = int.MinValue;
+        var pausiert = 0;
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0;
 
         if (strat.EigeneToepfe)
@@ -153,7 +167,7 @@ public static class BoersenKorbLauf
         }
 
         // Verkauft von Papier p den Anteil „anteil“ (in Prozent des Bestands).
-        void Verkaufen(int p, int i, double anteil)
+        void Verkaufen(int p, int i, double anteil, bool pausieren = true)
         {
             var kurs = papiere[p].Kerzen[i].Close;
             if (menge[p] <= Eps || kurs <= 0) return;
@@ -170,7 +184,11 @@ public static class BoersenKorbLauf
             menge[p] -= stueck;
             kosten[p] -= teilKosten;
             if (strat.EigeneToepfe) eigen[p] += netto; else frei += netto;
-            if (menge[p] <= Eps) { menge[p] = 0; kosten[p] = 0; stufe[p] = 0; }
+            if (menge[p] <= Eps)
+            {
+                menge[p] = 0; kosten[p] = 0; stufe[p] = 0;
+                if (pausieren && papiere[p].Pause > 0) pauseBis[p] = i + papiere[p].Pause;
+            }
             verkaeufe++;
         }
 
@@ -275,7 +293,7 @@ public static class BoersenKorbLauf
                 // vorbeigezogen ist. Der Kauf danach ist dieselbe Umschichtung, kein zweite.
                 if (strat.NurStaerkster && p != staerkster)
                 {
-                    Verkaufen(p, i, 100);
+                    Verkaufen(p, i, 100, pausieren: false);
                     umschichtungen++;
                     continue;
                 }
@@ -292,6 +310,14 @@ public static class BoersenKorbLauf
             foreach (var p in reihe)
             {
                 if (will[p] == 1) gesperrt[p] = false;     // ein eigenes Kaufsignal hebt die Sperre auf
+                // Die Pause hebt kein Kaufsignal auf – sie ist eine Regel über dem Lerner, so wie
+                // die Notbremse. Gezählt wird nur, wenn er wirklich kaufen wollte; sonst stünde da
+                // eine große Zahl für Takte, in denen ohnehin nichts passiert wäre.
+                if (i < pauseBis[p])
+                {
+                    if (will[p] == 1) pausiert++;
+                    continue;
+                }
                 if (strat.NurStaerkster)
                 {
                     if (gesperrt[p]) continue;
@@ -334,7 +360,7 @@ public static class BoersenKorbLauf
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
-            punkte);
+            punkte, pausiert);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

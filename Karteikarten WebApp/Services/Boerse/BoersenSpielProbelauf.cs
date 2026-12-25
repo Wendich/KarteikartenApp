@@ -218,6 +218,7 @@ public sealed partial class BoersenSpiel
             return gefunden >= 0 ? kerzen[gefunden].Close : null;
         }
         var bruch = s.Settings.Fractional || meta.Type == "CRYPTOCURRENCY";
+        var pauseAb = -1;                   // Kerze des letzten vollständigen Ausstiegs (-1 = keiner)
 
         for (var i = 0; i < kerzen.Count; i++)
         {
@@ -313,7 +314,11 @@ public sealed partial class BoersenSpiel
             }
 
             // Genau dieselbe Prüfung wie im Ernstfall
-            if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt) is { } schritt)
+            // Die Pause nach dem Ausstieg gilt hier genauso wie im Ernstfall – sonst zeigte der
+            // Probelauf ein anderes Verhalten als der Agent später wirklich hat. Gezählt wird in
+            // Kerzen, also in Börsentagen.
+            var pausiert = agent.PauseTage > 0 && pauseAb >= 0 && i - pauseAb < agent.PauseTage;
+            if (AgentSchritt(s, agent, kurs, q, KursVor, qEnt, pausiert) is { } schritt)
             {
                 var regel = schritt.Regel;
                 if (regel is not null)
@@ -384,6 +389,7 @@ public sealed partial class BoersenSpiel
                             if (agent.HeldQty <= Eps) { agent.HeldQty = 0; agent.HeldCost = 0; }
                             agent.Steps = 0;
                             agent.LastBuyPrice = null; agent.RefPrice = kurs; agent.RefAt = k.Ts;
+                            if (agent.PauseTage > 0) pauseAb = i;      // Ausstieg: ab hier die Pause
                         }
                         if (handel.Count < MaxHandel)
                             handel.Add(new ProbeHandel
