@@ -2356,6 +2356,46 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Warum die Automatik so lange lud – sie lernte 160-mal dasselbe (25. Dezember 2026)
+
+**Vom Nutzer gefragt**, und die Antwort war nicht „zu viele Zeilen“, sondern eine fehlende
+Zwischenspeicherung.
+
+Das Automatik-Raster hat nach den Erweiterungen von heute 4 Notbremsen × 5 Verkaufsanteile ×
+2 Pausen × 4 Kauffreuden × 4 Stufenzahlen = **640 Zeilen** (heute früh waren es 96), jede mal rund
+neun Gedächtnisse — und für **jede einzelne** wurde von vorn gelernt. Lernen ist mit Abstand der
+teuerste Teil.
+
+Dabei hängen die Tabellen nur an zwei Dingen: am Gedächtnis und an der Gebühr, und die Gebühr
+hängt allein am Betrag je Stufe. **Notbremse, Verkaufsanteil, Pause und Kauffreude ändern an der
+Gebühr nichts** — sie greifen erst beim Spielen, auf fertigen Tabellen. Von 5.760 Lernläufen
+bleiben damit 4 Einsatzhöhen × 9 Gedächtnisse = **36**. `AutoGrundlage` hat jetzt denselben
+`_tabellen`-Zwischenspeicher, den `TrainingGrundlage` und `KorbGrundlage` längst haben.
+
+**Es fällt dabei nichts weg und nichts wird ungenauer.** Der Korb war nie betroffen: Seine
+Automatik teilt eine einzige `KorbGrundlage` über alle Rasterzeilen und nutzt deren Speicher schon.
+
+### Abgeschmückt: Kauffreude × Gewinnmitnahme (25. Dezember 2026)
+
+Die einzige Stelle, an der wirklich etwas weggenommen wurde. Beide sind reine Durchläufe, aber
+zusammen 7 × 19 = **133 Varianten je gelernter Tabelle** — und sie haben wenig miteinander zu tun:
+Die Kauffreude entscheidet, ob überhaupt **eingestiegen** wird, die Gewinnmitnahme, wann
+**ausgestiegen** wird. Jetzt läuft die Kauffreude über alles, womit sie zusammenhängt (Gedächtnis,
+Notbremse, Stufenprofil, Einsatzhöhe, Rasterweite), und die 19 Gewinnmitnahmen laufen einmal bei
+der eingestellten Kauffreude: 7 + 19 = 26 statt 133, also rund **fünfmal weniger** Durchläufe bei
+unveränderter Abdeckung jeder einzelnen Stellschraube.
+
+### Der letzte Stand überlebt das Neuladen (25. Dezember 2026)
+
+`standSichern` / `standLaden` in `training.js`, Schlüssel `bh-training-stand` im localStorage.
+Gemerkt werden die Wertpapiere, Zeitraum, Takt, Charakter und **jedes** Eingabefeld des Formulars
+— letztere allgemein über ihre id, damit später hinzukommende Felder von selbst mitwandern.
+
+Bewusst **nicht** gemerkt: das Suchfeld (ein halb getippter Name samt alter Trefferliste hilft
+niemandem) und die Ergebnisse (sie gehören zu Kursen, die beim nächsten Laden schon andere sind;
+eine alte Zahl über einem neuen Formular wäre schlimmer als gar keine). Beim Laden wird geprüft
+statt geglaubt — im localStorage kann auch etwas von einer älteren Fassung stehen.
+
 ### Das Urteil steht jetzt auf dem Mittelwert (25. Dezember 2026)
 
 Umsetzung des Benchmark-Funds von eben. Statt „in b von k Fenstern besser als Halten“ rechnet

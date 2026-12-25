@@ -986,12 +986,22 @@ public sealed partial class BoersenSpiel
         // Das kostet Laufzeit, aber kein zusätzliches LERNEN: Die Kauffreude ändert die Gebühr
         // nicht, also auch nicht die Q-Tabellen – sie werden wiederverwendet. Es sind reine
         // Durchläufe, und davon siebenmal so viele.
-        var grobAlle = new List<StufenZeile>();
-        foreach (var kfg in KaufFreuden)
-            grobAlle.AddRange(GrobRaster(g, e with { KaufFreude = kfg }, pause, basis));
+        // ABGESCHMÜCKT am 25.12.2026: Die Kauffreude wird NICHT mehr zusätzlich mit allen 19
+        // Gewinnmitnahmen gekreuzt. Beides sind reine Durchläufe, aber zusammen sind es 7 × 19 =
+        // 133 Varianten je gelernter Tabelle, und sie haben wenig miteinander zu tun: Die
+        // Kauffreude entscheidet, ob überhaupt EINGESTIEGEN wird, die Gewinnmitnahme, wann
+        // AUSGESTIEGEN wird. Jetzt läuft die Kauffreude über alles, womit sie wirklich
+        // zusammenhängt – Gedächtnis, Notbremse, Stufenprofil, Einsatzhöhe, Rasterweite –, und
+        // die Gewinnmitnahmen laufen einmal bei der eingestellten Kauffreude. Aus 7 × 19 werden
+        // 7 + 19 = 26: rund fünfmal weniger Durchläufe bei gleicher Abdeckung jeder einzelnen
+        // Stellschraube.
+        var grobAlle = new List<StufenZeile>(GrobRaster(g, e, pause, basis, alleMitnahmen: true));
+        foreach (var kfg in KaufFreuden.Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
+            grobAlle.AddRange(GrobRaster(g, e with { KaufFreude = kfg }, pause, basis, alleMitnahmen: false));
         var grob = grobAlle.ToArray();
 
-        StufenZeile[] GrobRaster(TrainingGrundlage g, TrainingStellung e, int pause, BremsZeile[] basis)
+        StufenZeile[] GrobRaster(TrainingGrundlage g, TrainingStellung e, int pause, BremsZeile[] basis,
+            bool alleMitnahmen)
             => StufenLaeufe(g, e, pause, [.. from b in basis
             from pr in BoersenStufen.Profile
             from f in HoehenFaktoren
@@ -1001,7 +1011,7 @@ public sealed partial class BoersenSpiel
             from w in RasterWeiten
             // Die Gewinnmitnahme kostet hier wenig: Sie ändert nichts an der Gebühr, also auch
             // nichts an den gelernten Tabellen – es ist nur ein weiterer Durchlauf, kein Lernen.
-            from mn in MitnahmeVarianten(g.Analyse)
+            from mn in (alleMitnahmen ? MitnahmeVarianten(g.Analyse) : [MitnahmeVarianten(g.Analyse)[0]])
             select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false,
                 Math.Round(Math.Clamp(w * (e.RasterWeite > 0 ? e.RasterWeite : 1), 0.1, 6), 3),
                 e.Stufen, mn)]);

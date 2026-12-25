@@ -398,8 +398,19 @@
          gerade eben gerechnet hat, will zuerst die neue Zahl sehen, nicht die alten. -->
     <div id="trVerlauf"></div>`;
 
+    // Erst den letzten Stand zurückholen, dann zeichnen – sonst zeichnete waehlen() die
+    // Vorgabe-Papiere und würde gleich darauf überschrieben.
+    standLaden();
     waehlen();
     verlaufZeichnen();
+    // Jede Änderung im Formular wird gemerkt. Ein eigener Lauscher auf dem ganzen Kasten statt
+    // einer Zeile je Feld: So fallen später hinzukommende Felder von selbst mit hinein.
+    const kasten = $('#trForm') || ziel;
+    // Beim Tippen im Suchfeld nicht bei jedem Buchstaben schreiben – dort wird ohnehin nichts
+    // gemerkt, und ein Schreibzugriff je Tastendruck ist unnötig.
+    const merken = e => { if (e.target && e.target.id !== 'trSuche') standSichern(); };
+    kasten.addEventListener('change', merken);
+    kasten.addEventListener('input', merken);
     let timer;
     $('#trSuche').oninput = e => {
       clearTimeout(timer);
@@ -578,6 +589,68 @@
     waehlen();
   }
 
+  /* ───────── Der letzte Stand überlebt das Neuladen ─────────
+
+     Bis zum 25.12.2026 stand nach jedem F5 wieder Solana im Feld, und alle eingetragenen Papiere
+     waren weg. Das ist beim Schnell-Training besonders ärgerlich: Ein Korb aus fünf Papieren ist
+     Tipparbeit, und das Neuladen passiert schon deshalb oft, weil ein langer Lauf abgebrochen ist.
+
+     Gemerkt wird im Browser (localStorage), nicht im Spielstand: Es ist eine Arbeitsnotiz dieses
+     Rechners, kein Teil des Depots. Gespeichert werden die Papiere, Zeitraum, Takt und Charakter
+     sowie jedes Eingabefeld des Formulars – letztere allgemein über ihre id, damit später
+     hinzukommende Felder von selbst mitwandern und niemand daran denken muss.
+
+     Ergebnisse werden NICHT gemerkt. Sie gehören zu Kursen, die beim nächsten Laden schon wieder
+     andere sind; eine alte Zahl über einem neuen Formular wäre schlimmer als gar keine. */
+  const STAND_SCHLUESSEL = 'bh-training-stand';
+
+  function standSichern() {
+    try {
+      const felder = {};
+      $$('#trForm input, #trForm select').forEach(el => {
+        if (!el.id || !el.id.startsWith('tr')) return;
+        felder[el.id] = el.type === 'checkbox' ? !!el.checked : el.value;
+      });
+      // Das Suchfeld nicht: Ein halb getippter Name beim nächsten Laden wieder im Feld zu haben,
+      // samt der Trefferliste von vorgestern, hilft niemandem.
+      delete felder.trSuche;
+      localStorage.setItem(STAND_SCHLUESSEL, JSON.stringify({
+        papiere: T.papiere, jahre: T.jahre, takt: T.takt, charakter: T.charakter, felder,
+      }));
+    } catch { /* Speicher voll oder gesperrt – dann eben nur für diese Sitzung */ }
+  }
+
+  function standLaden() {
+    let v;
+    try { v = JSON.parse(localStorage.getItem(STAND_SCHLUESSEL) || 'null'); } catch { return; }
+    if (!v || typeof v !== 'object') return;
+    if (Array.isArray(v.papiere)) {
+      // Geprüft statt geglaubt: Im localStorage kann alles Mögliche stehen, auch von einer
+      // älteren Fassung. Was nicht wie ein Wertpapier aussieht, fliegt still heraus.
+      const sauber = v.papiere
+        .filter(x => x && typeof x.symbol === 'string' && x.symbol && x.symbol.length < 40)
+        .slice(0, MAX_KORB)
+        .map(x => ({ symbol: x.symbol, name: typeof x.name === 'string' && x.name ? x.name : x.symbol }));
+      if (sauber.length) T.papiere = sauber;
+    }
+    if (typeof v.jahre === 'number' && v.jahre > 0 && v.jahre <= 10) T.jahre = v.jahre;
+    if (typeof v.takt === 'string' && v.takt) T.takt = v.takt;
+    if (typeof v.charakter === 'string' && v.charakter) T.charakter = v.charakter;
+    if (v.felder && typeof v.felder === 'object') {
+      for (const [id, wert] of Object.entries(v.felder)) {
+        if (!/^tr[A-Za-z]+$/.test(id)) continue;
+        const el = $('#' + id);
+        if (!el) continue;
+        if (el.type === 'checkbox') el.checked = !!wert;
+        else if (typeof wert === 'string') {
+          // Bei einer Auswahlliste nur setzen, was es dort wirklich gibt – sonst steht das Feld
+          // nach einer Änderung an den Optionen leer da.
+          if (el.tagName !== 'SELECT' || [...el.options].some(o => o.value === wert)) el.value = wert;
+        }
+      }
+    }
+  }
+
   function papierWeg(symbol) {
     T.papiere = T.papiere.filter(x => x.symbol !== symbol);
     waehlen();
@@ -597,6 +670,7 @@
 
   function waehlen() {
     listeZeichnen();
+    standSichern();
     $('#trGewaehlt').textContent = !erstes()
       ? 'Noch nichts gewählt'
       : mehrere()

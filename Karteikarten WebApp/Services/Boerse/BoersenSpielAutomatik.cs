@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
@@ -155,6 +156,29 @@ public partial class BoersenSpiel
         string? Hinweis, BoersenGrundlage Grundzahlen, BoersenKursAnalyse.Ergebnis Analyse,
         List<(string Name, int Lernfenster, int Episoden)> Gedaechtnisse)
     {
+        /// <summary>
+        /// Die gelernten Tabellen, einmal je Gedächtnis und Einsatzhöhe.
+        ///
+        /// <para><b>Warum das so viel ausmacht.</b> Das Raster hatte 640 Zeilen, und für jede
+        /// einzelne wurde von vorn gelernt – das Lernen ist mit Abstand der teuerste Teil. Dabei
+        /// hängen die Tabellen nur an zwei Dingen: am Gedächtnis und an der Gebühr, und die
+        /// Gebühr hängt allein am Betrag je Stufe. Notbremse, Verkaufsanteil, Pause und
+        /// Kauffreude ändern an der Gebühr <b>nichts</b> – sie greifen erst beim Spielen, auf
+        /// fertigen Tabellen.</para>
+        ///
+        /// <para>Von den 640 Zeilen × 9 Gedächtnissen = 5.760 Lernläufen bleiben damit
+        /// 4 Einsatzhöhen × 9 Gedächtnisse = <b>36</b>. Der Rest sind reine Durchläufe. Es fällt
+        /// nichts weg und es wird nichts ungenauer; es wird nur nicht mehr 160-mal dasselbe
+        /// gerechnet.</para>
+        /// </summary>
+        private readonly ConcurrentDictionary<(int, int, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+
+        public (int Ab, BoersenQModell Modell)[] Tabellen(BoersenStand s, BoersenQLernen q, double einsatz) =>
+            _tabellen.GetOrAdd((q.Lernfenster, q.Episoden, (long)Math.Round(einsatz * 100)), _ => new(() =>
+                BoersenQAgent.Mitschieben(Kerzen, Grundzahlen, Beginn, Grenze, q,
+                    GebuehrAnteil(s, einsatz),
+                    BoersenQAgent.NeuAlle(q.NeuAlle, Grenze - Beginn, Takt.MaxLernen)))).Value;
+
         /// <summary>Wie viele Tage der handelbare Teil wirklich umfasst – zum Vergleich der Takte.</summary>
         public double Tage => Kerzen.Count > Beginn
             ? (Kerzen[^1].Ts - Kerzen[Beginn].Ts) / 86400.0
@@ -219,9 +243,12 @@ public partial class BoersenSpiel
                 // Der Gesamteinsatz bleibt gleich, nur seine Aufteilung ändert sich: Zwei Stufen
                 // heißen doppelt so große Stufen. Sonst verglichen wir Beträge statt Aufteilungen.
                 var jeStufe = Math.Round(einsatz * stufen / (double)r.Stufen, 2);
+                // Die Tabellen kommen aus dem Zwischenspeicher: Sie hängen nur am Gedächtnis und
+                // an der Einsatzhöhe, nicht an Notbremse, Verkaufsanteil, Pause oder Kauffreude.
+                // Ohne das lernte die Automatik 160-mal dasselbe.
                 var lauf = TrainingSpielen(s, g.Kerzen, g.Beginn, g.Grenze, q, start, jeStufe, r.Stufen, r.Verlust,
                     g.Meta.Type ?? "", g.Takt.MaxLernen, r.VerkaufAnteil, g.Grundzahlen, pause,
-                    g.Analyse.DipTakte, r.KaufFreude);
+                    g.Analyse.DipTakte, r.KaufFreude, g.Tabellen(s, q, jeStufe));
                 if (beste is null || lauf.Endwert > beste.Endwert)
                     beste = new AutoZeile(r.Verlust, r.VerkaufAnteil, r.PauseEin, pause, r.KaufFreude,
                         lauf.Endwert, start > 0 ? (lauf.Endwert / start - 1) * 100 : 0,
