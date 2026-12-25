@@ -209,6 +209,11 @@ public sealed partial class BoersenSpiel
                     letzterAusstieg = i;
                     if (pause > 0) pauseBis = i + pause;   // Ausstieg – ab jetzt gilt die Pause
                 }
+                // Teilverkauf: Die Stufen folgen dem Bestand. Blieben sie stehen, stünde ein Lerner,
+                // der einmal alle Stufen gezogen und danach die Hälfte verkauft hat, für immer auf
+                // „alle Stufen gezogen“ – er könnte nie wieder nachkaufen, und sein Handel endete
+                // mitten im Zeitraum.
+                else stufe = (int)Math.Floor(stufe * (menge / vorherMenge));
                 verkaeufe++;
             }
         }

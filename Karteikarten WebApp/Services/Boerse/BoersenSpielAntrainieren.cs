@@ -69,6 +69,9 @@ public sealed partial class BoersenSpiel
                     letzterKauf = null;
                     bezug = kurs;
                 }
+                // Teilverkauf: Die Stufen folgen dem Bestand – sonst ist nach einem Verkauf von
+                // 50 Prozent kein Nachkaufen mehr möglich.
+                else stufe = (int)Math.Floor(stufe * (menge / vorher));
                 verkaeufe++;
                 if (notbremse) notbremsen++;
             }

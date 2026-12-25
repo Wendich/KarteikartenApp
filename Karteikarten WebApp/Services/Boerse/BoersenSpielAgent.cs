@@ -663,9 +663,16 @@ public sealed partial class BoersenSpiel
         // Sonst würde ein Satz wie „99 Prozent verkaufen“ den Agenten mit gezogenen Stufen stehen
         // lassen, und er könnte nie wieder kaufen. Der Rest bleibt natürlich liegen.
         if (a.HeldQty > Eps && a.HeldQty > vorher * RundenRest)
-            // Teilverkauf: die Runde läuft weiter, Stufen und Bezugskurs bleiben stehen.
+        {
+            // Teilverkauf: Die Runde läuft weiter und der Bezugskurs bleibt stehen – aber die
+            // Stufen folgen dem Bestand. Wer die Hälfte verkauft, hat auch nur noch die Hälfte
+            // seines Einsatzes im Markt; blieben die Stufen gezogen, könnte er bis zum Ende der
+            // Runde nicht wieder nachkaufen, und sein Handel bräche mitten im Lauf ab.
+            a.Steps = (int)Math.Floor(a.Steps * (a.HeldQty / vorher));
             return $"Teilverkauf von {Fmt(menge, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {w}, "
-                + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück";
+                + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück "
+                + $"(Stufe {a.Steps} von {a.MaxSteps})";
+        }
         a.Steps = 0;
         a.LastBuyPrice = null;
         a.RefPrice = kursBasis;              // Runde zu Ende: hier wird neu eingepegelt

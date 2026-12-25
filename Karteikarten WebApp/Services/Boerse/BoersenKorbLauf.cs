@@ -13,6 +13,13 @@ public static class BoersenKorbLauf
     /// <summary>Beträge unter dieser Grenze gelten als null (Rundungsreste beim Rechnen mit Stücken).</summary>
     private const double Eps = 1e-9;
 
+    /// <summary>
+    /// So weit darf ein Papier über seinen Höchstanteil hinauswachsen, bevor abgeschmolzen wird.
+    /// Ohne diese Toleranz würde in fast jedem Takt ein Krümel verkauft, und die feste Gebühr
+    /// fräße mehr, als das Zurechtrücken einbringt.
+    /// </summary>
+    private const double UeberTol = 0.15;
+
     /// <summary>Eine Umschichtungs-Strategie – was sie tut, steht in <see cref="Erklaerung"/>.</summary>
     public readonly record struct KorbStrategie(
         string Id, string Name, string Erklaerung,
@@ -81,7 +88,7 @@ public static class BoersenKorbLauf
     public readonly record struct KorbLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen,
         int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte,
-        int Pausiert = 0);
+        int Pausiert = 0, double Umgeschichtet = 0, int Abgeschmolzen = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -122,7 +129,15 @@ public static class BoersenKorbLauf
         var pauseBis = new int[n];
         for (var p = 0; p < n; p++) pauseBis[p] = int.MinValue;
         var pausiert = 0;
-        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0;
+        int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0, abgeschmolzen = 0;
+        // Woher das Geld in der gemeinsamen Kasse stammt: herkunft[p] ist der Teil, der beim
+        // Verkauf von Papier p frei geworden ist. Nur damit lässt sich sagen, ob ein Kauf mit
+        // *fremdem* Geld bezahlt wurde – und genau das ist eine Umschichtung. Bei der gemeinsamen
+        // Kasse geschieht sie nicht beim Verkauf, sondern erst beim nächsten Kauf; ohne diese
+        // Zurechnung stand in der Oberfläche bei jeder Regel außer der Rotation „kein Geld
+        // verschoben“, obwohl ständig welches verschoben wurde.
+        var herkunft = new double[n];
+        double umgeschichtet = 0;
 
         if (strat.EigeneToepfe)
         {
@@ -180,14 +195,24 @@ public static class BoersenKorbLauf
             var brutto = stueck * kurs;
             var netto = brutto - gebuehr(brutto);
             var teilKosten = kosten[p] * (stueck / menge[p]);
+            var vorherMenge = menge[p];
             beitrag[p] += netto - teilKosten;
             menge[p] -= stueck;
             kosten[p] -= teilKosten;
-            if (strat.EigeneToepfe) eigen[p] += netto; else frei += netto;
+            if (strat.EigeneToepfe) eigen[p] += netto; else { frei += netto; herkunft[p] += netto; }
             if (menge[p] <= Eps)
             {
                 menge[p] = 0; kosten[p] = 0; stufe[p] = 0;
                 if (pausieren && papiere[p].Pause > 0) pauseBis[p] = i + papiere[p].Pause;
+            }
+            else
+            {
+                // Teilverkauf: so viele Stufen freigeben, wie Bestand abgegeben wurde. Ohne das
+                // bleibt ein Papier, das einmal alle Stufen gezogen und danach einen Teil verkauft
+                // hat, für immer auf „alle Stufen gezogen“ stehen – es kann nie wieder nachkaufen,
+                // sein Handel endet mitten im Zeitraum, und sein Geld bleibt dort liegen, wo es
+                // gerade ist. Genau das sah man in der Kurve: Handel nur im ersten Abschnitt.
+                stufe[p] = (int)Math.Floor(stufe[p] * (menge[p] / vorherMenge));
             }
             verkaeufe++;
         }
@@ -216,7 +241,26 @@ public static class BoersenKorbLauf
             menge[p] += stueck;
             kosten[p] += betrag;
             stufe[p]++;
-            if (strat.EigeneToepfe) eigen[p] -= betrag; else frei -= betrag;
+            if (strat.EigeneToepfe) eigen[p] -= betrag;
+            else
+            {
+                // Anteilig aus der Kasse nehmen: Steckt in ihr Geld aus dem Verkauf anderer
+                // Papiere, wird dieser Kauf zu genau dem Teil aus fremdem Geld bezahlt – das ist
+                // die Umschichtung, und hier wird sie gezählt.
+                double fremd = 0;
+                if (frei > Eps)
+                {
+                    var teil = Math.Min(1, betrag / frei);
+                    for (var q = 0; q < n; q++)
+                    {
+                        var ab = herkunft[q] * teil;
+                        if (q != p) fremd += ab;
+                        herkunft[q] -= ab;
+                    }
+                }
+                frei -= betrag;
+                if (fremd > 0.01) { umschichtungen++; umgeschichtet += fremd; }
+            }
             kaeufe++;
             return true;
         }
@@ -238,7 +282,36 @@ public static class BoersenKorbLauf
                 }
             }
 
-            // ── 2. Jeder Lerner sagt, was er täte ──
+            // ── 2. Übergewicht abschmelzen: die Gewichtung zwischen den Papieren zurechtrücken ──
+            // Die gemeinsame Kasse verspricht in ihrer eigenen Beschreibung, dass ein Papier
+            // höchstens den doppelten gleichen Anteil hält. Geprüft wurde das bisher nur beim
+            // *Kauf*. Ein Papier, das danach stark stieg, wuchs über jede Grenze hinaus, und die
+            // Gewichtung wurde nie wieder angefasst – ein Papier konnte am Ende den halben Korb
+            // ausmachen. Also hier: Was über der Grenze liegt, wird verkauft; das Geld steht im
+            // selben Takt den anderen zur Verfügung.
+            // „Jedem sein Topf“ bleibt ausgenommen – dort ist Nicht-Umschichten gerade der
+            // Vergleichsmaßstab –, und die Rotation hat keine Grenze (sie hält ohnehin nur eines).
+            if (!strat.EigeneToepfe && strat.HoechstAnteil < 1 && gesamtWert > 0)
+            {
+                for (var p = 0; p < n; p++)
+                {
+                    if (menge[p] <= Eps) continue;
+                    var kursP = papiere[p].Kerzen[i].Close;
+                    if (kursP <= 0) continue;
+                    var wertP = menge[p] * kursP;
+                    var obergrenze = strat.HoechstAnteil * gesamtWert;
+                    if (wertP <= obergrenze * (1 + UeberTol)) continue;
+                    var ueber = wertP - obergrenze;
+                    // Kleinkram nicht anfassen: Ein Verkauf unter einer halben Stufe kostet mehr
+                    // Gebühr, als die Zurechtrückung wert ist.
+                    if (ueber < Math.Max(1, stufenGroesse[p] / 2)) continue;
+                    Verkaufen(p, i, ueber / wertP * 100, pausieren: false);
+                    abgeschmolzen++;
+                }
+                gesamtWert = Wert(i);
+            }
+
+            // ── 3. Jeder Lerner sagt, was er täte ──
             var will = new int[n];              // 0 halten, 1 kaufen, 2 verkaufen
             for (var p = 0; p < n; p++)
             {
@@ -252,7 +325,7 @@ public static class BoersenKorbLauf
                     is { } ent) will[p] = ent.Aktion;
             }
 
-            // ── 3. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
+            // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
             var staerke = new double[n];
             for (var p = 0; p < n; p++)
             {
@@ -284,7 +357,7 @@ public static class BoersenKorbLauf
                 }
             }
 
-            // ── 4. Verkaufen ──
+            // ── 5. Verkaufen ──
             for (var p = 0; p < n; p++)
             {
                 if (menge[p] <= Eps) continue;
@@ -293,8 +366,11 @@ public static class BoersenKorbLauf
                 // vorbeigezogen ist. Der Kauf danach ist dieselbe Umschichtung, kein zweite.
                 if (strat.NurStaerkster && p != staerkster)
                 {
+                    // Gezählt wird die Umschichtung nicht hier, sondern beim Kauf, der dieses Geld
+                    // aufnimmt – sonst stünde dieselbe Verschiebung zweimal in der Zahl. Bleibt das
+                    // Geld liegen, weil kein Lerner kaufen will, war es eben auch keine
+                    // Umschichtung, sondern nur ein Verkauf.
                     Verkaufen(p, i, 100, pausieren: false);
-                    umschichtungen++;
                     continue;
                 }
                 if (will[p] == 2)
@@ -304,7 +380,7 @@ public static class BoersenKorbLauf
                 }
             }
 
-            // ── 5. Kaufen, in der Reihenfolge der Stärke ──
+            // ── 6. Kaufen, in der Reihenfolge der Stärke ──
             var reihe = Enumerable.Range(0, n).OrderByDescending(p => staerke[p]).ToArray();
             var wertJetzt = Wert(i);
             foreach (var p in reihe)
@@ -360,7 +436,7 @@ public static class BoersenKorbLauf
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
-            punkte, pausiert);
+            punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

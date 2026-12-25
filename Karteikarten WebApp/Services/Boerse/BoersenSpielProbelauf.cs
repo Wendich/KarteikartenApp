@@ -391,6 +391,10 @@ public sealed partial class BoersenSpiel
                             agent.LastBuyPrice = null; agent.RefPrice = kurs; agent.RefAt = k.Ts;
                             if (agent.PauseTage > 0) pauseAb = i;      // Ausstieg: ab hier die Pause
                         }
+                        // Teilverkauf: Die Runde läuft weiter, aber die Stufen folgen dem Bestand –
+                        // genau wie im Ernstfall (AgentVerkaufBuchen).
+                        else if (vorherQty > Eps)
+                            agent.Steps = (int)Math.Floor(agent.Steps * (agent.HeldQty / vorherQty));
                         if (handel.Count < MaxHandel)
                             handel.Add(new ProbeHandel
                             {

@@ -922,6 +922,15 @@ deployen, dann mergen.
   `RundenRest` (5 %) übrig lässt, gilt die Runde als beendet (`Steps = 0`, neu eingepegelt), auch
   wenn noch Stücke liegen – sonst bliebe ein Agent mit „99 Prozent verkaufen“ mit gezogenen Stufen
   für immer stehen. Dieselbe Regel in `BoersenSpielProbelauf` und `BoersenSpielTraining`.
+  **Die Stufen folgen dem Bestand** (25.12.2026): Bleibt nach einem Teilverkauf mehr liegen, wird
+  `Steps` anteilig verkleinert (halber Bestand → halbe Stufen, abgerundet). Vorher blieben die
+  Stufen stehen, und ein Papier, das einmal alle gezogen und danach einen Teil verkauft hatte,
+  konnte bis zum Ende der Runde **nie wieder nachkaufen** – sein Handel endete mitten im Zeitraum,
+  im Korb blieb sein Geld außerdem liegen, wo es gerade war. Gilt an allen sechs Stellen, die
+  Stufen führen: echter Agent (`AgentVerkaufBuchen`), `BoersenSpielProbelauf`,
+  `BoersenSpielTraining`, `BoersenSpielMischer`, `BoersenSpielAntrainieren`, `BoersenKorbLauf`. Die
+  5-Prozent-Regel bleibt daneben bestehen: Sie beendet die **Runde** (Pause, neuer Bezugskurs), die
+  anteiligen Stufen betreffen nur das Nachkaufen.
 - **Satzbaukasten** (`agent.js`, `baukasten`/`bauSatz`): Pflichtfelder je Maß, daraus wird der Satz
   erzeugt, den `BoersenAgentSatz.Lesen` sicher versteht – damit niemand den Wortschatz auswendig lernen
   muss. Dazu der Abschnitt „Alle Einstellungen im Überblick“ im Reiter (`index.html`, `#agentHilfe`):
@@ -1052,6 +1061,10 @@ deployen, dann mergen.
   eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr; wer bis zum guten Prüfergebnis
   weitersucht, würfelt bis zur Sechs. Ergibt „in keinem Fenster besser als Halten“, sagt das Urteil
   genau das, statt weiterzusuchen. Rechenaufwand: grob das Sechsfache eines gewöhnlichen Trainings.
+  Oberfläche: der Knopf am Ergebnis **und** (seit 25.12.2026) Feld 10 im Formular – ein Schalter
+  „gleich mehrmals rückwirkend prüfen“, der nach einem erfolgreichen Einzel-Training von selbst
+  weiterrechnet, dazu die beiden Zahlen Fenster (2–6) und Runden (1–4), die vorher fest im
+  JavaScript standen. Beim Korb greift der Schalter nicht (`/weitertraining` kennt ein Symbol).
 - **Pause nach dem Ausstieg** (gemessen in `BoersenKursAnalyse` als `PauseTakte`, angewandt in
   `TrainingSpielen`, `BoersenKorbLauf` (`KorbPapier.Pause`), `BoersenSpielProbelauf` und im echten
   Agenten (`BoersenAgent.PauseTage`/`PauseAb`, Sperre in `AgentSchritt`)): Nach einem **vollständigen**
@@ -1098,7 +1111,20 @@ deployen, dann mergen.
   an: „Jedem sein Topf“ (getrennte Töpfe, keine Umschichtung – der Maßstab), „Gemeinsame Kasse“
   (eine Kasse, Höchstanteil doppelter gleicher Anteil), „nach Ruhe gewichtet“ (Stufengröße umgekehrt
   zur gemessenen Schwankung – die einzige Stelle, an der die Kurs-Analyse direkt ins Geld eingreift)
-  und „Nur der Stärkste“ (Rotation nach dem Lauf der letzten 20 Takte). Ablauf: gemeinsame Zeitachse
+  und „Nur der Stärkste“ (Rotation nach dem Lauf der letzten 20 Takte).
+  **Übergewicht abschmelzen** (25.12.2026, `UeberTol` = 15 %): Der Höchstanteil wurde bis dahin nur
+  beim *Kauf* geprüft – ein Papier, das danach stark stieg, wuchs über jede Grenze hinaus, und die
+  Gewichtung zwischen den Papieren wurde nie wieder zurechtgerückt. Jetzt wird in jedem Takt, was
+  mehr als 15 Prozent über der Grenze liegt, auf die Grenze zurückverkauft (`abgeschmolzen` zählt
+  das); das Geld steht im selben Takt den anderen zur Verfügung. Ausgenommen: „Jedem sein Topf“
+  (dort ist Nicht-Umschichten der Maßstab) und „Nur der Stärkste“ (Grenze 1,0). Ein sofortiger
+  Rückkauf ist nicht möglich, weil die Kaufprüfung dieselbe Grenze zieht.
+  **Was `umschichtungen` zählt** (25.12.2026 geändert): jeden Kauf, der ganz oder zum Teil aus Geld
+  bezahlt wurde, das beim Verkauf eines *anderen* Papiers frei geworden ist (`herkunft[]` rechnet
+  die Kasse anteilig zu, `umgeschichtet` ist die Summe). Vorher wurde nur die Rotation gezählt, und
+  bei den beiden Kassen-Regeln stand in der Oberfläche „kein Geld verschoben“, obwohl ständig
+  welches verschoben wurde. Die Rotation zählt jetzt **nicht** mehr beim Verkauf – sonst stünde
+  dieselbe Verschiebung zweimal drin. Ablauf: gemeinsame Zeitachse
   aus der **Schnittmenge** der Zeitpunkte → je Papier Analyse und Kandidatensuche auf dem Lernteil →
   je Papier die Q-Tabellen **einmal** entlang der Achse mitschieben und als Schnappschüsse aufheben
   (sie hängen nur an den Kursen, deshalb lernt keine Strategie zweimal dasselbe) → alle Strategien
@@ -1111,6 +1137,14 @@ deployen, dann mergen.
   auf den Cent, Schwelle der Notbremse von beiden Seiten, Obergrenze gegen Klumpen, Teilverkäufe).
   Oberfläche: Feld 1 des Schnell-Trainings nimmt eine **Liste** von Papieren (`T.papiere`,
   `korbZeigen()` in `training.js`); bei einem Papier läuft unverändert `TrainingAsync`.
+- **Verlauf im Schnell-Training** (`training.js`, `verlauf*`, seit 25.12.2026): Jede gerechnete
+  Runde – einzeln wie Korb – landet in einer Liste unter dem Formular, neueste oben, mit
+  Wertsteigerung des Prüfteils, „nur halten“ im selben Zeitraum und dem Unterschied in
+  Prozentpunkten (klein darunter der geschönte Lernteil). „Werte laden“ legt die Einstellungen
+  zurück ins Formular, dazu CSV, Kopieren und Leeren. Gebaut wie der Verlauf im Taschenrechner
+  (`wwwroot/werkzeuge/rechner/app.js`) und wie dieser im `localStorage`
+  (`boerse-training-verlauf`, letzte 40) – eine Arbeitsnotiz, kein Teil des Spielstands; wer ein
+  Ergebnis aufheben will, nimmt weiterhin „Als Fonds aufheben“.
 - **Die Gebühr, mit der gelernt wird** (`GebuehrAnteil(s, betrag)` in `BoersenSpielAgent.cs`): Der
   Q-Lerner lernt nur dann, dass Hin und Her Geld kostet, wenn man ihm die **wirkliche Gebühr seiner
   eigenen Stufe** gibt. Der Parameter ist deshalb Pflicht und muss der Einsatz je Stufe sein – nicht

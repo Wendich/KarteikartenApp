@@ -241,6 +241,9 @@ public sealed partial class BoersenSpiel
                     if (menge <= Eps) { menge = 0; kosten = 0; }
                     // Bleibt weniger als ein Zwanzigstel liegen, gilt die Runde als beendet.
                     if (menge <= vorher * 0.05) { stufe = 0; letzterKauf = null; bezug = kurs; }
+                    // Sonst Teilverkauf: Die Stufen folgen dem Bestand, sonst könnte nach einem
+                    // Verkauf von 50 Prozent nie wieder nachgekauft werden.
+                    else stufe = (int)Math.Floor(stufe * (menge / vorher));
                     verkaeufe++;
                     if (grund == 2) notbremsen++;
                     else if (grund == 3) schnell++;

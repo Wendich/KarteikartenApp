@@ -134,6 +134,28 @@
             <small class="hint" id="trCharakterInfo"></small></label>
         </div>
 
+        ${kann('weitertraining') ? `<div class="row2">
+          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Gleich mehrmals rückwirkend prüfen</span>
+            <select id="trWeiterAn">
+              <option value="0" selected>aus – nur das gewöhnliche Training</option>
+              <option value="1">an – im Anschluss automatisch</option>
+            </select>
+            <small class="hint">Der Prüfteil des gewöhnlichen Trainings ist <b>eine</b> Stichprobe. Steht
+              dieser Schalter auf „an“, wird nach dem Training sofort der Zeitraum in mehrere Fenster
+              geschnitten und Fenster für Fenster geprüft – dieselbe Rechnung wie der Knopf „Mehrmals
+              rückwirkend trainieren“ unten am Ergebnis, nur ohne zweites Drücken. Das dauert ein
+              Vielfaches; bei einem Korb geht es nicht.</small></label>
+          <label class="field"><span>Wie gründlich?</span>
+            <div class="input-row">
+              <input id="trWeiterFenster" type="text" inputmode="numeric" value="4" style="max-width:4.5rem">
+              <span class="unit">Fenster</span>
+              <input id="trWeiterRunden" type="text" inputmode="numeric" value="2" style="max-width:4.5rem">
+              <span class="unit">Runden Nachsuchen</span></div>
+            <small class="hint">Fenster: in wie viele Abschnitte der Zeitraum geschnitten wird (2 bis 6).
+              Runden: wie oft in jedem Fenster um den bisherigen Sieger herum nachgesucht werden darf
+              (1 bis 4). Mehr von beidem heißt vor allem mehr Rechenzeit.</small></label>
+        </div>` : ''}
+
         <div class="btns">
           ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
@@ -143,10 +165,12 @@
           Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
       </form>
     </div>
+    <div id="trVerlauf"></div>
     <div id="trAnalyseErgebnis"></div>
     <div id="trErgebnis"></div>`;
 
     waehlen();
+    verlaufZeichnen();
     let timer;
     $('#trSuche').oninput = e => {
       clearTimeout(timer);
@@ -418,6 +442,7 @@
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     if (mehrere()) { await korbStarten(); return; }
     T.laeuft = true;
+    let fertig = false;
     $('#trStart2').disabled = true;
     $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Das Training läuft – acht Einstellungen werden
       durchgespielt. Das dauert ein paar Sekunden.</p></div>`;
@@ -431,12 +456,17 @@
       });
       T.ergebnis = r;
       zeigen(r);
+      verlaufMerken(r, false);
+      fertig = true;
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
       T.laeuft = false;
       $('#trStart2').disabled = false;
     }
+    // Der Schalter aus Feld 10: gleich weiterrechnen. Erst hier, nach dem „finally“ – vorher steht
+    // T.laeuft noch auf true und das Weitertraining würde sich selbst abweisen.
+    if (fertig && $('#trWeiterAn')?.value === '1') await weiterTraining();
   }
 
   /* ───────── Korb: mehrere Wertpapiere auf einmal ─────────
@@ -462,6 +492,7 @@
       });
       T.korb = r;
       korbZeigen(r);
+      verlaufMerken(r, true);
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
@@ -476,7 +507,13 @@
       a.imMarkt < 25 ? 'der Takte – der Rest lag in bar' : 'der Takte lag etwas im Depot',
       a.imMarkt < 25 ? 'neg' : '')
       + karte('Umgeschichtet', nf(0).format(a.umschichtungen),
-        a.umschichtungen ? 'Geld von einem Papier ins andere' : 'kein Geld verschoben');
+        a.umschichtungen
+          ? `zusammen ${money(a.umgeschichtet, r.waehrung)} aus einem Papier in ein anderes`
+          : 'kein Geld von einem Papier ins andere')
+      + (a.abgeschmolzen
+        ? karte('Übergewicht abgeschmolzen', nf(0).format(a.abgeschmolzen),
+          'zu groß gewordenes Papier zurechtgerückt')
+        : '');
     $('#trErgebnis').innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Korb-Ergebnis: ${r.papiere.length} Wertpapiere</h2>
@@ -519,8 +556,17 @@
             <span class="muted">der Zeit</span></td>
           <td class="r">${p1(x.rueckschlag)} %</td>
           <td class="r">${nf(0).format(x.handel)}</td>
-          <td class="r">${nf(0).format(x.umschichtungen)}</td></tr>`).join('')}
+          <td class="r">${nf(0).format(x.umschichtungen)}
+            ${x.umgeschichtet ? `<br><span class="muted">${money(x.umgeschichtet, r.waehrung)}</span>` : ''}
+            ${x.abgeschmolzen ? `<br><span class="muted">${nf(0).format(x.abgeschmolzen)}× abgeschmolzen</span>` : ''}
+          </td></tr>`).join('')}
       </table></div>
+      <small class="hint" style="display:block;margin-bottom:8px"><b>Umgeschichtet</b> zählt jeden Kauf,
+        der ganz oder zum Teil aus Geld bezahlt wurde, das beim Verkauf eines <i>anderen</i> Papiers frei
+        geworden ist – bei der gemeinsamen Kasse passiert das Umschichten nämlich nicht beim Verkauf,
+        sondern erst beim nächsten Kauf. „Abgeschmolzen“ heißt: Ein Papier war über seinen Höchstanteil
+        hinausgewachsen und wurde auf ihn zurückgestutzt. Bei „Jedem sein Topf“ steht hier immer eine
+        Null – dort bleibt das Geld bei seinem Papier, das ist ja der Vergleichsmaßstab.</small>
       <small class="hint"><b>„Im Markt“ ist die wichtigste Spalte.</b> Sie sagt, in wie vielen Takten überhaupt
         etwas im Depot lag. Eine Regel, die meist in bar liegt, kann weder gewinnen noch verlieren – in einem
         fallenden Abschnitt gewinnt sie trotzdem, weil Nichtstun dort am wenigsten kostet. Liegen alle Regeln
@@ -828,11 +874,15 @@
      jedes Fenster wird nur auf der Zeit davor gesucht (in mehreren Runden, enger werdend) und dann
      im Fenster geprüft. Jede Prüfzahl ist damit ungesehen – aber es gibt mehrere davon, und erst
      daraus wird ein Urteil. */
+  /// Eine der beiden Zahlen aus Feld 10, in ihren erlaubten Bereich gezwungen.
+  const weiterZahl = (wahl, standard, unten, oben) =>
+    Math.round(Math.min(oben, Math.max(unten, parseNum($(wahl)?.value) || standard)));
+
   async function weiterTraining() {
     const r = T.ergebnis;
     if (!r || T.laeuft) return;
     T.laeuft = true;
-    $('#trWeiter').disabled = true;
+    if ($('#trWeiter')) $('#trWeiter').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="muted">Mehrmals rückwirkend trainieren:
       Für jedes Fenster wird neu gesucht und geprüft. Das dauert ein Vielfaches des gewöhnlichen
       Trainings.</p></div>`;
@@ -842,7 +892,8 @@
         start: r.start, einsatz: r.einsatz * r.stufen,
         verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
         lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
-        runden: 2, fenster: 4,
+        runden: weiterZahl('#trWeiterRunden', 2, 1, 4),
+        fenster: weiterZahl('#trWeiterFenster', 4, 2, 6),
       });
       T.weiter = w;
       weiterZeigen(w);
@@ -961,6 +1012,183 @@
     } finally {
       if (knopf) knopf.disabled = false;
     }
+  }
+
+  /* ───────── Verlauf: was schon gerechnet wurde ─────────
+     Gebaut wie der Verlauf im Taschenrechner (wwwroot/werkzeuge/rechner): Jede Rechnung bleibt
+     stehen, die neueste oben, zum Wiederverwenden anklicken. In jeder Zeile steht gleich das,
+     worum es geht – was der Lerner im Prüfteil gebracht hat und was bloßes Halten gebracht hätte,
+     beides in Prozent, dazu der Unterschied in Prozentpunkten.
+
+     Warum überhaupt: Nach dem dritten Lauf weiß niemand mehr, was der erste ergeben hat. Ohne
+     diese Liste vergleicht man aus dem Gedächtnis – und erinnert sich vor allem an die guten Zahlen.
+
+     Die Liste liegt im Browser (localStorage), nicht im Spielstand. Sie ist eine Arbeitsnotiz; ein
+     Ergebnis, das wirklich bleiben soll, gehört mit „Als Fonds aufheben“ in den Reiter „Fonds“. */
+  const VERLAUF_SCHLUESSEL = 'boerse-training-verlauf';
+  const VERLAUF_MAX = 40;
+
+  let verlauf = [];
+  try {
+    const roh = JSON.parse(localStorage.getItem(VERLAUF_SCHLUESSEL) || '[]');
+    // Nur vollständige Zeilen – an einer halben Zeile würde das Zeichnen scheitern und mit ihm der
+    // ganze Reiter.
+    if (Array.isArray(roh)) verlauf = roh.filter(e => e && e.pruef && e.lern && Array.isArray(e.papiere));
+  } catch { verlauf = []; }
+
+  function verlaufSichern() {
+    try { localStorage.setItem(VERLAUF_SCHLUESSEL, JSON.stringify(verlauf)); } catch { /* Speicher voll oder gesperrt – dann eben nur für diese Sitzung */ }
+  }
+
+  /* Ein fertiges Ergebnis in den Verlauf legen. Gerechnet wird hier nichts: Es werden genau die
+     Zahlen festgehalten, die oben im Ergebnis stehen. */
+  function verlaufMerken(r, korb) {
+    if (!r || !r.pruefung || !r.lern) return;
+    verlauf.push({
+      ts: Math.floor(Date.now() / 1000),
+      korb: !!korb,
+      papiere: (korb ? r.papiere : [{ symbol: r.symbol, name: r.name }])
+        .map(x => ({ symbol: x.symbol, name: x.name || x.symbol })),
+      takt: r.takt, taktName: r.taktName, jahre: T.jahre, charakter: T.charakter,
+      von: r.von, bis: r.bis, waehrung: r.waehrung,
+      start: r.start,
+      // „Einsatz“ meint im Korb schon die Summe für alle Papiere, im Einzel-Training den Betrag je
+      // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
+      imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
+      verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
+      pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
+      pauseEigen: Math.max(0, Math.round(parseNum($('#trPause')?.value) || 0)),
+      einstellung: r.gewaehlt?.name || '',
+      lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
+      pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
+    });
+    if (verlauf.length > VERLAUF_MAX) verlauf = verlauf.slice(-VERLAUF_MAX);
+    verlaufSichern();
+    verlaufZeichnen();
+  }
+
+  function verlaufZeile(e, i) {
+    const unterschied = e.pruef.ertrag - e.pruef.haltenErtrag;
+    const namen = e.papiere.map(x => x.name || x.symbol);
+    return `<tr>
+      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${esc(e.einstellung || '–')}</span></td>
+      <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
+        ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`
+        : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
+      <td class="muted">${esc(e.taktName || e.takt || '')}<br>${dt(e.von, false)}–${dt(e.bis, false)}</td>
+      <td class="r ${klasse(e.pruef.ertrag)}"><b>${proz(e.pruef.ertrag)}</b><br>
+        <span class="muted">Lernteil ${proz(e.lern.ertrag)}</span></td>
+      <td class="r ${klasse(e.pruef.haltenErtrag)}">${proz(e.pruef.haltenErtrag)}<br>
+        <span class="muted">Lernteil ${proz(e.lern.haltenErtrag)}</span></td>
+      <td class="r ${klasse(unterschied)}"><b>${proz(unterschied)}</b><br>
+        <span class="muted">Prozentpunkte</span></td>
+      <td class="r"><button type="button" class="btn ghost small" data-vl="${i}">Werte laden</button>
+        <button type="button" class="btn ghost small" data-vw="${i}" title="Diese Zeile löschen">✕</button></td>
+    </tr>`;
+  }
+
+  function verlaufZeichnen() {
+    const ziel = $('#trVerlauf');
+    if (!ziel) return;
+    if (!verlauf.length) { ziel.innerHTML = ''; return; }
+    const zeilen = verlauf.map((e, i) => ({ e, i })).reverse();
+    ziel.innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>Verlauf</h2>
+        <span class="muted">${nf(0).format(verlauf.length)}
+          ${verlauf.length === 1 ? 'Rechnung' : 'Rechnungen'} · neueste zuerst</span></div>
+      <p class="muted" style="margin:0 0 10px">Jede Zeile ist ein gerechnetes Training. Groß steht der
+        <b>Prüfteil</b> – die Zahl, die zählt –, klein darunter der geschönte Lernteil. Daneben, was
+        <b>nur halten</b> im selben Zeitraum ergeben hätte: Erst der Vergleich sagt, ob der Lerner etwas
+        gekonnt hat oder nur in einem steigenden Markt saß. „Werte laden“ legt die Einstellungen einer
+        Zeile zurück ins Formular.</p>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
+          <th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th></th></tr>
+        ${zeilen.map(z => verlaufZeile(z.e, z.i)).join('')}
+      </table></div>
+      <div class="btns" style="margin-top:12px">
+        <button type="button" class="btn ghost" id="trVerlaufCsv">Als CSV speichern</button>
+        <button type="button" class="btn ghost" id="trVerlaufKopie">Kopieren</button>
+        <button type="button" class="btn ghost" id="trVerlaufLeer">Verlauf leeren</button>
+      </div>
+      <small class="hint">Der Verlauf liegt nur in diesem Browser und nur für dieses Gerät – er ist eine
+        Arbeitsnotiz, kein Teil des Spielstands. Es bleiben die letzten ${nf(0).format(VERLAUF_MAX)}
+        Rechnungen stehen, ältere fallen von selbst heraus.</small>
+    </div>`;
+
+    $$('#trVerlauf [data-vl]').forEach(b => b.onclick = () => verlaufLaden(verlauf[+b.dataset.vl]));
+    $$('#trVerlauf [data-vw]').forEach(b => b.onclick = () => {
+      verlauf.splice(+b.dataset.vw, 1);
+      verlaufSichern();
+      verlaufZeichnen();
+    });
+    $('#trVerlaufCsv').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + verlaufCsv()], { type: 'text/csv' }));
+      a.download = 'schnelltraining-verlauf.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    $('#trVerlaufKopie').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(verlaufCsv());
+        toast('Verlauf kopiert', 'Lässt sich in eine Tabelle einfügen', 'ok');
+      } catch { toast('Kopieren ging nicht', 'Dieser Browser erlaubt es hier nicht – nimm „Als CSV speichern“.', 'err'); }
+    };
+    $('#trVerlaufLeer').onclick = () => {
+      if (!confirm(`Alle ${verlauf.length} Zeilen des Verlaufs löschen?`)) return;
+      verlauf = [];
+      verlaufSichern();
+      verlaufZeichnen();
+    };
+  }
+
+  /* Dasselbe wie in der Tabelle, nur als Datei – mit Semikolon und Komma als Dezimalzeichen, damit
+     eine deutsche Tabellenkalkulation es ohne Nachfragen richtig liest. */
+  function verlaufCsv() {
+    const kopf = ['Gerechnet', 'Art', 'Wertpapiere', 'Takt', 'Von', 'Bis', 'Gewaehlte Einstellung',
+      'Startguthaben', 'Hoechstens im Markt', 'Waehrung', 'Verlustgrenze %',
+      'Wertsteigerung Pruefteil %', 'Nur halten Pruefteil %', 'Unterschied Prozentpunkte',
+      'Wertsteigerung Lernteil %', 'Nur halten Lernteil %'];
+    const z = v => (v == null ? '' : String(v).replace('.', ','));
+    const d = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
+    const zeilen = verlauf.slice().reverse().map(e => [
+      new Date(e.ts * 1000).toLocaleString('de-DE'),
+      e.korb ? 'Korb' : 'Einzel',
+      e.papiere.map(x => `${x.name} (${x.symbol})`).join(' | '),
+      e.taktName || e.takt || '',
+      d(e.von), d(e.bis),
+      e.einstellung || '',
+      z(e.start), z(e.imMarkt), e.waehrung || '', z(e.verlust),
+      z(e.pruef.ertrag.toFixed(2)), z(e.pruef.haltenErtrag.toFixed(2)),
+      z((e.pruef.ertrag - e.pruef.haltenErtrag).toFixed(2)),
+      z(e.lern.ertrag.toFixed(2)), z(e.lern.haltenErtrag.toFixed(2)),
+    ]);
+    return [kopf, ...zeilen].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+  }
+
+  /* Eine Zeile zurück ins Formular – wie das Anklicken einer Rechnung im Taschenrechner. Gerechnet
+     wird dabei nichts; das Training startet erst auf Knopfdruck, damit man vorher noch etwas ändern
+     kann. Lernfenster und Durchgänge stehen bewusst nicht drin: Die sucht das Training wieder selbst. */
+  function verlaufLaden(e) {
+    if (!e) return;
+    T.papiere = e.papiere.slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
+    if (e.takt && TAKTE.some(x => x[0] === e.takt)) T.takt = e.takt;
+    if (JAHRE.some(x => x[0] === e.jahre)) T.jahre = e.jahre;
+    if (e.charakter && CHARAKTER.some(x => x[0] === e.charakter)) T.charakter = e.charakter;
+    if (e.start > 0) $('#trStart').value = inNum(e.start);
+    if (e.imMarkt > 0) $('#trEinsatz').value = inNum(e.imMarkt);
+    if (e.verlust > 0) $('#trVerlust').value = inNum(e.verlust);
+    if (e.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(e.verkaufAnteil);
+    const art = $('#trPauseArt');
+    if (art && e.pauseArt != null) {
+      art.value = e.pauseArt;
+      if (e.pauseArt === 'n' && e.pauseEigen > 0) $('#trPause').value = String(e.pauseEigen);
+      pauseFeld();
+    }
+    waehlen();
+    $('#trStart2').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Werte übernommen', 'Sie stehen im Formular – unten auf „Training starten“', 'ok');
   }
 
   /* Einen Fonds zurück ins Formular legen – aufgerufen aus fonds.js. */
