@@ -856,10 +856,8 @@ public sealed partial class BoersenSpiel
                     }
                 }
 
-                var qWillRein = qModell is not null && qKerzen is not null
-                    && BoersenQAgent.WillRein(qModell, qKerzen, qKerzen.Count - 1, kaufFreude: a.KaufFreude);
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert, qWillRein)
+                    && AgentSchritt(s, a, kurs, q, f => damals.GetValueOrDefault(f), qEnt, pausiert)
                         is { } schritt)
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
@@ -990,8 +988,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static (string Seite, string Grund, BoersenAgentRegel? Regel)? AgentSchritt(
         BoersenStand s, BoersenAgent a, double kurs, Kurs q, Func<double, double?>? kursVor = null,
-        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false,
-        bool qWillRein = false)
+        (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null, bool pausiert = false)
     {
         var nurNotbremse = a.Art == "q";                         // im Q-Betrieb ruhen die Kaufsätze
         (string, string, BoersenAgentRegel?)? treffer = null;
@@ -1018,15 +1015,16 @@ public sealed partial class BoersenSpiel
         // Der Q-Lerner entscheidet. Bei 0 Besuchen kennt er die Lage nicht und hält.
         var werte = $"halten {Fmt(ent.Werte[0], 3)} / kaufen {Fmt(ent.Werte[1], 3)} / verkaufen {Fmt(ent.Werte[2], 3)}";
         var kopf = $"Q-Lerner: Lage „{ent.Text}“";
+        // „Kaufen“ heißt auch „nachkaufen“, wenn er schon hält: Das entscheidet BoersenQAgent.Zug
+        // in einem Zug – dort steht auch, warum fürs Nachkaufen die Lage ohne Bestand zählt.
+        // Hier wird nur noch unterschieden, wie es im Tagebuch steht.
         if (ent.Aktion == 1 && a.Steps < a.MaxSteps && !pausiert)
-            return ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
+            return a.HeldQty > Eps
+                ? ("buy", $"{kopf} → nachkaufen, Stufe {a.Steps + 1} von {a.MaxSteps}: Das Kursbild "
+                    + $"taugt zum Einstieg ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null)
+                : ("buy", $"{kopf} → kaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
         if (ent.Aktion == 2 && a.HeldQty > Eps)
             return ("sell", $"{kopf} → verkaufen ({werte}; diese Lage kam beim Lernen {ent.Besuche} Mal vor)", null);
-        // Nachkaufen in Stufen: Er hält schon, will nicht verkaufen, und das Kursbild taugt zum
-        // Einstieg (BoersenQAgent.WillRein – dort steht, warum das eine eigene Frage ist).
-        if (qWillRein && a.HeldQty > Eps && a.Steps < a.MaxSteps && !pausiert)
-            return ("buy", $"{kopf} → nachkaufen, Stufe {a.Steps + 1} von {a.MaxSteps}: Das Kursbild "
-                + $"taugt zum Einstieg ({werte})", null);
         return null;
     }
 

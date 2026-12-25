@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
@@ -14,8 +16,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // Q-Lerner (der entscheidet *wann*), die Strategie entscheidet nur *wie viel wohin*.
 //
 // ───── Reihenfolge ─────
-//   1. Kurse aller Papiere holen und auf eine gemeinsame Zeitachse bringen (Schnittmenge der
-//      Zeitpunkte – nur Takte, zu denen es für jedes Papier einen Kurs gibt).
+//   1. Kurse aller Papiere holen und auf eine gemeinsame Zeitachse bringen (BoersenZeitachse –
+//      nur Takte, zu denen es für jedes Papier einen Kurs gibt).
 //   2. Je Papier den Kurs ausmessen (BoersenKursAnalyse) und auf dem Lernteil die beste
 //      Q-Einstellung suchen – wie im Einzel-Training, nur mit dem Teilbudget.
 //   3. Je Papier die gelernten Tabellen einmal entlang der Zeitachse mitschieben und als
@@ -24,19 +26,66 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //   4. Die Umschichtungs-Strategien auf dem Lernteil durchspielen, die beste nehmen.
 //   5. Diese eine Strategie einmal über den Prüfteil, den die Auswahl nie gesehen hat.
 //
+// Aufgeteilt ist das in drei Schritte wie beim einzelnen Papier: KorbLadenAsync (1 und das
+// Ausmessen), KorbWaehlen (2 bis 4) und KorbAuswerten (5). Von Hand läuft das Wählen einmal, in der
+// Automatik für jede Stellung des Rasters – mit denselben gelernten Tabellen.
+//
 // ───── Ehrlich bleiben ─────
 // Verglichen wird immer mit „alles gleich verteilt kaufen und liegen lassen“ – dem Korb selbst.
 // Wer den nicht schlägt, hat nur Gebühren erzeugt. Und wie überall gilt: Nur die Zahl aus dem
 // Prüfteil zählt.
 public sealed partial class BoersenSpiel
 {
-    // ───────────────────────────── Die Schnittstelle ─────────────────────────────
+    // ───────────────────────────── Schritt 1: laden ─────────────────────────────
+
+    /// <summary>Ein Papier des Korbs, wie es feststeht, bevor eine Stellschraube ins Spiel kommt.</summary>
+    private sealed record KorbRoh(string Symbol, string Name, string Typ, List<Kerze> Kerzen, int[] Grund,
+        BoersenKursAnalyse.Ergebnis Analyse);
 
     /// <summary>
-    /// Korb-Training: mehrere Wertpapiere, ein gemeinsames Geld, und die Frage nach der richtigen
-    /// Umschichtung. Verändert nichts am Depot.
+    /// Alles, was für einen Korb feststeht, bevor eine Stellschraube ins Spiel kommt. Die Tabellen
+    /// werden beim ersten Gebrauch gelernt und dann aufgehoben – je Papier und Gedächtnis einmal.
     /// </summary>
-    public async Task<object> KorbTrainingAsync(string nutzer, JsonObject d)
+    private sealed class KorbGrundlage
+    {
+        public required BoersenStand S { get; init; }
+        public required double Start { get; init; }
+        public required double Gesamt { get; init; }
+        public required BoersenTakt.Info Takt { get; init; }
+        public required KorbRoh[] Papiere { get; init; }
+        /// <summary>Zeitpunkte der gemeinsamen Takte (die des ersten Papiers).</summary>
+        public required double[] Achse { get; init; }
+        public required int Beginn { get; init; }
+        public required int Grenze { get; init; }
+        public required List<string> Hinweise { get; init; }
+
+        /// <summary>Was ein Papier bekäme, wenn das Geld gleich verteilt wird.</summary>
+        public double TeilStart => Start / Papiere.Length;
+        public double TeilEinsatz => Math.Max(1, Math.Round(Gesamt / Papiere.Length / TrainingStufen, 2));
+
+        // Ein Takt für das Neulernen, vom Beginn bis zum Ende der Achse: So sind die Tabellen, mit
+        // denen das Gedächtnis ausgesucht wird, genau die, mit denen danach auch gehandelt wird.
+        private int NeuAlle(BoersenQLernen q) => BoersenQAgent.NeuAlle(q.NeuAlle, Achse.Length - Beginn, Takt.MaxLernen);
+
+        private readonly ConcurrentDictionary<(int, int, int), Lazy<(int Ab, BoersenQModell Modell)[]>> _lernteil = new();
+
+        /// <summary>Die Tabellen auf dem Lernteil.</summary>
+        public (int Ab, BoersenQModell Modell)[] Tabellen(int p, BoersenQLernen q) =>
+            _lernteil.GetOrAdd((p, q.Lernfenster, q.Episoden), _ => new(() =>
+                BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Beginn, Grenze, q,
+                    GebuehrAnteil(S, TeilEinsatz), NeuAlle(q)))).Value;
+
+        /// <summary>Dieselben Tabellen, über den Prüfteil weitergeschoben.</summary>
+        public (int Ab, BoersenQModell Modell)[] TabellenBisEnde(int p, BoersenQLernen q) =>
+            BoersenQAgent.Mitschieben(Papiere[p].Kerzen, Papiere[p].Grund, Grenze, Achse.Length, q,
+                GebuehrAnteil(S, TeilEinsatz), NeuAlle(q), Tabellen(p, q));
+    }
+
+    /// <summary>
+    /// Holt die Kurse aller Papiere, gleicht sie aneinander an und misst jedes aus. Prüft dabei,
+    /// was der Nutzer vorgibt: Papiere, Startguthaben, Einsatz, Zeitraum und Takt.
+    /// </summary>
+    private async Task<KorbGrundlage> KorbLadenAsync(string nutzer, JsonObject d)
     {
         var (_, s) = await SpielAsync(nutzer);
 
@@ -56,177 +105,179 @@ public sealed partial class BoersenSpiel
         if (gesamt < 4 * symbole.Length || gesamt > start)
             throw new BoersenFehler($"Der Einsatz muss mindestens {4 * symbole.Length} betragen und darf das "
                 + "Startguthaben nicht übersteigen");
-        var verlust = Zahl(d["verlust"], "Verlustgrenze", pflicht: false) ?? 15;
-        if (verlust is < 1 or > 90) throw new BoersenFehler("Die Verlustgrenze muss zwischen 1 und 90 Prozent liegen");
-        var verkaufAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
-        // Kauffreude: ein Daumen auf der Waagschale von „kaufen“, wenn der Lerner sonst gar nicht
-        // handeln würde (BoersenQAgent.Beste). 0 = unverändert.
-        var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
-        // Pause nach einem Ausstieg, in Takten. -1 heißt: je Papier das nehmen, was seine eigene
-        // Kurs-Analyse gemessen hat – die Papiere fallen schließlich verschieden lang.
-        var pauseEin = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
-        if (verkaufAnteil is < 1 or > 100)
-            throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
-        var charakter = Text(d, "charakter") ?? "auto";
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
-        var kandidatenListe = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
-        const int stufen = 4;
+        var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
 
-        // ── 1. Kurse holen ──
-        var roh = new (List<Kerze> Kerzen, BoersenMeta Meta, int Beginn, string? Hinweis)[symbole.Length];
+        // ── Kurse holen, noch ungebündelt ──
+        var roh = new (List<Kerze> Kerzen, BoersenMeta Meta)[symbole.Length];
         var hinweise = new List<string>();
+        double vonTs = 0;
         for (var p = 0; p < symbole.Length; p++)
         {
-            // TrainingKurseAsync bündelt auf den Takt, rechnet in die Spielwährung um und sagt, ab
-            // welchem Takt gehandelt werden darf (davor liegt der Vorlauf fürs Lernen).
-            var kurse = await TrainingKurseAsync(s, symbole[p], jahre, takt,
-                kandidatenListe.Max(k => k.Lernfenster));
-            roh[p] = (kurse.Kerzen, kurse.Meta, kurse.Beginn, kurse.Hinweis);
+            var kurse = await TrainingRohAsync(s, symbole[p], jahre, takt, liste.Max(k => k.Lernfenster));
+            roh[p] = (kurse.Kerzen, kurse.Meta);
+            vonTs = Math.Max(vonTs, kurse.VonTs);
             if (kurse.Hinweis is not null && !hinweise.Contains(kurse.Hinweis)) hinweise.Add(kurse.Hinweis);
         }
 
-        // ── 2. Gemeinsame Zeitachse ──
-        // Verglichen wird der *Zeitabschnitt*, nicht der Zeitstempel auf die Sekunde. Jeder Markt
-        // hat seine eigene Uhrzeit: Die Tageskerze einer deutschen Aktie trägt 07:00 UTC, die einer
-        // amerikanischen 13:30, die einer Kryptowährung 00:00. Auf die Sekunde genau schneiden sich
-        // solche Reihen **nie** – vorher blieb dann „zu wenige gemeinsame Handelstage“ stehen,
-        // obwohl beide Papiere an genau denselben Tagen gehandelt wurden. Mit Tagesfächern bleibt
-        // nur liegen, was wirklich auseinanderliegt: Wochenenden bei Kryptowährung neben Aktie und
-        // die paar Feiertage, an denen eine Börse zu hat und die andere offen.
-        var fachSek = takt.Fein
-            ? Math.Max(60.0, takt.KalenderSek)
-            : Math.Max(86400.0, takt.KalenderSek);
-        long Fach(double ts) => (long)Math.Floor(ts / fachSek);
+        // ── Gemeinsame Zeitachse: erst angleichen, dann auf den Takt bündeln ──
+        var (angeglichen, eigene, entfallen) = BoersenZeitachse.Angleichen(
+            [.. roh.Select(x => ((IReadOnlyList<Kerze>)x.Kerzen, x.Meta.Zeitzone))], takt.Intervall);
+        var gemeinsam = angeglichen[0].Count;
+        var reihen = angeglichen.Select(x => BoersenTakt.Buendeln(x, takt.Buendel)).ToArray();
+        var achse = reihen[0].Select(k => k.Ts).ToArray();
 
-        var nachFach = new Dictionary<long, Kerze>[roh.Length];
-        for (var p = 0; p < roh.Length; p++)
-        {
-            nachFach[p] = [];
-            // Liegen mehrere Kerzen im selben Fach (etwa eine Pseudo-Kerze mit dem aktuellen Kurs),
-            // gilt die letzte – dieselbe Regel wie früher beim Nachschlagen nach Zeitstempel.
-            foreach (var k in roh[p].Kerzen) nachFach[p][Fach(k.Ts)] = k;
-        }
-        var gemeinsam = new HashSet<long>(nachFach[0].Keys);
-        for (var p = 1; p < roh.Length; p++) gemeinsam.IntersectWith(nachFach[p].Keys);
-        var faecher = gemeinsam.OrderBy(x => x).ToArray();
-        if (faecher.Length < 120)
-        {
-            // Sagen, *welches* Papier die Schnittmenge klein hält – sonst probiert der Nutzer blind
-            // herum. Gemeint ist das mit den wenigsten eigenen Abschnitten.
-            var knapp = 0;
-            for (var p = 1; p < roh.Length; p++) if (nachFach[p].Count < nachFach[knapp].Count) knapp = p;
-            throw new BoersenFehler($"Diese Wertpapiere haben nur {faecher.Length} gemeinsame Takte – "
-                + $"zu wenige zum Rechnen. Die kürzeste Reihe ist {roh[knapp].Meta.Name} "
-                + $"({symbole[knapp]}) mit {nachFach[knapp].Count} Takten; vermutlich reicht sie nicht so "
-                + "weit zurück wie die anderen. Nimm einen kürzeren Zeitraum, einen gröberen Takt oder "
-                + "ein anderes Papier.");
-        }
-        var achse = faecher.Select(f => nachFach[0][f].Ts).ToArray();
-        var verloren = roh.Max(x => x.Kerzen.Count) - achse.Length;
-        if (verloren > achse.Length / 10)
-            hinweise.Add($"Die Papiere haben unterschiedliche Handelstage (etwa Kryptowährung neben Aktie). "
-                + $"Gerechnet wird nur auf den {achse.Length} Takten, die alle gemeinsam haben – "
-                + $"{verloren} fielen weg.");
+        // 61 Takte Vorlauf plus 60 zum Handeln – darunter gibt es nichts zu rechnen.
+        var beginn = Array.FindIndex(achse, ts => ts >= vonTs);
+        if (beginn < 0) beginn = 0;
+        if (beginn < BoersenQAgent.Vorlauf) beginn = BoersenQAgent.Vorlauf;
+        var handelbar = achse.Length - beginn;
+        if (handelbar < 60) throw KorbZuKurz(symbole, roh, eigene, gemeinsam, achse.Length, takt);
 
-        var papiere = new BoersenKorbLauf.KorbPapier[symbole.Length];
-        double vonFach = 0;
-        for (var p = 0; p < roh.Length; p++)
+        if (entfallen > gemeinsam / 10)
+            hinweise.Add("Die Papiere haben unterschiedliche Handelszeiten (etwa Kryptowährung neben Aktie "
+                + $"oder Europa neben Amerika). Gerechnet wird mit den {gemeinsam} Kerzen, die alle gemeinsam "
+                + $"haben – {entfallen} fielen weg.");
+        if (achse[beginn] > vonTs + 45 * 86400)
         {
-            var reihe = faecher.Select(f => nachFach[p][f]).ToList();
+            var juengstes = Enumerable.Range(0, roh.Length).MaxBy(p => roh[p].Kerzen[0].Ts);
+            hinweise.Add($"Gerechnet wird erst ab {Tag(achse[beginn])}, weil {roh[juengstes].Meta.Name} "
+                + "nicht weiter zurückreicht und der Lerner davor noch Vorlauf braucht.");
+        }
+
+        // ── Je Papier ausmessen – nur auf dem Lernteil ──
+        var grenze = beginn + handelbar * 2 / 3;
+        var teilEinsatz = Math.Max(1, Math.Round(gesamt / symbole.Length / TrainingStufen, 2));
+        var papiere = symbole.Select((sym, p) => new KorbRoh(sym, roh[p].Meta.Name, roh[p].Meta.Type ?? "",
+            reihen[p], BoersenQAgent.Grundlagen(reihen[p]),
+            BoersenKursAnalyse.Rechnen(reihen[p], beginn, grenze, takt, Gebuehr(s, teilEinsatz) / teilEinsatz,
+                teilEinsatz, s.Settings.FeeFixed, s.Settings.FeePct))).ToArray();
+
+        return new KorbGrundlage
+        {
+            S = s, Start = start, Gesamt = gesamt, Takt = takt, Papiere = papiere,
+            Achse = achse, Beginn = beginn, Grenze = grenze, Hinweise = hinweise,
+        };
+    }
+
+    private static string Tag(double ts) =>
+        DateTimeOffset.FromUnixTimeSeconds((long)ts).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Zu wenige gemeinsame Takte: sagen, <b>woran</b> es liegt und was wirklich hilft. Es gibt drei
+    /// ganz verschiedene Gründe, und der falsche Rat („längerer Zeitraum“) führt nur im Kreis.
+    /// </summary>
+    private static BoersenFehler KorbZuKurz(string[] symbole, (List<Kerze> Kerzen, BoersenMeta Meta)[] roh,
+        int[] eigene, int gemeinsam, int takte, BoersenTakt.Info takt)
+    {
+        var knapp = Array.IndexOf(eigene, eigene.Min());
+        var name = $"{roh[knapp].Meta.Name} ({symbole[knapp]})";
+        var kopf = $"Im Takt „{takt.Name}“ haben diese Wertpapiere nur {takte} gemeinsame Takte, gebraucht "
+            + $"werden gut {BoersenQAgent.Vorlauf + 60}. ";
+        // Feine Kerzen, und selbst das knappste Papier hätte deutlich mehr: Dann haben die Börsen
+        // zu verschiedenen Uhrzeiten offen (Tokio und Frankfurt überschneiden sich gar nicht).
+        if (takt.Intervall is "5m" or "15m" or "60m" && gemeinsam < eigene[knapp] / 2)
+            return new(kopf + "Ihre Börsen haben zu verschiedenen Uhrzeiten offen. Nimm den Takt „1 Tag“ – "
+                + "dort zählt der Kalendertag, und die Papiere passen zusammen.");
+        if (takt.Buendel > 1 || takt.Intervall is "1wk" or "1mo")
+            return new(kopf + $"Der Takt ist dafür zu grob: Die kürzeste Reihe, {name}, beginnt am "
+                + $"{Tag(roh[knapp].Kerzen[0].Ts)}. Nimm einen feineren Takt, etwa „1 Tag“.");
+        return new(kopf + $"{name} gibt es beim Kursdienst erst seit {Tag(roh[knapp].Kerzen[0].Ts)}. "
+            + "Ein längerer Zeitraum hilft da nicht – nimm dieses Papier heraus oder einen feineren Takt.");
+    }
+
+    // ───────────────────────────── Schritt 2: wählen ─────────────────────────────
+
+    /// <summary>Was für eine Stellung herauskam: je Papier das Gedächtnis, dazu die beste Umschichtung.</summary>
+    private sealed record KorbWahl(BoersenKorbLauf.KorbPapier[] Papiere, BoersenKorbLauf.KorbStrategie[] Strategien,
+        BoersenKorbLauf.KorbLauf[] Laeufe, int Beste);
+
+    /// <summary>
+    /// Sucht auf dem Lernteil je Papier das beste Gedächtnis (mit dem Teilbudget, wie im
+    /// Einzel-Training) und danach unter allen Umschichtungen die beste.
+    /// </summary>
+    private KorbWahl KorbWaehlen(KorbGrundlage g, TrainingStellung e)
+    {
+        var papiere = new BoersenKorbLauf.KorbPapier[g.Papiere.Length];
+        for (var p = 0; p < papiere.Length; p++)
+        {
+            var roh = g.Papiere[p];
+            var pause = e.PauseEin < 0 ? roh.Analyse.PauseTakte : e.PauseEin;
+            (string Name, BoersenQLernen Q, bool Abgeleitet, double Endwert)? beste = null;
+            foreach (var k in TrainingKandidaten(roh.Analyse, g.Takt, e.Charakter))
+            {
+                var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 };
+                var endwert = TrainingSpielen(g.S, roh.Kerzen, g.Beginn, g.Grenze, q, g.TeilStart, g.TeilEinsatz,
+                    TrainingStufen, e.Verlust, roh.Typ, g.Takt.MaxLernen, e.VerkaufAnteil, roh.Grund, pause,
+                    kaufFreude: e.KaufFreude, modelle: g.Tabellen(p, q)).Endwert;
+                if (beste is null || endwert > beste.Value.Endwert) beste = (k.Name, q, k.Abgeleitet, endwert);
+            }
+            var b = beste!.Value;
             papiere[p] = new BoersenKorbLauf.KorbPapier
             {
-                Symbol = symbole[p], Name = roh[p].Meta.Name, Typ = roh[p].Meta.Type ?? "",
-                Kerzen = reihe, Grund = BoersenQAgent.Grundlagen(reihe),
+                Symbol = roh.Symbol, Name = roh.Name, Typ = roh.Typ, Kerzen = roh.Kerzen, Grund = roh.Grund,
+                Analyse = roh.Analyse, Pause = pause, Q = b.Q, EinstellungName = b.Name, Abgeleitet = b.Abgeleitet,
+                LernErtrag = g.TeilStart > 0 ? (b.Endwert / g.TeilStart - 1) * 100 : 0,
+                Modelle = g.Tabellen(p, b.Q),
             };
-            // Auch hier in Fächern rechnen: Ein Vergleich roher Zeitstempel verschöbe den Beginn
-            // je nach Börsenzeit um Stunden.
-            vonFach = Math.Max(vonFach,
-                Fach(roh[p].Kerzen[Math.Clamp(roh[p].Beginn, 0, roh[p].Kerzen.Count - 1)].Ts));
         }
 
-        var beginn = Array.FindIndex(faecher, f => f >= vonFach);
-        if (beginn < 0) beginn = 0;
-        if (beginn < BoersenQAgent.Vorlauf) beginn = Math.Min(BoersenQAgent.Vorlauf, achse.Length - 1);
-        var handelbar = achse.Length - beginn;
-        if (handelbar < 60)
-            throw new BoersenFehler("Für diese Papiere bleiben im gewählten Takt zu wenige gemeinsame Kurse – "
-                + "längeren Zeitraum oder gröberen Takt wählen");
-        var grenze = beginn + handelbar * 2 / 3;
-
-        // ── 3. Je Papier ausmessen und die beste Q-Einstellung auf dem Lernteil suchen ──
-        var teilEinsatz = Math.Max(1, Math.Round(gesamt / symbole.Length / stufen, 2));
-        var teilStart = start / symbole.Length;
-        for (var p = 0; p < papiere.Length; p++)
-        {
-            papiere[p].Analyse = BoersenKursAnalyse.Rechnen(papiere[p].Kerzen, beginn, grenze, takt,
-                Gebuehr(s, teilEinsatz) / teilEinsatz, teilEinsatz, s.Settings.FeeFixed, s.Settings.FeePct);
-            papiere[p].Pause = pauseEin < 0 ? papiere[p].Analyse.PauseTakte : pauseEin;
-        }
-
-        // Alle (Papier, Kandidat)-Paare auf einmal – das füllt die 16 Kerne besser als Papier für Papier.
-        var aufgaben = new List<(int P, string Name, int Lernfenster, int Episoden, bool Abgeleitet)>();
-        for (var p = 0; p < papiere.Length; p++)
-            foreach (var k in KorbKandidaten(papiere[p].Analyse, takt, kandidatenListe, charakter))
-                aufgaben.Add((p, k.Name, k.Lernfenster, k.Episoden, k.Abgeleitet));
-        var werte = new double[aufgaben.Count];
-        Parallel.For(0, aufgaben.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
-        {
-            var (p, _, lf, ep, _) = aufgaben[idx];
-            var q = new BoersenQLernen { Lernfenster = lf, Episoden = ep, NeuAlle = 20 };
-            werte[idx] = TrainingSpielen(s, papiere[p].Kerzen, beginn, grenze, q, teilStart, teilEinsatz, stufen,
-                verlust, papiere[p].Typ, takt.MaxLernen, verkaufAnteil, papiere[p].Grund,
-                kaufFreude: kaufFreude).Endwert;
-        });
-        for (var p = 0; p < papiere.Length; p++)
-        {
-            var besteIdx = -1;
-            for (var i = 0; i < aufgaben.Count; i++)
-                if (aufgaben[i].P == p && (besteIdx < 0 || werte[i] > werte[besteIdx])) besteIdx = i;
-            if (besteIdx < 0) continue;
-            var b = aufgaben[besteIdx];
-            papiere[p].Q = new BoersenQLernen { Lernfenster = b.Lernfenster, Episoden = b.Episoden, NeuAlle = 20 };
-            papiere[p].EinstellungName = b.Name;
-            papiere[p].Abgeleitet = b.Abgeleitet;
-            papiere[p].LernErtrag = teilStart > 0 ? (werte[besteIdx] / teilStart - 1) * 100 : 0;
-        }
-
-        // ── 4. Die Tabellen einmal entlang der Zeitachse mitschieben und aufheben ──
-        // Sie hängen nur an den Kursen. Jede Strategie greift danach auf dieselben Schnappschüsse zu –
-        // sonst würde jede Strategie alles noch einmal lernen.
-        var gebuehrAnteil = GebuehrAnteil(s, teilEinsatz);
-        Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
-        {
-            var takte = achse.Length - beginn;
-            var neuAlle = Math.Clamp(papiere[p].Q.NeuAlle, 1, 250);
-            if (takte / neuAlle > takt.MaxLernen) neuAlle = (int)Math.Ceiling((double)takte / takt.MaxLernen);
-            var liste = new List<(int, BoersenQModell)>();
-            BoersenQModell? vorig = null;
-            for (var i = beginn; i < achse.Length; i += neuAlle)
-            {
-                var neu = BoersenQAgent.Lernen(papiere[p].Kerzen, i, papiere[p].Q, gebuehrAnteil,
-                    papiere[p].Kerzen[i].Ts, weiter: vorig,
-                    episodenUeberschreiben: vorig is null ? null : Math.Max(5, papiere[p].Q.Episoden / 8),
-                    grund: papiere[p].Grund);
-                if (neu is not null) { vorig = neu; liste.Add((i, neu)); }
-            }
-            papiere[p].Modelle = [.. liste];
-        });
-
-        // ── 5. Die Strategien auf dem Lernteil ──
         var strategien = BoersenKorbLauf.Strategien(papiere.Length);
-        var laeufe = new BoersenKorbLauf.KorbLauf[strategien.Length];
-        Parallel.For(0, strategien.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
-            laeufe[i] = BoersenKorbLauf.Spielen(b => Gebuehr(s, b), papiere, beginn, grenze, strategien[i],
-                start, gesamt, stufen, verlust, verkaufAnteil, kurve: false, kaufFreude: kaufFreude));
-
+        var laeufe = strategien.Select(x => KorbSpielen(g, e, papiere, x, g.Beginn, g.Grenze, kurve: false)).ToArray();
         var besteStrat = 0;
         for (var i = 1; i < laeufe.Length; i++) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
+        return new KorbWahl(papiere, strategien, laeufe, besteStrat);
+    }
 
-        // ── 6. Die Gewinnerin einmal über den Prüfteil ──
-        var pruef = BoersenKorbLauf.Spielen(b => Gebuehr(s, b), papiere, grenze, achse.Length,
-            strategien[besteStrat], start, gesamt, stufen, verlust, verkaufAnteil, kurve: true,
-            kaufFreude: kaufFreude);
+    private static BoersenKorbLauf.KorbLauf KorbSpielen(KorbGrundlage g, TrainingStellung e,
+        BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve) =>
+        BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie, g.Start, g.Gesamt,
+            TrainingStufen, e.Verlust, e.VerkaufAnteil, kurve, e.KaufFreude);
+
+    /// <summary>
+    /// Alle Tabellen aller Papiere auf einmal lernen. Zusammen statt Papier für Papier – das füllt
+    /// die Kerne besser –, und gedeckelt wie bei den Mischern.
+    /// </summary>
+    private static void KorbLernen(KorbGrundlage g, string charakter)
+    {
+        var aufgaben = g.Papiere.SelectMany((x, p) => TrainingKandidaten(x.Analyse, g.Takt, charakter)
+            .Select(k => (P: p, Q: new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20 })))
+            .ToArray();
+        Parallel.For(0, aufgaben.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+            g.Tabellen(aufgaben[i].P, aufgaben[i].Q));
+    }
+
+    // ───────────────────────────── Die Schnittstelle ─────────────────────────────
+
+    /// <summary>
+    /// Korb-Training: mehrere Wertpapiere, ein gemeinsames Geld, und die Frage nach der richtigen
+    /// Umschichtung. Verändert nichts am Depot.
+    /// </summary>
+    public async Task<object> KorbTrainingAsync(string nutzer, JsonObject d)
+    {
+        var stellung = StellungLesen(d);
+        var g = await KorbLadenAsync(nutzer, d);
+        KorbLernen(g, stellung.Charakter);
+        return KorbAuswerten(g, stellung, KorbWaehlen(g, stellung));
+    }
+
+    // ───────────────────────────── Schritt 3: auswerten ─────────────────────────────
+
+    /// <summary>Die gewählte Umschichtung einmal über den Prüfteil, und alles aufschreiben.</summary>
+    private object KorbAuswerten(KorbGrundlage g, TrainingStellung e, KorbWahl wahl)
+    {
+        var (s, takt, achse, beginn, grenze, start, gesamt, teilEinsatz, hinweise) =
+            (g.S, g.Takt, g.Achse, g.Beginn, g.Grenze, g.Start, g.Gesamt, g.TeilEinsatz, g.Hinweise);
+        var (verlust, verkaufAnteil, kaufFreude, pauseEin) = (e.Verlust, e.VerkaufAnteil, e.KaufFreude, e.PauseEin);
+        var (papiere, strategien, laeufe, besteStrat) = (wahl.Papiere, wahl.Strategien, wahl.Laeufe, wahl.Beste);
+        const int stufen = TrainingStufen;
+        var symbole = papiere.Select(x => x.Symbol).ToArray();
+
+        // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
+        Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
+            papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q));
+        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(laeufe[besteStrat].Endwert, start);
@@ -359,41 +410,5 @@ public sealed partial class BoersenSpiel
             punkte = pruef.Punkte,
             warnung,
         };
-    }
-
-    /// <summary>
-    /// Die Kandidaten für ein Papier: die festen aus der Liste (nach Charakter eingeschränkt) plus
-    /// die aus dem Kursverlauf abgeleiteten – dieselbe Regel wie im Einzel-Training.
-    /// </summary>
-    private static List<(string Name, int Lernfenster, int Episoden, bool Abgeleitet)> KorbKandidaten(
-        BoersenKursAnalyse.Ergebnis analyse, BoersenTakt.Info takt,
-        (string Name, int Lernfenster, int Episoden)[] liste, string charakter)
-    {
-        var mitte = liste[liste.Length / 2].Lernfenster;
-        var fest = charakter switch
-        {
-            "vorsichtig" => liste.Where(k => k.Lernfenster > mitte).ToArray(),
-            "ausgewogen" => liste.Where(k => k.Lernfenster == mitte).ToArray(),
-            "mutig" => liste.Where(k => k.Lernfenster < mitte).ToArray(),
-            _ => liste,
-        };
-        if (fest.Length == 0) fest = liste;
-        var aus = fest.Select(k => (k.Name, k.Lernfenster, k.Episoden, Abgeleitet: false)).ToList();
-        if (analyse.Lernfenster > 0)
-        {
-            var (unten, oben) = takt.Tagesliste ? (80, 500) : (400, 3000);
-            foreach (var (name, lf) in new (string, int)[]
-            {
-                ("aus den Kursen abgeleitet", analyse.Lernfenster),
-                ("abgeleitet, kürzeres Gedächtnis", (int)Math.Round(analyse.Lernfenster * 0.6)),
-                ("abgeleitet, längeres Gedächtnis", (int)Math.Round(analyse.Lernfenster * 1.6)),
-            })
-            {
-                var fenster = Math.Clamp(lf, unten, oben);
-                if (aus.Any(x => x.Lernfenster == fenster && x.Episoden == analyse.Episoden)) continue;
-                aus.Insert(0, (name, fenster, analyse.Episoden, true));
-            }
-        }
-        return aus;
     }
 }

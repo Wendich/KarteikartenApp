@@ -941,28 +941,35 @@ deployen, dann mergen.
   will“. Dazwischen zählt, wie knapp „kaufen“ hinter dem Sieger liegt, **gemessen in Anteilen der
   Spanne dieser Lage** (bester minus schlechtester Q-Wert) – dadurch bedeutet dieselbe Zahl bei
   jedem Papier und Takt dasselbe. **Verkaufen behält Vorrang**, auch bei 100. Durchgereicht als
-  optionaler Parameter in `Entscheiden`, `Handlung` und `WillRein`; gesetzt aus
+  optionaler Parameter in `Entscheiden` und `Handlung` (beide über `Zug`/`Einstieg`); gesetzt aus
   `TrainingSpielen`/`BoersenKorbLauf` (Rumpffeld `kauffreude`), aus dem Agenten (`a.KaufFreude`, im
   Spielstand, über `/boerse/api/agent`) und im Probelauf. Der Mischer-Lerner lässt sie bei 0 – er
   sucht andere Dinge. Oberfläche: Feld 10 im Schnell-Training, im Verlauf mit angezeigt und in der
   CSV mit ausgegeben; „Übernehmen“ und „Probelauf“ geben sie mit, sonst handelte der echte Agent
   anders als das Training, das ihn empfohlen hat. **Ehrlich bleiben:** keine bessere Einsicht,
   sondern eine Übersteuerung – das steht auch in der Oberfläche neben dem Feld.
-- **Nachkaufen in Stufen** (`BoersenQAgent.WillRein`, seit 25.12.2026): Der Q-Lerner lernt in
+- **Nachkaufen in Stufen** (`BoersenQAgent.Zug`/`Einstieg`, seit 25.12.2026): Der Q-Lerner lernt in
   `Lernen` in einer Welt mit **genau einer Position** – ganz drin oder ganz draußen. „Kaufen,
   während ich schon halte“ ist dort nie geübt; dieser Eintrag der Tabelle wird nur von zufälligen
   Neugier-Zügen gestreift, bei denen gar nichts passiert, und liegt am Ende etwa gleichauf mit
   „halten“. Welcher gewinnt, entschied damit Rauschen – **in der Praxis wurde ein Papier einmal
   gekauft (eine Stufe = ein Viertel des Geldes) und danach nur noch verkauft**, genau wie es ein
-  Nutzer am 25.12.2026 in der Kurve sah. Deshalb fragt jeder Läufer jetzt zusätzlich
-  `WillRein(modell, kerzen, i)`: Taugt das **Kursbild** zum Einstieg? Gefragt wird die Tabelle in
-  der Lage „kein Bestand“ – die ist gut gelernt. Nachgekauft wird nur, wenn er hält, seine
-  wirkliche Lage **nicht** „verkaufen“ sagt und noch Stufen frei sind; Verkaufen hat überall
-  Vorrang. Die Stufen sind damit ausdrücklich eine Regel **über** dem Lerner, wie Notbremse und
-  Pause: Er sagt *ob*, die Stufen sagen *wie viel*. Umgesetzt in `TrainingSpielen`,
-  `BoersenKorbLauf` (`nachkauf[]`), `BoersenSpielMischerLerner`, `AgentSchritt` (Parameter
-  `qWillRein`, gefüllt vom Motor und vom Probelauf). Ausgenommen bleibt die **Sperre der
-  Rotation** – sie ist gegen Hin und Her gebaut und bleibt auch fürs Nachkaufen zu.
+  Nutzer am 25.12.2026 in der Kurve sah. Deshalb fragt die Entscheidung fürs Kaufen **immer** die
+  Lage „kein Bestand“ (`Einstieg`) – die ist gut gelernt –, und zwar auch dann, wenn schon etwas
+  im Depot liegt. Verkaufen hat Vorrang: Sagt die wirkliche Lage „verkaufen“, wird nicht
+  nachgekauft. Die Stufen sind damit ausdrücklich eine Regel **über** dem Lerner, wie Notbremse und
+  Pause: Er sagt *ob*, die Stufen sagen *wie viel*.
+
+  **Eine Stelle, nicht zwei.** Bis zum 25.12.2026 gab es dafür eine zweite öffentliche Frage
+  (`WillRein`), die jeder Läufer neben `Entscheiden` stellen und selbst mit „hält“ und „will nicht
+  verkaufen“ verknüpfen musste – leicht zu vergessen und an jeder Stelle anders geschrieben.
+  Jetzt steckt die Regel in `Zug`, das hinter `Entscheiden` **und** `Handlung` sitzt: `Aktion == 1`
+  heißt „kaufen oder nachkaufen“. `WillRein` und der Parameter `qWillRein` in `AgentSchritt` sind
+  deshalb weg; der Motor, der Probelauf, das Schnell-Training, der Korb und der Mischer-Lerner
+  fragen alle nur noch einmal. Im Tagebuch des Agenten steht weiterhin „nachkaufen, Stufe x von y“,
+  wenn er schon hält – unterschieden wird dort nur noch der Text, nicht mehr die Entscheidung.
+  Ausgenommen bleibt die **Sperre der Rotation** – sie ist gegen Hin und Her gebaut und bleibt
+  auch fürs Nachkaufen zu.
 - **Verkaufsanteil** (`BoersenAgent.VerkaufAnteil`, 1–100, Vorgabe 100): gilt, wenn der Satz selbst
   keinen Anteil nennt – und für den Q-Lerner, der ohne Sätze entscheidet. Ein Satz mit eigenem
   Anteil (`Regel.Anteil < 100`) hat Vorrang. **Wichtig:** Nach jedem Verkauf, der weniger als

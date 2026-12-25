@@ -36,6 +36,50 @@ public sealed class BoersenQModell
     public int Schritte { get; init; }
     public int Lagen { get; init; }
     public double Gelernt { get; init; }
+
+    // Je Lage ohne Bestand, in der er lieber draußen bleibt: wie weit „kaufen“ zurückliegt, und
+    // welcher Anteil dieser Fälle noch knapper ausgeht. Nach Abstand sortiert, einmal je Tabelle.
+    private (double Abstand, double Knapper)[]? _abstaende;
+
+    /// <summary>
+    /// Wie weit „kaufen“ hinter „draußen bleiben“ liegen darf, damit bei dieser Kauffreude trotzdem
+    /// gekauft wird. Die Zahl kommt aus der Tabelle selbst: Alle Lagen, in denen er sonst draußen
+    /// bliebe, werden nach ihrem Abstand geordnet und so oft gezählt, wie sie beim Lernen vorkamen;
+    /// Kauffreude 30 nimmt die knappsten 30 Prozent davon mit. Bei 0 keine, bei 100 alle.
+    /// </summary>
+    internal double Nachsicht(double kaufFreude)
+    {
+        if (kaufFreude <= 0) return -1;
+        var liste = _abstaende ??= AbstaendeRechnen();
+        double grenze = -1;
+        foreach (var (abstand, knapper) in liste)
+        {
+            if (knapper >= kaufFreude / 100) break;
+            grenze = abstand;
+        }
+        return grenze;
+    }
+
+    private (double, double)[] AbstaendeRechnen()
+    {
+        var roh = new List<(double Abstand, double Gewicht)>();
+        for (var lage = 0; lage < Besuche.Length; lage += BoersenQAgent.LagenJeBild)
+        {
+            if (Besuche[lage] <= 0) continue;
+            var abstand = BoersenQAgent.KaufAbstand(Q, lage);
+            if (abstand >= 0) roh.Add((abstand, Besuche[lage]));
+        }
+        roh.Sort((a, b) => a.Abstand.CompareTo(b.Abstand));
+        var summe = roh.Sum(x => x.Gewicht);
+        var aus = new (double, double)[roh.Count];
+        double bisher = 0;
+        for (var i = 0; i < roh.Count; i++)
+        {
+            aus[i] = (roh[i].Abstand, bisher / summe);
+            bisher += roh[i].Gewicht;
+        }
+        return aus;
+    }
 }
 
 public static class BoersenQAgent
@@ -48,6 +92,8 @@ public static class BoersenQAgent
 
     private const int TrendKlassen = 5, VolaKlassen = 3, LageKlassen = 3, GewinnKlassen = 4;
     public const int Lagen = TrendKlassen * VolaKlassen * LageKlassen * 2 * GewinnKlassen;
+    /// <summary>So viele Lagen gehören zu einem Kursbild; die erste davon ist „kein Bestand“.</summary>
+    internal const int LagenJeBild = 2 * GewinnKlassen;
 
     private const double Lernrate = 0.1;
     private const double Abzinsung = 0.95;
@@ -213,90 +259,123 @@ public static class BoersenQAgent
         };
     }
 
+    // ───────────────────────────── Das Mitschieben ─────────────────────────────
+
+    /// <summary>
+    /// Alle wie viel Takte neu gelernt wird: der Wunsch aus der Einstellung, aber höchstens
+    /// <paramref name="maxLernen"/> Durchgänge im ganzen Abschnitt – sonst dauert ein Training
+    /// Minuten statt Sekunden.
+    /// </summary>
+    public static int NeuAlle(int wunsch, int takte, int maxLernen)
+    {
+        var neuAlle = Math.Clamp(wunsch, 1, 250);
+        return takte / neuAlle > maxLernen ? (int)Math.Ceiling((double)takte / maxLernen) : neuAlle;
+    }
+
+    /// <summary>
+    /// Schiebt die Tabelle einmal entlang der Kursreihe mit und hebt jeden Stand auf: ab welchem
+    /// Takt welche Tabelle gilt. Jede davon kennt nur Kurse vor ihrem Takt.
+    ///
+    /// <para>Der Sinn des Aufhebens: Eine Tabelle hängt an Kursen, Gedächtnis und Gebühr – nicht an
+    /// Notbremse, Verkaufsanteil, Pause oder Kauffreude. Wer 96 solche Einstellungen vergleicht,
+    /// lernt deshalb einmal und spielt 96-mal, und das Ergebnis ist auf die Stelle dasselbe, als
+    /// hätte er jedes Mal neu gelernt.</para>
+    /// </summary>
+    /// <param name="bisher">Ein früheres Stück derselben Reihe, das hier fortgesetzt wird.</param>
+    public static (int Ab, BoersenQModell Modell)[] Mitschieben(IReadOnlyList<Kerze> k, int[] grund, int von, int bis,
+        BoersenQLernen q, double gebuehrAnteil, int neuAlle, (int Ab, BoersenQModell Modell)[]? bisher = null)
+    {
+        var aus = new List<(int Ab, BoersenQModell Modell)>(bisher ?? []);
+        var modell = aus.Count > 0 ? aus[^1].Modell : null;
+        var zuletzt = aus.Count > 0 ? aus[^1].Ab : 0;
+        for (var i = von; i < bis; i++)
+        {
+            // Solange der Verlauf zum Lernen nicht reicht, wird es in jedem Takt neu versucht.
+            if (modell is not null && i - zuletzt < neuAlle) continue;
+            if (k[i].Close <= 0) continue;
+            var neu = Lernen(k, i, q, gebuehrAnteil, k[i].Ts, weiter: modell,
+                episodenUeberschreiben: modell is null ? null : Math.Max(5, q.Episoden / 8), grund: grund);
+            zuletzt = i;
+            if (neu is not null) { modell = neu; aus.Add((i, neu)); }
+        }
+        return [.. aus];
+    }
+
+    // ───────────────────────────── Die Entscheidung ─────────────────────────────
+
     /// <summary>
     /// Nur die Handlung (0 halten, 1 kaufen, 2 verkaufen) – ohne Q-Werte und ohne Worte. Für
-    /// Massenrechnungen wie den Mischer, wo jede Zuteilung eines Feldes ins Gewicht fällt.
-    /// Kennt er die Lage nicht, hält er.
+    /// Massenrechnungen, wo jede Zuteilung eines Feldes ins Gewicht fällt. Dieselbe Regel wie
+    /// <see cref="Entscheiden"/>; „kaufen“ heißt auch hier „nachkaufen“, wenn er schon hält.
     /// </summary>
     public static int Handlung(BoersenQModell m, int[] grund, int i, bool haelt, double gewinnPct,
-        double kaufFreude = 0)
-    {
-        if (Lage(grund, i, haelt, gewinnPct) is not int lage) return 0;
-        return m.Besuche[lage] > 0 ? Beste(m.Q, lage, kaufFreude) : 0;
-    }
+        double kaufFreude = 0) =>
+        Lage(grund, i, haelt, gewinnPct) is int lage ? Zug(m, lage, haelt, kaufFreude) : 0;
 
     /// <summary>
-    /// Taugt dieses Kursbild zum Einstieg? Gefragt wird die Tabelle in der Lage <b>„kein
-    /// Bestand“</b> – auch dann, wenn schon etwas im Depot liegt.
+    /// <b>Die</b> Entscheidungsregel – eine Stelle für Motor, Probelauf, Training, Korb und Mischer.
     ///
-    /// <para><b>Warum nicht einfach die gewöhnliche Entscheidung?</b> Gelernt wird oben in einer
-    /// Welt mit genau einer Position: ganz drin oder ganz draußen (siehe <see cref="Lernen"/>,
-    /// „im Training immer die ganze Position“). „Kaufen, während ich schon halte“ ist dort nie
-    /// geübt worden – dieser Eintrag der Tabelle wird nur von zufälligen Neugier-Zügen gestreift,
-    /// bei denen gar nichts passiert, und steht am Ende etwa gleichauf mit „halten“. Welcher der
-    /// beiden gewinnt, entscheidet damit Rauschen in der letzten Nachkommastelle.</para>
+    /// <para><b>Ohne Bestand</b> gibt es nur zwei Möglichkeiten, einsteigen oder draußen bleiben;
+    /// die Frage beantwortet <see cref="Einstieg"/>.</para>
     ///
-    /// <para>Die Folge war im Schnell-Training deutlich zu sehen: Ein Papier wurde <b>einmal</b>
-    /// gekauft – eine einzige Stufe, also ein Viertel des vorgesehenen Geldes – und danach nie
-    /// wieder angefasst, nur noch nach und nach verkauft. Die Stufen 2 bis 4 kamen allenfalls
-    /// durch Zufall zustande.</para>
-    ///
-    /// <para>Deshalb diese zweite, saubere Frage. Sie trennt, was ohnehin zwei Dinge sind: Der
-    /// Lerner sagt, ob das <i>Kursbild</i> zum Einsteigen taugt – das hat er gelernt, in genau
-    /// dieser Lage, und zwar gut. Die Stufen sagen, wie viel Geld das wert ist; sie sind eine
-    /// Regel <b>über</b> dem Lerner, wie Notbremse und Pause. Verkaufen hat überall Vorrang: Sagt
-    /// seine wirkliche Lage „verkaufen“, wird nicht nachgekauft.</para>
+    /// <para><b>Mit Bestand</b> wird zuerst gefragt, ob er verkaufen will – das hat immer Vorrang.
+    /// Sonst entscheidet noch einmal <see cref="Einstieg"/>, diesmal übers Nachkaufen, und zwar
+    /// ausdrücklich für die Lage <i>ohne</i> Bestand. Der Grund: Gelernt wird in einer Welt mit
+    /// genau einer Position, ganz drin oder ganz draußen (siehe <see cref="Lernen"/>). „Kaufen,
+    /// während ich schon halte“ bewirkt dort nichts und wird nur von Neugier-Zügen gestreift – der
+    /// Eintrag steht am Ende etwa gleichauf mit „halten“, und wer vorn liegt, ist Rauschen. Ob das
+    /// Kursbild zum Einsteigen taugt, hat er dagegen gut gelernt, eben ohne Bestand. Die Stufen
+    /// sagen dann, wie viel Geld das wert ist; sie sind eine Regel über dem Lerner, wie Notbremse
+    /// und Pause.</para>
     /// </summary>
-    public static bool WillRein(BoersenQModell m, IReadOnlyList<Kerze> k, int i, int[]? grund = null,
-        double kaufFreude = 0)
+    private static int Zug(BoersenQModell m, int lage, bool haelt, double kaufFreude)
     {
-        if ((grund is null ? Lage(k, i, false, 0) : Lage(grund, i, false, 0)) is not int lage)
-            return false;
-        return m.Besuche[lage] > 0 && Beste(m.Q, lage, kaufFreude) == 1;
+        if (haelt && m.Besuche[lage] > 0 && Beste(m.Q, lage) == 2) return 2;
+        return Einstieg(m, lage - lage % LagenJeBild, kaufFreude) ? 1 : 0;
     }
 
     /// <summary>
-    /// Die Handlung mit dem größten Q-Wert – und, wenn eine <paramref name="kaufFreude"/> gesetzt
-    /// ist, ein Daumen auf der Waagschale von „kaufen“.
+    /// Taugt dieses Kursbild zum Einstieg? Gefragt wird die Lage „kein Bestand“. Eine Lage, die er
+    /// beim Lernen nie gesehen hat, zählt nie als Kaufsignal.
     ///
-    /// <para><b>Wozu.</b> Der Lerner rechnet die Gebühr mit (<c>gebuehrAnteil</c> in
-    /// <see cref="Lernen"/>). In feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück
-    /// mehr, als der Kurs in mehreren Takten überhaupt zurücklegt – dann lernt er das einzig
-    /// Richtige: gar nicht handeln. Heraus kommt ein Abschnitt ohne einen einzigen Handel, in dem
-    /// alle Einstellungen gleich aussehen. Wer trotzdem sehen will, <i>was</i> er täte, dreht hier
-    /// auf.</para>
-    ///
-    /// <para><b>Die Zahl.</b> 0 heißt: nur kaufen, wenn „kaufen“ von sich aus vorn liegt – Vorgabe,
-    /// ändert nichts. 100 heißt: immer kaufen, solange er nicht verkaufen will. Dazwischen zählt,
-    /// wie knapp „kaufen“ hinter dem Sieger liegt, gemessen in Anteilen der <b>Spanne dieser
-    /// Lage</b> (bester minus schlechtester Q-Wert). Das macht die Zahl unabhängig von Wertpapier
-    /// und Takt: 30 heißt überall „kaufen, wenn es höchstens ein knappes Drittel der Spanne hinter
-    /// dem Sieger liegt“.</para>
-    ///
-    /// <para><b>Verkaufen behält Vorrang</b> – auch bei 100. Die Kauffreude macht ihn mutiger,
-    /// nicht blind.</para>
+    /// <para><b>Kauffreude.</b> Der Lerner rechnet die Gebühr mit. In feinen Takten oder bei kleinen
+    /// Stufen kostet ein Hin und Zurück mehr, als der Kurs in mehreren Takten zurücklegt – dann
+    /// lernt er, gar nicht zu handeln, und ein ganzer Abschnitt bleibt ohne einen einzigen Handel.
+    /// Die Kauffreude (0 bis 100) lässt ihn trotzdem einsteigen, und zwar zuerst dort, wo die
+    /// Entscheidung am knappsten war: 30 heißt, er nimmt von den Fällen, in denen er sonst draußen
+    /// bliebe, die knappsten 30 Prozent mit (<see cref="BoersenQModell.Nachsicht"/>). 0 ändert
+    /// nichts, 100 kauft immer, wenn er etwas sieht, das er kennt. Weil in Fällen gezählt wird und
+    /// nicht in Kursprozenten, bedeutet dieselbe Zahl bei jedem Papier und Takt dasselbe.</para>
     ///
     /// <para><b>Ehrlich bleiben:</b> Das ist keine bessere Einsicht, sondern eine Übersteuerung.
-    /// Jeder Handel kostet weiter Gebühr, und die zahlt der Ertrag. Wollte der Lerner bei 0 nicht
-    /// handeln, hatte er dafür meistens recht.</para>
+    /// Jeder Handel kostet weiter Gebühr. Wollte er bei 0 nicht handeln, hatte er meistens
+    /// recht.</para>
     /// </summary>
-    private static int Beste(double[,] q, int lage, double kaufFreude = 0)
+    private static bool Einstieg(BoersenQModell m, int leer, double kaufFreude)
+    {
+        if (m.Besuche[leer] <= 0) return false;
+        var abstand = KaufAbstand(m.Q, leer);
+        return abstand < 0 || (kaufFreude > 0 && abstand <= m.Nachsicht(kaufFreude));
+    }
+
+    /// <summary>
+    /// Wie weit „kaufen“ in einer Lage ohne Bestand hinter „draußen bleiben“ liegt; negativ heißt,
+    /// es liegt vorn. „Halten“ und „verkaufen“ sind hier dasselbe – es ist ja nichts da –, deshalb
+    /// zählt der bessere der beiden Werte.
+    /// </summary>
+    internal static double KaufAbstand(double[,] q, int leer) => Math.Max(q[leer, 0], q[leer, 2]) - q[leer, 1];
+
+    /// <summary>Die Handlung mit dem größten Q-Wert; bei Gleichstand gewinnt „halten“.</summary>
+    private static int Beste(double[,] q, int lage)
     {
         var beste = 0;
         for (var a = 1; a < Aktionen; a++) if (q[lage, a] > q[lage, beste]) beste = a;
-        if (kaufFreude <= 0 || beste != 0) return beste;   // nichts zu tun – kaufen oder verkaufen liegt vorn
-        var hoch = q[lage, 0];
-        var tief = Math.Min(q[lage, 0], Math.Min(q[lage, 1], q[lage, 2]));
-        var spanne = hoch - tief;
-        // Liegen alle drei gleichauf, ist jede Wahl gleich gut begründet – dann entscheidet der Daumen.
-        if (spanne <= 0) return 1;
-        return q[lage, 1] >= hoch - Math.Clamp(kaufFreude, 0, 100) / 100.0 * spanne ? 1 : beste;
+        return beste;
     }
 
     /// <summary>
-    /// Die Entscheidung für den Takt <paramref name="i"/>: Handlung, die drei Q-Werte und die Lage
-    /// in Worten. <c>Besuche</c> sagt, wie oft diese Lage beim Lernen überhaupt vorkam – bei 0 hat
-    /// der Agent keine Erfahrung und es wird gehalten.
+    /// Die Entscheidung für den Takt <paramref name="i"/> samt den drei Q-Werten und der Lage in
+    /// Worten. <c>Besuche</c> sagt, wie oft diese Lage beim Lernen überhaupt vorkam.
     /// </summary>
     public static (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? Entscheiden(
         BoersenQModell m, IReadOnlyList<Kerze> k, int i, bool haelt, double gewinnPct, int[]? grund = null,
@@ -304,9 +383,10 @@ public static class BoersenQAgent
     {
         if ((grund is null ? Lage(k, i, haelt, gewinnPct) : Lage(grund, i, haelt, gewinnPct)) is not int lage)
             return null;
-        var werte = new[] { m.Q[lage, 0], m.Q[lage, 1], m.Q[lage, 2] };
-        var besuche = m.Besuche[lage];
-        var aktion = besuche > 0 ? Beste(m.Q, lage, kaufFreude) : 0;
-        return (aktion, werte, lage, LageText(lage), besuche);
+        // Beim Kaufen und Nachkaufen zählen die Werte ohne Bestand – die gehören dann auch ins Tagebuch.
+        var aktion = Zug(m, lage, haelt, kaufFreude);
+        var gefragt = aktion == 1 ? lage - lage % LagenJeBild : lage;
+        var werte = new[] { m.Q[gefragt, 0], m.Q[gefragt, 1], m.Q[gefragt, 2] };
+        return (aktion, werte, lage, LageText(lage), m.Besuche[gefragt]);
     }
 }

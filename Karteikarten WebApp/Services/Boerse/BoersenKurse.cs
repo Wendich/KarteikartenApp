@@ -8,7 +8,10 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <summary>Stammdaten eines Wertpapiers (aus Yahoo Finance).</summary>
 public sealed record BoersenMeta(
     string Symbol, string Name, string Currency, double Div, string Exchange, string Type,
-    double? Start, double? End, int PriceHint, double? W52h, double? W52l);
+    double? Start, double? End, int PriceHint, double? W52h, double? W52l,
+    // Zeitzone der Börse („Europe/Berlin“) – daran hängt, welcher Kalendertag eine Tageskerze ist
+    // (BoersenZeitachse).
+    string? Zeitzone = null);
 
 /// <summary>Ein Kurs-Schnappschuss in Handelswährung.</summary>
 public sealed record BoersenPreis(double Price, double? PrevClose, double? Time);
@@ -187,7 +190,8 @@ public static partial class BoersenKurse
             Text(m, "instrumentType") ?? "",
             Zahl(regulaer, "start"), Zahl(regulaer, "end"),
             (int)(Zahl(m, "priceHint") ?? 2),
-            h > 0 ? h / div : null, l > 0 ? l / div : null);
+            h > 0 ? h / div : null, l > 0 ? l / div : null,
+            Text(m, "exchangeTimezoneName"));
     }
 
     private static void PreisAusMeta(string sym, JsonElement m, double div, double jetzt, bool ueberschreiben)

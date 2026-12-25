@@ -70,18 +70,6 @@ public static class BoersenKorbLauf
         public double LernErtrag { get; set; }
         /// <summary>Die mitgeschobenen Tabellen: ab welchem Takt welche gilt.</summary>
         public (int Ab, BoersenQModell Modell)[] Modelle { get; set; } = [];
-
-        /// <summary>Die Tabelle, die zum Takt <paramref name="i"/> gehört (die jüngste davor).</summary>
-        public BoersenQModell? ModellFuer(int i)
-        {
-            BoersenQModell? m = null;
-            foreach (var (ab, modell) in Modelle)
-            {
-                if (ab > i) break;
-                m = modell;
-            }
-            return m;
-        }
     }
 
     /// <summary>Was ein Korblauf ergeben hat.</summary>
@@ -186,16 +174,11 @@ public static class BoersenKorbLauf
         {
             var kurs = papiere[p].Kerzen[i].Close;
             if (menge[p] <= Eps || kurs <= 0) return;
-            var stueck = menge[p] * Math.Clamp(anteil, 1, 100) / 100;
-            // Was übrig bliebe, muss einen eigenen Verkauf noch wert sein. Sonst halbiert ein
-            // Verkaufsanteil von 50 Prozent den Bestand immer weiter und jeder dieser Mini-Verkäufe
-            // kostet die volle feste Gebühr – am Ende bezahlt man mehr Gebühr, als die Stücke wert
-            // sind. Also: Rest zu klein → alles raus.
-            if ((menge[p] - stueck) * kurs < Math.Max(1, stufenGroesse[p] / 20)) stueck = menge[p];
+            var stueck = menge[p] * BoersenStufen.Anteil(menge[p], anteil, kurs, stufenGroesse[p]) / 100;
             var brutto = stueck * kurs;
             var netto = brutto - gebuehr(brutto);
             var teilKosten = kosten[p] * (stueck / menge[p]);
-            var vorherMenge = menge[p];
+            var vorherKosten = kosten[p];
             beitrag[p] += netto - teilKosten;
             menge[p] -= stueck;
             kosten[p] -= teilKosten;
@@ -207,12 +190,8 @@ public static class BoersenKorbLauf
             }
             else
             {
-                // Teilverkauf: so viele Stufen freigeben, wie Bestand abgegeben wurde. Ohne das
-                // bleibt ein Papier, das einmal alle Stufen gezogen und danach einen Teil verkauft
-                // hat, für immer auf „alle Stufen gezogen“ stehen – es kann nie wieder nachkaufen,
-                // sein Handel endet mitten im Zeitraum, und sein Geld bleibt dort liegen, wo es
-                // gerade ist. Genau das sah man in der Kurve: Handel nur im ersten Abschnitt.
-                stufe[p] = (int)Math.Floor(stufe[p] * (menge[p] / vorherMenge));
+                // Teilverkauf: Die Stufen folgen dem Geld, das noch drinsteckt (BoersenStufen).
+                stufe[p] = BoersenStufen.NachVerkauf(stufe[p], vorherKosten, kosten[p], stufenGroesse[p]);
             }
             verkaeufe++;
         }
@@ -265,6 +244,13 @@ public static class BoersenKorbLauf
             return true;
         }
 
+        // Einmal angelegt statt in jedem Takt neu – die Automatik spielt das hier hundertfach durch.
+        var will = new int[n];                  // 0 halten, 1 kaufen oder nachkaufen, 2 verkaufen
+        var staerke = new double[n];
+        var reihe = new int[n];
+        var modell = new BoersenQModell?[n];
+        var naechstes = new int[n];             // je Papier die nächste Tabelle, die noch nicht dran war
+
         for (var i = von; i < bis; i++)
         {
             var gesamtWert = Wert(i);
@@ -312,28 +298,22 @@ public static class BoersenKorbLauf
             }
 
             // ── 3. Jeder Lerner sagt, was er täte ──
-            var will = new int[n];              // 0 halten, 1 kaufen, 2 verkaufen
-            // Nachkaufen: Er hält schon, will nicht verkaufen, und das Kursbild taugt zum Einstieg.
-            // Ohne diese zweite Frage kam jedes Papier über eine einzige Stufe nie hinaus – warum,
-            // steht in BoersenQAgent.WillRein.
-            var nachkauf = new bool[n];
+            // „Kaufen“ heißt auch „nachkaufen“, wenn er schon hält – die Regel steht in
+            // BoersenQAgent.Zug und ist dieselbe wie beim einzelnen Agenten.
             for (var p = 0; p < n; p++)
             {
-                will[p] = 0;
-                nachkauf[p] = false;
-                if (papiere[p].ModellFuer(i) is not { } modell) continue;
+                var tabellen = papiere[p].Modelle;
+                while (naechstes[p] < tabellen.Length && tabellen[naechstes[p]].Ab <= i)
+                    modell[p] = tabellen[naechstes[p]++].Modell;
+                if (modell[p] is not { } m) { will[p] = 0; continue; }
                 var haelt = menge[p] > Eps;
                 var einstand = haelt ? kosten[p] / menge[p] : 0;
-                var kurs = papiere[p].Kerzen[i].Close;
-                var gewinn = haelt && einstand > 0 ? (kurs - einstand) / einstand * 100 : 0;
-                if (BoersenQAgent.Entscheiden(modell, papiere[p].Kerzen, i, haelt, gewinn, papiere[p].Grund,
-                    kaufFreude) is { } ent) will[p] = ent.Aktion;
-                nachkauf[p] = haelt && will[p] != 2
-                    && BoersenQAgent.WillRein(modell, papiere[p].Kerzen, i, papiere[p].Grund, kaufFreude);
+                var gewinn = haelt && einstand > 0
+                    ? (papiere[p].Kerzen[i].Close - einstand) / einstand * 100 : 0;
+                will[p] = BoersenQAgent.Handlung(m, papiere[p].Grund, i, haelt, gewinn, kaufFreude);
             }
 
             // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
-            var staerke = new double[n];
             for (var p = 0; p < n; p++)
             {
                 // Bewusst nicht erst ab „von“: Die Kurse davor gibt es (sie sind der Vorlauf), und
@@ -388,7 +368,14 @@ public static class BoersenKorbLauf
             }
 
             // ── 6. Kaufen, in der Reihenfolge der Stärke ──
-            var reihe = Enumerable.Range(0, n).OrderByDescending(p => staerke[p]).ToArray();
+            for (var p = 0; p < n; p++)
+            {
+                // Einsortieren von Hand: höchstens sechs Papiere, und bei Gleichstand bleibt die
+                // Reihenfolge, in der sie eingetragen sind.
+                var k = p;
+                while (k > 0 && staerke[reihe[k - 1]] < staerke[p]) { reihe[k] = reihe[k - 1]; k--; }
+                reihe[k] = p;
+            }
             var wertJetzt = Wert(i);
             foreach (var p in reihe)
             {
@@ -403,8 +390,8 @@ public static class BoersenKorbLauf
                 }
                 if (strat.NurStaerkster)
                 {
-                    // Die Sperre der Rotation bleibt auch fürs Nachkaufen zu: Sie ist gegen das
-                    // Hin und Her gebaut, das dort über 500 Handel in 800 Takten erzeugt hat.
+                    // Die Sperre ist gegen das Hin und Her gebaut, das hier über 500 Handel in 800
+                    // Takten erzeugt hat: Nach einem Verkauf reicht „halten“ nicht zum Wiederkauf.
                     if (gesperrt[p]) continue;
                     // Eingestiegen wird wie überall auf ein echtes Kaufsignal (die Sperre oben
                     // sorgt dafür). Der Unterschied: Danach **bleibt** die Rotation drin, solange
@@ -417,7 +404,7 @@ public static class BoersenKorbLauf
                     if (p != staerkster || will[p] == 2) continue;
                     if (menge[p] <= Eps && will[p] != 1) continue;   // Einstieg nur auf Kaufsignal
                 }
-                else if (will[p] != 1 && !nachkauf[p]) continue;
+                else if (will[p] != 1) continue;
                 Kaufen(p, i, wertJetzt);
             }
 
