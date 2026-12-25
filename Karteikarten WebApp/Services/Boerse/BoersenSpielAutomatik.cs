@@ -579,7 +579,7 @@ public partial class BoersenSpiel
         {
             $"Durchprobiert wurden {zeilen.Length} Rasterzeilen auf dem Lernteil, jede mit allen vier "
             + "Umschichtungen und jede mit der vollen Feinsuche – also zusätzlich sieben Bremsweiten in "
-            + "beiden Formen, zwei Verkaufsanteile, sechs Stufenprofile und fünf Einsatzhöhen. Zeitraum, "
+            + "beiden Formen, zwei Verkaufsanteile, sechs Stufenprofile und neun Einsatzhöhen. Zeitraum, "
             + "Takt, Startguthaben und Einsatz blieben, wie du sie eingestellt hast: Die ließe man besser "
             + "nicht suchen, weil dabei immer dasselbe herauskäme – der Zeitraum, in dem der Kurs am besten "
             + "lief, und der volle Einsatz.",
@@ -588,7 +588,7 @@ public partial class BoersenSpiel
             + "sie weiter außen, käme jede Verlustgrenze derselben Pause auf dasselbe Ergebnis – das Raster "
             + "wäre achtmal so lang und seine Spalten sagten nichts. Was in den Spalten „Notbremse“ und "
             + "„Verkaufsanteil“ steht, ist deshalb das Gefundene.",
-            "Die Kauffreude wird vollständig durchprobiert (0, 15, 30 und 50), auch bei vielen Papieren. "
+            "Die Kauffreude wird vollständig durchprobiert (0, 8, 15, 22, 30, 40 und 50), auch bei vielen Papieren. "
             + "Sie war früher ab drei Papieren auf 0 und 30 gekürzt – damals lief das Raster aber noch "
             + "zusätzlich über vier Verlustgrenzen und zwei Verkaufsanteile. Seit die in der Feinsuche "
             + "stecken, ist das vollständige Raster kürzer als das gekürzte von früher.",

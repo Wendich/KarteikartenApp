@@ -598,7 +598,7 @@
     if ($('#trZeitInfo')) {
       const z = rechenzeit();
       $('#trZeitInfo').textContent = z < 60
-        ? `${z} Sekunden – das Mindeste.`
+        ? `${z} Sekunden${z <= 20 ? ' – das Mindeste.' : '.'}`
         : `${nf(0, 1).format(z / 60)} Minuten`
           + (z >= 180 ? ' – sehr gründlich, und für die Automatik entsprechend lang.' : '.');
     }
@@ -1537,8 +1537,8 @@
         Die Gewinnmitnahme wartet dagegen mit, sie ist eine Wahl und kein Schutz.
         Das ist die direkteste Bremse gegen Gebühren: Sie kürzt die Zahl der Runden selbst,
         während die Pause nur den Wiedereinstieg verzögert.</p>`
-      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden auch rund ein Tag, drei Tage
-        und zwei Wochen – <b>keine war besser</b>. Bei diesem Papier kostet das Warten mehr, als
+      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden auch ein halber Tag, ein, zwei, dreieinhalb,
+        sieben, vierzehn und einundzwanzig Tage – <b>keine war besser</b>. Bei diesem Papier kostet das Warten mehr, als
         es an Gebühren spart.</p>`}
     </div>`;
   }
@@ -1556,8 +1556,9 @@
         <p class="muted" style="margin:8px 0 0"><b>Eine Gewinnmitnahme deckelt den Gewinn.</b> Sie hilft
         nur, wenn der Kurs nach dem Ziel wirklich zurückkommt; läuft er weiter, hast du zu früh verkauft.
         Deshalb tritt in der Suche immer auch „keine“ an – und gewinnt oft.</p>`
-      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden sechs Ziele (4, 8 und 15 × die
-        übliche Bewegung je Takt, je einmal halb und ganz verkaufen) – <b>keines war besser als gar
+      : `<p class="muted" style="margin:8px 0 0">Durchprobiert wurden achtzehn Ziele (2,5 · 4 · 6 · 9 · 13
+        und 19 × die übliche Bewegung je Takt, jedes davon mit einem Drittel, der Hälfte und ganz
+        verkaufen) – <b>keines war besser als gar
         keines</b>. Eine Gewinnmitnahme deckelt den Gewinn: Sie hilft nur, wenn der Kurs nach dem Ziel
         wirklich zurückkommt. Hier lief er offenbar weiter.</p>`}
     </div>`;
@@ -1612,12 +1613,14 @@
           <td class="r">${nf(0).format(z.kaeufe)}</td></tr>`).join('')}
       </table></div>
       <small class="hint"><b>Gewertet wird die rechte Zahl</b>, nicht die linke: Jede Einstellung wurde
-        zweimal durchgespielt – einmal über den ganzen Lernteil und einmal über dessen <b>zweite Hälfte
-        allein</b> –, und gezählt hat die schlechtere. Wer über das Ganze glänzt, in der zweiten Hälfte
-        aber nicht, hat einen einzelnen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt;
-        genau die Einstellung fällt im Prüfteil durch. Und wenn mehrere dicht beieinanderliegen (weniger
-        als 2 % Unterschied), gewinnt nicht die größte Zahl, sondern die, die am wenigsten von deiner
-        eigenen Eingabe abweicht – ein Vorsprung von zwei Punkten bei dreihundert ist kein Können,
+        viermal durchgespielt – einmal über den ganzen Lernteil und einmal über jedes seiner
+        <b>drei Drittel</b> –, von den Dritteln zählt der mittlere Wert, und gegen den ganzen Lernteil
+        gewinnt der schlechtere. Eine Einstellung muss also in mindestens zwei von drei Dritteln taugen.
+        Wer nur über das Ganze glänzt, hat einen einzelnen glücklichen Abschnitt erwischt und ihn über
+        den Rest gemittelt; genau die Einstellung fällt im Prüfteil durch. Und wenn mehrere dicht
+        beieinanderliegen, gewinnt nicht die größte Zahl, sondern die, die am wenigsten von deiner
+        eigenen Eingabe abweicht – wie dicht „dicht“ ist, steht oben unter „Wie streng ausgewählt
+        wurde“: Die Marge wächst mit der Zahl der Kandidaten – ein Vorsprung von zwei Punkten bei dreihundert ist kein Können,
         sondern Zufall, und eine engere Notbremse kostet echtes Geld, sobald sie greift. Deshalb steht
         oben manchmal nicht die Zeile mit dem größten Wert. <b>„⚠ Reißwolf“</b> heißt: Die Notbremse hat
         dort mehr als die Hälfte aller Verkäufe ausgelöst – dann ist sie nicht die Sicherung, sondern die

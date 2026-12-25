@@ -145,9 +145,14 @@ internal static class BoersenWahl
     }
 
     /// <summary>
-    /// <b>Regel 3 – die Gegenprobe in der eigenen Hälfte.</b> Gemessen wird nicht nur über den
-    /// ganzen Lernteil, sondern auch über seine zweite Hälfte allein, und gewertet wird die
-    /// <b>schlechtere</b> der beiden Zahlen.
+    /// <b>Regel 3 – die Gegenprobe auf Dritteln.</b> Gemessen wird nicht nur über den ganzen
+    /// Lernteil, sondern auch über jedes seiner drei Drittel einzeln; von den dreien zählt der
+    /// <b>mittlere</b>, und gewertet wird die <b>schlechtere</b> aus ihm und dem Ganzen. Eine
+    /// Einstellung muss also in mindestens zwei von drei Dritteln taugen.
+    ///
+    /// <para>Früher war es die zweite Hälfte allein. Drei Drittel kosten rund ein Drittel mehr
+    /// Rechenzeit und sind deutlich schwerer zu überlisten: Eine einzelne gute Stelle kann den
+    /// mittleren Wert nicht mehr heben, egal wo sie liegt.</para>
     ///
     /// <para>Eine Einstellung, die über das Ganze glänzt, aber in der zweiten Hälfte nicht, hat
     /// einen einzelnen glücklichen Abschnitt erwischt und ihn über den Rest gemittelt. Genau die

@@ -120,7 +120,7 @@ public sealed partial class BoersenSpiel
             NeuAlle = (int)(Zahl(d["neuAlle"], "Neu lernen", pflicht: false) ?? 20),
             // Wie weit er vorausplant. 0 heißt: die alte feste Abzinsung 0,95 – so bleiben
             // bestehende Agenten bei dem, was sie gelernt haben, bis sie neu trainiert werden.
-            Weitblick = (int)(Zahl(d["weitblick"], "Weitblick", pflicht: false) ?? 0),
+            Weitblick = (int)(Zahl(d["weitblick"], "Weitblick", pflicht: false, positiv: false) ?? 0),
         };
         if (e.Lernfenster is < 60 or > 4000) throw new BoersenFehler("Lernfenster: 60 bis 4000 Takte");
         if (e.Episoden is < 10 or > 1000) throw new BoersenFehler("Durchgänge: 10 bis 1000");
@@ -356,15 +356,15 @@ public sealed partial class BoersenSpiel
             ? BoersenStufen.ProfilOder(pw).Id : null;
         // Die Lageeinteilung aus dem Training. Geklammert, damit kein unsinniger Wert einen
         // Agenten blind macht: 0,2 wäre ein Raster, in dem fast jede Lage einmalig ist.
-        var rasterWunsch = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
+        var rasterWunsch = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) is double rw
             ? Math.Clamp(rw, 0.3, 3.0) : (double?)null;
         // Die Mindesthaltedauer aus dem Training. Nach oben begrenzt, damit ein Tippfehler den
         // Agenten nicht für Jahre festnagelt: 400 Takte sind im Stundentakt gut zwei Monate.
-        var haltenWunsch = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false) is double mh
+        var haltenWunsch = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) is double mh
             ? (int)Math.Clamp(mh, 0, 400) : (int?)null;
         // Die Sturmwarnung aus dem Training. Geklammert: unter 1,2 wäre fast jeder Takt ein
         // Sturm, über 5 praktisch keiner.
-        var sturmWunsch = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false) is double sf
+        var sturmWunsch = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf
             ? (sf <= 0 ? 0 : Math.Clamp(sf, 1.2, 5.0)) : (double?)null;
         var sturmRausWunsch = d["sturmRaus"] is JsonValue sr
             && (sr.TryGetValue<bool>(out var srb) ? srb

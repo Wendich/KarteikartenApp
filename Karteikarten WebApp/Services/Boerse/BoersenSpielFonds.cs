@@ -90,11 +90,15 @@ public sealed partial class BoersenSpiel
             Satz = Kurz(Text(d, "satz"), 200) ?? "",
             Satz2 = Kurz(Text(d, "satz2"), 200) ?? "",
             Stufenprofil = BoersenStufen.ProfilOder(Text(d, "stufenprofil")).Id,
-            RasterWeite = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) is double rw
+            RasterWeite = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) is double rw
                 ? Math.Clamp(rw, 0.3, 3.0) : 1,
-            MindestHalten = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false) is double mh
+            // positiv: false bei allen dreien – 0 ist hier ein gültiger Wert und heißt „aus“, kein
+            // Tippfehler. Ohne das wirft Zahl() „muss größer 0 sein“, und das Aufheben scheitert
+            // genau dann, wenn die Suche keine Haltedauer und keine Sturmwarnung gefunden hat –
+            // also im Normalfall.
+            MindestHalten = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) is double mh
                 ? (int)Math.Clamp(mh, 0, 400) : 0,
-            SturmFaktor = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false) is double sf && sf > 0
+            SturmFaktor = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf && sf > 0
                 ? Math.Clamp(sf, 1.2, 5.0) : 0,
             SturmRaus = d["sturmRaus"] is JsonValue sr && sr.TryGetValue<bool>(out var srb) && srb,
             KaufFreude = Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) is double kf

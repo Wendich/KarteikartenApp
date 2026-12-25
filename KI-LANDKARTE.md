@@ -2356,6 +2356,18 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Falle: `Zahl(..., pflicht: false)` wirft bei 0 (25. Dezember 2026)
+
+`Zahl()` in `BoersenSpiel.cs` hat **`positiv: true` als Vorgabe**. `pflicht: false` erlaubt nur,
+dass das Feld ganz fehlt – steht eine **0** darin, wirft es „muss größer 0 sein“.
+
+Das traf sechs Felder, in denen 0 „aus“ heißt und völlig normal ist: `mindestHalten`,
+`sturmFaktor`, `rasterWeite` (in Fonds **und** Agent) sowie `weitblick`. Folge: **„Als Fonds
+aufheben“ und „Als Agent übernehmen“ scheiterten immer dann, wenn die Suche keine Haltedauer und
+keine Sturmwarnung gefunden hatte – also im Normalfall.** Die Oberfläche schickt dort `|| 0`.
+
+Wer ein Feld hinzufügt, in dem 0 ein gültiger Wert ist, muss **`positiv: false`** setzen.
+
 ### Kauffreude ging beim Aufheben verloren – behoben (25. Dezember 2026)
 
 `BoersenFonds` hatte **kein** Feld `KaufFreude`, und weder `fondsAufheben()` noch `uebernehmen()`
