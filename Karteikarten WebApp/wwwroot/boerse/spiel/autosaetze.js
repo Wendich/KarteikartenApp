@@ -65,9 +65,13 @@
       <form id="asForm" autocomplete="off" onsubmit="return false">
         <label class="field"><span>1. Wertpapier</span>
           <div class="search-box">
-            <input id="asSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. Siemens" autocomplete="off">
+            <input id="asSuche" type="search" placeholder="Wertpapier oder eigener Fonds – Name, Kürzel, ISIN oder Fondsnummer" autocomplete="off">
             <div class="search-results" id="asTreffer"></div>
           </div>
+          <small class="hint">Deine <b>eigenen Fonds</b> findest du hier ebenfalls – nach Name, Fondsnummer
+            oder einem ihrer Wertpapiere. Weil Auto-Sätze die Kurse <i>eines</i> Papiers lesen, klappt ein
+            Fonds zu seinen Wertpapieren auf; welches du davon wählst, bringt Takt und genauen Zeitraum des
+            Fonds mit.</small>
           <small class="hint" id="asGewaehlt">Noch nichts gewählt</small></label>
 
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
@@ -118,20 +122,46 @@
       clearTimeout(timer);
       const q = e.target.value.trim();
       if (!q) { $('#asTreffer').innerHTML = ''; return; }
+      // Die eigenen Fonds stecken schon im geladenen Spielstand – sofort da, ohne Anfrage.
+      // Anders als im Schnell-Training wird hier ein EINZELNES Wertpapier gebraucht: Auto-Sätze
+      // lesen die Kurse eines Papiers und schlagen Sätze dafür vor. Ein Fonds mit mehreren
+      // Papieren klappt deshalb zu seinen Papieren auf, statt sich als Ganzes wählen zu lassen –
+      // und jedes davon bringt den Takt und den genauen Zeitraum des Fonds mit.
+      const eigene = (window.fondsTreffer ? window.fondsTreffer(q) : []).flatMap(f =>
+        (f.papiere || []).map(pp => `<div class="sr" data-s="${esc(pp.symbol)}" data-n="${esc(pp.name || pp.symbol)}"
+            data-fonds="${esc(f.id)}"><div>
+            <div class="n">${esc(pp.name || pp.symbol)}</div>
+            <div class="muted">aus „${esc(f.name)}“ · Takt ${esc(f.taktName || f.takt)}</div></div>
+            <div class="m">Eigener Fonds<br>mit Zeitraum</div></div>`)).join('');
+      if (eigene) $('#asTreffer').innerHTML = eigene;
+      const verdrahten = () => {
+        $$('#asTreffer .sr[data-s]').forEach(el => el.onclick = () => {
+          const f = el.dataset.fonds ? (S?.fonds || []).find(x => String(x.id) === el.dataset.fonds) : null;
+          $('#asTreffer').innerHTML = ''; $('#asSuche').value = '';
+          if (f) {
+            // Derselbe Weg wie der Knopf „Zu den Auto-Sätzen“ im Fonds – ein Eingang, eine Regel.
+            window.autoSaetzeFuellen({
+              symbol: el.dataset.s, name: el.dataset.n,
+              jahre: A.jahre, takt: f.takt, von: f.von, bis: f.bis,
+              woher: `aus deinem Fonds „${f.name}“`,
+            });
+            return;
+          }
+          A.symbol = el.dataset.s; A.name = el.dataset.n;
+          waehlen();
+        });
+      };
+      verdrahten();
       timer = setTimeout(async () => {
         try {
           const r = await api.get('/api/search?q=' + encodeURIComponent(q));
-          $('#asTreffer').innerHTML = r.length
+          $('#asTreffer').innerHTML = eigene + (r.length
             ? r.map(x => `<div class="sr" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}"><div>
                 <div class="n">${esc(x.name)}</div><div class="muted">${esc(x.symbol)}</div></div>
                 <div class="m">${esc(x.type)}</div></div>`).join('')
-            : '<div class="sr muted">Nichts gefunden</div>';
-          $$('#asTreffer .sr[data-s]').forEach(el => el.onclick = () => {
-            A.symbol = el.dataset.s; A.name = el.dataset.n;
-            $('#asTreffer').innerHTML = ''; $('#asSuche').value = '';
-            waehlen();
-          });
-        } catch (err) { $('#asTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
+            : (eigene ? '' : '<div class="sr muted">Nichts gefunden</div>'));
+          verdrahten();
+        } catch (err) { $('#asTreffer').innerHTML = eigene + `<div class="sr neg">${esc(err.message)}</div>`; verdrahten(); }
       }, 280);
     };
 

@@ -533,6 +533,9 @@ function fondsTreffer(q) {
     .sort((a, b) => b.nummer - a.nummer)
     .slice(0, 5);
 }
+/* Dieselbe Suche brauchen auch das Schnell-Training und die Auto-Sätze – dort gibt es eigene
+   Suchfelder, und wer einen Fonds gebaut hat, sucht ihn dort genauso wie unter „Handeln“. */
+window.fondsTreffer = fondsTreffer;
 
 function renderSearch() {
   const fonds = fondsTreffer($('#search').value);

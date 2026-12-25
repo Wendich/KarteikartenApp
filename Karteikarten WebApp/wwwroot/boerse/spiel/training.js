@@ -85,9 +85,13 @@
         ${window.vorlagen?.moeglich() ? window.vorlagen.zeile('tr') : ''}
         <label class="field"><span>1. Wertpapier – oder mehrere für einen Korb</span>
           <div class="search-box">
-            <input id="trSuche" type="search" placeholder="Name, Kürzel oder ISIN – z. B. Solana" autocomplete="off">
+            <input id="trSuche" type="search" placeholder="Wertpapier oder eigener Fonds – Name, Kürzel, ISIN oder Fondsnummer" autocomplete="off">
             <div class="search-results" id="trTreffer"></div>
           </div>
+          <small class="hint" id="trFondsTipp" style="display:none">Du kannst hier auch einen deiner
+            <b>eigenen Fonds</b> suchen – nach Name, Fondsnummer oder einem seiner Wertpapiere. Ein Klick
+            trägt alle seine Wertpapiere ein und übernimmt Takt und Zeitraum. Damit rechnest du denselben
+            Korb noch einmal durch, zum Beispiel mit der Automatik. Der Fonds selbst bleibt unberührt.</small>
           <div class="korb-liste" id="trListe"></div>
           <small class="hint" id="trGewaehlt"></small></label>
 
@@ -227,20 +231,63 @@
       clearTimeout(timer);
       const q = e.target.value.trim();
       if (!q) { $('#trTreffer').innerHTML = ''; return; }
+      // Die eigenen Fonds sofort, ohne auf den Kursdienst zu warten: Sie stecken schon im
+      // geladenen Spielstand. Sie stehen oben, weil es die eigenen Sachen sind.
+      const eigene = (window.fondsTreffer ? window.fondsTreffer(q) : []).map(f => {
+        const papiere = f.papiere || [];
+        return `<div class="sr" data-fonds="${esc(f.id)}"><div>
+          <div class="n">${esc(f.name)}</div>
+          <div class="muted">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
+            : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)}</div></div>
+          <div class="m">Eigener Fonds<br>alle übernehmen</div></div>`;
+      }).join('');
+      if (eigene) $('#trTreffer').innerHTML = eigene;
       timer = setTimeout(async () => {
         try {
           const r = await api.get('/api/search?q=' + encodeURIComponent(q));
-          $('#trTreffer').innerHTML = r.length
+          $('#trTreffer').innerHTML = eigene + (r.length
             ? r.map(x => `<div class="sr" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}"><div><div class="n">${esc(x.name)}</div>
                 <div class="muted">${esc(x.symbol)}</div></div><div class="m">${esc(x.type)}</div></div>`).join('')
-            : '<div class="sr muted">Nichts gefunden</div>';
+            : (eigene ? '' : '<div class="sr muted">Nichts gefunden</div>'));
           $$('#trTreffer .sr[data-s]').forEach(el => el.onclick = () => {
             papierDazu(el.dataset.s, el.dataset.n);
             $('#trTreffer').innerHTML = ''; $('#trSuche').value = '';
           });
-        } catch (err) { $('#trTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
+          fondsVerdrahten();
+        } catch (err) { $('#trTreffer').innerHTML = eigene + `<div class="sr neg">${esc(err.message)}</div>`; fondsVerdrahten(); }
       }, 280);
+      fondsVerdrahten();
     };
+
+    /* Einen eigenen Fonds als Korb übernehmen: alle seine Wertpapiere ins Feld 1, dazu sein
+       Takt und sein Zeitraum. Genau das ist der Sinn der Sache – die Automatik rechnet dann
+       denselben Korb noch einmal durch, nur mit allen Stellschrauben. Der Fonds selbst wird
+       dabei nicht angefasst. */
+    function fondsVerdrahten() {
+      $$('#trTreffer .sr[data-fonds]').forEach(el => el.onclick = () => {
+        const f = (S?.fonds || []).find(x => String(x.id) === el.dataset.fonds);
+        $('#trTreffer').innerHTML = ''; $('#trSuche').value = '';
+        if (!f) return;
+        const vorher = T.papiere.length;
+        // Doppelte vorher heraus, sonst meldete papierDazu für jedes schon eingetragene Papier
+        // einzeln „Schon dabei“ – bei fünf Papieren fünf rote Meldungen für einen Klick.
+        (f.papiere || []).filter(p => !T.papiere.some(x => x.symbol === p.symbol))
+          .forEach(p => papierDazu(p.symbol, p.name));
+        if (f.takt) T.takt = f.takt;
+        // Den Zeitraum des Fonds so genau wie möglich: Die Jahre sind nur die grobe Stufe, die
+        // Tagesgenauigkeit kommt aus den beiden Zeitstempeln, falls der Fonds sie mitbringt.
+        if (f.von && f.bis) {
+          const jahre = Math.max(0.5, (f.bis - f.von) / (365 * 86400));
+          const stufen = [0.5, 1, 2, 3, 5];
+          T.jahre = stufen.reduce((a, b) => Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a, 2);
+        }
+        waehlen();
+        const dazu = T.papiere.length - vorher;
+        toast('Fonds übernommen', dazu
+          ? `${f.name}: ${dazu} Wertpapier${dazu === 1 ? '' : 'e'} eingetragen, Takt ${f.taktName || f.takt}`
+          : `${f.name}: alle Wertpapiere standen schon im Feld`, 'ok');
+      });
+    }
 
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
@@ -377,6 +424,7 @@
         ? `${T.papiere.length} Wertpapiere – es läuft das Korb-Training: Jedes bekommt seinen eigenen Lerner, `
           + 'und gesucht wird zusätzlich die richtige Umschichtung zwischen ihnen.'
         : `Gewählt: ${erstes().name} (${erstes().symbol}). Ein zweites Papier dazu, und es wird ein Korb.`;
+    if ($('#trFondsTipp')) $('#trFondsTipp').style.display = (S?.fonds || []).length ? '' : 'none';
     if ($('#trAnalyse')) $('#trAnalyse').style.display = mehrere() ? 'none' : '';
     if ($('#trStart2')) $('#trStart2').textContent = mehrere() ? 'Korb-Training starten' : 'Training starten';
     // Die Automatik gibt es auch für den Korb. Dort kostet sie mehr, weil in jeder Rasterzeile

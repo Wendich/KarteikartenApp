@@ -2165,6 +2165,29 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Eigene Fonds in allen Suchfeldern (25. Dezember 2026)
+
+Der Nutzer fand seine Fonds „im Auto-Modus“ nicht. Richtig: Nur die Suche unter **Handeln** kannte
+die eigenen Fonds (`fondsTreffer` in `app.js`), die drei anderen Suchfelder fragten ausschließlich
+`/api/search`, also den Marktdienst. Ein Fonds aus dem Schnell-Training steht dort nie.
+
+`fondsTreffer` ist jetzt `window.fondsTreffer` und wird geteilt. Die Treffer kommen **sofort**,
+ohne Anfrage – die Fonds stecken schon im geladenen Spielstand – und stehen über den Wertpapieren.
+
+Ein Fonds bedeutet aber in jedem Feld etwas anderes, und das darf nicht vereinheitlicht werden:
+
+* **Schnell-Training, Feld 1** (`training.js`): Ein Klick trägt **alle** Wertpapiere des Fonds ein
+  und übernimmt Takt und Zeitraum. Das ist der Sinn – denselben Korb noch einmal durchrechnen,
+  etwa mit der Automatik. Doppelte werden vorher herausgefiltert, sonst meldete `papierDazu` für
+  jedes schon eingetragene Papier einzeln „Schon dabei“: fünf rote Meldungen für einen Klick.
+* **Auto-Sätze, Feld 1** (`autosaetze.js`): Dort wird **ein** Papier gebraucht, weil Auto-Sätze die
+  Kurse eines Papiers lesen. Ein Fonds klappt deshalb zu seinen Wertpapieren auf; die Auswahl geht
+  durch `window.autoSaetzeFuellen` – denselben Eingang wie der Knopf „Zu den Auto-Sätzen“ im Fonds.
+
+`S` ist ein `let` auf oberster Ebene von `app.js` und damit aus den anderen klassischen Skripten
+sichtbar; `app.js` steht in `index.html` vor ihnen.
+
+
 ## Die Notbremse von 1,1 Prozent – vier Fehler auf einmal (25. Dezember 2026)
 
 Ein Lauf des Nutzers: Lernteil +148,8 %, Prüfteil −50,5 %, **Notbremse 1,1 %** bei Papieren, die
