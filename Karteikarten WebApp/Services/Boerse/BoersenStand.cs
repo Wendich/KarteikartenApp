@@ -272,6 +272,88 @@ public sealed class BoersenAgent
 /// sich dieselbe Einstellung später wieder in den Dialog oder in den Probelauf laden – auch für
 /// ein anderes Wertpapier. Gehalten wird nur, was der Nutzer eingestellt hat; nichts Gelerntes.
 /// </summary>
+/// <summary>
+/// Ein Fonds: das im Schnell-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
+///
+/// Er ist eine <b>Aufzeichnung</b>, kein Handelnder: Ein Fonds kauft nichts und taucht im Motor
+/// nirgends auf. Er hält fest, welche Wertpapiere zusammen trainiert wurden, welche Einstellung
+/// jeder Lerner dabei bekommen hat, nach welcher Regel umgeschichtet wurde und was dabei
+/// herauskam – damit man es später wiederfindet, vergleicht und daraus Agenten anlegen kann.
+/// Gegenstücke: Services/Boerse/BoersenSpielFonds.cs und wwwroot/boerse/spiel/fonds.js.
+/// </summary>
+public sealed class BoersenFonds
+{
+    public string Id { get; set; } = "";
+    /// <summary>Die laufende Nummer. Zählt immer eins hoch, auch wenn dazwischen gelöscht wurde.</summary>
+    public int Nummer { get; set; }
+    public string Name { get; set; } = "";
+    public double Created { get; set; }
+    /// <summary>„einzel“ (ein Wertpapier) oder „korb“ (mehrere mit Umschichtung).</summary>
+    public string Art { get; set; } = "einzel";
+
+    public string Takt { get; set; } = "1d";
+    public string TaktName { get; set; } = "";
+    public double Von { get; set; }
+    public double Bis { get; set; }
+    public int TakteLernen { get; set; }
+    public int TaktePruefen { get; set; }
+    public string Waehrung { get; set; } = "EUR";
+
+    public double Start { get; set; }
+    public double Einsatz { get; set; }
+    public int Stufen { get; set; }
+    public double Verlust { get; set; }
+    public double VerkaufAnteil { get; set; }
+    /// <summary>Der Satz, der die Notbremse beschreibt – derselbe Wortlaut wie beim Agenten.</summary>
+    public string Satz { get; set; } = "";
+
+    /// <summary>Nur beim Korb: welche Umschichtung gewonnen hat.</summary>
+    public string? Umschichtung { get; set; }
+    public string? UmschichtungName { get; set; }
+    public string? UmschichtungErklaerung { get; set; }
+
+    public List<BoersenFondsPapier> Papiere { get; set; } = [];
+    public BoersenFondsZahlen? Lern { get; set; }
+    public BoersenFondsZahlen? Pruefung { get; set; }
+    public string? Notiz { get; set; }
+    /// <summary>Wie oft aus diesem Fonds schon Agenten angelegt wurden.</summary>
+    public int Angelegt { get; set; }
+}
+
+/// <summary>Ein Wertpapier in einem Fonds samt der Einstellung, die das Training dafür fand.</summary>
+public sealed class BoersenFondsPapier
+{
+    public string Symbol { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Einstellung { get; set; } = "";
+    /// <summary>Aus dem Kursverlauf abgeleitet statt aus der festen Liste.</summary>
+    public bool Abgeleitet { get; set; }
+    public int Lernfenster { get; set; }
+    public int Episoden { get; set; }
+    public int NeuAlle { get; set; }
+    /// <summary>Was dieses Papier im Prüfteil eingebracht oder gekostet hat.</summary>
+    public double Beitrag { get; set; }
+    /// <summary>Anteil der Takte, in denen es im Depot lag.</summary>
+    public double HaltAnteil { get; set; }
+    /// <summary>Gemessene Jahresschwankung und die dazu passende Verlustgrenze (nur zum Nachlesen).</summary>
+    public double Schwankung { get; set; }
+    public double VerlustVorschlag { get; set; }
+}
+
+/// <summary>Was ein Abschnitt (Lernteil oder Prüfteil) ergeben hat.</summary>
+public sealed class BoersenFondsZahlen
+{
+    public double Endwert { get; set; }
+    public double Ertrag { get; set; }
+    public double Halten { get; set; }
+    public double HaltenErtrag { get; set; }
+    public double Rueckschlag { get; set; }
+    public int Kaeufe { get; set; }
+    public int Verkaeufe { get; set; }
+    public int Notbremsen { get; set; }
+    public int Umschichtungen { get; set; }
+}
+
 public sealed class BoersenVorlage
 {
     public string Id { get; set; } = "";
@@ -413,6 +495,14 @@ public sealed class BoersenStand
     public List<BoersenAgent> Agents { get; set; } = [];
     /// <summary>Gespeicherte Einstellungen zum Wiederverwenden (Reiter „KI-Agent“).</summary>
     public List<BoersenVorlage> Vorlagen { get; set; } = [];
+    /// <summary>Die gespeicherten Fonds aus dem Schnell-Training (BoersenSpielFonds.cs).</summary>
+    public List<BoersenFonds> Fonds { get; set; } = [];
+    /// <summary>
+    /// Die zuletzt vergebene Fondsnummer. Steht hier und wird nicht aus der Liste errechnet, damit
+    /// die Nummern auch nach dem Löschen weiterzählen statt wieder frei zu werden – sonst hätten
+    /// zwei verschiedene Fonds nacheinander dieselbe Nummer.
+    /// </summary>
+    public int FondsZaehler { get; set; }
     public List<BoersenDividende> Dividends { get; set; } = [];
     /// <summary>Je Symbol: bis zu welchem Ex-Tag Dividenden schon geprüft sind.</summary>
     public Dictionary<string, double> DivChecked { get; set; } = [];

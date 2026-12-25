@@ -179,6 +179,7 @@ function renderView() {
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Schnell-Training (training.js)
+  if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
 }
 
 /* ───────── Chart (SVG) ───────── */

@@ -1042,6 +1042,21 @@ deployen, dann mergen.
   Notiz), sonst der Stand der Felder; geladen wird nur, was es im Schnell-Training gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
+- **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
+  Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Schnell-Training
+  antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der
+  Zähler `BoersenStand.FondsZaehler` steht im Spielstand und wird **nicht** aus der Liste
+  errechnet, damit Nummern nach dem Löschen nicht wieder frei werden. Ein Fonds hält Wertpapiere,
+  je Papier die gefundene Q-Einstellung, die gewonnene Umschichtung, Takt, Zeitraum, Geld und die
+  Zahlen aus Lern- und Prüfteil fest. **Er handelt nicht** – keine Spur im Motor, kein Bestand; er
+  ist eine Aufzeichnung zum Vergleichen. Die Zahlen kommen aus dem Trainingsergebnis, das die
+  Oberfläche zurückschickt (gerechnet wird damit nichts, aber alles wird geprüft und begrenzt).
+  „Agenten anlegen“ legt **einen Agenten je Wertpapier** an und läuft bewusst über den gewöhnlichen
+  Weg `/boerse/api/agent`, damit die Prüfungen nicht an zwei Stellen stehen; nur aus dem Tagestakt,
+  weil der Agent im Spiel immer auf Tageskerzen lernt. Angelegte Agenten **schichten nicht um** und
+  bekommen alle dieselbe Stufengröße – das entspricht „Jedem sein Topf“, und genau das sagt die
+  Oberfläche auch. Vergleichstabelle im Reiter sortiert nach **Abstand zum Halten**, nicht nach
+  Ertrag.
 - **Korb-Training** (`Services/Boerse/BoersenSpielKorb.cs` holt die Kurse und ordnet an,
   `Services/Boerse/BoersenKorbLauf.cs` rechnet, Route `/boerse/api/agent/korbtraining`): dasselbe
   Schnell-Training, aber mit **zwei bis sechs Wertpapieren gleichzeitig** und einem gemeinsamen
@@ -1129,8 +1144,8 @@ deployen, dann mergen.
   die Hilfe `kann(name)`): **wwwroot geht mit dem Merge auf `main` sofort live, der Serverteil erst
   mit `entwicklung.sh deploy`.** In diesem Zwischenraum darf die Seite keine Knöpfe zeigen, hinter
   denen noch nichts steht – sie fragt deshalb nach, statt zu raten (`kann('vorlagen')`,
-  `kann('kursanalyse')`, `kann('korbtraining')`). Neue Namen dort eintragen, sobald eine Oberfläche
-  sie braucht; alte nie entfernen.
+  `kann('kursanalyse')`, `kann('korbtraining')`, `kann('fonds')`). Neue Namen dort eintragen,
+  sobald eine Oberfläche sie braucht; alte nie entfernen.
 
 ## Rhythmus-Separierung / Spurtrennung (Stand Dezember 2026)
 - Reiter **„🎚️ Rhythmus-Separierung“** `/stemtrennung`, in `_Layout.cshtml` **direkt unter LibreChat**,

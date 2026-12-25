@@ -25,6 +25,10 @@
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
   <button data-view="training">Schnell-Training</button>
+  <!-- Der Reiter wird von fonds.js eingeblendet, sobald der Server Fonds kennt (BoersenSpiel.Koennen).
+       Die Oberfläche geht mit dem Hauptzweig sofort live, der Serverteil erst beim Deploy – bis dahin
+       gäbe es hier nur einen Reiter, der nichts speichern kann. -->
+  <button data-view="fonds" id="fondsTab" style="display:none">Fonds <span class="badge" id="fondsCount"></span></button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
@@ -227,6 +231,9 @@
 
   <!-- SCHNELL-TRAINING (einfacher Modus, training.js) -->
   <section class="view" id="v-training"></section>
+
+  <!-- FONDS: aufgehobenes Kaufverhalten aus dem Schnell-Training (fonds.js) -->
+  <section class="view" id="v-fonds"></section>
 
   <!-- KI-AGENT -->
   <section class="view" id="v-agent">
@@ -588,6 +595,43 @@
             Lernfenster und Durchgänge sucht das Training wieder selbst; benutzt werden sie genau so im Probelauf
             und im Agenten-Dialog.</td></tr>
         </table>
+
+        <h3 class="hilfe-h3">7. Fonds <span class="muted">(eigener Reiter – aufgehobenes Kaufverhalten)</span></h3>
+        <p class="muted">Ein Training rechnet eine halbe Minute und ist beim nächsten Klick weg. Wer mehrere
+          Wertpapiere, Zeiträume und Umschichtungen durchprobiert, hat nach einer Stunde nichts in der Hand, womit
+          sich vergleichen ließe. Dafür gibt es <b>Fonds</b>: Ein Knopf unter dem Trainingsergebnis hebt das
+          <b>antrainierte Kaufverhalten</b> auf – durchnummeriert als „Fonds 1“, „Fonds 2“ und so weiter. Die Nummer
+          zählt immer eins hoch, auch nach dem Löschen, damit nie zwei verschiedene Fonds dieselbe tragen.</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Was drinsteht</th><th>Wozu</th></tr>
+          <tr><td>Die Wertpapiere und je Papier die gefundene Einstellung</td><td>Lernfenster und Durchgänge – das
+            eigentliche Kaufverhalten. Daraus lassen sich die Agenten anlegen.</td></tr>
+          <tr><td>Die Umschichtung (bei einem Korb)</td><td>Welche der vier Regeln gewonnen hat und warum.</td></tr>
+          <tr><td>Takt, Zeitraum, Geld, Notbremse</td><td>Damit sich derselbe Fonds später neu rechnen lässt.</td></tr>
+          <tr><td>Lernteil und Prüfteil in Zahlen</td><td>Ertrag, „nur halten“, Rückschlag, Handel, Notbremsen –
+            genau die Zahlen, die du im Ergebnis gesehen hast.</td></tr>
+        </table>
+        <p class="muted"><b>Ein Fonds handelt nicht.</b> Er besitzt nichts, kauft nichts und taucht in „Meine
+          Agenten“ nicht auf – er ist eine Aufzeichnung. Drei Knöpfe machen etwas daraus:</p>
+        <table class="tbl hilfe-tbl">
+          <tr><th>Knopf</th><th>Was er tut</th></tr>
+          <tr><td>Agenten anlegen</td><td>Legt <b>einen Agenten je Wertpapier</b> an, jeden mit seiner eigenen
+            Einstellung; sie machen zunächst nur Vorschläge. Gibt es für ein Papier schon einen Agenten, wird es
+            übersprungen – je Wertpapier kann es nur einen geben. Geht nur aus dem <b>Tagestakt</b>, weil der Agent
+            im laufenden Spiel immer auf Tageskerzen lernt.</td></tr>
+          <tr><td>Ins Schnell-Training laden</td><td>Legt Wertpapiere, Takt, Zeitraum und alle Beträge zurück ins
+            Formular – zum Neurechnen mit anderem Takt oder längerem Zeitraum.</td></tr>
+          <tr><td>Löschen</td><td>Nimmt den Fonds weg. Schon angelegte Agenten bleiben, wie sie sind.</td></tr>
+        </table>
+        <p class="muted"><b>Die Tabelle „Im Vergleich“</b> oben im Reiter sortiert nach dem <i>Unterschied zum
+          Halten</i>, nicht nach dem Ertrag: Ein Fonds, der 20 Prozent gemacht hat, während seine Papiere von allein
+          30 Prozent gestiegen sind, hat nichts geleistet. Achte beim Vergleichen trotzdem auf Takt und Zeitraum –
+          zwei Fonds aus verschiedenen Jahren sagen wenig übereinander.</p>
+        <p class="muted"><b>Zur Umschichtung:</b> Angelegte Agenten schichten <i>nicht</i> um. Jeder bekommt seinen
+          eigenen Einsatz und bleibt dabei – das entspricht „Jedem sein Topf“. Hat im Korb eine andere Regel
+          gewonnen, müsstest du das Verschieben selbst von Hand machen; der Fonds sagt dir immerhin, ob es sich
+          gelohnt hätte. Dasselbe gilt für die Gewichtung nach Ruhe: Im Spiel bekommen alle Agenten dieselbe
+          Stufengröße.</p>
       </details>
     </div>
     <div class="panel" id="agentVorschlaegePanel">
@@ -675,5 +719,6 @@
 <script src="extras.js"></script>
 <script src="agent.js"></script>
 <script src="training.js"></script>
+<script src="fonds.js"></script>
 </body>
 </html>

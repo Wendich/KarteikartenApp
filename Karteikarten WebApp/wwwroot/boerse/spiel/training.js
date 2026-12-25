@@ -100,7 +100,8 @@
           <label class="field"><span>5. Wie viel Geld darf er einsetzen?</span>
             <div class="input-row"><input id="trEinsatz" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div>
-            <small class="hint">Wird auf vier Stufen verteilt, er kauft also gestaffelt nach.</small></label>
+            <small class="hint">Wird auf vier Stufen verteilt, er kauft also gestaffelt nach. Bei mehreren
+              Wertpapieren ist das die Summe für alle zusammen.</small></label>
         </div>
 
         <div class="row2">
@@ -505,11 +506,13 @@
         Ergebnis sagt dir, ob sie sich bei diesen Papieren überhaupt gelohnt hätte. Am ehrlichsten liest du die
         Tabelle so: Erst schauen, ob der Prüfteil „nur halten“ geschlagen hat, dann erst auf den Ertrag.</p>
       <div class="btns">
+        ${kann('fonds') ? '<button class="btn" id="trKorbFonds">Als Fonds aufheben</button>' : ''}
         ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trKorbVorlage">Als Vorlage speichern</button>' : ''}
         <button class="btn ghost" id="trKorbAgenten">Zum Reiter „KI-Agent“</button>
       </div>
-      <small class="hint">Die Vorlage hält die ganze Liste fest, dazu Takt, Zeitraum, Geld und Notbremse – damit
-        du denselben Korb später wieder aufrufen kannst.</small>
+      <small class="hint">„Als Fonds aufheben“ legt das Ergebnis durchnummeriert im Reiter <b>Fonds</b> ab –
+        mit allen Zahlen, zum Vergleichen und um später Agenten daraus anzulegen. Die <b>Vorlage</b> hält
+        dagegen nur die Einstellungen fest, damit du denselben Korb neu rechnen kannst.</small>
     </div>`;
 
     const el = $('#trKorbChart');
@@ -520,6 +523,7 @@
         empty: 'Keine Punkte',
       });
     }
+    if ($('#trKorbFonds')) $('#trKorbFonds').onclick = () => fondsAufheben(true);
     if ($('#trKorbVorlage')) {
       $('#trKorbVorlage').onclick = () => window.vorlagen.speichern('tr',
         { notiz: `Korb aus ${r.papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“: `
@@ -623,6 +627,7 @@
 
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
+        ${kann('fonds') ? '<button class="btn ghost" id="trFonds">Als Fonds aufheben</button>' : ''}
         ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trVorlage">Als Vorlage speichern</button>' : ''}
         ${r.taktTag
           ? '<button class="btn" id="trUebernehmen">Als echten Agenten übernehmen</button>'
@@ -637,6 +642,7 @@
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
+    if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);
     if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
     $('#trProbePruef').onclick = () => probelauf(true);
     $('#trProbeAlles').onclick = () => probelauf(false);
@@ -687,6 +693,86 @@
       setView('agent');
     } catch (e) { toast('Fehler', e.message, 'err'); }
   }
+
+  /* ───────── Fonds ─────────
+     Das Ergebnis eines Trainings aufheben: durchnummeriert, im Reiter „Fonds“ (fonds.js), im
+     Spielstand (Services/Boerse/BoersenSpielFonds.cs). Hier wird nur zusammengetragen, was dort
+     stehen soll – gerechnet wird nichts Neues, der Fonds hält genau die Zahlen fest, die du
+     gerade siehst.
+
+     Eine Umrechnung gibt es doch: „Einsatz“ heißt im Fonds immer *je Stufe und Papier*, weil ein
+     Agent im Spiel genau das als seinen Einsatz bekommt. Im Formular steht dagegen die Summe für
+     alle Papiere zusammen. */
+  async function fondsAufheben(korb) {
+    const r = korb ? T.korb : T.ergebnis;
+    if (!r) return;
+    const knopf = $(korb ? '#trKorbFonds' : '#trFonds');
+    if (knopf) knopf.disabled = true;
+    try {
+      const papiere = korb
+        ? r.papiere.map(x => ({
+          symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
+          abgeleitet: !!x.einstellung.abgeleitet,
+          lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
+          neuAlle: x.einstellung.neuAlle,
+          beitrag: x.beitrag, haltAnteil: x.haltAnteil,
+          schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
+        }))
+        : [{
+          symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
+          abgeleitet: !!r.abgeleitetGewonnen,
+          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle,
+          beitrag: 0, haltAnteil: 0,
+          schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
+        }];
+      // Im Korb ist „einsatz“ die Summe für alle, im Einzel-Training schon der Betrag je Stufe.
+      const jeStufe = korb
+        ? r.einsatz / Math.max(1, papiere.length * r.stufen)
+        : r.einsatz;
+      const a = await api.post('/api/agent/fonds', {
+        art: korb ? 'korb' : 'einzel',
+        takt: r.takt, von: r.von, bis: r.bis,
+        takteLernen: r.takteLernen, taktePruefen: r.taktePruefen,
+        start: r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
+        verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
+        umschichtung: korb ? r.gewaehlt.id : null,
+        umschichtungName: korb ? r.gewaehlt.name : null,
+        umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,
+        papiere,
+        lern: r.lern, pruefung: r.pruefung,
+        notiz: korb
+          ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“`
+          : `Einzel-Training ${r.gewaehlt.name}`,
+      });
+      await refresh();
+      toast(`${a.name} aufgehoben`, 'Im Reiter „Fonds“ liegt er zum Vergleichen bereit', 'ok');
+      if (confirm(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
+    } catch (e) {
+      toast('Fehler', e.message, 'err');
+    } finally {
+      if (knopf) knopf.disabled = false;
+    }
+  }
+
+  /* Einen Fonds zurück ins Formular legen – aufgerufen aus fonds.js. */
+  window.trainingFuellen = f => {
+    if (!f) return;
+    T.papiere = (f.papiere || []).slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
+    if (f.takt && TAKTE.some(x => x[0] === f.takt)) T.takt = f.takt;
+    if (f.von && f.bis) {
+      const jahre = (f.bis - f.von) / 31557600;
+      T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
+    }
+    setView('training');
+    aufbauen();
+    if (f.start > 0) $('#trStart').value = inNum(f.start);
+    const imMarkt = f.einsatz * f.stufen * Math.max(1, (f.papiere || []).length);
+    if (imMarkt > 0) $('#trEinsatz').value = inNum(Math.round(imMarkt * 100) / 100);
+    if (f.verlust > 0) $('#trVerlust').value = inNum(f.verlust);
+    if (f.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(f.verkaufAnteil);
+    waehlen();
+    toast(`${f.name} geladen`, 'Die Werte stehen im Formular – unten auf „Training starten“', 'ok');
+  };
 
   window.trainingAnzeigen = v => { if (v === 'training') aufbauen(); };
 })();

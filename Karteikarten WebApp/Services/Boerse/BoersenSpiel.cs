@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds"];
 
     private sealed class Eintrag
     {
@@ -1174,7 +1174,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             transactions = s.Transactions.OrderByDescending(t => t.Ts),
             watchlist = s.Watchlist.Select(w => kurse.GetValueOrDefault(w) ?? new Kurs { Symbol = w, Error = "?" }),
             quotes = kurse, history = verlauf, now = jetzt, rateLimit = BoersenKurse.PauseSekunden(),
-            plans = s.Plans, agents = s.Agents, vorlagen = s.Vorlagen, koennen = Koennen, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
+            plans = s.Plans, agents = s.Agents, vorlagen = s.Vorlagen, fonds = s.Fonds, koennen = Koennen, dividends = s.Dividends.OrderByDescending(x => x.Ts), dividendsTotal = s.Dividends.Sum(x => x.Amount),
             playerName = AnzeigeName(nutzer, s),
         };
     }

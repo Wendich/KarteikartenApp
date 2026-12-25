@@ -1512,6 +1512,22 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
+    // Fonds: das antrainierte Kaufverhalten aufheben (Services/Boerse/BoersenSpielFonds.cs)
+    boerse.MapPost("/agent/fonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.FondsAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/fonds/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            await s.FondsLoeschenAsync(n, d["id"]?.GetValue<string>());
+            return new { ok = true };
+        }));
+    boerse.MapPost("/agent/fonds/angelegt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            return await s.FondsAngelegtAsync(n, d["id"]?.GetValue<string>());
+        }));
     // Vorlagen: Einstellungen unter einem Namen aufheben (Services/Boerse/BoersenSpielVorlagen.cs)
     boerse.MapPost("/agent/vorlage", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.VorlageAsync(n, await BoerseDaten(c))));
