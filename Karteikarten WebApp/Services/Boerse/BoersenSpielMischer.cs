@@ -47,8 +47,19 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// </summary>
 internal static class MischLast
 {
-    /// <summary>So viele Kerne darf ein Mischer benutzen.</summary>
-    internal static int Kerne { get; set; } = Math.Clamp(Environment.ProcessorCount, 1, 16);
+    /// <summary>
+    /// So viele Kerne darf eine Rechnung benutzen. Am 25.12.2026 von 16 auf 48 verdreifacht.
+    ///
+    /// <para>Die Zahl ist nicht geraten, sie steht in der Tabelle darunter: Der Q-Lerner – und
+    /// der ist es, der beim Schnell-Training die Zeit frisst – geht von 16 auf 64 Kernen von
+    /// 0,60 s auf 0,32 s herunter. 48 liegt noch im Bereich, in dem es sich lohnt.</para>
+    ///
+    /// <para><b>Mehr wäre nicht besser.</b> Der Lern-Mischer wird auf 192 Kernen sogar wieder
+    /// langsamer (3,2 s auf 64, 4,1 s auf 192): Er legt beim Lernen unablässig kleine Felder an,
+    /// und das Aufräumen dieses Speichers ist eine gemeinsame Engstelle, die kein weiterer Kern
+    /// beschleunigt. Deshalb 48 und nicht alle 192, die die Maschine hat.</para>
+    /// </summary>
+    internal static int Kerne { get; set; } = Math.Clamp(Environment.ProcessorCount, 1, 48);
 
     // Budget je Kern, eingemessen (nicht hergeleitet): So groß, dass ein Durchlauf auf 16 Kernen
     // dieses Servers ein bis fünf Sekunden braucht. Die Einheiten sind je Mischer andere

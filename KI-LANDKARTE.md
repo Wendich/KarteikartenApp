@@ -2342,6 +2342,65 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Das Training rechnet nach der Uhr, nicht nach der Liste (25. Dezember 2026)
+
+`MindestSekunden = 20` in `BoersenSpielTraining.cs`. Die Suche hört auf, wenn die Zeit um ist,
+nicht wenn ihre Liste zu Ende ist. Was übrig bleibt, geht in ein immer **feineres Gitter über den
+ganzen Bereich** (Runde n legt 2ⁿ Stützstellen hinein, immer in die Lücken). Gilt für das
+einzelne Papier und für den Korb. Geprüft wird die Zeit vor jeder Runde – eine angefangene Runde
+läuft zu Ende, die Gesamtdauer liegt also über 20 Sekunden, nicht darunter.
+
+**Hier stand zuerst das Gegenteil, und es war falsch.** Der erste Entwurf zog ein Fenster um die
+bisherige Spitze immer enger zusammen. Nachgemessen (`benchmarks/05-nachschaerfen.py`):
+
+| Verfahren | Läufe | erreicht von 4,00 | daneben |
+|---|---:|---:|---:|
+| nur Grobraster | 20 | 3,15 | 7 % |
+| enges Fenster, 3 Runden | 28 | 3,22 | 6 % |
+| enges Fenster, 9 Runden | 41 | **3,22** | 6 % |
+| dichteres Gitter, 5 Runden | 82 | 3,38 | 3 % |
+| dichteres Gitter, 7 Runden | 274 | **3,48** | **1 %** |
+
+Das enge Fenster steht bei 3,22 und rührt sich nicht mehr: Es glaubt seinem ersten Treffer, und
+war der nur Rauschen, sucht es den Rest der Zeit an der falschen Stelle weiter.
+
+**Kein Widerspruch zu „mehr Durchprobieren macht den Prüfteil schlechter".** Dort ging es um
+voneinander unabhängige Strategien – mehr Würfe heißen dort nur mehr Gelegenheiten, Rauschen für
+Können zu halten. Hier sind es Stützstellen auf einer stetigen Kurve: Zwischen zwei guten Werten
+liegt wieder ein guter.
+
+### Die Suchgitter, verdoppelt (25. Dezember 2026)
+
+Gemessen wurde der **Rasterverlust**: wie viel vom erreichbaren Gewinn danebengeht, weil das
+Gitter das Optimum nicht trifft (`benchmarks/04-raster.py`). Unter rund 7 % lohnt kein feineres
+Gitter – dort ist die Messung selbst ungenauer als das Raster.
+
+| Stellschraube | vorher | Verlust | jetzt | Verlust |
+|---|---:|---:|---:|---:|
+| Rasterweite | 3 | **25 %** | 7 | 4 % |
+| Gewinnmitnahme | 3 × 2 | **25 %** | 6 × 3 | 4 % |
+| Kauffreude | 3 | **25 %** | 6 | 4 % |
+| Stufenzahl | 4 | 13 % | 7 | 3,5 % |
+| Haltedauer | 4 | 13 % | 7 | 3,5 % |
+| Einsatzhöhe | 5 | 7,7 % | 9 | 2,1 % |
+| Sturmwarnung | 5 | 7,7 % | 10 | 2 % |
+| Bremsweite | 7 | 3,6 % | 7 | unverändert – reicht schon |
+| Stufenprofil | 6 | 5,1 % | 6 | unverändert – reicht schon |
+
+### Kerne: 48 statt 16 (25. Dezember 2026)
+
+`MischLast.Kerne` von 16 auf 48. Die Maschine hat 192, aber mehr wäre **nicht** besser: Der
+Lern-Mischer wird auf 192 Kernen wieder langsamer (3,2 s auf 64, 4,1 s auf 192), weil er
+unablässig kleine Felder anlegt und das Aufräumen dieses Speichers eine gemeinsame Engstelle ist.
+Der Q-Lerner – der beim Schnell-Training die Zeit frisst – geht von 16 auf 64 Kernen von 0,60 s
+auf 0,32 s herunter; 48 liegt noch im lohnenden Bereich.
+
+### Fortschrittsbalken (25. Dezember 2026)
+
+`BoersenFortschritt.cs`: ein Stand je Nutzer im Arbeitsspeicher, `GET /api/agent/fortschritt`
+liest ihn, die Seite fragt jede Sekunde nach. `BoerseAusfuehren` räumt ihn nach jedem POST auf,
+auch im Fehlerfall – bei GET nicht, sonst löschte sich der Balken beim Hinsehen.
+
 ### Die Takt-Leiter: jede halbe Stunde von 0,5 bis 18,5 (25. Dezember 2026)
 
 `BoersenTakt.Lesen` nimmt jetzt **Kommastunden** (`0,5h`, `1,5h`) und **Minutentakte** (`30m`,

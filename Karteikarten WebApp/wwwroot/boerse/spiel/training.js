@@ -39,6 +39,45 @@
       + 'halb so viele Gebühren. Beliebig weit zurück.'],
     ['1wk', '1 Woche', 'Einmal die Woche. Für lange Zeiträume und sehr ruhige Agenten.'],
   ];
+  /* ───────── Der Fortschrittsbalken ─────────
+     Die Rechnung ist eine einzige lange Anfrage; der Browser wartet, bis sie durch ist. Damit
+     dabei nicht nur ein Spinner kreiselt, fragt der Balken nebenher beim Server nach, wo dessen
+     Rechnung steht (Services/Boerse/BoersenFortschritt.cs). Fällt die Abfrage aus, verschwindet
+     nur der Balken – die Rechnung selbst merkt davon nichts. */
+  let balkenUhr = null;
+  function balkenAn(wohin, was) {
+    const ziel = $(wohin);
+    if (!ziel) return;
+    const t0 = Date.now();
+    ziel.innerHTML = `<div class="panel">
+      <p id="fbWas" class="muted">${esc(was)}</p>
+      <div style="height:10px;border-radius:5px;background:var(--rand,#2a2a2a);overflow:hidden">
+        <div id="fbBalken" style="height:100%;width:0;border-radius:5px;background:var(--gut,#4caf50);
+          transition:width .4s ease"></div></div>
+      <p id="fbZeit" class="muted" style="margin:6px 0 0;font-size:.85em"></p></div>`;
+    clearInterval(balkenUhr);
+    balkenUhr = setInterval(async () => {
+      let st = null;
+      try { st = (await api.get('/api/agent/fortschritt'))?.stand; } catch { /* egal */ }
+      const lief = Math.round((Date.now() - t0) / 1000);
+      const zeit = $('#fbZeit');
+      if (!zeit) return;
+      if (st) {
+        const b = $('#fbBalken');
+        if (b) b.style.width = `${Math.max(2, st.prozent)}%`;
+        const w = $('#fbWas');
+        if (w) w.textContent = `${st.abschnitt}: ${st.was}`;
+        zeit.textContent = `Schritt ${st.schritt} von ${st.gesamt}`
+          + ` · ${lief} s gelaufen`
+          + (st.restSekunden >= 0 ? ` · noch etwa ${st.restSekunden} s` : '');
+      } else {
+        // Noch kein Stand gemeldet (oder schon abgeräumt): wenigstens die Zeit zeigen.
+        zeit.textContent = `${lief} s gelaufen`;
+      }
+    }, 1000);
+  }
+  function balkenAus() { clearInterval(balkenUhr); balkenUhr = null; }
+
   /* ───────── Eigener Takt in Stunden ─────────
      Der Server nimmt Stunden nur ganzzahlig („3h“), weil er sie dann aus Stundenkerzen bündeln
      kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
@@ -536,6 +575,7 @@
     } catch (e) {
       $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
+      balkenAus();
       T.laeuft = false;
       $('#trAnalyse').disabled = false;
     }
@@ -623,20 +663,17 @@
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
-    $('#trErgebnis').innerHTML = korb
-      ? `<div class="panel"><p class="muted">Die Korb-Automatik läuft: Erst werden die Lerner aller
-          ${T.papiere.length} Papiere einmal angelernt, dann werden rund hundert Einstellungen durchgespielt –
-          jede mit allen vier Umschichtungen –, und zum Schluss das eigentliche Korb-Training mit der besten
-          davon. Das dauert ein Mehrfaches eines einzelnen Korb-Trainings, je nach Takt mehrere Minuten.</p></div>`
+    balkenAn('#trErgebnis', korb
+      ? `Die Korb-Automatik läuft: Erst werden die Lerner aller ${T.papiere.length} Papiere angelernt, `
+        + 'dann rund hundert Einstellungen durchgespielt – jede mit allen vier Umschichtungen –, und zum '
+        + 'Schluss das eigentliche Korb-Training mit der besten davon.'
       : takteSuchen
-        ? `<div class="panel"><p class="muted">Die Automatik läuft mit Takt-Suche: Erst tritt jeder in
-            Frage kommende Takt mit einem groben Raster an, dann läuft auf dem Sieger das volle Raster mit
-            rund hundert Einstellungen, und zum Schluss das eigentliche Training. Jeder Takt braucht eigene
-            Kurse und eigene Q-Tabellen – das dauert etwa dreimal so lange wie eine Automatik ohne
-            Takt-Suche, also durchaus einige Minuten.</p></div>`
-        : `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
-            werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
-            dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
+        ? 'Die Automatik läuft mit Takt-Suche: 47 Takte treten mit einem groben Raster gegeneinander an – '
+          + 'jede halbe Stunde von 0,5 bis 18,5 und die Tagesstufen bis zum Monat. Jeder braucht eigene '
+          + 'Kurse und eigene Q-Tabellen. Was der Kursdienst nicht hergibt, fällt unterwegs heraus. '
+          + 'Danach läuft auf dem Sieger das volle Raster. Das dauert einige Minuten.'
+          : 'Die Automatik läuft – rund hundert Einstellungen werden auf dem Lernteil durchgespielt, '
+            + 'danach das eigentliche Training mit der besten davon.');
     try {
       const r = korb
         ? await api.post('/api/agent/korbautomatik', {
@@ -662,6 +699,7 @@
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
+      balkenAus();
       T.laeuft = false;
       $('#trStart2').disabled = false;
       $('#trAuto').disabled = false;
@@ -764,8 +802,8 @@
     T.laeuft = true;
     let fertig = false;
     $('#trStart2').disabled = true;
-    $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Das Training läuft – acht Einstellungen werden
-      durchgespielt. Das dauert ein paar Sekunden.</p></div>`;
+    balkenAn('#trErgebnis', 'Das Training läuft – es rechnet mindestens 20 Sekunden und schärft '
+      + 'bis dahin immer enger um den besten Fund nach.');
     try {
       const r = await api.post('/api/agent/training', {
         symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
@@ -782,6 +820,7 @@
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
+      balkenAus();
       T.laeuft = false;
       $('#trStart2').disabled = false;
     }
@@ -800,9 +839,9 @@
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
-    $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Das Korb-Training läuft:
-      ${T.papiere.length} Kursverläufe werden geholt, ausgemessen, jedes Papier bekommt seinen Lerner – und
-      danach treten vier Umschichtungs-Regeln gegeneinander an. Das dauert länger als bei einem Papier.</p></div>`;
+    balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
+      + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
+      + 'gegeneinander an. Es rechnet mindestens 20 Sekunden und schärft bis dahin nach.');
     try {
       const r = await api.post('/api/agent/korbtraining', {
         symbole: T.papiere.map(x => x.symbol),
@@ -821,6 +860,7 @@
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
       return false;
     } finally {
+      balkenAus();
       T.laeuft = false;
       $('#trStart2').disabled = false;
     }
@@ -1738,6 +1778,7 @@
     } catch (e) {
       $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
+      balkenAus();
       T.laeuft = false;
       if ($('#trWeiter')) $('#trWeiter').disabled = false;
     }
@@ -1787,6 +1828,7 @@
     } catch (e) {
       faecherZeigen(fertig, plan, plan.length, fGew, rGew, e.message);
     } finally {
+      balkenAus();
       T.laeuft = false;
       if ($('#trWeiter')) $('#trWeiter').disabled = false;
     }

@@ -235,7 +235,7 @@ public sealed partial class BoersenSpiel
     /// was der Lerner von sich aus täte. Alles darüber ist eine Übersteuerung, die jeder Handel
     /// mit Gebühr bezahlt – sie muss sich also gegen die 0 beweisen.
     /// </summary>
-    private static readonly double[] KaufFreuden = [0, 15, 30, 50];
+    private static readonly double[] KaufFreuden = [0, 8, 15, 22, 30, 40, 50];
 
     /// <summary>
     /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
@@ -252,6 +252,7 @@ public sealed partial class BoersenSpiel
         KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
         BoersenKorbLauf.KorbStrategie strategie)
     {
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
         // ── Gemessen am ZAPPELIGSTEN Papier, nicht am ruhigsten ──
         // Hier stand bis eben das Gegenteil, mit einer Begründung, die sich selbst widerspricht:
         // Am ruhigsten Papier gemessen kommen die ENGSTEN Weiten heraus – und die gelten dann für
@@ -267,8 +268,8 @@ public sealed partial class BoersenSpiel
         // Dieselben Ziele wie beim einzelnen Papier, gemessen am unruhigsten – plus „keine“.
         var sl = leitAnalyse.SchwankungTakt > 0 ? leitAnalyse.SchwankungTakt : 1;
         var mitnahmen = new List<(double Pct, double Anteil)> { (0, 100) };
-        foreach (var mal in new[] { 4.0, 8.0, 15.0 })
-            foreach (var an in new[] { 50.0, 100.0 })
+        foreach (var mal in new[] { 2.5, 4.0, 6.0, 9.0, 13.0, 19.0 })
+            foreach (var an in new[] { 33.0, 50.0, 100.0 })
                 mitnahmen.Add((Math.Round(Math.Clamp(sl * mal, 1, 200), 1), an));
 
         List<KorbFein> Plan(IEnumerable<(string Bezug, double Pct, string Woher)> br,
@@ -415,6 +416,42 @@ public sealed partial class BoersenSpiel
                 SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name, AusFeinsuche = true,
             });
         Laufen(feinPlan);
+
+        // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
+        // Dieselbe Regel wie beim einzelnen Papier (siehe MindestSekunden dort): Die Suche hört
+        // auf, wenn die Zeit um ist, nicht wenn die Liste zu Ende ist – und sie legt das Gitter
+        // über den GANZEN Bereich dichter, statt sich um den bisherigen Sieger zusammenzuziehen.
+        // Warum herum, steht in benchmarks/05-nachschaerfen.py: Das enge Fenster glaubt seinem
+        // ersten Treffer und kommt nie wieder davon los.
+        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < MindestSekunden; runde++)
+        {
+            var punkte = 1 << runde;
+            var sp = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;
+            var plan = new List<KorbFein>();
+            for (var i = 0; i < punkte; i++)
+            {
+                var f = 0.4 + 1.6 * (i + 0.5) / punkte;
+                plan.Add(sp with { Faktor = spitze.Faktor * f, AusFeinsuche = true });
+                plan.Add(sp with
+                {
+                    RasterWeite = Math.Round(Math.Clamp(spitze.RasterWeite * f, 0.2, 4), 3),
+                    AusFeinsuche = true,
+                });
+                if (spitze.Verlust > 0)
+                    plan.Add(sp with
+                    {
+                        Verlust = Math.Round(Math.Clamp(spitze.Verlust * f, 1, 90), 1),
+                        Woher = $"Verdichten, Runde {runde}", AusFeinsuche = true,
+                    });
+                if (spitze.GewinnPct > 0)
+                    plan.Add(sp with
+                    {
+                        GewinnPct = Math.Round(Math.Clamp(spitze.GewinnPct * f, 1, 200), 1),
+                        AusFeinsuche = true,
+                    });
+            }
+            Laufen(plan);
+        }
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
         // Angezeigt wird nach der strengen Zahl sortiert, damit die Liste die Wahl erklärt und

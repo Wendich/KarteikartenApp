@@ -267,6 +267,7 @@ public partial class BoersenSpiel
 
             var kandidatenLaeufe = new List<(AutoGrundlage G, double Ertrag, string Schluessel, int Takte)>();
             var vorgabeTakt = takt.Schluessel;
+            BoersenFortschritt.Starten(nutzer, kandidaten.Count, "Takte durchprobieren");
             foreach (var k in kandidaten)
             {
                 AutoGrundlage g;
@@ -278,6 +279,7 @@ public partial class BoersenSpiel
                 {
                     // Zu wenige Kurse in diesem Takt: überspringen, nicht den ganzen Lauf abbrechen.
                     ausgelassen.Add($"{k.Name} ({f.Message})");
+                    BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} ausgelassen");
                     continue;
                 }
                 var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, AutoGrobKaufFreude);
@@ -285,6 +287,7 @@ public partial class BoersenSpiel
                 taktZeilen.Add(new AutoTaktZeile(k.Schluessel, k.Name, top.Ertrag, top.Handel,
                     g.Kerzen.Count - g.Beginn, Math.Round(g.Tage), grob.Length));
                 kandidatenLaeufe.Add((g, top.Ertrag, k.Schluessel, g.Kerzen.Count - g.Beginn));
+                BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} gerechnet");
             }
             if (kandidatenLaeufe.Count == 0)
                 throw new BoersenFehler("In keinem der Takte gab es genug Kurse für eine Suche");
@@ -309,12 +312,15 @@ public partial class BoersenSpiel
         }
 
         // ── Stufe 2: das volle Raster auf dem gewählten (oder gefundenen) Takt ──
+        BoersenFortschritt.Abschnitt(nutzer, 3, "Raster rechnen");
         grundlage ??= await AutoGrundlageAsync(s, sym, jahre, takt, einsatz);
+        BoersenFortschritt.Schritt(nutzer, "Kurse und Gedächtnisse geladen");
         var analyse = grundlage.Analyse;
         var gedaechtnisse = grundlage.Gedaechtnisse;
         var hinweis = grundlage.Hinweis;
 
         var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, AutoKaufFreude);
+        BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Schnell-Training");
 
         var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
         var sieger = sortiert[0];

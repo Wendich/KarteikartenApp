@@ -1495,9 +1495,15 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     var boerse = app.MapGroup("/boerse/api").RequireAuthorization().RequireRateLimiting("boerse");
     static async Task<IResult> BoerseAusfuehren(HttpContext c, Func<string, Task<object?>> aktion)
     {
+        // Jede schreibende Anfrage räumt den Fortschrittsstand hinterher weg – auch wenn sie mit
+        // einem Fehler endet, sonst bliebe ein halb gefüllter Balken stehen. Beim Abfragen des
+        // Standes selbst darf das natürlich nicht passieren, sonst löschte sich der Balken beim
+        // Hinsehen; deshalb nur bei POST.
+        var nutzer = c.User.Identity!.Name!;
+        var aufraeumen = HttpMethods.IsPost(c.Request.Method);
         try
         {
-            return Results.Json(await aktion(c.User.Identity!.Name!) ?? new { ok = true });
+            return Results.Json(await aktion(nutzer) ?? new { ok = true });
         }
         catch (Exception ex) when (ex is Karteikarten_WebApp.Services.Boerse.BoersenFehler or ArgumentException
             or Karteikarten_WebApp.Services.Boerse.KursdienstPause or InvalidOperationException)
@@ -1507,6 +1513,10 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             return Results.Json(new { error = "Kursdienst gerade nicht erreichbar" }, statusCode: 400);
+        }
+        finally
+        {
+            if (aufraeumen) Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Fertig(nutzer);
         }
     }
     static async Task<System.Text.Json.Nodes.JsonObject> BoerseDaten(HttpContext c) =>
@@ -1572,6 +1582,16 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/agent/training", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
     // Automatik: alle Stellschrauben durchprobieren (Services/Boerse/BoersenSpielAutomatik.cs)
+    // Wo ein laufendes Training gerade steht – für den Fortschrittsbalken
+    // (Services/Boerse/BoersenFortschritt.cs). Nur lesen, kostet nichts.
+    // Der Dienst steht nur in der Liste, damit die Zuordnung ein Delegate wird und nicht als
+    // RequestDelegate gilt – sonst verwürfe ASP.NET den Rückgabewert (ASP0016).
+    boerse.MapGet("/agent/fortschritt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel _) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            await Task.CompletedTask;
+            return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(n) };
+        }));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));
     // Mehrmals rückwirkend trainieren (Services/Boerse/BoersenSpielWeiter.cs)
