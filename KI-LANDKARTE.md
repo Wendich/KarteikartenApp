@@ -2356,6 +2356,23 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Ein gemeinsamer Lerner für den ganzen Index (25. Dezember 2026)
+
+Auswahl „Wie gelernt wird“ in `reihe.js`, Fähigkeit `gemeinsam`, Feld `art` bei `/agent/reihe/starten`.
+Rechenkern `Services/Boerse/BoersenGemeinsamLerner.cs` (ohne Spielstand, einzeln prüfbar), Kurse und
+Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit der Reihe.
+
+* **Anlass:** 33 einzelne Lerner im Stundentakt: Lernteil im Schnitt +21 %, Prüfteil −3 %, p im Schnitt 0,58.
+* **Eine Q-Tabelle für alle.** Die Lernrate sinkt mit den Besuchen; mit den festen 0,1 aus
+  `BoersenQAgent.Lernen` zählen nur rund die letzten zehn Fälle je Lage, mehr Daten wären wirkungslos.
+* **Lernen 50 %, Auswahl 25 %, Endprüfung 25 %, für alle am selben Datum geschnitten.** Auch die
+  Klassengrenzen kommen nur aus Kursen vor dem Schnitt. Nur sechs Einstellungen stehen zur Wahl.
+* **Zufallstest für die Gruppe:** Alle Marktzeiten werden um denselben Bruchteil verschoben, weil
+  Aktien eines Index zusammen laufen. Auf erfundenen Kursen ohne Muster schlug er in 1 von 40
+  Läufen an, mit eingebautem Muster in 40 von 40.
+* **`BoersenStand.Endpruefungen`** merkt sich jede Endprüfung; ab der zweiten warnt die Oberfläche.
+* Das Ergebnis lässt sich noch nicht als Fonds aufheben.
+
 ### Massenabfertigung: ein ganzer Index durch die Automatik (25. Dezember 2026)
 
 **Vom Nutzer gewünscht.** `Services/Boerse/BoersenSpielReihe.cs`, Oberfläche

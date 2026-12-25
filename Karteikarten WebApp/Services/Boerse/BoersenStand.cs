@@ -687,6 +687,9 @@ public sealed class BoersenStand
     /// zwei verschiedene Fonds nacheinander dieselbe Nummer.
     /// </summary>
     public int FondsZaehler { get; set; }
+    /// <summary>Wann der gemeinsame Lerner seine Endprüfung benutzt hat (BoersenSpielGemeinsam.cs).
+    /// Eine zweite Prüfung auf denselben Monaten ist keine unberührte mehr.</summary>
+    public List<double> Endpruefungen { get; set; } = [];
     public List<BoersenDividende> Dividends { get; set; } = [];
     /// <summary>Je Symbol: bis zu welchem Ex-Tag Dividenden schon geprüft sind.</summary>
     public Dictionary<string, double> DivChecked { get; set; } = [];

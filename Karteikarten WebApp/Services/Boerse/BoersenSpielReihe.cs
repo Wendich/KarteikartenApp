@@ -64,6 +64,10 @@ public sealed partial class BoersenSpiel
         public long Ende;
         public string? Fehler;
         public readonly List<ReihenZeile> Zeilen = [];
+        /// <summary>Ein Lerner für alle statt einer je Papier (BoersenSpielGemeinsam.cs).</summary>
+        public bool IstGemeinsam;
+        public int Geladen;
+        public volatile object? Gemeinsam;
     }
 
     private static readonly ConcurrentDictionary<string, ReihenStand> Reihen = new();
@@ -162,19 +166,22 @@ public sealed partial class BoersenSpiel
             Gesamt = werte.Count,
             Aktiv = true,
             Beginn = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            IstGemeinsam = Text(d, "art") == "gemeinsam",
         };
         Reihen[nutzer] = stand;
 
         // Bewusst nicht an die Anfrage gehängt: Die Reihe soll weiterlaufen, wenn der Browser die
         // Verbindung schließt oder der Nutzer die Seite neu lädt.
-        _ = Task.Run(() => ReiheRechnenAsync(nutzer, stand, werte, vorlage));
+        _ = Task.Run(() => stand.IstGemeinsam
+            ? GemeinsamRechnenAsync(nutzer, stand, werte, vorlage)
+            : ReiheRechnenAsync(nutzer, stand, werte, vorlage));
 
         return new
         {
             ok = true,
             index = indexName,
             gesamt = werte.Count,
-            hinweis = $"{indexName}: {werte.Count} Wertpapiere nacheinander. "
+            hinweis = $"{indexName}: {werte.Count} Wertpapiere {(stand.IstGemeinsam ? "gemeinsam" : "nacheinander")}. "
                 + "Die Reihe läuft im Hintergrund weiter, auch wenn du die Seite verlässt.",
         };
     }
@@ -289,6 +296,8 @@ public sealed partial class BoersenSpiel
         // gibt es noch keinen Schnitt, dann steht hier nichts.
         var gerechnet = zeilen.Where(x => x.Fehler is null).ToArray();
         var schnitt = gerechnet.Length > 0 ? gerechnet.Average(x => x.Sekunden) : 0;
+        // Beim gemeinsamen Lerner ist das Laden die Wartezeit, das Rechnen dauert Sekunden.
+        if (stand.IstGemeinsam) schnitt = 0;
         var rest = stand.Aktiv && schnitt > 0
             ? (int)Math.Round((stand.Gesamt - zeilen.Length) * (schnitt + 1.5)) : 0;
 
@@ -298,7 +307,9 @@ public sealed partial class BoersenSpiel
             index = stand.IndexId,
             indexName = stand.IndexName,
             gesamt = stand.Gesamt,
-            fertig = zeilen.Length,
+            fertig = stand.IstGemeinsam ? stand.Geladen : zeilen.Length,
+            istGemeinsam = stand.IstGemeinsam,
+            gemeinsam = stand.Gemeinsam,
             aktiv = stand.Aktiv,
             laeuft = stand.Laeuft,
             laeuftName = stand.LaeuftName,
@@ -328,7 +339,8 @@ public sealed partial class BoersenSpiel
         return new
         {
             ok = true,
-            hinweis = $"Angehalten. Das gerade laufende Wertpapier ({stand.LaeuftName}) wird noch "
+            hinweis = stand.IstGemeinsam ? "Angehalten. Ohne alle Kurse gibt es kein gemeinsames Ergebnis."
+                : $"Angehalten. Das gerade laufende Wertpapier ({stand.LaeuftName}) wird noch "
                 + "fertig gerechnet, danach bleibt die Liste stehen.",
         };
     }

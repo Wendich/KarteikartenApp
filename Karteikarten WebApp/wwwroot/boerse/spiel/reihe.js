@@ -23,6 +23,7 @@
   let uhr = null;
   let sortierung = 'pruef';   // pruef | unterschied | name
   let nurPositive = false;
+  let art = 'einzeln';        // einzeln | gemeinsam (ein Lerner für alle, BoersenSpielGemeinsam.cs)
 
   // $, $$, esc, api, toast, kann und parseNum kommen aus app.js (dort auf oberster Skriptebene,
   // also für jede Datei sichtbar). proz und klasse definiert hier wie jede andere Datei selbst.
@@ -58,7 +59,16 @@
       <label class="field"><span>Höchstens so viele Wertpapiere</span>
         <input id="reMax" type="number" min="1" max="600" step="1" value="40">
         <small class="muted" id="reSchaetzung"></small></label>
-    </div>`;
+    </div>${kann('gemeinsam') ? `
+    <label class="field"><span>Wie gelernt wird</span>
+      <select id="reArt">
+        <option value="einzeln"${art === 'einzeln' ? ' selected' : ''}>Jedes Wertpapier für sich – ein Lerner je Papier</option>
+        <option value="gemeinsam"${art === 'gemeinsam' ? ' selected' : ''}>Ein gemeinsamer Lerner für alle</option>
+      </select>
+      <small class="muted">Der gemeinsame Lerner sucht eine Regel, die für alle Wertpapiere zugleich gilt.
+        Die letzten Monate bleiben beim Lernen und Auswählen verdeckt und werden genau einmal geprüft.
+        Aus dem Formular gelten nur Zeitraum, Takt und Startguthaben; Stufen, Notbremse und
+        Rechenzeit spielen hier keine Rolle.</small></label>` : ''}`;
   }
 
   function fortschrittBlock() {
@@ -71,9 +81,10 @@
       <p class="muted" style="margin:6px 0 0;font-size:.9em">
         ${esc(stand.indexName)}: <b>${z0.format(stand.fertig)} von ${z0.format(stand.gesamt)}</b>
         ${stand.aktiv
-          ? ` · rechnet gerade <b>${esc(stand.laeuftName || stand.laeuft || '…')}</b>${
+          ? ` · ${stand.istGemeinsam && stand.fertig < stand.gesamt ? 'holt Kurse' : 'rechnet gerade'}: <b>${esc(stand.laeuftName || stand.laeuft || '…')}</b>${
               stand.restSekunden > 0 ? ` · noch etwa ${dauer(stand.restSekunden)}` : ''}`
-          : ' · <b>fertig</b>'}</p>
+          : stand.fehler || (stand.istGemeinsam && !stand.gemeinsam) ? ' · <b>ohne Ergebnis beendet</b>' : ' · <b>fertig</b>'}</p>
+      ${stand.fehler ? `<p class="neg" style="margin:6px 0 0">${esc(stand.fehler)}</p>` : ''}
     </div>`;
   }
 
@@ -119,6 +130,48 @@
       return `<span class="muted" title="Das Papier ist von allein stark gestiegen – „nur halten“ ist
         hier ein harter Gegner">Markt lief davon</span>`;
     return '';
+  }
+
+  /* Das Ergebnis des gemeinsamen Lerners. Die eine Frage steht zuerst: Waren die Zeitpunkte besser
+     als Zufall? Erst danach kommt der Vergleich mit dem Halten, denn wer wenig im Markt war, liegt
+     in steigenden Kursen hinten, ohne etwas falsch gemacht zu haben. */
+  function gemeinsamBlock() {
+    const g = stand?.gemeinsam;
+    if (!g) return '';
+    const tag = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
+    const koennen = g.pWert <= 0.05;
+    const besser = g.ertrag > g.halten;
+    const urteil = koennen && besser
+      ? 'Der gemeinsame Lerner war besser als Zufall und besser als bloßes Halten.'
+      : koennen
+        ? 'Die Zeitpunkte waren besser als Zufall, aber bloßes Halten brachte trotzdem mehr.'
+        : besser
+          ? 'Mehr als bloßes Halten, aber das kann Zufall sein – die Zeitpunkte bestehen den Test nicht.'
+          : 'Kein Können nachweisbar, und bloßes Halten brachte mehr.';
+    return `<div class="lernbox" style="margin-top:12px">
+      <p style="margin:0 0 8px"><b class="${koennen && besser ? 'pos' : koennen || besser ? '' : 'neg'}">${urteil}</b></p>
+      <p style="margin:0 0 6px">Endprüfung vom ${tag(g.endeAb)} bis ${tag(g.bis)}, Schnitt über
+        ${z0.format(g.papiere)} Wertpapiere: Lerner <b class="${klasse(g.ertrag)}">${proz(g.ertrag)}</b>,
+        nur halten <b class="${klasse(g.halten)}">${proz(g.halten)}</b>. Er war ${z0.format(g.marktzeit)} %
+        der Zeit im Markt und zahlte ${z2.format(g.gebuehren)} % vom Startgeld an Gebühren.</p>
+      <p style="margin:0 0 6px"><b>Zufallstest für die ganze Gruppe: p ${z2.format(g.pWert)}</b>
+        (bestanden ab 0,05 und kleiner). Kursgewinn vor Gebühren: ${proz(g.zeitpunkte)} zu seinen
+        Zeitpunkten, ${proz(g.zeitpunkteZufall)} im Schnitt, wenn man dieselben Marktzeiten verschiebt.</p>
+      ${g.frueherePruefungen > 0 ? `<p class="neg" style="margin:0 0 6px"><b>Diese Monate hast du schon
+        ${z0.format(g.frueherePruefungen)}-mal geprüft.</b> Der p-Wert gilt streng nur beim ersten Mal: Wer
+        oft genug prüft, besteht irgendwann durch Glück. Unberührt sind erst wieder neue Kurse.</p>` : ''}
+      <p class="muted" style="margin:0">Gelernt ab ${tag(g.von)}, ausgewählt ab ${tag(g.auswahlAb)}. Auf jede
+        Marktlage kamen ${z0.format(g.jeLage)} Kurswerte. Gewählt: Weitblick ${z0.format(g.weitblick)} Takte,
+        mindestens ${z0.format(g.mindestHalten)} Takte halten.</p>
+      <details style="margin-top:6px"><summary>Die ${g.auswahl.length} verglichenen Einstellungen</summary>
+        <table class="tbl"><tr><th class="r">Weitblick</th><th class="r">Mindestens halten</th>
+          <th class="r">Vorsprung im Auswahlteil</th></tr>
+        ${g.auswahl.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}><td class="r">${z0.format(x.weitblick)}</td>
+          <td class="r">${z0.format(x.mindestHalten)}</td>
+          <td class="r ${klasse(x.vorsprung)}">${proz(x.vorsprung)}</td></tr>`).join('')}</table>
+        <small class="muted">Vorsprung: Kursgewinn gegenüber gleich viel Marktzeit im Schnitt, nach Gebühren.</small>
+      </details>
+    </div>`;
   }
 
   function tafel() {
@@ -186,7 +239,7 @@
                 + 'sondern die ehrliche Auskunft, dass Handeln hier nichts gebracht hätte.'
               : ''}</p>
     </div>`;
-    return uebersicht + `<div class="table-wrap" style="margin-top:12px">
+    return (stand.istGemeinsam ? gemeinsamBlock() : uebersicht) + `<div class="table-wrap" style="margin-top:12px">
       <div class="btns" style="margin-bottom:8px">
         ${knopf('pruef', 'Wertsteigerung ↓', 'Nach dem Prüfteil, größter Ertrag zuerst')}
         ${knopf('unterschied', 'Abstand zum Halten ↓', 'Nach dem Vorsprung gegenüber bloßem Halten')}
@@ -204,7 +257,7 @@
           <td class="muted">${i + 1}</td>
           <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           <td class="r ${klasse(x.pruef)}"><b>${proz(x.pruef)}</b><br>
-            <span class="muted">Lernteil ${proz(x.lern)}</span></td>
+            ${stand.istGemeinsam ? '' : `<span class="muted">Lernteil ${proz(x.lern)}</span>`}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
           <td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b>${
             warum(x) ? `<br>${warum(x)}` : ''}</td>
@@ -235,7 +288,7 @@
     const laeuft = !!(stand && stand.da && stand.aktiv);
     ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Ganzen Index durchrechnen</h2>
-        <span class="muted">Automatik, ein Wertpapier nach dem anderen</span></div>
+        <span class="muted">Je Wertpapier ein Lerner oder ein gemeinsamer für alle</span></div>
       <p class="muted" style="margin:0 0 10px">Nimmt die Einstellungen aus dem Formular oben
         (Zeitraum, Takt, Startguthaben, Einsatz, Rechenzeit) und lässt die <b>Automatik</b> damit über
         jedes Wertpapier des Index laufen. Am Ende steht eine Rangliste. Die Reihe läuft auf dem
@@ -270,6 +323,7 @@
      noch einmal dasselbe. Mit Takt-Suche das Dreifache, weil dann mehrere Takte durchprobiert
      werden. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
   function jeStueck() {
+    if (art === 'gemeinsam') return 2.5;   // nur Kurse holen, gerechnet wird einmal am Ende
     const z = Math.max(20, parseInt($('#trZeit')?.value, 10) || 20);
     return ($('#trTakteSuchen')?.checked ? 3 : 1) * (z * 2 + 5);
   }
@@ -289,6 +343,8 @@
     const max = $('#reMax');
     if (sel) sel.onchange = () => { schaetzung(); };
     if (max) max.oninput = () => schaetzung();
+    const wie = $('#reArt');
+    if (wie) wie.onchange = () => { art = wie.value; schaetzung(); };
     schaetzung();
 
     $$('#trReihe [data-re-sort]').forEach(b => b.onclick = () => {
@@ -325,7 +381,7 @@
     const drin = +(sel.selectedOptions[0]?.dataset.n || 0);
     const n = Math.max(1, Math.min(drin, parseInt($('#reMax')?.value, 10) || drin));
     const name = sel.selectedOptions[0]?.textContent || 'den Index';
-    if (!confirm(`${n} Wertpapiere aus ${name.split(' – ')[0]} nacheinander durchrechnen.\n\n`
+    if (!confirm(`${n} Wertpapiere aus ${name.split(' – ')[0]} ${art === 'gemeinsam' ? 'mit einem gemeinsamen Lerner' : 'nacheinander'} durchrechnen.\n\n`
       + `Das dauert grob ${dauer(n * jeStueck())} und belastet den Server die ganze Zeit. `
       + 'Die Reihe läuft weiter, auch wenn du die Seite schließt.\n\nStarten?')) return;
 
@@ -336,7 +392,7 @@
       toast('Geht nicht', 'Das Schnell-Training ist noch nicht geladen', 'err');
       return;
     }
-    const daten = { ...window.trAutomatikEinstellungen(), index: sel.value, hoechstens: n };
+    const daten = { ...window.trAutomatikEinstellungen(), index: sel.value, hoechstens: n, art };
     try {
       const r = await api.post('/api/agent/reihe/starten', daten);
       toast('Reihe läuft', r.hinweis || '', 'ok');
