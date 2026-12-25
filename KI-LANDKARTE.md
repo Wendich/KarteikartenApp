@@ -2165,6 +2165,31 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Zwei Dinge hießen „Fonds“ (25. Dezember 2026)
+
+Das Börsenspiel benutzte dasselbe Wort für zwei völlig verschiedene Sachen:
+
+* **Fonds als Wertpapier** – ETFs und klassische Investmentfonds, an einer Börse zu kaufen.
+* **Fonds im Spiel** – ein aufgehobenes Schnell-Training, ein selbst zusammengestellter Korb aus
+  Q-Lernern. Besitzt nichts, handelt nicht.
+
+Ein Nutzer wollte das Erste und landete beim Zweiten; die Suche nach dem Reiter und dem Kaufknopf
+hat über eine Stunde gekostet, und zwei Fehlersuchen gingen in die falsche Richtung.
+
+**Das Erste ging schon immer.** `Suchtypen` in `BoersenKurse.cs` lässt `ETF` und `MUTUALFUND` seit
+jeher durch, `SymbolMuster` erlaubt Kürzel wie `0P00000G7B.F`, und drei der Schnellwahl-Knöpfe
+waren bereits ETFs. Nachgemessen am 25.12.2026: Die Suche findet Fonds über den Namen **und über
+die ISIN** (`IE00B4L5Y983` → `IWDA.L`). Es fehlte **kein Stück Technik** – es fehlte das Wort.
+In der Suchzeile stand „Aktie, ETF, Krypto“, und „Fonds“ war vom Reiter belegt.
+
+**Geändert:** Die Suchzeile nennt Fonds beim Namen, die leere Handeln-Ansicht erklärt den
+Unterschied, die Schnellwahl hat vier Fonds-Knöpfe vorn (drei ETFs, ein Investmentfonds), und der
+Reiter heißt **„Eigene Fonds“** – mit einem Satz gleich oben, der auf „Handeln“ verweist.
+
+**Merke:** Wenn eine Funktion da ist und trotzdem niemand sie findet, zuerst die Wörter prüfen,
+nicht den Code. Und kein Wort für zwei Dinge vergeben, von denen der Nutzer eines erwartet.
+
+
 ## Wo etwas Erwartetes fehlt, muss stehen warum (25. Dezember 2026)
 
 Ein Fonds lässt sich nur kaufen, wenn er im **Tagestakt** gerechnet wurde – ein Agent im laufenden

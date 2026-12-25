@@ -33,12 +33,16 @@
     const f = liste();
     el.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Fonds</h2>
+      <div class="panel-head"><h2>Eigene Fonds</h2>
         <span class="muted">${f.length} aufgehoben</span></div>
-      <p class="muted" style="margin:0 0 10px">Ein <b>Fonds</b> ist das Kaufverhalten, das im
+      <p class="muted" style="margin:0 0 10px"><b>Du suchst Fonds zum Kaufen?</b> Die gibt es unter
+        <b>Handeln</b>: Fonds und ETFs werden dort gehandelt wie eine Aktie, gesucht nach Namen
+        („MSCI World“, „DWS Top Dividende“) oder nach ISIN. Dieser Reiter ist etwas anderes.</p>
+      <p class="muted" style="margin:0 0 10px">Ein <b>eigener Fonds</b> ist das Kaufverhalten, das im
         <b>Schnell-Training</b> herausgekommen ist – aufgehoben, durchnummeriert und vergleichbar. Er hält fest,
         welche Wertpapiere zusammen trainiert wurden, welche Einstellung jeder Lerner bekam, nach welcher Regel
-        umgeschichtet wurde und was im Prüfteil dabei herauskam.</p>
+        umgeschichtet wurde und was im Prüfteil dabei herauskam. An einer Börse gibt es ihn nicht – du hast ihn
+        selbst zusammengestellt.</p>
       <p class="muted" style="margin:0"><b>Ein Fonds handelt nicht.</b> Er besitzt nichts und kauft nichts – er
         ist eine Aufzeichnung. Mit „Agenten anlegen“ wird daraus Wirklichkeit: ein Agent je Wertpapier, und auch
         der macht erst einmal nur Vorschläge.</p>

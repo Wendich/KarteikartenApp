@@ -34,7 +34,7 @@
        Hinweis. Ein Nutzer hat genau danach gesucht. Sie stehen deshalb jetzt von Anfang an da;
        ausgeblendet werden sie nur noch, wenn der Server die Fähigkeit wirklich nicht meldet. -->
   <button data-view="autosaetze" id="autoSaetzeTab">Auto-Sätze</button>
-  <button data-view="fonds" id="fondsTab">Fonds <span class="badge" id="fondsCount"></span></button>
+  <button data-view="fonds" id="fondsTab" title="Aufgehobene Schnell-Trainings – nicht zu verwechseln mit Fonds als Wertpapier, die unter „Handeln“ gekauft werden">Eigene Fonds <span class="badge" id="fondsCount"></span></button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
@@ -80,12 +80,19 @@
       <button type="button" class="btn ghost small" id="btnBack" title="Zurück zum vorherigen Menü (auch mit der Esc-Taste)">← Zurück</button>
     </div>
     <div class="search-box">
-      <input id="search" type="search" placeholder="Aktie, ETF, Krypto suchen – Name, Kürzel oder ISIN (z. B. „MSCI World“, „SAP“, „IE00B4L5Y983“)" autocomplete="off">
+      <input id="search" type="search" placeholder="Aktie, Fonds, ETF, Krypto suchen – Name, Kürzel oder ISIN (z. B. „MSCI World“, „DWS Top Dividende“, „SAP“, „IE00B4L5Y983“)" autocomplete="off">
       <div class="search-results" id="searchResults"></div>
     </div>
 
     <div id="tradeEmpty" class="empty">
       <h3>Wertpapier suchen</h3>
+      <p><b>Fonds und ETFs gehören dazu</b> und werden gehandelt wie eine Aktie – such einfach nach dem
+      Namen („MSCI World“, „DWS Top Dividende“) oder nach der <b>ISIN</b> („IE00B4L5Y983“). Auch
+      klassische Investmentfonds sind dabei; die haben Kürzel wie <code>0P00000G7B.F</code>, die man
+      nicht kennen muss – die Suche findet sie über den Namen.</p>
+      <p class="muted">Nicht zu verwechseln mit dem Reiter <b>„Eigene Fonds“</b>: Dort liegen deine
+      aufgehobenen Schnell-Trainings, also selbst zusammengestellte Körbe aus Q-Lernern. Das sind keine
+      Wertpapiere, die es an einer Börse zu kaufen gäbe.</p>
       <p>Tipp: Für Xetra-Kurse in Euro Symbole mit <b>.DE</b> wählen (z. B. <code>EUNL.DE</code> für MSCI World, <code>SAP.DE</code>).<br>
       US-Aktien (z. B. <code>AAPL</code>) werden in USD gehandelt und automatisch umgerechnet.</p>
       <div class="chips" id="quickPicks"></div>

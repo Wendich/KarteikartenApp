@@ -475,7 +475,11 @@ function renderSearch() {
 }
 function pick(sym) { $('#searchResults').innerHTML = ''; $('#search').value = ''; openSymbol(sym); }
 
-const QUICK = [['EUNL.DE', 'MSCI World'], ['VWCE.DE', 'FTSE All-World'], ['SXR8.DE', 'S&P 500'], ['SAP.DE', 'SAP'], ['SIE.DE', 'Siemens'], ['ALV.DE', 'Allianz'], ['RHM.DE', 'Rheinmetall'], ['AAPL', 'Apple'], ['NVDA', 'Nvidia'], ['MSFT', 'Microsoft'], ['TSLA', 'Tesla'], ['BTC-EUR', 'Bitcoin']];
+// Die ersten vier sind Fonds – drei ETFs und ein klassischer Investmentfonds. Sie stehen vorn und
+// heißen hier ausdrücklich „Fonds“, weil ein Nutzer lange gesucht hat, wo man Fonds kauft: Das Wort
+// war im Spiel vom Reiter „Eigene Fonds“ belegt (aufgehobene Trainings), und in der Suchzeile stand
+// nur „Aktie, ETF, Krypto“. Gehandelt werden sie wie jede Aktie, es brauchte nie etwas Eigenes.
+const QUICK = [['EUNL.DE', 'Fonds: MSCI World'], ['VWCE.DE', 'Fonds: FTSE All-World'], ['SXR8.DE', 'Fonds: S&P 500'], ['0P00000G7B.F', 'Fonds: DWS Top Dividende'], ['SAP.DE', 'SAP'], ['SIE.DE', 'Siemens'], ['ALV.DE', 'Allianz'], ['RHM.DE', 'Rheinmetall'], ['AAPL', 'Apple'], ['NVDA', 'Nvidia'], ['MSFT', 'Microsoft'], ['TSLA', 'Tesla'], ['BTC-EUR', 'Bitcoin']];
 $('#quickPicks').innerHTML = QUICK.map(([s, n]) => `<button class="chip" data-s="${s}">${n}</button>`).join('');
 $$('#quickPicks .chip').forEach(c => c.onclick = () => openSymbol(c.dataset.s));
 
