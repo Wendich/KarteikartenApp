@@ -197,7 +197,7 @@
       <div class="panel-head"><h2>Im Vergleich</h2><span class="muted">nach dem Prüfteil</span></div>
       <div class="table-wrap"><table class="tbl">
         <tr><th>Fonds</th><th>Wertpapiere</th><th class="r">Prüfteil</th><th class="r">nur halten</th>
-          <th class="r">Unterschied</th><th class="r">Rückschlag</th></tr>
+          <th class="r">Unterschied</th><th class="r">Rückschlag</th><th></th></tr>
         ${mit.map((x, i) => `<tr${i === 0 ? ' class="gewaehlt"' : ''}>
           <td><b>${esc(x.name)}</b>${i === 0 ? ' ✓' : ''}<br>
             <span class="muted">${esc(x.taktName || x.takt)}${x.umschichtungName
@@ -209,7 +209,9 @@
           <td class="r ${klasse(x.pruefung.haltenErtrag)}">${proz(x.pruefung.haltenErtrag)}</td>
           <td class="r ${klasse(x.pruefung.ertrag - x.pruefung.haltenErtrag)}">
             ${proz(x.pruefung.ertrag - x.pruefung.haltenErtrag)}</td>
-          <td class="r">${p1(x.pruefung.rueckschlag)} %</td></tr>`).join('')}
+          <td class="r">${p1(x.pruefung.rueckschlag)} %</td>
+          <td class="r"><button class="btn ghost small" data-fo-weg="${esc(x.id)}"
+            title="Diesen Fonds löschen">✕</button></td></tr>`).join('')}
       </table></div>
       <small class="hint">Sortiert nach dem <b>Unterschied zum Halten</b>, nicht nach dem Ertrag: Ein Fonds, der
         20 Prozent macht, während seine Papiere von allein 30 Prozent gestiegen sind, hat nichts geleistet.
@@ -405,9 +407,17 @@
     // Beim Sortieren nach Wertsteigerung sagt die Karte, WELCHE Zahl sie an diese Stelle gebracht
     // hat – echter Gewinn oder Rückrechnung. Ohne das stünden beide wortlos untereinander.
     const w = foSortierung === 'wert' ? wertsteigerung(f) : null;
+    // Das Löschkreuz steht OBEN in der Karte, nicht nur unten in der Knopfzeile. Dort war es zwar
+    // immer schon, aber hinter dem ganzen Kaufbogen und hinter bis zu sechs „Auto-Sätze“-Knöpfen –
+    // bei einem Korb aus sechs Papieren musste man dafür an der halben Seite vorbeiscrollen.
+    const laeuftJetzt = !!f.laeuft || (f.agentIds || []).length > 0;
     return `<div class="panel" id="fonds-${esc(f.id)}">
       <div class="panel-head"><h2>${esc(f.name)}</h2>
-        <span class="muted">${f.art === 'korb' ? 'Korb aus ' + papiere.length + ' Wertpapieren' : 'Ein Wertpapier'}
+        <button class="btn ghost small" data-fo-weg="${esc(f.id)}" style="margin-left:auto"
+          title="${laeuftJetzt
+            ? 'Dieser Fonds läuft – erst anhalten, dann löschen'
+            : 'Diesen Fonds löschen'}">✕ Löschen</button>
+        <span class="muted" style="flex-basis:100%">${f.art === 'korb' ? 'Korb aus ' + papiere.length + ' Wertpapieren' : 'Ein Wertpapier'}
           · Takt ${esc(f.taktName || f.takt)} · angelegt ${dt(f.created, false)}${
           w && w.wert !== null
             ? ` · <b class="${klasse(w.wert)}">${proz(w.wert)}</b> ${
@@ -745,7 +755,22 @@
   async function loeschen(id) {
     const f = alle().find(x => x.id === id);
     if (!f) return;
-    if (!confirm(`${f.name} löschen? Die Nummer wird nicht wieder vergeben.`)) return;
+    const ag = seineAgenten(f);
+    // Einen laufenden Fonds weist der Server ohnehin ab (BoersenSpielFonds.FondsLoeschenAsync) –
+    // er würde seine Agenten als Waisen zurücklassen. Das hier zu sagen, bevor man klickt, ist
+    // besser, als es hinterher als Fehlermeldung zu lesen.
+    if (f.laeuft || ag.length > 0) {
+      toast(`${f.name} läuft noch`,
+        `${ag.length} ${ag.length === 1 ? 'Agent handelt' : 'Agenten handeln'} für ihn. `
+        + 'Halte ihn erst an – dann sind auch seine Agenten weg und er lässt sich löschen.', 'err');
+      return;
+    }
+    if (!confirm(`${f.name} löschen?\n\n`
+      + 'Weg ist dann die Aufzeichnung: welche Wertpapiere zusammen trainiert wurden, welche '
+      + 'Einstellung jeder Lerner bekam und was im Prüfteil herauskam. Die Nummer wird nicht '
+      + 'wieder vergeben.\n\n'
+      + 'Nicht betroffen: dein Depot, dein Geld und alle Agenten, die nicht zu diesem Fonds '
+      + 'gehören. Ein Fonds besitzt nichts.')) return;
     try {
       await api.post('/api/agent/fonds/loeschen', { id });
       await refresh();

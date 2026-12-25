@@ -2389,6 +2389,22 @@ Weitere Entscheidungen:
   Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
 * `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
 
+### Fonds direkt löschen (25. Dezember 2026)
+
+**Vom Nutzer gewünscht.** Den Knopf gab es schon — aber ganz unten in der Karte, hinter dem
+vollständigen Kaufbogen und hinter bis zu sechs „Auto-Sätze“-Knöpfen. Bei einem Korb aus sechs
+Papieren musste man dafür an der halben Seite vorbeiscrollen. Jetzt steht **✕ Löschen** oben rechts
+im Kopf jeder Karte und als ✕ in jeder Zeile der Vergleichstafel; der alte Knopf unten bleibt, wer
+ihn kennt, soll ihn nicht neu suchen.
+
+Zwei Dinge dabei mitgemacht:
+
+* **Ein laufender Fonds wird jetzt vorher abgefangen**, statt erst vom Server zurückgewiesen zu
+  werden. Die Meldung nennt, wie viele Agenten noch für ihn handeln, und sagt, was zu tun ist.
+* **Die Rückfrage sagt, was wirklich verschwindet**: die Aufzeichnung (welche Papiere zusammen
+  trainiert wurden, welche Einstellung jeder Lerner bekam, was im Prüfteil herauskam) — und was
+  nicht: Depot, Geld und alle Agenten, die nicht zu diesem Fonds gehören. Ein Fonds besitzt nichts.
+
 ### „Unterschied fast 95 Prozent im Minus“ nach der ersten DAX-Reihe (25. Dezember 2026)
 
 **Vom Nutzer gemeldet**, gleich nach der ersten Massenabfertigung. Zwei eigene Fehler und eine
