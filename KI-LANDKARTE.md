@@ -2167,37 +2167,35 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 
 ## Zwischenspeicher: warum eine Änderung sofort zu sehen ist (Stand 25. Dezember 2026)
 
-Dateien unter `wwwroot` tragen keine Versionsnummer im Namen – `index.html` lädt schlicht
-`training.js`. Bis zum 25.12.2026 schickte `UseStaticFiles` dafür **kein** `Cache-Control`; ASP.NET
-sendet dann nur ETag und Last-Modified. Cloudflare setzt in dem Fall seine eigene Vorgabe für
-Programmtext ein – **vier Stunden** – und reicht sie als `max-age=14400` an den Browser weiter.
+**Das Börsenspiel hat das längst gelöst, und zwar richtig:**
+`Services/Boerse/BoersenSeite.cs` liefert `wwwroot/boerse/spiel/index.html` nicht roh aus, sondern
+hängt an jede eigene Datei die Prüfsumme ihres Inhalts (`app.js?v=1a2b3c4d…`). Eine geänderte Datei
+ist damit eine neue Adresse und sofort da, ganz gleich, was Zwischenspeicher sonst täten. **Dort
+also nichts von Hand versionieren** – das zerstört nur die Prüfsumme, weil der reguläre Ausdruck in
+`BoersenSeite` nur Verweise *ohne* Anhängsel trifft.
 
-Die Folge war jedes Mal dieselbe und hat schon zweimal Zeit gekostet: Eine Änderung an der
-Oberfläche ging mit dem Merge sofort live, war aber bis zu vier Stunden lang **nicht zu sehen** –
-weder für Besucher noch beim Nachprüfen, ob die Auslieferung angekommen ist. Wer dann mit `curl`
-nachsah, bekam die alte Datei und hielt die Auslieferung für fehlgeschlagen.
+**Für den Rest von `wwwroot` gibt es das nicht.** Eine Seite lädt dort schlicht `vereinfachen.js`;
+ohne `Cache-Control` schickt ASP.NET nur ETag und Last-Modified, und Cloudflare setzt dann seine
+eigene Vorgabe für Programmtext ein. Deshalb setzt `Program.cs` beim letzten `UseStaticFiles`
+(wwwroot) für `.js`, `.css`, `.html`, `.htm` und `.json` ein `public, no-cache`. Das heißt nicht
+„nicht aufheben“, sondern „vor dem Benutzen nachfragen“: Der Browser behält die Datei und schickt
+ihr ETag mit; ist sie unverändert, kommt ein 304 ohne Inhalt zurück.
 
-**Jetzt:** `Program.cs` setzt beim letzten `UseStaticFiles` (wwwroot) eine Regel nach Endung –
-`.js`, `.css`, `.html`, `.htm`, `.json` bekommen `public, no-cache`, alles andere
-`public, max-age=2592000` (30 Tage). `no-cache` heißt nicht „nicht aufheben“, sondern „vor dem
-Benutzen nachfragen“: Der Browser behält die Datei und schickt ihr ETag mit; ist sie unverändert,
-kommt ein 304 ohne Inhalt zurück. Bilder, Schriften und Töne bleiben lange liegen – die ändern sich
-nicht unter demselben Namen.
+Alles andere bleibt **ohne** eigene Kopfzeile, also wie immer. Eine pauschale Dauer wäre falsch:
+Unter `wwwroot/uploads` liegen Bilder, die Nutzer selbst austauschen, und die hingen dann fest.
 
 **Cloudflare muss mitspielen, und tut es seit dem 25.12.2026.** Die Kopfzeile des Servers allein
 genügte nicht: Im Cloudflare-Konto überschrieb **Caching → Configuration → Browser Cache TTL** sie
 mit vier Stunden. Diese Einstellung steht jetzt auf **„Respect Existing Headers“**. Nachgemessen am
 selben Tag: `curl -I` auf eine `.js` liefert `cache-control: public, no-cache`, und eine Rückfrage
-mit `If-None-Match` beantwortet der Server mit **304** ohne Inhalt. Es braucht deshalb **keine**
-Versionsnummern an den `<script>`-Adressen; die am 25.12.2026 vorübergehend eingesetzten `?v=` sind
-wieder weg.
-
-Wer diese Einstellung im Cloudflare-Konto wieder zurückdreht, bekommt das alte Verhalten zurück –
-dann ist jede Änderung an der Oberfläche bis zu vier Stunden lang unsichtbar.
+mit `If-None-Match` beantwortet der Server mit **304** ohne Inhalt. Wer die Einstellung wieder
+zurückdreht, bekommt das alte Verhalten zurück.
 
 **Merke beim Prüfen nach einer Auslieferung:** `curl` auf `https://blueprinthub.org/…` geht über
-Cloudflare. `cf-cache-status: HIT` in den Kopfzeilen heißt, dass die Antwort aus dem
-Zwischenspeicher kommt und über den neuen Stand nichts aussagt – dann die Datei auf der Platte
+Cloudflare; `cf-cache-status: HIT` heißt, die Antwort kommt aus dem Zwischenspeicher und sagt über
+den neuen Stand nichts. Beim Börsenspiel kommt dazu, dass der Browser die Datei **nie** unter der
+schlichten Adresse holt, sondern unter `…?v=<Prüfsumme>` – eine veraltete Antwort auf
+`training.js` ohne Anhängsel bedeutet dort also gar nichts. Im Zweifel die Datei auf der Platte
 ansehen (`KI-Ordner/Karteikarten App/Karteikarten WebApp/wwwroot/…`), die ist sofort live.
 
 

@@ -797,12 +797,12 @@
 
 <div class="modal-bg hidden" id="modalBg"><div class="modal" id="modal"></div></div>
 <div class="toasts" id="toasts"></div>
-<!-- Ohne Versionsnummer, und das ist in Ordnung: Der Server schickt für diese Dateien
-     „Cache-Control: public, no-cache“ (Program.cs, UseStaticFiles für wwwroot) – „vor dem
-     Benutzen nachfragen“ –, und Cloudflare reicht das seit dem 25.12.2026 unverändert weiter
-     (Browser Cache TTL steht dort auf „Respect Existing Headers“). Der Browser behält die Datei
-     und bekommt auf die Rückfrage ein 304, wenn sich nichts geändert hat. Eine Änderung hier ist
-     damit sofort zu sehen, ohne dass irgendwo eine Zahl hochgezählt werden muss. -->
+<!-- Hier steht absichtlich keine Versionsnummer: Services/Boerse/BoersenSeite.cs liefert diese
+     Seite nicht roh aus, sondern hängt an jeden Verweis die Prüfsumme der Datei
+     (app.js?v=1a2b3c4d…). Eine geänderte Datei ist damit von selbst eine neue Adresse.
+
+     Wer hier von Hand ein „?v=…“ einträgt, macht es damit kaputt: Der reguläre Ausdruck in
+     BoersenSeite trifft nur Verweise ohne Anhängsel und lässt den eigenen stehen. -->
 <script src="app.js"></script>
 <script src="markt.js"></script>
 <script src="extras.js"></script>
