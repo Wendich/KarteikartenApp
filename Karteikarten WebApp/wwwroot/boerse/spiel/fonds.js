@@ -206,15 +206,19 @@
     }
 
     const belegt = papiere.filter(q => (S?.agents || []).some(a => a.symbol === q.symbol));
+    const belegtHinweis = belegt.length
+      ? `<p class="muted" style="margin:10px 0 0">Für <b>${belegt.map(q => esc(q.symbol)).join(', ')}</b>
+          handelt schon ein Agent. Das steht dem nicht im Weg: Jeder Agent führt seinen eigenen Bestand
+          und verkauft höchstens die eigenen Stücke – keiner kann die des anderen anfassen. Du kaufst
+          also dazu, und im Depot steht beides zusammen in einer Position.</p>`
+      : '';
     const geld = S?.available ?? S?.cash ?? 0;
     const vorschlag = Math.min(Math.round(imMarkt), Math.floor(geld));
     return `<div class="probe-kopf" style="margin-top:14px">
       <b>Diesen Fonds kaufen</b> – für jedes seiner ${papiere.length} Wertpapiere wird ein Agent mit
       genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
       ${papiere.some(q => q.pause > 0) ? 'und Pause nach dem Ausstieg ' : ''}je Papier.
-      ${belegt.length ? `<p class="neg" style="margin:10px 0 0">Für
-        <b>${belegt.map(q => esc(q.symbol)).join(', ')}</b> gibt es schon einen Agenten. Je Wertpapier kann nur
-        einer handeln – lösche ihn im Reiter „KI-Agenten“ oder halte den Fonds an, zu dem er gehört.</p>` : `
+      ${belegtHinweis}
       <div class="row2" style="margin-top:10px">
         <label class="field"><span>Wie viel Geld soll der Fonds bekommen?</span>
           <div class="input-row"><input id="foBetrag-${esc(f.id)}" type="text" inputmode="decimal"
@@ -251,7 +255,7 @@
           Und das Schnell-Training weiß von der Spanne nichts: Seine Zahlen sind ohne sie gerechnet.</small></label>
       <div class="btns" style="margin-top:10px">
         <button class="btn" data-fo-kaufen="${esc(f.id)}">Fonds kaufen</button>
-      </div>`}
+      </div>
     </div>`;
   }
 
@@ -418,8 +422,9 @@
     const schon = (S?.agents || []).filter(a => f.papiere.some(q => q.symbol === a.symbol));
     const frage = `Aus ${f.name} werden ${f.papiere.length} Agenten angelegt – einer je Wertpapier.`
       + (schon.length
-        ? `\n\nAchtung: Für ${schon.map(a => a.symbol).join(', ')} gibt es schon einen Agenten. Je Wertpapier `
-          + 'kann es nur einen geben; diese werden übersprungen.'
+        ? `\n\nFür ${[...new Set(schon.map(a => a.symbol))].join(', ')} gibt es schon einen Agenten. Das `
+          + 'geht: Jeder führt seinen eigenen Bestand und verkauft höchstens die eigenen Stücke. Es werden '
+          + 'also zusätzliche Agenten, keine Ersatz-Agenten.'
         : '')
       + '\n\nSie machen zunächst nur Vorschläge und handeln nichts von allein.';
     if (!confirm(frage)) return;
@@ -427,7 +432,6 @@
     let gemacht = 0;
     const fehler = [];
     for (const q of f.papiere) {
-      if (schon.some(a => a.symbol === q.symbol)) continue;
       try {
         await api.post('/api/agent', {
           symbol: q.symbol,

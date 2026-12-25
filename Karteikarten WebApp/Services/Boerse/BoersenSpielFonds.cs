@@ -232,13 +232,11 @@ public sealed partial class BoersenSpiel
             var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
             if (f.Laeuft) throw new BoersenFehler($"{f.Name} läuft schon");
 
-            // Je Wertpapier kann es nur einen Agenten geben. Lieber gar nicht starten als halb:
-            // sonst steht ein Fonds im System, dem die Hälfte seiner Papiere fehlt.
-            var belegt = vorbereitet.Where(x => s.Agents.Any(a => a.Symbol == x.P.Symbol)).Select(x => x.P.Symbol).ToList();
-            if (belegt.Count > 0)
-                throw new BoersenFehler($"Für {string.Join(", ", belegt)} gibt es schon einen Agenten. "
-                    + "Je Wertpapier kann nur einer handeln – lösche ihn im Reiter „KI-Agenten“ oder "
-                    + "halte den Fonds an, zu dem er gehört.");
+            // Früher stand hier: Je Wertpapier nur ein Agent. Das war ein Geländer, keine
+            // Notwendigkeit – der Motor rechnet längst je Agent. Beim Verkauf gilt
+            // Math.Min(eigene Stücke, frei im Depot): Ein Agent kann die Stücke eines anderen gar
+            // nicht anfassen, weil seine eigene HeldQty die Obergrenze ist. Zwei Fonds dürfen sich
+            // deshalb dasselbe Papier teilen, und derselbe Fonds darf zweimal laufen.
             if (s.Agents.Count + vorbereitet.Count > MaxAgenten)
                 throw new BoersenFehler($"Das würden {s.Agents.Count + vorbereitet.Count} Agenten – "
                     + $"erlaubt sind {MaxAgenten}. Halte einen anderen Fonds an oder lösche Agenten.");

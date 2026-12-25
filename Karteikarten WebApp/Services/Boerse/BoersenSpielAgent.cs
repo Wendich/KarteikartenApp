@@ -64,7 +64,11 @@ public sealed partial class BoersenSpiel
         catch (BoersenFehler) { return BoersenTakt.Lesen("1d"); }
     }
 
-    private const int MaxAgenten = 10;
+    // Seit mehrere Agenten dasselbe Papier haben dürfen, wird die Grenze schneller erreicht: Ein
+    // Korb aus fünf Papieren zweimal gekauft sind schon zehn. Das Lernen kostet je Agent rund eine
+    // halbe Sekunde pro Stunde, dreißig sind also keine Last – aber eine Grenze muss es geben,
+    // sonst legt ein Fehlklick in einer Schleife beliebig viele an.
+    private const int MaxAgenten = 30;
     private const int MaxAgentLog = 40;
     /// <summary>So lange gilt ein Vorschlag, danach ist der Kurs ein anderer.</summary>
     private const double VorschlagGueltig = 30 * 60;
@@ -368,8 +372,11 @@ public sealed partial class BoersenSpiel
             if (id is null)
             {
                 if (s.Agents.Count >= MaxAgenten) throw new BoersenFehler($"Höchstens {MaxAgenten} Agenten");
-                if (s.Agents.Any(x => x.Symbol == sym))
-                    throw new BoersenFehler("Für dieses Wertpapier gibt es schon einen Agenten");
+                // Mehrere Agenten auf demselben Papier sind erlaubt (seit 25.12.2026). Jeder führt
+                // seinen eigenen Bestand, und verkaufen darf er höchstens die eigenen Stücke –
+                // siehe die Verkaufsbuchung weiter unten. Gesagt wird es trotzdem, damit niemand
+                // aus Versehen einen zweiten anlegt, wo er den ersten ändern wollte.
+                var schon = s.Agents.Count(x => x.Symbol == sym);
                 agent = new BoersenAgent
                 {
                     Id = NeueId(), Symbol = sym!, Name = name!, Currency = waehrung,
@@ -377,7 +384,8 @@ public sealed partial class BoersenSpiel
                     Takt = taktWunsch ?? "",
                 };
                 s.Agents.Add(agent);
-                AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt");
+                AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
+                    + (schon > 0 ? $" – er ist der {schon + 1}. Agent auf {sym} und führt seinen eigenen Bestand" : ""));
                 if (agent.Art == "q")
                     AgentNotiz(agent, "info", "Betriebsart: Q-Lerner entscheidet"
                         + (regeln is { Count: > 0 } ? " – mit Verkaufssätzen als Notbremse" : " – ohne Notbremse"));

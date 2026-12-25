@@ -263,6 +263,79 @@ function lineChart(el, pts, opt = {}) {
 }
 
 /* ───────── Depot ───────── */
+/* ───────── Was im Depot zu welchem Fonds gehört ─────────
+   Ein Fonds besitzt nichts: Seine Agenten kaufen auf deinen Namen, und im Depot steht eine
+   Position je Wertpapier – egal, wie viele Agenten daran beteiligt sind. Wer zwei Fonds auf
+   dasselbe Papier laufen lässt (seit 25.12.2026 erlaubt), sieht dort trotzdem eine Zeile.
+
+   Diese Zeilen sagen, welcher Teil davon zu welchem Fonds gehört. Gezählt wird, was seine Agenten
+   selbst führen (heldQty, heldCost) – das ist genau, denn jeder Agent weiß, was er gekauft und
+   bezahlt hat. Ein eigener Kurs für „Fonds 1“ wird **nicht** erfunden: Der Wert ist die Summe der
+   Stücke zum jeweiligen Börsenkurs, nichts anderes. */
+const FONDS_OFFEN = new Set((() => {
+  try { return JSON.parse(localStorage.getItem('boerse-fonds-offen') || '[]'); } catch { return []; }
+})());
+
+function fondsBestandZeilen() {
+  const laufen = (S?.fonds || []).filter(f => f.laeuft);
+  if (!laufen.length) return '';
+  const kurs = sym => (S?.positions || []).find(p => p.symbol === sym)?.quote?.price ?? null;
+  const gesamt = S?.positionsValue || 0;
+
+  return laufen.map(f => {
+    const ag = (S?.agents || []).filter(a => a.fondsId === f.id);
+    // Je Wertpapier zusammenzählen: Ein Fonds kann mehrere Agenten auf demselben Papier haben.
+    const je = new Map();
+    for (const a of ag) {
+      if (!(a.heldQty > 1e-9)) continue;
+      const v = je.get(a.symbol) || { name: a.name, qty: 0, cost: 0 };
+      v.qty += a.heldQty; v.cost += a.heldCost || 0;
+      je.set(a.symbol, v);
+    }
+    const stuecke = [...je.entries()];
+    const wert = stuecke.reduce((su, [sym, v]) => su + (kurs(sym) != null ? v.qty * kurs(sym) : 0), 0);
+    const einstand = stuecke.reduce((su, [, v]) => su + v.cost, 0);
+    const gv = wert - einstand;
+    const offen = FONDS_OFFEN.has(f.id);
+    const anteil = gesamt > 0 ? (wert / gesamt) * 100 : 0;
+
+    const kopf = `<tr class="click fonds-zeile" data-fbestand="${esc(f.id)}"
+        title="Anklicken: die Wertpapiere dieses Fonds ein- und ausklappen">
+      <td><div class="name">${offen ? '▾' : '▸'} ${esc(f.name)}</div>
+        <div class="sub">Eigener Fonds · ${ag.length} Agent${ag.length === 1 ? '' : 'en'} ·
+          ${stuecke.length} von ${(f.papiere || []).length} Papieren gekauft</div></td>
+      <td class="r muted">–</td>
+      <td class="r muted">–</td>
+      <td class="r muted">–</td>
+      <td class="r"><b>${money(wert)}</b></td>
+      <td><span class="weight"><i style="width:${Math.min(100, anteil).toFixed(1)}%"></i></span>${nf(1, 1).format(anteil)} %</td>
+      <td class="r ${cls(gv)}">${signed(gv)}<div class="sub ${cls(gv)}">${
+        einstand > 0 ? pct((gv / einstand) * 100) : '–'}</div></td>
+      <td></td></tr>`;
+
+    if (!offen) return kopf;
+    const unten = stuecke.length
+      ? stuecke.map(([sym, v]) => {
+        const k = kurs(sym);
+        const w = k != null ? v.qty * k : 0;
+        const g = w - v.cost;
+        return `<tr class="click fonds-unter" data-sym="${esc(sym)}">
+          <td style="padding-left:28px"><div class="name">${esc(v.name || sym)}</div>
+            <div class="sub">${esc(sym)} · gehört zu ${esc(f.name)}</div></td>
+          <td class="r">${qf(v.qty)}</td>
+          <td class="r">${money(v.qty > 0 ? v.cost / v.qty : 0)}</td>
+          <td class="r">${k == null ? '–' : px(k)}</td>
+          <td class="r">${money(w)}</td>
+          <td class="muted">–</td>
+          <td class="r ${cls(g)}">${signed(g)}</td>
+          <td></td></tr>`;
+      }).join('')
+      : `<tr class="fonds-unter"><td colspan="8" class="muted" style="padding-left:28px">
+          Noch nichts gekauft – die Agenten warten auf ein Kaufsignal ihrer Lerner.</td></tr>`;
+    return kopf + unten;
+  }).join('');
+}
+
 function renderOverview() {
   const c = [
     ['Gesamtwert', money(S.total), `Depot ${money(S.positionsValue)} · Cash ${money(S.cash)}`],
@@ -280,6 +353,7 @@ function renderOverview() {
   lineChart($('#histChart'), h, { fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(base()), color: S.pnl >= 0 ? 'var(--green)' : 'var(--red)', empty: 'Der Verlauf wird alle 5 Minuten aufgezeichnet' });
 
   $('#posInfo').textContent = S.positions.length ? `${S.positions.length} Position${S.positions.length > 1 ? 'en' : ''}` : '';
+
   const rows = S.positions.map(p => {
     const q = p.quote || {};
     return `<tr class="click" data-sym="${esc(p.symbol)}">
@@ -293,9 +367,16 @@ function renderOverview() {
       <td><div class="acts"><button class="btn small buy" data-act="buy">Kaufen</button><button class="btn small sell" data-act="sell">Verkaufen</button></div></td>
     </tr>`;
   }).join('');
-  $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>` +
-    (rows || `<tr class="empty-row"><td colspan="8">Noch keine Positionen – unter „Handeln“ das erste Wertpapier kaufen.</td></tr>`);
+  $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>`
+    + fondsBestandZeilen()
+    + (rows || `<tr class="empty-row"><td colspan="8">Noch keine Positionen – unter „Handeln“ das erste Wertpapier kaufen.</td></tr>`);
   bindSymRows('#posTable');
+  $$('#posTable tr[data-fbestand]').forEach(tr => tr.onclick = () => {
+    const id = tr.dataset.fbestand;
+    if (FONDS_OFFEN.has(id)) FONDS_OFFEN.delete(id); else FONDS_OFFEN.add(id);
+    try { localStorage.setItem('boerse-fonds-offen', JSON.stringify([...FONDS_OFFEN])); } catch { /* egal */ }
+    renderOverview();
+  });
   fondsZeile();
 }
 

@@ -410,3 +410,10 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 @media (max-width: 560px) {
   .firma-zeit li { grid-template-columns: 4.6rem 1.2rem 1fr; }
 }
+
+/* Fondszeilen im Depot: die Kopfzeile eines Fonds und die Wertpapiere darunter.
+   Der Kopf ist abgesetzt, damit man sieht, dass er keine eigene Position ist, sondern
+   zusammenfasst, was von den Positionen darüber zu diesem Fonds gehört. */
+.tbl tr.fonds-zeile > td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.tbl tr.fonds-zeile .name { font-weight: 600; }
+.tbl tr.fonds-unter > td { background: color-mix(in srgb, var(--accent) 3%, transparent); font-size: .95em; }

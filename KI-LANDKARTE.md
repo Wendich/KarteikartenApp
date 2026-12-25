@@ -2165,6 +2165,22 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Mehrere Agenten auf demselben Wertpapier (25. Dezember 2026)
+
+„Je Wertpapier kann nur einer handeln“ war ein **Geländer, keine Notwendigkeit**. Der Motor rechnet
+längst je Agent: Beim Verkauf gilt `Math.Min(eigene Stücke, frei im Depot)` – `a.HeldQty` ist die
+Obergrenze, ein Agent kann die Stücke eines anderen gar nicht anfassen. Entfernt an vier Stellen
+(`BoersenSpielAgent.cs`, `BoersenSpielFonds.cs`, zweimal `fonds.js`); aus der Fehlermeldung wurde
+ein Hinweis, damit niemand aus Versehen einen zweiten anlegt, wo er den ersten ändern wollte.
+`MaxAgenten` von 10 auf 30, weil ein Korb aus fünf Papieren zweimal gekauft schon zehn sind.
+
+**Im Depot** fasst `fondsBestandZeilen()` zusammen, welcher Teil einer Position zu welchem Fonds
+gehört – zum Aufklappen, Zustand in `localStorage` unter `boerse-fonds-offen`. Gezählt wird, was
+die Agenten selbst führen (`heldQty`, `heldCost`), **nicht** geschätzt: Jeder Agent weiß, was er
+gekauft und bezahlt hat. Ein eigener Kurs für „Fonds 1“ wird nicht erfunden; der Wert ist die Summe
+der Stücke zum jeweiligen Börsenkurs.
+
+
 ## Eigene Fonds kauft man unter „Handeln“ (25. Dezember 2026)
 
 Ein Suchtreffer unter „Handeln“ muss zum Kaufen führen – bei einer Aktie wie bei einem eigenen
