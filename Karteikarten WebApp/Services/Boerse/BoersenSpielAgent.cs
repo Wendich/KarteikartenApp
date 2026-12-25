@@ -102,9 +102,21 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Die Gebühr als Anteil eines Handels – so lernt der Q-Lerner mit deinen Gebühren.</summary>
-    private static double GebuehrAnteil(BoersenStand s)
+    /// <summary>
+    /// Die Gebühr als Anteil eines Handels – mit dieser Zahl lernt der Q-Lerner, dass Hin und Her
+    /// Geld kostet.
+    ///
+    /// <paramref name="betrag"/> muss der <b>wirkliche Einsatz je Stufe</b> sein. Vorher stand hier
+    /// ein fester Probebetrag von 1000: Bei einem Korb aus fünf Papieren mit 10.000 Einsatz sind die
+    /// Stufen aber nur 500 groß, eine feste Gebühr von 1 kostet dort also 0,2 statt 0,1 Prozent. Der
+    /// Lerner hielt Handeln damit für halb so teuer, wie es ist, und handelte gemessen doppelt so
+    /// oft – bei einer festen Gebühr je Handel ist das genau der Unterschied zwischen Plus und
+    /// Minus. Der Anteil wird bei 5 Prozent gekappt, damit eine winzige Stufe nicht dazu führt,
+    /// dass der Lerner das Handeln ganz verlernt.
+    /// </summary>
+    private static double GebuehrAnteil(BoersenStand s, double betrag)
     {
-        const double probe = 1000;
+        var probe = betrag > 0 ? betrag : 1000;
         return Math.Clamp(Gebuehr(s, probe) / probe, 0, 0.05);
     }
 
@@ -693,7 +705,7 @@ public sealed partial class BoersenSpiel
     {
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
-            double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q)>();
+            double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -706,11 +718,13 @@ public sealed partial class BoersenSpiel
                         a.Art == "q" ? new BoersenQLernen
                         {
                             Lernfenster = a.Q.Lernfenster, Episoden = a.Q.Episoden, NeuAlle = a.Q.NeuAlle,
-                        } : null));
+                        } : null,
+                        // Der Einsatz je Stufe: Damit lernt der Q-Lerner, was ein Handel ihn kostet.
+                        a.Amount));
             }
         if (offen.Count == 0) return;
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -750,7 +764,7 @@ public sealed partial class BoersenSpiel
                 lock (e)
                 {
                     if (e.Stand is not { } st || e.Geloescht) continue;
-                    gebuehr = GebuehrAnteil(st);
+                    gebuehr = GebuehrAnteil(st, einsatzJeStufe);
                 }
                 (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr);
             }

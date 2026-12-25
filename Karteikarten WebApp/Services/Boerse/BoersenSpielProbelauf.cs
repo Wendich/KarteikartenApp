@@ -177,7 +177,7 @@ public sealed partial class BoersenSpiel
         if (art == "q" && (kerzen.Count - beginn) / qNeuAlle > 60)
             qNeuAlle = (int)Math.Ceiling((kerzen.Count - beginn) / 60.0);
         var qDurchgaenge = 0;
-        var qGebuehr = GebuehrAnteil(s);
+        var qGebuehr = GebuehrAnteil(s, betrag);
         var qAktionen = new int[BoersenQAgent.Aktionen];
         var qOhneErfahrung = 0;
         var zuletztGelernt = int.MinValue;

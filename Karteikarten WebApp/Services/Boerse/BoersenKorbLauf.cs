@@ -38,9 +38,10 @@ public static class BoersenKorbLauf
             + "alle etwa gleich schwer im Ergebnis.",
             EigeneToepfe: false, HoechstAnteil: 2.0 / n, NachRuhe: true, NurStaerkster: false),
         new("rotation", "Nur der Stärkste",
-            "Gehalten wird immer nur das Papier mit dem stärksten Lauf der letzten 20 Takte – und auch das nur, "
-            + "wenn sein Lerner kaufen will. Zieht ein anderes vorbei, wird umgeschichtet. Das ist die radikalste "
-            + "Umschichtung und kostet die meisten Gebühren.",
+            "Gekauft wird nur das Papier mit dem stärksten Lauf der letzten 20 Takte, und auch das erst, wenn sein "
+            + "Lerner kaufen will. Gehalten wird es dann, solange er es nicht verkaufen will – oder bis ein anderes "
+            + "Papier deutlich vorbeizieht; dann wird umgeschichtet. Die radikalste Umschichtung: Das ganze Geld "
+            + "steht in einem einzigen Papier.",
             EigeneToepfe: false, HoechstAnteil: 1.0, NachRuhe: false, NurStaerkster: true),
     ];
 
@@ -77,7 +78,7 @@ public static class BoersenKorbLauf
     /// <summary>Was ein Korblauf ergeben hat.</summary>
     public readonly record struct KorbLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen,
-        int Umschichtungen, double[] Beitrag, double[] HaltAnteil, List<double[]> Punkte);
+        int Umschichtungen, double[] Beitrag, double[] HaltAnteil, double ImMarkt, List<double[]> Punkte);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -98,6 +99,15 @@ public static class BoersenKorbLauf
         var stufe = new int[n];
         var beitrag = new double[n];            // realisierter Gewinn/Verlust je Papier
         var haltTakte = new int[n];
+        // In wie vielen Takten überhaupt etwas im Depot lag. Ohne diese Zahl ist ein Ergebnis nicht
+        // zu lesen: Eine Regel, die fast immer in bar liegt, kann weder gewinnen noch verlieren –
+        // ihr Vorsprung in einem fallenden Markt sagt dann nichts über die Regel aus.
+        var imMarktTakte = 0;
+        // Nur für die Rotation: Hat der Lerner eines Papiers verkauft, bleibt es gesperrt, bis er
+        // wieder von sich aus kaufen will. Ohne das wird sein „verkaufen“ im nächsten Takt, in dem
+        // er nur noch „halten“ sagt, sofort wieder als Kaufsignal gelesen – gemessen waren das über
+        // 500 Handel in 800 Takten, praktisch alles Gebühr.
+        var gesperrt = new bool[n];
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, umschichtungen = 0;
 
         if (strat.EigeneToepfe)
@@ -228,13 +238,33 @@ public static class BoersenKorbLauf
             var staerke = new double[n];
             for (var p = 0; p < n; p++)
             {
-                var j = Math.Max(von, i - 20);
+                // Bewusst nicht erst ab „von“: Die Kurse davor gibt es (sie sind der Vorlauf), und
+                // ohne sie wäre der Lauf der ersten 20 Takte eines Abschnitts verfälscht – im
+                // Prüfteil stünde die Umschichtung dann am Anfang auf lauter Nullen.
+                var j = Math.Max(0, i - 20);
                 var alt = papiere[p].Kerzen[j].Close;
                 var neu = papiere[p].Kerzen[i].Close;
                 staerke[p] = alt > 0 && neu > 0 ? neu / alt - 1 : 0;
             }
             var staerkster = 0;
             for (var p = 1; p < n; p++) if (staerke[p] > staerke[staerkster]) staerkster = p;
+
+            // Rotation braucht eine Schwelle, sonst wird aus ihr ein Karussell: Bei fünf Papieren
+            // wechselt die Führung fast in jedem Takt, und jeder Wechsel kostet einen Verkauf und
+            // mehrere Käufe. Gemessen waren das über 500 Handel in 800 Takten und 17 Prozent
+            // Verlust, fast nur aus Gebühren. Umgeschichtet wird deshalb erst, wenn ein anderes
+            // Papier um mehr als zwei gewöhnliche Takt-Bewegungen des gehaltenen vorbeizieht –
+            // kleine Führungswechsel sind Rauschen, kein Grund, das Depot umzubauen.
+            if (strat.NurStaerkster)
+            {
+                var gehalten = -1;
+                for (var p = 0; p < n; p++) if (menge[p] > Eps) { gehalten = p; break; }
+                if (gehalten >= 0 && gehalten != staerkster)
+                {
+                    var schwelle = 2 * Math.Max(0.1, papiere[gehalten].Analyse.SchwankungTakt) / 100;
+                    if (staerke[staerkster] - staerke[gehalten] <= schwelle) staerkster = gehalten;
+                }
+            }
 
             // ── 4. Verkaufen ──
             for (var p = 0; p < n; p++)
@@ -249,7 +279,11 @@ public static class BoersenKorbLauf
                     umschichtungen++;
                     continue;
                 }
-                if (will[p] == 2) Verkaufen(p, i, verkaufAnteil);
+                if (will[p] == 2)
+                {
+                    Verkaufen(p, i, verkaufAnteil);
+                    if (strat.NurStaerkster) gesperrt[p] = true;
+                }
             }
 
             // ── 5. Kaufen, in der Reihenfolge der Stärke ──
@@ -257,12 +291,28 @@ public static class BoersenKorbLauf
             var wertJetzt = Wert(i);
             foreach (var p in reihe)
             {
-                if (will[p] != 1) continue;
-                if (strat.NurStaerkster && p != staerkster) continue;
+                if (will[p] == 1) gesperrt[p] = false;     // ein eigenes Kaufsignal hebt die Sperre auf
+                if (strat.NurStaerkster)
+                {
+                    if (gesperrt[p]) continue;
+                    // Eingestiegen wird wie überall auf ein echtes Kaufsignal (die Sperre oben
+                    // sorgt dafür). Der Unterschied: Danach **bleibt** die Rotation drin, solange
+                    // der Lerner nur „halten“ sagt. Verlangte man in jedem Takt aufs Neue ein
+                    // Kaufsignal genau von dem Papier, das gerade das stärkste ist, träfe beides
+                    // fast nie zusammen – gemessen lag die Regel dann 97 bis 99 Prozent der Zeit in
+                    // bar und konnte weder gewinnen noch verlieren. In einem fallenden Lernteil
+                    // gewann sie trotzdem die Auswahl, weil Nichtstun dort am wenigsten kostet;
+                    // genau dieses irreführende Ergebnis hat ein Nutzer gemeldet.
+                    if (p != staerkster || will[p] == 2) continue;
+                    if (menge[p] <= Eps && will[p] != 1) continue;   // Einstieg nur auf Kaufsignal
+                }
+                else if (will[p] != 1) continue;
                 Kaufen(p, i, wertJetzt);
             }
 
-            for (var p = 0; p < n; p++) if (menge[p] > Eps) haltTakte[p]++;
+            var irgendwas = false;
+            for (var p = 0; p < n; p++) if (menge[p] > Eps) { haltTakte[p]++; irgendwas = true; }
+            if (irgendwas) imMarktTakte++;
 
             var wert = Wert(i);
             if (wert > spitze) spitze = wert;
@@ -283,7 +333,8 @@ public static class BoersenKorbLauf
         }
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
-            beitrag, [.. haltAnteilRechnen(haltTakte, takte)], punkte);
+            beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
+            punkte);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {

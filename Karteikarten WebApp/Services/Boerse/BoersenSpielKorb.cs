@@ -157,7 +157,7 @@ public sealed partial class BoersenSpiel
         // ── 4. Die Tabellen einmal entlang der Zeitachse mitschieben und aufheben ──
         // Sie hängen nur an den Kursen. Jede Strategie greift danach auf dieselben Schnappschüsse zu –
         // sonst würde jede Strategie alles noch einmal lernen.
-        var gebuehrAnteil = GebuehrAnteil(s);
+        var gebuehrAnteil = GebuehrAnteil(s, teilEinsatz);
         Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
         {
             var takte = achse.Length - beginn;
@@ -196,13 +196,19 @@ public sealed partial class BoersenSpiel
         var pruefHalten = Proz(pruef.Halten, start);
 
         string? warnung = null;
+        if (laeufe[besteStrat].ImMarkt < 25)
+            warnung = $"Diese Regel lag im Lernteil nur {Fmt(laeufe[besteStrat].ImMarkt, 0)} Prozent der Zeit "
+                + "überhaupt im Markt – den Rest der Zeit lag das Geld in bar. In einem fallenden Abschnitt gewinnt "
+                + "Nichtstun fast immer, über die Regel selbst sagt das dann wenig. Schau in der Tabelle unten auf "
+                + "die Spalte „im Markt“: Liegen alle Regeln niedrig, wollten die Lerner schlicht kaum kaufen – "
+                + "dann hilft kein Umschichten, sondern ein gröberer Takt oder ein anderes Wertpapier. ";
         if (pruefErtrag < 0 && lernErtrag > 0)
-            warnung = "Im geprüften Teil hat diese Umschichtung Geld verloren, obwohl sie im Lernteil vorn lag. "
+            warnung += "Im geprüften Teil hat diese Umschichtung Geld verloren, obwohl sie im Lernteil vorn lag. "
                 + "Das ist das übliche Zeichen dafür, dass sie zur Vergangenheit passt und nicht zur Zukunft.";
         else if (lernErtrag - pruefErtrag > 30)
-            warnung = "Der geprüfte Teil fällt deutlich schwächer aus als der Lernteil – mit Vorsicht genießen.";
+            warnung += "Der geprüfte Teil fällt deutlich schwächer aus als der Lernteil – mit Vorsicht genießen.";
         else if (pruefErtrag < pruefHalten)
-            warnung = "Im geprüften Teil wäre es besser gewesen, den Korb einfach gleich verteilt zu kaufen und "
+            warnung += "Im geprüften Teil wäre es besser gewesen, den Korb einfach gleich verteilt zu kaufen und "
                 + "liegen zu lassen. Das Umschichten hat hier nur Gebühren gekostet.";
         if (strategien[besteStrat].Id == "getrennt")
             warnung = (warnung is null ? "" : warnung + " ")
@@ -246,6 +252,7 @@ public sealed partial class BoersenSpiel
                 rueckschlag = laeufe[i].Rueckschlag,
                 handel = laeufe[i].Kaeufe + laeufe[i].Verkaeufe,
                 umschichtungen = laeufe[i].Umschichtungen,
+                imMarkt = laeufe[i].ImMarkt,
                 gewaehlt = i == besteStrat,
             }).OrderByDescending(x => x.ertrag).ToList(),
             gewaehlt = new
@@ -259,7 +266,7 @@ public sealed partial class BoersenSpiel
                 halten = laeufe[besteStrat].Halten, haltenErtrag = Proz(laeufe[besteStrat].Halten, start),
                 rueckschlag = laeufe[besteStrat].Rueckschlag, kaeufe = laeufe[besteStrat].Kaeufe,
                 verkaeufe = laeufe[besteStrat].Verkaeufe, notbremsen = laeufe[besteStrat].Notbremsen,
-                umschichtungen = laeufe[besteStrat].Umschichtungen,
+                umschichtungen = laeufe[besteStrat].Umschichtungen, imMarkt = laeufe[besteStrat].ImMarkt,
             },
             pruefung = new
             {
@@ -267,7 +274,7 @@ public sealed partial class BoersenSpiel
                 halten = pruef.Halten, haltenErtrag = pruefHalten,
                 rueckschlag = pruef.Rueckschlag, kaeufe = pruef.Kaeufe,
                 verkaeufe = pruef.Verkaeufe, notbremsen = pruef.Notbremsen,
-                umschichtungen = pruef.Umschichtungen,
+                umschichtungen = pruef.Umschichtungen, imMarkt = pruef.ImMarkt,
             },
             punkte = pruef.Punkte,
             warnung,

@@ -78,7 +78,7 @@ public sealed partial class BoersenSpiel
         BoersenQLernen q, double start, double einsatz, int stufen, double verlustPct, string typ,
         int maxLernen = 60, double verkaufAnteil = 100, int[]? grund = null)
     {
-        var gebuehrAnteil = GebuehrAnteil(s);
+        var gebuehrAnteil = GebuehrAnteil(s, einsatz);
         var geld = start;
         double menge = 0, kosten = 0;
         var stufe = 0;

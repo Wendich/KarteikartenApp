@@ -59,7 +59,7 @@ public sealed partial class BoersenSpiel
         int[] grund, int von, int bis, BoersenQLernen q, QNutzung[] nutzungen,
         double start, double einsatz, string typ, int maxLernen)
     {
-        var gebuehrAnteil = GebuehrAnteil(s);
+        var gebuehrAnteil = GebuehrAnteil(s, einsatz);
         var anzahl = nutzungen.Length;
         var geld = new double[anzahl];
         var menge = new double[anzahl];

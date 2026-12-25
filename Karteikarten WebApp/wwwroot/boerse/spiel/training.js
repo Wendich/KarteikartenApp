@@ -425,8 +425,11 @@
 
   function korbZeigen(r) {
     const namen = r.papiere.map(x => x.name || x.symbol);
-    const um = a => karte('Umgeschichtet', nf(0).format(a.umschichtungen),
-      a.umschichtungen ? 'Geld von einem Papier ins andere' : 'kein Geld verschoben');
+    const um = a => karte('Im Markt', p1(a.imMarkt) + ' %',
+      a.imMarkt < 25 ? 'der Takte – der Rest lag in bar' : 'der Takte lag etwas im Depot',
+      a.imMarkt < 25 ? 'neg' : '')
+      + karte('Umgeschichtet', nf(0).format(a.umschichtungen),
+        a.umschichtungen ? 'Geld von einem Papier ins andere' : 'kein Geld verschoben');
     $('#trErgebnis').innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Korb-Ergebnis: ${r.papiere.length} Wertpapiere</h2>
@@ -460,18 +463,22 @@
 
       <h3 class="probe-h3">Die Umschichtungen im Vergleich (Lernteil)</h3>
       <div class="table-wrap"><table class="tbl">
-        <tr><th>Umschichtung</th><th class="r">Ertrag</th><th class="r">Rückschlag</th>
-          <th class="r">Handel</th><th class="r">umgeschichtet</th></tr>
+        <tr><th>Umschichtung</th><th class="r">Ertrag</th><th class="r">im Markt</th>
+          <th class="r">Rückschlag</th><th class="r">Handel</th><th class="r">umgeschichtet</th></tr>
         ${r.strategien.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}>
           <td><b>${esc(x.name)}</b>${x.gewaehlt ? ' ✓' : ''}<br><span class="muted">${esc(x.erklaerung)}</span></td>
           <td class="r ${klasse(x.ertrag)}">${proz(x.ertrag)}</td>
+          <td class="r ${x.imMarkt < 25 ? 'neg' : ''}">${p1(x.imMarkt)} %<br>
+            <span class="muted">der Zeit</span></td>
           <td class="r">${p1(x.rueckschlag)} %</td>
           <td class="r">${nf(0).format(x.handel)}</td>
           <td class="r">${nf(0).format(x.umschichtungen)}</td></tr>`).join('')}
       </table></div>
-      <small class="hint">Liegen die Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall. Gewinnt
-        „Jedem sein Topf“, hat Umschichten bei diesen Papieren nichts gebracht – das ist ein ehrliches
-        Ergebnis und kommt oft vor.</small>
+      <small class="hint"><b>„Im Markt“ ist die wichtigste Spalte.</b> Sie sagt, in wie vielen Takten überhaupt
+        etwas im Depot lag. Eine Regel, die meist in bar liegt, kann weder gewinnen noch verlieren – in einem
+        fallenden Abschnitt gewinnt sie trotzdem, weil Nichtstun dort am wenigsten kostet. Liegen alle Regeln
+        niedrig, wollten die <i>Lerner</i> kaum kaufen; dann hilft kein Umschichten, sondern ein gröberer Takt
+        oder ein anderes Wertpapier. Liegen die Zeilen dicht beieinander, ist die Wahl zwischen ihnen Zufall.</small>
 
       <h3 class="probe-h3">Was die einzelnen Papiere beigetragen haben (Prüfteil)</h3>
       <div class="table-wrap"><table class="tbl">
