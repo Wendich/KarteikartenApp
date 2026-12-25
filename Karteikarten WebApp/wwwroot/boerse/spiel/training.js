@@ -184,8 +184,16 @@
 
         <div class="btns">
           ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
+          ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
         </div>
+        ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
+          durch – Notbremse, Verkaufsanteil, Pause und Kauffreude in allen Kombinationen, rund hundert – und rechnet
+          dann mit der besten ein gewöhnliches Training. <b>Nicht</b> gesucht werden Zeitraum, Takt,
+          Startguthaben und Einsatz: Die müssen von dir kommen, denn beim Suchen käme immer dasselbe
+          heraus – der Zeitraum, in dem der Kurs am besten lief, und der volle Einsatz. Das wäre kein
+          Ergebnis, sondern ein Blick in den Rückspiegel. Dauert länger als ein einzelnes Training.</small>`
+          : ''}
         ${kann('kursanalyse') ? `<small class="hint">„Erst die Kurse ansehen“ misst, wie dieses Papier sich
           bewegt, und schlägt daraus Startwerte vor – vor allem die Verlustgrenze. Das Training rechnet diese
           Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
@@ -223,6 +231,7 @@
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
     pauseFeld();
     $('#trStart2').onclick = starten;
+    if ($('#trAuto')) $('#trAuto').onclick = automatik;
     if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
   }
@@ -352,6 +361,12 @@
         : `Gewählt: ${erstes().name} (${erstes().symbol}). Ein zweites Papier dazu, und es wird ein Korb.`;
     if ($('#trAnalyse')) $('#trAnalyse').style.display = mehrere() ? 'none' : '';
     if ($('#trStart2')) $('#trStart2').textContent = mehrere() ? 'Korb-Training starten' : 'Training starten';
+    // Die Automatik rechnet 96 Einstellungen durch – beim Korb wäre das ein Vielfaches davon und
+    // würde den Server für Minuten belegen. Deshalb gibt es sie dort (noch) nicht.
+    if ($('#trAuto')) {
+      $('#trAuto').style.display = mehrere() ? 'none' : '';
+      $('#trAuto').disabled = !erstes();
+    }
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     $('#trTaktInfo').textContent = (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
@@ -464,6 +479,100 @@
         + (a.pauseTakte > 0 ? `, Pause ${a.pauseTakte} Takte` : '') + ' – jetzt das Training starten', 'ok');
       $('#trVerlust').scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
+  }
+
+  /// Automatik: Das Raster läuft auf dem Server (BoersenSpielAutomatik.cs), hier wird nur gezeigt,
+  /// was herauskam – und die Siegereinstellung ins Formular geschrieben, damit man sie von Hand
+  /// nachrechnen, verändern oder übernehmen kann.
+  async function automatik() {
+    if (T.laeuft) return;
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    if (mehrere()) { toast('Die Automatik gibt es nur für ein einzelnes Wertpapier', '', 'err'); return; }
+    T.laeuft = true;
+    $('#trStart2').disabled = true;
+    $('#trAuto').disabled = true;
+    $('#trErgebnis').innerHTML = `<div class="panel"><p class="muted">Die Automatik läuft – rund hundert Einstellungen
+      werden auf dem Lernteil durchgespielt, danach das eigentliche Training mit der besten davon. Das
+      dauert deutlich länger als ein einzelnes Training, je nach Takt eine halbe bis mehrere Minuten.</p></div>`;
+    try {
+      const r = await api.post('/api/agent/automatik', {
+        symbol: erstes().symbol, jahre: T.jahre, takt: T.takt,
+        start: parseNum($('#trStart').value), einsatz: parseNum($('#trEinsatz').value),
+      });
+      T.ergebnis = r.training;
+      zeigen(r.training);
+      $('#trErgebnis').insertAdjacentHTML('afterbegin', autoPanel(r.automatik));
+      autoUebernehmen(r.automatik.gewaehlt);
+      verlaufMerken(r.training, false, true);
+    } catch (e) {
+      $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+    } finally {
+      T.laeuft = false;
+      $('#trStart2').disabled = false;
+      $('#trAuto').disabled = false;
+    }
+  }
+
+  /// Die gefundene Einstellung ins Formular schreiben. Nur die vier gesuchten Felder – Zeitraum,
+  /// Takt, Startguthaben und Einsatz bleiben, wie der Nutzer sie gesetzt hat.
+  function autoUebernehmen(g) {
+    if (!g) return;
+    $('#trVerlust').value = inNum(g.verlust);
+    $('#trVerkaufAnteil').value = inNum(g.verkaufAnteil);
+    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === g.kauffreude))
+      $('#trKaufFreude').value = String(g.kauffreude);
+    const art = $('#trPauseArt');
+    if (art) {
+      // Die Automatik kennt nur „keine Pause“ und „aus den Kursen“ – eine eigene Zahl entsteht dort nicht.
+      art.value = g.pause < 0 ? '-1' : '0';
+      pauseFeld();
+    }
+  }
+
+  /// Die Tafel über dem gewöhnlichen Ergebnis: was probiert wurde, was gewann, wie knapp.
+  function autoPanel(a) {
+    if (!a) return '';
+    const pauseText = z => z.pause < 0
+      ? `aus den Kursen (${nf(0).format(z.pauseTakte)})`
+      : (z.pause > 0 ? `${nf(0).format(z.pause)} Takte` : 'keine');
+    const zeile = (z, i) => `<tr${i === 0 ? ' style="font-weight:600"' : ''}>
+      <td>${i + 1}</td>
+      <td>${p1(z.verlust)} %</td>
+      <td>${p1(z.verkaufAnteil)} %</td>
+      <td>${esc(pauseText(z))}</td>
+      <td>${nf(0).format(z.kauffreude)}</td>
+      <td class="${z.ertrag >= 0 ? 'pos' : 'neg'}">${z.ertrag >= 0 ? '+' : ''}${p1(z.ertrag)} %</td>
+      <td>${nf(0).format(z.handel)}</td>
+      <td class="muted">${esc(z.gedaechtnis)}</td></tr>`;
+    const liste = a.liste || [];
+    const oben = liste.slice(0, 12);
+    const unten = liste.length > 13 ? liste[liste.length - 1] : null;
+    return `
+    <div class="panel">
+      <div class="panel-head"><h2>Automatik: ${nf(0).format(a.versuche)} Einstellungen durchprobiert</h2>
+        <span class="muted">gesucht auf dem Lernteil</span></div>
+      <div class="probe-kopf">
+        <b>Gewonnen hat:</b> Notbremse ${p1(a.gewaehlt.verlust)} %, Verkauf von je
+        ${p1(a.gewaehlt.verkaufAnteil)} % des Bestands, Pause ${esc(pauseText(a.gewaehlt))},
+        Kauffreude ${nf(0).format(a.gewaehlt.kauffreude)} – auf dem Lernteil
+        ${a.gewaehlt.ertrag >= 0 ? '+' : ''}${p1(a.gewaehlt.ertrag)} % bei
+        ${nf(0).format(a.gewaehlt.handel)} Handelsvorgängen.<br>
+        Diese Werte stehen jetzt oben im Formular – du kannst sie von Hand nachrechnen oder weiterdrehen.
+      </div>
+      ${(a.hinweise || []).map(h => `<p class="muted" style="margin:0 0 8px">${esc(h)}</p>`).join('')}
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>#</th><th>Notbremse</th><th>Verkaufsanteil</th><th>Pause</th><th>Kauffreude</th>
+          <th>Lernteil</th><th>Handel</th><th>Gedächtnis</th></tr></thead>
+        <tbody>
+          ${oben.map(zeile).join('')}
+          ${unten ? `<tr><td colspan="8" class="muted">… ${nf(0).format(liste.length - 13)} weitere …</td></tr>
+            ${zeile(unten, liste.length - 1)}` : ''}
+        </tbody>
+      </table></div>
+      <small class="hint">Das sind <b>Lernteil</b>-Zahlen: Sie sagen, welche Einstellung in der
+        Vergangenheit am besten passte, nicht was sie einbringt. Was sie wert ist, steht unten im
+        Prüfteil des Trainings – und der wurde genau einmal angefasst.</small>
+    </div>`;
   }
 
   async function starten() {
@@ -1088,11 +1197,12 @@
 
   /* Ein fertiges Ergebnis in den Verlauf legen. Gerechnet wird hier nichts: Es werden genau die
      Zahlen festgehalten, die oben im Ergebnis stehen. */
-  function verlaufMerken(r, korb) {
+  function verlaufMerken(r, korb, auto) {
     if (!r || !r.pruefung || !r.lern) return;
     verlauf.push({
       ts: Math.floor(Date.now() / 1000),
       korb: !!korb,
+      auto: !!auto,
       papiere: (korb ? r.papiere : [{ symbol: r.symbol, name: r.name }])
         .map(x => ({ symbol: x.symbol, name: x.name || x.symbol })),
       takt: r.takt, taktName: r.taktName, jahre: T.jahre, charakter: T.charakter,
@@ -1118,7 +1228,7 @@
     const unterschied = e.pruef.ertrag - e.pruef.haltenErtrag;
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
-      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${esc(e.einstellung || '–')}${
+      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
         e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}</span></td>
       <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
         ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`

@@ -916,6 +916,23 @@ deployen, dann mergen.
   **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
   Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
   Einstellungs-Übersicht in `index.html`.
+- **Automatik im Schnell-Training** (`Services/Boerse/BoersenSpielAutomatik.cs`,
+  `POST /boerse/api/agent/automatik`, Können `automatik`, seit 25.12.2026): probiert die
+  Stellschrauben einmal durch und rechnet dann mit der besten ein gewöhnliches Schnell-Training.
+  **Raster:** Notbremse 8/15/25/40 × Verkaufsanteil 100/60/30 × Pause keine/aus den Kursen ×
+  Kauffreude 0/15/30/50 = 96 Einstellungen (48, wenn die Analyse keine Pause vorschlägt).
+  **Nicht gesucht** werden Zeitraum, Takt, Startguthaben und Einsatz – das ist Absicht und steht
+  auch so in der Oberfläche: Beim Suchen käme immer dasselbe heraus, nämlich der Zeitraum mit dem
+  besten Kursverlauf und der volle Einsatz. Das Gedächtnis steht ebenfalls nicht im Raster; jede
+  Rasterzeile läuft mit zwei festen Gedächtnissen (dem mittleren und dem aus den Kursen
+  abgeleiteten), das bessere zählt, und das richtige Gedächtnis sucht am Ende das gewöhnliche
+  Training. Kosten: ~192 `TrainingSpielen`-Läufe auf dem Lernteil, parallel über `MischLast.Kerne`,
+  plus ein volles Training. **Der Prüfteil bleibt ehrlich**, weil das Raster ihn nie anfasst – er
+  wird genau einmal berührt, vom abschließenden `TrainingAsync`. Die Rückgabe ist
+  `{ art, automatik{versuche, gewaehlt, liste, hinweise, …}, training }`; `training` ist ein
+  unverändertes Schnell-Training-Ergebnis, das die Oberfläche durch `zeigen()` schickt. Nur für ein
+  einzelnes Papier – beim Korb wäre jede Rasterzeile ein Vielfaches teurer, der Knopf ist dort
+  ausgeblendet.
 - **Kauffreude** (`BoersenAgent.KaufFreude`, 0–100, Vorgabe 0; wirkt in `BoersenQAgent.Beste`, seit
   25.12.2026): ein Daumen auf der Waagschale von „kaufen“. Hintergrund: Der Lerner rechnet die
   Gebühr mit; in feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück mehr, als der Kurs

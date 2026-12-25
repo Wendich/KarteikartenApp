@@ -1519,6 +1519,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/training", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
+    // Automatik: alle Stellschrauben durchprobieren (Services/Boerse/BoersenSpielAutomatik.cs)
+    boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));
     // Mehrmals rückwirkend trainieren (Services/Boerse/BoersenSpielWeiter.cs)
     boerse.MapPost("/agent/weitertraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.WeiterTrainingAsync(n, await BoerseDaten(c))));
