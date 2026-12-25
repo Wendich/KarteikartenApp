@@ -2165,6 +2165,33 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
   Rückgängigmachen des Browsers weiter funktioniert).
 
 
+## Die Notbremse von 1,1 Prozent – vier Fehler auf einmal (25. Dezember 2026)
+
+Ein Lauf des Nutzers: Lernteil +148,8 %, Prüfteil −50,5 %, **Notbremse 1,1 %** bei Papieren, die
+26 bis 105 Prozent im Jahr schwanken. 105 Auslösungen im Lernteil, 51 im Prüfteil – bei 187 bzw.
+82 Verkäufen. Die Bremse hat also mehr verkauft als die Lerner. Vier Ursachen, alle hausgemacht:
+
+1. **`BremsWeiten` hatte nur einen festen Boden von 1 Prozent.** Auf Stundenkerzen ist 1 Prozent
+   bei einem Papier mit 105 % Jahresschwankung weniger als eine halbe gewöhnliche Bewegung – die
+   Bremse greift dann bei jedem normalen Zappeln. Jetzt gilt als Boden für alle **abgeleiteten**
+   Weiten `3 × SchwankungTakt`, dieselbe Zahl, die ohnehin als engster sinnvoller Kandidat drinsteht.
+   Die **eigene Eingabe des Nutzers bleibt unberührt** – wer 1 Prozent will, bekommt 1 Prozent.
+2. **`KorbFeinSuche` maß am ruhigsten Papier.** Die Begründung im Kommentar widersprach sich selbst:
+   Am ruhigsten gemessen kommen die *engsten* Weiten heraus, und die gelten dann für alle. Jetzt
+   wird am **unruhigsten** Papier gemessen – eine Bremse für den ganzen Korb muss dessen Zappeln
+   aushalten.
+3. **Die Automatik gab ihren eigenen Fund als „Vorgabe“ weiter.** Eine Abwärtsspirale: Automatik
+   findet eng, Training sucht davon wieder 0,6× und gibt noch enger heraus. Dazu kommt, dass die
+   Vorgabe der **Anker der Sparsamkeitsregel** ist – steht dort ein gefundener Wert, schützt die
+   Regel den falschen. Der Korb gibt jetzt `startVerlust`/`startAnteil` weiter, also die Eingabe
+   des Menschen; das Training sucht ohnehin selbst.
+4. **Es gab keine Grenze für die Zahl der Auslösungen.** Neu `BoersenWahl.Reisswolf`: Hat die
+   Notbremse **mehr als die Hälfte aller Verkäufe** ausgelöst, ist sie die Strategie und nicht die
+   Sicherung. Solche Einstellungen stehen weiter in der Tabelle (mit „⚠ Reißwolf“), können aber
+   nicht mehr gewinnen – über `WaehlenOhneReisswolf`, das nur dann wieder alle zulässt, wenn es
+   keine saubere Einstellung gibt.
+
+
 ## Warum der Lernteil immer besser aussieht – und was dagegen hilft (25. Dezember 2026)
 
 Der Nutzer fragte, warum der Lernteil prächtig aussieht und der Prüfteil nicht, und ob es nicht

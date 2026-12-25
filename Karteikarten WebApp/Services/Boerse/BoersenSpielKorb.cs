@@ -222,9 +222,16 @@ public sealed partial class BoersenSpiel
         KorbGrundlage g, TrainingStellung e, BoersenKorbLauf.KorbPapier[] papiere,
         BoersenKorbLauf.KorbStrategie strategie)
     {
-        // Die Weiten und Bezüge wie im Einzel-Training; gemessen wird an dem Papier mit der
-        // ruhigsten Bewegung, damit die engste Bremse nicht schon am zappeligsten Papier reißt.
-        var leitAnalyse = papiere.OrderBy(x => x.Analyse.SchwankungTakt).First().Analyse;
+        // ── Gemessen am ZAPPELIGSTEN Papier, nicht am ruhigsten ──
+        // Hier stand bis eben das Gegenteil, mit einer Begründung, die sich selbst widerspricht:
+        // Am ruhigsten Papier gemessen kommen die ENGSTEN Weiten heraus – und die gelten dann für
+        // alle, auch für das Papier, das fünfmal so stark schwankt. Genau so entstand eine Bremse
+        // von 1,1 Prozent für einen Korb mit einem Papier, das 105 Prozent im Jahr schwankt: Sie
+        // riss 105-mal im Lernteil und 51-mal im Prüfteil.
+        //
+        // Weil eine Bremse für den ganzen Korb gilt, muss sie das Zappeln des unruhigsten Papiers
+        // aushalten. Alles andere ist ein Reißwolf für genau dieses Papier.
+        var leitAnalyse = papiere.OrderByDescending(x => x.Analyse.SchwankungTakt).First().Analyse;
         var varianten = BremsVarianten(e.Verlust, leitAnalyse);
         var anteile = BremsAnteile(e.VerkaufAnteil);
 
@@ -284,7 +291,10 @@ public sealed partial class BoersenSpiel
         double Abw(KorbFein f) => BoersenWahl.Abweichung(f.BremsBezug == "hoch", f.Verlust, e.Verlust,
             f.Profil != "gleich", f.Faktor, f.VerkaufAnteil, e.VerkaufAnteil);
 
-        var spitze = BoersenWahl.Waehlen(ergebnisse, Streng, x => Abw(x.Item1)).Item1;
+        static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
+            BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
+
+        var spitze = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;
 
         // Feinsuche: Höhe und Bremsweite enger um den Scheitelpunkt.
         var feinPlan = new List<KorbFein>();
@@ -299,7 +309,7 @@ public sealed partial class BoersenSpiel
             });
         Laufen(feinPlan);
 
-        var gewinner = BoersenWahl.Waehlen(ergebnisse, Streng, x => Abw(x.Item1));
+        var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
         // Angezeigt wird nach der strengen Zahl sortiert, damit die Liste die Wahl erklärt und
         // nicht ihr widerspricht; der Gewinner steht oben, auch wenn eine Zeile mit größerer Zahl
         // innerhalb der Rauschmarge liegt.
@@ -607,6 +617,9 @@ public sealed partial class BoersenSpiel
                 // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
                 // und zweiter Hälfte allein.
                 streng = x.Streng,
+                // Die Notbremse hat mehr als die Hälfte aller Verkäufe ausgelöst – dann ist sie
+                // die Strategie und nicht die Sicherung. Solche Zeilen können nicht gewinnen.
+                reisswolf = BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe),
                 rueckschlag = x.L.Rueckschlag,
                 kaeufe = x.L.Kaeufe,
                 notbremsen = x.L.Notbremsen,

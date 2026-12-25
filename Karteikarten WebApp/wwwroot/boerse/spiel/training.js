@@ -1049,6 +1049,7 @@
           <th class="r">danach gewertet</th><th class="r">Rückschlag</th><th class="r">Käufe</th></tr>
         ${zeilen.map(z => `<tr class="${z.gewaehlt ? 'on' : ''}">
           <td>${z.gewaehlt ? '★ ' : ''}${esc(z.profilName)}${z.fein ? ' <span class="muted">(Feinsuche)</span>' : ''}
+            ${z.reisswolf ? ' <span class="neg" title="Die Notbremse hat mehr als die Hälfte aller Verkäufe ausgelöst – kann nicht gewinnen">⚠ Reißwolf</span>' : ''}
             <div class="sub">${esc(z.gedaechtnis)}</div></td>
           <td class="r">${money(z.einsatz, r.waehrung)}</td>
           <td>${esc(z.bremse)}</td>
@@ -1065,7 +1066,10 @@
         als 2 % Unterschied), gewinnt nicht die größte Zahl, sondern die, die am wenigsten von deiner
         eigenen Eingabe abweicht – ein Vorsprung von zwei Punkten bei dreihundert ist kein Können,
         sondern Zufall, und eine engere Notbremse kostet echtes Geld, sobald sie greift. Deshalb steht
-        oben manchmal nicht die Zeile mit dem größten Wert. Die mit „Feinsuche“ stammen aus dem engeren
+        oben manchmal nicht die Zeile mit dem größten Wert. <b>„⚠ Reißwolf“</b> heißt: Die Notbremse hat
+        dort mehr als die Hälfte aller Verkäufe ausgelöst – dann ist sie nicht die Sicherung, sondern die
+        Strategie, und jedes Auslösen verkauft zum schlechten Kurs und zahlt zweimal Gebühr. Solche Zeilen
+        können nicht gewinnen, egal wie gut ihre Zahl aussieht. Die mit „Feinsuche“ stammen aus dem engeren
         Abtasten rund um den besten Wert. Alle Zahlen aus dem <b>Lernteil</b> und deshalb geschönt.</small>` : ''}
     </div>`;
   }

@@ -478,8 +478,15 @@ public partial class BoersenSpiel
             ["jahre"] = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2,
             ["takt"] = g.Takt.Schluessel,
             ["charakter"] = "auto",
-            ["verlust"] = sieger.Verlust,
-            ["verkaufAnteil"] = sieger.VerkaufAnteil,
+            // ── Deine eigene Verlustgrenze, nicht die gefundene ──
+            // Hier stand vorher sieger.Verlust, und das war eine Abwärtsspirale: Die Automatik
+            // fand eine enge Bremse, gab sie als „Vorgabe“ an das Training weiter, das suchte
+            // davon wieder 0,6× und gab noch enger heraus. So kamen 1,1 Prozent zustande, die nie
+            // jemand eingestellt hat. Die Vorgabe ist außerdem der Anker der Sparsamkeitsregel
+            // (BoersenWahl) – steht dort schon ein gefundener Wert, schützt die Regel den falschen.
+            // Das Training sucht die Bremse ohnehin selbst, mit allen Gedächtnissen.
+            ["verlust"] = startVerlust,
+            ["verkaufAnteil"] = startAnteil,
             ["pause"] = (double)sieger.PauseEin,   // Zahl() liest nur double, eine int-Zahl gälte als „keine Zahl“
             ["kauffreude"] = sieger.KaufFreude,
         };

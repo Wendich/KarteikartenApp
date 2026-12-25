@@ -76,6 +76,31 @@ internal static class BoersenWahl
     }
 
     /// <summary>
+    /// <b>Regel 4 – kein Reißwolf.</b> Wenn die Notbremse mehr als die Hälfte aller Verkäufe
+    /// ausgelöst hat, ist sie nicht mehr die Sicherung, sondern die Strategie – und zwar eine
+    /// schlechte: Jedes Auslösen verkauft zum schlechten Kurs und zahlt zweimal Gebühr.
+    ///
+    /// <para>Aus einem echten Lauf: 105 Auslösungen bei 187 Verkäufen im Lernteil, 51 bei 82 im
+    /// Prüfteil. Die Bremse stand bei 1,1 Prozent, die Papiere schwankten 26 bis 105 Prozent im
+    /// Jahr. Auf dem Lernteil sah das trotzdem nach +148 Prozent aus, im Prüfteil nach −50. Solche
+    /// Einstellungen werden weiter angezeigt, aber sie können nicht mehr gewinnen – es sei denn,
+    /// es gibt keine andere, dann zählt wieder das Ergebnis allein.</para>
+    /// </summary>
+    public static bool Reisswolf(int notbremsen, int verkaeufe) =>
+        verkaeufe >= 4 && notbremsen * 2 > verkaeufe;
+
+    /// <summary>
+    /// <see cref="Waehlen{T}"/>, aber Reißwolf-Einstellungen kommen nur zum Zug, wenn es keine
+    /// anderen gibt.
+    /// </summary>
+    public static T WaehlenOhneReisswolf<T>(IReadOnlyList<T> kandidaten, Func<T, double> ertrag,
+        Func<T, double> abweichung, Func<T, bool> reisswolf)
+    {
+        var sauber = kandidaten.Where(x => !reisswolf(x)).ToArray();
+        return Waehlen(sauber.Length > 0 ? sauber : kandidaten, ertrag, abweichung);
+    }
+
+    /// <summary>
     /// <b>Regel 3 – die Gegenprobe in der eigenen Hälfte.</b> Gemessen wird nicht nur über den
     /// ganzen Lernteil, sondern auch über seine zweite Hälfte allein, und gewertet wird die
     /// <b>schlechtere</b> der beiden Zahlen.

@@ -580,14 +580,28 @@ public sealed partial class BoersenSpiel
     private static List<(double Prozent, string Woher)> BremsWeiten(double vorgabe, BoersenKursAnalyse.Ergebnis a)
     {
         var aus = new List<(double Prozent, string Woher)>();
-        void Dazu(double pct, string woher)
+
+        // ── Die Untergrenze: dreimal die übliche Bewegung je Takt ──
+        // Eine Bremse, die enger sitzt als das gewöhnliche Zappeln des Papiers, ist keine Bremse,
+        // sondern ein Reißwolf: Sie greift bei jeder normalen Schwankung, verkauft zum schlechten
+        // Kurs und zahlt zweimal Gebühr, und der Kurs steht einen Takt später wieder da, wo er war.
+        // Im Stundentakt sind das schnell hundert Auslösungen in einem Abschnitt.
+        //
+        // Das war ein echter Fehler: Vorher stand hier nur ein fester Boden von 1 Prozent. Bei
+        // einem Papier, das 105 Prozent im Jahr schwankt, sind 1 Prozent auf Stundenkerzen weniger
+        // als eine halbe gewöhnliche Bewegung. Deine eigene Eingabe bleibt davon unberührt – wenn
+        // du 1 Prozent willst, bekommst du 1 Prozent –, aber das Programm leitet nichts Engeres
+        // mehr ab, als es selbst für sinnvoll hält.
+        var boden = Math.Max(1, Math.Round(a.SchwankungTakt * 3, 1));
+
+        void Dazu(double pct, string woher, bool eigene = false)
         {
             if (!(pct > 0)) return;
-            var p = Math.Round(Math.Clamp(pct, 1, 90), 1);
+            var p = Math.Round(Math.Clamp(pct, eigene ? 1 : boden, 90), 1);
             if (aus.Any(x => Math.Abs(x.Prozent - p) < 0.05)) return;
             aus.Add((p, woher));
         }
-        Dazu(vorgabe, "deine Vorgabe");
+        Dazu(vorgabe, "deine Vorgabe", eigene: true);
         Dazu(vorgabe * 0.6, "enger als deine Vorgabe");
         Dazu(vorgabe * 1.6, "weiter als deine Vorgabe");
         Dazu(a.Dip75, "so tief geht es in 3 von 4 Fällen");
@@ -706,7 +720,7 @@ public sealed partial class BoersenSpiel
             select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false)]);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
-        var spitze = BoersenWahl.Waehlen(grob, z => Streng(z, g), z => Abw(z, e));
+        var spitze = BoersenWahl.WaehlenOhneReisswolf(grob, z => Streng(z, g), z => Abw(z, e), Reiss);
         var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br, bool Fein)>();
         var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
             && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
@@ -722,7 +736,7 @@ public sealed partial class BoersenSpiel
         var fein = StufenLaeufe(g, e, pause, feinPlan);
 
         var alle = grob.Concat(fein).ToArray();
-        var gewinner = BoersenWahl.Waehlen(alle, z => Streng(z, g), z => Abw(z, e));
+        var gewinner = BoersenWahl.WaehlenOhneReisswolf(alle, z => Streng(z, g), z => Abw(z, e), Reiss);
         // Angezeigt nach der strengen Zahl, Gewinner zuerst – sonst erklärte die Liste die Wahl
         // nicht, sondern widerspräche ihr.
         return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
@@ -730,6 +744,9 @@ public sealed partial class BoersenSpiel
 
     /// <summary>Die strenge Zahl: die schlechtere von ganzem Lernteil und zweiter Hälfte.</summary>
     private static double Streng(StufenZeile z, TrainingGrundlage g) => BoersenWahl.Streng(Ertrag(z, g), z.Hinten);
+
+    /// <summary>Hat die Notbremse mehr als die Hälfte aller Verkäufe ausgelöst?</summary>
+    private static bool Reiss(StufenZeile z) => BoersenWahl.Reisswolf(z.Lauf.Notbremsen, z.Lauf.Verkaeufe);
 
     /// <summary>Wie weit diese Zeile von dem abweicht, was ohne Suche gälte.</summary>
     private static double Abw(StufenZeile z, TrainingStellung e) =>
@@ -992,6 +1009,7 @@ public sealed partial class BoersenSpiel
                 // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
                 // und zweiter Hälfte allein.
                 streng = Streng(z, g),
+                reisswolf = Reiss(z),
                 rueckschlag = z.Lauf.Rueckschlag,
                 kaeufe = z.Lauf.Kaeufe,
                 notbremsen = z.Lauf.Notbremsen,
