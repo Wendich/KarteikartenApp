@@ -959,7 +959,7 @@
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
           r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
           Lerners; sie hat sich in der Suche gegen „aus“ durchgesetzt, und zwar deutlich: Bei Gleichstand
-          hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 15, 30 und 50, keine war besser'}.
+          hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 8, 15, 22, 30, 40 und 50, keine war besser'}.
       </div>
 
       ${auswahlBlock(r)}
@@ -1832,6 +1832,10 @@
         mindestHalten: r.halten?.takte || 0,
         sturmFaktor: r.sturm?.faktor || 0,
         sturmRaus: !!r.sturm?.raus,
+        // Die Kauffreude gehört dazu wie die Notbremse: Die Zahlen oben sind MIT ihr entstanden.
+        // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
+        // also mit einer anderen Regel als der, die geprüft wurde.
+        kauffreude: r.kaufFreude ?? 0,
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -2106,6 +2110,10 @@
         mindestHalten: r.halten?.takte || 0,
         sturmFaktor: r.sturm?.faktor || 0,
         sturmRaus: !!r.sturm?.raus,
+        // Die Kauffreude gehört dazu wie die Notbremse: Die Zahlen oben sind MIT ihr entstanden.
+        // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
+        // also mit einer anderen Regel als der, die geprüft wurde.
+        kauffreude: r.kaufFreude ?? 0,
         umschichtung: korb ? r.gewaehlt.id : null,
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,

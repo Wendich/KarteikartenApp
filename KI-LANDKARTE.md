@@ -2342,6 +2342,22 @@ danach wirklich zurückkommt. Sie wird **vor** der Notbremse geprüft, damit das
 der Reihenfolge der Zeilen hängt. Übertragen wird sie als **zweiter Satz** (`BoersenFonds.Satz2`),
 in der Form, die `BoersenAgentSatz` dokumentiert – Anteil vorn.
 
+### Kauffreude ging beim Aufheben verloren – behoben (25. Dezember 2026)
+
+`BoersenFonds` hatte **kein** Feld `KaufFreude`, und weder `fondsAufheben()` noch `uebernehmen()`
+schickten eine mit. Jeder aufgehobene Fonds und jeder daraus angelegte Agent kam deshalb mit
+Kauffreude 0 heraus – **auch wenn die Suche eine gefunden hatte**. Die im Fonds ausgewiesene
+Prüfzahl galt damit für eine Regel, die der Agent nie bekam.
+
+Alles andere wurde längst mitgenommen (`Stufenprofil`, `RasterWeite`, `MindestHalten`,
+`SturmFaktor`, `SturmRaus`, `Satz2`) – die Kauffreude war schlicht vergessen worden. Jetzt steht
+sie in `BoersenFonds.KaufFreude`, wird in `FondsAsync` gelesen und an den Agenten durchgereicht.
+
+**Diese Fehlerklasse ist hier schon zweimal aufgetreten** (zuvor beim Prüflauf ohne
+Mindesthaltedauer): Eine neue Stellschraube wird gebaut und an die Suche angeschlossen, aber nicht
+an jeden Weg, auf dem die Einstellung das Training verlässt. Wer eine hinzufügt, muss **alle vier**
+Wege nachziehen: Prüflauf, Fonds, Agent, Anzeige.
+
 ### Die Jagd – und warum der Prüfteil dafür geteilt wird (25. Dezember 2026)
 
 Ein Knopf im Schnell-Training: **breiter streuen und weitersuchen, bis die Prüfung im Plus ist**

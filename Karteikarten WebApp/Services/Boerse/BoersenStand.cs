@@ -428,6 +428,14 @@ public sealed class BoersenFonds
     public bool SturmRaus { get; set; }
 
     /// <summary>
+    /// Die im Training gefundene Kauffreude, 0 bis 100. Sie gehört zur Einstellung wie die
+    /// Notbremse: Die Zahlen im Fonds sind MIT ihr entstanden. Fehlte sie beim Aufheben, bekäme
+    /// der Agent eine andere Regel als die, die geprüft wurde, und die ausgewiesene Prüfzahl
+    /// gälte für etwas, das so nie gelaufen ist.
+    /// </summary>
+    public double KaufFreude { get; set; }
+
+    /// <summary>
     /// Ein zweiter Satz aus dem Training: die Gewinnmitnahme. Leer heißt keine. Er steht neben
     /// der Notbremse und nicht an ihrer Stelle – die eine begrenzt den Verlust, die andere nimmt
     /// den Gewinn mit, und das Training entscheidet getrennt über beide.

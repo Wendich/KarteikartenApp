@@ -97,6 +97,8 @@ public sealed partial class BoersenSpiel
             SturmFaktor = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false) is double sf && sf > 0
                 ? Math.Clamp(sf, 1.2, 5.0) : 0,
             SturmRaus = d["sturmRaus"] is JsonValue sr && sr.TryGetValue<bool>(out var srb) && srb,
+            KaufFreude = Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) is double kf
+                ? Math.Clamp(kf, 0, 100) : 0,
             Umschichtung = Kurz(Text(d, "umschichtung"), 40),
             UmschichtungName = Kurz(Text(d, "umschichtungName"), 80),
             UmschichtungErklaerung = Kurz(Text(d, "umschichtungErklaerung"), 400),
@@ -282,6 +284,7 @@ public sealed partial class BoersenSpiel
                     MindestHalten = f.MindestHalten,
                     SturmFaktor = f.SturmFaktor,
                     SturmRaus = f.SturmRaus,
+                    KaufFreude = f.KaufFreude,
                     Amount = jeStufe,
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),
