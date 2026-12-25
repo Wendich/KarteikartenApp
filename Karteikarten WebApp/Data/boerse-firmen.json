@@ -1,0 +1,533 @@
+{
+  "_hinweis": {
+    "name": "Über diese Datei",
+    "stand": "Dezember 2026",
+    "profil": [
+      "Hier stehen die handgeschriebenen Firmenprofile des Börsenspiels: was ein Unternehmen macht und was seinen Kurs erfahrungsgemäß bewegt.",
+      "Sie sind bewusst nicht vom Sprachmodell erzeugt. Ein Modell, das nach Tatsachen gefragt wird, die es nicht hat, denkt sich welche aus – ein Profil muss aber stimmen.",
+      "Das Modell schreibt nur die Lage und die Zeitleiste, und zwar ausschließlich aus den gerechneten Kurszahlen und den echten Meldungen zum Wertpapier.",
+      "Der Eintrag mit dem Schlüssel _hinweis wird nie angezeigt; er ist die Erklärung für den, der die Datei öffnet.",
+      "Neue Firma aufnehmen: Schlüssel ist das Kürzel des Kursdienstes (z. B. SAP.DE), dann name, stand, profil, treiber und wahlweise achtung."
+    ],
+    "treiber": []
+  },
+
+  "SAP.DE": {
+    "name": "SAP SE",
+    "stand": "Mai 2026",
+    "profil": [
+      "Europas größter Softwarekonzern, Sitz in Walldorf bei Heidelberg. Verkauft die Programme, mit denen große Unternehmen ihr Geschäft führen: Buchhaltung, Einkauf, Lager, Personal, Produktionsplanung.",
+      "Das Geld kommt heute überwiegend aus Mietsoftware in der Wolke, nicht mehr aus einmal verkauften Lizenzen. Deshalb redet SAP ständig vom „Cloud-Auftragsbestand“ – das ist die Summe der schon zugesagten künftigen Mieten.",
+      "Kunden sind Konzerne und Mittelständler weltweit; wer einmal auf SAP läuft, wechselt selten, weil daran das ganze Haus hängt. Das macht die Einnahmen gut vorhersehbar.",
+      "Der Umbau alter Kunden von eigenen Servern in die Wolke ist seit Jahren das große Thema – mit einer festen Frist: Die Wartung der alten Programmgeneration läuft Ende des Jahrzehnts aus."
+    ],
+    "treiber": [
+      "Das Wachstum des Cloud-Auftragsbestands – diese eine Zahl bewegt den Kurs am Tag der Quartalszahlen oft stärker als Umsatz und Gewinn zusammen.",
+      "Die Gewinnspanne: Mietsoftware bringt pro Jahr weniger Geld herein als eine Lizenz, auf Dauer aber mehr. Anleger sehen genau hin, ob der Umbau die Marge trägt.",
+      "Alles, was mit KI zu tun hat. SAP verkauft Zusatzfunktionen dafür; jede Nachricht über deren Annahme schlägt durch.",
+      "Als schwerstes Mitglied des DAX zieht SAP den ganzen Index mit – und wird umgekehrt von Umschichtungen in europäische Technologiewerte mitgezogen."
+    ],
+    "achtung": "SAP ist mit Abstand der größte Einzelwert im DAX. Wer einen DAX-Fonds hält und SAP dazu kauft, hat SAP zweimal."
+  },
+
+  "SIE.DE": {
+    "name": "Siemens AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Technikkonzern aus München mit drei Standbeinen: Automatisierung für Fabriken, Technik für Gebäude und Infrastruktur, sowie Züge und Bahntechnik.",
+      "Dazu kommen große Beteiligungen an börsennotierten Töchtern – vor allem an der Medizintechnik (Siemens Healthineers). Deren Kurs wirkt mittelbar auf Siemens.",
+      "Das Geschäft mit Fabriksteuerungen ist das wichtigste und zugleich das schwankungsanfälligste: Es hängt daran, ob Industriekunden gerade investieren.",
+      "Siemens verkauft zunehmend Software für die Industrie (Entwurf und Simulation von Produkten) – gleichmäßigere Einnahmen als Hardware."
+    ],
+    "treiber": [
+      "Der Auftragseingang in der Automatisierung, besonders aus China und aus der Autoindustrie. Lagerabbau bei Kunden drückt diese Sparte oft mehrere Quartale lang.",
+      "Große Bahnaufträge – einzelne Verträge über Milliarden bewegen den Kurs an einem Tag.",
+      "Der Umbau des Konzerns: Verkäufe und Abspaltungen von Sparten sind bei Siemens ein Dauerthema und werden an der Börse meist begrüßt.",
+      "Die Weltkonjunktur der Industrie insgesamt; Siemens gilt als Fiebermesser dafür."
+    ]
+  },
+
+  "ALV.DE": {
+    "name": "Allianz SE",
+    "stand": "Mai 2026",
+    "profil": [
+      "Einer der größten Versicherer der Welt, Sitz in München. Sach- und Unfallversicherung, Lebens- und Krankenversicherung, dazu die Vermögensverwaltung mit Pimco und Allianz Global Investors.",
+      "Verdient auf zwei Wegen: an der Differenz zwischen Beiträgen und Schäden, und an der Anlage der eingenommenen Gelder.",
+      "Die Vermögensverwaltung ist der stille Gewinnbringer – sie bindet kaum Kapital und liefert Gebühren auf ein sehr großes verwaltetes Vermögen.",
+      "Gilt als verlässlicher Dividendenzahler mit einem festen Aktienrückkaufprogramm."
+    ],
+    "treiber": [
+      "Das Zinsniveau: Höhere Zinsen bringen mehr Ertrag auf die angelegten Gelder, drücken aber kurzfristig den Wert der schon gehaltenen Anleihen.",
+      "Große Naturkatastrophen – Stürme, Überschwemmungen, Waldbrände – belasten die Schadenbilanz eines Quartals sichtbar.",
+      "Zu- und Abflüsse bei Pimco. Hohe Abflüsse in einem Quartal haben den Kurs schon mehrfach bewegt.",
+      "Höhe und Verlässlichkeit der Dividende; ein großer Teil der Aktionäre hält das Papier genau deswegen."
+    ]
+  },
+
+  "DTE.DE": {
+    "name": "Deutsche Telekom AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Größter Telekommunikationskonzern Europas, Sitz in Bonn. Mobilfunk und Festnetz in Deutschland und Europa – und die Mehrheit an T-Mobile US.",
+      "Die amerikanische Tochter ist das Herzstück: Sie steht für den größten Teil von Umsatz und Gewinn. Wer die Telekom kauft, kauft vor allem amerikanischen Mobilfunk.",
+      "Der Bund hält über die KfW weiterhin einen namhaften Anteil.",
+      "Das Geschäft ist denkbar gleichmäßig: Menschen kündigen ihren Mobilfunkvertrag auch in der Krise selten."
+    ],
+    "treiber": [
+      "Die Zahlen von T-Mobile US, vor allem die Zahl neu gewonnener Vertragskunden je Quartal.",
+      "Der Dollarkurs – ein starker Euro schmälert den in Euro gerechneten Beitrag der US-Tochter.",
+      "Das Zinsniveau: Die Telekom ist hoch verschuldet, und Anleger vergleichen ihre Dividendenrendite direkt mit Anleihezinsen. Steigende Zinsen drücken deshalb doppelt.",
+      "Entscheidungen der Netzregulierung in Deutschland und die Kosten des Glasfaserausbaus."
+    ]
+  },
+
+  "BAS.DE": {
+    "name": "BASF SE",
+    "stand": "Mai 2026",
+    "profil": [
+      "Der größte Chemiekonzern der Welt, Sitz in Ludwigshafen. Grundchemikalien, Kunststoffe, Lacke, Pflanzenschutz und Zusatzstoffe für fast jede Industrie.",
+      "Der Standort Ludwigshafen ist ein zusammenhängender Verbund: Das Abfallprodukt der einen Anlage ist der Rohstoff der nächsten. Das spart Kosten – und macht ihn von billiger Energie abhängig.",
+      "Wichtigste Kunden sind Auto-, Bau- und Landwirtschaft. Damit steht BASF ganz am Anfang der Wertschöpfungskette und spürt jede Konjunkturwende zuerst.",
+      "Seit der Energiekrise verlagert BASF Kapazitäten dorthin, wo Energie billiger ist, vor allem nach China und an die US-Golfküste."
+    ],
+    "treiber": [
+      "Der Gaspreis in Europa. Er ist für BASF Rohstoff und Energie zugleich; steigt er, leidet die Marge sofort.",
+      "Die Chemiekonjunktur, besonders die Nachfrage aus China und aus der Autoindustrie.",
+      "Die Dividende – BASF hat sie lange hochgehalten; jede Andeutung einer Kürzung bewegt den Kurs deutlich.",
+      "Verkäufe von Konzernteilen; der Umbau zu einem schlankeren Konzern läuft seit Jahren."
+    ],
+    "achtung": "Ein klassisches Zyklusunternehmen: Die Gewinne schwanken mit der Konjunktur viel stärker als der Umsatz."
+  },
+
+  "BAYN.DE": {
+    "name": "Bayer AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Konzern aus Leverkusen mit drei sehr verschiedenen Teilen: verschreibungspflichtige Medikamente, Pflanzenschutz und Saatgut, sowie rezeptfreie Gesundheitsprodukte.",
+      "Der Kauf von Monsanto im Jahr 2018 prägt das Unternehmen bis heute – mit ihm kamen die Rechtsstreitigkeiten um das Unkrautmittel Glyphosat.",
+      "In der Pharmasparte laufen die Patente der beiden größten Umsatzbringer aus; Ersatz muss aus neuen Mitteln kommen.",
+      "Die Agrarsparte ist Weltmarktführer bei Saatgut, hängt aber an den Einkommen der Landwirte und damit an den Preisen für Mais und Soja."
+    ],
+    "treiber": [
+      "Gerichtsentscheidungen zu Glyphosat. Einzelne Urteile – besonders Entscheidungen oberster Gerichte in den USA – haben den Kurs schon zweistellig bewegt, in beide Richtungen.",
+      "Zulassungen und Studienergebnisse neuer Medikamente; sie entscheiden, ob die Pharmasparte die auslaufenden Patente ersetzen kann.",
+      "Die Agrarpreise und das Investitionsverhalten der Landwirte.",
+      "Die Schulden aus dem Monsanto-Kauf und alles, was ihre Tragfähigkeit betrifft – Dividendenkürzung, Kapitalerhöhung, Verkauf von Sparten."
+    ],
+    "achtung": "Bei Bayer bewegen Gerichtstermine den Kurs oft stärker als das Geschäft. Wer hier Kursanalyse betreibt, misst zu einem guten Teil Prozessrisiko."
+  },
+
+  "DEZ.DE": {
+    "name": "DEUTZ AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Motorenbauer aus Köln, eines der ältesten Maschinenbauunternehmen der Welt. Baut Diesel- und Gasmotoren für Baumaschinen, Landmaschinen, Nutzfahrzeuge und Stromaggregate.",
+      "Verkauft nicht an Endkunden, sondern an andere Hersteller, die den Motor in ihre Maschine einbauen. Wenige große Kunden stehen für einen erheblichen Teil des Umsatzes.",
+      "Das Servicegeschäft – Ersatzteile und Wartung für Motoren im Feld – ist kleiner als der Neuverkauf, aber deutlich gleichmäßiger und ertragreicher. Der Konzern baut es gezielt aus.",
+      "Ein kleines Unternehmen: gemessen am Börsenwert spielt DEUTZ zwei Ligen unter den DAX-Konzernen, im SDAX."
+    ],
+    "treiber": [
+      "Die Baukonjunktur und die Nachfrage nach Landmaschinen. Beide sind stark zinsabhängig – teure Kredite bedeuten weniger neue Maschinen und damit weniger Motoren.",
+      "Zukäufe. DEUTZ wächst seit einiger Zeit über Übernahmen, besonders im Service- und Verteidigungsbereich; jede davon wird an der Börse neu bewertet.",
+      "Der Anteil des Servicegeschäfts am Umsatz – je höher, desto weniger schwankt der Gewinn.",
+      "Weil das Papier klein ist, bewegen einzelne Analystenstimmen und einzelne große Käufer oder Verkäufer den Kurs spürbar."
+    ],
+    "achtung": "Kleine Werte wie dieser schwanken stark und werden dünn gehandelt. Eine einzelne Meldung kann den Kurs an einem Tag um mehr als zehn Prozent bewegen – auch ohne dass sich am Geschäft etwas geändert hat."
+  },
+
+  "BMW.DE": {
+    "name": "Bayerische Motoren Werke AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Autohersteller aus München mit den Marken BMW, Mini und Rolls-Royce, dazu Motorräder.",
+      "Verkauft im oberen Preissegment; die Gewinnspanne je Fahrzeug ist deutlich höher als bei Massenherstellern.",
+      "Neben dem Autobau gibt es eine große Finanzsparte: Leasing und Finanzierung der eigenen Fahrzeuge. Sie liefert verlässliche Erträge, trägt aber Kreditrisiko.",
+      "China ist der wichtigste Einzelmarkt – sowohl als Absatzmarkt als auch als Standort mit einem Gemeinschaftsunternehmen."
+    ],
+    "treiber": [
+      "Die Absatzzahlen in China und der dortige Preiskampf, besonders durch heimische Elektroauto-Hersteller.",
+      "Zölle und Handelsstreit: Abgaben auf Fahrzeuge zwischen Europa, den USA und China treffen BMW unmittelbar, weil der Konzern über Kontinente hinweg produziert und verkauft.",
+      "Die Marge im Autogeschäft – diese Prozentzahl ist die am genauesten beobachtete Kennziffer jedes Quartalsberichts.",
+      "Rohstoff- und Energiepreise sowie die Kosten des Umstiegs auf Elektroantriebe."
+    ]
+  },
+
+  "MBG.DE": {
+    "name": "Mercedes-Benz Group AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Autohersteller aus Stuttgart, seit der Abspaltung der Lastwagensparte auf Personenwagen und Transporter konzentriert.",
+      "Strategie der vergangenen Jahre: weniger, aber teurere Fahrzeuge. Der Schwerpunkt liegt auf der Oberklasse, wo die Spanne je Auto am größten ist.",
+      "Wie BMW mit einer großen Finanz- und Leasingsparte und mit starker Abhängigkeit von China.",
+      "Hält Beteiligungen an anderen Herstellern, unter anderem am Lastwagenbauer Daimler Truck."
+    ],
+    "treiber": [
+      "Der Absatz in der Oberklasse, besonders in China – dort entscheidet sich, ob die Strategie der teuren Fahrzeuge aufgeht.",
+      "Die bereinigte Marge im Pkw-Geschäft; die Erwartung dafür wird mehrmals im Jahr angepasst und bewegt den Kurs jedes Mal.",
+      "Zölle und Wechselkurse.",
+      "Aktienrückkäufe und Dividende – Mercedes gibt seit Jahren viel Geld an die Aktionäre zurück."
+    ]
+  },
+
+  "VOW3.DE": {
+    "name": "Volkswagen AG (Vorzugsaktien)",
+    "stand": "Mai 2026",
+    "profil": [
+      "Europas größter Autokonzern mit einem Dutzend Marken: VW, Audi, Škoda, Seat, Porsche, Lamborghini, Bentley, dazu Nutzfahrzeuge.",
+      "Gehandelt wird vor allem die Vorzugsaktie (VOW3). Sie hat kein Stimmrecht, dafür eine etwas höhere Dividende – die Stimmrechte liegen überwiegend bei der Familienholding Porsche SE und dem Land Niedersachsen.",
+      "Der Konzern steckt in einem teuren Umbau: Elektroantriebe, eigene Software, Werksauslastung in Deutschland.",
+      "Niedersachsen hält eine Sperrminorität, und ein eigenes Gesetz sichert dem Land besonderen Einfluss. Entscheidungen fallen deshalb nicht allein nach betriebswirtschaftlichen Gesichtspunkten."
+    ],
+    "treiber": [
+      "Die Kosten des Umbaus: Werkschließungen, Stellenabbau, Abschreibungen auf Entwicklungsprojekte.",
+      "Der chinesische Markt, auf dem VW jahrzehntelang Marktführer war und Anteile an heimische Hersteller verliert.",
+      "Die Software-Tochter und ihre Verzögerungen – sie hat den Konzern schon mehrfach Modellstarts gekostet.",
+      "Die Dividende, die bei VW traditionell hoch ist und entsprechend aufmerksam beobachtet wird."
+    ],
+    "achtung": "VOW3 (Vorzüge, stimmrechtslos) und VOW (Stämme) sind zwei verschiedene Kürzel mit sehr verschiedenen Kursen. Für das Börsenspiel ist VOW3 das übliche."
+  },
+
+  "RHM.DE": {
+    "name": "Rheinmetall AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Düsseldorfer Konzern, ursprünglich je zur Hälfte Rüstung und Autozulieferung, heute ganz überwiegend Rüstung.",
+      "Stellt Munition, Panzer und gepanzerte Fahrzeuge, Flugabwehr und militärische Elektronik her. Größter Munitionshersteller Europas.",
+      "Die Auftragsbücher sind durch die europäische Aufrüstung seit 2022 außergewöhnlich voll; der Auftragsbestand reicht Jahre in die Zukunft.",
+      "Kunden sind Staaten. Das macht die Zahlungen sicher, die Auftragsvergabe aber politisch und unregelmäßig."
+    ],
+    "treiber": [
+      "Politische Entscheidungen über Verteidigungshaushalte in Deutschland, der EU und der NATO – hier bewegt eine Ankündigung mehr als ein Quartalsbericht.",
+      "Der Verlauf von Konflikten. Nachrichten über Waffenruhen haben den Kurs schon zweistellig fallen lassen, Eskalationen ihn steigen.",
+      "Die Fähigkeit, die vollen Auftragsbücher auch abzuarbeiten: neue Werke, Personal, Vorprodukte.",
+      "Einzelne Großaufträge, die oft per Mitteilung bekannt werden."
+    ],
+    "achtung": "Der Kurs reagiert stärker auf Politik und Kriegsnachrichten als auf Geschäftszahlen. Das ist ein Papier, bei dem die Kursanalyse wenig über die Zukunft sagt."
+  },
+
+  "IFX.DE": {
+    "name": "Infineon Technologies AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Halbleiterhersteller aus Neubiberg bei München, hervorgegangen aus der Siemens-Chipsparte.",
+      "Schwerpunkt sind keine Rechenchips, sondern Leistungshalbleiter: Bauteile, die Strom schalten und wandeln – in Autos, Industrieanlagen, Netzteilen und Rechenzentren.",
+      "Weltmarktführer bei Chips für die Autoindustrie. Jedes Elektroauto enthält deutlich mehr Infineon-Inhalt als ein Verbrenner.",
+      "Betreibt eigene Fabriken, unter anderem in Dresden und Villach – anders als Chipentwickler ohne eigene Produktion trägt Infineon damit hohe Fixkosten."
+    ],
+    "treiber": [
+      "Der Chipzyklus: Die Branche schwankt zwischen Knappheit und Lagerüberhang, und der Kurs läuft diesem Zyklus voraus.",
+      "Die Autokonjunktur und das Tempo des Umstiegs auf Elektroantriebe.",
+      "Die Auslastung der eigenen Fabriken – bei hohen Fixkosten schlägt jeder Prozentpunkt Auslastung stark auf den Gewinn durch.",
+      "Der Bedarf an Stromversorgung für Rechenzentren, ein Wachstumsfeld, auf das Anleger zunehmend achten."
+    ]
+  },
+
+  "DBK.DE": {
+    "name": "Deutsche Bank AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Größte Bank Deutschlands mit vier Bereichen: Unternehmensbank, Investmentbank, Privatkundenbank und Vermögensverwaltung (DWS).",
+      "Nach Jahren der Verluste und des Umbaus arbeitet die Bank seit 2019 wieder durchgehend mit Gewinn und zahlt Dividende.",
+      "Die Investmentbank, vor allem der Handel mit Anleihen und Währungen, ist der schwankungsstärkste Teil.",
+      "Die Privatkundenbank in Deutschland leidet unter hohen Kosten und starkem Wettbewerb durch Sparkassen und Volksbanken."
+    ],
+    "treiber": [
+      "Das Zinsniveau: Höhere Zinsen vergrößern die Spanne zwischen Einlagen- und Kreditzins und damit den Zinsüberschuss.",
+      "Die Risikovorsorge für faule Kredite – besonders im Gewerbeimmobiliengeschäft, das die Bank schon belastet hat.",
+      "Die Erträge der Investmentbank, die an der Lebhaftigkeit der Märkte hängen.",
+      "Kapitalanforderungen der Aufsicht und die Genehmigung von Aktienrückkäufen."
+    ]
+  },
+
+  "MUV2.DE": {
+    "name": "Münchener Rückversicherungs-Gesellschaft AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Der größte Rückversicherer der Welt: versichert die Risiken anderer Versicherungen.",
+      "Dazu kommt mit der ERGO ein großer Erstversicherer für Privat- und Firmenkunden.",
+      "Das Geschäft wird einmal jährlich in großen Verhandlungsrunden neu verhandelt; dort entscheidet sich, wie viel Prämie für wie viel Risiko gezahlt wird.",
+      "Gilt als eines der konservativsten Papiere im DAX, mit langer Dividendengeschichte."
+    ],
+    "treiber": [
+      "Großschäden: Hurrikane, Erdbeben, Überschwemmungen. Eine schwere Saison kostet unmittelbar Gewinn.",
+      "Die Preise in der Erneuerungsrunde – steigen sie, verdient der Rückversicherer an jedem gleich großen Risiko mehr.",
+      "Das Zinsniveau, weil die Beiträge bis zum Schadensfall angelegt werden.",
+      "Aktienrückkäufe, die der Konzern regelmäßig ankündigt."
+    ]
+  },
+
+  "ADS.DE": {
+    "name": "adidas AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Sportartikelhersteller aus Herzogenaurach, nach Nike die Nummer zwei der Welt.",
+      "Verkauft über eigene Läden, den eigenen Netzhandel und über Händler. Der Anteil des direkten Verkaufs ist für die Marge entscheidend.",
+      "Nach dem Bruch mit dem Musiker Kanye West 2022 blieb ein Lagerbestand unverkäuflicher Schuhe, dessen Abverkauf den Konzern mehrere Jahre beschäftigt hat.",
+      "Große Teile der Produktion liegen in Asien; der Konzern ist damit von Zöllen und Frachtkosten abhängig."
+    ],
+    "treiber": [
+      "Das Konsumklima in Europa, Nordamerika und China.",
+      "Der Erfolg einzelner Modellreihen – im Sportartikelgeschäft kann eine Schuhlinie den Umsatz eines Jahres prägen.",
+      "Rabattschlachten: Müssen Händler Ware verbilligt abgeben, leidet die Marke und die Marge.",
+      "Sportgroßereignisse wie Welt- und Europameisterschaften, die Umsatz vorziehen."
+    ]
+  },
+
+  "RWE.DE": {
+    "name": "RWE AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Energiekonzern aus Essen, heute vor allem Stromerzeuger: Windparks an Land und auf See, Solaranlagen, Gaskraftwerke und der Stromhandel.",
+      "Nach dem Tausch der Geschäftsfelder mit E.ON ist RWE die Erzeugerseite, E.ON die Netzseite.",
+      "Das Braunkohlegeschäft läuft aus; der Ausstieg ist gesetzlich geregelt und bis zu einem festen Datum entschädigt.",
+      "Der Stromhandel ist ein eigener, schwer durchschaubarer Gewinnbringer, dessen Ergebnis stark schwankt."
+    ],
+    "treiber": [
+      "Die Großhandelspreise für Strom und Gas.",
+      "Die Höhe der Investitionen in neue Wind- und Solarparks und ob sie sich zu den geplanten Renditen bauen lassen – Zinsen und Baukosten entscheiden darüber.",
+      "Politische Entscheidungen: Förderbedingungen, Ausschreibungen, Genehmigungen, Kapazitätsmärkte.",
+      "Das Wetter. Ein windarmes Quartal ist in der Bilanz sichtbar."
+    ]
+  },
+
+  "EOAN.DE": {
+    "name": "E.ON SE",
+    "stand": "Mai 2026",
+    "profil": [
+      "Energiekonzern aus Essen, nach dem Tausch mit RWE auf Netze und Kundengeschäft ausgerichtet.",
+      "Das Herzstück sind die Strom- und Gasnetze in Deutschland und Europa: ein regulierter Bereich mit staatlich festgelegter Verzinsung – wenig Wachstum, aber sehr verlässlich.",
+      "Dazu kommt das Geschäft mit Millionen Endkunden für Strom, Gas und Energiedienstleistungen.",
+      "Ein Papier für Anleger, die Gleichmäßigkeit und Dividende suchen, keine Kurssprünge."
+    ],
+    "treiber": [
+      "Die von der Bundesnetzagentur festgelegte Eigenkapitalverzinsung für Netze – eine Verwaltungsentscheidung, die direkt den Gewinn bestimmt.",
+      "Das Zinsniveau: Netzbetreiber sind stark verschuldet und werden wie Anleihen bewertet.",
+      "Der Investitionsbedarf für den Netzausbau; er ist hoch und muss finanziert werden.",
+      "Energiepreise wirken nur mittelbar – anders als bei RWE hängt der Gewinn kaum am Strompreis."
+    ]
+  },
+
+  "AIR.DE": {
+    "name": "Airbus SE",
+    "stand": "Mai 2026",
+    "profil": [
+      "Europäischer Luft- und Raumfahrtkonzern, größter Flugzeugbauer der Welt. Hauptgeschäft sind Verkehrsflugzeuge, dazu Hubschrauber, Satelliten und Rüstungstechnik.",
+      "Die Auftragsbücher reichen weit über ein Jahrzehnt – das Problem ist nicht die Nachfrage, sondern die Auslieferung.",
+      "Verdient wird überwiegend bei Auslieferung, nicht bei Bestellung. Deshalb ist die Zahl ausgelieferter Flugzeuge je Jahr die zentrale Kennziffer.",
+      "Abgerechnet wird in Dollar, die Kosten fallen großenteils in Euro an."
+    ],
+    "treiber": [
+      "Die monatlich gemeldeten Auslieferungszahlen und das Jahresziel.",
+      "Die Lieferkette: fehlende Triebwerke, Strukturbauteile oder Fachkräfte verschieben Auslieferungen in das nächste Quartal.",
+      "Der Dollarkurs.",
+      "Die Lage bei Boeing – Schwierigkeiten des Wettbewerbers schlagen Airbus Aufträge zu."
+    ]
+  },
+
+  "DHL.DE": {
+    "name": "DHL Group",
+    "stand": "Mai 2026",
+    "profil": [
+      "Logistikkonzern aus Bonn, hervorgegangen aus der Deutschen Post. Expressversand, Luft- und Seefracht, Kontraktlogistik, Paket Deutschland und das Briefgeschäft.",
+      "Das Expressgeschäft ist der größte Gewinnbringer; es hängt am grenzüberschreitenden Handel mit hochwertigen Gütern.",
+      "Der Brief ist ein schrumpfendes, preisreguliertes Geschäft – Porto-Erhöhungen muss die Bundesnetzagentur genehmigen.",
+      "Das Paketgeschäft wächst mit dem Netzhandel, leidet aber unter Preiswettbewerb."
+    ],
+    "treiber": [
+      "Der Welthandel: Luftfrachtmengen und Expresssendungen sind ein früher Anzeiger der Weltkonjunktur.",
+      "Frachtraten in der See- und Luftfracht; sie schwanken stark und schlagen auf die Spediteursmarge durch.",
+      "Zölle und Handelsbeschränkungen, besonders Regeln für Kleinsendungen aus Asien.",
+      "Tarifabschlüsse – der Konzern beschäftigt in Deutschland sehr viele Menschen, Lohnrunden sind ein Kostenfaktor."
+    ]
+  },
+
+  "HEI.DE": {
+    "name": "Heidelberg Materials AG",
+    "stand": "Mai 2026",
+    "profil": [
+      "Einer der größten Baustoffhersteller der Welt: Zement, Beton, Zuschlagstoffe. Sitz in Heidelberg.",
+      "Baustoffe sind schwer und billig – sie lassen sich nicht weit transportieren. Deshalb ist das Geschäft regional und jeder Markt ein eigener kleiner Wettbewerb.",
+      "Zementherstellung setzt viel CO₂ frei; die Kosten der europäischen Emissionszertifikate sind ein echter Posten in der Rechnung.",
+      "Der Konzern arbeitet an Anlagen zur Abscheidung von CO₂ und bietet entsprechend teurere, klimafreundlichere Produkte an."
+    ],
+    "treiber": [
+      "Die Bauaktivität, besonders Infrastruktur- und Wohnungsbau in Nordamerika und Europa – beide hängen an den Zinsen.",
+      "Der Preis für CO₂-Zertifikate und die Zuteilungsregeln.",
+      "Energiekosten, vor allem für die Brennöfen.",
+      "Die Fähigkeit, Preiserhöhungen durchzusetzen; in diesem Geschäft entscheidet sie über die Marge."
+    ]
+  },
+
+  "EUNL.DE": {
+    "name": "iShares Core MSCI World UCITS ETF",
+    "stand": "Mai 2026",
+    "profil": [
+      "Kein Unternehmen, sondern ein Indexfonds: Er bildet den Weltaktienindex MSCI World nach – rund 1.400 große und mittelgroße Unternehmen aus etwa 23 Industrieländern.",
+      "Thesaurierend: Dividenden werden nicht ausgeschüttet, sondern wieder angelegt. Im Kurs steckt also auch der Dividendenertrag.",
+      "Die laufenden Kosten liegen im Bereich von 0,2 Prozent im Jahr – ein Bruchteil dessen, was aktiv verwaltete Fonds nehmen.",
+      "Die Zusammensetzung richtet sich nach dem Börsenwert. Deshalb entfallen rund zwei Drittel auf die USA und ein beachtlicher Anteil auf eine Handvoll großer Technologiekonzerne. „Welt“ heißt hier nicht „gleichmäßig verteilt“."
+    ],
+    "treiber": [
+      "Die Weltbörsen insgesamt, vor allem der US-Markt.",
+      "Der Dollarkurs: Der Fonds notiert in Euro, hält aber überwiegend Dollar-Werte. Ein steigender Euro drückt den Kurs, auch wenn die Aktien unverändert stehen.",
+      "Die Zinsen in den USA, weil sie die Bewertung der großen Technologiewerte bestimmen.",
+      "Einzelne Unternehmensnachrichten spielen praktisch keine Rolle – dafür sind es zu viele Werte."
+    ],
+    "achtung": "Für einen Indexfonds taugt die Frage „warum ist der Kurs gefallen?“ nur begrenzt: Dahinter stehen tausend Unternehmen, keine Geschichte. Die KI-Lage bleibt hier notgedrungen allgemein."
+  },
+
+  "AAPL": {
+    "name": "Apple Inc.",
+    "stand": "Mai 2026",
+    "profil": [
+      "Technologiekonzern aus Cupertino, Kalifornien. Das iPhone steht für den größten Teil des Umsatzes, dazu Mac, iPad, Uhren, Kopfhörer.",
+      "Schneller als die Geräte wächst das Dienstegeschäft: App Store, iCloud, Musik, Fernsehen, Bezahldienste – mit sehr hoher Gewinnspanne.",
+      "Ein erheblicher Teil des Dienstegewinns stammt aus der Zahlung, die Google für die Rolle als Standardsuchmaschine leistet. Diese Zahlung ist Gegenstand von Kartellverfahren.",
+      "Produziert praktisch nicht selbst, sondern lässt in Asien fertigen, vor allem in China und zunehmend in Indien. Kauft im großen Stil eigene Aktien zurück."
+    ],
+    "treiber": [
+      "Der iPhone-Absatz, besonders im Herbstquartal nach der Vorstellung des neuen Modells, und die Nachfrage in China.",
+      "Das Wachstum der Dienste und alles, was die Google-Zahlung betrifft – ein Urteil dazu kann Milliarden an jährlichem Gewinn kosten.",
+      "Zölle und Verlagerung der Fertigung aus China.",
+      "Der allgemeine Eindruck, ob Apple bei künstlicher Intelligenz mithält oder zurückfällt."
+    ]
+  },
+
+  "MSFT": {
+    "name": "Microsoft Corporation",
+    "stand": "Mai 2026",
+    "profil": [
+      "Softwarekonzern aus Redmond, Washington. Drei große Bereiche: Windows und Geräte, Büro- und Unternehmenssoftware, und die Cloud-Plattform Azure.",
+      "Azure ist der wichtigste Wachstumstreiber und steht im Wettbewerb mit Amazon Web Services und Google Cloud.",
+      "Eng verbunden mit OpenAI; die KI-Funktionen laufen auf Microsofts Rechenzentren und werden als Zusatzprodukte verkauft.",
+      "Dazu kommen LinkedIn, die Spielesparte mit Xbox und Activision Blizzard, sowie die Entwicklerplattform GitHub."
+    ],
+    "treiber": [
+      "Die Wachstumsrate von Azure – die eine Zahl, auf die bei jedem Quartalsbericht alles schaut.",
+      "Die Investitionen in Rechenzentren. Sie sind enorm und drücken den freien Mittelzufluss; Anleger ringen damit, ob sich das auszahlt.",
+      "Die Annahme der KI-Zusatzprodukte bei Firmenkunden.",
+      "Das allgemeine Zinsniveau, das die Bewertung aller großen Technologiewerte bestimmt."
+    ]
+  },
+
+  "NVDA": {
+    "name": "NVIDIA Corporation",
+    "stand": "Mai 2026",
+    "profil": [
+      "Hersteller von Grafik- und Rechenchips aus Santa Clara, Kalifornien. Ursprünglich für Computerspiele, heute vor allem für Rechenzentren.",
+      "Seine Beschleunigerkarten sind der Standard für das Training und den Betrieb großer KI-Modelle; das Rechenzentrumsgeschäft stellt alles andere in den Schatten.",
+      "Der eigentliche Burggraben ist die Software: Die Programmierumgebung CUDA ist seit Jahren der Industriestandard, und daran hängen die Werkzeuge der ganzen Branche.",
+      "Lässt extern fertigen, überwiegend bei TSMC in Taiwan."
+    ],
+    "treiber": [
+      "Die Investitionsbudgets der großen Rechenzentrumsbetreiber. Wenige Kunden stehen für einen großen Teil des Umsatzes.",
+      "Jeder Quartalsbericht: Die Erwartungen sind extrem hoch, und der Kurs bewegt sich danach regelmäßig zweistellig.",
+      "Ausfuhrbeschränkungen für Hochleistungschips nach China.",
+      "Die Lage bei TSMC und in Taiwan überhaupt."
+    ],
+    "achtung": "Ein sehr schwankungsfreudiges Papier mit hoher Bewertung. Hier entscheidet nicht, ob das Geschäft wächst, sondern ob es schneller wächst als erwartet."
+  },
+
+  "AMZN": {
+    "name": "Amazon.com, Inc.",
+    "stand": "Mai 2026",
+    "profil": [
+      "Konzern aus Seattle mit zwei sehr verschiedenen Hälften: dem weltgrößten Netzhandel und der Cloud-Sparte Amazon Web Services.",
+      "Der Handel bringt den Umsatz, AWS den Gewinn: Die Cloud-Sparte steuert den überwiegenden Teil des Betriebsergebnisses bei.",
+      "Dazu kommt ein schnell wachsendes Werbegeschäft auf der eigenen Handelsplattform – ebenfalls mit hoher Marge.",
+      "Betreibt eines der größten Logistiknetze der Welt mit entsprechend hohen Fixkosten."
+    ],
+    "treiber": [
+      "Die Wachstumsrate von AWS.",
+      "Die Marge im nordamerikanischen Handel – sie zeigt, ob sich die Logistikinvestitionen rechnen.",
+      "Das Konsumklima in den USA und das Weihnachtsgeschäft.",
+      "Die Höhe der Investitionen in Rechenzentren und Logistik."
+    ]
+  },
+
+  "GOOGL": {
+    "name": "Alphabet Inc. (Google)",
+    "stand": "Mai 2026",
+    "profil": [
+      "Mutterkonzern von Google, Sitz in Mountain View. Der weitaus größte Teil des Geldes kommt aus Werbung: Suche, YouTube, Werbenetzwerke.",
+      "Dazu die Cloud-Sparte, die inzwischen profitabel ist, sowie Android, Chrome und der Play Store.",
+      "Die Forschungssparte DeepMind entwickelt die KI-Modelle, die Google in Suche und Cloud einbaut.",
+      "Unter „Other Bets“ laufen Wetten auf die Zukunft, darunter das Robotaxi-Unternehmen Waymo – sie kosten bislang mehr, als sie einbringen."
+    ],
+    "treiber": [
+      "Das Wachstum der Werbeerlöse, besonders bei der Suche – und die Sorge, dass KI-Chatbots die klassische Suche ersetzen könnten.",
+      "Kartellverfahren in den USA und Europa; es geht um die Standardsuchmaschinen-Verträge und um das Werbegeschäft.",
+      "Das Wachstum der Cloud-Sparte.",
+      "Die Investitionen in Rechenzentren und eigene KI-Chips."
+    ]
+  },
+
+  "META": {
+    "name": "Meta Platforms, Inc.",
+    "stand": "Mai 2026",
+    "profil": [
+      "Betreiber von Facebook, Instagram, WhatsApp und dem Messenger. Sitz in Menlo Park, Kalifornien.",
+      "Verdient praktisch ausschließlich mit Werbung – über drei Milliarden Menschen nutzen täglich mindestens einen der Dienste.",
+      "Die Sparte Reality Labs für Brillen und virtuelle Welten macht seit Jahren hohe Verluste; Meta hält an ihr fest.",
+      "Investiert sehr viel in KI – sowohl für die Werbeausspielung als auch für frei verfügbare Sprachmodelle."
+    ],
+    "treiber": [
+      "Der durchschnittliche Werbeerlös je Nutzer und die Zahl der Nutzer.",
+      "Die Höhe der Ausgaben: Jede Ankündigung höherer Investitionen hat den Kurs schon kräftig fallen lassen, jede Sparankündigung ihn steigen.",
+      "Datenschutz- und Wettbewerbsrecht, besonders in Europa.",
+      "Die Konkurrenz um Aufmerksamkeit, vor allem durch TikTok."
+    ]
+  },
+
+  "TSLA": {
+    "name": "Tesla, Inc.",
+    "stand": "Mai 2026",
+    "profil": [
+      "Hersteller von Elektroautos aus Austin, Texas, mit Werken in den USA, China und Deutschland.",
+      "Daneben ein wachsendes Geschäft mit großen Batteriespeichern für Stromnetze, das deutlich gleichmäßiger läuft als der Autoverkauf.",
+      "Ein erheblicher Teil des Börsenwerts beruht nicht auf dem heutigen Autogeschäft, sondern auf Erwartungen an selbstfahrende Autos, Robotaxis und Roboter.",
+      "Die Verkaufszahlen werden quartalsweise vorab gemeldet, lange vor den Zahlen – diese Meldung bewegt den Kurs regelmäßig."
+    ],
+    "treiber": [
+      "Auslieferungszahlen je Quartal und die Preise, zu denen verkauft wird – Tesla senkt Preise, um Absatz zu halten, das kostet Marge.",
+      "Alles zum Thema autonomes Fahren: Zulassungen, Unfälle, Untersuchungen, Versprechen.",
+      "Subventionen für Elektroautos und deren Wegfall.",
+      "Der Firmenchef selbst. Seine öffentlichen Auftritte und politischen Tätigkeiten bewegen den Kurs nachweislich."
+    ],
+    "achtung": "Von allen hier aufgeführten Werten ist dieser derjenige, bei dem Meldungen den Kurs am stärksten und am unvorhersehbarsten bewegen."
+  },
+
+  "AMD": {
+    "name": "Advanced Micro Devices, Inc.",
+    "stand": "Mai 2026",
+    "profil": [
+      "Chipentwickler aus Santa Clara, Kalifornien. Prozessoren für Rechenzentren und Personalcomputer, Grafikkarten und Beschleuniger für KI-Anwendungen.",
+      "Hat im Serverprozessorgeschäft über Jahre Marktanteile von Intel gewonnen.",
+      "Lässt wie NVIDIA bei TSMC fertigen und besitzt keine eigenen Fabriken mehr.",
+      "Gilt als wichtigste Alternative zu NVIDIA bei KI-Beschleunigern – mit deutlichem Abstand."
+    ],
+    "treiber": [
+      "Erfolge bei KI-Beschleunigern: jeder große Kunde, der sich für AMD entscheidet, ist eine Kursnachricht.",
+      "Marktanteile bei Serverprozessoren gegenüber Intel.",
+      "Die PC-Nachfrage, die seit Jahren schwankt.",
+      "Ausfuhrbeschränkungen nach China und die Lage bei TSMC."
+    ]
+  },
+
+  "^GDAXI": {
+    "name": "DAX (Deutscher Aktienindex)",
+    "stand": "Mai 2026",
+    "profil": [
+      "Kein Wertpapier, sondern der Leitindex der Frankfurter Börse: die 40 größten börsennotierten Unternehmen Deutschlands.",
+      "Ein Performance-Index: Dividenden werden rechnerisch wieder angelegt. Deshalb steht er höher als ein reiner Kursindex – Vergleiche mit ausländischen Indizes hinken deswegen.",
+      "Die Gewichtung richtet sich nach Börsenwert und Streubesitz, ist aber je Wert gedeckelt. Die größten Mitglieder bestimmen die Bewegung wesentlich mit.",
+      "Viele DAX-Konzerne verdienen ihr Geld überwiegend im Ausland. Der Index sagt deshalb weniger über die deutsche Wirtschaft aus, als sein Name vermuten lässt."
+    ],
+    "treiber": [
+      "Die Weltkonjunktur, besonders China und die USA, und der Außenhandel.",
+      "Der Euro-Dollar-Kurs: Ein schwacher Euro hilft den Exporteuren im Index.",
+      "Zinsentscheidungen der Europäischen Zentralbank und der US-Notenbank.",
+      "Energiepreise, weil mehrere schwergewichtige Mitglieder energieintensiv produzieren."
+    ]
+  }
+}

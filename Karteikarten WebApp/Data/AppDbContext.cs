@@ -56,6 +56,9 @@ public class AppDbContext : DbContext
     /// <summary>Börsenspiel: ein Spielstand je Nutzer.</summary>
     public DbSet<BoersenDepot> BoersenDepots { get; set; } = default!;
 
+    /// <summary>Börsenspiel: ein Firmentext je Wertpapier, geteilt von allen Spielern.</summary>
+    public DbSet<BoersenFirmaSatz> BoersenFirmen { get; set; } = default!;
+
     /// <summary>Bedeutungs-Vektoren für die semantische Suche (eine Zeile je Karte/Notiz).</summary>
     public DbSet<Einbettung> Einbettungen { get; set; } = default!;
 
@@ -118,6 +121,8 @@ public class AppDbContext : DbContext
             .HasKey(p => p.BenutzerId);
         modelBuilder.Entity<BoersenDepot>()
             .HasKey(b => b.UserId);
+        modelBuilder.Entity<BoersenFirmaSatz>()
+            .HasKey(b => b.Symbol);
         modelBuilder.Entity<PcBrueckeSchluessel>()
             .HasIndex(p => p.Hash).IsUnique();
         modelBuilder.Entity<DawWolkeSchluessel>()

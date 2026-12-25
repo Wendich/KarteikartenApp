@@ -419,6 +419,9 @@ async function openSymbol(sym, side, merken = true) {
   loadChart();
   renderTradeSide();
   updateTicket();
+  // Firmentafel: Profil, Zahlen, Lage und Zeitleiste (firma.js). Lädt für sich, damit das
+  // Handelsfenster nicht darauf wartet.
+  window.firmaAnzeigen?.(sym);
 }
 
 function renderInst() {

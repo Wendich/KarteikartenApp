@@ -45,6 +45,8 @@ builder.Services.AddHostedService<DemoSpeicherBereinigung>();
 // ausfuehrliche Begruendung in Services/NachrichtenWaermer.cs.
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.NachrichtenWaermer>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
+// Firmentexte im Börsenspiel: Profil, Lage und Zeitleiste je Wertpapier (lokales Sprachmodell).
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenFirma>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft>();
@@ -491,6 +493,16 @@ using (var scope = app.Services.CreateScope())
         @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Einbettungen_Art_FremdId"" ON ""Einbettungen"" (""Art"", ""FremdId"");");
     db.Database.ExecuteSqlRaw(
         @"CREATE INDEX IF NOT EXISTS ""IX_Einbettungen_UserId_Art"" ON ""Einbettungen"" (""UserId"", ""Art"");");
+
+    // Firmentexte des Börsenspiels (Services/Boerse/BoersenFirma.cs): ein Satz je Wertpapier,
+    // geteilt von allen Spielern. EnsureCreated legt in einer bestehenden Datenbank nichts Neues an.
+    db.Database.ExecuteSqlRaw(@"
+        CREATE TABLE IF NOT EXISTS ""BoersenFirmen"" (
+            ""Symbol"" TEXT NOT NULL CONSTRAINT ""PK_BoersenFirmen"" PRIMARY KEY,
+            ""Name"" TEXT NOT NULL,
+            ""Daten"" TEXT NOT NULL,
+            ""Geaendert"" TEXT NOT NULL
+        );");
     db.Database.ExecuteSqlRaw(@"
         CREATE TABLE IF NOT EXISTS ""StapelBerichte"" (
             ""Id"" INTEGER NOT NULL CONSTRAINT ""PK_StapelBerichte"" PRIMARY KEY AUTOINCREMENT,
@@ -1515,6 +1527,19 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
+    // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).
+    // Lesen darf jeder Spieler; auffrischen nur, wer für das eigene Sprachmodell freigeschaltet ist.
+    boerse.MapGet("/firma", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenFirma f) =>
+        BoerseAusfuehren(c, async n => await f.BogenAsync(c.Request.Query["s"].ToString(),
+            c.Request.Query["w"].ToString(), n)));
+    boerse.MapPost("/firma/auffrischen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenFirma f) =>
+        BoerseAusfuehren(c, async n =>
+        {
+            var d = await BoerseDaten(c);
+            return await f.AuffrischenAsync(d["symbol"]?.GetValue<string>() ?? "",
+                d["aufwand"]?.GetValue<string>(), d["waehrung"]?.GetValue<string>() ?? "EUR",
+                n, c.RequestAborted);
+        }));
     // Fonds: das antrainierte Kaufverhalten aufheben (Services/Boerse/BoersenSpielFonds.cs)
     boerse.MapPost("/agent/fonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.FondsAsync(n, await BoerseDaten(c))));

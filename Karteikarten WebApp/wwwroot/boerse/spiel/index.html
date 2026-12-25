@@ -95,6 +95,9 @@
           <div class="chart tall" id="priceChart"></div>
           <div class="legend" id="chartLegend"></div>
         </div>
+        <!-- Firmentafel: Profil, Lage und Zeitleiste. Wird von firma.js gefüllt, sobald der
+             Server die Funktion kennt (BoersenSpiel.Koennen → "firma"). -->
+        <div id="firmaTafel"></div>
         <div class="panel">
           <div class="panel-head"><h2>Offene Orders für dieses Wertpapier</h2></div>
           <div class="table-wrap"><table class="tbl" id="symOrders"></table></div>
@@ -798,5 +801,6 @@
 <script src="agent.js"></script>
 <script src="training.js"></script>
 <script src="fonds.js"></script>
+<script src="firma.js"></script>
 </body>
 </html>

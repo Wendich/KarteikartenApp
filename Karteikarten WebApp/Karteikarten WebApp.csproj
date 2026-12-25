@@ -22,6 +22,8 @@
   <ItemGroup>
     <Content Include="Data\Vokabelsets\*.csv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Data\Tools\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Handgeschriebene Firmenprofile fürs Börsenspiel (Services/Boerse/BoersenFirma.cs) -->
+    <Content Update="Data\boerse-firmen.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
