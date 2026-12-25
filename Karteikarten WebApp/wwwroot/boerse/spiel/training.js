@@ -136,10 +136,16 @@
     ['mutig', 'Mutig', 'Kurzes Gedächtnis, reagiert schnell – große Ausschläge nach oben wie unten.'],
   ];
   // Kauffreude: ein Daumen auf der Waagschale von „kaufen“. Gegenstück: BoersenQAgent.Beste.
+  // Die Liste muss das Suchgitter abdecken (0, 8, 15, 22, 30, 40, 50 – siehe KaufFreuden in
+  // BoersenSpielKorb.cs). Fehlte ein gefundener Wert hier, ließe er sich nicht ins Formular
+  // zurückschreiben und verschwände lautlos.
   const KAUFFREUDE = [
     [0, 'aus – er kauft nur, wenn er es selbst für richtig hält (Vorgabe)'],
+    [8, 'kaum – nur, wenn „kaufen“ ganz dicht hinter „halten“ liegt'],
     [15, 'ein wenig – auch, wenn „kaufen“ knapp hinter „halten“ liegt'],
+    [22, 'etwas mehr – auch bei gut einem Fünftel Rückstand'],
     [30, 'mittel – auch, wenn es ein knappes Drittel zurückliegt'],
+    [40, 'deutlich – auch bei zwei Fünfteln Rückstand'],
     [50, 'hoch – auch, wenn „kaufen“ nur halb so gut aussieht'],
     [100, 'immer dabei – kaufen, solange er nicht verkaufen will'],
   ];
@@ -771,7 +777,11 @@
         T.takt = r.automatik.takt;
         waehlen();
       }
-      autoUebernehmen(r.automatik.gewaehlt);
+      // Beim Korb heißt „einsatz“ schon die Summe über alle Papiere, beim einzelnen Papier ist
+      // es der Betrag je Stufe und „gesamt“ die Summe. Hier wird beides auf „gesamt“ gebracht,
+      // denn das Formularfeld fragt nach der Summe.
+      autoUebernehmen(r.automatik.gewaehlt,
+        korb ? { ...r.training, gesamt: r.training.einsatz } : r.training);
       verlaufMerken(r.training, korb, true);
       fertig = !korb;
     } catch (e) {
@@ -789,16 +799,35 @@
 
   /// Die gefundene Einstellung ins Formular schreiben. Nur die vier gesuchten Felder – Zeitraum,
   /// Takt, Startguthaben und Einsatz bleiben, wie der Nutzer sie gesetzt hat.
-  function autoUebernehmen(g) {
-    if (!g) return;
-    $('#trVerlust').value = inNum(g.verlust);
-    $('#trVerkaufAnteil').value = inNum(g.verkaufAnteil);
-    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === g.kauffreude))
-      $('#trKaufFreude').value = String(g.kauffreude);
+  /* Was nach einem Automatik-Lauf oben im Formular landet.
+
+     @param g  der Sieger des Rasters – Notbremse, Verkaufsanteil, Pause, Kauffreude
+     @param t  das ABSCHLIESSENDE Training. Seine Werte haben Vorrang, und das ist der Punkt:
+               Das Raster findet nur vier Stellschrauben, danach sucht die Feinsuche weiter und
+               ändert die Notbremse, den Verkaufsanteil, die Kauffreude und die Einsatzhöhe oft
+               noch einmal. Bis eben stand deshalb oben der Raster-Sieger, während das Ergebnis
+               darunter mit anderen Zahlen entstanden war – wer auf „Training starten“ drückte,
+               bekam etwas anderes heraus als das, was er gerade gelesen hatte. */
+  function autoUebernehmen(g, t) {
+    if (!g && !t) return;
+    const w = t || g;                                  // was gilt, wenn beide etwas sagen
+    $('#trVerlust').value = inNum(w.verlust ?? g.verlust);
+    $('#trVerkaufAnteil').value = inNum(w.verkaufAnteil ?? g.verkaufAnteil);
+    const kf = t ? (t.kaufFreude ?? 0) : g.kauffreude;
+    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === kf)) $('#trKaufFreude').value = String(kf);
+    // Die Einsatzhöhe sucht das Training mit. Ohne sie im Formular ließe sich das Ergebnis von
+    // Hand nicht wiederholen – und genau das ist der Sinn der Übernahme.
+    if (t && $('#trEinsatz') && t.gesamt > 0) $('#trEinsatz').value = inNum(Math.round(t.gesamt * 100) / 100);
     const art = $('#trPauseArt');
     if (art) {
-      // Die Automatik kennt nur „keine Pause“ und „aus den Kursen“ – eine eigene Zahl entsteht dort nicht.
-      art.value = g.pause < 0 ? '-1' : '0';
+      // Das Raster kennt nur „keine“ und „aus den Kursen“. Das Training kann eine eigene
+      // Taktzahl gefunden haben – die bekommt dann das Zahlenfeld.
+      // Hat das Training keine Pause gemeldet, gilt weiter, was das Raster gefunden hat –
+      // undefined darf hier nicht als „null Takte“ durchgehen.
+      const pt = t && t.pause != null ? t.pause : null;
+      if (pt > 0 && $('#trPause')) { art.value = 'n'; $('#trPause').value = String(Math.round(pt)); }
+      else if (pt === 0) art.value = '0';
+      else art.value = g && g.pause < 0 ? '-1' : '0';
       pauseFeld();
     }
   }
@@ -855,7 +884,9 @@
         } – auf dem Lernteil
         ${a.gewaehlt.ertrag >= 0 ? '+' : ''}${p1(a.gewaehlt.ertrag)} % bei
         ${nf(0).format(a.gewaehlt.handel)} Handelsvorgängen.<br>
-        Diese Werte stehen jetzt oben im Formular – du kannst sie von Hand nachrechnen oder weiterdrehen.
+        Oben im Formular stehen jetzt die Werte des abschließenden Trainings –
+        also die, mit denen das Ergebnis unten entstanden ist, samt der gefundenen Einsatzhöhe.
+        Damit lässt sich der Lauf von Hand wiederholen – du kannst sie von Hand nachrechnen oder weiterdrehen.
       </div>
       ${(a.hinweise || []).map(h => `<p class="muted" style="margin:0 0 8px">${esc(h)}</p>`).join('')}
       <div class="table-wrap"><table class="tbl">

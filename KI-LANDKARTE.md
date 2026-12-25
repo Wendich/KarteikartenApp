@@ -2356,6 +2356,25 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Die Automatik übernahm die falschen Werte (25. Dezember 2026)
+
+`autoUebernehmen` schrieb den **Raster-Sieger** ins Formular. Das Raster findet aber nur vier
+Stellschrauben – Notbremse, Verkaufsanteil, Pause, Kauffreude –, und danach läuft das
+abschließende Training mit **voller Feinsuche**, die Notbremse, Verkaufsanteil, Kauffreude und
+**Einsatzhöhe** oft noch einmal ändert.
+
+Oben stand deshalb etwas anderes, als das Ergebnis darunter sagte: **Wer auf „Training starten“
+drückte, bekam nicht heraus, was er gerade gelesen hatte.** Jetzt haben die Werte des
+Abschlusstrainings Vorrang, die Einsatzhöhe wird mit übernommen, und eine vom Training gefundene
+Pause in Takten landet im Zahlenfeld statt in „keine/aus den Kursen“.
+
+Beim Korb heißt `einsatz` schon die Summe über alle Papiere, beim einzelnen Papier ist es der
+Betrag je Stufe und `gesamt` die Summe – der Aufrufer bringt beides auf `gesamt`.
+
+Dazu: Die `KAUFFREUDE`-Liste im Formular kannte nur 0/15/30/50/100, das Suchgitter aber
+0/8/15/22/30/40/50. Ein gefundenes 8, 22 oder 40 ließ sich nicht zurückschreiben und verschwand
+lautlos. **Wer ein Suchgitter ändert, muss die Auswahlliste daneben mitziehen.**
+
 ### Korb schrumpfte das Startguthaben – behoben (25. Dezember 2026)
 
 Das Einzeltraining lässt das Startguthaben mit der Einsatzhöhe **wachsen**, aber nicht
