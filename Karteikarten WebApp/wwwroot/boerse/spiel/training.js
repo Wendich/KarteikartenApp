@@ -667,9 +667,9 @@
   }
 
   async function starten() {
-    if (T.laeuft) return;
-    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-    if (mehrere()) { await korbStarten(); return; }
+    if (T.laeuft) return false;
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return false; }
+    if (mehrere()) return await korbStarten();
     T.laeuft = true;
     let fertig = false;
     $('#trStart2').disabled = true;
@@ -697,6 +697,7 @@
     // Der Schalter aus Feld 10: gleich weiterrechnen. Erst hier, nach dem „finally“ – vorher steht
     // T.laeuft noch auf true und das Weitertraining würde sich selbst abweisen.
     if (fertig) await weiterAnschluss();
+    return fertig;
   }
 
   /* ───────── Korb: mehrere Wertpapiere auf einmal ─────────
@@ -724,8 +725,10 @@
       T.korb = r;
       korbZeigen(r);
       verlaufMerken(r, true);
+      return true;
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+      return false;
     } finally {
       T.laeuft = false;
       $('#trStart2').disabled = false;
@@ -1601,7 +1604,7 @@
   ///        Weg aus der Sackgasse „dieser Fonds ist im Stundentakt gerechnet und lässt sich
   ///        deshalb nicht kaufen“ – sonst müsste der Nutzer den Takt von Hand umstellen und käme
   ///        beim nächsten Versuch genau dort wieder heraus.
-  window.trainingFuellen = (f, tagestakt = false) => {
+  window.trainingFuellen = (f, tagestakt = false, still = false) => {
     if (!f) return;
     T.papiere = (f.papiere || []).slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
     if (tagestakt) T.takt = TAKT_UEBERNEHMBAR;
@@ -1618,9 +1621,40 @@
     if (f.verlust > 0) $('#trVerlust').value = inNum(f.verlust);
     if (f.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(f.verkaufAnteil);
     waehlen();
-    toast(`${f.name} geladen`, tagestakt
+    // „still“ im Ein-Klick-Weg: Dort rechnet gleich jemand weiter, und „unten auf Training starten“
+    // wäre dann eine Anweisung an den Nutzer, die ins Leere geht.
+    if (!still) toast(`${f.name} geladen`, tagestakt
       ? 'Takt auf „1 Tag“ gestellt – unten auf „Training starten“, dann lässt er sich kaufen'
       : 'Die Werte stehen im Formular – unten auf „Training starten“', 'ok');
+  };
+
+  /* Ein Fonds aus einem feinen Takt in einen kaufbaren verwandeln – in einem Klick.
+
+     Warum es das gibt: Das Schnell-Training probiert die Takte selbst durch und wählt den
+     ertragreichsten. Das sind fast immer die feinen, weil dort mehr Bewegung drin ist. Gekauft
+     werden kann ein Fonds aber nur, wenn sein Takt zu dem passt, in dem die Agenten laufen – sonst
+     hieße ein Lernfenster von 2400 Stunden-Takten plötzlich 2400 Börsentage. Die Automatik baute
+     also zuverlässig Fonds, die hinterher niemand kaufen konnte, und der Weg heraus waren sechs
+     Handgriffe: laden, Takt stellen, rechnen, aufheben, öffnen, kaufen.
+
+     Hier sind es zwei Klicks: dieser und der Kauf. Gerechnet wird wirklich neu – dasselbe Ergebnis
+     kann dabei nicht herauskommen, denn im gröberen Takt fällt viel weniger Gebühr an und der Kurs
+     läuft je Takt viel weiter. Deshalb entsteht ein **neuer** Fonds; der alte bleibt, damit beide
+     nebeneinander stehen und man sieht, was der Taktwechsel gekostet oder gebracht hat. */
+  window.trainingNeuRechnen = async (f, takt) => {
+    if (!f) return;
+    if (T.laeuft) { toast('Es läuft schon eine Rechnung', 'Bitte warten, bis sie fertig ist.', 'err'); return; }
+    window.trainingFuellen(f, true, true);
+    if (takt && TAKTE.some(x => x[0] === takt)) { T.takt = takt; waehlen(); }
+    const mehrPapiere = T.papiere.length > 1;
+    toast('Wird neu gerechnet', `${f.name} im Takt „${
+      (TAKTE.find(x => x[0] === T.takt) || ['', T.takt])[1]}“ – das dauert einen Moment`, 'ok');
+    const geklappt = mehrPapiere ? await korbStarten() : await starten();
+    if (!geklappt) {
+      toast('Nicht gerechnet', 'Die Rechnung ist nicht durchgelaufen – der Grund steht im Ergebnisfeld.', 'err');
+      return;
+    }
+    await fondsAufheben(mehrPapiere, true);
   };
 
   window.trainingAnzeigen = v => { if (v === 'training') aufbauen(); };

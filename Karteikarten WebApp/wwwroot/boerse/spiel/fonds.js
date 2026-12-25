@@ -57,6 +57,7 @@
     $$('#v-fonds [data-fo-agenten]').forEach(b => b.onclick = () => agentenAnlegen(b.dataset.foAgenten));
     $$('#v-fonds [data-fo-laden]').forEach(b => b.onclick = () => laden(b.dataset.foLaden));
     $$('#v-fonds [data-fo-tagestakt]').forEach(b => b.onclick = () => laden(b.dataset.foTagestakt, true));
+    $$('#v-fonds [data-fo-umrechnen]').forEach(b => b.onclick = () => umrechnen(b.dataset.foUmrechnen));
     $$('#v-fonds [data-fo-as]').forEach(b => b.onclick = () => zuAutoSaetzen(b.dataset.foAs, b.dataset.foSym));
     $$('#v-fonds [data-fo-weg]').forEach(b => b.onclick = () => loeschen(b.dataset.foWeg));
     $$('#v-fonds [data-fo-kaufen]').forEach(b => b.onclick = () => fondsKaufen(b.dataset.foKaufen));
@@ -159,13 +160,16 @@
         ${nf(0).format(papiere[0]?.lernfenster || 0)} Börsentage statt „${esc(f.taktName || f.takt)}“ –
         also etwas ganz anderes. Die feineren Takte sind zum Ausprobieren da, nicht zum Übernehmen.
         <div class="btns" style="margin-top:10px">
-          <button class="btn" data-fo-tagestakt="${esc(f.id)}">Mit Tagestakt neu rechnen</button>
+          <button class="btn" data-fo-umrechnen="${esc(f.id)}">Im Tagestakt neu rechnen und aufheben</button>
+          <button class="btn ghost" data-fo-tagestakt="${esc(f.id)}">Nur ins Training laden</button>
         </div>
-        <small class="hint">Der Knopf lädt dieselben ${papiere.length} Wertpapiere und denselben Zeitraum
-          ins Schnell-Training und stellt den Takt auf „1 Tag“. Rechnen musst du selbst – und das Ergebnis
-          wird ein anderes sein als dieses hier, denn im Tagestakt fällt viel weniger Gebühr an und der
-          Kurs läuft je Takt viel weiter. Danach „Aufheben und Agenten anlegen“, und du bist hier
-          wieder, nur kaufbar.</small>
+        <small class="hint">Der erste Knopf nimmt dieselben ${papiere.length} Wertpapiere und denselben
+          Zeitraum, rechnet alles im Tagestakt neu durch, hebt das Ergebnis als <b>neuen</b> Fonds auf und
+          öffnet gleich dessen Kaufbogen. Das dauert einen Moment. Dieser Fonds hier bleibt bestehen –
+          dann stehen beide nebeneinander und du siehst, was der Taktwechsel gekostet oder gebracht hat.
+          Dass andere Zahlen herauskommen, ist sicher: Im Tagestakt fällt viel weniger Gebühr an und der
+          Kurs läuft je Takt viel weiter. Der zweite Knopf lädt nur das Formular, wenn du vorher noch
+          etwas ändern willst.</small>
       </div>`;
 
     if (f.laeuft) {
@@ -429,6 +433,16 @@
     else toast('Angelegt', `${gemacht} Agent${gemacht === 1 ? '' : 'en'} aus ${f.name} – sie machen Vorschläge`, 'ok');
     if (gemacht) setView('agent');
     else aufbauen();
+  }
+
+  /* In einem Klick kaufbar machen: im Tagestakt neu rechnen, aufheben, Kaufbogen öffnen.
+     Die Arbeit macht das Schnell-Training (training.js → trainingNeuRechnen); hier steht nur der
+     Knopf, weil hier die Stelle ist, an der man merkt, dass es nicht geht. */
+  function umrechnen(id) {
+    const f = liste().find(x => x.id === id);
+    if (!f) return;
+    if (!window.trainingNeuRechnen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
+    window.trainingNeuRechnen(f, TAKT_AGENT);
   }
 
   /* Den Fonds zurück ins Schnell-Training legen: dieselben Papiere, derselbe Takt, dieselben
