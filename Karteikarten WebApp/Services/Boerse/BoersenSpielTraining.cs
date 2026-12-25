@@ -1494,7 +1494,10 @@ public sealed partial class BoersenSpiel
     public async Task<object> TrainingAsync(string nutzer, JsonObject d)
     {
         var stellung = StellungLesen(d);
-        BoersenFortschritt.Starten(nutzer, 4, "Schnell-Training");
+        // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
+        // Rechnen – stünde hier nur „Schnell-Training“, sähe der Balken in dieser ganzen Zeit aus,
+        // als hinge er.
+        BoersenFortschritt.Starten(nutzer, 4, "Schnell-Training", "Kurse holen und ausmessen");
         var g = await TrainingLadenAsync(nutzer, d);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);

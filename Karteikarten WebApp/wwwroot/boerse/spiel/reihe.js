@@ -1,0 +1,306 @@
+/* ───────── Massenabfertigung: ein ganzer Index durch die Automatik ─────────
+
+   Das Schnell-Training im Automatik-Modus nacheinander über jedes Wertpapier eines Index laufen
+   lassen und am Ende eine Rangliste bekommen. Server: Services/Boerse/BoersenSpielReihe.cs.
+
+   WARUM DAS NICHT EINE LANGE ANFRAGE IST: Ein einzelner Automatik-Lauf braucht eine halbe bis eine
+   Minute, der DAX 40 also eine gute halbe Stunde. Vor der App sitzt ein Cloudflare-Tunnel, der
+   nach 100 Sekunden abbricht. Deshalb startet die Anfrage die Reihe nur, und diese Seite holt sich
+   danach alle paar Sekunden den Stand. Das überlebt auch ein Neuladen der Seite: Die Reihe läuft
+   serverseitig weiter, und beim nächsten Öffnen des Reiters ist sie wieder da.
+
+   WAS EINE REIHE NICHT IST: ein Suchlauf nach dem besten Papier. Vierzig Papiere durchzurechnen
+   und das beste zu nehmen heißt, aus vierzig Zufallszahlen die größte zu ziehen – das Beste aus N
+   Versuchen liegt allein durch Glück rund √(2·ln N) Streuungen über dem Mittel, beim DAX 40 also
+   gut zwei. Darum steht in jeder Zeile neben dem Ertrag immer der Abstand zum bloßen Halten, und
+   darum sagt der Hinweis unter der Tafel das auch.
+
+   Nutzt die Hilfen aus app.js ($, $$, esc, api, toast, nf, proz, klasse, kann). */
+(() => {
+  'use strict';
+  let indizes = [];
+  let stand = null;
+  let uhr = null;
+  let sortierung = 'pruef';   // pruef | unterschied | name
+  let nurPositive = false;
+
+  // $, $$, esc, api, toast, kann und parseNum kommen aus app.js (dort auf oberster Skriptebene,
+  // also für jede Datei sichtbar). proz und klasse definiert hier wie jede andere Datei selbst.
+  const z2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const z0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+  const proz = x => (x >= 0 ? '+' : '') + z2.format(x || 0) + ' %';
+  const klasse = x => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
+
+  function dauer(s) {
+    if (!(s > 0)) return '';
+    if (s < 90) return `${Math.round(s)} s`;
+    if (s < 5400) return `${Math.round(s / 60)} min`;
+    const h = Math.floor(s / 3600);
+    return `${h} h ${Math.round((s - h * 3600) / 60)} min`;
+  }
+
+  /* ───────── Zeichnen ───────── */
+
+  function auswahlBlock() {
+    if (!indizes.length) return '<p class="muted">Die Liste der Indizes ließ sich nicht laden.</p>';
+    const gruppen = [[1, 'Die großen'], [2, 'Weitere'], [3, 'Noch mehr']];
+    return `<div class="row2">
+      <label class="field"><span>Index</span>
+        <select id="reIndex">
+          ${gruppen.map(([stufe, titel]) => {
+            const drin = indizes.filter(x => x.stufe === stufe);
+            if (!drin.length) return '';
+            return `<optgroup label="${esc(titel)}">${drin.map(x =>
+              `<option value="${esc(x.id)}" data-n="${x.anzahl}"${x.id === 'dax' ? ' selected' : ''}
+                >${esc(x.name)} – ${x.anzahl} Werte</option>`).join('')}</optgroup>`;
+          }).join('')}
+        </select></label>
+      <label class="field"><span>Höchstens so viele Wertpapiere</span>
+        <input id="reMax" type="number" min="1" max="600" step="1" value="40">
+        <small class="muted" id="reSchaetzung"></small></label>
+    </div>`;
+  }
+
+  function fortschrittBlock() {
+    if (!stand || !stand.da) return '';
+    const anteil = stand.gesamt > 0 ? Math.round(100 * stand.fertig / stand.gesamt) : 0;
+    return `<div style="margin:10px 0">
+      <div style="height:10px;border-radius:5px;background:var(--rand,#2a2a2a);overflow:hidden">
+        <div style="height:100%;width:${Math.max(2, anteil)}%;border-radius:5px;
+          background:var(--gut,#4caf50);transition:width .4s ease"></div></div>
+      <p class="muted" style="margin:6px 0 0;font-size:.9em">
+        ${esc(stand.indexName)}: <b>${z0.format(stand.fertig)} von ${z0.format(stand.gesamt)}</b>
+        ${stand.aktiv
+          ? ` · rechnet gerade <b>${esc(stand.laeuftName || stand.laeuft || '…')}</b>${
+              stand.restSekunden > 0 ? ` · noch etwa ${dauer(stand.restSekunden)}` : ''}`
+          : ' · <b>fertig</b>'}</p>
+    </div>`;
+  }
+
+  function sortiert() {
+    const z = (stand?.zeilen || []).filter(x => !x.fehler);
+    const gefiltert = nurPositive ? z.filter(x => x.pruef > 0) : z;
+    const kopie = gefiltert.slice();
+    if (sortierung === 'pruef') kopie.sort((a, b) => b.pruef - a.pruef);
+    else if (sortierung === 'unterschied') kopie.sort((a, b) => b.unterschied - a.unterschied);
+    else kopie.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'));
+    return kopie;
+  }
+
+  function tafel() {
+    if (!stand || !stand.da || !stand.zeilen.length) return '';
+    const z = sortiert();
+    const kaputt = stand.zeilen.filter(x => x.fehler);
+    const knopf = (id, text, titel) => `<button type="button" class="btn ghost small${
+      sortierung === id ? ' gewaehlt' : ''}" data-re-sort="${id}" title="${esc(titel)}">${esc(text)}</button>`;
+    return `<div class="table-wrap" style="margin-top:12px">
+      <div class="btns" style="margin-bottom:8px">
+        ${knopf('pruef', 'Wertsteigerung ↓', 'Nach dem Prüfteil, größter Ertrag zuerst')}
+        ${knopf('unterschied', 'Abstand zum Halten ↓', 'Nach dem Vorsprung gegenüber bloßem Halten')}
+        ${knopf('name', 'Nach Name', 'Alphabetisch')}
+        <button type="button" class="btn ghost small${nurPositive ? ' gewaehlt' : ''}" data-re-pos="1"
+          title="Nur Wertpapiere mit positivem Prüfteil zeigen">Nur positive</button>
+      </div>
+      <table class="tbl">
+        <tr><th>#</th><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
+          <th class="r">Unterschied</th><th class="r">Handel</th><th>Einstellung</th><th></th></tr>
+        ${z.map((x, i) => `<tr${i === 0 && sortierung !== 'name' ? ' class="gewaehlt"' : ''}>
+          <td class="muted">${i + 1}</td>
+          <td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
+          <td class="r ${klasse(x.pruef)}"><b>${proz(x.pruef)}</b><br>
+            <span class="muted">Lernteil ${proz(x.lern)}</span></td>
+          <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
+          <td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td>
+          <td class="r">${z0.format(x.handel)}</td>
+          <td class="muted">${esc(x.einstellung || '–')}${
+            x.taktName ? `<br>${esc(x.taktName)}` : ''}</td>
+          <td class="r"><button type="button" class="btn ghost small" data-re-laden="${esc(x.symbol)}"
+            title="Dieses Wertpapier oben ins Formular setzen">Übernehmen</button></td>
+        </tr>`).join('')}
+      </table>
+      ${kaputt.length ? `<p class="muted" style="margin:8px 0 0;font-size:.9em">
+        <b>${z0.format(kaputt.length)} ${kaputt.length === 1 ? 'Wertpapier ließ' : 'Wertpapiere ließen'}
+        sich nicht rechnen</b> – meist, weil der Kursdienst für den gewählten Zeitraum und Takt zu wenig
+        hergibt: ${esc(kaputt.slice(0, 6).map(x => `${x.name || x.symbol} (${x.fehler})`).join('; '))}${
+          kaputt.length > 6 ? ' …' : ''}</p>` : ''}
+    </div>`;
+  }
+
+  function zeichnen() {
+    const ziel = $('#trReihe');
+    if (!ziel || !kann('reihe')) return;
+    const laeuft = !!(stand && stand.da && stand.aktiv);
+    ziel.innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>Ganzen Index durchrechnen</h2>
+        <span class="muted">Automatik, ein Wertpapier nach dem anderen</span></div>
+      <p class="muted" style="margin:0 0 10px">Nimmt die Einstellungen aus dem Formular oben
+        (Zeitraum, Takt, Startguthaben, Einsatz, Rechenzeit) und lässt die <b>Automatik</b> damit über
+        jedes Wertpapier des Index laufen. Am Ende steht eine Rangliste. Die Reihe läuft auf dem
+        Server weiter, auch wenn du die Seite schließt.</p>
+      ${laeuft ? '' : auswahlBlock()}
+      ${fortschrittBlock()}
+      <div class="btns" style="margin-top:10px">
+        ${laeuft
+          ? '<button type="button" class="btn" id="reStop">Reihe anhalten</button>'
+          : '<button type="button" class="btn" id="reStart">Reihe starten</button>'}
+        ${stand && stand.da && !laeuft && stand.zeilen.length
+          ? `<button type="button" class="btn ghost" id="reCsv">Als CSV speichern</button>
+             <button type="button" class="btn ghost" id="reLeer">Liste leeren</button>` : ''}
+      </div>
+      ${tafel()}
+      ${stand && stand.da && stand.zeilen.length ? `<small class="hint"><b>Lies die Spitze der Liste
+        mit Vorsicht.</b> Vierzig Papiere durchzurechnen und das beste zu nehmen heißt, aus vierzig
+        Zufallszahlen die größte zu ziehen: Das Beste aus N Versuchen liegt allein durch Glück rund
+        √(2·ln N) Streuungen über dem Mittel – beim DAX 40 gut zwei. Die Spalte
+        <b>Unterschied</b> ist deshalb die ehrlichere: Sie sagt, was der Lerner gegenüber bloßem
+        Halten zustande gebracht hat. Ein Papier mit +40 % Wertsteigerung, dessen Kurs von allein um
+        45 % gestiegen ist, hat nichts geleistet. Wer wirklich wissen will, ob ein Kandidat trägt,
+        rechnet ihn einzeln nach – mit mehrmals rückwirkender Prüfung.</small>` : ''}
+    </div>`;
+    verdrahten();
+  }
+
+  /* ───────── Bedienung ───────── */
+
+  /* Wie lange ein einzelnes Papier grob braucht. Die eingestellte Rechenzeit ist die Untergrenze
+     der Feinsuche, nicht die ganze Dauer – dazu kommen Kursabruf, Grobraster und Prüfteil, grob
+     noch einmal dasselbe. Mit Takt-Suche das Dreifache, weil dann mehrere Takte durchprobiert
+     werden. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
+  function jeStueck() {
+    const z = Math.max(20, parseInt($('#trZeit')?.value, 10) || 20);
+    return ($('#trTakteSuchen')?.checked ? 3 : 1) * (z * 2 + 5);
+  }
+
+  function schaetzung() {
+    const sel = $('#reIndex');
+    const max = $('#reMax');
+    const hin = $('#reSchaetzung');
+    if (!sel || !max || !hin) return;
+    const drin = +(sel.selectedOptions[0]?.dataset.n || 0);
+    const n = Math.max(1, Math.min(drin, parseInt(max.value, 10) || drin));
+    hin.textContent = `${n} von ${drin} · grob ${dauer(n * jeStueck())} Rechenzeit`;
+  }
+
+  function verdrahten() {
+    const sel = $('#reIndex');
+    const max = $('#reMax');
+    if (sel) sel.onchange = () => { schaetzung(); };
+    if (max) max.oninput = () => schaetzung();
+    schaetzung();
+
+    $$('#trReihe [data-re-sort]').forEach(b => b.onclick = () => {
+      sortierung = b.dataset.reSort;
+      zeichnen();
+    });
+    const pos = $('#trReihe [data-re-pos]');
+    if (pos) pos.onclick = () => { nurPositive = !nurPositive; zeichnen(); };
+
+    $$('#trReihe [data-re-laden]').forEach(b => b.onclick = () => {
+      // Das Papier oben ins Formular setzen, damit man es einzeln nachrechnen kann.
+      if (typeof window.trPapierSetzen === 'function') {
+        window.trPapierSetzen(b.dataset.reLaden);
+        toast('Übernommen', `${b.dataset.reLaden} steht oben im Formular`, 'ok');
+        $('#trForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        toast('Geht hier nicht', 'Trag das Kürzel oben von Hand ein', 'err');
+      }
+    });
+
+    const start = $('#reStart');
+    if (start) start.onclick = starten;
+    const stop = $('#reStop');
+    if (stop) stop.onclick = stoppen;
+    const csv = $('#reCsv');
+    if (csv) csv.onclick = csvSpeichern;
+    const leer = $('#reLeer');
+    if (leer) leer.onclick = leeren;
+  }
+
+  async function starten() {
+    const sel = $('#reIndex');
+    if (!sel) return;
+    const drin = +(sel.selectedOptions[0]?.dataset.n || 0);
+    const n = Math.max(1, Math.min(drin, parseInt($('#reMax')?.value, 10) || drin));
+    const name = sel.selectedOptions[0]?.textContent || 'den Index';
+    if (!confirm(`${n} Wertpapiere aus ${name.split(' – ')[0]} nacheinander durchrechnen.\n\n`
+      + `Das dauert grob ${dauer(n * jeStueck())} und belastet den Server die ganze Zeit. `
+      + 'Die Reihe läuft weiter, auch wenn du die Seite schließt.\n\nStarten?')) return;
+
+    // Genau die Einstellungen eines einzelnen Automatik-Laufs, aus derselben Quelle geholt
+    // (training.js). Keine zweite Abschrift hier: Sonst liefe die Reihe irgendwann mit anderen
+    // Werten als der Einzellauf, und man verglich Zahlen, die nicht vergleichbar sind.
+    if (typeof window.trAutomatikEinstellungen !== 'function') {
+      toast('Geht nicht', 'Das Schnell-Training ist noch nicht geladen', 'err');
+      return;
+    }
+    const daten = { ...window.trAutomatikEinstellungen(), index: sel.value, hoechstens: n };
+    try {
+      const r = await api.post('/api/agent/reihe/starten', daten);
+      toast('Reihe läuft', r.hinweis || '', 'ok');
+      await holen();
+      takten();
+    } catch (e) { toast('Nicht gestartet', e.message, 'err'); }
+  }
+
+  async function stoppen() {
+    try {
+      const r = await api.post('/api/agent/reihe/stoppen', {});
+      toast('Angehalten', r.hinweis || '', 'ok');
+      await holen();
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
+  async function leeren() {
+    if (!confirm('Die Rangliste wegräumen?')) return;
+    try {
+      await api.post('/api/agent/reihe/leeren', {});
+      stand = null;
+      zeichnen();
+    } catch (e) { toast('Fehler', e.message, 'err'); }
+  }
+
+  function csvSpeichern() {
+    const z = sortiert();
+    const kopf = ['Rang', 'Wertpapier', 'Kuerzel', 'Wertsteigerung %', 'Nur halten %',
+      'Unterschied pp', 'Lernteil %', 'Handel', 'Rueckschlag %', 'Einstellung', 'Takt'];
+    const zeilen = z.map((x, i) => [i + 1, x.name, x.symbol,
+      (x.pruef ?? 0).toFixed(2).replace('.', ','), (x.halten ?? 0).toFixed(2).replace('.', ','),
+      (x.unterschied ?? 0).toFixed(2).replace('.', ','), (x.lern ?? 0).toFixed(2).replace('.', ','),
+      x.handel, (x.rueckschlag ?? 0).toFixed(2).replace('.', ','), x.einstellung, x.taktName || x.takt]);
+    const txt = [kopf, ...zeilen]
+      .map(r => r.map(f => `"${String(f ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + txt], { type: 'text/csv' }));
+    a.download = `reihe-${stand?.index || 'index'}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  /* ───────── Stand holen ───────── */
+
+  async function holen() {
+    try { stand = await api.get('/api/agent/reihe/stand'); } catch { /* egal */ }
+    zeichnen();
+  }
+
+  function takten() {
+    clearInterval(uhr);
+    // Alle drei Sekunden. Häufiger bringt nichts – ein einzelnes Papier braucht eine halbe Minute.
+    uhr = setInterval(async () => {
+      await holen();
+      if (!stand || !stand.da || !stand.aktiv) { clearInterval(uhr); uhr = null; }
+    }, 3000);
+  }
+
+  async function aufbauen() {
+    if (!kann('reihe')) return;
+    if (!indizes.length) {
+      try { indizes = (await api.get('/api/agent/reihe/indizes'))?.indizes || []; } catch { indizes = []; }
+    }
+    await holen();
+    if (stand && stand.da && stand.aktiv) takten();
+  }
+
+  // Von training.js aufgerufen, sobald der Reiter gezeichnet ist.
+  window.reiheAufbauen = aufbauen;
+})();

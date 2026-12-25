@@ -39,6 +39,27 @@
       + 'halb so viele Gebühren. Beliebig weit zurück.'],
     ['1wk', '1 Woche', 'Einmal die Woche. Für lange Zeiträume und sehr ruhige Agenten.'],
   ];
+  /* Genau die Einstellungen, die ein einzelner Automatik-Lauf auch schickt – nach außen gegeben
+     für die Massenabfertigung (reihe.js). Absichtlich dieselbe Quelle statt einer zweiten Abschrift
+     im anderen Modul: Sonst liefe die Reihe irgendwann mit anderen Werten als der Einzellauf, und
+     man verglich Zahlen, die nicht vergleichbar sind. Das Wertpapier fehlt hier bewusst – das
+     setzt die Reihe je Durchgang selbst. */
+  window.trAutomatikEinstellungen = () => ({
+    jahre: T.jahre,
+    takt: T.takt === 'eigen' ? taktEigen() : T.takt,
+    takte: !!$('#trTakteSuchen')?.checked,
+    start: parseNum($('#trStart').value),
+    einsatz: parseNum($('#trStart').value),
+    rechenzeit: rechenzeit(),
+  });
+
+  /* Ein Wertpapier von außen ins Formular setzen – gebraucht von der Rangliste der Reihe. */
+  window.trPapierSetzen = (symbol, name) => {
+    if (!symbol) return;
+    T.papiere = [{ symbol, name: name || symbol }];
+    waehlen();
+  };
+
   /* ───────── Der Fortschrittsbalken ─────────
      Die Rechnung ist eine einzige lange Anfrage; der Browser wartet, bis sie durch ist. Damit
      dabei nicht nur ein Spinner kreiselt, fragt der Balken nebenher beim Server nach, wo dessen
@@ -56,7 +77,7 @@
           transition:width .4s ease"></div></div>
       <p id="fbZeit" class="muted" style="margin:6px 0 0;font-size:.85em"></p></div>`;
     clearInterval(balkenUhr);
-    balkenUhr = setInterval(async () => {
+    const tick = async () => {
       let st = null;
       try { st = (await api.get('/api/agent/fortschritt'))?.stand; } catch { /* egal */ }
       const lief = Math.round((Date.now() - t0) / 1000);
@@ -66,7 +87,10 @@
         const b = $('#fbBalken');
         if (b) b.style.width = `${Math.max(2, st.prozent)}%`;
         const w = $('#fbWas');
-        if (w) w.textContent = `${st.abschnitt}: ${st.was}`;
+        // Den Abschnitt nur davorsetzen, wenn er nicht dasselbe sagt wie der Schritt – sonst stand
+        // hier „Schnell-Training: Schnell-Training“.
+        if (w) w.textContent = st.was && st.was !== st.abschnitt
+          ? `${st.abschnitt}: ${st.was}` : (st.abschnitt || st.was || '');
         zeit.textContent = `Schritt ${st.schritt} von ${st.gesamt}`
           + ` · ${lief} s gelaufen`
           + (st.restSekunden >= 0 ? ` · noch etwa ${st.restSekunden} s` : '');
@@ -74,7 +98,11 @@
         // Noch kein Stand gemeldet (oder schon abgeräumt): wenigstens die Zeit zeigen.
         zeit.textContent = `${lief} s gelaufen`;
       }
-    }, 1000);
+    };
+    // Sofort einmal fragen, nicht erst nach einer Sekunde: Die erste Sekunde war bisher garantiert
+    // leer, und genau sie sieht man am Anfang am deutlichsten.
+    tick();
+    balkenUhr = setInterval(tick, 1000);
   }
   function balkenAus() { clearInterval(balkenUhr); balkenUhr = null; }
 
@@ -401,13 +429,19 @@
     <div id="trErgebnis"></div>
     <!-- Der Verlauf steht UNTER dem Ergebnis: Er ist der Rückblick auf frühere Läufe, und wer
          gerade eben gerechnet hat, will zuerst die neue Zahl sehen, nicht die alten. -->
-    <div id="trVerlauf"></div>`;
+    <div id="trVerlauf"></div>
+    <!-- Massenabfertigung über einen ganzen Index (reihe.js). Steht ganz unten: Sie ist der
+         grobe Rundumschlag, nicht die tägliche Arbeit. -->
+    <div id="trReihe"></div>`;
 
     // Erst den letzten Stand zurückholen, dann zeichnen – sonst zeichnete waehlen() die
     // Vorgabe-Papiere und würde gleich darauf überschrieben.
     standLaden();
     waehlen();
     verlaufZeichnen();
+    // Die Massenabfertigung baut sich selbst auf und holt dabei den Stand einer eventuell noch
+    // laufenden Reihe – die läuft auf dem Server weiter, auch über ein Neuladen hinweg.
+    if (typeof window.reiheAufbauen === 'function') window.reiheAufbauen();
     // Jede Änderung im Formular wird gemerkt. Ein eigener Lauscher auf dem ganzen Kasten statt
     // einer Zeile je Feld: So fallen später hinzukommende Felder von selbst mit hinein.
     const kasten = $('#trForm') || ziel;
@@ -2485,7 +2519,9 @@
      Die Liste liegt im Browser (localStorage), nicht im Spielstand. Sie ist eine Arbeitsnotiz; ein
      Ergebnis, das wirklich bleiben soll, gehört mit „Als Fonds aufheben“ in den Reiter „Fonds“. */
   const VERLAUF_SCHLUESSEL = 'boerse-training-verlauf';
-  const VERLAUF_MAX = 40;
+  // 250 statt 40: Seit es die Massenabfertigung gibt, kann ein einziger Nachmittag mehr als
+  // vierzig Läufe erzeugen, und dann fiele die eigene Arbeit von gestern sofort heraus.
+  const VERLAUF_MAX = 250;
 
   let verlauf = [];
   try {
@@ -2549,20 +2585,54 @@
     </tr>`;
   }
 
+  /* ───────── Sortieren und Filtern im Verlauf ─────────
+     Die Grundordnung bleibt „neueste zuerst“ – der Verlauf ist zuerst ein Protokoll. Auf
+     Knopfdruck lässt er sich aber nach dem Ertrag ordnen, und dann ist er eine Rangliste der
+     eigenen Läufe. Der Filter „nur positive“ versteckt dabei nichts, was man nicht sieht: Die
+     Zahl darüber nennt immer, wie viele Zeilen ausgeblendet sind. */
+  let vlSortierung = 'neu';     // neu | pruef | unterschied
+  let vlNurPositive = false;
+
+  function verlaufGeordnet() {
+    let paare = verlauf.map((e, i) => ({ e, i }));
+    if (vlNurPositive) paare = paare.filter(p => p.e.pruef.ertrag > 0);
+    if (vlSortierung === 'pruef') paare.sort((a, b) => b.e.pruef.ertrag - a.e.pruef.ertrag);
+    else if (vlSortierung === 'unterschied')
+      paare.sort((a, b) => (b.e.pruef.ertrag - b.e.pruef.haltenErtrag)
+        - (a.e.pruef.ertrag - a.e.pruef.haltenErtrag));
+    else paare.reverse();
+    return paare;
+  }
+
   function verlaufZeichnen() {
     const ziel = $('#trVerlauf');
     if (!ziel) return;
     if (!verlauf.length) { ziel.innerHTML = ''; return; }
-    const zeilen = verlauf.map((e, i) => ({ e, i })).reverse();
+    const zeilen = verlaufGeordnet();
+    const versteckt = verlauf.length - zeilen.length;
     ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Verlauf</h2>
         <span class="muted">${nf(0).format(verlauf.length)}
-          ${verlauf.length === 1 ? 'Rechnung' : 'Rechnungen'} · neueste zuerst</span></div>
+          ${verlauf.length === 1 ? 'Rechnung' : 'Rechnungen'} · ${
+            vlSortierung === 'pruef' ? 'größte Wertsteigerung zuerst'
+            : vlSortierung === 'unterschied' ? 'größter Abstand zum Halten zuerst'
+            : 'neueste zuerst'}${versteckt > 0
+              ? ` · ${nf(0).format(versteckt)} ausgeblendet` : ''}</span></div>
       <p class="muted" style="margin:0 0 10px">Jede Zeile ist ein gerechnetes Training. Groß steht der
         <b>Prüfteil</b> – die Zahl, die zählt –, klein darunter der geschönte Lernteil. Daneben, was
         <b>nur halten</b> im selben Zeitraum ergeben hätte: Erst der Vergleich sagt, ob der Lerner etwas
         gekonnt hat oder nur in einem steigenden Markt saß. „Werte laden“ legt die Einstellungen einer
         Zeile zurück ins Formular.</p>
+      <div class="btns" style="margin-bottom:8px">
+        <button type="button" class="btn ghost small${vlSortierung === 'neu' ? ' gewaehlt' : ''}"
+          data-vs="neu" title="Die Grundordnung: zuletzt gerechnet zuerst">Neueste zuerst</button>
+        <button type="button" class="btn ghost small${vlSortierung === 'pruef' ? ' gewaehlt' : ''}"
+          data-vs="pruef" title="Nach dem Prüfteil, größter Ertrag zuerst">Wertsteigerung ↓</button>
+        <button type="button" class="btn ghost small${vlSortierung === 'unterschied' ? ' gewaehlt' : ''}"
+          data-vs="unterschied" title="Nach dem Vorsprung gegenüber bloßem Halten">Abstand zum Halten ↓</button>
+        <button type="button" class="btn ghost small${vlNurPositive ? ' gewaehlt' : ''}"
+          data-vp="1" title="Nur Läufe mit positivem Prüfteil">Nur positive</button>
+      </div>
       <div class="table-wrap"><table class="tbl">
         <tr><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
           <th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th></th></tr>
@@ -2578,6 +2648,12 @@
         Rechnungen stehen, ältere fallen von selbst heraus.</small>
     </div>`;
 
+    $$('#trVerlauf [data-vs]').forEach(b => b.onclick = () => {
+      vlSortierung = b.dataset.vs;
+      verlaufZeichnen();
+    });
+    const vlPos = $('#trVerlauf [data-vp]');
+    if (vlPos) vlPos.onclick = () => { vlNurPositive = !vlNurPositive; verlaufZeichnen(); };
     $$('#trVerlauf [data-vl]').forEach(b => b.onclick = () => verlaufLaden(verlauf[+b.dataset.vl]));
     $$('#trVerlauf [data-vw]').forEach(b => b.onclick = () => {
       verlauf.splice(+b.dataset.vw, 1);

@@ -20,7 +20,57 @@
   /// Nur aus dem Tagestakt lässt sich ein Agent anlegen – der lernt im Spiel immer auf Tageskerzen.
   const TAKT_AGENT = '1d';
 
-  const liste = () => (Array.isArray(S?.fonds) ? S.fonds : []).slice().sort((a, b) => b.nummer - a.nummer);
+  /* ───────── Reihenfolge der Fondsliste ─────────
+     Grundordnung bleibt „neueste zuerst“ (höchste Nummer oben). Auf Knopfdruck lässt sie sich nach
+     der Wertsteigerung ordnen.
+
+     WELCHE Wertsteigerung – das ist hier die eigentliche Frage, denn ein Fonds hat zwei, und sie
+     meinen Verschiedenes:
+       · Ein noch nicht gekaufter Fonds hat nur den PRÜFTEIL aus dem Training. Das ist eine
+         Rückrechnung auf vergangenen Kursen, kein verdientes Geld.
+       · Ein laufender Fonds hat einen echten Gewinn oder Verlust: was seine Agenten seit dem Kauf
+         zustande gebracht haben, gemessen am eingesetzten Geld.
+     Beide in eine Spalte zu werfen, ohne es zu sagen, wäre ein stiller Vergleich von Rückrechnung
+     mit Wirklichkeit. Deshalb steht in jeder Karte dabei, welche der beiden Zahlen sie geordnet
+     hat, und die Liste sagt es im Kopf noch einmal. */
+  let foSortierung = 'neu';     // neu | wert | abstand
+  let foNurPositive = false;
+
+  /// ALLE Fonds, ungefiltert und unsortiert. Jedes Nachschlagen nach Kennung geht hierüber, nie
+  /// über liste(): Sonst fände ein eingeschalteter Filter den eigenen Fonds nicht mehr wieder, und
+  /// Knöpfe wie „Kaufen“ oder „Bearbeiten“ liefen ins Leere – auch die im Reiter „Handeln“, der
+  /// denselben Kaufbogen zeigt und vom Filter hier gar nichts weiß.
+  const alle = () => (Array.isArray(S?.fonds) ? S.fonds : []);
+
+  /// Die Zahl, nach der sortiert wird – und woher sie stammt.
+  function wertsteigerung(f) {
+    const laeuft = !!f.laeuft || (f.agentIds || []).length > 0;
+    if (laeuft) {
+      const st = stand(f);
+      const bezug = f.einsatzLive || st.einstand || 0;
+      if (bezug > 0) return { wert: (st.gv / bezug) * 100, art: 'echt' };
+    }
+    if (f.pruefung) return { wert: f.pruefung.ertrag, art: 'pruef' };
+    return { wert: null, art: 'keine' };
+  }
+
+  /// Der Abstand zum bloßen Halten – gibt es nur aus dem Training.
+  function abstand(f) {
+    return f.pruefung ? f.pruefung.ertrag - f.pruefung.haltenErtrag : null;
+  }
+
+  const liste = () => {
+    let f = (Array.isArray(S?.fonds) ? S.fonds : []).slice();
+    if (foNurPositive) f = f.filter(x => (wertsteigerung(x).wert ?? -1) > 0);
+    if (foSortierung === 'wert') {
+      f.sort((a, b) => (wertsteigerung(b).wert ?? -1e9) - (wertsteigerung(a).wert ?? -1e9));
+    } else if (foSortierung === 'abstand') {
+      f.sort((a, b) => (abstand(b) ?? -1e9) - (abstand(a) ?? -1e9));
+    } else {
+      f.sort((a, b) => b.nummer - a.nummer);
+    }
+    return f;
+  };
 
   function aufbauen() {
     const el = $('#v-fonds');
@@ -34,7 +84,28 @@
     el.innerHTML = `
     <div class="panel">
       <div class="panel-head"><h2>Eigene Fonds</h2>
-        <span class="muted">${f.length} aufgehoben</span></div>
+        <span class="muted">${f.length} ${foNurPositive ? 'im Plus' : 'aufgehoben'} · ${
+          foSortierung === 'wert' ? 'größte Wertsteigerung zuerst'
+          : foSortierung === 'abstand' ? 'größter Abstand zum Halten zuerst'
+          : 'neueste zuerst'}</span></div>
+      <div class="btns" style="margin:0 0 10px">
+        <button class="btn ghost small${foSortierung === 'neu' ? ' gewaehlt' : ''}" data-fo-sort="neu"
+          title="Die Grundordnung: zuletzt aufgehoben zuerst">Neueste zuerst</button>
+        <button class="btn ghost small${foSortierung === 'wert' ? ' gewaehlt' : ''}" data-fo-sort="wert"
+          title="Laufende nach echtem Gewinn, noch nicht gekaufte nach dem Prüfteil">Wertsteigerung ↓</button>
+        <button class="btn ghost small${foSortierung === 'abstand' ? ' gewaehlt' : ''}" data-fo-sort="abstand"
+          title="Nach dem Vorsprung gegenüber bloßem Halten – nur aus dem Training">Abstand zum Halten ↓</button>
+        <button class="btn ghost small${foNurPositive ? ' gewaehlt' : ''}" data-fo-pos="1"
+          title="Nur Fonds mit positiver Wertsteigerung">Nur positive</button>
+      </div>
+      ${foSortierung === 'wert' ? `<p class="muted" style="margin:0 0 10px;font-size:.9em">
+        <b>Zwei verschiedene Zahlen stehen hier nebeneinander.</b> Ein <b>laufender</b> Fonds wird nach
+        seinem echten Gewinn seit dem Kauf geordnet, ein <b>noch nicht gekaufter</b> nach dem Prüfteil
+        aus dem Training – einer Rückrechnung auf vergangenen Kursen. In jeder Karte steht, welche
+        der beiden es war.</p>` : ''}
+      ${foSortierung === 'abstand' ? `<p class="muted" style="margin:0 0 10px;font-size:.9em">
+        Den Abstand zum Halten gibt es nur aus dem <b>Training</b>. Fonds ohne Prüfteil stehen
+        deshalb unten, auch wenn sie laufen und gut laufen.</p>` : ''}
       <p class="muted" style="margin:0 0 10px"><b>Du suchst Fonds zum Kaufen?</b> Die gibt es unter
         <b>Handeln</b>: Fonds und ETFs werden dort gehandelt wie eine Aktie, gesucht nach Namen
         („MSCI World“, „DWS Top Dividende“) oder nach ISIN. Dieser Reiter ist etwas anderes.</p>
@@ -47,13 +118,22 @@
         ist eine Aufzeichnung. Mit „Agenten anlegen“ wird daraus Wirklichkeit: ein Agent je Wertpapier, und auch
         der macht erst einmal nur Vorschläge.</p>
     </div>
-    ${f.length === 0 ? `<div class="panel"><p class="muted">Noch kein Fonds. Geh ins
+    ${f.length === 0 ? (alle().length > 0
+      ? `<div class="panel"><p class="muted">Kein Fonds steht gerade im Plus – von
+          ${alle().length} insgesamt. Nimm „Nur positive“ wieder heraus, um alle zu sehen.</p></div>`
+      : `<div class="panel"><p class="muted">Noch kein Fonds. Geh ins
       <b>Schnell-Training</b>, lass ein Training laufen und drück unten im Ergebnis auf
       <b>„Als Fonds aufheben“</b>.</p>
-      <div class="btns"><button class="btn" id="foZumTraining">Zum Schnell-Training</button></div></div>`
+      <div class="btns"><button class="btn" id="foZumTraining">Zum Schnell-Training</button></div></div>`)
       : vergleich(f) + f.map(karte).join('')}`;
 
     if ($('#foZumTraining')) $('#foZumTraining').onclick = () => setView('training');
+    $$('#v-fonds [data-fo-sort]').forEach(b => b.onclick = () => {
+      foSortierung = b.dataset.foSort;
+      aufbauen();
+    });
+    const foPos = $('#v-fonds [data-fo-pos]');
+    if (foPos) foPos.onclick = () => { foNurPositive = !foNurPositive; aufbauen(); };
     verdrahten($('#v-fonds'));
   }
 
@@ -84,7 +164,7 @@
      Gibt false zurück, wenn es den Fonds nicht mehr gibt; dann zeigt der Aufrufer seine eigene
      Meldung, statt dass hier stumm nichts passiert. */
   window.fondsKaufbogen = (id, ziel) => {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f || !ziel) return false;
     const papiere = f.papiere || [];
     const imMarkt = f.einsatz * f.stufen * Math.max(1, papiere.length);
@@ -268,7 +348,7 @@
       <div class="sub">${s}</div></div>`;
 
   async function fondsKaufen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     const betrag = parseNum($(`#foBetrag-${id}`).value);
     const modus = $(`#foModus-${id}`).value;
@@ -302,7 +382,7 @@
   }
 
   async function fondsStoppen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     if (!confirm(`${f.name} anhalten? Seine Agenten werden entfernt. Die gekauften Stücke bleiben im Depot `
       + 'liegen – sie gehören dir und werden nicht verkauft.')) return;
@@ -322,10 +402,17 @@
     const pr = f.pruefung;
     const papiere = f.papiere || [];
     const imMarkt = f.einsatz * f.stufen * papiere.length;
+    // Beim Sortieren nach Wertsteigerung sagt die Karte, WELCHE Zahl sie an diese Stelle gebracht
+    // hat – echter Gewinn oder Rückrechnung. Ohne das stünden beide wortlos untereinander.
+    const w = foSortierung === 'wert' ? wertsteigerung(f) : null;
     return `<div class="panel" id="fonds-${esc(f.id)}">
       <div class="panel-head"><h2>${esc(f.name)}</h2>
         <span class="muted">${f.art === 'korb' ? 'Korb aus ' + papiere.length + ' Wertpapieren' : 'Ein Wertpapier'}
-          · Takt ${esc(f.taktName || f.takt)} · angelegt ${dt(f.created, false)}</span></div>
+          · Takt ${esc(f.taktName || f.takt)} · angelegt ${dt(f.created, false)}${
+          w && w.wert !== null
+            ? ` · <b class="${klasse(w.wert)}">${proz(w.wert)}</b> ${
+                w.art === 'echt' ? 'echter Gewinn seit dem Kauf' : 'im Prüfteil (Rückrechnung)'}`
+            : w ? ' · keine Zahl zum Ordnen' : ''}</span></div>
 
       <p class="muted" style="margin:0 0 10px">${papiere.map(q => `<b>${esc(q.name || q.symbol)}</b>`).join(' · ')}
         <br>Trainiert über ${dt(f.von, false)} bis ${dt(f.bis, false)}
@@ -423,7 +510,7 @@
   /* Aus dem Fonds echte Agenten machen: einer je Wertpapier, über den gewöhnlichen Weg
      (/api/agent) – damit für sie dieselben Prüfungen gelten wie für jeden anderen Agenten. */
   async function agentenAnlegen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     const schon = (S?.agents || []).filter(a => f.papiere.some(q => q.symbol === a.symbol));
     const frage = `Aus ${f.name} werden ${f.papiere.length} Agenten angelegt – einer je Wertpapier.`
@@ -467,7 +554,7 @@
      Die Arbeit macht das Schnell-Training (training.js → trainingNeuRechnen); hier steht nur der
      Knopf, weil hier die Stelle ist, an der man merkt, dass es nicht geht. */
   function umrechnen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     if (!window.trainingNeuRechnen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
     window.trainingNeuRechnen(f, TAKT_AGENT);
@@ -476,7 +563,7 @@
   /* Den Fonds zurück ins Schnell-Training legen: dieselben Papiere, derselbe Takt, dieselben
      Beträge. Das Formular steht dort, ein zweites hier wäre dieselbe Sache ein zweites Mal. */
   function laden(id, tagestakt = false) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     if (!window.trainingFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
     window.trainingFuellen(f, tagestakt);
@@ -493,7 +580,7 @@
      Beim Korb gibt es je Wertpapier einen Knopf: Die Auto-Sätze gelten immer für genau ein Papier,
      denn ein Satz nennt eine Schwelle, und die hat jedes Papier für sich. */
   function zuAutoSaetzen(id, symbol) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auto-Sätze“ fehlt auf diesem Server.', 'err'); return; }
     if (!window.autoSaetzeFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
@@ -544,7 +631,7 @@
      tauscht man eines aus, stünden darüber weiter die Zahlen eines Laufs, der es nie gesehen hat.
      Dann löge der Fonds über sich selbst. Dafür gibt es „Ins Schnell-Training laden“. */
   function aendernZeigen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     const ziel = $('#foAendern-' + id);
     if (!f || !ziel) return;
     if (ziel.innerHTML) { ziel.innerHTML = ''; return; }
@@ -620,7 +707,7 @@
   }
 
   async function aendernSenden(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     const laeuft = !!f.laeuft || (f.agentIds || []).length > 0;
     const num = (sel, fallback) => {
@@ -656,7 +743,7 @@
   }
 
   async function loeschen(id) {
-    const f = liste().find(x => x.id === id);
+    const f = alle().find(x => x.id === id);
     if (!f) return;
     if (!confirm(`${f.name} löschen? Die Nummer wird nicht wieder vergeben.`)) return;
     try {
@@ -672,7 +759,7 @@
     const tab = $('#fondsTab');
     if (tab) tab.style.display = kann('fonds') ? '' : 'none';
     const b = $('#fondsCount');
-    if (b) b.textContent = liste().length || '';
+    if (b) b.textContent = alle().length || '';
     if (v === 'fonds') aufbauen();
   };
 })();

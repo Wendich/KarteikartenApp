@@ -34,14 +34,22 @@ internal static class BoersenFortschritt
 
     private static long Jetzt => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    /// <summary>Beginnt eine Rechnung mit so vielen Schritten.</summary>
-    public static void Starten(string? nutzer, int gesamt, string abschnitt)
+    /// <summary>
+    /// Beginnt eine Rechnung mit so vielen Schritten. <paramref name="was"/> ist der Text für den
+    /// ERSTEN Schritt – also das, was gerade anläuft, nicht der Name des Ganzen.
+    ///
+    /// <para>Dass es den gibt, hat einen Grund: Vorher stand hier <c>Was = abschnitt</c>, und der
+    /// Balken zeigte „Schnell-Training: Schnell-Training“ bei 0 Prozent, solange die Kurse geholt
+    /// wurden – und das dauert. Ein Balken, der minutenlang auf null steht und sich selbst
+    /// wiederholt, sieht aus wie ein Totraum, und genau so wurde er auch gemeldet.</para>
+    /// </summary>
+    public static void Starten(string? nutzer, int gesamt, string abschnitt, string? was = null)
     {
         if (string.IsNullOrEmpty(nutzer)) return;
         Staende[nutzer] = new Stand
         {
             Schritt = 0, Gesamt = Math.Max(1, gesamt), Abschnitt = abschnitt,
-            Was = abschnitt, Beginn = Jetzt, Laeuft = true,
+            Was = string.IsNullOrWhiteSpace(was) ? abschnitt : was, Beginn = Jetzt, Laeuft = true,
         };
     }
 
@@ -53,10 +61,23 @@ internal static class BoersenFortschritt
         st.Was = was;
     }
 
-    /// <summary>Ein neuer Abschnitt mit eigener Schrittzahl – der Balken fängt dafür von vorn an.</summary>
+    /// <summary>
+    /// Ein neuer Abschnitt mit eigener Schrittzahl – der Balken fängt dafür von vorn an.
+    ///
+    /// <para>Gibt es noch gar keinen Stand, wird hier einer angelegt, statt stillschweigend
+    /// nichts zu tun. Vorher stieg diese Methode in dem Fall einfach aus – und weil die Automatik
+    /// ohne Takt-Suche nie <see cref="Starten"/> aufrief, hatte sie dadurch über den GANZEN Lauf
+    /// keinen Fortschritt, nicht bloß am Anfang. Lieber ein Balken, der bei „Raster rechnen“
+    /// beginnt, als gar keiner.</para>
+    /// </summary>
     public static void Abschnitt(string? nutzer, int gesamt, string abschnitt)
     {
-        if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
+        if (string.IsNullOrEmpty(nutzer)) return;
+        if (!Staende.TryGetValue(nutzer, out var st))
+        {
+            Starten(nutzer, gesamt, abschnitt);
+            return;
+        }
         st.Schritt = 0;
         st.Gesamt = Math.Max(1, gesamt);
         st.Abschnitt = abschnitt;

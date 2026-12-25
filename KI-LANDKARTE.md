@@ -2356,6 +2356,73 @@ Dazu: `#trVerlauf` steht jetzt **unter** `#trErgebnis` statt darüber, die Autom
 `beforeend` statt `afterbegin` angehängt, und `zumErgebnis()` scrollt nach jedem fertigen Lauf
 dorthin.
 
+### Massenabfertigung: ein ganzer Index durch die Automatik (25. Dezember 2026)
+
+**Vom Nutzer gewünscht.** `Services/Boerse/BoersenSpielReihe.cs`, Oberfläche
+`wwwroot/boerse/spiel/reihe.js` (unten im Schnell-Training), Fähigkeit `reihe`.
+Endpunkte `/agent/reihe/{indizes,starten,stand,stoppen,leeren}`.
+
+Die Mitgliederlisten gab es **schon**: `wwwroot/boerse/spiel/indizes.json`, 24 Indizes von DAX 40
+bis Stoxx Europe 600, erzeugt mit `deploy/boerse/indizes_erzeugen.py` und bisher nur vom
+Marktüberblick genutzt.
+
+**Warum im Hintergrund und nicht in der Anfrage.** Ein Automatik-Lauf braucht eine halbe bis eine
+Minute, der DAX 40 also eine gute halbe Stunde. Davor sitzt der Cloudflare-Tunnel mit seiner
+100-Sekunden-Grenze — eine Reihe könnte nie in einer Antwort zurückkommen, auch nicht mit dem
+Rieseln aus `BoerseLang`. Also: Die Anfrage startet nur, `Task.Run` rechnet weiter, die Seite holt
+alle drei Sekunden den Stand. Das überlebt ein Neuladen; beim nächsten Öffnen des Reiters ist die
+laufende Reihe wieder da.
+
+Weitere Entscheidungen:
+
+* **Ein Papier, das scheitert, beendet nichts.** In jedem Index stecken Werte, für die der
+  Kursdienst im gewählten Takt zu wenig hergibt. Sie kommen mit ihrem Grund in die Liste, die
+  Reihe läuft weiter, und unter der Tafel steht, wie viele es waren.
+* **1,5 Sekunden Pause zwischen den Papieren.** Vierzig Abrufe in Folge sind der sicherste Weg zu
+  einer Sperre beim Kursdienst, und danach scheitern alle restlichen.
+* **Die Einstellungen kommen aus einer Quelle.** `window.trAutomatikEinstellungen()` in
+  `training.js`; `reihe.js` greift das Formular nicht selbst ab. Sonst liefe die Reihe irgendwann
+  mit anderen Werten als der Einzellauf, und man verglich Unvergleichbares.
+* **Die Rangliste warnt vor sich selbst.** Vierzig Papiere durchzurechnen und das beste zu nehmen
+  heißt, aus vierzig Zufallszahlen die größte zu ziehen: Das Beste aus N Versuchen liegt allein
+  durch Glück rund √(2·ln N) Streuungen über dem Mittel. Darum steht neben dem Ertrag immer der
+  Abstand zum Halten, und der Hinweis unter der Tafel sagt es ausdrücklich.
+* `VERLAUF_MAX` von 40 auf **250**, sonst räumt eine einzige DAX-Reihe den ganzen Verlauf leer.
+
+### Sortieren im Verlauf und bei den Fonds (25. Dezember 2026)
+
+Beide Listen behalten „neueste zuerst“ als Grundordnung und bekommen Knöpfe: **Wertsteigerung ↓**,
+**Abstand zum Halten ↓**, **Nur positive**.
+
+Bei den Fonds steckt die eigentliche Frage darin, **welche** Wertsteigerung gemeint ist — ein Fonds
+hat zwei, und sie meinen Verschiedenes: ein laufender den echten Gewinn seit dem Kauf, ein noch
+nicht gekaufter nur den Prüfteil aus dem Training, also eine Rückrechnung. Beide wortlos in eine
+Spalte zu werfen wäre ein stiller Vergleich von Rückrechnung mit Wirklichkeit. Deshalb nennt jede
+Karte beim Sortieren, welche der beiden Zahlen sie an diese Stelle gebracht hat, und über der Liste
+steht es noch einmal.
+
+**Dabei gefunden und mitbehoben:** Der Filter hätte auch das Nachschlagen nach Kennung getroffen —
+`liste().find(x => x.id === id)` stand an zehn Stellen, darunter Kaufen, Stoppen und Bearbeiten.
+Mit eingeschaltetem Filter hätten diese Knöpfe ins Leere gelaufen, auch die im Reiter „Handeln“,
+der denselben Kaufbogen zeigt und vom Filter nichts weiß. Alle zehn gehen jetzt über `alle()`,
+ungefiltert.
+
+### Totraum in der Ladeanzeige (25. Dezember 2026)
+
+**Vom Nutzer gemeldet.** Zwei Ursachen, und die zweite war keine Schönheitsfrage:
+
+1. `Starten()` setzte `Was = abschnitt`, der Balken zeigte also „Schnell-Training:
+   Schnell-Training“ bei 0 Prozent, solange die Kurse geholt wurden — und das dauert. `Starten`
+   nimmt jetzt einen Text für den ersten Schritt („Kurse holen und ausmessen“), und die Oberfläche
+   setzt den Abschnitt nur davor, wenn er etwas anderes sagt.
+2. **`Abschnitt()` stieg aus, wenn es noch keinen Stand gab.** Die Automatik rief `Starten` nur bei
+   eingeschalteter Takt-Suche — ohne sie hatte sie über den **ganzen** Lauf keinen Fortschritt,
+   nicht bloß am Anfang. `Abschnitt()` legt jetzt selbst einen Stand an, und die Automatik meldet
+   sich ab dem ersten Augenblick.
+
+Dazu fragt der Balken **sofort** statt erst nach einer Sekunde — die erste Sekunde war garantiert
+leer, und genau sie sieht man am Anfang am deutlichsten.
+
 ### Fonds bearbeiten (25. Dezember 2026)
 
 **Vom Nutzer gewünscht.** `FondsBearbeitenAsync` in `BoersenSpielFonds.cs`, Endpunkt

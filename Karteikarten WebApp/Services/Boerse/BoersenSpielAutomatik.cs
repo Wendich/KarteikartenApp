@@ -280,6 +280,11 @@ public partial class BoersenSpiel
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
         var takteSuchen = d["takte"]?.GetValue<bool>() ?? false;
 
+        // Sofort einen Stand anlegen, noch vor dem ersten Kursabruf. Ohne das meldete die
+        // Automatik erst bei „Takte durchprobieren“ etwas – und ohne Takt-Suche über den ganzen
+        // Lauf überhaupt nichts, weil Abschnitt() ohne vorhandenen Stand früher ausstieg.
+        BoersenFortschritt.Starten(nutzer, takteSuchen ? 2 : 3, "Automatik", "Kurse holen");
+
         const int stufen = 4;
         var einsatz = Math.Round(gesamt / stufen, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
