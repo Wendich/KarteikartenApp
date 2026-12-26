@@ -655,7 +655,7 @@ public partial class BoersenSpiel
             var pauseTakte = r.PauseEin < 0 ? wahl.Papiere[0].Pause : r.PauseEin;
             // Gefunden, nicht eingestellt – siehe den Kommentar am Raster.
             zeilen[idx] = new AutoKorbZeile(wahl.Fein.Verlust, wahl.Fein.VerkaufAnteil, r.PauseEin, pauseTakte, r.KaufFreude,
-                lauf.Endwert, g.Start > 0 ? (lauf.Endwert / g.Start - 1) * 100 : 0,
+                lauf.Endwert, g.LernerStart > 0 ? (lauf.Endwert / g.LernerStart - 1) * 100 : 0,
                 lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id, wahl.Fein.Stufen);
         });
 
@@ -669,7 +669,7 @@ public partial class BoersenSpiel
         {
             ["symbole"] = new JsonArray([.. g.Papiere.Select(x => JsonValue.Create(x.Symbol))]),
             ["start"] = g.Start,
-            ["einsatz"] = g.Gesamt,
+            ["einsatz"] = Math.Min(g.Start, Math.Round(g.Gesamt / (1 - g.Grundstock), 2)),   // das Training zieht den Grundstock selbst ab
             ["jahre"] = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2,
             ["takt"] = g.Takt.Schluessel,
             ["charakter"] = "auto",

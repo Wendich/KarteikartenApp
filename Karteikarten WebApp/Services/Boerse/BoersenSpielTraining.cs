@@ -658,7 +658,7 @@ public sealed partial class BoersenSpiel
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 

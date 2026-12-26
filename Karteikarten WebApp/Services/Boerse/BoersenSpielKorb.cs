@@ -68,7 +68,11 @@ public sealed partial class BoersenSpiel
         public int Stufen { get; init; } = TrainingStufen;
 
         /// <summary>Was ein Papier bekäme, wenn das Geld gleich verteilt wird.</summary>
-        public double TeilStart => Start / Papiere.Length;
+        /// <summary>Anteil des Startguthabens (0 bis 0,9), der gleich verteilt gekauft und liegen gelassen wird.</summary>
+        public double Grundstock { get; init; }
+        /// <summary>Womit der Lerner handelt. Gesucht wird nur damit; Start und Grundstock zählen erst im Ergebnis.</summary>
+        public double LernerStart => Start * (1 - Grundstock);
+        public double TeilStart => LernerStart / Papiere.Length;
         /// <summary>Was wirklich gerechnet wurde, Schritt für Schritt (nur im vollen Training).</summary>
         public List<(string Was, int Varianten, int Laeufe)> Rechnung { get; } = [];
         public double TeilEinsatz => Math.Max(1, Math.Round(Gesamt / Papiere.Length / Stufen, 2));
@@ -150,9 +154,11 @@ public sealed partial class BoersenSpiel
         var start = Pflicht(d["start"], "Startguthaben");
         if (start is < 100 or > 1e9) throw new BoersenFehler("Das Startguthaben muss zwischen 100 und 1.000.000.000 liegen");
         var gesamt = Pflicht(d["einsatz"], "Einsatz");
-        if (gesamt < 4 * symbole.Length || gesamt > start)
-            throw new BoersenFehler($"Der Einsatz muss mindestens {4 * symbole.Length} betragen und darf das "
-                + "Startguthaben nicht übersteigen");
+        if (gesamt > start) throw new BoersenFehler("Der Einsatz darf das Startguthaben nicht übersteigen");
+        var grundstock = GrundstockLesen(d);
+        gesamt *= 1 - grundstock;
+        if (gesamt < 4 * symbole.Length)
+            throw new BoersenFehler($"Für den Lerner müssen mindestens {4 * symbole.Length} übrig bleiben");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
         var liste = TrainingListe(takt);
@@ -210,8 +216,16 @@ public sealed partial class BoersenSpiel
         {
             S = s, Start = start, Gesamt = gesamt, Takt = takt, Papiere = papiere,
             Achse = achse, Beginn = beginn, Grenze = grenze, Hinweise = hinweise,
-            Stufen = stufenZahl,
+            Stufen = stufenZahl, Grundstock = grundstock,
         };
+    }
+
+    /// <summary>„Grundstock halten“ in Prozent. Fehlt das Feld (alte Anfragen, Warteschlange), gibt es keinen.</summary>
+    private static double GrundstockLesen(JsonObject d)
+    {
+        var x = Zahl(d["grundstock"], "Grundstock", pflicht: false, positiv: false) ?? 0;
+        if (x is < 0 or > 90) throw new BoersenFehler("Der Grundstock muss zwischen 0 und 90 Prozent liegen");
+        return x / 100;
     }
 
     private static string Tag(double ts) =>
@@ -376,7 +390,7 @@ public sealed partial class BoersenSpiel
                     var von = g.Beginn + spanne * t / 3;
                     var bis = t == 2 ? g.Grenze : g.Beginn + spanne * (t + 1) / 3;
                     var l = KorbSpielen(g, e, meine, strategie, von, bis, kurve: false, f);
-                    d[t] = g.Start > 0 ? (l.Endwert / g.Start - 1) * 100 : 0;
+                    d[t] = g.LernerStart > 0 ? (l.Endwert / g.LernerStart - 1) * 100 : 0;
                 }
                 drittel[i] = d;
             });
@@ -393,7 +407,7 @@ public sealed partial class BoersenSpiel
         // Bei halber Höhe sah das wie 50 % Verlust aus.
         static double Ertr(KorbGrundlage g, KorbFein f, BoersenKorbLauf.KorbLauf l)
         {
-            return g.Start > 0 ? (l.Endwert / g.Start - 1) * 100 : 0;
+            return g.LernerStart > 0 ? (l.Endwert / g.LernerStart - 1) * 100 : 0;
         }
         // Gewertet wird die schlechtere aus ganzem Lernteil und mittlerem Drittel.
         double Streng((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
@@ -741,11 +755,11 @@ public sealed partial class BoersenSpiel
         // Sie wurde oben mit der Vorgabe gewählt, bevor irgendetwas gesucht war. Gewechselt wird nur bei einem
         // Vorsprung über der Rauschmarge.
         var spanne = g.Grenze - g.Beginn;
-        double Ertrag(int i, int von, int bis) => g.Start > 0
-            ? (KorbSpielen(g, e, papiere, strategien[i], von, bis, kurve: false, fein).Endwert / g.Start - 1) * 100 : 0;
+        double Ertrag(int i, int von, int bis) => g.LernerStart > 0
+            ? (KorbSpielen(g, e, papiere, strategien[i], von, bis, kurve: false, fein).Endwert / g.LernerStart - 1) * 100 : 0;
         laeufe = [.. strategien.Select(x => KorbSpielen(g, e, papiere, x, g.Beginn, g.Grenze, kurve: false, fein))];
         var streng = Enumerable.Range(0, laeufe.Length).Select(i => BoersenWahl.Streng(
-            g.Start > 0 ? (laeufe[i].Endwert / g.Start - 1) * 100 : 0, Ertrag(i, g.Beginn, g.Beginn + spanne / 3),
+            g.LernerStart > 0 ? (laeufe[i].Endwert / g.LernerStart - 1) * 100 : 0, Ertrag(i, g.Beginn, g.Beginn + spanne / 3),
             Ertrag(i, g.Beginn + spanne / 3, g.Beginn + spanne * 2 / 3), Ertrag(i, g.Beginn + spanne * 2 / 3, g.Grenze))).ToArray();
         double Fern(int i) => e.Fern(TrainingStellung.Quote(laeufe[i].Kaeufe + laeufe[i].Verkaeufe, laeufe[i].Takte));
         var imMarkt = laeufe.Max(x => x.ImMarkt) / 2;
@@ -764,16 +778,17 @@ public sealed partial class BoersenSpiel
 
     private static BoersenKorbLauf.KorbLauf KorbSpielen(KorbGrundlage g, TrainingStellung e,
         BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve,
-        KorbFein? fein = null) =>
+        KorbFein? fein = null, bool mitGrundstock = false) =>
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
-            g.Start, g.Gesamt * (fein?.Faktor ?? 1),
+            g.LernerStart, g.Gesamt * (fein?.Faktor ?? 1),
             fein?.Stufen ?? e.Stufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
             // −1 heißt: die eingestellte. Nur so kann 0 („aus“) ein eigener, suchbarer Wert sein –
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
             fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,
             fein?.BremsBezug ?? "einstand", fein?.Profil ?? e.Grundprofil,
             fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0,
-            fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false);
+            fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false,
+            mitGrundstock ? g.Start - g.LernerStart : 0);
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -855,15 +870,30 @@ public sealed partial class BoersenSpiel
         var stufen = fein.Stufen;
         var symbole = papiere.Select(x => x.Symbol).ToArray();
 
+        // Gesucht wurde nur mit dem Geld des Lerners. Das Ergebnis zählt den Grundstock mit.
+        var lernerStart = g.LernerStart;
+        var lern = KorbSpielen(g, e, papiere, strategien[besteStrat], beginn, grenze, kurve: false, fein, mitGrundstock: true);
+
         // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
         Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
             papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q, teilEinsatz, fein.RasterWeite));
-        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein);
+        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein, mitGrundstock: true);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
-        var lernErtrag = Proz(laeufe[besteStrat].Endwert, start);
+        var lernErtrag = Proz(lern.Endwert, start);
         var pruefErtrag = Proz(pruef.Endwert, start);
         var pruefHalten = Proz(pruef.Halten, start);
+        // Die Warnungen urteilen über den Lerner, nicht über den Grundstock, der daneben liegt.
+        var lernNur = Proz(lern.Endwert - lern.Grundstock, lernerStart);
+        var pruefNur = Proz(pruef.Endwert - pruef.Grundstock, lernerStart);
+
+        // Grundstock und Lerner getrennt, damit man sieht, wer das Ergebnis getragen hat.
+        object TeileZeigen(BoersenKorbLauf.KorbLauf l) => new
+        {
+            kernEnde = Math.Round(l.Grundstock, 2), kernErtrag = Proz(l.Grundstock, start - lernerStart),
+            lernerEnde = Math.Round(l.Endwert - l.Grundstock, 2), lernerErtrag = Proz(l.Endwert - l.Grundstock, lernerStart),
+            lernerRueckschlag = l.RueckschlagLerner,
+        };
 
         string? warnung = null;
 
@@ -934,12 +964,12 @@ public sealed partial class BoersenSpiel
                 + "Zeichen dafür, dass der Kursverlauf im Prüfteil ein anderer war als der, an dem gelernt "
                 + "wurde. Ein gröberer Takt oder ein längerer Zeitraum hilft hier mehr als jede Stellschraube. ";
         if (lernHandel == 0) { /* steht oben schon, nicht noch einmal deuten */ }
-        else if (pruefErtrag < 0 && lernErtrag > 0)
+        else if (pruefNur < 0 && lernNur > 0)
             warnung += "Im geprüften Teil hat diese Umschichtung Geld verloren, obwohl sie im Lernteil vorn lag. "
                 + "Das ist das übliche Zeichen dafür, dass sie zur Vergangenheit passt und nicht zur Zukunft.";
-        else if (lernErtrag - pruefErtrag > 30)
+        else if (lernNur - pruefNur > 30)
             warnung += "Der geprüfte Teil fällt deutlich schwächer aus als der Lernteil – mit Vorsicht genießen.";
-        else if (pruefErtrag < pruefHalten)
+        else if (pruefNur < pruefHalten)
             warnung += "Im geprüften Teil wäre es besser gewesen, den Korb einfach gleich verteilt zu kaufen und "
                 + "liegen zu lassen. Das Umschichten hat hier nur Gebühren gekostet.";
         // Nur sagen, wenn wirklich etwas zu vergleichen war – bei null Handel wäre es schlicht falsch.
@@ -961,12 +991,20 @@ public sealed partial class BoersenSpiel
             waehrung = s.Settings.Currency,
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
+            grundstock = g.Grundstock <= 0 ? null : new
+            {
+                prozent = Math.Round(g.Grundstock * 100, 1),
+                geld = Math.Round(start - lernerStart, 2),
+                lerner = Math.Round(lernerStart, 2),
+                gebuehren = pruef.GrundstockGebuehren,
+                lern = TeileZeigen(lern), pruefung = TeileZeigen(pruef),
+            },
             start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis, freudeFest = e.FreudeFest, stufenZahlFest = e.ZahlFest,
             verkaufStaerke = BoersenStufen.ProfilOder(fein.Profil).Verk,
-            verkaufVergleich = VerkaufVergleich(wahl.Suche.Select(x => (x.F.VerkaufAnteil, x.F.Profil, x.L.Endwert)), start),
+            verkaufVergleich = VerkaufVergleich(wahl.Suche.Select(x => (x.F.VerkaufAnteil, x.F.Profil, x.L.Endwert)), lernerStart),
             kursStaerke = BoersenStufen.ProfilOder(fein.Profil).Kurs, kursFest = e.Kurs is not null,
-            kursVergleich = KursVergleich(wahl.Suche.Select(x => (x.F.Profil, x.L.Endwert)), start),
-            stufenVergleich = StufenVergleich(wahl.Suche.Select(x => (x.F.Stufen, x.L.Endwert)), start),
+            kursVergleich = KursVergleich(wahl.Suche.Select(x => (x.F.Profil, x.L.Endwert)), lernerStart),
+            stufenVergleich = StufenVergleich(wahl.Suche.Select(x => (x.F.Stufen, x.L.Endwert)), lernerStart),
             quoteZiel = QuoteZiel(e, TrainingStellung.Quote(laeufe[besteStrat].Kaeufe + laeufe[besteStrat].Verkaeufe, laeufe[besteStrat].Takte)),
             satz = fein.BremsBezug == "hoch"
                 ? $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem höchsten Kurs seit dem Einstieg liegt"
@@ -999,7 +1037,7 @@ public sealed partial class BoersenSpiel
                     wahl.Suche.Length > 0 ? wahl.Suche.Max(x => x.Streng) : 0, wahl.Suche.Length), 2),
                 margeAlt = Math.Round(BoersenWahl.Marge(
                     wahl.Suche.Length > 0 ? wahl.Suche.Max(x => x.Streng) : 0, 30), 2),
-                ganz = Math.Round(Proz(laeufe[besteStrat].Endwert, start), 1),
+                ganz = Math.Round(Proz(laeufe[besteStrat].Endwert, lernerStart), 1),
                 gewertet = Math.Round(
                     wahl.Suche.FirstOrDefault(x => x.F.Equals(fein)).Streng, 1),
             },
@@ -1067,7 +1105,7 @@ public sealed partial class BoersenSpiel
                     : "",
             },
             stufenBetraege = Enumerable.Range(0, stufen)
-                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, (e.StufenFest ? start / papiere.Length / stufen : teilEinsatz)
+                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, (e.StufenFest ? lernerStart / papiere.Length / stufen : teilEinsatz)
                     // „Nur der Stärkste“ steckt das ganze Geld in ein Papier, seine Stufen sind also n-mal so groß.
                     * (strategien[besteStrat].NurStaerkster ? papiere.Length : 1), stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
@@ -1102,7 +1140,7 @@ public sealed partial class BoersenSpiel
                 faktor = Math.Round(x.F.Faktor, 3),
                 bremse = x.F.BremsName,
                 verkaufAnteil = x.F.VerkaufAnteil,
-                ertrag = g.Start > 0 ? (x.L.Endwert / g.Start - 1) * 100 : 0,
+                ertrag = Proz(x.L.Endwert, lernerStart),
                 // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
                 // und zweiter Hälfte allein.
                 streng = x.Streng,
@@ -1146,7 +1184,7 @@ public sealed partial class BoersenSpiel
             strategien = strategien.Select((x, i) => new
             {
                 id = x.Id, name = x.Name, erklaerung = x.Erklaerung,
-                ertrag = Proz(laeufe[i].Endwert, start),
+                ertrag = Proz(laeufe[i].Endwert, lernerStart),
                 rueckschlag = laeufe[i].Rueckschlag,
                 handel = laeufe[i].Kaeufe + laeufe[i].Verkaeufe,
                 umschichtungen = laeufe[i].Umschichtungen,
@@ -1163,24 +1201,24 @@ public sealed partial class BoersenSpiel
             },
             lern = new
             {
-                endwert = laeufe[besteStrat].Endwert, ertrag = lernErtrag,
-                halten = laeufe[besteStrat].Halten, haltenErtrag = Proz(laeufe[besteStrat].Halten, start),
-                rueckschlag = laeufe[besteStrat].Rueckschlag, kaeufe = laeufe[besteStrat].Kaeufe,
-                verkaeufe = laeufe[besteStrat].Verkaeufe, notbremsen = laeufe[besteStrat].Notbremsen,
-                umschichtungen = laeufe[besteStrat].Umschichtungen,
-                umgeschichtet = laeufe[besteStrat].Umgeschichtet,
-                abgeschmolzen = laeufe[besteStrat].Abgeschmolzen,
-                imMarkt = laeufe[besteStrat].ImMarkt,
+                endwert = lern.Endwert, ertrag = lernErtrag,
+                halten = lern.Halten, haltenErtrag = Proz(lern.Halten, start),
+                rueckschlag = lern.Rueckschlag, kaeufe = lern.Kaeufe,
+                verkaeufe = lern.Verkaeufe, notbremsen = lern.Notbremsen,
+                umschichtungen = lern.Umschichtungen,
+                umgeschichtet = lern.Umgeschichtet,
+                abgeschmolzen = lern.Abgeschmolzen,
+                imMarkt = lern.ImMarkt,
                 // ── Was der Handel selbst gekostet hat ──
-                gebuehren = laeufe[besteStrat].Gebuehren,
-                gebuehrenAnteil = start > 0 ? Math.Round(laeufe[besteStrat].Gebuehren / start * 100, 2) : 0,
-                takte = laeufe[besteStrat].Takte,
+                gebuehren = lern.Gebuehren,
+                gebuehrenAnteil = start > 0 ? Math.Round(lern.Gebuehren / start * 100, 2) : 0,
+                takte = lern.Takte,
                 // Die Handelsquote: Ausführungen je 100 Takte. Die Zahl, mit der sich zwei
                 // Einstellungen überhaupt vergleichen lassen – 698 Handel sagen allein nichts,
                 // 698 auf 2622 Takte schon.
-                quote = laeufe[besteStrat].Takte > 0
-                    ? Math.Round(100.0 * (laeufe[besteStrat].Kaeufe + laeufe[besteStrat].Verkaeufe)
-                        / laeufe[besteStrat].Takte, 1) : 0,
+                quote = lern.Takte > 0
+                    ? Math.Round(100.0 * (lern.Kaeufe + lern.Verkaeufe)
+                        / lern.Takte, 1) : 0,
             },
             pruefung = new
             {

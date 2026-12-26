@@ -153,6 +153,18 @@
   const kursFelder = () => !$('#trKursStufen') ? {} : { ...(kann('verkaufsuche') ? { verkaufSuchen: true, verkaufAnteil: 100 } : {}), kursStufen: kursWahl() === 'auto' ? 'auto' : +kursWahl() };
   const kursFaktor = (staerke, abstand) => Math.min(2.5, Math.max(0.25, 1 + staerke * abstand / 100));
   const stufenBetraege = () => STUFEN_IDS.slice(0, stufenWert()).map(id => parseNum($('#' + id).value) || 0);
+  /// Grundstock: So viel Prozent werden gleich verteilt gekauft und nie verkauft. Nur beim Korb (BoersenKorbLauf).
+  const grundstock = () => !$('#trGrundstock') || !mehrere() ? 0 : Math.min(90, Math.max(0, parseNum($('#trGrundstock').value) || 0));
+  function grundstockZeigen(geld) {
+    const feld = $('#trGrundstockFeld');
+    if (!feld) return;
+    feld.style.display = mehrere() ? '' : 'none';
+    const g = grundstock(), kern = geld * g / 100;
+    $('#trGrundstockHinweis').innerHTML = g > 0
+      ? `<b>${money(kern)}</b> werden am ersten Tag gleich verteilt gekauft und liegen gelassen. Mit den übrigen <b>${money(geld - kern)}</b>
+         handelt der Lerner${eigeneStufen() ? ', deine Stufen werden dafür im selben Verhältnis kleiner' : ''}. 0 schaltet den Grundstock aus, höchstens 90.`
+      : 'Aus: Der Lerner handelt mit dem ganzen Geld.';
+  }
   function geldFelder() {
     if (!eigeneStufen()) return { start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value), ...stufenFelder(), ...kursFelder() };
     const b = stufenBetraege(), summe = Math.round(b.reduce((a, x) => a + x, 0) * 100) / 100;
@@ -176,6 +188,7 @@
         : `Gemessen am Durchschnitt der letzten 20 Takte. Beispiel: Aus ${money(basis)} werden 5 % darunter ${money(basis * kursFaktor(+w, 5))} und 5 % darüber ${money(basis * kursFaktor(+w, -5))}. Alle Stufen zusammen kosten nie mehr als vorgesehen.`;
     }
     $('#trStufenSumme').textContent = `Zusammen ${money(geldFelder().start)}` + (mehrere() ? ', beim Korb gleichmäßig auf die Wertpapiere verteilt' : '');
+    grundstockZeigen(geldFelder().start || 0);
     $('#trStufenHinweis').innerHTML = eigen ? 'So viele Stufen haben oben einen eigenen Betrag. <b>Fest</b>: Das Training ändert weder Zahl noch Beträge.'
       : !$('#trStufenArt') ? STUFEN_HINWEIS
       : stufenFrei() ? 'Eine Stufe heißt: alles auf einmal kaufen. Mehr Stufen heißen: nach und nach. Das Training probiert <b>jede Zahl von 1 bis 8</b> mit jeder Verteilung und mehreren Notbremsen. Im Ergebnis steht, wie jede abschnitt.'
@@ -393,6 +406,9 @@
           <button type="button" class="btn small" id="trStufeDazu" style="margin:0 0 10px">＋ Stufe hinzufügen</button>
           <small class="hint" style="display:block;margin:-6px 0 8px"><b id="trStufenSumme"></b>. Mehr als das wird nie
             eingesetzt. Nach einem Verlust kauft er mit dem, was davon übrig ist. Bis zu 8 Stufen sind möglich.</small></div>` : ''}
+        ${kann('grundstock') ? `<label class="field" id="trGrundstockFeld"><span>Grundstock halten</span>
+          <div class="input-row"><input id="trGrundstock" type="text" inputmode="decimal" value="50"><span class="unit">% des Geldes</span></div>
+          <small class="muted" id="trGrundstockHinweis"></small></label>` : ''}
         <div class="row2">
           <label class="field" id="trStufenZahlFeld"><span>Stufenzahl</span>
             ${kann('stufenwahl') ? `<select id="trStufenArt"><option value="auto">ausprobieren – 1 bis 8 Stufen (Vorgabe)</option>
@@ -634,6 +650,7 @@
       $$('#trStufenFeld [data-weg]').forEach(b => b.onclick = () => stufeWeg(+b.dataset.weg));
     }
     if ($('#trKursStufen')) $('#trKursStufen').onchange = () => { geldZeigen(); standSichern(); };
+    if ($('#trGrundstock')) ['#trGrundstock', '#trStart'].forEach(id => $(id).addEventListener('input', () => grundstockZeigen(geldFelder().start || 0)));
     if ($('#trStufenArt')) $('#trStufenArt').onchange = () => { geldZeigen(); standSichern(); };
     geldZeigen();
     if ($('#trQuote')) $('#trQuote').onchange = () => { quoteZeigen(); standSichern(); };
@@ -1216,6 +1233,7 @@
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
       ...geldFelder(), ...handelFelder(), rechenzeit: rechenzeit(), rasterWeite: rasterWert(),
       ...(seedWert() ? { seed: seedWert() } : {}),
+      ...(korb && kann('grundstock') ? { grundstock: grundstock() } : {}),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
@@ -1273,6 +1291,7 @@
       if (schlange.dazu({ name: T.papiere.map(x => x.name).join(', '), anfrage: qi,
       text: [auto ? 'Automatik' : 'Training', takt, `${nf(0, 1).format(b.jahre)} Jahre`, `${b.stufen} Stufen`,
         ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`]),
+        ...(b.grundstock > 0 ? [`Grundstock ${nf(0, 1).format(b.grundstock)} %`] : []),
         ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }) === false) break;
     }
   }
@@ -1337,6 +1356,28 @@
     }
   }
 
+  /// Grundstock und Lerner getrennt: Sonst sähe man nicht, wer das Ergebnis getragen hat.
+  function grundstockBlock(r) {
+    const g = r.grundstock;
+    if (!g) return '';
+    const p = g.pruefung, l = g.lern, d = p.lernerErtrag - p.kernErtrag;
+    const zeile = (name, geld, a, b, c) => `<tr><td><b>${name}</b></td><td class="r">${money(geld, r.waehrung)}</td>
+      <td class="r ${klasse(a)}">${proz(a)}</td><td class="r ${klasse(b)}"><b>${proz(b)}</b></td><td class="r">${money(c, r.waehrung)}</td></tr>`;
+    return `<h3 class="probe-h3">Grundstock und Lerner getrennt</h3>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th></th><th class="r">Geld am Anfang</th><th class="r">Lernteil</th><th class="r">Prüfteil</th><th class="r">Prüfteil, am Ende</th></tr>
+        ${zeile(`Grundstock (${nf(0, 1).format(g.prozent)} %), gekauft und liegen gelassen`, g.geld, l.kernErtrag, p.kernErtrag, p.kernEnde)}
+        ${zeile('Lerner', g.lerner, l.lernerErtrag, p.lernerErtrag, p.lernerEnde)}
+        ${zeile('Zusammen', r.start, r.lern.ertrag, r.pruefung.ertrag, r.pruefung.endwert)}
+      </table></div>
+      <p class="${d > 0.5 ? 'pos' : d < -0.5 ? 'neg' : 'muted'}" style="font-weight:600;margin:8px 0 4px">${d > 0.5
+        ? `Der Lerner war im Prüfteil ${p1(d)} Punkte besser als der Grundstock.`
+        : d < -0.5 ? `Der Lerner war im Prüfteil ${p1(-d)} Punkte schlechter als der Grundstock. Mit mehr Grundstock wäre mehr herausgekommen.`
+        : 'Lerner und Grundstock lagen im Prüfteil gleichauf.'}</p>
+      <small class="hint">Handel, Gebühren, „Im Markt“ und alle Tabellen weiter unten betreffen nur den Lerner. Für den Grundstock
+        kamen einmalig ${money(g.gebuehren, r.waehrung)} Kaufgebühr dazu, sie ist in den Zahlen schon abgezogen.</small>`;
+  }
+
   function korbZeigen(r) {
     const namen = r.papiere.map(x => x.name || x.symbol);
     const um = a => karte('Im Markt', p1(a.imMarkt) + ' %',
@@ -1367,11 +1408,13 @@
          wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
          <b>doppelt geschönt</b>.`, um(r.lern))}
 
+      ${grundstockBlock(r)}
+
       ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
     <!-- Die Erklärungen stehen bewusst UNTER den Zahlen: Wer das Ergebnis sucht, soll es sofort sehen. -->
       <div class="probe-kopf">
         <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
-        Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
+        Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} ${r.grundstock ? 'für den Lerner' : 'im Markt'},
         ${r.stufen} Stufen je Papier, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
           r.freudeFest ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b>, von dir fest eingestellt` : r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
@@ -1450,7 +1493,7 @@
       <small class="hint">★ heißt: Lernfenster aus dem Kursverlauf dieses Papiers abgeleitet. Der Beitrag ist
         das, was dieses Papier im Prüfteil eingebracht oder gekostet hat – Gebühren eingerechnet. Die Spalte
         „Vorschlag Notbremse“ zeigt, welche Verlustgrenze zu <i>diesem</i> Papier passen würde; gehandelt wurde
-        mit deiner einen Grenze von ${p1(r.verlust)} % für alle.</small>
+        mit deiner einen Grenze von ${p1(r.verlust)} % für alle.${r.grundstock ? ' Der Grundstock ist hier nicht enthalten.' : ''}</small>
 
       ${r.papiere.some(x => x.analyse?.takte) ? `<details class="lernbox" style="margin-top:14px">
         <summary><b>Was die Kurse sagen</b> – jedes Papier einzeln ausgemessen</summary>
@@ -1464,6 +1507,9 @@
         Papier – lege für jedes einen eigenen Agenten an. Die Umschichtung selbst bleibt deine Entscheidung; das
         Ergebnis sagt dir, ob sie sich bei diesen Papieren überhaupt gelohnt hätte. Am ehrlichsten liest du die
         Tabelle so: Erst schauen, ob der Prüfteil „nur halten“ geschlagen hat, dann erst auf den Ertrag.</p>
+      ${r.grundstock ? `<p class="muted" style="margin:0 0 10px"><b>Der Grundstock geht nicht mit in den Fonds.</b> Ein Fonds besteht aus Agenten,
+        und die handeln. Er bekommt deshalb nur das Geld und die Zahlen des Lerners (${money(r.grundstock.lerner, r.waehrung)}). Den Grundstock
+        kaufst du selbst: ${money(r.grundstock.geld / r.papiere.length, r.waehrung)} je Wertpapier, danach liegen lassen.</p>` : ''}
       <div class="btns">
         ${kann('fonds') ? '<button class="btn" id="trKorbFonds">Als Fonds aufheben</button>' : ''}
         ${kann('fonds') && kann('fondskaufen') && r.takt === TAKT_UEBERNEHMBAR
@@ -1595,7 +1641,7 @@
     // Versagen des Lerners.
     // Beim Korb ist „einsatz“ schon die Summe für alle Papiere, beim einzelnen der Betrag je Stufe.
     const imMarkt = Array.isArray(r.papiere) ? r.einsatz : r.einsatz * r.stufen;
-    const wenigerGeld = imMarkt < r.start * 0.999;
+    const wenigerGeld = imMarkt < (r.grundstock ? r.grundstock.lerner : r.start) * 0.999;
     // Gar nicht gehandelt: Dann sind die Karten unten kein Ergebnis, sondern das unangetastete
     // Startguthaben. Ohne diesen Satz liest man „+0,0 %“ als Leistung und den „Unterschied zum
     // Halten“ als Urteil über den Lerner – dabei sagt er nur, wohin der Markt gelaufen ist.
@@ -2484,6 +2530,10 @@
     const knopf = $(direkt ? (korb ? '#trKorbFondsAgenten' : '#trFondsAgenten')
       : (korb ? '#trKorbFonds' : '#trFonds'));
     if (knopf) knopf.disabled = true;
+    // Die Agenten eines Fonds handeln nur; der Grundstock bleibt draußen, also auch aus Geld und Zahlen.
+    const gs = korb && r.grundstock;
+    const nurLerner = (a, t) => !gs ? a : { ...a, endwert: t.lernerEnde, ertrag: t.lernerErtrag, rueckschlag: t.lernerRueckschlag,
+      halten: gs.lerner * (1 + a.haltenErtrag / 100) };
     try {
       const papiere = korb
         ? r.papiere.map(x => ({
@@ -2512,7 +2562,7 @@
         art: korb ? 'korb' : 'einzel',
         takt: r.takt, von: r.von, bis: r.bis,
         takteLernen: r.takteLernen, taktePruefen: r.taktePruefen,
-        start: r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
+        start: gs ? gs.lerner : r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
         verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
         stufenprofil: r.stufenProfil || 'gleich',
         // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
@@ -2531,9 +2581,10 @@
         umschichtungName: korb ? r.gewaehlt.name : null,
         umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,
         papiere,
-        lern: r.lern, pruefung: r.pruefung,
+        lern: nurLerner(r.lern, gs?.lern), pruefung: nurLerner(r.pruefung, gs?.pruefung),
         notiz: korb
-          ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“`
+          ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“${gs
+            ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`
           : `Einzel-Training ${r.gewaehlt.name}`,
       });
       await refresh();
@@ -2593,7 +2644,7 @@
         .map(x => ({ symbol: x.symbol, name: x.name || x.symbol })),
       takt: r.takt, taktName: r.taktName, jahre: form.jahre, charakter: form.charakter,
       von: r.von, bis: r.bis, waehrung: r.waehrung,
-      start: r.start, stufenprofil: r.stufenProfil || '',
+      start: r.start, stufenprofil: r.stufenProfil || '', grundstock: r.grundstock?.prozent || 0,
       // „Einsatz“ meint im Korb schon die Summe für alle Papiere, im Einzel-Training den Betrag je
       // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
@@ -2614,7 +2665,7 @@
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
       <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
-        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
+        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
       <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
         ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
@@ -2764,6 +2815,7 @@
       if (e.stufenZahl > 0) $('#trStufen').value = String(e.stufenZahl);
     }
     if ($('#trKursStufen')) { if (e.kursFest) kursSetzen(e.kursStaerke || 0); else $('#trKursStufen').value = 'auto'; }
+    if ($('#trGrundstock') && e.korb) $('#trGrundstock').value = inNum(e.grundstock || 0);
     geldSetzen(e.start, e.stufenprofil);
     // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
     // mehr. Er steht weiter im Analysetext.
@@ -2806,6 +2858,7 @@
     setView('training');
     aufbauen();
     if (window.risikoModus) window.risikoModus(false);    // ein Fonds gehört zum alten Verfahren
+    if ($('#trGrundstock')) $('#trGrundstock').value = '0';   // ein Fonds enthält nie einen Grundstock
     geldSetzen(f.start, f.stufenprofil);
     const imMarkt = f.einsatz * f.stufen * Math.max(1, (f.papiere || []).length);
     void imMarkt;

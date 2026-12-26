@@ -102,7 +102,11 @@ public static class BoersenKorbLauf
         /// <summary>Wie viele Käufe die Sturmwarnung verhindert hat.</summary>
         int SturmKaeufe = 0,
         /// <summary>Wie oft die Sturmwarnung zum Ausstieg geführt hat.</summary>
-        int SturmAusstiege = 0);
+        int SturmAusstiege = 0,
+        /// <summary>Endwert des Grundstocks (in <c>Endwert</c> enthalten) und seine einmaligen Kaufgebühren.</summary>
+        double Grundstock = 0, double GrundstockGebuehren = 0,
+        /// <summary>Größter Rückschlag des Lerner-Geldes allein, ohne Grundstock.</summary>
+        double RueckschlagLerner = 0);
 
     // ───────────────────────────── Der Lauf ─────────────────────────────
 
@@ -122,7 +126,7 @@ public static class BoersenKorbLauf
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
         double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
-        double sturmFaktor = 0, bool sturmRaus = false)
+        double sturmFaktor = 0, bool sturmRaus = false, double grundstock = 0)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -196,14 +200,35 @@ public static class BoersenKorbLauf
         else for (var p = 0; p < n; p++) stufenGroesse[p] = grundStufe;
 
         var punkte = kurve ? new List<double[]>() : [];
-        double spitze = start, rueckschlag = 0;
+        double spitze = start + grundstock, rueckschlag = 0, spitzeLerner = start, rueckLerner = 0;
         // „Nur halten“ zum Vergleich: am ersten Takt gleichmäßig alles kaufen und liegen lassen.
         var halteStueck = new double[n];
         for (var p = 0; p < n; p++)
         {
-            var teil = start / n;
+            var teil = (start + grundstock) / n;
             var kurs0 = papiere[p].Kerzen[von].Close;
             if (kurs0 > 0) halteStueck[p] = (teil - gebuehr(teil)) / kurs0;
+        }
+
+        // Der Grundstock: am ersten Takt gleich verteilt gekauft und nie wieder angefasst. Er läuft neben dem
+        // Lerner her – der sieht ihn nicht, darf ihn nicht verkaufen und rechnet nur mit seinem eigenen Geld.
+        var kernStueck = new double[n];
+        double kernGebuehren = 0, kernBar = 0;
+        if (grundstock > 0)
+            for (var p = 0; p < n; p++)
+            {
+                var teil = grundstock / n;
+                var kurs0 = papiere[p].Kerzen[von].Close;
+                var g = gebuehr(teil);
+                if (kurs0 <= 0 || teil <= g) { kernBar += teil; continue; }
+                kernStueck[p] = (teil - g) / kurs0;
+                kernGebuehren += g;
+            }
+        double Kern(int i)
+        {
+            var w = kernBar;
+            for (var p = 0; p < n; p++) w += kernStueck[p] * papiere[p].Kerzen[i].Close;
+            return w;
         }
 
         double Wert(int i)
@@ -538,6 +563,9 @@ public static class BoersenKorbLauf
             if (irgendwas) imMarktTakte++;
 
             var wert = Wert(i);
+            if (wert > spitzeLerner) spitzeLerner = wert;
+            if (spitzeLerner > 0) rueckLerner = Math.Max(rueckLerner, (spitzeLerner - wert) / spitzeLerner * 100);
+            if (grundstock > 0) wert += Kern(i);
             if (wert > spitze) spitze = wert;
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
             if (kurve) punkte.Add([papiere[0].Kerzen[i].Ts, Math.Round(wert, 2)]);
@@ -554,11 +582,14 @@ public static class BoersenKorbLauf
             beitrag[p] += menge[p] * kurs - kosten[p];
             halten += halteStueck[p] * kurs;
         }
+        var kernEnde = grundstock > 0 ? Kern(letzter) : 0;
+        endwert += kernEnde;
         var takte = Math.Max(1, bis - von);
         return new KorbLauf(endwert, halten, rueckschlag, kaeufe, verkaeufe, notbremsen, umschichtungen,
             beitrag, [.. haltAnteilRechnen(haltTakte, takte)], Math.Round(100.0 * imMarktTakte / takte, 1),
             punkte, pausiert, Math.Round(umgeschichtet, 2), abgeschmolzen, mitnahmen,
-            Math.Round(gebuehren, 2), takte, stuerme, sturmKaeufe, sturmAusstiege);
+            Math.Round(gebuehren, 2), takte, stuerme, sturmKaeufe, sturmAusstiege,
+            kernEnde, Math.Round(kernGebuehren, 2), rueckLerner);
 
         static IEnumerable<double> haltAnteilRechnen(int[] haltTakte, int takte)
         {
