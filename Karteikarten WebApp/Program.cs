@@ -1627,6 +1627,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Sparpläne
     boerse.MapPost("/sparplan", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.SparplanAsync(n, await BoerseDaten(c))));
+    // Rückblick und Auto-Suche für Grenzen (Services/Boerse/BoersenSpielSparplan.cs)
+    boerse.MapPost("/sparplan/test", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseLang(c, async n => await s.SparplanTestAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/sparplan/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => { await s.SparplanLoeschenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>()); return null; }));
     boerse.MapPost("/sparplan/jetzt", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

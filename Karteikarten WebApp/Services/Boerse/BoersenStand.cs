@@ -42,6 +42,31 @@ public sealed class BoersenSparplan
     public double? LastRun { get; set; }
     public string? LastNote { get; set; }
     public int Runs { get; set; }
+
+    // ── Grenzen (BoersenSparGrenzen.cs). Ohne Grenzen kauft der Plan wie immer sofort. ──
+    public List<BoersenSparGrenze> Grenzen { get; set; } = [];
+    /// <summary>true: Alle Grenzen müssen passen, false: eine genügt.</summary>
+    public bool Alle { get; set; } = true;
+    /// <summary>Nach so vielen Monaten wird trotzdem gekauft; 0 = nie.</summary>
+    public double Geduld { get; set; } = 6;
+    /// <summary>Raten, die noch auf passende Kurse warten. Das Geld bleibt im Guthaben und ist nicht reserviert.</summary>
+    public double Angespart { get; set; }
+    public double AngespartSeit { get; set; }
+    /// <summary>Wann die Grenzen das nächste Mal geprüft werden.</summary>
+    public double Pruefen { get; set; }
+    /// <summary>„Jetzt ausführen“: einmal kaufen, ohne auf die Grenzen zu achten.</summary>
+    public bool Sofort { get; set; }
+    /// <summary>Auskunft: Stand der Grenzen bei der letzten Prüfung.</summary>
+    public List<BoersenSparStand> Stand { get; set; } = [];
+}
+
+/// <summary>Wie eine Grenze bei der letzten Prüfung stand (Kurse in Spielwährung).</summary>
+public sealed class BoersenSparStand
+{
+    public string Text { get; set; } = "";
+    public double Kurs { get; set; }
+    public double? Schwelle { get; set; }
+    public bool Passt { get; set; }
 }
 
 /// <summary>Ein Vorschlag des KI-Agenten, der auf die Bestätigung des Nutzers wartet (Betriebsart „ask“).</summary>

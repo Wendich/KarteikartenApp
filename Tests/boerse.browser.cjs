@@ -243,6 +243,18 @@ const assert = require('node:assert/strict');
         assert.ok((await t2({ auto: true, anzahl: 51 })).error, 'Mehr als 50 Takte abgelehnt.');
         assert.ok((await t2({ auto: false, takt: 0.1 })).error, 'Zu kleiner Takt abgelehnt.');
 
+        // Sparplan mit Grenzen: Rückblick, Anlegen, und Pausieren darf die Grenzen nicht löschen.
+        const sp = (pfad, d) => p.request.post(base + '/boerse/api/sparplan' + pfad, { data: d, timeout: 120000 });
+        const grenzen = [{ art: 'unter', tage: 180, abstand: 0 }, { art: 'hoch', tage: 365, abstand: 10 }];
+        const spt = await (await sp('/test', { symbol: 'SAP.DE', amount: 100, jahre: 5, grenzen })).json();
+        assert.equal(spt.heute.length, 2);
+        assert.equal((await sp('', { symbol: 'SAP.DE', amount: 100, grenzen: [{ art: 'tief', tage: 2000 }] })).status(), 400);
+        const spn = await (await sp('', { symbol: 'SAP.DE', amount: 100, grenzen, geduld: 3 })).json();
+        await sp('', { id: spn.id, amount: 100, active: false });
+        const spp = (await (await p.request.get(base + '/boerse/api/state')).json()).plans.find(x => x.id === spn.id);
+        assert.equal(spp.grenzen.length, 2);
+        assert.equal(spp.geduld, 3);
+
         // Ungültiges Kürzel wird abgelehnt.
         const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));
         assert.equal(falsch.status(), 400);

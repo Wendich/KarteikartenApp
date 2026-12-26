@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "trainer2", "faster", "fasterzeit"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "trainer2", "faster", "fasterzeit", "spargrenzen"];
 
     private sealed class Eintrag
     {
@@ -573,7 +573,11 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 Plans = e.Stand?.Plans ?? [],
                 DivChecked = [],
             };
-            foreach (var plan in e.Stand.Plans) plan.Next = NaechsterTermin(plan, jetzt);
+            foreach (var plan in e.Stand.Plans)
+            {
+                plan.Next = NaechsterTermin(plan, jetzt);
+                (plan.Angespart, plan.AngespartSeit, plan.Sofort) = (0, 0, false);
+            }
             Interlocked.Increment(ref RanglistenStand);
             auftrag = Vormerken(e);
         }
@@ -892,6 +896,10 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         if (intervall == "monthly" && tag is < 1 or > 28) throw new BoersenFehler("Tag im Monat: 1 bis 28");
         if (intervall == "weekly" && tag is < 1 or > 5) throw new BoersenFehler("Wochentag: Montag bis Freitag");
         var aktiv = Wahr(d, "active") ?? true;
+        // Fehlen diese Felder, bleiben die Grenzen des Plans, wie sie sind.
+        var grenzen = GrenzenLesen(d["grenzen"]);
+        var geduld = GeduldLesen(d["geduld"]);
+        var alleGrenzen = Wahr(d, "alle");
         string? sym = null, name = null;
         if (id is null)
         {
@@ -914,6 +922,16 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             else plan = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
             (plan.Amount, plan.Interval, plan.Day, plan.Active) = (Math.Round(betrag, 2), intervall, tag, aktiv);
             plan.Next = NaechsterTermin(plan, jetzt);
+            if (grenzen is not null)
+            {
+                plan.Grenzen = grenzen;
+                plan.Stand = [];
+                plan.Pruefen = 0;
+                // Ohne Grenzen gibt es kein Warten: Bereits Angespartes kauft der nächste Durchlauf.
+                if (grenzen.Count == 0 && plan.Angespart > 0) plan.Sofort = true;
+            }
+            if (geduld is double gd) plan.Geduld = gd;
+            if (alleGrenzen is bool ag) plan.Alle = ag;
             auftrag = Vormerken(e);
         }
         await SchreibenAsync(nutzer, e, auftrag);
@@ -941,6 +959,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             var p = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
             if (!p.Active) throw new BoersenFehler("Der Sparplan ist pausiert");
             p.Next = BoersenKurse.Jetzt();
+            p.Sofort = p.Grenzen.Count > 0;
         }
         await SparplaeneAusfuehrenAsync();
     }
@@ -949,15 +968,15 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     private async Task SparplaeneAusfuehrenAsync()
     {
         var jetzt = BoersenKurse.Jetzt();
-        var faellig = new List<(string Nutzer, Eintrag E, string Plan, string Symbol, string Basis)>();
+        var faellig = new List<(string Nutzer, Eintrag E, string Plan, string Symbol, string Basis, bool Grenzen)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
                 if (e.Stand is not { } s || e.Geloescht) continue;
-                foreach (var p in s.Plans.Where(p => p.Active && p.Next <= jetzt))
-                    faellig.Add((nutzer, e, p.Id, p.Symbol, s.Settings.Currency));
+                foreach (var p in s.Plans.Where(p => p.Active && PlanDran(p, jetzt)))
+                    faellig.Add((nutzer, e, p.Id, p.Symbol, s.Settings.Currency, p.Grenzen.Count > 0));
             }
-        foreach (var (nutzer, e, planId, sym, basis) in faellig)
+        foreach (var (nutzer, e, planId, sym, basis, mitGrenzen) in faellig)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -968,16 +987,39 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 continue;   // beim nächsten Durchlauf erneut versuchen
             }
             if (q.Price is not double kurs || kurs <= 0) continue;
+            List<Kerze>? tage = null;
+            if (mitGrenzen)
+            {
+                try { tage = FertigeTage(await BoersenKurse.TageskerzenAsync(sym)); }
+                catch (KursdienstPause) { throw; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogDebug(ex, "Börsenspiel: Tageskurse für Sparplan {Symbol} nicht verfügbar.", sym);
+                    continue;
+                }
+            }
             (string, long)? auftrag = null;
             lock (e)
             {
                 if (e.Stand is not { } s || e.Geloescht) continue;
                 var p = s.Plans.FirstOrDefault(x => x.Id == planId);
-                if (p is null || !p.Active || p.Next > jetzt) continue;
+                if (p is null || !p.Active || !PlanDran(p, jetzt)) continue;
+                // Angespartes (nur mit Grenzen) wird zusammen mit der neuen Rate gekauft.
+                var betrag = p.Angespart + (p.Next <= jetzt ? p.Amount : 0);
+                if (p.Next <= jetzt)
+                {
+                    if (p.Angespart <= 0) p.AngespartSeit = jetzt;
+                    p.Next = NaechsterTermin(p, jetzt);
+                }
+                if (p.Grenzen.Count > 0 && !PlanDarfKaufen(s, p, q, tage, betrag, jetzt))
+                {
+                    auftrag = Vormerken(e);
+                    goto Schreiben;
+                }
                 p.LastRun = jetzt;
-                p.Next = NaechsterTermin(p, jetzt);
-                var gebuehr = Gebuehr(s, p.Amount);
-                var netto = p.Amount - gebuehr;
+                p.Pruefen = jetzt + SparPruefAbstand;
+                var gebuehr = Gebuehr(s, betrag);
+                var netto = betrag - gebuehr;
                 var bruch = s.Settings.Fractional || q.Type == "CRYPTOCURRENCY";
                 // kleiner Puffer (0,5 %) für die Kursbewegung bis zur Ausführung
                 var stueck = netto / (kurs * 1.005 * q.Fx);
@@ -985,11 +1027,11 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 var verfuegbar = s.Cash - ReserviertesGeld(s);
                 if (netto <= 0 || stueck <= 0)
                     p.LastNote = bruch ? "Sparrate deckt die Gebühr nicht" : "Sparrate reicht nicht für 1 Stück (Bruchstücke in den Einstellungen erlauben)";
-                else if (p.Amount > verfuegbar + 0.005)
-                    p.LastNote = $"Nicht genug Guthaben ({Fmt(p.Amount)} {s.Settings.Currency} benötigt)";
+                else if (betrag > verfuegbar + 0.005)
+                    p.LastNote = $"Nicht genug Guthaben ({Fmt(betrag)} {s.Settings.Currency} benötigt)";
                 else
                 {
-                    var o = NeueOrder(sym, p.Name, q.Currency, "buy", "market", stueck, reserviert: p.Amount);
+                    var o = NeueOrder(sym, p.Name, q.Currency, "buy", "market", stueck, reserviert: betrag);
                     o.Plan = p.Id;
                     s.Orders.Add(o);
                     if (q.Open || s.Settings.AfterHours)
@@ -998,12 +1040,45 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                     p.LastNote = o.Status == "filled"
                         ? $"{Fmt(stueck, 6).TrimEnd('0').TrimEnd(',')} Stück gekauft"
                         : o.Status == "open" ? "Kauforder angelegt – wird zur Börsenöffnung ausgeführt" : o.Reason;
+                    if (o.Status is "filled" or "open") betrag = 0;
                 }
+                // Mit Grenzen geht keine Rate verloren: Was nicht gekauft werden konnte, wartet weiter.
+                p.Angespart = p.Grenzen.Count > 0 ? betrag : 0;
+                p.Sofort = false;           // auch nach einem Fehlschlag, sonst liefe er alle 20 Sekunden wieder
                 Kuerzen(s);
                 auftrag = Vormerken(e);
             }
+            Schreiben:
             if (auftrag is { } a) await SchreibenAsync(nutzer, e, a);
         }
+    }
+
+    /// <summary>So oft (Sekunden) werden die Grenzen eines wartenden Plans geprüft.</summary>
+    private const double SparPruefAbstand = 1800;
+
+    private static bool PlanDran(BoersenSparplan p, double jetzt) =>
+        p.Next <= jetzt || p.Angespart > 0 && (p.Sofort || p.Pruefen <= jetzt);
+
+    /// <summary>
+    /// Passt der Kurs zu den Grenzen, ist die Wartezeit um oder will der Nutzer es sofort? Sonst wird der
+    /// Betrag zum Ansparen vermerkt. Aufruf unter lock(e).
+    /// </summary>
+    private static bool PlanDarfKaufen(BoersenStand s, BoersenSparplan p, Kurs q, List<Kerze>? tage, double betrag, double jetzt)
+    {
+        var (passt, zeilen) = GrenzenStand(tage ?? [], p.Grenzen, p.Alle, q.Fx);
+        p.Stand = zeilen;
+        p.Pruefen = jetzt + SparPruefAbstand;
+        var zeitUm = p.Geduld > 0 && jetzt - p.AngespartSeit >= p.Geduld * 30.44 * 86400;
+        var offen = q.Open || s.Settings.AfterHours;
+        if (p.Sofort || (passt || zeitUm) && offen) return true;
+        p.Angespart = betrag;
+        p.LastRun = jetzt;
+        p.LastNote = passt || zeitUm
+            ? $"{Fmt(betrag)} {s.Settings.Currency} angespart – Kauf, sobald die Börse öffnet"
+            : zeilen.Any(z => z.Schwelle is null)
+                ? $"{Fmt(betrag)} {s.Settings.Currency} angespart – für eine Grenze reicht die Kursgeschichte nicht"
+                : $"{Fmt(betrag)} {s.Settings.Currency} angespart – wartet auf passende Kurse";
+        return false;
     }
 
     // ───────────────────────────── Dividenden ─────────────────────────────

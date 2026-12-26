@@ -77,13 +77,22 @@
   /* ───────── Sparpläne ───────── */
   const WOCHENTAG = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
   const rhythmus = p => p.interval === 'weekly' ? `jeden ${WOCHENTAG[p.day]}` : `monatlich am ${p.day}.`;
+  /// Grenzen eines Plans mit ihrem letzten Stand, dazu das angesparte Geld
+  function grenzenZeilen(p) {
+    if (!p.grenzen?.length) return '';
+    const st = p.stand || [];
+    const zeilen = st.length ? st.map(z => `<div class="sub ${z.passt ? 'pos' : ''}">${z.passt ? '✓' : '○'} ${esc(z.text)}${z.schwelle ? ` (${money(z.schwelle)})` : ''}</div>`)
+      : [`<div class="sub">${p.grenzen.length === 1 ? 'eine Grenze' : p.grenzen.length + ' Grenzen'}, noch nicht geprüft</div>`];
+    return zeilen.join('') + (p.grenzen.length > 1 ? `<div class="sub">${p.alle ? 'alle müssen passen' : 'eine genügt'}</div>` : '')
+      + (p.angespart > 0 ? `<div class="sub"><b>${money(p.angespart)} angespart</b></div>` : '');
+  }
   function plaene() {
     const liste = S.plans || [];
     $('#planTable').innerHTML = liste.length
       ? `<tr><th>Wertpapier</th><th class="r">Sparrate</th><th>Rhythmus</th><th>Nächste Ausführung</th><th>Zuletzt</th><th></th></tr>` + liste.map(p => `<tr data-id="${esc(p.id)}">
           <td class="click-sym" data-s="${esc(p.symbol)}" style="cursor:pointer"><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.symbol)}</div></td>
           <td class="r"><b>${money(p.amount)}</b></td>
-          <td>${rhythmus(p)}</td>
+          <td>${rhythmus(p)}${grenzenZeilen(p)}</td>
           <td>${p.active ? dt(p.next) : '<span class="muted">pausiert</span>'}</td>
           <td>${p.lastRun ? dt(p.lastRun, false) + `<div class="sub">${esc(p.lastNote || '')}</div>` : '<span class="muted">–</span>'}</td>
           <td><div class="acts">
@@ -131,6 +140,7 @@
         <label class="field"><span>Rhythmus</span><select id="plRhythmus"><option value="monthly" ${interval === 'monthly' ? 'selected' : ''}>monatlich</option><option value="weekly" ${interval === 'weekly' ? 'selected' : ''}>wöchentlich</option></select></label>
         <label class="field"><span id="plTagText">Tag</span><select id="plTag"></select></label>
       </div>
+      ${kann('spargrenzen') ? '<div id="plGrenzen"></div>' : ''}
       <p class="muted" style="font-size:12px">Gebühr laut deinen Einstellungen: ${money(fee(parseNum(p.amount) || 100))} je Ausführung.</p>
       <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="plSpeichern">${neu ? 'Sparplan anlegen' : 'Speichern'}</button></div>`);
     let symbol = p.symbol || null;
@@ -142,6 +152,8 @@
         .map(t => `<option value="${t}" ${t === wahl ? 'selected' : ''}>${w ? WOCHENTAG[t] : t + '.'}</option>`).join('');
     };
     $('#plRhythmus').onchange = tage; tage();
+    const grenzen = $('#plGrenzen') ? window.sparGrenzen($('#plGrenzen'), p, () => ({
+      symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value })) : null;
     if (!p.symbol) {
       let timer;
       $('#plSuche').oninput = e => {
@@ -163,8 +175,10 @@
     }
     $('#plSpeichern').onclick = async () => {
       if (!symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+      const g = grenzen?.werte();
+      if (g?.fehler) { toast('Grenzen prüfen', g.fehler, 'err'); return; }
       try {
-        const r = await api.post('/api/sparplan', { id: p.id, symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value, active: p.active ?? true });
+        const r = await api.post('/api/sparplan', { ...g, id: p.id, symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value, active: p.active ?? true });
         closeModal();
         toast(neu ? 'Sparplan angelegt' : 'Sparplan gespeichert', 'Nächste Ausführung: ' + dt(r.next), 'ok');
         await refresh();

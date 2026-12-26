@@ -1145,6 +1145,12 @@ deployen, dann mergen.
   Viertelstundenkerzen (55 Tage). Ladebalken über `BoersenFortschritt`. Legt **keinen Agenten** an, weil
   die Messung (`benchmarks/08-trainer2`) keinen Vorsprung zeigte. Raster nicht nachbessern, bis es gut
   aussieht: Die Glücksprobe gilt nur für das Raster, das vorher feststand.
+- **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
+  (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
+  `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus
+  `extras.js`. Der laufende Plan (`SparplaeneAusfuehrenAsync` in `BoersenSpiel.cs`) prüft alle 30 Minuten auf
+  der letzten fertigen Tageskerze; nicht gekaufte Raten stehen in `Angespart` (Geld bleibt im Guthaben).
+  Fehlt `grenzen` in der Anfrage, bleiben die Grenzen des Plans. Messung: `benchmarks/09-sparplan-grenzen`.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,
