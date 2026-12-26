@@ -15,7 +15,7 @@ var termine = T.GetMethod("Termine", F)!;
 var monat = new BoersenSparplan { Interval = "monthly", Day = 1 };
 var alle = Directory.GetFiles("../07-zielbestand/kurse", "*_1d.json").Where(f => !Path.GetFileName(f).StartsWith('_')).Order()
     .Select(f => (N: Path.GetFileName(f)[..^8], K: JsonSerializer.Deserialize<Ablage>(File.ReadAllText(f))!.K.Where(k => k.Close > 0 && k.Open > 0 && k.Low > 0).ToList()))
-    .Where(x => x.K.Count > 1500).Select(x => (x.N, x.K, T: (int[])termine.Invoke(null, [monat, x.K])!)).ToArray();
+    .Where(x => x.K.Count > 1500).Select(x => (x.N, x.K, T: (int[])termine.Invoke(null, [monat, x.K, 24.0])!)).ToArray();
 var muster = new (string N, bool Alle, BoersenSparGrenze[] G)[] {
     ("unter 180-Tage-Schnitt", true, [G("unter", 180, 0)]), ("5 % unter 180-Tage-Schnitt", true, [G("unter", 180, 5)]),
     ("unter 30-, 90- und 180-Tage-Schnitt", true, [G("unter", 30, 0), G("unter", 90, 0), G("unter", 180, 0)]),
@@ -95,5 +95,14 @@ static async Task Probe(string ordner)
     plan.Next = 1; plan.Grenzen = [G("hoch", 30, 80)]; await Lauf("wartet"); plan.Next = BoersenKurse.Jetzt(); plan.Sofort = true; await Lauf("Jetzt ausführen");
     plan.Next = 1; plan.Sofort = true; stand.Cash = 20; await Lauf("Jetzt, aber kein Guthaben"); await Lauf("danach Ruhe");
     stand.Cash = 5000; plan.Grenzen = []; plan.Angespart = 0; plan.Next = 1; await Lauf("normaler Plan ohne Grenzen");
+    // Eigener Takt: 2,5 Stunden, bei offener und geschlossener Börse
+    (plan.Interval, plan.Takt, plan.Next) = ("takt", 2.5, BoersenKurse.Jetzt() - 60); await Lauf("Takt 2,5 h (nächster in 8940 s)");
+    stand.Settings.AfterHours = false; plan.Next = BoersenKurse.Jetzt() - 60; await Lauf("Börse zu (Samstag)"); plan.Next = BoersenKurse.Jetzt(); plan.Sofort = true; await Lauf("Börse zu, Jetzt ausführen");
+    async Task Aendern(string js) { try { await spiel.SparplanAsync("probe", (JsonObject)JsonNode.Parse(js)!); } catch (NullReferenceException) { } catch (BoersenFehler e) { Console.WriteLine("abgelehnt: " + e.Message); } }
+    plan.Next = BoersenKurse.Jetzt() + 1000; await Aendern("""{"id":"a","amount":120,"interval":"takt","day":1,"active":false}"""); Zeig("nur Rate geändert: bleibt 1000 s");
+    await Aendern("""{"id":"a","amount":120,"interval":"takt","takt":2160,"day":1}"""); Zeig("auf 90 Tage geändert");
+    await Aendern("""{"id":"a","amount":120,"interval":"takt","takt":0.1,"day":1}""");
+    foreach (var (n, sym, t) in new[] { ("fein", "SAP.DE", "2.5"), ("tag", "SAP.DE", "24"), ("quartal", "SAP.DE", "2184"), ("btcfein", "BTC-USD", "0.25"), ("us", "AAPL", "1") })
+        await Test(n, $$"""{"symbol":"{{sym}}","amount":100,"interval":"takt","takt":{{t}},"jahre":3,"geduld":0.5,"grenzen":[{"art":"unter","tage":10,"abstand":1}]}""");
 }
 record Ablage(List<Kerze> K, BoersenMeta M);

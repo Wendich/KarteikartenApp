@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "trainer2", "faster", "fasterzeit", "spargrenzen"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "trainer2", "faster", "fasterzeit", "spargrenzen", "sparfein"];
 
     private sealed class Eintrag
     {
@@ -868,6 +868,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// <summary>Nächster Ausführungstermin nach <paramref name="nach"/>: 10:00 Uhr deutscher Zeit am gewählten Tag.</summary>
     internal static double NaechsterTermin(BoersenSparplan p, double nach)
     {
+        if (p.Interval == "takt") return nach + p.Takt * 3600;
         var lokal = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds((long)(nach * 1000)), Berlin).DateTime;
         DateTime kandidat;
         if (p.Interval == "weekly")
@@ -891,7 +892,8 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         var betrag = Pflicht(d["amount"], "Sparrate");
         if (betrag < 1) throw new BoersenFehler("Die Sparrate muss mindestens 1 betragen");
         if (betrag > 1e9) throw new BoersenFehler("Sparrate ist zu groß");
-        var intervall = Text(d, "interval") == "weekly" ? "weekly" : "monthly";
+        var intervall = Text(d, "interval") is "weekly" or "takt" ? Text(d, "interval")! : "monthly";
+        var takt = SparTaktLesen(d["takt"], pflicht: intervall == "takt" && id is null);
         var tag = (int)(Zahl(d["day"], "Tag", pflicht: false) ?? 1);
         if (intervall == "monthly" && tag is < 1 or > 28) throw new BoersenFehler("Tag im Monat: 1 bis 28");
         if (intervall == "weekly" && tag is < 1 or > 5) throw new BoersenFehler("Wochentag: Montag bis Freitag");
@@ -920,8 +922,13 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 s.Plans.Add(plan);
             }
             else plan = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
+            if (intervall == "takt" && takt is null && plan.Takt <= 0) throw new BoersenFehler("Bitte angeben, wie oft gekauft werden soll");
+            // Ein Takt zählt ab dem letzten Kauf. Wer nur die Rate ändert oder pausiert, darf ihn nicht neu anstoßen –
+            // ein 90-Tage-Plan käme sonst nie dran.
+            var taktBleibt = plan.Interval == "takt" && intervall == "takt" && (takt is null || Math.Abs(takt.Value - plan.Takt) < 1e-6) && plan.Next > jetzt;
+            if (takt is double tk) plan.Takt = tk;
             (plan.Amount, plan.Interval, plan.Day, plan.Active) = (Math.Round(betrag, 2), intervall, tag, aktiv);
-            plan.Next = NaechsterTermin(plan, jetzt);
+            if (!taktBleibt) plan.Next = NaechsterTermin(plan, jetzt);
             if (grenzen is not null)
             {
                 plan.Grenzen = grenzen;
@@ -959,7 +966,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             var p = s.Plans.FirstOrDefault(p => p.Id == id) ?? throw new BoersenFehler("Sparplan nicht gefunden");
             if (!p.Active) throw new BoersenFehler("Der Sparplan ist pausiert");
             p.Next = BoersenKurse.Jetzt();
-            p.Sofort = p.Grenzen.Count > 0;
+            p.Sofort = p.Grenzen.Count > 0 || p.Interval == "takt";
         }
         await SparplaeneAusfuehrenAsync();
     }
@@ -1004,12 +1011,22 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 if (e.Stand is not { } s || e.Geloescht) continue;
                 var p = s.Plans.FirstOrDefault(x => x.Id == planId);
                 if (p is null || !p.Active || !PlanDran(p, jetzt)) continue;
+                // Takt bei geschlossener Börse: Es wird nicht für die Nacht vorgekauft, eine Rate folgt zur Öffnung.
+                if (p.Interval == "takt" && p.Next <= jetzt && !p.Sofort && !q.Open && !s.Settings.AfterHours)
+                {
+                    p.Next = jetzt + 300;
+                    p.LastNote = "Börse geschlossen – kauft nach der Öffnung";
+                    auftrag = Vormerken(e);
+                    goto Schreiben;
+                }
                 // Angespartes (nur mit Grenzen) wird zusammen mit der neuen Rate gekauft.
                 var betrag = p.Angespart + (p.Next <= jetzt ? p.Amount : 0);
                 if (p.Next <= jetzt)
                 {
                     if (p.Angespart <= 0) p.AngespartSeit = jetzt;
-                    p.Next = NaechsterTermin(p, jetzt);
+                    // Beim Takt vom Termin aus weiterzählen, damit er sich nicht mit jedem Durchlauf verschiebt
+                    var imTakt = p.Interval == "takt" ? NaechsterTermin(p, p.Next) : 0;
+                    p.Next = imTakt > jetzt ? imTakt : NaechsterTermin(p, jetzt);
                 }
                 if (p.Grenzen.Count > 0 && !PlanDarfKaufen(s, p, q, tage, betrag, jetzt))
                 {

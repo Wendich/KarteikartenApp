@@ -20,7 +20,7 @@ public sealed class BoersenSparGrenze
 public static class BoersenSparGrenzen
 {
     public static readonly string[] Arten = ["unter", "ueber", "tief", "hoch"];
-    public const int MaxGrenzen = 4, MinTage = 7, MaxTage = 730;
+    public const int MaxGrenzen = 4, MinTage = 5, MaxTage = 730;
     private const double Tag = 86400, Monat = 30.44 * Tag;
 
     /// <summary>Die Bezugslinie je Kerze: Durchschnitt, Tief oder Hoch der letzten Tage. NaN ohne genug Vorgeschichte.</summary>
@@ -103,10 +103,13 @@ public static class BoersenSparGrenzen
             var gewartet = (k[i].Ts - seit) / Monat;
             laengste = Math.Max(laengste, gewartet);
             if (passt is not null && !passt[i] && !(geduld > 0 && gewartet >= geduld)) continue;
-            var g = kosten.Fuer(bar);
+            // Bei einem Takt unter einem Tag kauft der laufende Plan mehrmals am Tag: das Angesparte mit der
+            // ersten Rate, die übrigen einzeln – und jeder Kauf kostet Gebühr.
+            var n = Math.Max(1, faellig[i]);
+            var g = kosten.Fuer(bar - (n - 1) * rate) + (n - 1) * kosten.Fuer(rate);
             if (g >= bar) continue;
             stueck += (bar - g) / k[i + 1].Open;
-            geb += g; bar = 0; kaeufe++;
+            geb += g; bar = 0; kaeufe += n;
         }
         var m = summe / 4;
         return new(bar + stueck * k[bis - 1].Close, ein, stueck, kaeufe, geb, 100 * wartegeld / Math.Max(1, bis - von), laengste,

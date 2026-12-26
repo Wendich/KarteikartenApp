@@ -254,6 +254,11 @@ const assert = require('node:assert/strict');
         const spp = (await (await p.request.get(base + '/boerse/api/state')).json()).plans.find(x => x.id === spn.id);
         assert.equal(spp.grenzen.length, 2);
         assert.equal(spp.geduld, 3);
+        // Eigener Takt: Ändern der Rate darf ihn nicht neu anstoßen
+        const tk = await (await sp('', { symbol: 'SAP.DE', amount: 100, interval: 'takt', takt: 2.5 })).json();
+        const tk2 = await (await sp('', { id: tk.id, amount: 120, interval: 'takt' })).json();
+        assert.equal(tk2.next, tk.next);
+        assert.equal((await sp('', { symbol: 'SAP.DE', amount: 100, interval: 'takt', takt: 0.1 })).status(), 400);
 
         // Ungültiges Kürzel wird abgelehnt.
         const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));

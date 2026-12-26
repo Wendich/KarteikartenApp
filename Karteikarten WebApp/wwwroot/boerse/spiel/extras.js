@@ -76,7 +76,12 @@
 
   /* ───────── Sparpläne ───────── */
   const WOCHENTAG = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag'];
-  const rhythmus = p => p.interval === 'weekly' ? `jeden ${WOCHENTAG[p.day]}` : `monatlich am ${p.day}.`;
+  /// Stunden als lesbarer Abstand: 0,5 → 30 Minuten, 2,5 → 2,5 Stunden, 72 → 3 Tage
+  const taktTeile = h => h >= 24 && Math.abs(h / 24 - Math.round(h / 24)) < 1e-6 ? [Math.round(h / 24), 'd'] : h >= 1 ? [+h.toFixed(4), 'h'] : [+(h * 60).toFixed(2), 'min'];
+  const TAKT_NAME = { min: ['Minute', 'Minuten'], h: ['Stunde', 'Stunden'], d: ['Tag', 'Tage'] };
+  const TAKT_STUNDEN = { min: 1 / 60, h: 1, d: 24 };
+  const taktText = h => { const [n, e] = taktTeile(h); return `alle ${nf(0, 2).format(n)} ${TAKT_NAME[e][n === 1 ? 0 : 1]}`.replace('alle 1 Stunde', 'jede Stunde').replace('alle 1 Tag', 'jeden Tag'); };
+  const rhythmus = p => p.interval === 'takt' ? taktText(p.takt) : p.interval === 'weekly' ? `jeden ${WOCHENTAG[p.day]}` : `monatlich am ${p.day}.`;
   /// Grenzen eines Plans mit ihrem letzten Stand, dazu das angesparte Geld
   function grenzenZeilen(p) {
     if (!p.grenzen?.length) return '';
@@ -137,14 +142,41 @@
            <p class="muted" id="plGewaehlt">Noch nichts gewählt.</p>`}
       <div class="row2">
         <label class="field"><span>Sparrate in ${cs(base())} (inkl. Gebühr)</span><input id="plBetrag" type="text" inputmode="decimal" value="${p.amount ? inNum(p.amount) : '100'}"></label>
-        <label class="field"><span>Rhythmus</span><select id="plRhythmus"><option value="monthly" ${interval === 'monthly' ? 'selected' : ''}>monatlich</option><option value="weekly" ${interval === 'weekly' ? 'selected' : ''}>wöchentlich</option></select></label>
-        <label class="field"><span id="plTagText">Tag</span><select id="plTag"></select></label>
+        <label class="field"><span>Rhythmus</span><select id="plRhythmus"><option value="monthly" ${interval === 'monthly' ? 'selected' : ''}>monatlich</option><option value="weekly" ${interval === 'weekly' ? 'selected' : ''}>wöchentlich</option>${kann('sparfein') ? `<option value="takt" ${interval === 'takt' ? 'selected' : ''}>eigener Takt</option>` : ''}</select></label>
+        <label class="field" id="plTagFeld"><span id="plTagText">Tag</span><select id="plTag"></select></label>
+        <div class="field" id="plTaktFeld" style="display:none"><span>Kaufen alle</span><div style="display:flex;gap:6px">
+          <input id="plTakt" type="text" inputmode="decimal" aria-label="Abstand der Käufe" style="min-width:0;flex:1" value="${inNum(p.takt ? taktTeile(p.takt)[0] : 2.5)}">
+          <select id="plEinheit" aria-label="Einheit" style="width:auto">${Object.entries(TAKT_NAME).map(([e, n]) => `<option value="${e}" ${e === (p.takt ? taktTeile(p.takt)[1] : 'h') ? 'selected' : ''}>${n[1]}</option>`).join('')}</select></div></div>
       </div>
+      <p id="plKosten" style="font-size:12.5px;margin:0 0 10px"></p>
       ${kann('spargrenzen') ? '<div id="plGrenzen"></div>' : ''}
       <p class="muted" style="font-size:12px">Gebühr laut deinen Einstellungen: ${money(fee(parseNum(p.amount) || 100))} je Ausführung.</p>
       <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="plSpeichern">${neu ? 'Sparplan anlegen' : 'Speichern'}</button></div>`);
     let symbol = p.symbol || null;
+    const taktWert = () => parseNum($('#plTakt').value) * TAKT_STUNDEN[$('#plEinheit').value];
+    const taktFehler = () => $('#plRhythmus').value === 'takt' && !(taktWert() >= 0.2499 && taktWert() <= 8784) ? 'Der Takt muss zwischen 15 Minuten und 366 Tagen liegen.' : '';
+    /// Was der eigene Takt im Monat kostet – feine Takte lassen sonst unbemerkt viel Gebühr liegen
+    const kosten = () => {
+      const feld = $('#plKosten'), rate = parseNum($('#plBetrag').value), t = taktWert();
+      const an = $('#plRhythmus').value === 'takt';
+      feld.style.display = an ? '' : 'none';
+      if (!an) return;
+      const f = taktFehler();
+      if (f || !(rate > 0)) { feld.innerHTML = `<span class="neg">${f || 'Bitte eine Sparrate angeben.'}</span>`; return; }
+      // Aktien: rund 8,5 Handelsstunden an 21 Tagen; Krypto rund um die Uhr
+      const krypto = /-(USD|EUR)$/.test(symbol || '');
+      const n = krypto ? 730.5 / t : t >= 24 ? Math.min(21, 730.5 / t) : 21 * (t >= 8.5 ? 1 : 1 + Math.floor(8.5 / t));
+      const g = fee(rate), viel = g / rate > 0.02;
+      const jeMonat = n >= 1 ? `Etwa ${nf(0).format(n)} Käufe im Monat: ${money(n * rate)} Sparrate` : `Etwa ${nf(0, 1).format(n * 12)} Käufe im Jahr: ${money(n * 12 * rate)} Sparrate`;
+      feld.innerHTML = `${jeMonat}, davon <b class="${viel ? 'neg' : ''}">${money((n >= 1 ? n : n * 12) * g)} Gebühren (${nf(0, 1).format(100 * g / rate)} %)</b>.`
+        + (krypto ? '' : ' Gekauft wird nur, solange die Börse offen ist.')
+        + (n > 500 ? ' Das Spiel behält 10.000 Buchungen, die ältesten fallen dann weg.' : '');
+    };
     const tage = () => {
+      const eigen = $('#plRhythmus').value === 'takt';
+      $('#plTagFeld').style.display = eigen ? 'none' : '';
+      $('#plTaktFeld').style.display = eigen ? '' : 'none';
+      kosten();
       const w = $('#plRhythmus').value === 'weekly';
       $('#plTagText').textContent = w ? 'Wochentag' : 'Tag im Monat';
       const wahl = p.interval === $('#plRhythmus').value ? p.day : 1;
@@ -152,8 +184,10 @@
         .map(t => `<option value="${t}" ${t === wahl ? 'selected' : ''}>${w ? WOCHENTAG[t] : t + '.'}</option>`).join('');
     };
     $('#plRhythmus').onchange = tage; tage();
+    $('#plTakt').oninput = $('#plEinheit').onchange = $('#plBetrag').oninput = kosten;
+    const taktFeld = () => ($('#plRhythmus').value === 'takt' ? { takt: taktWert() } : {});
     const grenzen = $('#plGrenzen') ? window.sparGrenzen($('#plGrenzen'), p, () => ({
-      symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value })) : null;
+      symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value, ...taktFeld(), fehler: taktFehler() })) : null;
     if (!p.symbol) {
       let timer;
       $('#plSuche').oninput = e => {
@@ -168,6 +202,7 @@
               symbol = el.dataset.s;
               $('#plGewaehlt').innerHTML = `Gewählt: <b>${esc(el.dataset.n)}</b> <span class="muted">${esc(symbol)}</span>`;
               $('#plTreffer').innerHTML = ''; $('#plSuche').value = '';
+              kosten();
             });
           } catch (err) { $('#plTreffer').innerHTML = `<div class="sr neg">${esc(err.message)}</div>`; }
         }, 280);
@@ -175,10 +210,11 @@
     }
     $('#plSpeichern').onclick = async () => {
       if (!symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+      if (taktFehler()) { toast('Takt prüfen', taktFehler(), 'err'); return; }
       const g = grenzen?.werte();
       if (g?.fehler) { toast('Grenzen prüfen', g.fehler, 'err'); return; }
       try {
-        const r = await api.post('/api/sparplan', { ...g, id: p.id, symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value, active: p.active ?? true });
+        const r = await api.post('/api/sparplan', { ...g, ...taktFeld(), id: p.id, symbol, amount: parseNum($('#plBetrag').value), interval: $('#plRhythmus').value, day: +$('#plTag').value, active: p.active ?? true });
         closeModal();
         toast(neu ? 'Sparplan angelegt' : 'Sparplan gespeichert', 'Nächste Ausführung: ' + dt(r.next), 'ok');
         await refresh();

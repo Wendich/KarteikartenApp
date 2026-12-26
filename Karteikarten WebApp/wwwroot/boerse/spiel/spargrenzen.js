@@ -7,7 +7,8 @@
 (() => {
   const ARTEN = [['unter', 'unter dem Durchschnitt, mindestens'], ['ueber', 'über dem Durchschnitt, mindestens'],
     ['tief', 'nah am tiefsten Punkt, höchstens darüber'], ['hoch', 'unter dem höchsten Punkt, mindestens']];
-  const TAGE = [[30, '1 Monat'], [90, '3 Monate'], [180, '6 Monate'], [365, '1 Jahr'], [730, '2 Jahre']];
+  // Die Wartezeit wird in Tagen eingegeben, der Server rechnet in Monaten zu 30,44 Tagen.
+  const MONAT = 30.44;
   const JAHRE = [[1, 'Letztes Jahr'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre'], [10, 'Letzte 10 Jahre']];
   const ART = [['ohne', 'Ohne Grenzen'], ['selbst', 'Grenzen selbst einstellen'], ['auto', 'Auto – Grenzen suchen']];
   const VORGABE = () => [{ art: 'unter', tage: 180, abstand: 0 }, { art: 'hoch', tage: 365, abstand: 10 }];
@@ -27,7 +28,7 @@
           <label class="field" id="sgAlleFeld" style="margin-top:10px"><span>Bei mehreren Grenzen</span>
             <select id="sgAlle"><option value="1">müssen alle passen</option><option value="0">genügt eine</option></select></label></div>
         <label class="field"><span>Spätestens kaufen nach (0 = beliebig lange warten)</span>
-          <div class="input-row"><input id="sgGeduld" type="text" inputmode="decimal" value="${inNum(plan.geduld ?? 6)}"><span class="unit">Monaten</span></div></label>
+          <div class="input-row"><input id="sgGeduld" type="text" inputmode="decimal" value="${Math.round((plan.geduld ?? 6) * MONAT)}"><span class="unit">Tagen</span></div></label>
         <div class="field"><span>Auf alten Kursen prüfen</span>
           <div class="chips links" id="sgJahre">${JAHRE.map(([j, n]) => `<button type="button" class="chip" data-j="${j}">${esc(n)}</button>`).join('')}</div></div>
         <button type="button" class="btn small" id="sgTest"></button>
@@ -42,7 +43,7 @@
     /// Eingaben aus den Zeilen übernehmen, bevor neu gezeichnet wird
     function sammeln() {
       $$('#sgListe .grenze').forEach((z, i) => {
-        Z.grenzen[i] = { art: z.querySelector('[data-f=art]').value, tage: +z.querySelector('[data-f=tage]').value, abstand: parseNum(z.querySelector('[data-f=abstand]').value) };
+        Z.grenzen[i] = { art: z.querySelector('[data-f=art]').value, tage: parseNum(z.querySelector('[data-f=tage]').value), abstand: parseNum(z.querySelector('[data-f=abstand]').value) };
       });
     }
 
@@ -57,17 +58,14 @@
       $('#sgTest').textContent = Z.wahl === 'auto' ? 'Grenzen suchen' : 'Rückblick rechnen';
       $('#sgText').textContent = {
         ohne: 'Jede Rate wird sofort am Termin investiert.',
-        selbst: 'Passt der Kurs am Termin nicht, wird die Rate angespart und gekauft, sobald er passt. Geprüft wird mit den Tagesschlusskursen.',
+        selbst: 'Passt der Kurs am Termin nicht, wird die Rate angespart und gekauft, sobald er passt. Der Zeitraum zählt in Kalendertagen, geprüft wird mit den Tagesschlusskursen.',
         auto: 'Das Programm probiert viele Grenzen und Paare durch und prüft die besten auf Kursen, die es bei der Suche nicht gesehen hat.' }[Z.wahl];
       if (Z.wahl === 'auto' && Z.jahre < 3) { Z.jahre = 10; zeichnen(); return; }
-      $('#sgListe').innerHTML = Z.grenzen.map((g, i) => {
-        const tage = TAGE.some(([t]) => t === g.tage) ? TAGE : [...TAGE, [g.tage, g.tage + ' Tage']];
-        return `<div class="grenze">
+      $('#sgListe').innerHTML = Z.grenzen.map((g, i) => `<div class="grenze">
           <select data-f="art" aria-label="Art der Grenze">${ARTEN.map(([w, n]) => `<option value="${w}" ${w === g.art ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <div class="input-row"><input data-f="abstand" type="text" inputmode="decimal" aria-label="Abstand in Prozent" value="${inNum(g.abstand) || '0'}"><span class="unit">%</span></div>
-          <select data-f="tage" aria-label="Zeitraum">${tage.map(([t, n]) => `<option value="${t}" ${t === g.tage ? 'selected' : ''}>der letzten ${esc(n.replace(/^1 Monat$/, '30 Tage').replace(/^1 Jahr$/, '12 Monate'))}</option>`).join('')}</select>
-          <button type="button" class="btn small ghost" data-weg="${i}" aria-label="Grenze entfernen">✕</button></div>`;
-      }).join('');
+          <div class="input-row"><input data-f="tage" type="text" inputmode="numeric" aria-label="Zeitraum in Tagen" value="${inNum(g.tage)}"><span class="unit">Tage</span></div>
+          <button type="button" class="btn small ghost" data-weg="${i}" aria-label="Grenze entfernen">✕</button></div>`).join('');
       $$('#sgListe [data-weg]').forEach(b => b.onclick = () => { sammeln(); Z.grenzen.splice(+b.dataset.weg, 1); zeichnen(); });
       $('#sgPlus').style.display = Z.grenzen.length >= 4 ? 'none' : '';
       $('#sgAlleFeld').style.display = Z.grenzen.length > 1 ? '' : 'none';
@@ -80,17 +78,19 @@
       sammeln();
       if (!Z.grenzen.length) return { fehler: 'Bitte eine Grenze anlegen oder „Ohne Grenzen“ wählen.' };
       if (Z.grenzen.some(g => !(g.abstand >= 0 && g.abstand <= 90))) return { fehler: 'Der Abstand muss zwischen 0 und 90 Prozent liegen.' };
+      if (Z.grenzen.some(g => !(Number.isInteger(g.tage) && g.tage >= 5 && g.tage <= 730))) return { fehler: 'Der Zeitraum einer Grenze muss eine ganze Zahl von 5 bis 730 Tagen sein.' };
       const geduld = geduldWert();
-      if (!(geduld >= 0 && geduld <= 60)) return { fehler: 'Die Wartezeit muss zwischen 0 und 60 Monaten liegen.' };
+      if (!(geduld >= 0 && geduld <= 60)) return { fehler: 'Die Wartezeit muss zwischen 0 und 1.826 Tagen liegen.' };
       return { grenzen: Z.grenzen, alle: $('#sgAlle').value === '1', geduld };
     }
-    const geduldWert = () => parseNum($('#sgGeduld').value);
+    const geduldWert = () => parseNum($('#sgGeduld').value) / MONAT;
 
     async function testen() {
       if (Z.laeuft) return;
       const g = Z.wahl === 'auto' ? { geduld: geduldWert() } : werte();
       if (g.fehler) { toast('Grenzen prüfen', g.fehler, 'err'); return; }
-      const grund = lies();
+      const { fehler, ...grund } = lies();
+      if (fehler) { toast('Takt prüfen', fehler, 'err'); return; }
       if (!grund.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
       Z.laeuft = true;
       $('#sgTest').disabled = true;
@@ -141,7 +141,7 @@
           ${zeile('Mit Grenzen', r.mit)}${zeile('Normaler Sparplan', r.ohne)}</table></div>
         <p style="font-size:12px;margin:8px 0 0">${dt(r.von, false)} bis ${dt(r.bis, false)}${r.auto ? ', gesucht wurde nur davor' : ''}, eingezahlt ${money(r.mit.eingezahlt, w)}.
           Unterschied ${proz(plus)}. ${r.fenster ? `Über ${p0(r.fenster)} verschiedene Startmonate je ein Jahr lang war der Plan mit Grenzen ${p0(r.besser)}-mal besser.` : ''}
-          Längste Wartezeit ${p1(r.mit.laengste)} Monate. Ohne Dividenden, Zinsen und Wechselkursschwankung.</p>
+          Längste Wartezeit ${p0(r.mit.laengste * MONAT)} Tage. Ohne Dividenden, Zinsen und Wechselkursschwankung.</p>
         <p style="font-size:12px;margin:6px 0 0"><b>Stand heute:</b> ${r.heute.map(z => `${z.passt ? '✓' : '○'} ${esc(z.text)}${z.schwelle ? ` (${px(z.schwelle, w)}, Kurs ${px(z.kurs, w)})` : ''}`).join(' · ')}
           → ${r.heutePasst ? 'würde kaufen' : 'würde warten'}</p>
         ${r.auto ? '<button type="button" class="btn small ghost" id="sgNehmen" style="margin-top:10px">Diese Grenzen übernehmen</button>' : ''}`;

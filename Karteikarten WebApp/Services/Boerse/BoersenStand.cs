@@ -32,8 +32,10 @@ public sealed class BoersenSparplan
     public string Symbol { get; set; } = "";
     public string Name { get; set; } = "";
     public double Amount { get; set; }
-    /// <summary>„monthly“ oder „weekly“.</summary>
+    /// <summary>„monthly“, „weekly“ oder „takt“ (alle <see cref="Takt"/> Stunden).</summary>
     public string Interval { get; set; } = "monthly";
+    /// <summary>Nur bei „takt“: Abstand der Käufe in Stunden (Uhrzeit, nicht Börsenzeit).</summary>
+    public double Takt { get; set; }
     /// <summary>Monatlich: Tag 1–28; wöchentlich: 1 = Montag … 5 = Freitag.</summary>
     public int Day { get; set; } = 1;
     public bool Active { get; set; } = true;

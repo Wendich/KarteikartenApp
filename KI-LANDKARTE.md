@@ -1150,7 +1150,9 @@ deployen, dann mergen.
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus
   `extras.js`. Der laufende Plan (`SparplaeneAusfuehrenAsync` in `BoersenSpiel.cs`) prüft alle 30 Minuten auf
   der letzten fertigen Tageskerze; nicht gekaufte Raten stehen in `Angespart` (Geld bleibt im Guthaben).
-  Fehlt `grenzen` in der Anfrage, bleiben die Grenzen des Plans. Messung: `benchmarks/09-sparplan-grenzen`.
+  Fehlt `grenzen` in der Anfrage, bleiben die Grenzen des Plans. Rhythmus `takt` (Können `sparfein`): alle `Takt`
+  Stunden (0,25 bis 8784, Uhrzeit), bei geschlossener Börse eine Rate zur Öffnung, zählt beim Ändern der Rate
+  weiter. `Geduld` ist in Monaten zu 30,44 Tagen gespeichert, die Seite zeigt Tage. Messung: `benchmarks/09-sparplan-grenzen`.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,

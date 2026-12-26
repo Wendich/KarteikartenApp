@@ -28,6 +28,14 @@ public sealed partial class BoersenSpiel
         return aus;
     }
 
+    /// <summary>Der eigene Rhythmus in Stunden: 15 Minuten bis ein Jahr.</summary>
+    private static double? SparTaktLesen(JsonNode? knoten, bool pflicht)
+    {
+        var t = Zahl(knoten, "Rhythmus", pflicht: pflicht);
+        if (t is < .25 or > 8784) throw new BoersenFehler("Der Rhythmus muss zwischen 15 Minuten und 366 Tagen liegen");
+        return t;
+    }
+
     private static double? GeduldLesen(JsonNode? knoten)
     {
         var g = Zahl(knoten, "Wartezeit", pflicht: false, positiv: false);
@@ -72,7 +80,8 @@ public sealed partial class BoersenSpiel
         var jahre = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 10;
         if (jahre is < 1 or > 20) throw new BoersenFehler("Der Zeitraum muss zwischen 1 und 20 Jahren liegen");
         if (auto && jahre < 3) throw new BoersenFehler("Für die Suche sind mindestens 3 Jahre nötig");
-        var plan = new BoersenSparplan { Interval = Text(d, "interval") == "weekly" ? "weekly" : "monthly" };
+        var plan = new BoersenSparplan { Interval = Text(d, "interval") is "weekly" or "takt" ? Text(d, "interval")! : "monthly" };
+        plan.Takt = SparTaktLesen(d["takt"], pflicht: plan.Interval == "takt") ?? 0;
         plan.Day = Math.Clamp((int)(Zahl(d["day"], "Tag", pflicht: false) ?? 1), 1, plan.Interval == "weekly" ? 5 : 28);
 
         BoersenFortschritt.Starten(nutzer, 1, "Sparplan", "Kurse holen");
@@ -89,7 +98,14 @@ public sealed partial class BoersenSpiel
         if (von < 0 || k.Count - von < (auto ? 500 : 120))
             throw new BoersenFehler("Für diese Zeiträume gibt es bei diesem Wertpapier zu wenig Kursgeschichte");
 
-        var faellig = Termine(plan, k);
+        // Wie lange am Tag gehandelt wird, sagen die Stundenkurse – nötig für Takte unter einem Tag
+        var stundenTag = 24.0;
+        if (plan.Interval == "takt" && plan.Takt < 24 && meta.Type != "CRYPTOCURRENCY")
+        {
+            var h = FertigeTage((await BoersenKurse.VerlaufAsync(sym, morgen - 30 * 86400.0, morgen, "60m", ttl: 3600)).Kerzen);
+            stundenTag = h.Count == 0 ? 8 : h.Count / (double)h.Select(x => (long)(x.Ts / 86400)).Distinct().Count();
+        }
+        var faellig = Termine(plan, k, stundenTag);
         var fx = await BoersenKurse.FxAsync(meta.Currency, s.Settings.Currency);
         var e = s.Settings;
         var kosten = new BoersenTrainer2.Kosten(e.FeePct / 100, Math.Max(e.FeeMin, e.FeeFixed), 0);
@@ -140,10 +156,27 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Wie viele Sparraten mit jeder Tageskerze fällig werden – nach demselben Kalender wie der laufende Plan.</summary>
-    internal static int[] Termine(BoersenSparplan plan, IReadOnlyList<Kerze> k)
+    /// <param name="stundenTag">Handelsstunden am Tag; zählt nur bei einem Takt unter einem Tag.</param>
+    internal static int[] Termine(BoersenSparplan plan, IReadOnlyList<Kerze> k, double stundenTag = 24)
     {
         var aus = new int[k.Count];
         if (k.Count == 0) return aus;
+        if (plan.Interval == "takt")
+        {
+            // Wie der laufende Plan: Fällt der Termin in die Schließzeit, folgt EINE Rate zur Öffnung.
+            double dran = k[0].Ts, rest = 0;
+            for (var i = 0; i < aus.Length; i++)
+                if (plan.Takt >= 24 || stundenTag < 24 && plan.Takt >= stundenTag)
+                {
+                    if (Math.Floor(dran / 86400) > Math.Floor(k[i].Ts / 86400)) continue;
+                    aus[i] = 1;
+                    dran += plan.Takt * 3600;
+                    if (dran <= k[i].Ts) dran = k[i].Ts + plan.Takt * 3600;
+                }
+                else if (stundenTag < 24) aus[i] = 1 + (int)Math.Floor((stundenTag - 1e-9) / plan.Takt);
+                else { rest += 24 / plan.Takt; aus[i] = (int)Math.Floor(rest + 1e-9); rest -= aus[i]; }
+            return aus;
+        }
         var naechster = NaechsterTermin(plan, k[0].Ts);
         for (var i = 0; i < aus.Length; i++)
             while (Math.Floor(naechster / 86400) <= Math.Floor(k[i].Ts / 86400))
