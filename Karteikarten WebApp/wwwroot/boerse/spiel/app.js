@@ -156,7 +156,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Schnell-Training', trainer2: 'Schnelltrainer 2', agent: 'KI-Agent', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Schnell-Training', trainer2: 'Faster', agent: 'KI-Agent', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -193,7 +193,7 @@ function renderView() {
   else if (view === 'tx') renderTx();
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
-  if (window.trainer2Anzeigen) window.trainer2Anzeigen(view); // Reiter Schnelltrainer 2 (trainer2.js)
+  if (window.trainer2Anzeigen) window.trainer2Anzeigen(view); // Reiter Faster (trainer2.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Schnell-Training (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
   if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter Auto-Sätze (autosaetze.js)

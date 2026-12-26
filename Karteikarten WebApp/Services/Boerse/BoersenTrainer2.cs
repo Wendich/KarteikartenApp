@@ -1,12 +1,12 @@
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Rechenkern des Schnelltrainers 2. Ohne Netz und ohne Spielstand; Abruf und Ausgabe stehen in
+// Rechenkern von „Faster“ (hieß bis zum 26.12.2026 „Schnelltrainer 2“, daher die Dateinamen). Ohne Netz und ohne Spielstand; Abruf und Ausgabe stehen in
 // BoersenSpielTrainer2.cs, gemessen wird er in benchmarks/08-trainer2.
 //
 // ───── Was er anders macht als das alte Training ─────
 //  • Kein Lerner mit Gedächtnistabelle, sondern vier einfache, nachlesbare Kaufregeln.
 //    4 Regeln × 8 Rückblicke × 3 Schwellen × 4 Verlustgrenzen = 384 Vergleiche je Takt, viermal so
-//    viele wie die 96 der alten Automatik. Im Auto-Modus dieselben 384 auf jedem der 16 Takte.
+//    viele wie die 96 der alten Automatik. Im Auto-Modus dieselben 384 auf jedem der 16 bis 50 Takte.
 //  • Der Takt ist eine Kommazahl in BÖRSENSTUNDEN und bestimmt nur, wie oft nachgesehen wird. Es
 //    wird nichts gebündelt: 2,5 Stunden heißt abwechselnd nach zwei und nach drei Stundenkerzen.
 //    Dadurch haben alle Takte ab einer Stunde dieselben zwei Jahre Kurse und sind vergleichbar.
@@ -24,7 +24,26 @@ public static class BoersenTrainer2
     public static readonly double[] Schwellen = [0, .25, .5];
     /// <summary>Verlustgrenze ab Einstieg; 0 = keine.</summary>
     public static readonly double[] Stopps = [0, .05, .10, .20];
-    public static readonly double[] AutoTakte = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 24, 36, 48, 72];
+    public const int MinTakte = 16, MaxTakte = 50;
+
+    /// <summary>
+    /// So viele Takte zwischen <paramref name="von"/> und <paramref name="bis"/> (Stunden, beide dabei), jeder
+    /// um denselben Faktor länger als der vorige: Der Unterschied zwischen 1 und 2 Stunden ist groß, der
+    /// zwischen 70 und 71 keiner. Auf ganze Minuten gerundet, keiner doppelt.
+    /// </summary>
+    public static double[] Leiter(int anzahl, double von, double bis)
+    {
+        int a = (int)Math.Round(von * 60), b = (int)Math.Round(bis * 60);
+        if (b <= a) throw new BoersenFehler("Der größte Takt muss über dem kleinsten liegen");
+        if (b - a + 1 < anzahl)
+            throw new BoersenFehler($"In diese Spanne passen nur {b - a + 1} Takte von je einer Minute Abstand – Spanne größer oder Anzahl kleiner wählen");
+        var m = new int[anzahl];
+        for (var i = 0; i < anzahl; i++) m[i] = (int)Math.Round(a * Math.Pow((double)b / a, i / (anzahl - 1.0)));
+        for (var i = 1; i < anzahl; i++) m[i] = Math.Max(m[i], m[i - 1] + 1);
+        m[^1] = b;
+        for (var i = anzahl - 2; i >= 0; i--) m[i] = Math.Min(m[i], m[i + 1] - 1);
+        return [.. m.Select(x => x / 60.0)];
+    }
     public const int JeTakt = 384;
     private const int Abschnitte = 4;
 

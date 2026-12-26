@@ -16,17 +16,21 @@ static class Antwort
         var ein = Activator.CreateInstance(cache.GetType().GetGenericArguments()[1], true)!;
         var stand = new BoersenStand(); stand.Settings.Currency = "EUR"; stand.Settings.FeeFixed = 1; stand.Settings.FeeMin = 5;
         ein.GetType().GetField("Stand", F)!.SetValue(ein, stand); cache["probe"] = ein;
-        foreach (var (s, auto, t, b) in new[] { ("SAP.DE", true, 0, "t212"), ("SAP.DE", false, 2.5, "ibkr"), ("SAP.DE", false, .4, "t212"), ("AAPL", true, 0, "ibkr"), ("BTC-USD", true, 0, "spiel"), ("BTC-USD", true, 0, "t212"), ("SAP.DE", false, .1, "t212") })
+        foreach (var (name, felder) in new[] {
+            ("auto", "\"auto\":true"), ("fuenfzig", "\"auto\":true,\"anzahl\":50,\"von\":1.5,\"bis\":12.25"), ("fein", "\"auto\":true,\"anzahl\":20,\"von\":0.25,\"bis\":3"),
+            ("eng", "\"auto\":true,\"anzahl\":16,\"von\":2,\"bis\":2.25"), ("btc", "\"auto\":true,\"anzahl\":50,\"von\":1,\"bis\":3"), ("hand", "\"auto\":false,\"takt\":2.5"),
+            ("x zu eng", "\"auto\":true,\"anzahl\":50,\"von\":2,\"bis\":2.5"), ("x verkehrt", "\"auto\":true,\"von\":5,\"bis\":2"), ("x 51", "\"auto\":true,\"anzahl\":51"), ("x 73h", "\"auto\":true,\"bis\":73") })
         {
+            var (s, b) = name == "btc" ? ("BTC-USD", "spiel") : ("SAP.DE", "t212");
             var uhr = Stopwatch.StartNew();
             try
             {
-                var x = await spiel.Trainer2Async("probe", (JsonObject)JsonNode.Parse(FormattableString.Invariant($$"""{"symbol":"{{s}}","topf":10000,"einbruch":20,"auto":{{(auto ? "true" : "false")}},"takt":{{t}},"broker":"{{b}}"}"""))!);
+                var x = await spiel.Trainer2Async("probe", (JsonObject)JsonNode.Parse($"{{\"symbol\":\"{s}\",\"topf\":10000,\"einbruch\":20,\"broker\":\"{b}\",{felder}}}")!);
                 var js = JsonSerializer.Serialize(x);
-                Console.WriteLine($"{uhr.Elapsed.TotalSeconds:0.0} s {s} {(auto ? "auto" : t)} {b}: {js[..Math.Min(js.Length, 780)]}");
-                File.WriteAllText(Path.Combine(ordner, $"t2-{s}-{(auto ? "auto" : "hand")}.json"), js);
+                var o = JsonNode.Parse(js)!; Console.WriteLine($"{uhr.Elapsed.TotalSeconds:0.0} s {name}: {o["vergleiche"]} Vergleiche, Glück {o["glueck"]!.GetValue<double>():0.0} %, Takt {o["takt"]!.GetValue<double>():0.00}, fein {o["fein"]}, Takte " + string.Join(" ", o["takte"]!.AsArray().Select(t => t!["takt"]!.GetValue<double>().ToString("0.##"))));
+                File.WriteAllText(Path.Combine(ordner, $"t2-{name}.json"), js);
             }
-            catch (BoersenFehler e) { Console.WriteLine($"{s} {t} {b}: abgelehnt – {e.Message}"); }
+            catch (BoersenFehler e) { Console.WriteLine($"{name}: abgelehnt – {e.Message}"); }
         }
     }
 }

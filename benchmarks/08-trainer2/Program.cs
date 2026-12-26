@@ -29,7 +29,9 @@ foreach (var (was, treue) in new[] { ("Zufallskurse", 0.0), ("Kurse mit schwache
     });
     Console.WriteLine($"Selbstprobe {was}: Glücksprobe bestanden in {100.0 * treffer / zahl:0} % von {zahl}");
 }
-foreach (var (bn, bk) in broker)
+foreach (var (bn, bk, takte) in broker.Select(b => (b.N, b.K, BoersenTrainer2.Leiter(16, 1, 72)))
+    .Append(("Trading 212, 50 Takte von 1 bis 72 h", broker[0].K, BoersenTrainer2.Leiter(50, 1, 72)))
+    .Append(("Trading 212, 20 Takte von 4 bis 24 h", broker[0].K, BoersenTrainer2.Leiter(20, 4, 24))))
 {
     var uhr = System.Diagnostics.Stopwatch.StartNew();
     var e = new BoersenTrainer2.Ergebnis[alle.Length];
@@ -37,7 +39,7 @@ foreach (var (bn, bk) in broker)
     {
         var k = alle[i].K; var jahr = (k[^1].Ts - k[0].Ts) / 31_557_600;
         var tage = k.Select(x => (long)(x.Ts / 86400)).Distinct().Count();
-        e[i] = BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], BoersenTrainer2.AutoTakte, false,
+        e[i] = BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, false,
             k.Count / jahr, k.Count / (double)tage, 10000, .2, bk, proben, 1);
     });
     Console.WriteLine($"\n######## {bn}: {alle.Length} Papiere, {e[0].Vergleiche} Vergleiche je Papier, {proben} Glücksproben, {uhr.Elapsed.TotalSeconds:0} s");
@@ -48,8 +50,8 @@ foreach (var (bn, bk) in broker)
     Console.WriteLine($"Glücksprobe <= 5 %: {e.Count(x => x.Glueck <= .05)} von {e.Length} (Zufall: {e.Length * .05:0}); Zeitpunkte im Prüfteil <= 5 %: {e.Count(x => x.Zeitpunkte <= .05)} von {e.Length}");
     var g = e.Where(x => x.Glueck <= .05).ToArray();
     if (g.Length > 0) Console.WriteLine($"  nur bestandene: Vorsprung {g.Average(x => x.Pruefen.Ertrag - x.GleichErtrag):+0.00;-0.00}");
-    Console.WriteLine("Gewählter Takt: " + string.Join("  ", e.GroupBy(x => x.E.Takt).OrderBy(x => x.Key).Select(x => $"{x.Key}h×{x.Count()}")));
-    Console.WriteLine("Bester Lernwert je Takt (Mittel, Punkte×100): " + string.Join("  ", BoersenTrainer2.AutoTakte.Select((t, j) => $"{t}h {100 * e.Average(x => x.Takte[j].Punkte):0.00}")));
+    Console.WriteLine("Gewählter Takt: " + string.Join("  ", e.GroupBy(x => x.E.Takt).OrderBy(x => x.Key).Select(x => $"{x.Key:0.0#}h×{x.Count()}")));
+    Console.WriteLine("Bester Lernwert je Takt (Mittel, Punkte×100): " + string.Join("  ", takte.Select((t, j) => $"{t:0.0#}h {100 * e.Average(x => x.Takte[j].Punkte):0.00}")));
     Console.WriteLine("Regel: " + string.Join("  ", e.GroupBy(x => x.E.Regel).Select(x => $"{BoersenTrainer2.Regeln[x.Key]}×{x.Count()}")));
 }
 record Ablage(List<Kerze> K, BoersenMeta M);

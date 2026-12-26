@@ -1,21 +1,24 @@
 'use strict';
-/* Börsenspiel – Reiter „Schnelltrainer 2“.
+/* Börsenspiel – Reiter „Faster“ (hieß zuerst „Schnelltrainer 2“, daher der Dateiname).
 
-   Vier nachlesbare Kaufregeln, 384 Vergleiche je Takt, im Auto-Modus auf 16 Takten. Der Takt wird
-   nur in Börsenstunden angegeben, auch mit Komma. Rechenkern: Services/Boerse/BoersenTrainer2.cs,
+   Vier nachlesbare Kaufregeln, 384 Vergleiche je Takt, im Auto-Modus auf 16 bis 50 Takten in
+   einer wählbaren Spanne. Eingabe in Börsenstunden mit Komma oder in Minuten; zum Server gehen Stunden. Rechenkern: Services/Boerse/BoersenTrainer2.cs,
    Abruf: BoersenSpielTrainer2.cs, Messung: benchmarks/08-trainer2.
    Eigenes Modul, teilt mit training.js nur die Fortschrittsabfrage des Servers.
-   Der Reiter bleibt versteckt, bis der Server ihn kennt (kann('trainer2')). */
+   Der Reiter bleibt versteckt, bis der Server ihn kennt (kann('faster')). */
 (() => {
-  const R = { symbol: null, name: null, auto: true, broker: 't212', laeuft: false };
+  const R = { symbol: null, name: null, auto: true, einheit: 'h', broker: 't212', laeuft: false };
   const BROKER = [['t212', 'Trading 212 – günstigster'], ['ibkr', 'Interactive Brokers'], ['spiel', 'Gebühren aus dem Spiel']];
   const p0 = x => nf(0).format(x ?? 0), p1 = x => nf(1, 1).format(x ?? 0), p2 = x => nf(2, 2).format(x ?? 0);
   const st = x => nf(0, 2).format(x) + ' h';
+  const mal = () => (R.einheit === 'min' ? 60 : 1);              // Anzeige je Stunde
+  const takte = x => (R.einheit === 'min' ? p0(x * 60) + ' min' : st(x));
+  const lies = id => parseNum($(id).value) / mal();               // immer Stunden
   const proz = x => (x >= 0 ? '+' : '') + p1(x) + ' %';
   const klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
 
   window.trainer2Anzeigen = v => {
-    const da = kann('trainer2');
+    const da = kann('faster');
     const reiter = $('#tabs [data-view="trainer2"]');
     if (reiter) reiter.hidden = !da;
     if (v !== 'trainer2') return;
@@ -28,7 +31,7 @@
     v.dataset.fertig = '1';
     v.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Schnelltrainer 2</h2><span class="muted">384 Vergleiche je Takt</span></div>
+      <div class="panel-head"><h2>Faster</h2><span class="muted">384 Vergleiche je Takt</span></div>
       <p class="muted" style="margin:0 0 14px">Probiert vier einfache Kaufregeln in vielen Einstellungen durch, prüft die beste
         auf Kursen, die sie nie gesehen hat, und sagt dir, ob sie besser war als Glück.</p>
       <form id="t2Form" autocomplete="off" onsubmit="return false">
@@ -48,11 +51,24 @@
         </div>
         <div class="field"><span>4. Takt: Wie oft wird nachgesehen?</span>
           <div class="chips links" id="t2Modus">
-            <button type="button" class="chip" data-a="1">Auto – 16 Takte vergleichen</button>
+            <button type="button" class="chip" data-a="1">Auto – mehrere Takte vergleichen</button>
             <button type="button" class="chip" data-a="0">Selbst angeben</button></div>
+          <div class="chips links" id="t2Einheit" style="margin-top:8px">
+            <button type="button" class="chip" data-u="h">in Stunden</button>
+            <button type="button" class="chip" data-u="min">in Minuten</button></div>
           <div class="input-row" id="t2TaktFeld" style="margin-top:8px;max-width:19rem">
-            <input id="t2Takt" type="text" inputmode="decimal" value="2,5" aria-label="Takt in Stunden">
-            <span class="unit">Stunden</span></div>
+            <input id="t2Takt" type="text" inputmode="decimal" value="2,5" aria-label="Takt">
+            <span class="unit t2Einh">Stunden</span></div>
+          <div id="t2Spanne" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:12px;margin-top:8px">
+            <label class="field" style="margin:0"><span>Wie viele Takte? (16 bis 50)</span>
+              <div class="input-row"><input id="t2Anzahl" type="text" inputmode="numeric" value="16">
+                <span class="unit">Takte</span></div></label>
+            <label class="field" style="margin:0"><span>Kleinster Takt</span>
+              <div class="input-row"><input id="t2Von" type="text" inputmode="decimal" value="1">
+                <span class="unit t2Einh">Stunden</span></div></label>
+            <label class="field" style="margin:0"><span>Größter Takt</span>
+              <div class="input-row"><input id="t2Bis" type="text" inputmode="decimal" value="72">
+                <span class="unit t2Einh">Stunden</span></div></label></div>
           <small class="hint" id="t2TaktHinweis"></small></div>
         <div class="field"><span>5. Mit wessen Kosten rechnen?</span>
           <div class="chips links" id="t2Broker">${BROKER.map(([w, n]) =>
@@ -63,6 +79,15 @@
     </div>
     <div id="t2Ergebnis"></div>`;
     $$('#t2Modus .chip').forEach(b => b.onclick = () => { R.auto = b.dataset.a === '1'; zeichnen(); });
+    $$('#t2Einheit .chip').forEach(b => b.onclick = () => {
+      if (b.dataset.u === R.einheit) return;
+      const alt = ['#t2Takt', '#t2Von', '#t2Bis'].map(id => [id, lies(id)]);
+      R.einheit = b.dataset.u;
+      // Umrechnen statt leeren: aus 2,5 Stunden werden 150 Minuten
+      for (const [id, h] of alt) if (h > 0) $(id).value = String(+(h * mal()).toFixed(R.einheit === 'min' ? 0 : 3)).replace('.', ',');
+      zeichnen();
+    });
+    ['#t2Takt', '#t2Von', '#t2Bis', '#t2Anzahl'].forEach(id => { $(id).oninput = zeichnen; });
     $$('#t2Broker .chip').forEach(b => b.onclick = () => { R.broker = b.dataset.b; zeichnen(); });
     $('#t2Start').onclick = rechnen;
     suchfeld();
@@ -100,15 +125,35 @@
     $$('#t2Modus .chip').forEach(b => b.classList.toggle('on', (b.dataset.a === '1') === R.auto));
     $$('#t2Broker .chip').forEach(b => b.classList.toggle('on', b.dataset.b === R.broker));
     $('#t2TaktFeld').style.display = R.auto ? 'none' : '';
-    $('#t2TaktHinweis').textContent = R.auto
-      ? 'Von 1 bis 72 Börsenstunden, zusammen 6.144 Vergleiche auf rund zwei Jahren Kursen.'
-      : 'Mit Komma, von 0,25 bis 200. Gezählt werden Börsenstunden: Ein Aktientag hat auf Xetra rund 9, Krypto 24. '
-        + 'Unter einer Stunde gibt es nur 55 Tage Kurse, das Ergebnis ist dann viel unsicherer.';
+    $('#t2Spanne').style.display = R.auto ? 'grid' : 'none';
+    $$('#t2Einheit .chip').forEach(b => b.classList.toggle('on', b.dataset.u === R.einheit));
+    $$('.t2Einh').forEach(x => { x.textContent = R.einheit === 'min' ? 'Minuten' : 'Stunden'; });
+    const fehler = eingabeFehler();
+    const kurz = lies(R.auto ? '#t2Von' : '#t2Takt') < 1
+      ? ' Achtung: Unter einer Stunde gibt es nur 55 Tage Kurse, dann ist das ganze Ergebnis viel unsicherer.' : '';
+    $('#t2TaktHinweis').textContent = fehler || (R.auto
+      ? `Zusammen ${p0(parseNum($('#t2Anzahl').value) * 384)} Vergleiche. Möglich sind ${takte(0.25)} bis ${takte(72)}, kurze Takte liegen dichter beieinander als lange.`
+      : `Möglich sind ${takte(0.25)} bis ${takte(200)}.`) + (fehler ? '' : ' Gezählt wird Börsenzeit: Ein Aktientag hat auf Xetra rund 9 Stunden, Krypto 24.' + kurz);
+    $('#t2TaktHinweis').classList.toggle('neg', !!fehler);
     $('#t2BrokerHinweis').textContent = {
       t212: 'Keine Provision, 0,15 % beim Währungstausch. Schnittstelle vorhanden, aber noch Testfassung. Stand 26.12.2026.',
       ibkr: '0,05 % je Order, mindestens 1,25 € (gestaffelter Tarif, deutsche Aktien; Börsenentgelte von wenigen Cent fehlen). Stand 26.12.2026.',
       spiel: 'So, wie sie in deinen Spieleinstellungen stehen.' }[R.broker]
       + ' Dazu immer 0,05 % je Order für den Abstand zwischen Kauf- und Verkaufskurs (Annahme).';
+  }
+
+  /// Was an den Taktfeldern nicht stimmt, als Satz – oder ''.
+  function eingabeFehler() {
+    if (!R.auto) {
+      const t = lies('#t2Takt');
+      return t >= 0.25 && t <= 200 ? '' : `Der Takt muss zwischen ${takte(0.25)} und ${takte(200)} liegen.`;
+    }
+    const n = parseNum($('#t2Anzahl').value), von = lies('#t2Von'), bis = lies('#t2Bis');
+    if (!(Number.isInteger(n) && n >= 16 && n <= 50)) return 'Die Anzahl der Takte muss eine ganze Zahl von 16 bis 50 sein.';
+    if (!(von >= 0.25 && bis <= 72)) return `Die Takte müssen zwischen ${takte(0.25)} und ${takte(72)} liegen.`;
+    if (!(bis > von)) return 'Der größte Takt muss über dem kleinsten liegen.';
+    const platz = Math.round(bis * 60) - Math.round(von * 60) + 1;
+    return platz >= n ? '' : `In diese Spanne passen nur ${platz} Takte (mindestens eine Minute Abstand).`;
   }
 
   /* Der Ladebalken fragt den Server, bei welchem Schritt er wirklich steht. */
@@ -141,14 +186,15 @@
   async function rechnen() {
     if (R.laeuft) return;
     if (!R.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-    const takt = parseNum($('#t2Takt').value);
-    if (!R.auto && !(takt >= 0.25 && takt <= 200)) { toast('Takt prüfen', 'Bitte 0,25 bis 200 Stunden angeben, zum Beispiel 2,5', 'err'); return; }
+    const fehler = eingabeFehler();
+    if (fehler) { toast('Takt prüfen', fehler, 'err'); return; }
     R.laeuft = true;
     $('#t2Start').disabled = true;
     balken();
     try {
       const r = await api.post('/api/agent/trainer2', { symbol: R.symbol, topf: parseNum($('#t2Topf').value),
-        einbruch: parseNum($('#t2Einbruch').value), auto: R.auto, takt: R.auto ? null : takt, broker: R.broker });
+        einbruch: parseNum($('#t2Einbruch').value), broker: R.broker, auto: R.auto,
+        ...(R.auto ? { anzahl: parseNum($('#t2Anzahl').value), von: lies('#t2Von'), bis: lies('#t2Bis') } : { takt: lies('#t2Takt') }) });
       R.laeuft = false;
       zeigen(r);
     } catch (e) {
@@ -183,7 +229,7 @@
         ? 'Die beste Regel hat die Glücksprobe bestanden und war auch auf unbekannten Kursen besser als gleich viel zu halten. Das ist ein Hinweis, kein Beweis: Bei vielen geprüften Papieren besteht ab und zu eines aus Glück.'
         : 'Die beste Regel sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Schnell-Training.'}</p>
       <div class="probe-karten">
-        ${karte('Gewählter Takt', st(r.takt), wieOft)}
+        ${karte('Gewählter Takt', takte(r.takt), `${R.einheit === 'min' ? st(r.takt) : p0(r.takt * 60) + ' min'} · ${wieOft}`)}
         ${karte('Vergleiche', p0(r.vergleiche), `und ${p0(r.proben)} Glücksproben`)}
         ${karte('Glück allein', p1(r.glueck) + ' %', 'so oft findet die Suche ebenso Gutes auf gemischten Kursen; gut wären höchstens 5 %')}
       </div>
@@ -196,7 +242,7 @@
         Gesucht wurde nur davor, dort waren es ${proz(r.lernen.ertrag)}.</p>
       <div class="table-wrap"><table class="tbl">
         <tr><th></th><th class="r">Ertrag</th><th class="r">größter Einbruch</th><th class="r">investiert</th><th class="r">Handel</th></tr>
-        ${zeile('Schnelltrainer 2', r.pruefen, true)}
+        ${zeile('Faster', r.pruefen, true)}
         ${zeile('Gleich viel einfach halten', { ertrag: r.gleich, investiert: r.pruefen.investiert })}
         ${zeile('Alles halten', { ...r.halten, investiert: 100 })}
       </table></div>
@@ -206,7 +252,7 @@
       <div class="table-wrap"><table class="tbl">
         <tr><th>Takt</th><th class="r">übliche Bewegung</th><th class="r">Kaufen + Verkaufen kostet</th>
           <th class="r">Anteil der Kosten</th><th class="r">Handel (Lernteil)</th><th class="r">Bewertung</th></tr>
-        ${r.takte.map(t => `<tr${t.takt === r.takt ? ' class="gewaehlt"' : ''}><td>${st(t.takt)}</td>
+        ${r.takte.map(t => `<tr${t.takt === r.takt ? ' class="gewaehlt"' : ''}><td>${takte(t.takt)}</td>
           <td class="r">${p2(t.bewegung)} %</td><td class="r">${p2(t.kosten)} %</td>
           <td class="r ${t.kosten > t.bewegung / 2 ? 'neg' : ''}">${p0(100 * t.kosten / t.bewegung)} %</td>
           <td class="r">${t.handel == null ? '–' : p0(t.handel)}</td>
@@ -214,7 +260,7 @@
       </table></div>
       <small class="hint" style="display:block;margin-top:8px">Bewertung: Vorsprung im Lernteil vor gleich viel Halten, abzüglich
         Schwankung. Liegen die Werte dicht beieinander, ist der gewählte Takt Zufall.
-        ${r.auto ? 'Takte unter einer Stunde treten nicht an, weil es für sie nur 55 Tage Kurse gibt.' : ''}</small>
+        ${r.fein ? 'Gerechnet auf nur 55 Tagen Kursen, weil ein Takt unter einer Stunde dabei ist.' : ''}</small>
     </div>`;
     $('#t2Ergebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

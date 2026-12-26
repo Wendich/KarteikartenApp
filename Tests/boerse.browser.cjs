@@ -232,11 +232,13 @@ const assert = require('node:assert/strict');
             { data: { symbol: 'SAP.DE', art: 'risiko', topf: 10000, einbruch: 20, amount: 10000, maxSteps: 1, mode: 'ask', active: true } });
         assert.ok(ra.ok(), 'Risiko-Agent anlegen: ' + await ra.text());
 
-        // Schnelltrainer 2: 384 Vergleiche bei eigenem Takt mit Komma, 16-mal so viele im Auto-Modus.
+        // Faster: 384 Vergleiche bei eigenem Takt mit Komma, 16-mal so viele im Auto-Modus.
         const t2 = async d => (await p.request.post(base + '/boerse/api/agent/trainer2',
             { data: { symbol: 'SAP.DE', topf: 10000, einbruch: 20, broker: 't212', ...d }, timeout: 120000 })).json();
         assert.equal((await t2({ auto: false, takt: 2.5 })).vergleiche, 384);
         assert.equal((await t2({ auto: true })).vergleiche, 6144);
+        assert.equal((await t2({ auto: true, anzahl: 50, von: 1.5, bis: 12.25 })).vergleiche, 19200);
+        assert.ok((await t2({ auto: true, anzahl: 51 })).error, 'Mehr als 50 Takte abgelehnt.');
         assert.ok((await t2({ auto: false, takt: 0.1 })).error, 'Zu kleiner Takt abgelehnt.');
 
         // Ungültiges Kürzel wird abgelehnt.

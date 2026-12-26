@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Schnelltrainer 2: Kurse holen, Brokerkosten einsetzen, rechnen lassen, Urteil schreiben.
+// „Faster“ (früher Schnelltrainer 2): Kurse holen, Brokerkosten einsetzen, rechnen lassen, Urteil schreiben.
 // Die Regeln und ihre Begründung stehen in BoersenTrainer2.cs, die Oberfläche in trainer2.js.
 public sealed partial class BoersenSpiel
 {
@@ -23,11 +23,24 @@ public sealed partial class BoersenSpiel
         var auto = Wahr(d, "auto") ?? true;
         var takt = auto ? 0 : Pflicht(d["takt"], "Takt");
         if (!auto && takt is < .25 or > 200) throw new BoersenFehler("Der Takt muss zwischen 0,25 und 200 Stunden liegen");
+        // Auto-Modus: Anzahl der Takte und Spanne. Fehlen die Felder, gilt die Voreinstellung.
+        double[] takte = [takt];
+        if (auto)
+        {
+            var anzahl = Zahl(d["anzahl"], "Anzahl der Takte", pflicht: false) ?? BoersenTrainer2.MinTakte;
+            var von = Zahl(d["von"], "Kleinster Takt", pflicht: false) ?? 1;
+            var bis = Zahl(d["bis"], "Größter Takt", pflicht: false) ?? 72;
+            if (anzahl is < BoersenTrainer2.MinTakte or > BoersenTrainer2.MaxTakte || anzahl != Math.Floor(anzahl))
+                throw new BoersenFehler($"Die Anzahl der Takte muss eine ganze Zahl von {BoersenTrainer2.MinTakte} bis {BoersenTrainer2.MaxTakte} sein");
+            if (von < .25 || bis > 72) throw new BoersenFehler("Die Takte müssen zwischen 0,25 Stunden (15 Minuten) und 72 Stunden liegen");
+            takte = BoersenTrainer2.Leiter((int)anzahl, von, bis);
+        }
         var broker = Text(d, "broker") is "t212" or "ibkr" ? Text(d, "broker")! : "spiel";
 
-        BoersenFortschritt.Starten(nutzer, 1, "Schnelltrainer 2", "Kurse holen");
+        BoersenFortschritt.Starten(nutzer, 1, "Faster", "Kurse holen");
         // Der Kursdienst gibt Stundenkerzen gut 700 Tage zurück, Viertelstundenkerzen nur 55.
-        var fein = !auto && takt < 1;
+        // Reicht die Spanne darunter, laufen ALLE Takte auf Viertelstundenkerzen – sonst wären sie nicht vergleichbar.
+        var fein = takte[0] < 1;
         var morgen = Math.Floor(BoersenKurse.Jetzt() / 86400) * 86400 + 86400;
         List<Kerze> k;
         BoersenMeta meta;
@@ -53,14 +66,13 @@ public sealed partial class BoersenSpiel
         var kerzenJahr = k.Count / jahre;
         var tage = k.Select(x => (long)(x.Ts / 86400)).Distinct().Count();
         var stundenTag = k.Count / (double)tage / (fein ? 4 : 1);
-        double[] takte = auto ? BoersenTrainer2.AutoTakte : [takt];
 
         BoersenFortschritt.Schritt(nutzer, "Warten, bis eine andere Rechnung fertig ist");
         await Trainer2Sperre.WaitAsync();
         BoersenTrainer2.Ergebnis r;
         try
         {
-            BoersenFortschritt.Starten(nutzer, takte.Length + Trainer2Proben, "Schnelltrainer 2", "Einstellungen vergleichen");
+            BoersenFortschritt.Starten(nutzer, takte.Length + Trainer2Proben, "Faster", "Einstellungen vergleichen");
             r = await Task.Run(() => BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, fein,
                 kerzenJahr, k.Count / (double)tage, topf, einbruch / 100, kosten, Trainer2Proben,
                 Math.Clamp(Environment.ProcessorCount / 4, 1, 48), was => BoersenFortschritt.Schritt(nutzer, was)));
@@ -76,7 +88,7 @@ public sealed partial class BoersenSpiel
         var sigma = Math.Sqrt(k.Zip(k.Skip(1), (a, b) => Math.Pow(Math.Clamp(Math.Log(b.Close / a.Close), -.2, .2), 2)).Average()) * (fein ? 2 : 1);
         var order = topf * Math.Clamp(einbruch / 100 / (BoersenRisiko.Faktor * sigma * Math.Sqrt(kerzenJahr / (fein ? 4 : 1))), 0, 1);
         var hinHer = 200 * kosten.Fuer(order) / order;
-        var kostenTafel = (auto ? takte.Prepend(.5).Prepend(.25) : takte).Select(t => new
+        var kostenTafel = (auto && !fein ? takte.Prepend(.5).Prepend(.25) : takte).Select(t => new
         {
             takt = t, bewegung = 80 * sigma * Math.Sqrt(t), kosten = hinHer,
             punkte = r.Takte.FirstOrDefault(x => x.Takt == t)?.Punkte * 100,
@@ -86,7 +98,7 @@ public sealed partial class BoersenSpiel
 
         return new
         {
-            symbol = sym, name = meta.Name, waehrung = s.Settings.Currency, topf, einbruch, auto, broker, fremd, bestanden,
+            symbol = sym, name = meta.Name, waehrung = s.Settings.Currency, topf, einbruch, auto, fein, broker, fremd, bestanden,
             vergleiche = r.Vergleiche, proben = r.Proben, glueck = r.Glueck * 100, zeitpunkte = r.Zeitpunkte * 100,
             takt = r.E.Takt, stundenTag, regel = BoersenTrainer2.Regeln[r.E.Regel], rueck,
             schwelle = r.E.Schwelle, stopp = r.E.Stopp * 100, order,
