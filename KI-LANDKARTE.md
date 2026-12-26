@@ -1140,7 +1140,8 @@ deployen, dann mergen.
   `BoersenTrainer2.cs` = Rechenkern (4 Regeln × 8 Rückblicke × 3 Schwellen × 4 Verlustgrenzen = 384 je
   Takt, Auto-Modus 16 bis 50 Takte in gleichem Abstand aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
   Brokerkosten (Stand 26.12.2026, stehen auch als Text in `trainer2.js`). Takt in **Börsenstunden**
-  mit Komma oder Minuten (die Seite rechnet um, der Server kennt nur Stunden), ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, liegt einer darunter, laufen alle auf
+  mit Komma oder Minuten (die Seite rechnet um, der Server kennt nur Stunden). Zeitraum `jahre` 0,5 bis 5
+  (Können `fasterzeit`): bis 2 Jahre Stundenkerzen, darüber Tageskerzen mit mindestens einem Börsentag Takt, ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, liegt einer darunter, laufen alle auf
   Viertelstundenkerzen (55 Tage). Ladebalken über `BoersenFortschritt`. Legt **keinen Agenten** an, weil
   die Messung (`benchmarks/08-trainer2`) keinen Vorsprung zeigte. Raster nicht nachbessern, bis es gut
   aussieht: Die Glücksprobe gilt nur für das Raster, das vorher feststand.

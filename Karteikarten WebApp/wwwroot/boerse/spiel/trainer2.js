@@ -7,8 +7,11 @@
    Eigenes Modul, teilt mit training.js nur die Fortschrittsabfrage des Servers.
    Der Reiter bleibt versteckt, bis der Server ihn kennt (kann('faster')). */
 (() => {
-  const R = { symbol: null, name: null, auto: true, einheit: 'h', broker: 't212', laeuft: false };
+  const R = { symbol: null, name: null, auto: true, einheit: 'h', jahre: 2, broker: 't212', laeuft: false };
   const BROKER = [['t212', 'Trading 212 – günstigster'], ['ibkr', 'Interactive Brokers'], ['spiel', 'Gebühren aus dem Spiel']];
+  // Dieselbe Auswahl wie im Schnell-Training (JAHRE in training.js)
+  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
+    [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
   const p0 = x => nf(0).format(x ?? 0), p1 = x => nf(1, 1).format(x ?? 0), p2 = x => nf(2, 2).format(x ?? 0);
   const st = x => nf(0, 2).format(x) + ' h';
   const mal = () => (R.einheit === 'min' ? 60 : 1);              // Anzeige je Stunde
@@ -49,7 +52,11 @@
               <span class="unit">% des Topfes</span></div>
             <small class="hint">Daraus folgt, wie viel bei einem Kauf investiert wird.</small></label>
         </div>
-        <div class="field"><span>4. Takt: Wie oft wird nachgesehen?</span>
+        <div class="field" id="t2JahreFeld"${kann('fasterzeit') ? '' : ' style="display:none"'}><span>4. Welcher Zeitraum soll durchgespielt werden?</span>
+          <div class="chips links" id="t2Jahre">${JAHRE.map(([j, n]) =>
+            `<button type="button" class="chip" data-j="${j}">${esc(n)}</button>`).join('')}</div>
+          <small class="hint" id="t2JahreHinweis"></small></div>
+        <div class="field"><span>5. Takt: Wie oft wird nachgesehen?</span>
           <div class="chips links" id="t2Modus">
             <button type="button" class="chip" data-a="1">Auto – mehrere Takte vergleichen</button>
             <button type="button" class="chip" data-a="0">Selbst angeben</button></div>
@@ -70,7 +77,7 @@
               <div class="input-row"><input id="t2Bis" type="text" inputmode="decimal" value="72">
                 <span class="unit t2Einh">Stunden</span></div></label></div>
           <small class="hint" id="t2TaktHinweis"></small></div>
-        <div class="field"><span>5. Mit wessen Kosten rechnen?</span>
+        <div class="field"><span>6. Mit wessen Kosten rechnen?</span>
           <div class="chips links" id="t2Broker">${BROKER.map(([w, n]) =>
             `<button type="button" class="chip" data-b="${w}">${esc(n)}</button>`).join('')}</div>
           <small class="hint" id="t2BrokerHinweis"></small></div>
@@ -79,6 +86,7 @@
     </div>
     <div id="t2Ergebnis"></div>`;
     $$('#t2Modus .chip').forEach(b => b.onclick = () => { R.auto = b.dataset.a === '1'; zeichnen(); });
+    $$('#t2Jahre .chip').forEach(b => b.onclick = () => { R.jahre = +b.dataset.j; zeichnen(); });
     $$('#t2Einheit .chip').forEach(b => b.onclick = () => {
       if (b.dataset.u === R.einheit) return;
       const alt = ['#t2Takt', '#t2Von', '#t2Bis'].map(id => [id, lies(id)]);
@@ -128,8 +136,12 @@
     $('#t2Spanne').style.display = R.auto ? 'grid' : 'none';
     $$('#t2Einheit .chip').forEach(b => b.classList.toggle('on', b.dataset.u === R.einheit));
     $$('.t2Einh').forEach(x => { x.textContent = R.einheit === 'min' ? 'Minuten' : 'Stunden'; });
+    $$('#t2Jahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === R.jahre));
+    $('#t2JahreHinweis').textContent = 'Auf den ersten zwei Dritteln wird gesucht, auf dem letzten geprüft. ' + (R.jahre > 2
+      ? 'So weit zurück gibt es nur Tageskurse: Der kürzeste Takt ist dann ein Börsentag (Xetra rund 9 Stunden, USA 7, Krypto 24).'
+      : R.jahre === 2 ? 'Stundenkurse gibt es nur für rund 700 Tage, davon geht bei Aktien ein Teil als Vorlauf ab. Der genaue Zeitraum steht im Ergebnis.' : '');
     const fehler = eingabeFehler();
-    const kurz = lies(R.auto ? '#t2Von' : '#t2Takt') < 1
+    const kurz = R.jahre <= 2 && lies(R.auto ? '#t2Von' : '#t2Takt') < 1
       ? ' Achtung: Unter einer Stunde gibt es nur 55 Tage Kurse, dann ist das ganze Ergebnis viel unsicherer.' : '';
     $('#t2TaktHinweis').textContent = fehler || (R.auto
       ? `Zusammen ${p0(parseNum($('#t2Anzahl').value) * 384)} Vergleiche. Möglich sind ${takte(0.25)} bis ${takte(72)}, gleichmäßig verteilt: alle ${takte((lies('#t2Bis') - lies('#t2Von')) / (parseNum($('#t2Anzahl').value) - 1))} ein Takt.`
@@ -193,7 +205,7 @@
     balken();
     try {
       const r = await api.post('/api/agent/trainer2', { symbol: R.symbol, topf: parseNum($('#t2Topf').value),
-        einbruch: parseNum($('#t2Einbruch').value), broker: R.broker, auto: R.auto,
+        einbruch: parseNum($('#t2Einbruch').value), broker: R.broker, jahre: R.jahre, auto: R.auto,
         ...(R.auto ? { anzahl: parseNum($('#t2Anzahl').value), von: lies('#t2Von'), bis: lies('#t2Bis') } : { takt: lies('#t2Takt') }) });
       R.laeuft = false;
       zeigen(r);
@@ -206,11 +218,12 @@
     }
   }
 
+  const zeit = (r, n = '') => (r.tageweise ? `${p0(r.rueck)} Börsentage${n}` : st(r.rueck));
   const REGEL = {
-    Trend: r => `Kaufen, wenn der Kurs über seinem Durchschnitt der letzten ${st(r.rueck)} liegt; verkaufen, wenn er darunter fällt.`,
-    Schwung: r => `Kaufen, wenn der Kurs höher steht als vor ${st(r.rueck)}; verkaufen, wenn er tiefer steht.`,
-    Ausbruch: r => `Kaufen nahe dem Hoch der letzten ${st(r.rueck)}; verkaufen, wenn er in die untere Hälfte der Spanne fällt.`,
-    Rücksetzer: r => `Kaufen, wenn der Kurs deutlich unter seinen Durchschnitt der letzten ${st(r.rueck)} gefallen ist; verkaufen, sobald er ihn wieder erreicht.`,
+    Trend: r => `Kaufen, wenn der Kurs über seinem Durchschnitt der letzten ${zeit(r)} liegt; verkaufen, wenn er darunter fällt.`,
+    Schwung: r => `Kaufen, wenn der Kurs höher steht als vor ${zeit(r, 'n')}; verkaufen, wenn er tiefer steht.`,
+    Ausbruch: r => `Kaufen nahe dem Hoch der letzten ${zeit(r)}; verkaufen, wenn er in die untere Hälfte der Spanne fällt.`,
+    Rücksetzer: r => `Kaufen, wenn der Kurs deutlich unter seinen Durchschnitt der letzten ${zeit(r)} gefallen ist; verkaufen, sobald er ihn wieder erreicht.`,
   };
 
   function zeigen(r) {
@@ -228,6 +241,7 @@
       <p style="margin:0 0 12px">${r.bestanden
         ? 'Die beste Regel hat die Glücksprobe bestanden und war auch auf unbekannten Kursen besser als gleich viel zu halten. Das ist ein Hinweis, kein Beweis: Bei vielen geprüften Papieren besteht ab und zu eines aus Glück.'
         : 'Die beste Regel sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Schnell-Training.'}</p>
+      ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Hinweis:</b> ${esc(r.hinweis)}</p>` : ''}
       <div class="probe-karten">
         ${karte('Gewählter Takt', takte(r.takt), `${R.einheit === 'min' ? st(r.takt) : p0(r.takt * 60) + ' min'} · ${wieOft}`)}
         ${karte('Vergleiche', p0(r.vergleiche), `und ${p0(r.proben)} Glücksproben`)}
@@ -239,7 +253,7 @@
 
       <h3 class="probe-h3">Auf unbekannten Kursen</h3>
       <p class="muted" style="margin:-6px 0 8px">${dt(r.grenze, false)} bis ${dt(r.bis, false)}, mit Kosten, ohne Dividenden${r.fremd ? ' und ohne Wechselkursschwankung' : ''}.
-        Gesucht wurde nur davor, dort waren es ${proz(r.lernen.ertrag)}.</p>
+        Gesucht wurde nur vom ${dt(r.von, false)} bis dahin, dort waren es ${proz(r.lernen.ertrag)}.</p>
       <div class="table-wrap"><table class="tbl">
         <tr><th></th><th class="r">Ertrag</th><th class="r">größter Einbruch</th><th class="r">investiert</th><th class="r">Handel</th></tr>
         ${zeile('Faster', r.pruefen, true)}
@@ -259,8 +273,7 @@
           <td class="r">${t.punkte == null ? 'nur Kosten' : p2(t.punkte)}</td></tr>`).join('')}
       </table></div>
       <small class="hint" style="display:block;margin-top:8px">Bewertung: Vorsprung im Lernteil vor gleich viel Halten, abzüglich
-        Schwankung. Liegen die Werte dicht beieinander, ist der gewählte Takt Zufall.
-        ${r.fein ? 'Gerechnet auf nur 55 Tagen Kursen, weil ein Takt unter einer Stunde dabei ist.' : ''}</small>
+        Schwankung. Liegen die Werte dicht beieinander, ist der gewählte Takt Zufall.</small>
     </div>`;
     $('#t2Ergebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

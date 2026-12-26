@@ -21,6 +21,8 @@ public static class BoersenTrainer2
     /// <summary>Rückblicke in Kerzen: Stundenkerzen, bei Takten unter einer Stunde Viertelstundenkerzen.</summary>
     public static readonly int[] RueckStunde = [5, 10, 20, 40, 80, 160, 320, 640];
     public static readonly int[] RueckFein = [4, 6, 10, 16, 26, 40, 64, 100];
+    /// <summary>Für Zeiträume über zwei Jahre: Dort gibt es nur Tageskerzen.</summary>
+    public static readonly int[] RueckTag = [3, 5, 10, 20, 40, 80, 120, 200];
     public static readonly double[] Schwellen = [0, .25, .5];
     /// <summary>Verlustgrenze ab Einstieg; 0 = keine.</summary>
     public static readonly double[] Stopps = [0, .05, .10, .20];
@@ -255,13 +257,13 @@ public static class BoersenTrainer2
     /// Die ganze Suche: beste Einstellung auf dem Lernteil (zwei Drittel), Glücksprobe ebenfalls nur
     /// dort, danach genau EIN Lauf auf dem Prüfteil. Der Takt wird allein nach dem Lernteil gewählt.
     /// </summary>
-    public static Ergebnis Suchen(double[] auf, double[] zu, double[] takte, bool fein, double kerzenJahr, double kerzenJeTag,
+    /// <param name="rueck">Die Rückblicke in Kerzen; der längste ist zugleich der Vorlauf am Anfang der Reihe.</param>
+    /// <param name="jeStunde">Kerzen je Börsenstunde: 1, bei Viertelstunden 4, bei Tageskerzen etwa 1/9.</param>
+    public static Ergebnis Suchen(double[] auf, double[] zu, double[] takte, int[] rueck, double jeStunde, double kerzenJahr, double kerzenJeTag,
         double topf, double einbruch, Kosten kosten, int proben, int faeden, Action<string>? schritt = null, CancellationToken ab = default)
     {
-        var rueck = fein ? RueckFein : RueckStunde;
-        var jeStunde = fein ? 4.0 : 1.0;
         int von = rueck[^1] + 1, bis = zu.Length, grenze = von + (bis - von) * 2 / 3;
-        if (grenze - von < 400) throw new BoersenFehler("Für dieses Wertpapier gibt es zu wenige Stundenkurse zum Trainieren");
+        if (grenze - von < 400) throw new BoersenFehler("Für dieses Wertpapier gibt es in diesem Zeitraum zu wenige Kurse zum Trainieren – einen längeren wählen");
         var opt = new ParallelOptions { MaxDegreeOfParallelism = faeden, CancellationToken = ab };
         var r = Vorbereiten(auf, zu, rueck, kerzenJahr);
         var je = new TaktErgebnis[takte.Length];

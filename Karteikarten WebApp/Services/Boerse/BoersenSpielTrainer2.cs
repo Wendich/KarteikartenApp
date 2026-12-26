@@ -23,6 +23,8 @@ public sealed partial class BoersenSpiel
         var auto = Wahr(d, "auto") ?? true;
         var takt = auto ? 0 : Pflicht(d["takt"], "Takt");
         if (!auto && takt is < .25 or > 200) throw new BoersenFehler("Der Takt muss zwischen 0,25 und 200 Stunden liegen");
+        var jahre = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2;
+        if (jahre is < .5 or > 5) throw new BoersenFehler("Der Zeitraum muss zwischen einem halben Jahr und 5 Jahren liegen");
         // Auto-Modus: Anzahl der Takte und Spanne. Fehlen die Felder, gilt die Voreinstellung.
         double[] takte = [takt];
         if (auto)
@@ -38,17 +40,52 @@ public sealed partial class BoersenSpiel
         var broker = Text(d, "broker") is "t212" or "ibkr" ? Text(d, "broker")! : "spiel";
 
         BoersenFortschritt.Starten(nutzer, 1, "Faster", "Kurse holen");
-        // Der Kursdienst gibt Stundenkerzen gut 700 Tage zurück, Viertelstundenkerzen nur 55.
-        // Reicht die Spanne darunter, laufen ALLE Takte auf Viertelstundenkerzen – sonst wären sie nicht vergleichbar.
-        var fein = takte[0] < 1;
+        // Der Kursdienst gibt Stundenkerzen gut 700 Tage zurück, Viertelstundenkerzen nur 55, Tageskerzen
+        // beliebig weit. Über zwei Jahre laufen deshalb ALLE Takte auf Tageskerzen, unter einer Stunde alle
+        // auf Viertelstundenkerzen – sonst wären sie nicht vergleichbar.
+        var tageweise = jahre > 2;
+        var fein = !tageweise && takte[0] < 1;
         var morgen = Math.Floor(BoersenKurse.Jetzt() / 86400) * 86400 + 86400;
-        List<Kerze> k;
-        BoersenMeta meta;
-        try { (k, meta) = await BoersenKurse.VerlaufAsync(sym, morgen - (fein ? 55 : 700) * 86400.0, morgen, fein ? "15m" : "60m", ttl: 3600); }
-        catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
-        // Die jüngste Kerze kann noch laufen – ihr Schluss steht erst später fest.
-        k = k.Where(x => x.Close > 0 && x.Open > 0).SkipLast(1).ToList();
-        if (k.Count < 300) throw new BoersenFehler("Für dieses Wertpapier gibt es zu wenige Stundenkurse zum Trainieren");
+        async Task<(List<Kerze> K, BoersenMeta M)> Holen(double tageZurueck, string kerze)
+        {
+            try
+            {
+                var (roh, m) = await BoersenKurse.VerlaufAsync(sym, morgen - tageZurueck * 86400, morgen, kerze, ttl: 3600);
+                // Die jüngste Kerze kann noch laufen – ihr Schluss steht erst später fest.
+                return (roh.Where(x => x.Close > 0 && x.Open > 0).SkipLast(1).ToList(), m);
+            }
+            catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
+        }
+        static double JeTag(List<Kerze> x) => x.Count / (double)Math.Max(1, x.Select(y => (long)(y.Ts / 86400)).Distinct().Count());
+
+        var (k, meta) = await Holen(fein ? 55 : 700, fein ? "15m" : "60m");
+        if (k.Count < 100) throw new BoersenFehler("Für dieses Wertpapier gibt es zu wenige Kurse zum Trainieren");
+        var stundenTag = JeTag(k) / (fein ? 4 : 1);
+        var jeStunde = fein ? 4.0 : tageweise ? 1 / stundenTag : 1;
+        var rueckblicke = fein ? BoersenTrainer2.RueckFein : tageweise ? BoersenTrainer2.RueckTag : BoersenTrainer2.RueckStunde;
+        string? hinweis = null;
+        if (tageweise)
+        {
+            (k, meta) = await Holen(jahre * 365.25 + 330, "1d");
+            var tag = Math.Ceiling(stundenTag * 4) / 4;
+            if (takte[^1] <= tag || (!auto && takt < tag))
+                throw new BoersenFehler($"Über zwei Jahre zurück gibt es nur Tageskurse. {(auto ? "Der größte Takt muss dann länger sein als" : "Der kürzeste mögliche Takt sind dann")} {Fmt(tag)} Stunden, ein Börsentag dieses Papiers");
+            if (takte[0] < tag)
+            {
+                takte = BoersenTrainer2.Leiter(takte.Length, tag, takte[^1]);
+                hinweis = $"Für diesen Zeitraum gibt es nur Tageskurse. Die Takte beginnen deshalb bei {Fmt(tag)} Stunden, einem Börsentag dieses Papiers.";
+            }
+        }
+        // Nur der gewählte Zeitraum, davor genau der Vorlauf für den längsten Rückblick
+        var wunsch = morgen - jahre * 365.25 * 86400;
+        var ab = fein ? 0 : k.FindIndex(x => x.Ts >= wunsch) - rueckblicke[^1] - 1;
+        if (ab > 0) k = k.Skip(ab).ToList();
+        if (k.Count < rueckblicke[^1] + 200) throw new BoersenFehler("Für dieses Wertpapier gibt es in diesem Zeitraum zu wenige Kurse zum Trainieren");
+        var echt = (k[^1].Ts - k[rueckblicke[^1] + 1].Ts) / 86400;
+        if (echt < jahre * 365.25 - 21)
+            hinweis = (hinweis is null ? "" : hinweis + " ") + (fein
+                ? $"Mit Takten unter einer Stunde gibt es nur 55 Tage Kurse. Gerechnet wurde deshalb über {Fmt(echt, 0)} Tage."
+                : $"So weit reichen die Kurse nicht: Nach dem Vorlauf für die Rückblicke bleiben {Fmt(echt, 0)} Tage. Mit diesen wurde gerechnet.");
 
         var krypto = meta.Type == "CRYPTOCURRENCY";
         if (krypto && broker != "spiel")
@@ -62,31 +99,27 @@ public sealed partial class BoersenSpiel
             _ => new BoersenTrainer2.Kosten(e.FeePct / 100, Math.Max(e.FeeMin, e.FeeFixed), Trainer2Spanne),
         };
 
-        var jahre = (k[^1].Ts - k[0].Ts) / 31_557_600;
-        var kerzenJahr = k.Count / jahre;
-        var tage = k.Select(x => (long)(x.Ts / 86400)).Distinct().Count();
-        var stundenTag = k.Count / (double)tage / (fein ? 4 : 1);
-
+        var kerzenJahr = k.Count / ((k[^1].Ts - k[0].Ts) / 31_557_600);
         BoersenFortschritt.Schritt(nutzer, "Warten, bis eine andere Rechnung fertig ist");
         await Trainer2Sperre.WaitAsync();
         BoersenTrainer2.Ergebnis r;
         try
         {
             BoersenFortschritt.Starten(nutzer, takte.Length + Trainer2Proben, "Faster", "Einstellungen vergleichen");
-            r = await Task.Run(() => BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, fein,
-                kerzenJahr, k.Count / (double)tage, topf, einbruch / 100, kosten, Trainer2Proben,
+            r = await Task.Run(() => BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, rueckblicke, jeStunde,
+                kerzenJahr, JeTag(k), topf, einbruch / 100, kosten, Trainer2Proben,
                 Math.Clamp(Environment.ProcessorCount / 4, 1, 48), was => BoersenFortschritt.Schritt(nutzer, was)));
         }
         finally { Trainer2Sperre.Release(); }
 
         // Vor der ersten Messung festgelegt: Beides muss stimmen, sonst gilt es als Zufall.
         var bestanden = r.Glueck <= .05 && r.Pruefen.Ertrag > r.GleichErtrag && r.Pruefen.Handel > 0;
-        var rueck = (fein ? BoersenTrainer2.RueckFein : BoersenTrainer2.RueckStunde)[r.E.Rueck] / (fein ? 4.0 : 1);
+        var rueck = tageweise ? rueckblicke[r.E.Rueck] : rueckblicke[r.E.Rueck] / jeStunde;
         object L(BoersenTrainer2.Lauf l) => new { ertrag = l.Ertrag, einbruch = l.Einbruch, handel = l.Handel, gebuehren = l.Gebuehren, investiert = l.Investiert };
 
         // Was ein Takt an Bewegung hergibt und was einmal Kaufen und Verkaufen davon wegnimmt
-        var sigma = Math.Sqrt(k.Zip(k.Skip(1), (a, b) => Math.Pow(Math.Clamp(Math.Log(b.Close / a.Close), -.2, .2), 2)).Average()) * (fein ? 2 : 1);
-        var order = topf * Math.Clamp(einbruch / 100 / (BoersenRisiko.Faktor * sigma * Math.Sqrt(kerzenJahr / (fein ? 4 : 1))), 0, 1);
+        var sigma = Math.Sqrt(k.Zip(k.Skip(1), (a, b) => Math.Pow(Math.Clamp(Math.Log(b.Close / a.Close), -.2, .2), 2)).Average()) * Math.Sqrt(jeStunde);
+        var order = topf * Math.Clamp(einbruch / 100 / (BoersenRisiko.Faktor * sigma * Math.Sqrt(kerzenJahr / jeStunde)), 0, 1);
         var hinHer = 200 * kosten.Fuer(order) / order;
         var kostenTafel = (auto && !fein ? takte.Prepend(.5).Prepend(.25) : takte).Select(t => new
         {
@@ -98,7 +131,7 @@ public sealed partial class BoersenSpiel
 
         return new
         {
-            symbol = sym, name = meta.Name, waehrung = s.Settings.Currency, topf, einbruch, auto, fein, broker, fremd, bestanden,
+            symbol = sym, name = meta.Name, waehrung = s.Settings.Currency, topf, einbruch, auto, fein, tageweise, jahre, hinweis, broker, fremd, bestanden,
             vergleiche = r.Vergleiche, proben = r.Proben, glueck = r.Glueck * 100, zeitpunkte = r.Zeitpunkte * 100,
             takt = r.E.Takt, stundenTag, regel = BoersenTrainer2.Regeln[r.E.Regel], rueck,
             schwelle = r.E.Schwelle, stopp = r.E.Stopp * 100, order,

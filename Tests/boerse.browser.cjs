@@ -238,6 +238,8 @@ const assert = require('node:assert/strict');
         assert.equal((await t2({ auto: false, takt: 2.5 })).vergleiche, 384);
         assert.equal((await t2({ auto: true })).vergleiche, 6144);
         assert.equal((await t2({ auto: true, anzahl: 50, von: 1.5, bis: 12.25 })).vergleiche, 19200);
+        assert.equal((await t2({ auto: true, jahre: 5 })).tageweise, true);
+        assert.ok((await t2({ auto: false, takt: 2.5, jahre: 3 })).error, 'Stundentakt über 3 Jahre abgelehnt.');
         assert.ok((await t2({ auto: true, anzahl: 51 })).error, 'Mehr als 50 Takte abgelehnt.');
         assert.ok((await t2({ auto: false, takt: 0.1 })).error, 'Zu kleiner Takt abgelehnt.');
 

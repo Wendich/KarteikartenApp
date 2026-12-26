@@ -5,7 +5,9 @@ Auf Wunsch des Nutzers sind Anzahl (16-50) und Spanne der Takte seither waehlbar
 unten ist damit neu gerechnet. Mehr Takte (50) oder eine engere Spanne (4-24 h) aendern am Ergebnis nichts.
 KURZ: Die Suche rechnet richtig (Selbstprobe), findet auf Stundenkursen der DAX-Werte aber keinen
  verlaesslichen Vorsprung. Die Gluecksprobe bestehen 0 bis 2 von 40 Papieren (Zufall: 2). Kein Takt ist klar der beste.
-EINSCHRAENKUNGEN: ein einziger Zeitraum (rund zwei Jahre, steigender Markt), heutige DAX-Mitglieder, keine
+ZEITRAEUME: halbes Jahr und 1 Jahr auf Stundenkursen, 3 und 5 Jahre auf Tageskursen, je einmal gerechnet. Bei 3 Jahren
+ bestehen 6 von 40 die Gluecksprobe, im Pruefteil bleibt davon im Mittel kein Vorsprung (+0,4 gegen +0,4).
+EINSCHRAENKUNGEN: die Zeitraeume enden alle heute und ueberschneiden sich, steigender Markt, heutige DAX-Mitglieder, keine
  Dividenden, Papiere haengen zusammen, Spanne 0,05 % je Order angenommen. Schwache Ordnung uebersieht die
  Gluecksprobe meistens (siehe Selbstprobe) - "nicht bestanden" heisst nicht "bewiesen wertlos".
 
@@ -13,7 +15,7 @@ Selbstprobe Zufallskurse: Glücksprobe bestanden in 3 % von 60
 Selbstprobe Kurse mit schwachem Trend: Glücksprobe bestanden in 22 % von 60
 Selbstprobe Kurse mit starkem Trend: Glücksprobe bestanden in 95 % von 60
 
-######## Trading 212: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 5 s
+######## Trading 212: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 6 s
 Prüfteil im Mittel: Trainer 2 +0.7 %  (Einbruch 4.6, investiert 13 %, Handel 12.8) | halten mit gleichem Bestand +1.2 % | nur halten +8.5 % (Einbruch 19.6) | Lernteil +12.9 %
 Vorsprung vor gleichem Bestand -0.55 Punkte (Standardfehler 0.50, zu klein, da Papiere zusammenhängen), besser bei 18 von 40
 Glücksprobe <= 5 %: 0 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 2 von 40
@@ -54,3 +56,38 @@ Glücksprobe <= 5 %: 1 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 2 von
 Gewählter Takt: 4.0h×1  5.05h×2  7.15h×1  9.27h×3  11.37h×2  12.42h×7  13.47h×2  15.58h×4  16.63h×1  17.68h×1  18.73h×2  19.78h×1  20.85h×5  21.9h×3  22.95h×1  24.0h×4
 Bester Lernwert je Takt (Mittel, Punkte×100): 4.0h 1.62  5.05h 1.55  6.1h 1.53  7.15h 1.56  8.22h 1.62  9.27h 1.72  10.32h 1.67  11.37h 1.61  12.42h 1.83  13.47h 1.69  14.53h 1.40  15.58h 1.70  16.63h 1.66  17.68h 1.46  18.73h 1.45  19.78h 1.58  20.85h 1.52  21.9h 1.65  22.95h 1.62  24.0h 1.55
 Regel: Schwung×3  Rücksetzer×28  Trend×7  Ausbruch×2
+
+######## Trading 212, letztes halbes Jahr: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 2 s
+Prüfteil im Mittel: Trainer 2 +0.5 %  (Einbruch 2.6, investiert 12 %, Handel 7.4) | halten mit gleichem Bestand +0.6 % | nur halten +4.5 % (Einbruch 12.8) | Lernteil +6.8 %
+Vorsprung vor gleichem Bestand -0.16 Punkte (Standardfehler 0.34, zu klein, da Papiere zusammenhängen), besser bei 15 von 40
+Glücksprobe <= 5 %: 2 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 2 von 40
+  nur bestandene: Vorsprung -0.46
+Gewählter Takt: 1.0h×6  5.73h×5  10.47h×5  15.2h×6  19.93h×1  24.67h×4  29.4h×2  34.13h×2  38.87h×2  43.6h×1  48.33h×3  57.8h×2  72.0h×1
+Bester Lernwert je Takt (Mittel, Punkte×100): 1.0h 0.76  5.73h 0.86  10.47h 0.82  15.2h 0.81  19.93h 0.72  24.67h 0.75  29.4h 0.61  34.13h 0.62  38.87h 0.62  43.6h 0.53  48.33h 0.60  53.07h 0.43  57.8h 0.45  62.53h 0.39  67.27h 0.39  72.0h 0.37
+Regel: Rücksetzer×29  Trend×5  Ausbruch×3  Schwung×3
+
+######## Trading 212, letztes Jahr: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 3 s
+Prüfteil im Mittel: Trainer 2 +1.2 %  (Einbruch 3.3, investiert 13 %, Handel 10.9) | halten mit gleichem Bestand +0.1 % | nur halten +1.5 % (Einbruch 16.2) | Lernteil +10.1 %
+Vorsprung vor gleichem Bestand +1.11 Punkte (Standardfehler 0.41, zu klein, da Papiere zusammenhängen), besser bei 24 von 40
+Glücksprobe <= 5 %: 0 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 4 von 40
+Gewählter Takt: 1.0h×1  5.73h×6  10.47h×6  15.2h×4  19.93h×6  24.67h×5  34.13h×3  38.87h×2  43.6h×1  53.07h×1  62.53h×2  67.27h×2  72.0h×1
+Bester Lernwert je Takt (Mittel, Punkte×100): 1.0h 1.17  5.73h 1.31  10.47h 1.33  15.2h 1.39  19.93h 1.33  24.67h 1.17  29.4h 1.09  34.13h 1.06  38.87h 0.95  43.6h 1.09  48.33h 0.99  53.07h 1.03  57.8h 0.81  62.53h 0.98  67.27h 0.92  72.0h 1.01
+Regel: Rücksetzer×31  Schwung×2  Trend×4  Ausbruch×3
+
+######## Trading 212, letzte 3 Jahre (Tageskurse): 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 3 s
+Prüfteil im Mittel: Trainer 2 +0.4 %  (Einbruch 6.4, investiert 13 %, Handel 11.1) | halten mit gleichem Bestand +0.4 % | nur halten +6.1 % (Einbruch 29.1) | Lernteil +23.0 %
+Vorsprung vor gleichem Bestand +0.01 Punkte (Standardfehler 0.71, zu klein, da Papiere zusammenhängen), besser bei 17 von 40
+Glücksprobe <= 5 %: 6 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 3 von 40
+  nur bestandene: Vorsprung +0.56
+Gewählter Takt: 13.2h×6  21.6h×1  25.8h×1  30.0h×5  34.2h×1  38.4h×5  42.6h×1  46.8h×2  51.0h×3  55.2h×5  59.4h×3  63.6h×5  67.8h×1  72.0h×1
+Bester Lernwert je Takt (Mittel, Punkte×100): 9.0h 2.55  13.2h 2.84  17.4h 2.61  21.6h 2.42  25.8h 2.41  30.0h 2.67  34.2h 2.36  38.4h 2.54  42.6h 2.35  46.8h 2.35  51.0h 2.56  55.2h 2.33  59.4h 2.52  63.6h 2.50  67.8h 2.31  72.0h 2.20
+Regel: Rücksetzer×33  Schwung×5  Trend×1  Ausbruch×1
+
+######## Trading 212, letzte 5 Jahre (Tageskurse): 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 4 s
+Prüfteil im Mittel: Trainer 2 +2.3 %  (Einbruch 7.6, investiert 14 %, Handel 16.6) | halten mit gleichem Bestand +1.1 % | nur halten +14.3 % (Einbruch 33.2) | Lernteil +31.9 %
+Vorsprung vor gleichem Bestand +1.21 Punkte (Standardfehler 0.77, zu klein, da Papiere zusammenhängen), besser bei 24 von 40
+Glücksprobe <= 5 %: 2 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 1 von 40
+  nur bestandene: Vorsprung -0.67
+Gewählter Takt: 9.0h×1  17.4h×2  21.6h×3  25.8h×2  30.0h×5  34.2h×1  38.4h×2  42.6h×2  46.8h×3  51.0h×3  55.2h×4  59.4h×2  63.6h×5  67.8h×4  72.0h×1
+Bester Lernwert je Takt (Mittel, Punkte×100): 9.0h 3.42  13.2h 3.41  17.4h 3.59  21.6h 3.53  25.8h 3.81  30.0h 3.90  34.2h 3.71  38.4h 3.68  42.6h 3.65  46.8h 3.66  51.0h 3.65  55.2h 3.61  59.4h 3.57  63.6h 3.66  67.8h 3.59  72.0h 3.22
+Regel: Rücksetzer×29  Ausbruch×6  Trend×4  Schwung×1

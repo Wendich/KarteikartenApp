@@ -24,22 +24,30 @@ foreach (var (was, treue) in new[] { ("Zufallskurse", 0.0), ("Kurse mit schwache
             lage = .98 * lage + .2 * (z.NextDouble() - .5) * 3.46;
             a[i] = p; p *= Math.Exp(.005 * (3.46 * (z.NextDouble() - .5) + treue * lage)); c[i] = p;
         }
-        var e = BoersenTrainer2.Suchen(a, c, [2, 5], false, 2200, 9, 10000, .2, broker[0].K, 99, 1);
+        var e = BoersenTrainer2.Suchen(a, c, [2, 5], BoersenTrainer2.RueckStunde, 1, 2200, 9, 10000, .2, broker[0].K, 99, 1);
         if (e.Glueck <= .05) Interlocked.Increment(ref treffer);
     });
     Console.WriteLine($"Selbstprobe {was}: Glücksprobe bestanden in {100.0 * treffer / zahl:0} % von {zahl}");
 }
-foreach (var (bn, bk, takte) in broker.Select(b => (b.N, b.K, BoersenTrainer2.Leiter(16, 1, 72)))
-    .Append(("Trading 212, 50 Takte von 1 bis 72 h", broker[0].K, BoersenTrainer2.Leiter(50, 1, 72)))
-    .Append(("Trading 212, 20 Takte von 4 bis 24 h", broker[0].K, BoersenTrainer2.Leiter(20, 4, 24))))
+foreach (var (bn, bk, takte, jahre) in broker.Select(b => (b.N, b.K, T: BoersenTrainer2.Leiter(16, 1, 72), J: 2.0))
+    .Append(("Trading 212, 50 Takte von 1 bis 72 h", broker[0].K, BoersenTrainer2.Leiter(50, 1, 72), 2.0))
+    .Append(("Trading 212, 20 Takte von 4 bis 24 h", broker[0].K, BoersenTrainer2.Leiter(20, 4, 24), 2.0))
+    .Append(("Trading 212, letztes halbes Jahr", broker[0].K, BoersenTrainer2.Leiter(16, 1, 72), .5))
+    .Append(("Trading 212, letztes Jahr", broker[0].K, BoersenTrainer2.Leiter(16, 1, 72), 1.0))
+    .Append(("Trading 212, letzte 3 Jahre (Tageskurse)", broker[0].K, BoersenTrainer2.Leiter(16, 9, 72), 3.0))
+    .Append(("Trading 212, letzte 5 Jahre (Tageskurse)", broker[0].K, BoersenTrainer2.Leiter(16, 9, 72), 5.0)))
 {
     var uhr = System.Diagnostics.Stopwatch.StartNew();
     var e = new BoersenTrainer2.Ergebnis[alle.Length];
     Parallel.For(0, alle.Length, new ParallelOptions { MaxDegreeOfParallelism = 48 }, i =>
     {
-        var k = alle[i].K; var jahr = (k[^1].Ts - k[0].Ts) / 31_557_600;
+        var k = alle[i].K;
+        var rueck = jahre > 2 ? BoersenTrainer2.RueckTag : BoersenTrainer2.RueckStunde;
+        if (jahre > 2) k = JsonSerializer.Deserialize<Ablage>(File.ReadAllText($"../07-zielbestand/kurse/{alle[i].N}_1d.json"))!.K.Where(x => x.Close > 0 && x.Open > 0).ToList();
+        k = k.Skip(Math.Max(0, k.FindIndex(x => x.Ts >= k[^1].Ts - jahre * 31_557_600) - rueck[^1] - 1)).ToList();
+        var jahr = (k[^1].Ts - k[0].Ts) / 31_557_600;
         var tage = k.Select(x => (long)(x.Ts / 86400)).Distinct().Count();
-        e[i] = BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, false,
+        e[i] = BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, rueck, jahre > 2 ? 1 / 9.0 : 1,
             k.Count / jahr, k.Count / (double)tage, 10000, .2, bk, proben, 1);
     });
     Console.WriteLine($"\n######## {bn}: {alle.Length} Papiere, {e[0].Vergleiche} Vergleiche je Papier, {proben} Glücksproben, {uhr.Elapsed.TotalSeconds:0} s");
