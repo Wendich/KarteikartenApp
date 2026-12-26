@@ -535,7 +535,7 @@ document.addEventListener('click', e => { if (!e.target.closest('.search-box')) 
    Sie stehen über den Wertpapieren, weil es die eigenen Sachen sind und weil man sonst gar nicht
    auf die Idee käme, hier nach ihnen zu suchen. Gesucht wird im Browser, im schon geladenen
    Spielstand – dafür braucht es keine Anfrage an den Kursdienst. */
-function fondsTreffer(q) {
+function eigeneFondsSuchen(q) {
   const n = (q || '').trim().toLowerCase();
   if (!n) return [];
   return (S?.fonds || []).filter(f =>
@@ -550,10 +550,12 @@ function fondsTreffer(q) {
 /* Dieselbe Suche brauchen auch das Schnell-Training und die Auto-Sätze – dort gibt es eigene
    Suchfelder, und wer einen Fonds gebaut hat, sucht ihn dort genauso wie unter „Handeln“. */
 // Ohne den gemeinsamen Lerner: Dessen Wertpapiere sind ein ganzer Index und passen in keinen Korb.
-window.fondsTreffer = q => fondsTreffer(q).filter(f => f.art !== 'gemeinsam');
+// Die Funktion darf NICHT selbst fondsTreffer heißen: Eine Funktion auf oberster Ebene ist dasselbe
+// wie window.fondsTreffer – sie überschriebe sich und riefe sich endlos selbst auf.
+window.fondsTreffer = q => eigeneFondsSuchen(q).filter(f => f.art !== 'gemeinsam');
 
 function renderSearch() {
-  const fonds = fondsTreffer($('#search').value);
+  const fonds = eigeneFondsSuchen($('#search').value);
   const fondsZeilen = fonds.map(f => {
     const papiere = f.papiere || [];
     return `<div class="sr" data-fonds="${esc(f.id)}"><div>

@@ -162,6 +162,12 @@
     return z < 60 ? `${z} Sekunden` : `${nf(0, 1).format(z / 60)} Minuten`;
   }
 
+  /* Takte wie „4d“ oder „7h“ stehen nicht in der festen Liste, kommen aber mit übernommenen Fonds
+     herein. Der Server rechnet sie; hier bekommen sie einen eigenen Knopf (siehe waehlen). */
+  const taktBekannt = t => TAKTE.some(x => x[0] === t);
+  const taktGueltig = t => taktBekannt(t) || t === '1mo' || /^\d{1,4}([.,]\d{1,3})?(m|h|d)$/.test(t || '');
+  const taktName = t => t === '1mo' ? '1 Monat'
+    : t.replace(/m$/, ' Minuten').replace(/h$/, ' Stunden').replace(/d$/, ' Tage');
   function taktEigen() {
     const roh = ($('#trTaktEigen')?.value || '').replace(',', '.').trim();
     const h = parseFloat(roh);
@@ -612,7 +618,7 @@
         } else if (v.symbol) {
           T.papiere = [{ symbol: v.symbol, name: v.symbolName || v.symbol }];
         }
-        if (v.takt && (TAKTE.some(x => x[0] === v.takt) || v.takt === 'eigen')) T.takt = v.takt;
+        if (v.takt === 'eigen' || taktGueltig(v.takt)) T.takt = v.takt;
         if (v.von && v.bis) {
           const jahre = (Date.parse(v.bis) - Date.parse(v.von)) / 31557600000;
           T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
@@ -780,6 +786,16 @@
         : 'Aus: Es wird nur der oben gewählte Takt gerechnet.';
     }
     $$('#trJahre .chip').forEach(b => b.classList.toggle('on', +b.dataset.j === T.jahre));
+    if (T.takt !== 'eigen' && !taktBekannt(T.takt)) {
+      let b = $('#trTakt [data-fonds-takt]');
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip'; b.dataset.fondsTakt = '1';
+        b.onclick = () => { T.takt = b.dataset.t; waehlen(); };
+        $('#trTakt').append(b);
+      }
+      b.dataset.t = T.takt; b.textContent = taktName(T.takt);
+    }
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
     if ($('#trJagdZeile')) $('#trJagdZeile').style.display = $('#trJagd')?.checked ? '' : 'none';
@@ -2875,7 +2891,7 @@
   function verlaufLaden(e) {
     if (!e) return;
     T.papiere = e.papiere.slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
-    if (e.takt && TAKTE.some(x => x[0] === e.takt)) T.takt = e.takt;
+    if (taktGueltig(e.takt)) T.takt = e.takt;
     if (JAHRE.some(x => x[0] === e.jahre)) T.jahre = e.jahre;
     if (e.charakter && CHARAKTER.some(x => x[0] === e.charakter)) T.charakter = e.charakter;
     if (e.start > 0) $('#trStart').value = inNum(e.start);
@@ -2906,7 +2922,7 @@
     if (!f) return;
     T.papiere = (f.papiere || []).slice(0, MAX_KORB).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
     if (tagestakt) T.takt = TAKT_UEBERNEHMBAR;
-    else if (f.takt && TAKTE.some(x => x[0] === f.takt)) T.takt = f.takt;
+    else if (taktGueltig(f.takt)) T.takt = f.takt;
     if (f.von && f.bis) {
       const jahre = (f.bis - f.von) / 31557600;
       T.jahre = JAHRE.map(x => x[0]).reduce((a, b) => (Math.abs(b - jahre) < Math.abs(a - jahre) ? b : a));
