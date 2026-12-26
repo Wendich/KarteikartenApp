@@ -5,6 +5,8 @@ using Karteikarten_WebApp.Services.Boerse;
 
 // Aufruf: dotnet run -c Release -- dax|krypto|stunde      (Kurse liegen danach in kurse/)
 var was = args.Length > 0 ? args[0] : "dax";
+if (was == "agent") { await AgentProbe.Laufen(args[1]); return; }
+if (was == "risiko") { RisikoEichung.Laufen(); return; }
 var krypto = was == "krypto"; var stunde = was == "stunde";
 var jetzt = new DateTimeOffset(2026, 12, 23, 23, 0, 0, TimeSpan.Zero);   // fest, damit es wiederholbar bleibt
 Directory.CreateDirectory("kurse");

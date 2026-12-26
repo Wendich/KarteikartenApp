@@ -1641,6 +1641,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Antrainieren: rechnet Vorschläge für die Felder des Agenten (Services/Boerse/BoersenSpielAntrainieren.cs)
     boerse.MapPost("/agent/antrainieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AntrainierenAsync(n, await BoerseDaten(c))));
+    // Bestand nach Risiko: wie viel halten statt wann kaufen (Services/Boerse/BoersenSpielRisiko.cs)
+    boerse.MapPost("/agent/risiko", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.RisikoAsync(n, await BoerseDaten(c))));
     // Schnell-Training: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
     // Kurs-Analyse: leitet aus dem Kursverlauf Startwerte ab (Services/Boerse/BoersenKursAnalyse.cs)
     boerse.MapPost("/agent/kursanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

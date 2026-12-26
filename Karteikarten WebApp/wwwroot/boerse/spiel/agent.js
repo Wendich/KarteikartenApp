@@ -111,6 +111,8 @@
     if (!a.active) return { text: 'pausiert', cls: 'muted' };
     if (a.openOrders?.length) return { text: 'eigene Order offen – wartet auf die Börsenöffnung', cls: '' };
     if (a.pending?.length) return { text: 'wartet auf deine Entscheidung', cls: '' };
+    if (a.art === 'risiko') return a.risikoHinweis ? { text: a.risikoHinweis, cls: 'muted' }
+      : { text: a.sollAnteil ? 'Bestand passt – wartet' : 'wird beim nächsten Durchlauf berechnet', cls: 'muted' };
     const regeln = a.art === 'q' ? (a.regeln || []).filter(r => r.side === 'sell') : (a.regeln || []);
     if (a.art === 'q') {
       const akt = a.q?.aktion;
@@ -156,7 +158,7 @@
           <b>${esc(a.name)}</b> <span class="muted">${esc(a.symbol)}</span>
           <span class="muted">noch ${rest} min gültig</span>
         </div>
-        ${v.satz ? `<div class="vorschlag-satz">Dein Satz: „${esc(v.satz)}“</div>` : ''}
+        ${v.satz ? `<div class="vorschlag-satz">${a.art === 'risiko' ? esc(v.satz) : `Dein Satz: „${esc(v.satz)}“`}</div>` : ''}
         <div class="vorschlag-text">${esc(v.reason)}</div>
         <div class="vorschlag-zahlen">
           <span>Kurs beim Vorschlag <b>${px(v.price, base())}</b></span>
@@ -197,7 +199,11 @@
           <td class="r">${k == null ? '–' : px(k, w)}</td>
           <td class="r">${px(a.refPrice, w)}<div class="sub">${dt(a.refAt, false)}</div></td>
           <td class="regeln"><div class="typ-marke">${esc(typInfo(typVon(a)).name)}</div>
-            ${a.art === 'q' ? `<div class="regel q">
+            ${a.art === 'risiko' ? `<div class="regel q">
+              <span class="w">Zielbestand</span> <b>${a.sollAnteil ? p2(a.sollAnteil) + ' % des Topfes' : 'noch nicht berechnet'}</b>
+              <div class="satz">Topf ${money(a.topf)} · höchstens ${p2(a.maxEinbruch)} % Einbruch als Richtgröße${
+                a.jahresSchwankung ? ` · Schwankung ${p2(a.jahresSchwankung)} % im Jahr` : ''}</div></div>`
+            : a.art === 'q' ? `<div class="regel q">
               <span class="w">Q-Lerner entscheidet</span>
               ${a.q?.aktion ? `<b>jetzt: ${esc(a.q.aktion)}</b>` : '<span class="muted">noch nicht gelernt</span>'}
               ${a.q?.hinweis ? `<span class="neg">${esc(a.q.hinweis)}</span>` : ''}
@@ -212,9 +218,9 @@
             ${(a.regeln || []).filter(r => r.side === 'sell').map(r => regelZeile(a, r)).join('')}`
             : ((a.regeln || []).map(r => regelZeile(a, r)).join('') || '<span class="muted">keine Sätze</span>')}</td>
           <td class="r">${a.heldQty > 1e-9 ? `${qf(a.heldQty)}<div class="sub">Einstand ${px(ein, w)}</div>` : '<span class="muted">leer</span>'}
-            <div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div></td>
+            ${a.art === 'risiko' ? '' : `<div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div>`}</td>
           <td class="r"><span class="${cls(a.realized)}">${signed(a.realized)}</span><div class="sub">${a.buys} Käufe, ${a.sells} Verkäufe</div></td>
-          <td>${esc(ART[a.mode] || a.mode)}<div class="sub">${money(a.amount)} je Stufe</div>
+          <td>${esc(ART[a.mode] || a.mode)}${a.art === 'risiko' ? '' : `<div class="sub">${money(a.amount)} je Stufe</div>`}
             ${a.stufenprofil && a.naechsteStufe
               ? `<div class="sub ${a.naechsteStufeWort === 'sehr viel' || a.naechsteStufeWort === 'viel' ? 'pos'
                   : a.naechsteStufeWort === 'wenig' || a.naechsteStufeWort === 'sehr wenig' ? 'neg' : ''}"
@@ -227,9 +233,9 @@
           <td class="${n.cls}">${esc(n.text)}</td>
           <td><div class="acts">
             <button class="btn small ghost" data-act="toggle">${a.active ? 'Pausieren' : 'Fortsetzen'}</button>
-            <button class="btn small ghost" data-act="probe" title="Diesen Agenten vollständig auf alte Kurse anwenden – mit Sätzen, Einsatz, Stufen, Verkaufsanteil und seinem Lerner">Auf alte Kurse loslassen</button>
+            ${a.art === 'risiko' ? '<button class="btn small ghost" data-act="einbruch">Einbruch ändern</button>' : `<button class="btn small ghost" data-act="probe" title="Diesen Agenten vollständig auf alte Kurse anwenden – mit Sätzen, Einsatz, Stufen, Verkaufsanteil und seinem Lerner">Auf alte Kurse loslassen</button>
             <button class="btn small ghost" data-act="pegeln" title="Bezugskurs auf den aktuellen Kurs setzen">Neu einpegeln</button>
-            <button class="btn small ghost" data-act="edit">Sätze ändern</button>
+            <button class="btn small ghost" data-act="edit">Sätze ändern</button>`}
             <button class="btn small danger" data-act="del">Löschen</button></div></td></tr>`;
       }).join('')
       : `<tr class="empty-row"><td colspan="9">Noch kein Agent. Beim Anlegen wählst du zuerst, welcher der drei
@@ -243,6 +249,14 @@
       tr.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
         try {
           if (b.dataset.act === 'edit') { agentDialog(a); return; }
+          if (b.dataset.act === 'einbruch') {
+            const t = prompt('Welchen Einbruch hältst du aus? (Prozent des Topfes, 3 bis 80)', inNum(a.maxEinbruch));
+            if (t == null) return;
+            await api.post('/api/agent', { id: a.id, amount: a.amount, maxSteps: a.maxSteps, mode: a.mode, art: a.art, active: a.active, einbruch: parseNum(t) });
+            toast('Einbruch geändert', a.name, 'ok');
+            await refresh();
+            return;
+          }
           if (b.dataset.act === 'probe') { probeUebernehmen(a); return; }
           if (b.dataset.act === 'del') {
             if (!confirm(`Agent für „${a.name}“ löschen? Gekaufte Stücke bleiben in deinem Depot.`)) return;
@@ -518,8 +532,10 @@
     { id: 'q', name: 'Q-Lerner', kurz: 'Lernt durch Ausprobieren.', info: 'Du gibst ihm nur die Notbremse. Wann gekauft und verkauft wird, entscheidet er selbst.' },
     { id: 'lernen', name: 'Lern-Agent', kurz: 'Schätzt aus ähnlichen Lagen.', info: 'Du gibst ihm drei Zahlen: ab welcher Zuversicht er kauft, Gewinnziel und Verlustgrenze.' },
   ];
-  const typVon = a => (a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
-  const typInfo = id => TYPEN.find(t => t.id === id) || TYPEN[0];
+  // Der Risiko-Agent entsteht im Schnell-Training (risiko.js) und steht deshalb nicht in der Auswahl.
+  const RISIKO = { id: 'risiko', name: 'Bestand nach Risiko' };
+  const typVon = a => (a?.art === 'risiko' ? 'risiko' : a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
+  const typInfo = id => id === 'risiko' ? RISIKO : TYPEN.find(t => t.id === id) || TYPEN[0];
 
   /* ───────── Einfache Zahlen ⇄ Sätze ─────────
      Die beiden Lerner brauchen nur zwei, drei Schwellen. Die schreibt die Oberfläche als ganz

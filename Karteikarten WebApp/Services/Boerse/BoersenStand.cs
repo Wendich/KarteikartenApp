@@ -391,6 +391,19 @@ public sealed class BoersenAgent
     /// </summary>
     public double GeprueftBis { get; set; }
 
+    // ── Nur bei Art „risiko“ (Bestand nach Risiko, BoersenRisiko.cs) ──
+    /// <summary>Der Topf, aus dem dieser Agent wirtschaftet. Amount ist bei ihm nur die Größe der nächsten Order.</summary>
+    public double Topf { get; set; }
+    /// <summary>Welchen Einbruch des Topfes der Nutzer verkraftet, in Prozent.</summary>
+    public double MaxEinbruch { get; set; }
+    /// <summary>Auskunft: der zuletzt berechnete Zielbestand in Prozent des Topfes.</summary>
+    public double SollAnteil { get; set; }
+    /// <summary>Auskunft: die zuletzt gemessene Jahresschwankung in Prozent.</summary>
+    public double JahresSchwankung { get; set; }
+    public string? RisikoHinweis { get; set; }
+    /// <summary>Bis dahin kein neuer Vorschlag: Der Nutzer hat den letzten verworfen.</summary>
+    public double RisikoRuheBis { get; set; }
+
     public double Created { get; set; }
     public double? LastRun { get; set; }
     public string? LastNote { get; set; }

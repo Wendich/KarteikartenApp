@@ -221,6 +221,17 @@ const assert = require('node:assert/strict');
         await k2.close();
         console.log('OK: Gruppe gegründet, zweiter Spieler nachträglich per Code beigetreten, Rechte geprüft, entfernt.');
 
+        // Bestand nach Risiko: rechnet einen Zielbestand aus und legt den passenden Agenten an.
+        const risiko = d => p.request.post(base + '/boerse/api/agent/risiko', { data: d });
+        const rr = await risiko({ symbol: 'SAP.DE', topf: 10000, einbruch: 20, jahre: 5 });
+        assert.ok(rr.ok(), 'Bestand nach Risiko: ' + await rr.text());
+        const rj = await rr.json();
+        assert.ok(rj.ziel > 0 && rj.ziel <= 100, 'Zielbestand muss zwischen 0 und 100 Prozent liegen.');
+        assert.equal((await risiko({ symbol: 'SAP.DE', topf: 10000, einbruch: 95 })).status(), 400, 'Unsinnige Grenze abgelehnt.');
+        const ra = await p.request.post(base + '/boerse/api/agent',
+            { data: { symbol: 'SAP.DE', art: 'risiko', topf: 10000, einbruch: 20, amount: 10000, maxSteps: 1, mode: 'ask', active: true } });
+        assert.ok(ra.ok(), 'Risiko-Agent anlegen: ' + await ra.text());
+
         // Ungültiges Kürzel wird abgelehnt.
         const falsch = await p.request.get(base + '/boerse/api/quote?s=' + encodeURIComponent('../x'));
         assert.equal(falsch.status(), 400);

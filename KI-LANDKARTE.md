@@ -1126,6 +1126,16 @@ deployen, dann mergen.
   Lernfenster durchläuft; liefert auch die Zuversichts-Schwelle als Satz).
   Überall dieselbe Teilung in zwei Drittel Lernteil und ein Drittel Prüfteil wie beim
   Schnell-Training.
+- **Bestand nach Risiko** (seit 26.12.2026, Können `risiko`; im Reiter Schnell-Training die
+  voreingestellte Auswahl): bestimmt **wie viel** gehalten wird, nicht wann gekauft wird.
+  `BoersenRisiko.cs` = Rechenkern (Schwankung, Ziel, Auftrag, Durchspielen), `BoersenSpielRisiko.cs` =
+  `POST /boerse/api/agent/risiko` (`RisikoAsync`, ändert nichts) und `RisikoSchritt` für den laufenden
+  Agenten, `risiko.js` = Umschalter `#rkKopf` und Formular `#rkFlaeche`; Klasse `risiko-an` an
+  `#v-training` blendet das alte Training aus. Agenten haben `Art = "risiko"` mit `Topf`, `MaxEinbruch`,
+  `SollAnteil`, `RisikoRuheBis` (`BoersenStand.cs`); `Amount` und `VerkaufAnteil` setzt bei ihnen
+  `RisikoSchritt` vor jeder Order. Kein Nachholen nach Ausfällen, denn das Ziel hängt nur an jetzt.
+  **`BoersenRisiko.Faktor` nicht nach Gefühl ändern:** Er ist geeicht
+  (`benchmarks/07-zielbestand`, Aufruf `-- risiko`); `-- agent <datei>` spielt den Agenten durch.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,

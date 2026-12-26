@@ -253,6 +253,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static double AgentEinsatz(BoersenAgent a, BoersenAgentRegel? r, double kurs)
     {
+        if (a.Art == "risiko") return a.Amount;                  // von RisikoSchritt ausgerechnet
         if (r?.EinsatzAnteil is double anteil && a.HeldQty > Eps && kurs > 0)
         {
             var wert = a.HeldQty * kurs * anteil / 100.0;
@@ -355,7 +356,12 @@ public sealed partial class BoersenSpiel
         // Die Sätze. Fehlen sie, bleiben die bisherigen stehen (die Tabelle schickt beim Pausieren
         // nur die Felder, nicht die Sätze mit).
         // Betriebsart: „saetze“ (Vorgabe) oder „q“. Fehlt das Feld, bleibt sie, wie sie ist.
-        var artWunsch = Text(d, "art") switch { "q" => "q", "saetze" => "saetze", _ => null };
+        var artWunsch = Text(d, "art") switch { "q" => "q", "saetze" => "saetze", "risiko" => "risiko", _ => null };
+        // Bestand nach Risiko: Topf und verkraftbarer Einbruch (BoersenRisiko.cs)
+        var topfWunsch = Zahl(d["topf"], "Topf", pflicht: artWunsch == "risiko" && id is null);
+        var einbruchWunsch = Zahl(d["einbruch"], "Verkraftbarer Einbruch", pflicht: artWunsch == "risiko" && id is null);
+        if (topfWunsch is < 100 or > 1e9) throw new BoersenFehler("Der Topf muss mindestens 100 betragen");
+        if (einbruchWunsch is < 3 or > 80) throw new BoersenFehler("Der verkraftbare Einbruch muss zwischen 3 und 80 Prozent liegen");
         // Der Takt, in dem der Lerner denken soll. Fehlt er, bleibt es beim Tagestakt – und bei
         // einem Agenten, den es schon gibt, bleibt sein bisheriger Takt unangetastet.
         var taktWunsch = Text(d, "takt") is { Length: > 0 } tw ? BoersenTakt.Lesen(tw).Schluessel : null;
@@ -378,10 +384,10 @@ public sealed partial class BoersenSpiel
         var sturmRausWunsch = d["sturmRaus"] is JsonValue sr
             && (sr.TryGetValue<bool>(out var srb) ? srb
                 : sr.TryGetValue<string>(out var srs) && srs is "true" or "1" or "ja");
-        var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch != "q");
+        var regeln = SaetzeLesen(d["saetze"], pflicht: artWunsch is not ("q" or "risiko"));
         var lernen = LernenLesen(d["lernen"]);
         var qEin = QLesen(d["q"]);
-        if (id is null && regeln is null && artWunsch != "q")
+        if (id is null && regeln is null && artWunsch is not ("q" or "risiko"))
             throw new BoersenFehler("Schreibe dem Agenten mindestens einen Satz, zum Beispiel: " + BoersenAgentSatz.Beispiele[0]);
         var stufen = (int)(Zahl(d["maxSteps"], "Stufen", pflicht: false) ?? 3);
         if (stufen is < 1 or > 10) throw new BoersenFehler("Stufen: 1 bis 10");
@@ -442,6 +448,9 @@ public sealed partial class BoersenSpiel
                 if (agent.Art == "q")
                     AgentNotiz(agent, "info", "Betriebsart: Q-Lerner entscheidet"
                         + (regeln is { Count: > 0 } ? " – mit Verkaufssätzen als Notbremse" : " – ohne Notbremse"));
+                if (agent.Art == "risiko")
+                    AgentNotiz(agent, "info", $"Betriebsart: Bestand nach Risiko – Topf {Fmt(topfWunsch ?? 0)} {s.Settings.Currency}, "
+                        + $"verkraftbarer Einbruch {Fmt(einbruchWunsch ?? 0)} %");
                 if (regeln is { Count: > 0 })
                     AgentNotiz(agent, "info", "Sätze: " + string.Join(" / ", regeln.Select(r => r.Satz)));
                 if ((regeln?.Any(r => r.Mass == "zuversicht") ?? false) && !(lernen?.Aktiv ?? false))
@@ -451,6 +460,18 @@ public sealed partial class BoersenSpiel
             else agent = s.Agents.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Agent nicht gefunden");
 
             var warAktiv = agent.Active;
+            if (agent.Mode != art) agent.RisikoRuheBis = 0;
+            if (topfWunsch is double tpf) agent.Topf = Math.Round(tpf, 2);
+            if (einbruchWunsch is double ebr && Math.Abs(ebr - agent.MaxEinbruch) > 0.001)
+            {
+                if (id is not null)
+                {
+                    AgentNotiz(agent, "info", $"Verkraftbarer Einbruch: jetzt {Fmt(ebr)} %");
+                    agent.Pending.Clear();           // offene Vorschläge gehören zur alten Grenze
+                }
+                agent.MaxEinbruch = ebr;
+                agent.RisikoRuheBis = 0;
+            }
             (agent.Amount, agent.MaxSteps, agent.Mode, agent.Active)
                 = (Math.Round(betrag, 2), stufen, art, aktiv);
             if (pauseTage is int pt && agent.PauseTage != pt)
@@ -628,6 +649,8 @@ public sealed partial class BoersenSpiel
             {
                 agent.Pending.Remove(v);
                 AgentNotiz(agent, "skip", "Vorschlag verworfen");
+                // Das Ziel gilt weiter – ohne Ruhe käme derselbe Vorschlag nach 20 Sekunden wieder.
+                if (agent.Art == "risiko") agent.RisikoRuheBis = BoersenKurse.Jetzt() + 7 * 86400;
                 verworfen = Vormerken(e);
             }
         }
@@ -794,7 +817,7 @@ public sealed partial class BoersenSpiel
         var wie = Math.Abs(verhaeltnis - 1) < 0.01 ? ""
             : $" – {BoersenStufen.Groessenwort(verhaeltnis)} für eine Stufe "
                 + $"({Fmt(verhaeltnis, 2)}× der gleichen Stufe, Profil „{BoersenStufen.ProfilOder(a.Stufenprofil).Name}“)";
-        return $"Stufe {a.Steps}: {Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft{wie}";
+        return $"{(a.Art == "risiko" ? "" : $"Stufe {a.Steps}: ")}{Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft{wie}";
     }
 
     /// <summary>Einen ausgeführten Verkauf des Agenten buchen und die Runde abschließen.</summary>
@@ -824,8 +847,8 @@ public sealed partial class BoersenSpiel
             // Runde nicht wieder nachkaufen, und sein Handel bräche mitten im Lauf ab.
             a.Steps = (int)Math.Floor(a.Steps * (a.HeldQty / vorher));
             return $"Teilverkauf von {Fmt(menge, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {w}, "
-                + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück "
-                + $"(Stufe {a.Steps} von {a.MaxSteps})";
+                + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück"
+                + (a.Art == "risiko" ? "" : $" (Stufe {a.Steps} von {a.MaxSteps})");
         }
         a.Steps = 0;
         a.LastBuyPrice = null;
@@ -878,7 +901,7 @@ public sealed partial class BoersenSpiel
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
             double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz,
-            BoersenTakt.Info Takt, double RasterWeite)>();
+            BoersenTakt.Info Takt, double RasterWeite, bool Risiko)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -895,11 +918,11 @@ public sealed partial class BoersenSpiel
                         // anhalten – dann lieber der Tagestakt, so wie es vor dem 25.12.2026 war.
                         TaktOder(a.Takt),
                         // Die Lageeinteilung seines Q-Lerners. 0 oder Unsinn heißt: die gemessene.
-                        a.RasterWeite > 0 ? a.RasterWeite : 1));
+                        a.RasterWeite > 0 ? a.RasterWeite : 1, a.Art == "risiko"));
             }
         if (offen.Count == 0) return;
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite, risiko) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -942,6 +965,17 @@ public sealed partial class BoersenSpiel
                     gebuehr = GebuehrAnteil(st, einsatzJeStufe);
                 }
                 (qModell, qKerzen, qHinweis) = await QModellAsync(agentId, sym, qEin, gebuehr, takt, rasterWeite);
+            }
+
+            // Bestand nach Risiko: braucht nur die Tageskerzen, gelernt wird nichts.
+            if (risiko)
+            {
+                try { qKerzen = await BoersenKurse.TageskerzenAsync(sym); }
+                catch (KursdienstPause) { throw; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogDebug(ex, "Börsenspiel: Tageskerzen für Agent {Symbol} nicht verfügbar.", sym);
+                }
             }
 
             (string, long)? auftrag = null;
@@ -989,7 +1023,7 @@ public sealed partial class BoersenSpiel
                         var stueck = schritt.Seite == "buy"
                             ? AgentStueck(s, einsatz, kurs, q.Type ?? "")
                             : a.HeldQty * anteil / 100.0;
-                        var satzText = schritt.Regel?.Satz ?? "Q-Lerner";
+                        var satzText = schritt.Regel?.Satz ?? (a.Art == "risiko" ? "Bestand nach Risiko" : "Q-Lerner");
                         a.Pending.Add(new BoersenAgentVorschlag
                         {
                             Id = NeueId(8), Ts = jetzt, Until = jetzt + VorschlagGueltig, Side = schritt.Seite,
@@ -1032,6 +1066,7 @@ public sealed partial class BoersenSpiel
         // Bremse misst gegen dieses Hoch, und ein Takt zu spät gezählt hieße, dass sie um
         // genau diesen Takt zu früh greift.
         if (a.HeldQty > Eps && kurs > a.HighSinceBuy) a.HighSinceBuy = kurs;
+        if (a.Art == "risiko") return RisikoSchritt(s, a, kurs, qKerzen, qIndex, q.Type ?? "", zeit);
         // Die Entscheidung des Q-Lerners für die jetzige Lage – mit dem wirklichen Bestand.
         (int Aktion, double[] Werte, int Lage, string Text, int Besuche)? qEnt = null;
         if (a.Art == "q")

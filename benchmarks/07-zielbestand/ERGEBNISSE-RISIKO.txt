@@ -1,0 +1,81 @@
+07 - Bestand nach Risiko: Haelt die gewaehlte Einbruchsgrenze? (26.12.2026)
+===========================================================================
+Zielbestand = Grenze / (Faktor x Jahresschwankung). Ein-Jahres-Laeufe, Start jedes Halbjahr, 10.000 EUR, 5 EUR je Handel.
+Regel: kleinster Faktor, bei dem bis 2016 hoechstens 10 % der Jahre die Grenze reissen -> 2,0. Geprueft ab 2017.
+KURZ (Faktor 2,0, ab 2017): DAX gerissen in 8,8 / 6,8 / 5,5 % der Jahre bei Grenze 10 / 20 / 30 %; Krypto 0 / 0,5 / 0 %.
+PREIS DAFUER: DAX-Ertrag 1,0 / 1,9 / 3,0 % im Jahr gegen 9,1 % beim Halten (Einbruch dort im Mittel 26,6 %).
+EINSCHRAENKUNGEN: heutige DAX-Mitglieder, keine Dividenden, kein Zins aufs Guthaben, Laeufe ueberlappen und haengen
+ zusammen (fallen gemeinsam); Krypto bis 2016 nur 6 Laeufe, dort also praktisch nicht geeicht.
+
+DAX    Faktor 1.5 Grenze 10 %
+   Eichung bis 2016: n= 674 gerissen  16.8 %  90%-Wert  11.8  schlimmster  23.0  investiert  24 %  Handel  1.5  Ertrag   1.4 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen  21.3 %  90%-Wert  12.4  schlimmster  21.6  investiert  26 %  Handel  1.7  Ertrag   1.3 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 1.5 Grenze 20 %
+   Eichung bis 2016: n= 674 gerissen  13.5 %  90%-Wert  22.2  schlimmster  40.5  investiert  46 %  Handel  2.5  Ertrag   3.1 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen  17.0 %  90%-Wert  22.6  schlimmster  33.8  investiert  50 %  Handel  2.7  Ertrag   2.7 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 1.5 Grenze 30 %
+   Eichung bis 2016: n= 674 gerissen  11.9 %  90%-Wert  31.0  schlimmster  50.7  investiert  68 %  Handel  2.6  Ertrag   4.9 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen  12.5 %  90%-Wert  31.9  schlimmster  47.3  investiert  73 %  Handel  2.6  Ertrag   4.0 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.0 Grenze 10 %
+   Eichung bis 2016: n= 674 gerissen   7.3 %  90%-Wert   9.2  schlimmster  18.9  investiert  18 %  Handel  1.3  Ertrag   1.1 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   8.8 %  90%-Wert   9.7  schlimmster  18.5  investiert  20 %  Handel  1.4  Ertrag   1.0 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.0 Grenze 20 %
+   Eichung bis 2016: n= 674 gerissen   5.2 %  90%-Wert  16.7  schlimmster  33.4  investiert  35 %  Handel  2.2  Ertrag   2.2 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   6.8 %  90%-Wert  17.8  schlimmster  27.4  investiert  38 %  Handel  2.3  Ertrag   1.9 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.0 Grenze 30 %
+   Eichung bis 2016: n= 674 gerissen   4.3 %  90%-Wert  24.5  schlimmster  42.1  investiert  52 %  Handel  2.6  Ertrag   3.5 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   5.5 %  90%-Wert  25.0  schlimmster  39.2  investiert  56 %  Handel  2.8  Ertrag   3.0 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.5 Grenze 10 %
+   Eichung bis 2016: n= 674 gerissen   3.0 %  90%-Wert   7.6  schlimmster  15.2  investiert  15 %  Handel  1.1  Ertrag   0.8 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   4.5 %  90%-Wert   8.0  schlimmster  15.2  investiert  16 %  Handel  1.2  Ertrag   0.8 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.5 Grenze 20 %
+   Eichung bis 2016: n= 674 gerissen   1.8 %  90%-Wert  14.0  schlimmster  27.6  investiert  28 %  Handel  1.8  Ertrag   1.7 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   1.7 %  90%-Wert  14.4  schlimmster  22.7  investiert  31 %  Handel  1.9  Ertrag   1.6 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 2.5 Grenze 30 %
+   Eichung bis 2016: n= 674 gerissen   1.0 %  90%-Wert  20.0  schlimmster  37.2  investiert  42 %  Handel  2.4  Ertrag   2.7 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   0.1 %  90%-Wert  20.4  schlimmster  30.6  investiert  45 %  Handel  2.6  Ertrag   2.4 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 3.0 Grenze 10 %
+   Eichung bis 2016: n= 674 gerissen   1.3 %  90%-Wert   6.4  schlimmster  12.7  investiert  12 %  Handel  1.1  Ertrag   0.7 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   1.0 %  90%-Wert   6.8  schlimmster  12.8  investiert  13 %  Handel  1.1  Ertrag   0.7 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 3.0 Grenze 20 %
+   Eichung bis 2016: n= 674 gerissen   0.6 %  90%-Wert  11.8  schlimmster  23.0  investiert  24 %  Handel  1.5  Ertrag   1.4 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   0.1 %  90%-Wert  12.4  schlimmster  21.6  investiert  26 %  Handel  1.7  Ertrag   1.3 (halten   9.1, Einbruch 26.6)
+DAX    Faktor 3.0 Grenze 30 %
+   Eichung bis 2016: n= 674 gerissen   0.4 %  90%-Wert  16.7  schlimmster  33.4  investiert  35 %  Handel  2.2  Ertrag   2.2 (halten   8.1, Einbruch 27.1)
+   Prüfung ab 2017:  n= 696 gerissen   0.0 %  90%-Wert  17.8  schlimmster  27.4  investiert  38 %  Handel  2.3  Ertrag   1.9 (halten   9.1, Einbruch 26.6)
+Krypto Faktor 1.5 Grenze 10 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   6.2  schlimmster   6.2  investiert   9 %  Handel  1.8  Ertrag  12.1 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   5.7 %  90%-Wert   8.5  schlimmster  12.2  investiert   7 %  Handel  1.7  Ertrag   6.4 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 1.5 Grenze 20 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   9.9  schlimmster   9.9  investiert  21 %  Handel  5.5  Ertrag  30.1 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   1.9 %  90%-Wert  15.9  schlimmster  23.0  investiert  15 %  Handel  3.2  Ertrag  11.7 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 1.5 Grenze 30 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert  14.4  schlimmster  14.4  investiert  31 %  Handel  8.0  Ertrag  46.8 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   1.4 %  90%-Wert  23.6  schlimmster  32.8  investiert  23 %  Handel  5.3  Ertrag  18.2 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.0 Grenze 10 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   4.7  schlimmster   4.7  investiert   7 %  Handel  1.7  Ertrag   9.5 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert   7.3  schlimmster   9.3  investiert   6 %  Handel  1.6  Ertrag   5.1 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.0 Grenze 20 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   9.1  schlimmster   9.1  investiert  15 %  Handel  4.2  Ertrag  20.7 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.5 %  90%-Wert  11.8  schlimmster  21.3  investiert  11 %  Handel  2.3  Ertrag   8.8 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.0 Grenze 30 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert  11.1  schlimmster  11.1  investiert  23 %  Handel  6.3  Ertrag  35.7 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert  18.8  schlimmster  26.0  investiert  17 %  Handel  3.8  Ertrag  13.3 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.5 Grenze 10 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   3.8  schlimmster   3.8  investiert   6 %  Handel  1.5  Ertrag   8.0 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert   6.2  schlimmster   8.4  investiert   5 %  Handel  1.4  Ertrag   4.2 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.5 Grenze 20 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   7.4  schlimmster   7.4  investiert  12 %  Handel  2.5  Ertrag  15.0 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert  10.0  schlimmster  14.5  investiert   9 %  Handel  2.0  Ertrag   7.3 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 2.5 Grenze 30 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert  10.8  schlimmster  10.8  investiert  18 %  Handel  4.3  Ertrag  24.3 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert  13.5  schlimmster  20.3  investiert  13 %  Handel  2.9  Ertrag  10.9 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 3.0 Grenze 10 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   3.2  schlimmster   3.2  investiert   5 %  Handel  1.5  Ertrag   7.1 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert   5.9  schlimmster   8.7  investiert   4 %  Handel  1.3  Ertrag   3.4 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 3.0 Grenze 20 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   6.2  schlimmster   6.2  investiert   9 %  Handel  1.8  Ertrag  12.1 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert   8.5  schlimmster  12.2  investiert   7 %  Handel  1.7  Ertrag   6.4 (halten 227.7, Einbruch 59.0)
+Krypto Faktor 3.0 Grenze 30 %
+   Eichung bis 2016: n=   6 gerissen   0.0 %  90%-Wert   9.1  schlimmster   9.1  investiert  15 %  Handel  4.2  Ertrag  20.7 (halten 237.7, Einbruch 37.9)
+   Prüfung ab 2017:  n= 211 gerissen   0.0 %  90%-Wert  11.8  schlimmster  21.3  investiert  11 %  Handel  2.3  Ertrag   8.8 (halten 227.7, Einbruch 59.0)

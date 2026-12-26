@@ -462,6 +462,7 @@
          grobe Rundumschlag, nicht die tägliche Arbeit. -->
     <div id="trReihe"></div>`;
 
+    if (window.risikoEinbauen) window.risikoEinbauen();   // Umschalter „Bestand nach Risiko“ (risiko.js)
     // Erst den letzten Stand zurückholen, dann zeichnen – sonst zeichnete waehlen() die
     // Vorgabe-Papiere und würde gleich darauf überschrieben.
     standLaden();
@@ -2929,6 +2930,7 @@
     }
     setView('training');
     aufbauen();
+    if (window.risikoModus) window.risikoModus(false);    // ein Fonds gehört zum alten Verfahren
     if (f.start > 0) $('#trStart').value = inNum(f.start);
     const imMarkt = f.einsatz * f.stufen * Math.max(1, (f.papiere || []).length);
     void imMarkt;
