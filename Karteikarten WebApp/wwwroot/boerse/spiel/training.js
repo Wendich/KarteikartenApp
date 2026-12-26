@@ -150,9 +150,13 @@
      festen Betrag, das Geld ist ihre Summe und wird nicht mehr verteilt (BoersenSpielTraining.EigeneStufen). */
   const STUFEN_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(x => 'trStufe' + x);
   const eigeneStufen = () => !!$('#trGuthabenAn') && !$('#trGuthabenAn').checked;
+  const stufenFrei = () => !!$('#trStufenArt') && $('#trStufenArt').value !== 'fest';
+  /// „ausprobieren“ schickt vier als Ausgangspunkt der Suche, „fest“ genau die eingestellte Zahl.
+  const stufenFelder = () => !$('#trStufenArt') ? { stufen: stufenWert() }
+    : { stufen: stufenFrei() ? 4 : stufenWert(), stufenZahlFest: !stufenFrei() };
   const stufenBetraege = () => STUFEN_IDS.slice(0, stufenWert()).map(id => parseNum($('#' + id).value) || 0);
   function geldFelder() {
-    if (!eigeneStufen()) return { start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value), stufen: stufenWert() };
+    if (!eigeneStufen()) return { start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value), ...stufenFelder() };
     const b = stufenBetraege(), summe = Math.round(b.reduce((a, x) => a + x, 0) * 100) / 100;
     return { start: summe, einsatz: summe, stufen: b.length, stufenBetraege: b };
   }
@@ -163,7 +167,14 @@
     $('#trStufenFeld').style.display = eigen ? '' : 'none';
     STUFEN_IDS.forEach((id, i) => { $('#' + id).closest('label').style.display = i < n ? '' : 'none'; });
     $('#trStufenSumme').textContent = `Zusammen ${money(geldFelder().start)}` + (mehrere() ? ', beim Korb gleichmäßig auf die Wertpapiere verteilt' : '');
-    $('#trStufenHinweis').innerHTML = eigen ? 'So viele Stufen haben oben einen eigenen Betrag. <b>Fest</b>: Das Training ändert weder Zahl noch Beträge.' : STUFEN_HINWEIS;
+    $('#trStufenHinweis').innerHTML = eigen ? 'So viele Stufen haben oben einen eigenen Betrag. <b>Fest</b>: Das Training ändert weder Zahl noch Beträge.'
+      : !$('#trStufenArt') ? STUFEN_HINWEIS
+      : stufenFrei() ? 'Eine Stufe heißt: alles auf einmal kaufen. Mehr Stufen heißen: nach und nach. Das Training probiert <b>jede Zahl von 1 bis 8</b> mit jeder Verteilung und mehreren Notbremsen. Im Ergebnis steht, wie jede abschnitt.'
+      : 'Es wird <b>nur diese Zahl</b> gerechnet. Wie sich das Geld auf die Stufen verteilt, sucht das Training weiter.';
+    if ($('#trStufenArt')) {
+      $('#trStufenArt').style.display = eigen ? 'none' : '';
+      $('#trStufen').style.display = !eigen && stufenFrei() ? 'none' : '';
+    }
   }
   const STUFEN_HINWEIS = `Auf so viele Stufen wird der Einsatz verteilt – er kauft
               gestaffelt nach. Eine Stufe heißt: alles auf einmal, und die Gebühr fällt genau
@@ -257,7 +268,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 7, 8]];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7]];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -447,6 +458,8 @@
           Werten. Die mehrfache rückwirkende Prüfung aus Feld 10 läuft dort nicht mit.</small>
         <div class="row2">
           <label class="field"><span>Stufenzahl</span>
+            ${kann('stufenwahl') ? `<select id="trStufenArt"><option value="auto">ausprobieren – 1 bis 8 Stufen (Vorgabe)</option>
+              <option value="fest">feste Zahl</option></select>` : ''}
             <input id="trStufen" type="number" min="1" max="8" step="1" value="4">
             <small class="muted" id="trStufenHinweis">${STUFEN_HINWEIS}</small></label>
           <label class="field"><span>Rasterweite</span>
@@ -616,6 +629,7 @@
       $('#trGuthabenAn').onchange = () => { geldZeigen(); standSichern(); };
       ['trStufen', ...STUFEN_IDS].forEach(id => $('#' + id).addEventListener('input', geldZeigen));
     }
+    if ($('#trStufenArt')) $('#trStufenArt').onchange = () => { geldZeigen(); standSichern(); };
     geldZeigen();
     if ($('#trQuote')) $('#trQuote').onchange = () => { quoteZeigen(); standSichern(); };
     quoteZeigen();
@@ -2164,7 +2178,8 @@
     const zeilen = (r.stufenSuche || []).slice(0, 14);
     return `<div class="probe-kopf" style="margin-top:12px">
       <b>${nf(0).format(r.stufenZahl || r.stufen || 4)} Stufen: ${esc(r.stufenProfilName || 'alle gleich groß')}</b>
-      ${(r.stufenZahl || 4) !== 4 && !eigen ? `<div class="sub">Auch die <b>Zahl</b> der Stufen wurde gesucht – du hattest
+      ${r.stufenZahlFest && !eigen ? '<div class="sub">Die Zahl der Stufen hast du fest eingestellt.</div>' : ''}
+      ${(r.stufenZahl || 4) !== 4 && !eigen && !r.stufenVergleich ? `<div class="sub">Auch die <b>Zahl</b> der Stufen wurde gesucht – du hattest
         vier (das war bis heute fest verdrahtet). Weniger, größere Stufen sparen Gebühr; mehr, kleinere
         steigen behutsamer ein. Der Gesamteinsatz ist derselbe geblieben.</div>` : ''}
       <div class="probe-karten" style="margin-top:10px">
@@ -2173,6 +2188,11 @@
             : `${nf(2, 2).format(x / gleich)}× einer gleichen Stufe`,
           x / gleich >= 1.25 ? 'pos' : x / gleich <= 0.8 ? 'neg' : '')).join('')}
       </div>
+      ${(r.stufenVergleich || []).length > 1 ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
+        <tr><th>Stufenzahl</th><th class="r">Getestete Einstellungen</th><th class="r">Beste im Lernteil</th></tr>
+        ${r.stufenVergleich.map(x => { const da = x.zahl === (r.stufenZahl || r.stufen);
+          return `<tr><td>${da ? `<b>${x.zahl} – gewählt</b>` : x.zahl}</td><td class="r">${nf(0).format(x.einstellungen)}</td><td class="r">${x.ertrag > 0 ? '+' : ''}${p1(x.ertrag)} %</td></tr>`; }).join('')}</table></div>
+        <p class="muted" style="margin:6px 0 0">Gewählt wird nicht einfach der höchste Wert, sondern was in allen Abschnitten des Lernteils hielt.</p>` : ''}
       <p class="muted" style="margin:10px 0 0">${esc(r.stufenErklaerung || '')}
         Zusammen sind es ${money(b.reduce((a, x) => a + x, 0), r.waehrung)}${eigen ? '.' : ` – <b>genauso viel wie bei
         vier gleichen Stufen</b>. Verglichen wurden nur Verteilungen desselben Geldes; sonst gewönne
@@ -2870,7 +2890,7 @@
       // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
-      kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, quoteZiel: r.quoteZiel || null,
+      kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
       pauseArt: form.pauseArt, pauseEigen: form.pauseEigen,
       einstellung: r.gewaehlt?.name || '',
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
@@ -3031,6 +3051,10 @@
     if (taktGueltig(e.takt)) T.takt = e.takt;
     if (JAHRE.some(x => x[0] === e.jahre)) T.jahre = e.jahre;
     if (e.charakter && CHARAKTER.some(x => x[0] === e.charakter)) T.charakter = e.charakter;
+    if ($('#trStufenArt')) {
+      $('#trStufenArt').value = e.stufenFest ? 'fest' : 'auto';
+      if (e.stufenZahl > 0) $('#trStufen').value = String(e.stufenZahl);
+    }
     geldSetzen(e.start, e.stufenprofil);
     // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
     // mehr. Er steht weiter im Analysetext.

@@ -1159,6 +1159,12 @@ deployen, dann mergen.
 - **Kauffreude und Handelsquote** (Können `handelsquote`, beide Trainings): Kauffreude „ausprobieren“ oder fest
   (`freudeFest`). `quoteVon`/`quoteBis` = Käufe plus Verkäufe je 100 Takte im Lernteil; `TrainingStellung.Nah` lässt
   bei der Auswahl nur Passendes antreten, sonst das Nächstliegende. `quoteZiel` im Ergebnis sagt, ob es gelang.
+- **Stufenzahl** (Können `stufenwahl`, beide Trainings): „ausprobieren“ (1–8, `StufenKreuz`: Zahl × Verteilung × Notbremse)
+  oder fest (`stufenZahlFest`). `stufenVergleich` zeigt je Zahl das beste Ergebnis im Lernteil.
+- **Reihenfolge der Suche** (seit 26.12.2026): Gedächtnis → Notbremse → großes Raster → Feinsuche → Stufenzahl →
+  Gewinnmitnahme × Kauffreude → Pause × Sturm × Haltedauer → Nachschärfen um den JETZIGEN Sieger → Auswahl → Prüfteil.
+  Ein Gedächtnis immer samt Weitblick vergleichen (`Zu(z)`). Im Korb gehören die Tabellen zur Stufenzahl der Zeile,
+  und die Umschichtung wird am Ende mit der gefundenen Einstellung noch einmal verglichen.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus
