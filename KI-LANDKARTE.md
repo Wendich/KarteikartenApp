@@ -1170,6 +1170,9 @@ deployen, dann mergen.
   Nur die Haltedauer half, und zwar früh gesucht. Darum: zuerst, länger, und bei Gleichstand gewinnt längeres Halten (`Abw`).
   Gegen den alten Stand: einzelne Aktien +2,1 (±1,5) Punkte, Körbe +4,5 (4h) und +9,5 (Tag). Ohne Nutzen getestet: glätten, schlechtestes
   Drittel, nur wechseln wenn alle Drittel besser sind, Hürde für Kauffreude und Betrag nach Kurs.
+- **„Nur der Stärkste“ kann nicht mehr gewinnen** (`KorbWaehlen`, seit 26.12.2026), steht aber weiter in der Tabelle. Gemessen an 24 Körben
+  aus je 5 Aktien, zwei Takte: Sie gewann den Lernteil jedes Mal und brachte im Prüfteil −5,5 % (4h, 2 J.) und −7,4 % (Tag, 5 J.). Ohne sie
+  −2,8 % und +2,8 %, schlechtester Korb −46 → −21 %. Halten: +1,7 % und +15,0 %. Eine Zwischenprüfung im Lernteil sagte nichts voraus.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
   so viele Versuche ohne Doppelte, wie in die Rechenzeit passen; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
   `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB.

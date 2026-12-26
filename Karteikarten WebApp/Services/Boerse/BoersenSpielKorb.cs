@@ -712,7 +712,10 @@ public sealed partial class BoersenSpiel
         // nicht vergleichbar gekennzeichnet.
         var meist = laeufe.Max(x => x.ImMarkt);
         var schwelle = meist / 2;
-        var vergleichbar = Enumerable.Range(0, laeufe.Length).Where(i => laeufe[i].ImMarkt >= schwelle).ToArray();
+        var vergleichbar = Enumerable.Range(0, laeufe.Length).Where(i => !strategien[i].NurStaerkster && laeufe[i].ImMarkt >= schwelle).ToArray();
+        // „Nur der Stärkste“ wird gezeigt, gewinnt aber nicht: Alles in einem Papier streut am meisten und hat deshalb
+        // im Lernteil fast immer die größte Zahl (24 von 24 Körben), im Prüfteil aber die schlechteste (26.12.2026).
+        if (vergleichbar.Length == 0) vergleichbar = [.. Enumerable.Range(0, laeufe.Length).Where(i => !strategien[i].NurStaerkster)];
         var besteStrat = vergleichbar[0];
         foreach (var i in vergleichbar) if (laeufe[i].Endwert > laeufe[besteStrat].Endwert) besteStrat = i;
         var raus = Enumerable.Range(0, laeufe.Length).Where(i => !vergleichbar.Contains(i)).ToArray();
@@ -748,11 +751,11 @@ public sealed partial class BoersenSpiel
         var imMarkt = laeufe.Max(x => x.ImMarkt) / 2;
         var bisher = besteStrat;
         foreach (var i in Enumerable.Range(0, laeufe.Length))
-            if (i != besteStrat && laeufe[i].ImMarkt >= imMarkt && Fern(i) <= Fern(bisher)
+            if (i != besteStrat && !strategien[i].NurStaerkster && laeufe[i].ImMarkt >= imMarkt && Fern(i) <= Fern(bisher)
                 && !BoersenWahl.Reisswolf(laeufe[i].Notbremsen, laeufe[i].Verkaeufe)
                 && streng[i] > streng[bisher] + BoersenWahl.Marge(streng[bisher], laeufe.Length)
                 && streng[i] > streng[besteStrat]) besteStrat = i;
-        raus = [.. Enumerable.Range(0, laeufe.Length).Where(i => i != besteStrat && laeufe[i].ImMarkt < imMarkt)];
+        raus = [.. Enumerable.Range(0, laeufe.Length).Where(i => i != besteStrat && (strategien[i].NurStaerkster || laeufe[i].ImMarkt < imMarkt))];
         if (besteStrat != bisher)
             suche = [(fein, laeufe[besteStrat], streng[besteStrat]), .. suche.Where(x => !x.Item1.Equals(fein))];
         if (e.Rechenzeit > 0) g.Rechnung.Add(("Umschichtungen mit der gefundenen Einstellung", laeufe.Length, laeufe.Length * 4));
@@ -895,6 +898,10 @@ public sealed partial class BoersenSpiel
 
         // Wurde eine Umschichtung aus der Wahl genommen, muss das dastehen – sonst sähe es aus, als
         // hätte sie schlicht verloren, obwohl sie in der Tabelle mit der höchsten Zahl steht.
+        if (nichtVergleichbar.Any(i => strategien[i].NurStaerkster))
+            hinweise.Add("„Nur der Stärkste“ steht zum Vergleich in der Tabelle, kann aber nicht gewinnen: Das ganze Geld in "
+                + "einem Papier schwankt am stärksten und liegt im Lernteil deshalb fast immer vorn. Im Prüfteil fällt diese Umschichtung dann oft durch.");
+        nichtVergleichbar = [.. nichtVergleichbar.Where(i => !strategien[i].NurStaerkster)];
         if (lernHandel > 0 && nichtVergleichbar.Length > 0)
         {
             var namen = string.Join(", ", nichtVergleichbar.Select(i => $"„{strategien[i].Name}“"));
@@ -1060,7 +1067,9 @@ public sealed partial class BoersenSpiel
                     : "",
             },
             stufenBetraege = Enumerable.Range(0, stufen)
-                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, e.StufenFest ? start / papiere.Length / stufen : teilEinsatz, stufen), 2)),
+                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, (e.StufenFest ? start / papiere.Length / stufen : teilEinsatz)
+                    // „Nur der Stärkste“ steckt das ganze Geld in ein Papier, seine Stufen sind also n-mal so groß.
+                    * (strategien[besteStrat].NurStaerkster ? papiere.Length : 1), stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
             // ── Das Lageraster ──
             // Beim Korb hat jedes Papier sein eigenes, aber alle mit derselben Weite. Angezeigt
@@ -1078,6 +1087,7 @@ public sealed partial class BoersenSpiel
                     vola2 = Math.Round(x.VolaGrenzen[1], 2),
                     gewinn = Math.Round(x.GewinnGrenze, 2),
                     lagen = papiere.Max(y => y.Modelle.Length > 0 ? y.Modelle[^1].Modell.Lagen : 0),
+                    moeglich = BoersenQAgent.LagenZahl(x.Grenzen.Fein),
                 }).First(),
             rasterWeite = fein.RasterWeite,
             einsatzVorgabe = Math.Round(g.Gesamt, 2),
@@ -1144,7 +1154,7 @@ public sealed partial class BoersenSpiel
                 abgeschmolzen = laeufe[i].Abgeschmolzen,
                 imMarkt = laeufe[i].ImMarkt,
                 gewaehlt = i == besteStrat,
-                ausserKonkurrenz = nichtVergleichbar.Contains(i),
+                ausserKonkurrenz = wahl.NichtVergleichbar.Contains(i),
             }).OrderByDescending(x => x.ertrag).ToList(),
             gewaehlt = new
             {

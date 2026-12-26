@@ -1421,11 +1421,10 @@
         hinausgewachsen und wurde auf ihn zurückgestutzt. Bei „Jedem sein Topf“ steht hier immer eine
         Null – dort bleibt das Geld bei seinem Papier, das ist ja der Vergleichsmaßstab.</small>
       ${r.strategien.some(x => x.ausserKonkurrenz) ? `<small class="hint" style="display:block;margin-bottom:8px">
-        <b>„Außer Konkurrenz“</b> heißt: Diese Umschichtung lag weniger als halb so oft im Markt wie die
-        fleißigste, ihr Ertrag stammt also aus sehr viel weniger Takten. Solche Zahlen schwanken um ein
-        Vielfaches stärker; nähme man einfach die höchste, bekäme man verlässlich die mit dem meisten Zufall
-        darin statt der besten. Sie steht deshalb weiter in der Tabelle, entscheidet aber nichts. Willst du
-        sie trotzdem, wähle sie oben von Hand.</small>` : ''}
+        <b>„Außer Konkurrenz“</b> heißt: steht nur zum Vergleich da und kann nicht gewinnen. Das gilt
+        immer für „Nur der Stärkste“, weil dort alles in einem Papier steckt, und für jede Umschichtung, die weniger
+        als halb so oft im Markt lag wie die fleißigste. Solche Zahlen schwanken am stärksten: Im Lernteil liegen
+        sie deshalb oft vorn, im Prüfteil fallen sie durch.</small>` : ''}
       <small class="hint"><b>„Im Markt“ ist die wichtigste Spalte.</b> Sie sagt, in wie vielen Takten überhaupt
         etwas im Depot lag. Eine Regel, die meist in bar liegt, kann weder gewinnen noch verlieren – in einem
         fallenden Abschnitt gewinnt sie trotzdem, weil Nichtstun dort am wenigsten kostet. Liegen alle Regeln
@@ -1992,8 +1991,8 @@
       ${dr ? `Die drei Abschnitte einzeln: <b>${dr.map(x => proz(x)).join(' · ')}</b>.` : ''}
       ${spreizung > 20
         ? ` <b class="neg">Der Abstand von ${p1(spreizung)} Punkten ist groß</b> – das schöne
-            Gesamtergebnis hängt an einem einzelnen guten Stück. Erwarte im Prüfteil eher die
-            strenge Zahl als die große.`
+            Gesamtergebnis hängt an einem einzelnen guten Stück. Beide Zahlen sagen nicht,
+            was im Prüfteil herauskommt: Dort bleibt nach so vielen Versuchen meist nichts davon übrig.`
         : ' Beide liegen nah beieinander, das Ergebnis trägt also über den ganzen Lernteil.'}</p>
       ${dr ? (() => {
         // Wie unsicher die Zahl wirklich ist, aus den Abschnitten selbst geschätzt: Die Spanne
