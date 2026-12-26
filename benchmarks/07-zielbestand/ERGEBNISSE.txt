@@ -1,0 +1,153 @@
+07 - Altes Schnell-Training gegen neues Verfahren "Zielbestand" (26.12.2026)
+============================================================================
+Das alte Verfahren läuft im echten Code der Website (Alt.cs), Gebühr 5 EUR je Handel, 10.000 EUR Start.
+Regeln des neuen Verfahrens (Neu.cs) vor dem ersten Lauf festgelegt und danach nicht geändert.
+Nachträglich ergänzt wurden nur die Spalten "Median" und "Zeitpunkte".
+
+KURZ:
+ - Die Kaufzeitpunkte des alten Verfahrens sind von Zufall nicht zu unterscheiden
+   (p < 0,05 bei DAX 2,0 %, Krypto 4,5 %, Stundentakt 5,4 % der Läufe; Zufall wären 5 %).
+ - DAX: "halb investiert liegen lassen" schlägt es um 2,8 Punkte je 8 Monate bei gleichem Einbruch.
+ - Das gelernte neue Modell bringt NICHT mehr Ertrag (-0,2), halbiert aber den Einbruch,
+   vor allem weil es nur zu 20 % investiert ist.
+ - Keine Variante schlägt "nur halten" beim Ertrag.
+EINSCHRÄNKUNGEN: heutige DAX-Mitglieder (Pleiten und Absteiger fehlen, das schönt Halten),
+ keine Dividenden, Kauf zum Schlusskurs, Automatik und Korb nicht geprüft, Stundentakt nur ein Abschnitt,
+ mehrere Varianten gleichzeitig verglichen.
+
+######## dax
+40 Papiere, 201577 Tageskerzen
+Abschnitt 12: Prüfung 2026-04-24 bis 2026-12-23, 36793 Proben, Mittel 0.046; -0.002 -0.008 -0.001 -0.006 0.016 0.008 -0.004 0.001 -0.019 0.024
+Abschnitt 11: Prüfung 2025-08-24 bis 2026-04-24, 35437 Proben, Mittel 0.050; -0.002 -0.005 -0.000 -0.009 0.015 0.009 -0.004 0.003 -0.019 0.022
+Abschnitt 10: Prüfung 2024-12-23 bis 2025-08-24, 34114 Proben, Mittel 0.045; -0.002 -0.004 -0.001 -0.011 0.011 0.012 -0.006 0.004 -0.021 0.026
+Abschnitt 9: Prüfung 2024-04-24 bis 2024-12-23, 32751 Proben, Mittel 0.043; -0.000 -0.003 -0.001 -0.012 0.007 0.011 -0.008 0.007 -0.021 0.028
+Abschnitt 8: Prüfung 2023-08-25 bis 2024-04-24, 31392 Proben, Mittel 0.039; -0.001 -0.004 -0.001 -0.011 0.008 0.010 -0.009 0.006 -0.016 0.036
+Abschnitt 7: Prüfung 2022-12-24 bis 2023-08-25, 30032 Proben, Mittel 0.037; -0.000 -0.002 -0.004 -0.013 0.011 0.014 -0.009 -0.001 -0.010 0.037
+Abschnitt 6: Prüfung 2022-04-25 bis 2022-12-24, 28669 Proben, Mittel 0.043; -0.001 0.002 -0.004 -0.015 0.009 0.017 -0.007 0.002 -0.011 0.041
+Abschnitt 5: Prüfung 2021-08-25 bis 2022-04-25, 27350 Proben, Mittel 0.052; 0.001 0.004 -0.004 -0.016 0.009 0.017 -0.008 -0.002 -0.009 0.039
+Abschnitt 4: Prüfung 2020-12-24 bis 2021-08-25, 26094 Proben, Mittel 0.045; -0.000 0.004 -0.003 -0.016 0.010 0.019 -0.008 -0.002 -0.014 0.038
+Abschnitt 3: Prüfung 2020-04-25 bis 2020-12-24, 24771 Proben, Mittel 0.035; 0.001 0.003 -0.003 -0.017 0.014 0.018 -0.014 0.003 -0.016 0.029
+Abschnitt 2: Prüfung 2019-08-26 bis 2020-04-25, 23511 Proben, Mittel 0.047; -0.007 0.003 -0.001 -0.004 0.015 0.014 -0.017 -0.003 -0.008 0.027
+Abschnitt 1: Prüfung 2018-12-25 bis 2019-08-26, 22273 Proben, Mittel 0.044; -0.005 0.006 -0.002 0.003 0.011 0.012 -0.017 -0.001 -0.002 0.029
+461 von 480 Läufen in 146 s
+
+                Ertrag %  Einbruch %  Handel  Gebühr %  investiert %  % im Plus  Median %  Zeitpunkte
+alt Lernteil        32.5        10.2     0.0      0.00           NaN        100      28.1         0.0
+alt                  1.0        11.1    59.7      2.16            48         51       0.2        -3.4
+modell               0.8         5.7     2.5      0.12            20         42       0.0        -0.5
+regel                1.6        11.7    17.9      0.90            49         40      -2.7        -4.9
+schwankung           4.7        18.6     1.7      0.09            83         56       3.8        -0.9
+halten               7.7        22.5     1.0      0.05           100         57       4.8         0.0
+halb halten          3.8        12.1     1.0      0.05            50         57       2.4        -0.0
+
+Ertrag je Abschnitt (Mittel über die Papiere):
+   1 (n=37) alt    3.2  modell    2.3  regel    2.9  schwankung   10.0  halten   12.4  halb halten    6.2
+   2 (n=37) alt   -2.2  modell   -5.6  regel   -5.7  schwankung  -13.2  halten  -12.8  halb halten   -6.4
+   3 (n=37) alt    7.2  modell    6.9  regel    4.4  schwankung   14.4  halten   30.4  halb halten   15.2
+   4 (n=38) alt    3.5  modell    3.1  regel    7.3  schwankung   12.2  halten   14.6  halb halten    7.3
+   5 (n=38) alt   -7.4  modell   -2.7  regel   -6.0  schwankung   -7.3  halten   -7.4  halb halten   -3.7
+   6 (n=38) alt   -0.8  modell   -1.5  regel   -3.8  schwankung   -3.1  halten   -5.1  halb halten   -2.6
+   7 (n=38) alt   -1.4  modell    1.6  regel    1.7  schwankung    7.2  halten    9.4  halb halten    4.7
+   8 (n=39) alt    1.9  modell    0.3  regel    5.5  schwankung   10.7  halten   12.6  halb halten    6.3
+   9 (n=39) alt    0.4  modell    0.8  regel    3.4  schwankung    5.6  halten    8.1  halb halten    4.0
+  10 (n=40) alt    7.8  modell    3.1  regel    9.6  schwankung   14.8  halten   21.8  halb halten   10.9
+  11 (n=40) alt   -3.7  modell   -0.2  regel   -2.2  schwankung   -2.6  halten   -1.7  halb halten   -0.9
+  12 (n=40) alt    3.4  modell    1.6  regel    1.5  schwankung    7.9  halten    9.5  halb halten    4.7
+
+Unterschied im Ertrag, 95-%-Spanne (Bootstrap über Abschnitte):
+  modell      - alt         Ertrag     -0.2  [  -1.6 bis    1.4]  höher in 4 von 12
+  modell      - alt         Einbruch   -5.4  [  -7.4 bis   -3.3]  höher in 1 von 12
+  regel       - alt         Ertrag      0.6  [  -1.0 bis    2.0]  höher in 7 von 12
+  regel       - alt         Einbruch    0.6  [  -0.6 bis    1.6]  höher in 7 von 12
+  schwankung  - alt         Ertrag      3.7  [   0.2 bis    6.6]  höher in 10 von 12
+  schwankung  - alt         Einbruch    7.4  [   5.2 bis   10.6]  höher in 12 von 12
+  alt         - halten      Ertrag     -6.7  [ -11.5 bis   -1.9]  höher in 2 von 12
+  alt         - halten      Einbruch  -11.4  [ -15.2 bis   -8.6]  höher in 0 von 12
+  modell      - halten      Ertrag     -6.9  [ -12.1 bis   -1.7]  höher in 4 von 12
+  modell      - halten      Einbruch  -16.8  [ -19.0 bis  -14.8]  höher in 0 von 12
+  regel       - halten      Ertrag     -6.1  [ -10.9 bis   -1.8]  höher in 3 von 12
+  regel       - halten      Einbruch  -10.8  [ -14.6 bis   -7.8]  höher in 0 von 12
+  modell      - schwankung  Ertrag     -3.9  [  -7.2 bis   -0.3]  höher in 4 von 12
+  modell      - schwankung  Einbruch  -12.8  [ -14.9 bis  -10.8]  höher in 0 von 12
+  alt         - halb halten Ertrag     -2.8  [  -4.5 bis   -1.0]  höher in 2 von 12
+  alt         - halb halten Einbruch   -1.0  [  -2.9 bis    0.5]  höher in 6 von 12
+
+Altes Verfahren gegen Zufallszeitpunkte: p < 0,05 bei 8 von 400 (2.0 %; reiner Zufall wären 5 %)
+
+######## stunde
+40 Papiere, 201577 Tageskerzen
+Abschnitt 1: Prüfung 2026-06-24 bis 2026-12-23, 37118 Proben, Mittel 0.045; -0.002 -0.008 -0.002 -0.005 0.016 0.007 -0.002 0.002 -0.019 0.022
+40 von 40 Läufen in 79 s
+
+                Ertrag %  Einbruch %  Handel  Gebühr %  investiert %  % im Plus  Median %  Zeitpunkte
+alt Lernteil        18.1         8.5     0.0      0.00           NaN         98      15.1         0.0
+alt                 -2.2         8.1    92.5      3.25            31         33      -1.3        -4.7
+modell               2.0         3.6     2.1      0.11            20         70       2.3        -0.1
+regel                1.3        10.0    14.0      0.70            50         43      -0.5        -5.0
+schwankung           8.2        14.0     1.3      0.07            83         73       7.2        -0.1
+halten               8.2        17.9     1.0      0.05           100         73       8.0         0.0
+halb halten          4.1         9.5     1.0      0.05            50         73       4.0        -0.0
+
+Ertrag je Abschnitt (Mittel über die Papiere):
+   1 (n=40) alt   -2.2  modell    2.0  regel    1.3  schwankung    8.2  halten    8.2  halb halten    4.1
+
+Altes Verfahren gegen Zufallszeitpunkte: p < 0,05 bei 2 von 37 (5.4 %; reiner Zufall wären 5 %)
+
+######## krypto
+14 Papiere, 48063 Tageskerzen
+Abschnitt 12: Prüfung 2026-04-24 bis 2026-12-23, 8179 Proben, Mittel 0.076; 0.016 0.033 -0.037 0.022 0.001 -0.019 -0.062 0.055 0.048 0.042
+Abschnitt 11: Prüfung 2025-08-24 bis 2026-04-24, 7494 Proben, Mittel 0.109; 0.017 0.030 -0.046 0.017 0.003 -0.013 -0.063 0.055 0.041 0.007
+Abschnitt 10: Prüfung 2024-12-23 bis 2025-08-24, 6819 Proben, Mittel 0.115; 0.015 0.031 -0.058 0.036 -0.004 0.000 -0.057 0.060 0.040 -0.001
+Abschnitt 9: Prüfung 2024-04-24 bis 2024-12-23, 6135 Proben, Mittel 0.099; 0.019 0.036 -0.073 0.039 0.006 0.009 -0.047 0.045 0.055 0.002
+Abschnitt 8: Prüfung 2023-08-25 bis 2024-04-24, 5450 Proben, Mittel 0.067; 0.017 0.026 -0.069 0.023 0.005 0.008 -0.035 0.063 0.051 0.035
+Abschnitt 7: Prüfung 2022-12-24 bis 2023-08-25, 4775 Proben, Mittel 0.060; 0.019 0.035 -0.068 0.020 0.007 0.021 -0.033 0.072 0.068 0.038
+Abschnitt 6: Prüfung 2022-04-25 bis 2022-12-24, 4091 Proben, Mittel 0.123; 0.027 0.023 -0.066 0.019 -0.002 0.020 -0.042 0.075 0.063 0.013
+Abschnitt 5: Prüfung 2021-08-25 bis 2022-04-25, 3406 Proben, Mittel 0.174; 0.036 0.029 -0.078 0.025 0.009 0.020 -0.054 0.086 0.046 -0.002
+Abschnitt 4: Prüfung 2020-12-24 bis 2021-08-25, 2733 Proben, Mittel 0.098; 0.052 0.033 -0.077 0.047 0.001 0.027 -0.087 -0.005 -0.010 -0.008
+Abschnitt 3: Prüfung 2020-04-25 bis 2020-12-24, 2098 Proben, Mittel 0.017; 0.072 0.034 -0.056 0.037 0.013 -0.003 -0.054 -0.015 -0.003 0.007
+Abschnitt 2: Prüfung 2019-08-26 bis 2020-04-25, 1461 Proben, Mittel 0.084; 0.038 -0.012 0.045 0.008 0.022 0.028 -0.074 0.014 0.027 -0.056
+Abschnitt 1: Prüfung 2018-12-25 bis 2019-08-26, 835 Proben, Mittel -0.032; 0.049 -0.008 -0.020 0.004 0.048 0.115 -0.088 0.048 0.120 0.031
+140 von 168 Läufen in 72 s
+
+                Ertrag %  Einbruch %  Handel  Gebühr %  investiert %  % im Plus  Median %  Zeitpunkte
+alt Lernteil       138.6        21.9     0.0      0.00           NaN        100     112.5         0.0
+alt                  7.2        24.6    91.7      3.46            53         48      -1.2       -37.7
+modell              11.6        20.3    17.5      0.88            30         53       3.3        -5.8
+regel               10.8        11.6     4.0      0.20            17         46      -0.5       -10.3
+schwankung          14.2        17.0     1.9      0.09            30         55       3.4        -8.2
+halten             103.6        48.8     1.0      0.05           100         53       1.5         0.0
+halb halten         51.7        30.3     1.0      0.05            50         53       0.7        -0.1
+
+Ertrag je Abschnitt (Mittel über die Papiere):
+   1 (n= 2) alt   11.2  modell   14.3  regel   18.0  schwankung   43.7  halten  153.5  halb halten   76.7
+   2 (n= 2) alt   19.9  modell  -27.7  regel   -4.2  schwankung  -11.0  halten  -33.3  halb halten  -16.6
+   3 (n=13) alt   29.5  modell   39.9  regel   25.1  schwankung   35.5  halten  135.2  halb halten   67.6
+   4 (n=13) alt   60.3  modell   47.6  regel   62.5  schwankung   64.5  halten  909.7  halb halten  454.6
+   5 (n=13) alt  -22.5  modell  -17.1  regel   -5.8  schwankung   -7.8  halten  -36.7  halb halten  -18.4
+   6 (n=13) alt  -15.7  modell   -2.4  regel   -3.7  schwankung  -14.9  halten  -50.9  halb halten  -25.5
+   7 (n=14) alt    1.8  modell    2.7  regel   -3.4  schwankung   10.9  halten   27.3  halb halten   13.6
+   8 (n=14) alt   19.8  modell   42.8  regel   27.9  schwankung   36.5  halten  119.2  halb halten   59.5
+   9 (n=14) alt   -1.4  modell   36.9  regel   21.8  schwankung   31.1  halten   81.2  halb halten   40.6
+  10 (n=14) alt    8.0  modell   16.6  regel    3.6  schwankung    6.9  halten   13.1  halb halten    6.5
+  11 (n=14) alt  -17.4  modell  -15.2  regel   -5.6  schwankung  -13.1  halten  -41.9  halb halten  -21.0
+  12 (n=14) alt   -6.8  modell    1.0  regel   -7.0  schwankung  -11.6  halten  -33.3  halb halten  -16.7
+
+Unterschied im Ertrag, 95-%-Spanne (Bootstrap über Abschnitte):
+  modell      - alt         Ertrag      4.4  [  -7.6 bis   14.5]  höher in 10 von 12
+  modell      - alt         Einbruch   -4.3  [ -10.8 bis    2.2]  höher in 4 von 12
+  regel       - alt         Ertrag      3.5  [  -3.5 bis    9.9]  höher in 7 von 12
+  regel       - alt         Einbruch  -13.0  [ -17.7 bis   -8.7]  höher in 0 von 12
+  schwankung  - alt         Ertrag      7.0  [  -2.6 bis   15.9]  höher in 9 von 12
+  schwankung  - alt         Einbruch   -7.6  [ -12.3 bis   -3.2]  höher in 2 von 12
+  alt         - halten      Ertrag    -96.4  [-248.4 bis   -0.9]  höher in 5 von 12
+  alt         - halten      Einbruch  -24.3  [ -29.5 bis  -19.3]  höher in 0 von 12
+  modell      - halten      Ertrag    -92.0  [-245.8 bis    2.3]  höher in 6 von 12
+  modell      - halten      Einbruch  -28.6  [ -37.9 bis  -19.6]  höher in 0 von 12
+  regel       - halten      Ertrag    -92.8  [-245.0 bis    2.5]  höher in 5 von 12
+  regel       - halten      Einbruch  -37.2  [ -44.1 bis  -30.5]  höher in 0 von 12
+  modell      - schwankung  Ertrag     -2.6  [ -10.2 bis    4.3]  höher in 6 von 12
+  modell      - schwankung  Einbruch    3.3  [  -3.1 bis    9.3]  höher in 7 von 12
+  alt         - halb halten Ertrag    -44.5  [-114.8 bis   -0.6]  höher in 5 von 12
+  alt         - halb halten Einbruch   -5.7  [ -11.3 bis   -0.8]  höher in 4 von 12
+
+Altes Verfahren gegen Zufallszeitpunkte: p < 0,05 bei 6 von 134 (4.5 %; reiner Zufall wären 5 %)
