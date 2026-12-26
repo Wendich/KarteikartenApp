@@ -343,7 +343,7 @@ public sealed partial class BoersenSpiel
                     // Wer über das Ganze glänzt, aber nur in einem Abschnitt, hat ein glückliches
                     // Stück erwischt und über den Rest gemittelt – genau die Einstellung, die im
                     // Prüfteil durchfällt. Gewertet wird der mittlere der drei Werte.
-                    var st = g.Start * liste[i].Faktor;
+                    var st = g.Start;
                     var d = new double[3];
                     for (var t = 0; t < 3; t++)
                     {
@@ -365,21 +365,12 @@ public sealed partial class BoersenSpiel
         }
         Laufen(grob);
 
-        // Dieselbe Regel wie beim einzelnen Papier (BoersenSpielTraining.StufenStart): Das
-        // Startguthaben WÄCHST mit der Einsatzhöhe mit, aber es SCHRUMPFT nicht mit ihr.
-        //
-        // Nach oben muss es mitwachsen, sonst könnte eine große Stufe gar nicht bezahlt werden und
-        // der Vergleich wäre unfair. Nach unten gibt es keinen solchen Grund: Wer kleinere Stufen
-        // setzt, braucht deswegen nicht weniger Geld auf dem Konto. Hier wurde es trotzdem
-        // geschrumpft, und deshalb stand im Bericht eines Korbs ein Startguthaben wie
-        // „6.614,06 €“, obwohl 10.000 € eingetippt waren – bei jedem Lauf ein anderes, weil der
-        // Faktor jedes Mal ein anderer war.
-        static double KorbStart(double start, double faktor) => faktor <= 1 ? start : start * faktor;
-
+        // Das Startguthaben ist immer das eingestellte, bei jeder Einsatzhöhe. Vorher rechnete
+        // KorbSpielen bei kleinerem Einsatz auch mit weniger Startguthaben, der Bericht aber mit dem vollen:
+        // Bei halber Höhe sah das wie 50 % Verlust aus.
         static double Ertr(KorbGrundlage g, KorbFein f, BoersenKorbLauf.KorbLauf l)
         {
-            var start = KorbStart(g.Start, f.Faktor);
-            return start > 0 ? (l.Endwert / start - 1) * 100 : 0;
+            return g.Start > 0 ? (l.Endwert / g.Start - 1) * 100 : 0;
         }
         // Gewertet wird die schlechtere aus ganzem Lernteil und mittlerem Drittel.
         double Streng((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
@@ -406,10 +397,8 @@ public sealed partial class BoersenSpiel
 
         var spitze = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;
 
-        // Feinsuche: Höhe und Bremsweite enger um den Scheitelpunkt.
+        // Feinsuche: Bremsweite enger um den Scheitelpunkt.
         var feinPlan = new List<KorbFein>();
-        foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
-            feinPlan.Add(spitze with { Faktor = spitze.Faktor * hf, AusFeinsuche = true });
         foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
             feinPlan.Add(spitze with
             {
@@ -465,7 +454,6 @@ public sealed partial class BoersenSpiel
             for (var i = 0; i < punkte; i++)
             {
                 var f = 0.4 + 1.6 * (i + 0.5) / punkte;
-                plan.Add(sp with { Faktor = spitze.Faktor * f, AusFeinsuche = true });
                 plan.Add(sp with
                 {
                     RasterWeite = Math.Round(Math.Clamp(spitze.RasterWeite * f, 0.2, 4), 3),
@@ -604,7 +592,7 @@ public sealed partial class BoersenSpiel
         BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve,
         KorbFein? fein = null) =>
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
-            g.Start * (fein?.Faktor ?? 1), g.Gesamt * (fein?.Faktor ?? 1),
+            g.Start, g.Gesamt * (fein?.Faktor ?? 1),
             fein?.Stufen ?? e.Stufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
             // −1 heißt: die eingestellte. Nur so kann 0 („aus“) ein eigener, suchbarer Wert sein –
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
@@ -678,9 +666,8 @@ public sealed partial class BoersenSpiel
         var verlust = fein.Verlust;
         var verkaufAnteil = fein.VerkaufAnteil;
         // Der Einsatz folgt dem Faktor in beide Richtungen – das ist ja die gesuchte Größe.
-        // Das Startguthaben nur nach oben, siehe KorbStart in der Feinsuche.
+        // Das Startguthaben bleibt das eingestellte.
         gesamt = Math.Round(gesamt * fein.Faktor, 2);
-        start = fein.Faktor <= 1 ? start : Math.Round(start * fein.Faktor, 2);
         var stufenZahl = fein.Stufen;
         teilEinsatz = Math.Max(1, Math.Round(gesamt / papiere.Length / stufenZahl, 2));
         var nichtVergleichbar = wahl.NichtVergleichbar;
@@ -916,7 +903,7 @@ public sealed partial class BoersenSpiel
                 faktor = Math.Round(x.F.Faktor, 3),
                 bremse = x.F.BremsName,
                 verkaufAnteil = x.F.VerkaufAnteil,
-                ertrag = g.Start * x.F.Faktor > 0 ? (x.L.Endwert / (g.Start * x.F.Faktor) - 1) * 100 : 0,
+                ertrag = g.Start > 0 ? (x.L.Endwert / g.Start - 1) * 100 : 0,
                 // Die Zahl, nach der wirklich gewählt wurde: die schlechtere von ganzem Lernteil
                 // und zweiter Hälfte allein.
                 streng = x.Streng,

@@ -219,7 +219,7 @@
 
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
-    ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Einsatzhöhe', 9, 12], ['Rasterweite', 7, 9],
+    ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite', 7, 9],
     ['Gewinnmitnahme', 18, 50], ['Kauffreude', 7, 12], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 7, 8]];
 
   const p1 = x => nf(1, 1).format(x);
@@ -297,20 +297,12 @@
           <label class="field"><span>4. Startguthaben</span>
             <div class="input-row"><input id="trStart" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div></label>
-          <!-- Feld 5 „Wie viel Geld darf er einsetzen?“ ist am 25.12.2026 entfallen. Es war fast
-               immer dieselbe Zahl wie das Startguthaben, und die Einsatzhöhe sucht das Training
-               ohnehin selbst – das Feld war der Anker dieser Suche und sonst nichts. Jetzt ist der
-               Anker Vollgas: Der Einsatz startet beim ganzen Startguthaben, und die Suche darf von
-               dort aus heruntergehen. Verschickt wird er weiterhin, nur eben als start. -->
+<!-- Ein Feld für den Einsatz gibt es nicht: Es gilt immer das ganze Startguthaben, und seit dem
+               26.12.2026 sucht das Training auch keine andere Höhe mehr. Verschickt wird er als start. -->
         </div>
         <small class="hint" style="display:block;margin:-6px 0 8px"><b>Eingesetzt wird das ganze
-          Startguthaben.</b> Wie viel davon wirklich im Markt landet, sucht das Training selbst –
-          es probiert Einsatzhöhen von knapp der Hälfte bis zum Doppelten durch und schreibt den
-          gefundenen Betrag in den Bericht. Ein eigenes Feld dafür gab es bis eben; es war der
-          Startwert dieser Suche und wurde fast immer auf dasselbe gesetzt wie das Startguthaben.
-          <b>Vollgas ist nicht immer das Beste</b> – wer alles im Markt hat, hat nichts mehr für
-          den nächsten Rücksetzer –, aber genau das ist die Frage, die die Suche beantwortet, und
-          sie beantwortet sie besser als eine Zahl von Hand.</small>
+          Startguthaben, verteilt auf die Stufen.</b> Das Training ändert diesen Betrag nicht: In Prozent käme
+          bei jeder Höhe fast dasselbe heraus.</small>
 
         <div class="row2">
           <label class="field"><span>5. Verlustgrenze (Notbremse)</span>
@@ -2095,10 +2087,6 @@
         Zusammen sind es ${money(b.reduce((a, x) => a + x, 0), r.waehrung)} – <b>genauso viel wie bei
         vier gleichen Stufen</b>. Verglichen wurden nur Verteilungen desselben Geldes; sonst gewönne
         immer die, die am meisten in den Markt schiebt, und das wäre keine Erkenntnis.</p>
-      ${r.einsatzGeaendert ? `<p class="muted" style="margin:8px 0 0">Die <b>Höhe</b> hat das Training
-        auch gesucht: Du hattest ${money(r.einsatzVorgabe, r.waehrung)} je Stufe eingetippt, gefunden
-        wurde ${money(r.einsatz, r.waehrung)}. Daran hängt die Gebühr – bei kleinen Stufen frisst eine
-        feste Gebühr jeden kleinen Gewinn, deshalb wurde für jede Höhe eigens neu gelernt.</p>` : ''}
       <p class="muted" style="margin:8px 0 0"><b>Der Agent weiß das später.</b> Bei ihm steht, was die
         nächste Stufe kostet und ob das viel ist; im Tagebuch steht es bei jedem Kauf dazu.</p>
       ${zeilen.length ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">

@@ -681,7 +681,7 @@ public partial class BoersenSpiel
         {
             $"Durchprobiert wurden {zeilen.Length} Rasterzeilen auf dem Lernteil, jede mit allen vier "
             + "Umschichtungen und jede mit der vollen Feinsuche – also zusätzlich sieben Bremsweiten in "
-            + "beiden Formen, sechs Verkaufsanteile, sechs Stufenprofile und neun Einsatzhöhen. Zeitraum, "
+            + "beiden Formen, sechs Verkaufsanteile, sechs Stufenprofile. Zeitraum, "
             + "Takt, Startguthaben und Einsatz blieben, wie du sie eingestellt hast: Die ließe man besser "
             + "nicht suchen, weil dabei immer dasselbe herauskäme – der Zeitraum, in dem der Kurs am besten "
             + "lief, und der volle Einsatz.",

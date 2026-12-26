@@ -974,7 +974,10 @@ public sealed partial class BoersenSpiel
     /// <summary>So viele der besten Zeilen je Jagdrunde bekommen einen Lauf auf der Suchprüfung.</summary>
     private const int JagdProbe = 8;
 
-    private static double[] HoehenFaktoren => BoersenTief.Wahl<double[]>([0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2], [0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2, 2.4]);
+    /// <remarks>Seit dem 26.12.2026 nur noch 1: Eingesetzt wird immer genau der eingestellte Betrag. In Prozent
+    /// ändert die Höhe nichts (Hinweis des Nutzers), nur eine feste Gebühr wiegt bei kleinem Einsatz schwerer.
+    /// Vorher wuchs bei Höhen über 1 auch das Startguthaben mit und wich im Bericht vom eingestellten ab.</remarks>
+    private static readonly double[] HoehenFaktoren = [1];
 
     /// <summary>
     /// Wie weit die Lageklassen gezogen werden (1 = ungefähr gleich volle Klassen). Kleiner heißt
@@ -1018,9 +1021,7 @@ public sealed partial class BoersenSpiel
     /// noch einmal enger abgetastet (±15 % und ±30 %), denn ein grobes Raster trifft das Optimum
     /// fast nie genau – es trifft nur die Gegend.
     ///
-    /// <para>Das Startguthaben wächst mit der Höhe mit: Sonst könnte die doppelte Stufe gar nicht
-    /// viermal ziehen, und das Profil verlöre gegen die kleineren, ohne je ausprobiert worden zu
-    /// sein. Verglichen wird deshalb der <b>Ertrag in Prozent</b>, nicht der Endwert in Euro.</para>
+    /// <para>Die Höhe selbst steht fest, siehe HoehenFaktoren.</para>
     /// </summary>
     private StufenZeile[] TrainingStufenSuche(TrainingGrundlage g, TrainingStellung e,
         BremsZeile[] bremsen, int pause)
@@ -1088,9 +1089,6 @@ public sealed partial class BoersenSpiel
         var basisZeile = basis.First(b => b.Q.Lernfenster == spitze.Q.Lernfenster
             && b.Q.Episoden == spitze.Q.Episoden && Math.Abs(b.VerkaufAnteil - spitze.VerkaufAnteil) < 0.5);
         var profil = BoersenStufen.ProfilOder(spitze.Profil);
-        foreach (var hf in new[] { 0.7, 0.85, 1.15, 1.3 })
-            feinPlan.Add((basisZeile, profil.Id, profil.Name, spitze.Einsatz * hf, spitze.Faktor * hf,
-                spitze.Bremse, true, spitze.Weite, spitze.Stufen, spitze.Mitnahme));
         foreach (var bf in new[] { 0.7, 0.85, 1.15, 1.3 })
         {
             var bremsWeite = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1);
@@ -1212,10 +1210,7 @@ public sealed partial class BoersenSpiel
                 Bremse Br, bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
             for (var i = 0; i < punkte; i++)
             {
-                // Der Faktor läuft über denselben Bereich wie das Grobraster: 0,4 bis 2,0.
                 var f = 0.4 + 1.6 * (i + 0.5) / punkte;
-                plan.Add((bz, pr.Id, pr.Name, spitze.Einsatz * f, spitze.Faktor * f, sp.Bremse, true,
-                    sp.Weite, sp.Stufen, sp.Mitnahme));
                 plan.Add((bz, pr.Id, pr.Name, sp.Einsatz, sp.Faktor,
                     sp.Bremse with
                     {
@@ -1252,7 +1247,7 @@ public sealed partial class BoersenSpiel
             var frist = Math.Max(budget, MindestSekunden);
             double SuchPruef(StufenZeile z)
             {
-                var st = StufenStart(g, z.Faktor);
+                var st = g.Start;
                 var lauf = TrainingSpielen(g.S, g.Kerzen, g.Grenze, g.PruefMitte, z.Q, st,
                     z.Einsatz, z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen,
                     z.VerkaufAnteil, g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
@@ -1283,7 +1278,7 @@ public sealed partial class BoersenSpiel
                         for (var i = 0; i < punkte; i++)
                         {
                             var f = unten + (oben - unten) * (i + 0.5) / punkte;
-                            plan2.Add((bzz, prof.Id, prof.Name, spitze.Einsatz * f, spitze.Faktor * f,
+                            plan2.Add((bzz, prof.Id, prof.Name, sp.Einsatz, sp.Faktor,
                                 sp.Bremse with
                                 {
                                     Prozent = Math.Round(Math.Clamp(spitze.Bremse.Prozent * f, 1, 90), 1),
@@ -1345,7 +1340,7 @@ public sealed partial class BoersenSpiel
         Parallel.For(0, beste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
         {
             var z = beste[i];
-            var st = StufenStart(g, z.Faktor);
+            var st = g.Start;
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Grenze, g.PruefMitte, z.Q, st, z.Einsatz,
                 z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, z.VerkaufAnteil,
                 g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
@@ -1368,7 +1363,6 @@ public sealed partial class BoersenSpiel
 
         var liste = new[]
         {
-            Eine("Einsatzhöhe", z => z.Faktor),
             Eine("Notbremse (Abstand)", z => z.Bremse.Prozent),
             Eine("Rasterweite", z => z.Weite),
             Eine("Stufenzahl", z => z.Stufen),
@@ -1422,13 +1416,10 @@ public sealed partial class BoersenSpiel
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
     {
-        var start = StufenStart(g, z.Faktor);
+        var start = g.Start;
         return start > 0 ? (z.Lauf.Endwert / start - 1) * 100 : 0;
     }
 
-    /// <summary>Das Startguthaben wächst mit der Einsatzhöhe mit, sonst kann die große Stufe nicht ziehen.</summary>
-    private static double StufenStart(TrainingGrundlage g, double faktor) =>
-        faktor <= 1 ? g.Start : g.Start * faktor;
 
     /// <summary>
     /// Die Sturmwarnung: ab welchem Vielfachen der eigenen üblichen Bewegung ein Takt als Sturm
@@ -1478,7 +1469,7 @@ public sealed partial class BoersenSpiel
         {
             var (b, id, name, einsatz, faktor, br, fein, weite, stufenZahl, mn) = plan[i];
             var raster = g.Raster(weite);
-            var start = StufenStart(g, faktor);
+            var start = g.Start;
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
@@ -1639,8 +1630,7 @@ public sealed partial class BoersenSpiel
         var verlust = bremse.Prozent > 0 ? bremse.Prozent : e.Verlust;
         var verkaufAnteil = stufenSieger?.VerkaufAnteil ?? sieger.VerkaufAnteil;
         if (verkaufAnteil <= 0) verkaufAnteil = e.VerkaufAnteil;
-        // Stufenprofil und Höhe. Die Höhe zieht das Startguthaben mit: Sonst könnte die doppelte
-        // Stufe gar nicht viermal ziehen, und der Prüfteil liefe mit anderem Geld als die Suche.
+        // Stufenprofil und Höhe. Startguthaben und Einsatz bleiben immer die eingestellten.
         var profil = stufenSieger?.Profil ?? "gleich";
         var profilName = stufenSieger?.ProfilName ?? BoersenStufen.Profile[0].Name;
         // Die gefundene Rasterweite – und damit das Lageraster, mit dem auch der Prüfteil laufen
@@ -1658,7 +1648,6 @@ public sealed partial class BoersenSpiel
             sturm = (ss.SturmFaktor, ss.SturmRaus, ss.SturmName);
         }
         einsatz = stufenSieger is { } sz ? Math.Round(sz.Einsatz, 2) : einsatz;
-        start = stufenSieger is { } sz2 ? Math.Round(StufenStart(g, sz2.Faktor), 2) : start;
         // Die Zahl für den Lernteil muss zum Sieger gehören, nicht zum Lauf mit der Vorgabe –
         // sonst stünde oben ein Ertrag, den diese Einstellung nie erzielt hat.
         beste = beste with { Lauf = stufenSieger?.Lauf ?? sieger.Lauf };

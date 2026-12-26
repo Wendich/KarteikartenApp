@@ -1150,6 +1150,8 @@ deployen, dann mergen.
   Speicherbereinigung hält die Website nicht an. Höchstens zwei zugleich, weitere warten. `BoersenTief.Wahl(kauf, tief)`
   wählt überall die längere Werteliste. 200 statt 45 Kursbilder (`BoersenGrenzen.Fein`, 1600 statt 360 Lagen); `Fein` muss
   an jedem gespeicherten Modell mitwandern, sonst passt die Tabelle nicht zu den Kursbildern.
+- **Startguthaben und Einsatz im Training** (seit 26.12.2026): immer genau die eingestellten, die Suche ändert sie nicht
+  (`HoehenFaktoren` = nur 1). Vorher wuchs das Startguthaben mit der gesuchten Höhe mit und wich im Bericht ab.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus
