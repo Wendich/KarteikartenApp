@@ -267,7 +267,6 @@ public partial class BoersenSpiel
     /// </summary>
     public async Task<object> TrainingAutomatikAsync(string nutzer, JsonObject d)
     {
-        var uhr = System.Diagnostics.Stopwatch.StartNew();
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.
@@ -441,8 +440,6 @@ public partial class BoersenSpiel
             // Auch die gefundene Stufenzahl – sonst rechnete das Abschlusstraining mit vier,
             // obwohl das Raster eine andere Aufteilung vorn sah.
             ["stufen"] = (double)sieger.Stufen,
-            // Der Regler gilt auch hier: Das Abschlusstraining ist die Suche, die verdichten soll.
-            ["rechenzeit"] = RestZeit(d, uhr),
         };
         FreudeUndQuoteWeiter(d, dNeu);
         if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
@@ -580,14 +577,8 @@ public partial class BoersenSpiel
     /// und Kauffreude. Zeitraum, Takt, Startguthaben und Einsatz kommen unverändert vom Nutzer.
     /// Verändert nichts am Depot.</para>
     /// </summary>
-    /// <summary>Was vom Regler „Wie lange soll gerechnet werden?“ nach dem Raster für das Abschlusstraining bleibt.</summary>
-    private static double RestZeit(JsonObject d, System.Diagnostics.Stopwatch uhr) =>
-        Math.Max(1, Math.Clamp(Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden, MindestSekunden, HoechstSekunden)
-            - uhr.Elapsed.TotalSeconds);
-
     public async Task<object> KorbAutomatikAsync(string nutzer, JsonObject d)
     {
-        var uhr = System.Diagnostics.Stopwatch.StartNew();
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.
@@ -642,10 +633,10 @@ public partial class BoersenSpiel
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
             var r = raster[idx];
-            // Rechenzeit 0: Diese Probe ist eine von rund hundert und darf nicht ins Zeitbudget
-            // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
+            // Voll = false: Diese Probe ist eine von rund hundert und schärft nicht nach.
+            // Verdichtet wird erst die abschließende Suche mit dem Sieger.
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
-                "ausgewogen", 0, Stufen: r.Stufen, Eigen: eigen ?? "",
+                "ausgewogen", false, Stufen: r.Stufen, Eigen: eigen ?? "",
                 FreudeFest: wunsch.FreudeFest, QuoteVon: wunsch.QuoteVon, QuoteBis: wunsch.QuoteBis, ZahlFest: wunsch.ZahlFest, Kurs: wunsch.Kurs ?? 0);
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
@@ -687,7 +678,6 @@ public partial class BoersenSpiel
             // Auch die gefundene Stufenzahl – sonst rechnete das Abschlusstraining mit vier,
             // obwohl das Raster eine andere Aufteilung vorn sah.
             ["stufen"] = (double)sieger.Stufen,
-            ["rechenzeit"] = RestZeit(d, uhr),
         };
         FreudeUndQuoteWeiter(d, dNeu);
         if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();

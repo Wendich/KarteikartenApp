@@ -67,8 +67,8 @@
       </select>
       <small class="muted">Der gemeinsame Lerner sucht eine Regel, die für alle Wertpapiere zugleich gilt.
         Die letzten Monate bleiben beim Lernen und Auswählen verdeckt und werden genau einmal geprüft.
-        Aus dem Formular gelten nur Zeitraum, Takt und Startguthaben; Stufen, Notbremse und
-        Rechenzeit spielen hier keine Rolle.</small></label>` : ''}`;
+        Aus dem Formular gelten nur Zeitraum, Takt und Startguthaben; Stufen und Notbremse
+        spielen hier keine Rolle.</small></label>` : ''}`;
   }
 
   function fortschrittBlock() {
@@ -290,7 +290,7 @@
       <div class="panel-head"><h2>Ganzen Index durchrechnen</h2>
         <span class="muted">Je Wertpapier ein Lerner oder ein gemeinsamer für alle</span></div>
       <p class="muted" style="margin:0 0 10px">Nimmt die Einstellungen aus dem Formular oben
-        (Zeitraum, Takt, Startguthaben, Einsatz, Rechenzeit) und lässt die <b>Automatik</b> damit über
+        (Zeitraum, Takt, Startguthaben, Einsatz) und lässt die <b>Automatik</b> damit über
         jedes Wertpapier des Index laufen. Am Ende steht eine Rangliste. Die Reihe läuft auf dem
         Server weiter, auch wenn du die Seite schließt.</p>
       ${laeuft ? '' : auswahlBlock()}
@@ -321,12 +321,10 @@
 
   /* ───────── Bedienung ───────── */
 
-  /* Wie lange ein einzelnes Papier grob braucht: die eingestellte Rechenzeit, dazu Kursabruf und
-     Prüfteil. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
+  /* Wie lange ein einzelnes Papier grob braucht: Suche, Kursabruf und Prüfteil. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
   function jeStueck() {
     if (art === 'gemeinsam') return 2.5;   // nur Kurse holen, gerechnet wird einmal am Ende
-    const z = Math.max(20, parseInt($('#trZeit')?.value, 10) || 20);
-    return z + 8;
+    return 20;
   }
 
   function schaetzung() {

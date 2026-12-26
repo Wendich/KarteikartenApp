@@ -1174,8 +1174,22 @@ deployen, dann mergen.
   aus je 5 Aktien, zwei Takte: Sie gewann den Lernteil jedes Mal und brachte im Prüfteil −5,5 % (4h, 2 J.) und −7,4 % (Tag, 5 J.). Ohne sie
   −2,8 % und +2,8 %, schlechtester Korb −46 → −21 %. Halten: +1,7 % und +15,0 %. Eine Zwischenprüfung im Lernteil sagte nichts voraus.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
-  so viele Versuche ohne Doppelte, wie in die Rechenzeit passen; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
+  40 Runden ohne Doppelte; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
   `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB.
+- **Starteinstellungen** (Formular beider Trainings, `STAND_FASSUNG` 3): Takt 12 Stunden, 1,5 Jahre, Handelsquote „selten“, Grundstock 50 %,
+  sonst wie bisher. Jede Einstellung einzeln gemessen (Kauftraining, 54 Aktien und Körbe, 4h und Tag), die Sieger an 64 frischen geprüft:
+  12 Stunden gegen 1 Stunde +3,4 (±1,4), frisch +1,2 (±2,2); „selten“ +2,4 (±1,7), frisch +1,5 (±1,1). **Verworfen:** Verlustgrenze 40 %
+  (erst +2,4, frisch −0,2). Ohne klaren Nutzen: Charakter, Stufenzahl fest, Pause aus, Kauffreude aus, Betrag nach Kurs aus, immer alles verkaufen.
+  Nur halten blieb im Schnitt bei jedem Takt vorn. Mischkörbe aus Börsen verschiedener Zeitzonen haben bei 12h zu wenige gemeinsame Takte.
+- **Fassungsvergleich im Tiefentraining** (26 Körbe, 4h, sechs ausgelieferte Fassungen): Kein Rechenschritt ging verloren. „Nur der Stärkste“
+  erlaubt gegen verboten: erste 14 Körbe +6,4 (±3,2), 12 neue +0,1 (±3,7), im Kauftraining schadete er. Derselbe Korb brachte damit je nach
+  Seed +26,9 oder −3,1 %. Einzelne Bestwerte sagen hier nichts.
+- **Grundstock** (Können `grundstock`, nur Körbe, 0–90 %): `BoersenKorbLauf.Spielen(grundstock)` kauft den Anteil im ersten Takt gleich
+  verteilt und verkauft ihn nie; der Lerner sucht und handelt mit dem Rest (`LernerStart`). Warnungen und Fonds beurteilen nur den Lerner.
+  Prüfteil, 24 Körbe: 4h/2 J. 0 % −2,6 · 50 % −0,9 · 75 % +0,3 · nur halten +1,7; Tag/5 J. +5,5 · +8,9 · +12,6 · +15,0.
+- **Warteschlange** (`warteschlange.js`): Ist der Server weg (502, 52x, abgerissene Antwort), wartet sie und stellt den Auftrag bis zu
+  dreimal neu an, statt alle folgenden scheitern zu lassen. Fehler haben „Nochmal“. „Zufällige Aktien“ (`zufallAnstellen` in
+  `training.js`) zieht 1 bis 50 Aktien aus `indizes.json` und stellt je Aktie ein eigenes Training an.
 - **Menge nach Kurs** (Können `kursstufen`, `verkaufsuche`): Kaufbetrag und Verkaufsanteil hängen am Abstand zum Schnitt der letzten
   20 Takte (`BoersenStufen.Abstand/Kursfaktor`). Die Stärken stehen in der Profilkennung: `steigend~kurs20~verk-10`, immer über
   `MitKurs`/`MitVerkauf` bauen. Der Agent merkt sich `KursAbstand`. Den Verkaufsanteil sucht das Training selbst (`VerkaufKreuz`),
@@ -3054,16 +3068,17 @@ Beides wurde gemessen und taugte nichts; bitte nicht wieder einbauen.
 
 Die beiden Hälften des Prüfteils (`TrainingGrundlage.PruefMitte`) werden weiter gerechnet und gezeigt.
 
-### Das Training rechnet nach der Uhr, nicht nach der Liste (neu am 26. Dezember 2026)
+### Das Training rechnet feste 40 Runden, keine einstellbare Zeit (seit dem Abend des 26. Dezember 2026)
 
-Der Regler „Wie lange soll gerechnet werden?“ (`rechenzeit`, 20 s bis 5 min, Tief 15 min) gilt für die **ganze** Rechnung.
-`Nachschaerfzeit` schärft in festen Runden nach, bis `g.Uhr` die Zeit erreicht; mindestens vier Runden. Die Automatik
-zieht die Zeit für ihr Raster ab (`RestZeit`). Vorher war nach 8 oder 10 Runden Schluss, der Regler wirkte also nicht.
-`BoersenFortschritt.ZeitBis` lässt den Balken die Zeit zählen, `Ausduennen` begrenzt den Speicher langer Läufe.
-`Rechenzeit = 0` heißt weiter „gar nicht verdichten“ (innere Proben der Automatik).
+Den Regler „Wie lange soll gerechnet werden?“ (`rechenzeit`) gibt es nicht mehr; ein mitgeschicktes `rechenzeit` wird
+ignoriert. `Nachschaerfrunden` läuft immer `NachRunden` = 40 Runden. Gemessen im Prüfteil gegen die Suche ohne Nachschärfen
+(248 Vergleiche, Kauf und Tief, 4h und Tag, Aktien und Körbe): 4 Runden +0,5 (±0,6), **40 Runden +2,5 (±1,3)**, 200 Runden
+−0,1 (±1,6, nur einzelne Aktien im Kauftraining). Länger rechnen hebt nur noch den Lernteil.
+`TrainingStellung.Voll = false` heißt „gar nicht nachschärfen“ (innere Proben der Automatik).
+`BoersenFortschritt.Teil` lässt den Balken die Runden zählen.
 
-**Seeds** (Können `seeds`): `seed` = „4711“ (nach der Uhr) oder „4711-35“ (genau 35 Runden, dann exakt wiederholbar; darum
-darf die Rundengröße nie vom Tempo abhängen). Ohne Angabe würfelt `SeedLesen` einen. `SeedGebiet`: acht Gebiete aus
+**Seeds** (Können `seeds`): `seed` = „4711“ (40 Runden) oder „4711-35“ (genau 35 Runden). Derselbe Seed ist exakt wiederholbar; darum
+darf die Rundengröße nie vom Tempo abhängen. Ohne Angabe würfelt `SeedLesen` einen. `SeedGebiet`: acht Gebiete aus
 Notbremse × Raster × Stufen, `(seed - 1) % 8`; fünf der zehn Ausgangspunkte bleiben darin. Das Formular stellt auf Wunsch
 mehrere fortlaufende Seeds in die Warteschlange.
 

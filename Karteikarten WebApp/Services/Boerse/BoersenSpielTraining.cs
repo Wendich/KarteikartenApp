@@ -513,14 +513,15 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct TrainingStellung(
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
-        double Rechenzeit = MindestSekunden,
+        // false = eine innere Probe der Automatik: nur die einfache Suche, ohne Nachschärfen
+        bool Voll = true,
         int Stufen = TrainingStufen, double RasterWeite = 1, string Eigen = "",
         bool FreudeFest = false, double QuoteVon = 0, double QuoteBis = 0, bool ZahlFest = false,
         // Betrag nach Kurs: null = ausprobieren, sonst die feste Stärke (0 = aus)
         double? Kurs = 0,
         // Den Verkaufsanteil feiner suchen und vom Kurs abhängig machen
         bool VerkaufSuchen = false,
-        // Startwert des Nachschärfens; Runden > 0 rechnet genau so viele statt nach der Uhr
+        // Startwert des Nachschärfens; Runden > 0 rechnet genau so viele statt der üblichen (NachRunden)
         int Seed = 1, int Runden = 0)
     {
         /// <summary>Die Kauffreuden, die antreten: alle, oder nur die fest eingestellte.</summary>
@@ -691,8 +692,6 @@ public sealed partial class BoersenSpiel
         // positiv: false – die 0 ist hier die Vorgabe und heißt „aus“, kein Tippfehler.
         var pause = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
         var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
-        // Die Rechenzeit gilt für die ganze Rechnung. Unter 20 Sekunden kommt nur, was die Automatik nach ihrem Raster übrig lässt.
-        var rechenzeit = Math.Clamp(Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden, 1, HoechstSekunden);
         // Stufenzahl und Rasterweite sind STARTWERTE, keine Festlegungen: Die Suche probiert
         // weiterhin die ganze Leiter durch. Was der Nutzer hier einträgt, ist der Anker der
         // Sparsamkeitsregel – bei Gleichstand gewinnt sein Wert, nicht irgendein gefundener.
@@ -702,7 +701,7 @@ public sealed partial class BoersenSpiel
             Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) ?? 1, 0.2, 4);
         var (fest, qVon, qBis) = FreudeUndQuote(d);
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
-            rechenzeit, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
+            true, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
             d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf,
             KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf, SeedLesen(d).Seed, SeedLesen(d).Runden);
     }
@@ -1107,36 +1106,33 @@ public sealed partial class BoersenSpiel
     // weil das Gitter das Optimum nicht trifft – lag bei fünf Stützstellen bei 7,7 % und liegt
     // bei neun bei 2,1 % (benchmarks/04-raster.py). Unter rund 7 % lohnt kein feineres Gitter
     // mehr, weil die Messung selbst nicht genauer ist.
-    /// <summary>Die Vorgabe und der kleinste Wert des Schiebereglers „Wie lange soll gerechnet werden?“.</summary>
-    private const double MindestSekunden = 20;
-
-    /// <summary>Die Obergrenze des Schiebereglers: fünf Minuten, im Tiefentraining fünfzehn.</summary>
-    private static double HoechstSekunden => BoersenTief.Wahl(300, 900);
-
     /// <summary>
     /// Nachgeschärft wird von zehn verschiedenen Ausgangspunkten aus statt nur vom Sieger (Wunsch vom 26.12.2026).
     /// </summary>
     private const int NachStarts = 10;
 
     /// <summary>
-    /// Teilt dem Nachschärfen die Zeit ein: Es läuft, bis die eingestellte Rechenzeit seit Beginn um ist.
-    ///
-    /// <para>Bis zum 26.12.2026 war nach festen 8 (Tief: 10) Runden Schluss. Auf diesem Server sind die in wenigen
-    /// Sekunden durch, der Regler änderte also gar nichts.</para>
-    ///
-    /// <para>Vier Runden laufen immer, auch wenn schon die Suche davor die Zeit verbraucht hat. Die Größe der Runden
-    /// ist fest und hängt nicht am Tempo: Nur so ergibt derselbe Seed mit derselben Rundenzahl dasselbe.</para>
+    /// So viele Runden schärft jedes Training nach. Den Regler „Wie lange soll gerechnet werden?“ gibt es seit dem
+    /// 26.12.2026 nicht mehr: Bis etwa 40 Runden wird der Prüfteil im Schnitt etwas besser, 200 Runden brachten nur im
+    /// Lernteil noch etwas (Zahlen in der KI-LANDKARTE.md). Fest heißt auch: Derselbe Seed ergibt immer dasselbe,
+    /// egal wie beschäftigt der Server gerade ist.
     /// </summary>
-    private sealed class Nachschaerfzeit(System.Diagnostics.Stopwatch uhr, double bis, int genau)
+    private const int NachRunden = 40;
+
+    /// <summary>Zählt die Runden des Nachschärfens und meldet sie dem Fortschrittsbalken. Ein alter Seed wie
+    /// „4711-35“ bringt seine eigene Rundenzahl mit.</summary>
+    private sealed class Nachschaerfrunden(string? nutzer, int genau)
     {
+        private readonly int _bis = genau > 0 ? genau : NachRunden;
         public int Runde { get; private set; }
         /// <summary>Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, dann 8 und ab da immer 16.</summary>
         public int Punkte => 1 << Math.Min(Runde, 4);
 
-        /// <summary>Beginnt die nächste Runde; false, wenn die Zeit um oder die verlangte Rundenzahl erreicht ist.</summary>
+        /// <summary>Beginnt die nächste Runde; false, wenn alle durch sind.</summary>
         public bool Weiter()
         {
-            if (genau > 0 ? Runde >= genau : Runde >= 4 && uhr.Elapsed.TotalSeconds >= bis) return false;
+            BoersenFortschritt.Teil(nutzer, (double)Runde / _bis, $"Nachschärfen, Runde {Math.Min(Runde + 1, _bis)} von {_bis}");
+            if (Runde >= _bis) return false;
             Runde++;
             return true;
         }
@@ -1400,12 +1396,9 @@ public sealed partial class BoersenSpiel
         // ein guter, und das Verdichten findet ihn, statt neu zu würfeln.
         var nach = new List<StufenZeile>();
         var scharf = 0;
-        // Rechenzeit 0 heißt ausdrücklich „gar nicht verdichten“. Das ist kein fehlender Wert,
-        // sondern was die Automatik für ihre inneren Proben braucht: Sie ruft diese Suche rund
-        // hundertmal auf, und liefe jede davon ins Zeitbudget, dauerte ein Durchgang das
-        // Hundertfache. Verdichtet wird nur die abschließende Suche.
-        var budget = e.Rechenzeit;
-        if (budget > 0)
+        // Die inneren Proben der Automatik schärfen nicht nach: Sie rufen diese Suche rund hundertmal auf.
+        // Verdichtet wird nur die abschließende Suche.
+        if (e.Voll)
         {
             static object Schluessel(StufenZeile z) => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick,
                 (z.Bremse.Bezug, z.Bremse.Prozent, z.VerkaufAnteil, z.Profil, z.Weite, z.Stufen),
@@ -1467,8 +1460,7 @@ public sealed partial class BoersenSpiel
                 return z;
             }
 
-            var zeit = new Nachschaerfzeit(g.Uhr, budget, e.Runden);
-            if (e.Runden == 0) BoersenFortschritt.ZeitBis(g.Nutzer, budget - g.Uhr.Elapsed.TotalSeconds, "Nachschärfen, bis die eingestellte Zeit um ist");
+            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden);
             while (zeit.Weiter())
             {
                 var (runde, punkte) = (zeit.Runde, zeit.Punkte);

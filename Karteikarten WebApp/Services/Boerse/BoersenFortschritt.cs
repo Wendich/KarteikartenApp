@@ -25,8 +25,9 @@ internal static class BoersenFortschritt
         public string Abschnitt = "";
         public long Beginn;
         public bool Laeuft;
-        /// <summary>Endet der laufende Schritt nach der Uhr, steht hier wann (Unixzeit); sonst 0.</summary>
-        public long ZeitBis;
+        /// <summary>Wie weit der laufende Schritt schon ist (0 bis 1) und seit wann er läuft.</summary>
+        public double Teil;
+        public long TeilSeit;
         /// <summary>Beim Tiefentraining der fertige Stand aus dem Rechenprogramm.</summary>
         public System.Text.Json.Nodes.JsonNode? Fremd;
     }
@@ -62,16 +63,17 @@ internal static class BoersenFortschritt
     {
         if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
         Interlocked.Increment(ref st.Schritt);
-        st.ZeitBis = 0;
+        st.Teil = 0;
         st.Was = was;
     }
 
-    /// <summary>Der laufende Schritt rechnet, bis die eingestellte Zeit um ist; dann zählt der Balken die Zeit.</summary>
-    public static void ZeitBis(string? nutzer, double sekunden, string was)
+    /// <summary>Wie weit der laufende Schritt ist (0 bis 1) – für das Nachschärfen, das den längsten Teil ausmacht.</summary>
+    public static void Teil(string? nutzer, double anteil, string was)
     {
-        if (sekunden < 1 || string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
+        if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
+        if (st.Teil <= 0) st.TeilSeit = Jetzt;
         st.Was = was;
-        st.ZeitBis = Jetzt + (long)Math.Ceiling(sekunden);
+        st.Teil = Math.Clamp(anteil, 0, 1);
     }
 
     /// <summary>
@@ -92,7 +94,7 @@ internal static class BoersenFortschritt
             return;
         }
         st.Schritt = 0;
-        st.ZeitBis = 0;
+        st.Teil = 0;
         st.Gesamt = Math.Max(1, gesamt);
         st.Abschnitt = abschnitt;
         st.Was = abschnitt;
@@ -124,10 +126,10 @@ internal static class BoersenFortschritt
             ? (int)Math.Round((double)dauer / schritt * (st.Gesamt - schritt))
             : -1;
         var prozent = 100.0 * schritt / st.Gesamt;
-        if (st.ZeitBis > 0)
+        if (st.Teil > 0)
         {
-            rest = (int)Math.Max(0, st.ZeitBis - Jetzt);
-            prozent = Math.Max(prozent, Math.Min(99, 100.0 * dauer / Math.Max(1, dauer + rest)));
+            rest = (int)Math.Round((Jetzt - st.TeilSeit) / st.Teil * (1 - st.Teil));
+            prozent += (99 - Math.Min(99, prozent)) * st.Teil;
         }
         return new
         {

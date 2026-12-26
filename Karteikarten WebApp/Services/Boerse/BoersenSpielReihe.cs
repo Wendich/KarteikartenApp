@@ -9,7 +9,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // Index laufen lassen und am Ende eine Rangliste ausgeben.
 //
 // ───── Warum das im Hintergrund läuft und nicht in der Anfrage ─────
-// Ein einzelner Automatik-Lauf braucht je nach Rechenzeit eine halbe bis eine Minute. Der DAX 40
+// Ein einzelner Automatik-Lauf braucht eine halbe bis eine Minute. Der DAX 40
 // sind vierzig davon, der Stoxx 600 sechshundert. Vor der App sitzt ein Cloudflare-Tunnel, der
 // nach 100 Sekunden abbricht (Fehler 524) – eine Reihe könnte also niemals in einer Antwort
 // zurückkommen, auch nicht mit dem Rieseln aus BoerseLang. Deshalb: Die Anfrage startet die Reihe
@@ -152,7 +152,6 @@ public sealed partial class BoersenSpiel
             ["jahre"] = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2,
             ["takt"] = Text(d, "takt") ?? "1d",
             ["takte"] = d["takte"]?.GetValue<bool>() ?? false,
-            ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
             // Müssen mit, sonst rechnet die Reihe mit anderen Werten als ein Einzellauf desselben
             // Papiers – und dann vergleicht man Zahlen, die nicht vergleichbar sind.
             ["stufen"] = Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen,

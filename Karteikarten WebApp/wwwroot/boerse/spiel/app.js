@@ -13,6 +13,8 @@ const TRAINING = TIEF ? 'Tiefentraining' : 'Kauftraining';
 if (TIEF) document.documentElement.classList.add('tief');
 
 // Die Schnittstelle liegt auf BlueprintHub unter /boerse/api (nur angemeldet, siehe Program.cs).
+/// Ein Fehler, der nicht an der Anfrage liegt: Der Server war kurz weg. Die Warteschlange versucht es dann von selbst noch einmal.
+const unterbrochen = text => Object.assign(new Error(text), { unterbrochen: true });
 async function antwortLesen(r) {
   if (r.status === 429) throw new Error('Zu viele Anfragen – bitte kurz warten');
   // 520–527 kommen von Cloudflare, nicht von uns: 524 heißt „die Anwendung hat 100 Sekunden lang
@@ -21,13 +23,14 @@ async function antwortLesen(r) {
   // die Leitung seit dem 25.12.2026 mit Leerzeichen offen (BoerseLang in Program.cs); bleibt
   // trotzdem einer hängen, soll wenigstens dastehen, woran es lag.
   if (r.status >= 520 && r.status <= 527)
-    throw new Error('Die Rechnung hat zu lange gedauert – Cloudflare hat abgebrochen. '
-      + 'Weniger Wertpapiere, kürzerer Zeitraum oder weniger Rechenzeit hilft.');
+    throw unterbrochen('Der Server war nicht erreichbar oder hat zu lange nicht geantwortet – bitte noch einmal versuchen');
   if (r.status === 504 || r.status === 502)
-    throw new Error('Der Server hat zu lange gebraucht oder wurde gerade neu gestartet – bitte noch einmal versuchen');
+    throw unterbrochen('Der Server hat zu lange gebraucht oder wurde gerade neu gestartet – bitte noch einmal versuchen');
   const typ = r.headers.get('Content-Type') || '';
   if (r.redirected || !typ.includes('application/json')) throw new Error('Sitzung abgelaufen – bitte die Seite neu laden und anmelden');
-  const j = await r.json();
+  let j;
+  // Startet der Server mitten in einer Rechnung neu, bricht die Antwort ab und ist kein vollständiges JSON.
+  try { j = await r.json(); } catch { throw unterbrochen('Die Verbindung ist mitten in der Rechnung abgerissen, meist durch einen Neustart des Servers'); }
   // Lange Läufe antworten immer mit 200: Sobald das erste Byte draußen ist, lässt sich der
   // Statuscode nicht mehr ändern. Deshalb zählt hier auch ein error-Feld in einer 200er-Antwort.
   if (!r.ok || (j && typeof j.error === 'string')) throw new Error(j.error || r.statusText);

@@ -357,8 +357,8 @@ public sealed partial class BoersenSpiel
         // Pause: null = wie eingestellt, 0 = keine, -1 = aus den Kursen jedes Papiers.
         var pausenVorher = papiere.Select(x => x.Pause).ToArray();
         int PauseFuer(int p, int? pause) => pause is null ? pausenVorher[p] : pause < 0 ? papiere[p].Analyse.PauseTakte : 0;
-        // Eine Rasterzeile der Korb-Automatik (Rechenzeit 0): Pause und Stufenzahl stehen dort schon im Raster.
-        var voll = e.Rechenzeit > 0;
+        // Eine Rasterzeile der Korb-Automatik (Voll = false): Pause und Stufenzahl stehen dort schon im Raster.
+        var voll = e.Voll;
 
         void Laufen(List<KorbFein> plan)
         {
@@ -515,13 +515,10 @@ public sealed partial class BoersenSpiel
         }
         var scharf = 0;
 
-        // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
-        // Dieselbe Regel wie beim einzelnen Papier (siehe MindestSekunden dort): Die Suche hört
-        // auf, wenn die Zeit um ist, nicht wenn die Liste zu Ende ist – und sie legt das Gitter
-        // über den GANZEN Bereich dichter, statt sich um den bisherigen Sieger zusammenzuziehen.
-        // Warum herum, steht in benchmarks/05-nachschaerfen.py: Das enge Fenster glaubt seinem
-        // ersten Treffer und kommt nie wieder davon los.
-        // 0 heißt „gar nicht verdichten“ – siehe BoersenSpielTraining.cs.
+        // ── Nachschärfen, wie beim einzelnen Papier (NachRunden) ──
+        // Es legt das Gitter über den GANZEN Bereich dichter, statt sich um den bisherigen Sieger
+        // zusammenzuziehen (benchmarks/05-nachschaerfen.py): Das enge Fenster glaubt seinem ersten
+        // Treffer und kommt nie wieder davon los.
         if (voll)
         {
             // Von zehn Ausgangspunkten aus, wie beim einzelnen Papier (NachStarts).
@@ -579,8 +576,7 @@ public sealed partial class BoersenSpiel
                 return f;
             }
 
-            var zeit = new Nachschaerfzeit(g.Uhr, e.Rechenzeit, e.Runden);
-            if (e.Runden == 0) BoersenFortschritt.ZeitBis(g.Nutzer, e.Rechenzeit - g.Uhr.Elapsed.TotalSeconds, "Nachschärfen, bis die eingestellte Zeit um ist");
+            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden);
             while (zeit.Weiter())
             {
                 var (runde, punkte) = (zeit.Runde, zeit.Punkte);
@@ -772,7 +768,7 @@ public sealed partial class BoersenSpiel
         raus = [.. Enumerable.Range(0, laeufe.Length).Where(i => i != besteStrat && (strategien[i].NurStaerkster || laeufe[i].ImMarkt < imMarkt))];
         if (besteStrat != bisher)
             suche = [(fein, laeufe[besteStrat], streng[besteStrat]), .. suche.Where(x => !x.Item1.Equals(fein))];
-        if (e.Rechenzeit > 0) g.Rechnung.Add(("Umschichtungen mit der gefundenen Einstellung", laeufe.Length, laeufe.Length * 4));
+        if (e.Voll) g.Rechnung.Add(("Umschichtungen mit der gefundenen Einstellung", laeufe.Length, laeufe.Length * 4));
         return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus, fein, suche);
     }
 

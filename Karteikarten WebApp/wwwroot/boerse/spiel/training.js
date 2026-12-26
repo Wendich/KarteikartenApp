@@ -13,12 +13,9 @@
 (() => {
   const T = {
     papiere: [{ symbol: 'SOL-USD', name: 'Solana USD' }],
-    // Vorgabe seit dem 25.12.2026: Stundentakt über 1,5 Jahre statt Tagestakt über 2 Jahre.
-    // Der Grund steht bei JAHRE und im Hinweis unter der Taktauswahl – kurz: 2 Jahre im Tagestakt
-    // geben rund 500 Börsentage für 360 Fächer, also weniger als eine Beobachtung je Fach. 1,5
-    // Jahre im Stundentakt geben rund 3000 Takte. Zwei Jahre im Stundentakt gingen nicht: Der
-    // Kursdienst liefert Stundenkerzen nur 700 Tage zurück, und 2 Jahre sind 730.
-    jahre: 1.5, charakter: 'auto', takt: '60m',
+    // Vorgabe seit dem 26.12.2026: 12 Stunden über 1,5 Jahre, dazu Handelsquote „selten“. Gemessen an gut 100
+    // Aktien und Körben, siehe KI-LANDKARTE.md („Starteinstellungen“). Vorher Stundentakt.
+    jahre: 1.5, charakter: 'auto', takt: '12h',
     laeuft: false, ergebnis: null, korb: null,
   };
   /// Das erste (bei einem Papier: das einzige) der gewählten Wertpapiere.
@@ -32,17 +29,13 @@
   // Kursdienst nicht gibt („4 Stunden“, „3 Tage“), setzt der Server aus kleineren Kerzen zusammen
   // (Services/Boerse/BoersenTakt.cs). Noch feinere Zahlen gibt es im Probelauf und beim Antrainieren.
   const TAKTE = [
-    ['60m', '1 Stunde', 'Die Vorgabe, zusammen mit 1,5 Jahren – weil nur so genug Stoff zusammenkommt: '
-      + 'rund 3000 Takte für eine Tabelle mit 360 Marktlagen. Im Tagestakt wären es über zwei Jahre '
-      + 'nur etwa 500, also weniger als eine Beobachtung je Lage, und dann lernt der Agent die '
-      + 'Vergangenheit auswendig, statt etwas zu lernen. ACHTUNG: Der Kursdienst liefert Stundenkerzen '
-      + 'nur rund 700 Tage zurück. Stellst du 2 Jahre oder mehr ein, fällt dieser Takt aus der Suche '
-      + 'heraus und du landest wieder bei Tageskerzen. Dafür wird viel öfter gehandelt, und jeder '
-      + 'Handel kostet Gebühr – prüf unten die Gebühren-Schmerzgrenze.'],
+    ['60m', '1 Stunde', 'Reicht rund 700 Tage zurück; ab 2 Jahren fällt dieser Takt aus der Suche. Hier wird am '
+      + 'häufigsten gehandelt, und jeder Handel kostet Gebühr. Im Vergleich schnitt er schlechter ab als 12 Stunden.'],
     ['4h', '4 Stunden', 'Vier Stundenkerzen zu einer zusammengefasst. Reicht rund zwei Jahre zurück. '
       + 'Deutlich weniger Handel als im Stundentakt, aber immer noch viel mehr als im Tagestakt.'],
-    ['12h', '12 Stunden', 'Zwölf Stundenkerzen zu einer zusammengefasst – etwa zweimal am Tag bei '
-      + 'Kryptowährungen. Reicht rund zwei Jahre zurück.'],
+    ['12h', '12 Stunden', 'Die Vorgabe, zusammen mit 1,5 Jahren: im Vergleich der beste Takt. Zwölf Stundenkerzen zu '
+      + 'einer zusammengefasst, reicht rund zwei Jahre zurück. Für einen Korb aus Aktien verschiedener Börsen, zum '
+      + 'Beispiel deutsch und amerikanisch, nimm 1 Tag: Dort passen die Handelszeiten sonst nicht zusammen.'],
     ['1d', '1 Tag', 'So lernt der Agent auch im laufenden Spiel. Beliebig weit zurück. Empfohlen.'],
     ['2d', '2 Tage', 'Je zwei Tageskerzen zu einer zusammengefasst: halb so viele Entscheidungen, '
       + 'halb so viele Gebühren. Beliebig weit zurück.'],
@@ -58,7 +51,6 @@
     takt: T.takt === 'eigen' ? taktEigen() : T.takt,
     takte: !!$('#trTakteSuchen')?.checked,
     ...geldFelder(), ...handelFelder(),
-    rechenzeit: rechenzeit(),
     // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
     // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
     rasterWeite: rasterWert(),
@@ -121,7 +113,6 @@
      Der Server nimmt Stunden nur ganzzahlig („3h“), weil er sie dann aus Stundenkerzen bündeln
      kann. Halbe Stunden muss er aus Viertelstundenkerzen bauen, und die heißen dort in Minuten
      („90m“). Beides rechnet diese Funktion um, damit der Nutzer schlicht „1,5“ eintippen kann. */
-  /// Die eingestellte Rechenzeit in Sekunden. 20 ist die Vorgabe und zugleich die Untergrenze.
   /* Nach dem Rechnen ans Ergebnis springen. Der Bericht ist lang, und bis eben musste man nach
      einem fertigen Lauf erst an Verlauf, Automatik-Tafel und Erklärblöcken vorbeiscrollen, ehe die
      Zahl kam, auf die man gewartet hat. 'start' statt 'center', damit die Überschrift oben steht. */
@@ -248,11 +239,6 @@
     return Number.isFinite(v) && v > 0 ? Math.min(4, Math.max(0.2, v)) : 1;
   }
 
-  function rechenzeit() {
-    const v = parseInt($('#trZeit')?.value, 10);
-    return Number.isFinite(v) ? Math.min(TIEF ? 900 : 300, Math.max(20, v)) : 20;
-  }
-
   /* Takte wie „4d“ oder „7h“ stehen nicht in der festen Liste, kommen aber mit übernommenen Fonds
      herein. Der Server rechnet sie; hier bekommen sie einen eigenen Knopf (siehe waehlen). */
   const taktBekannt = t => TAKTE.some(x => x[0] === t);
@@ -300,7 +286,7 @@
     [100, 'immer dabei – kaufen, solange er nicht verkaufen will'],
   ];
   /* Handelsquote: Käufe plus Verkäufe je 100 Takte, [von, bis], 0 bei „bis“ = nach oben offen. */
-  const QUOTEN = [['egal', 'egal – es zählt nur das Ergebnis', 0, 0], ['selten', 'selten – höchstens 5 je 100 Takte', 0, 5],
+  const QUOTEN = [['egal', 'egal – es zählt nur das Ergebnis', 0, 0], ['selten', 'selten – höchstens 5 je 100 Takte (Vorgabe)', 0, 5],
     ['mittel', 'mittel – 5 bis 15 je 100 Takte', 5, 15], ['oft', 'oft – 15 bis 30 je 100 Takte', 15, 30],
     ['sehroft', 'sehr oft – mindestens 30 je 100 Takte', 30, 0], ['eigen', 'eigene Spanne', 0, 0]];
   /* 1,5 Jahre ist am 25.12.2026 dazugekommen, und zwar aus einem handfesten Grund: Der
@@ -315,7 +301,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Versuche', 'je nach Zeit', 'je nach Zeit']];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden', 40, 40]];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -465,7 +451,7 @@
               Gemessen in Anteilen der Spanne dieser Lage, also unabhängig von Papier und Takt.
               <b>Verkaufen behält immer Vorrang.</b></small></label>
           ${kann('handelsquote') ? `<label class="field"><span>Handelsquote: Wie oft soll er handeln?</span>
-            <select id="trQuote">${QUOTEN.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
+            <select id="trQuote">${QUOTEN.map(([w, n]) => `<option value="${w}"${w === 'selten' ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
             <div class="input-row" id="trQuoteEigen" style="display:none;margin-top:6px">
               <input id="trQuoteVon" type="text" inputmode="decimal" value="5"><span class="unit">bis</span>
               <input id="trQuoteBis" type="text" inputmode="decimal" value="15"><span class="unit">je 100 Takte</span></div>
@@ -490,6 +476,15 @@
         </div>
         <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
           Werten.</small>
+        <div class="row2" style="margin-top:8px">
+          <label class="field"><span>Zufällige Aktien: wie viele?</span>
+            <input id="trZufallZahl" type="number" min="1" max="50" step="1" value="5"></label>
+          <label class="field"><span>Aus welcher Liste?</span>
+            <select id="trZufallListe"><option value="dax">DAX 40</option></select></label>
+        </div>
+        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button></div>
+        <small class="hint">Jede gezogene Aktie bekommt ein eigenes Training mit den Einstellungen von oben. Deine Auswahl in Feld 1
+          bleibt, wie sie ist.</small>
         <div class="row2">
           <label class="field"><span>Rasterweite</span>
             <input id="trRaster" type="number" min="0.2" max="4" step="0.05" value="1">
@@ -497,18 +492,13 @@
               liegen dort, wo dieses Papier sie selbst hinlegt. Kleiner heißt feiner, größer
               gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
         </div>
-        <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
-          <input id="trZeit" type="range" min="20" max="${TIEF ? 900 : 300}" step="10" value="${TIEF ? 120 : 20}">
-          <small class="hint" id="trZeitInfo"></small>
-          <small class="muted">Gilt für die ganze Rechnung. Nach der festen Suche schärft das Training von zehn
-            Voreinstellungen aus nach, bis die Zeit um ist. Bei vielen Aktien kann schon die feste Suche länger dauern.</small></label>
         ${kann('seeds') ? `<div class="row2" style="margin-top:8px">
           <label class="field"><span>Seed</span>
             <div class="input-row"><input id="trSeed" type="text" maxlength="16" placeholder="leer = jedes Mal ein neuer">
               <button type="button" class="btn ghost small" id="trSeedLeer">Leeren</button></div>
             <small class="muted">Der Seed legt fest, wo das Training zusätzlich sucht. Es gibt acht Gebiete. Trägst du den
               vollen Seed eines Ergebnisses ein, zum Beispiel <b>4711-35</b>, kommt bei gleichen Einstellungen und Kursen dasselbe heraus.
-              Die Zahl hinter dem Strich sind die Runden; die eingestellte Zeit gilt dann nicht.</small></label>
+              Die Zahl hinter dem Strich sind die Runden des Nachschärfens.</small></label>
           <label class="field"><span>Seeds je Klick in die Warteschlange</span>
             <input id="trSeedZahl" type="number" min="1" max="24" step="1" value="1" style="max-width:6em">
             <small class="muted">Bei 8 kommt jedes Gebiet einmal dran.</small></label>
@@ -544,15 +534,13 @@
           Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
       </form>
     </div>
-    <div id="trSchlange"></div>
     <div id="trAnalyseErgebnis"></div>
     <div id="trErgebnis"></div>
-    <!-- Der Verlauf steht UNTER dem Ergebnis: Er ist der Rückblick auf frühere Läufe, und wer
-         gerade eben gerechnet hat, will zuerst die neue Zahl sehen, nicht die alten. -->
+    <!-- Massenabfertigung über einen ganzen Index (reihe.js) -->
+    <div id="trReihe"></div>
+    <!-- Ganz unten auf Wunsch des Nutzers: erst der Verlauf, darunter die Warteschlange. -->
     <div id="trVerlauf"></div>
-    <!-- Massenabfertigung über einen ganzen Index (reihe.js). Steht ganz unten: Sie ist der
-         grobe Rundumschlag, nicht die tägliche Arbeit. -->
-    <div id="trReihe"></div>`;
+    <div id="trSchlange"></div>`;
 
     if (window.risikoEinbauen && !TIEF) window.risikoEinbauen();   // Umschalter „Bestand nach Risiko“ (risiko.js)
     // Erst den letzten Stand zurückholen, dann zeichnen – sonst zeichnete waehlen() die
@@ -637,7 +625,6 @@
     $$('#trJahre .chip').forEach(b => b.onclick = () => { T.jahre = +b.dataset.j; waehlen(); });
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     if ($('#trTaktEigen')) $('#trTaktEigen').oninput = waehlen;
-    if ($('#trZeit')) $('#trZeit').oninput = waehlen;
 
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
@@ -659,6 +646,8 @@
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
     schlangeBauen();
     $('#trReihen').onclick = () => anstellen(false);
+    zufallListen();
+    $('#trZufall').onclick = zufallAnstellen;
     if ($('#trSeedLeer')) $('#trSeedLeer').onclick = () => { $('#trSeed').value = ''; };
     if ($('#trReihenAuto')) $('#trReihenAuto').onclick = () => anstellen(true);
     if ($('#trTakteSuchen')) $('#trTakteSuchen').onchange = waehlen;
@@ -689,7 +678,7 @@
     if (!$('#trQuote')) return;
     // Ein gemerktes Formular von früher kennt „auto“ noch nicht; ohne das bliebe das Feld leer und hieße „fest 0“.
     if (!$('#trKaufFreude').value) $('#trKaufFreude').value = 'auto';
-    if (!$('#trQuote').value) $('#trQuote').value = 'egal';
+    if (!$('#trQuote').value) $('#trQuote').value = 'selten';
     $('#trQuoteEigen').style.display = $('#trQuote').value === 'eigen' ? '' : 'none';
   }
   function quoteBlock(r) {
@@ -804,8 +793,8 @@
      andere sind; eine alte Zahl über einem neuen Formular wäre schlimmer als gar keine. */
   const STAND_SCHLUESSEL = TIEF ? 'bh-tief-stand' : 'bh-training-stand';
   /// Hochzählen, wenn eine neue Vorgabe auch bei Leuten ankommen soll, die schon einen
-  /// gespeicherten Stand haben. 2 = Stundentakt über 1,5 Jahre (25.12.2026).
-  const STAND_FASSUNG = 2;
+  /// gespeicherten Stand haben. 3 = 12 Stunden über 1,5 Jahre und Handelsquote „selten“ (26.12.2026).
+  const STAND_FASSUNG = 3;
 
   function standSichern() {
     try {
@@ -837,20 +826,16 @@
         .map(x => ({ symbol: x.symbol, name: typeof x.name === 'string' && x.name ? x.name : x.symbol }));
       if (sauber.length) T.papiere = sauber;
     }
-    /* ── Einmalige Umstellung auf die neue Vorgabe (25.12.2026) ──
-       Takt und Zeitraum werden aus einem alten Stand NICHT übernommen. Sonst bekäme niemand die
-       neue Vorgabe zu sehen, der das Kauftraining schon einmal benutzt hat – und das sind
-       genau die, bei denen bisher 2 Jahre im Tagestakt stand und deshalb weniger als eine
-       Beobachtung je Marktlage herauskam. Die Wertpapierauswahl und alle übrigen Felder bleiben
-       erhalten; nur diese zwei werden einmal zurückgesetzt. Danach merkt sich der Stand sie
-       wieder wie gewohnt, weil er dann die neue Fassungsnummer trägt. */
+    /* Einmalige Umstellung auf die neue Vorgabe: Takt, Zeitraum und Handelsquote werden aus einem alten Stand
+       nicht übernommen, sonst bekäme sie niemand zu sehen, der das Training schon benutzt hat. Alles andere
+       bleibt, und danach merkt sich der Stand auch diese drei wieder. */
     const neueFassung = v.fassung === STAND_FASSUNG;
     if (neueFassung && typeof v.jahre === 'number' && v.jahre > 0 && v.jahre <= 10) T.jahre = v.jahre;
     if (neueFassung && typeof v.takt === 'string' && v.takt) T.takt = v.takt;
     if (typeof v.charakter === 'string' && v.charakter) T.charakter = v.charakter;
     if (v.felder && typeof v.felder === 'object') {
       for (const [id, wert] of Object.entries(v.felder)) {
-        if (!/^tr[A-Za-z]+$/.test(id)) continue;
+        if (!/^tr[A-Za-z]+$/.test(id) || (!neueFassung && id === 'trQuote')) continue;
         const el = $('#' + id);
         if (!el) continue;
         if (el.type === 'checkbox') el.checked = !!wert;
@@ -932,13 +917,6 @@
     }
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
-    if ($('#trZeitInfo')) {
-      const z = rechenzeit();
-      $('#trZeitInfo').textContent = z < 60
-        ? `${z} Sekunden${z <= 20 ? ' – das Mindeste.' : '.'}`
-        : `${nf(0, 1).format(z / 60)} Minuten`
-          + (z >= 180 ? ' – sehr gründlich, und für die Automatik entsprechend lang.' : '.');
-    }
     $('#trTaktInfo').textContent = T.takt === 'eigen'
       ? `Daraus wird: ${taktWort(taktEigen())}`
       : (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
@@ -1231,7 +1209,7 @@
     const body = {
       ...(korb ? { symbole: T.papiere.map(x => x.symbol) } : { symbol: erstes().symbol }),
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-      ...geldFelder(), ...handelFelder(), rechenzeit: rechenzeit(), rasterWeite: rasterWert(),
+      ...geldFelder(), ...handelFelder(), rasterWeite: rasterWert(),
       ...(seedWert() ? { seed: seedWert() } : {}),
       ...(korb && kann('grundstock') ? { grundstock: grundstock() } : {}),
     };
@@ -1277,13 +1255,61 @@
       },
     });
   }
-  function anstellen(auto) {
-    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+  /* ───────── Zufällige Aktien ─────────
+     Gezogen wird aus indizes.json, derselben Liste wie bei der Massenabfertigung. */
+  let indexListen = null;
+  async function indizesHolen() {
+    if (!indexListen) {
+      const r = await fetch('indizes.json', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('Die Aktienlisten sind gerade nicht erreichbar');
+      indexListen = (await r.json()).indizes;
+    }
+    return indexListen;
+  }
+  async function zufallListen() {
+    const wahl = $('#trZufallListe');
+    let gemerkt = 'dax';
+    try { gemerkt = JSON.parse(localStorage.getItem(STAND_SCHLUESSEL) || '{}').felder?.trZufallListe || 'dax'; } catch { /* dann DAX */ }
+    try {
+      const alle = await indizesHolen();
+      wahl.innerHTML = '<option value="alle">Alle Listen zusammen</option>' + alle.map(i =>
+        `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+      wahl.value = gemerkt === 'alle' || alle.some(i => i.id === gemerkt) ? gemerkt : 'dax';
+    } catch { /* bleibt beim DAX; der Knopf meldet den Fehler */ }
+  }
+  async function zufallAnstellen() {
+    const knopf = $('#trZufall'), id = $('#trZufallListe').value;
+    const zahl = Math.min(50, Math.max(1, Math.round(parseNum($('#trZufallZahl').value) || 1)));
+    $('#trZufallZahl').value = zahl;
+    knopf.disabled = true;
+    try {
+      const alle = await indizesHolen();
+      // Manche Aktie steht in mehreren Listen: je Kürzel nur einmal in den Topf.
+      const topf = [...new Map(alle.filter(i => id === 'alle' || i.id === id).flatMap(i => i.werte)).entries()];
+      for (let i = topf.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [topf[i], topf[j]] = [topf[j], topf[i]]; }
+      const gezogen = topf.slice(0, zahl), vorher = T.papiere;
+      let drin = 0;
+      try {
+        // Die Anfrage liest das Formular; für jeden Eintrag steht dort kurz nur die gezogene Aktie.
+        for (const [symbol, name] of gezogen) {
+          T.papiere = [{ symbol, name: name || symbol }];
+          if (!anstellen(false, true)) break;
+          drin++;
+        }
+      } finally { T.papiere = vorher; }
+      if (drin) toast('In der Warteschlange', `${drin} zufällige Aktie${drin === 1 ? '' : 'n'}: ${gezogen.slice(0, drin).map(x => x[1] || x[0]).join(', ')}`, 'ok');
+    } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); }
+    finally { knopf.disabled = false; }
+  }
+
+  /// true, wenn alles in der Schlange steht. „still“ lässt die Einzelmeldungen weg.
+  function anstellen(auto, still = false) {
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return false; }
     const q = anfrage(auto), b = q.body;
     const takt = q.auto && b.takte ? 'Takt wird gesucht' : 'Takt ' + ((TAKTE.find(x => x[0] === b.takt) || [])[1] || taktName(b.takt));
     // Mehrere Seeds: fortlaufende Zahlen, denn benachbarte Seeds suchen in verschiedenen Gebieten.
     const zahl = $('#trSeedZahl') ? Math.min(24, Math.max(1, Math.round(parseNum($('#trSeedZahl').value) || 1))) : 1;
-    if (seedWert() && !/^\d{1,9}(-\d{1,5})?$/.test(seedWert())) { toast('Der Seed muss eine Zahl sein', 'Zum Beispiel 4711', 'err'); return; }
+    if (seedWert() && !/^\d{1,9}(-\d{1,5})?$/.test(seedWert())) { toast('Der Seed muss eine Zahl sein', 'Zum Beispiel 4711', 'err'); return false; }
     const erster = parseInt(seedWert(), 10) || 1 + Math.floor(Math.random() * 900000);
     for (let i = 0; i < zahl; i++) {
       const seed = zahl === 1 && seedWert() ? seedWert() : String(erster + i);
@@ -1292,8 +1318,9 @@
       text: [auto ? 'Automatik' : 'Training', takt, `${nf(0, 1).format(b.jahre)} Jahre`, `${b.stufen} Stufen`,
         ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`]),
         ...(b.grundstock > 0 ? [`Grundstock ${nf(0, 1).format(b.grundstock)} %`] : []),
-        ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }) === false) break;
+        ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }, still) === false) return false;
     }
+    return true;
   }
 
   async function starten() {

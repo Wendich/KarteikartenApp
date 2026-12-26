@@ -11,7 +11,7 @@
 window.warteschlange = o => {
   const MAX = 50;
   const voll = new Map();              // id → ganzes Ergebnis, nur im Arbeitsspeicher
-  let liste = [], an = true, laufend = 0;
+  let liste = [], an = true, laufend = 0, serverWeg = false;
   const prozent = new Map();           // id → Fortschritt
   try {
     const v = JSON.parse(sessionStorage.getItem(o.schluessel) || '[]');
@@ -26,16 +26,16 @@ window.warteschlange = o => {
   function zeichnen() {
     sichern();
     if (!liste.length) { o.ziel.innerHTML = ''; return; }
-    const STAND = { wartet: () => '<span class="muted">wartet</span>', fehler: e => `<span class="neg">${esc(e.kurz)}</span>`,
+    const STAND = { wartet: () => `<span class="muted">${serverWeg ? 'wartet auf den Server' : 'wartet'}</span>`, fehler: e => `<span class="neg">${esc(e.kurz)}</span>`,
       laeuft: e => `<b>rechnet …${prozent.has(e.id) ? ` ${nf(0).format(prozent.get(e.id))} %` : ''}</b>`,
       fertig: e => `<span class="${e.gut ? 'pos' : ''}">${esc(e.kurz)}</span>` };
     o.ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Warteschlange</h2><span class="muted">${wartend()} ${wartend() === 1 ? 'wartet' : 'warten'} · ${
-        liste.filter(e => e.stand === 'fertig').length} fertig${an ? '' : ' · angehalten'}</span></div>
+        liste.filter(e => e.stand === 'fertig').length} fertig${an ? serverWeg ? ' · wartet auf den Server' : '' : ' · angehalten'}</span></div>
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th>Einstellung</th><th>Stand</th><th></th></tr>
         ${liste.map(e => `<tr><td><b>${esc(e.name)}</b></td><td class="muted" style="white-space:normal">${esc(e.text)}</td>
           <td data-stand="${esc(e.id)}" style="white-space:normal">${STAND[e.stand](e)}</td>
-          <td class="r">${voll.has(e.id) ? `<button type="button" class="btn ghost small" data-zeig="${esc(e.id)}">Ansehen</button> ` : ''}${
+          <td class="r">${voll.has(e.id) ? `<button type="button" class="btn ghost small" data-zeig="${esc(e.id)}">Ansehen</button> ` : ''}${e.stand === 'fehler' ? `<button type="button" class="btn ghost small" data-neu="${esc(e.id)}">Nochmal</button> ` : ''}${
             e.stand === 'laeuft' ? '' : `<button type="button" class="btn ghost small" data-weg="${esc(e.id)}" aria-label="${esc(e.name)} aus der Warteschlange nehmen">✕</button>`}</td></tr>`).join('')}
       </table></div>
       <div class="btns links" style="margin-top:10px">
@@ -44,6 +44,10 @@ window.warteschlange = o => {
       <small class="hint" style="display:block;margin-top:8px">Diese Seite muss offen bleiben. Je mehr Rechnungen, desto eher sieht
         eine davon nur durch Glück gut aus.</small></div>`;
     o.ziel.querySelectorAll('[data-zeig]').forEach(b => b.onclick = () => o.zeigen(voll.get(b.dataset.zeig), liste.find(e => e.id === b.dataset.zeig)));
+    o.ziel.querySelectorAll('[data-neu]').forEach(b => b.onclick = () => {
+      const e = liste.find(x => x.id === b.dataset.neu);
+      if (e) { e.stand = 'wartet'; e.versuche = 0; zeichnen(); weiter(); }
+    });
     o.ziel.querySelectorAll('[data-weg]').forEach(b => b.onclick = () => { liste = liste.filter(e => e.id !== b.dataset.weg); voll.delete(b.dataset.weg); zeichnen(); });
     o.ziel.querySelectorAll('[data-tun]').forEach(b => b.onclick = () => {
       if (b.dataset.tun === 'an') { an = !an; zeichnen(); weiter(); return; }
@@ -56,7 +60,21 @@ window.warteschlange = o => {
   function weiter() {
     // Läuft gerade eine von Hand gestartete Rechnung, wartet die Schlange, bis sie fertig ist.
     if (an && !laufend && wartend() && !o.frei()) { setTimeout(weiter, 1000); return; }
-    while (an && laufend < (o.gleichzeitig || 1) && wartend()) rechnen(liste.find(x => x.stand === 'wartet'));
+    while (an && !serverWeg && laufend < (o.gleichzeitig || 1) && wartend()) rechnen(liste.find(x => x.stand === 'wartet'));
+  }
+
+  /// Hält die Schlange an, bis der Server wieder antwortet, höchstens fünf Minuten.
+  async function warten() {
+    if (serverWeg) return;
+    serverWeg = true;
+    toast('Server gerade nicht erreichbar', 'Die Warteschlange macht von selbst weiter, sobald er wieder da ist.', 'err');
+    for (let i = 0; i < 100; i++) {
+      await new Promise(f => setTimeout(f, 3000));
+      try { await api.get('/api/state'); break; } catch { /* noch nicht da */ }
+    }
+    serverWeg = false;
+    zeichnen();
+    weiter();
   }
 
   async function rechnen(e) {
@@ -76,7 +94,13 @@ window.warteschlange = o => {
       const k = o.kurz(r);
       e.stand = 'fertig'; e.kurz = k.text; e.gut = k.gut;
       voll.set(e.id, r);
-    } catch (f) { e.stand = 'fehler'; e.kurz = f.message; }
+    } catch (f) {
+      // Neustart des Servers: Der Auftrag kommt noch einmal dran, statt mit allen folgenden verloren zu gehen.
+      const weg = f.unterbrochen || f instanceof TypeError;
+      e.versuche = (e.versuche || 0) + 1;
+      if (weg && e.versuche < 4) { e.stand = 'wartet'; warten(); }
+      else { e.stand = 'fehler'; e.kurz = f.message; }
+    }
     clearInterval(uhr);
     laufend--;
     if (!laufend) o.sperren(false);
@@ -88,10 +112,10 @@ window.warteschlange = o => {
   zeichnen();
   return {
     /// Eine Rechnung hinten anstellen: { name, text, anfrage }
-    dazu(e) {
+    dazu(e, still = false) {
       if (liste.length >= MAX) { toast('Warteschlange voll', `Mehr als ${MAX} Einträge gehen nicht – erst fertige entfernen.`, 'err'); return false; }
       liste.push({ ...e, id: Math.random().toString(36).slice(2, 12) || 'a', stand: 'wartet' });
-      toast('In der Warteschlange', `${e.name}: ${e.text}`, 'ok');
+      if (!still) toast('In der Warteschlange', `${e.name}: ${e.text}`, 'ok');
       zeichnen();
       weiter();
     },
