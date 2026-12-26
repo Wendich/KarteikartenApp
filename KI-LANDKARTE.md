@@ -1329,7 +1329,8 @@ deployen, dann mergen.
   wirklich auseinanderliegt: Wochenenden bei Kryptowährung neben Aktie und die paar Feiertage. Die
   Fehlermeldung nennt jetzt zusätzlich **das Papier mit der kürzesten Reihe**, statt den Nutzer
   blind probieren zu lassen.
-- **Verlauf im Kauftraining** (`training.js`, `verlauf*`, seit 25.12.2026): Jede gerechnete
+- **Verlauf im Kauftraining** (`training.js`, `verlauf*`, seit 25.12.2026): Steht im Ergebnis unter dem Lernteil
+  (`#trVerlaufPlatz`, `verlaufEinordnen`), ohne Ergebnis über der Warteschlange. Jede gerechnete
   Runde – einzeln wie Korb – landet in einer Liste unter dem Formular, neueste oben, mit
   Wertsteigerung des Prüfteils, „nur halten“ im selben Zeitraum und dem Unterschied in
   Prozentpunkten (klein darunter der geschönte Lernteil). „Werte laden“ legt die Einstellungen

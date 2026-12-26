@@ -538,7 +538,7 @@
     <div id="trErgebnis"></div>
     <!-- Massenabfertigung über einen ganzen Index (reihe.js) -->
     <div id="trReihe"></div>
-    <!-- Ganz unten auf Wunsch des Nutzers: erst der Verlauf, darunter die Warteschlange. -->
+    <!-- Der Verlauf wandert unter den Lernteil, sobald ein Ergebnis dasteht (verlaufEinordnen). Ganz unten die Warteschlange. -->
     <div id="trVerlauf"></div>
     <div id="trSchlange"></div>`;
 
@@ -1434,6 +1434,8 @@
         `Die ersten ${nf(0).format(r.takteLernen)} gemeinsamen Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt
          wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
          <b>doppelt geschönt</b>.`, um(r.lern))}
+
+      <div id="trVerlaufPlatz"></div>
 
       ${grundstockBlock(r)}
 
@@ -2372,6 +2374,8 @@
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
          ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von vielen sieht immer gut aus.`)}
 
+      <div id="trVerlaufPlatz"></div>
+
       ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
       <div class="probe-kopf" style="margin-top:14px">
@@ -2693,15 +2697,15 @@
     return `<tr>
       <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
         e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
-      <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
-        ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`
+      <td title="${esc(namen.join(', '))}"><b>${esc(namen[0] || '–')}</b>${namen.length > 1
+        ? `<br><span class="muted">+ ${esc(e.papiere.slice(1).map(x => x.symbol).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
       <td class="muted">${esc(e.taktName || e.takt || '')}<br>${dt(e.von, false)}–${dt(e.bis, false)}</td>
-      <td class="r ${klasse(e.pruef.ertrag)}"><b>${proz(e.pruef.ertrag)}</b><br>
+      <td class="r ${klasse(e.pruef.ertrag)}" data-t="Wertsteigerung"><b>${proz(e.pruef.ertrag)}</b><br>
         <span class="muted">Lernteil ${proz(e.lern.ertrag)}</span></td>
-      <td class="r ${klasse(e.pruef.haltenErtrag)}">${proz(e.pruef.haltenErtrag)}<br>
+      <td class="r ${klasse(e.pruef.haltenErtrag)}" data-t="Nur halten">${proz(e.pruef.haltenErtrag)}<br>
         <span class="muted">Lernteil ${proz(e.lern.haltenErtrag)}</span></td>
-      <td class="r ${klasse(unterschied)}"><b>${proz(unterschied)}</b><br>
+      <td class="r ${klasse(unterschied)}" data-t="Unterschied"><b>${proz(unterschied)}</b><br>
         <span class="muted">Prozentpunkte</span></td>
       <td class="r"><button type="button" class="btn ghost small" data-vl="${i}">Werte laden</button>
         <button type="button" class="btn ghost small" data-vw="${i}" title="Diese Zeile löschen">✕</button></td>
@@ -2727,8 +2731,23 @@
     return paare;
   }
 
+  /* Der Verlauf steht im Ergebnis direkt unter dem Lernteil, ohne Ergebnis über der Warteschlange. Jedes neue
+     Ergebnis überschreibt #trErgebnis und nähme den Kasten mit; der Beobachter setzt ihn sofort wieder ein. */
+  let vlKasten = null;
+  function verlaufEinordnen() {
+    if (!vlKasten) {
+      vlKasten = $('#trVerlauf');
+      if (!vlKasten) return;
+      new MutationObserver(verlaufEinordnen).observe($('#trErgebnis'), { childList: true });
+    }
+    const platz = $('#trVerlaufPlatz');
+    if (platz) { if (vlKasten.parentNode !== platz) platz.append(vlKasten); }
+    else if (vlKasten.nextElementSibling !== $('#trSchlange')) $('#trSchlange').before(vlKasten);
+  }
+
   function verlaufZeichnen() {
-    const ziel = $('#trVerlauf');
+    verlaufEinordnen();
+    const ziel = vlKasten;
     if (!ziel) return;
     if (!verlauf.length) { ziel.innerHTML = ''; return; }
     const zeilen = verlaufGeordnet();
@@ -2756,8 +2775,8 @@
         <button type="button" class="btn ghost small${vlNurPositive ? ' gewaehlt' : ''}"
           data-vp="1" title="Nur Läufe mit positivem Prüfteil">Nur positive</button>
       </div>
-      <div class="table-wrap"><table class="tbl">
-        <tr><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
+      <div class="table-wrap vl-liste"><table class="tbl vl">
+        <tr class="vl-kopf"><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
           <th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th></th></tr>
         ${zeilen.map(z => verlaufZeile(z.e, z.i)).join('')}
       </table></div>

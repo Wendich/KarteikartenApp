@@ -324,6 +324,28 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 #v-training form .field { margin-bottom: 14px; }
 #v-training .btns { margin-top: 4px; }
 #v-training .tbl tr.gewaehlt { background: var(--panel2); font-weight: 600; }
+/* Verlauf: feste Spaltenbreiten und Umbruch, damit rechts nichts abgeschnitten wird */
+.tbl.vl { table-layout: fixed; }
+.tbl.vl th, .tbl.vl td { white-space: normal; overflow-wrap: anywhere; padding: 8px 7px; vertical-align: top; }
+.tbl.vl th { overflow-wrap: normal; font-size: 10.5px; letter-spacing: 0; }
+.tbl.vl td { font-size: 13px; }
+.tbl.vl td .muted { font-size: 12px; }
+.tbl.vl th:nth-child(1) { width: 21%; }
+.tbl.vl th:nth-child(2) { width: 17%; }
+.tbl.vl th:nth-child(3) { width: 14%; }
+.tbl.vl th:nth-child(7) { width: 12%; }
+.tbl.vl .btn { white-space: normal; padding: 4px 7px; margin: 0 0 4px; }
+.vl-liste { max-height: 520px; overflow-y: auto; }
+#trVerlaufPlatz { margin: 16px 0; }
+@media (max-width: 760px) {
+  .tbl.vl, .tbl.vl tbody { display: block; }
+  .tbl.vl .vl-kopf { display: none; }
+  .tbl.vl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--border); padding: 6px 0; }
+  .tbl.vl td { border: 0; padding: 4px; }
+  .tbl.vl td:nth-child(-n+3), .tbl.vl td:last-child { grid-column: 1 / -1; }
+  .tbl.vl td[data-t] { text-align: left; }
+  .tbl.vl td[data-t]::before { content: attr(data-t); display: block; font-size: 11px; color: var(--muted); }
+}
 #v-training .probe-h3 { margin: 20px 0 10px; font-size: 15px; }
 #v-training .search-box { position: relative; }
 
