@@ -301,7 +301,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden', 40, 40]];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 40, 40]];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -1297,7 +1297,7 @@
           drin++;
         }
       } finally { T.papiere = vorher; }
-      if (drin) toast('In der Warteschlange', `${drin} zufällige Aktie${drin === 1 ? '' : 'n'}: ${gezogen.slice(0, drin).map(x => x[1] || x[0]).join(', ')}`, 'ok');
+      if (drin) toast('In der Warteschlange', `${drin} zufällige Aktie${drin === 1 ? '' : 'n'}: ${gezogen.slice(0, Math.min(drin, 6)).map(x => x[1] || x[0]).join(', ')}${drin > 6 ? ` und ${drin - 6} weitere` : ''}`, 'ok');
     } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); }
     finally { knopf.disabled = false; }
   }
@@ -1334,7 +1334,7 @@
     // über dem neuen Ergebnis.
     if ($('#trAnalyseErgebnis')) $('#trAnalyseErgebnis').innerHTML = '';
     balkenAn('#trErgebnis', `Das Training läuft – es sucht `
-      + 'und schärft danach von zehn Voreinstellungen aus nach.');
+      + 'so lange, bis eine Einstellung das Halten im Lernteil schlägt, und schärft dort weiter nach. Das kann einige Minuten dauern.');
     try {
       const q = anfrage(false);
       const r = await api.post(q.pfad, q.body);
@@ -1364,7 +1364,7 @@
     $('#trAnalyseErgebnis').innerHTML = '';
     balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
-      + `gegeneinander an. Danach schärft es von zehn Voreinstellungen aus nach.`);
+      + `gegeneinander an. Es sucht, bis eine Einstellung das Halten im Lernteil schlägt, und schärft dort weiter nach. Das kann einige Minuten dauern.`);
     try {
       const q = anfrage(false);
       const r = await api.post(q.pfad, q.body);
@@ -2032,7 +2032,15 @@
     const dr = a.drittel && a.drittel.length === 3 ? a.drittel : null;
     const sch = a.schritte || [], summe = k => sch.reduce((n, x) => n + x[k], 0);
     const takte = r.takteLernen || 0;
-    return `${a.seed ? `<div class="probe-kopf" style="margin-top:12px"><b>Seed ${esc(a.seed)}</b>
+    const plus = a.plus ? `<div class="probe-kopf" style="margin-top:12px"><b>${a.plus.erreicht
+      ? `Halten im Lernteil geschlagen${a.plus.ab > 0 ? `, nach ${nf(0).format(a.plus.ab)} Suchrunden` : ', schon in der Grundsuche'}`
+      : 'Halten im Lernteil nicht geschlagen'}</b>
+      <p class="muted" style="margin:6px 0 0">${a.plus.erreicht
+        ? `Danach hat das Training noch ${nf(0).format(a.plus.runden - a.plus.ab)} Runden nur von solchen Einstellungen aus weitergesucht.`
+        : `Auch nach ${nf(0).format(a.plus.runden)} Runden gab es keine solche Einstellung. Bei diesem Papier war Halten im Lernteil die bessere Wahl.`}
+        Es zählt nur, wer im ganzen Lernteil und in mindestens zwei seiner drei Drittel vorn liegt. <b>Der Prüfteil bleibt dabei zu:</b>
+        Suchte das Training so lange, bis auch er im Plus steht, wäre die Zahl keine Prüfung mehr.</p></div>` : '';
+    return `${plus}${a.seed ? `<div class="probe-kopf" style="margin-top:12px"><b>Seed ${esc(a.seed)}</b>
       <button type="button" class="btn ghost small" onclick="document.getElementById('trSeed').value='${esc(a.seed)}'">Ins Formular eintragen</button>
       <p class="muted" style="margin:6px 0 0">Sein Gebiet: ${esc(a.seedGebiet)}. Dort sucht die Hälfte des Nachschärfens, die andere Hälfte sucht überall.
         Vergleichst du mehrere Seeds, liegt der beste auch durch Glück vorn.</p></div>` : ''}${sch.length ? `<div class="probe-kopf" style="margin-top:12px">

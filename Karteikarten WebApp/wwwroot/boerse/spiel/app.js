@@ -81,9 +81,12 @@ const typeName = o => {
 
 /* ───────── Toasts ───────── */
 function toast(title, body = '', kind = '') {
+  // Der Rahmen des Tiefentrainings reicht unten aus dem Bild. Dort säße die Meldung unsichtbar oder angeschnitten,
+  // deshalb zeigt sie die Hauptseite.
+  if (TIEF && typeof window.parent.toast === 'function') { window.parent.toast(title, body, kind); return; }
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  el.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  el.innerHTML = `<b>${esc(title)}</b><span>${esc(body)}</span>`;
   $('#toasts').appendChild(el);
   setTimeout(() => el.remove(), kind === 'err' ? 8000 : 6000);
 }

@@ -1174,7 +1174,7 @@ deployen, dann mergen.
   aus je 5 Aktien, zwei Takte: Sie gewann den Lernteil jedes Mal und brachte im Prüfteil −5,5 % (4h, 2 J.) und −7,4 % (Tag, 5 J.). Ohne sie
   −2,8 % und +2,8 %, schlechtester Korb −46 → −21 %. Halten: +1,7 % und +15,0 %. Eine Zwischenprüfung im Lernteil sagte nichts voraus.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
-  40 Runden ohne Doppelte; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
+  Runden ohne Doppelte (Regel: „Suchen, bis das Halten geschlagen ist“); einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
   `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB.
 - **Starteinstellungen** (Formular beider Trainings, `STAND_FASSUNG` 3): Takt 12 Stunden, 1,5 Jahre, Handelsquote „selten“, Grundstock 50 %,
   sonst wie bisher. Jede Einstellung einzeln gemessen (Kauftraining, 54 Aktien und Körbe, 4h und Tag), die Sieger an 64 frischen geprüft:
@@ -3069,16 +3069,31 @@ Beides wurde gemessen und taugte nichts; bitte nicht wieder einbauen.
 
 Die beiden Hälften des Prüfteils (`TrainingGrundlage.PruefMitte`) werden weiter gerechnet und gezeigt.
 
+### Suchen, bis das Halten geschlagen ist (Wunsch des Nutzers, seit dem 27. Dezember 2026)
+
+Beide Trainings, Aktie und Korb. „Im Plus“ (`Plus`, `StufenZeile.Vorsprung`, im Korb `vorsprung`) heißt: Endwert über dem Halten im
+ganzen Lernteil **und** in mindestens zwei seiner drei Drittel. `Nachschaerfrunden` sucht bis zu `SuchRunden` = 400 Runden, bis es
+so eine Einstellung gibt, und dann noch `NachRunden` = 40 Runden nur von solchen aus (`Beginnen`, `Bester`). Gibt es welche, gewinnt eine davon.
+Ergebnis: `auswahl.plus` (erreicht, ab, runden). Runden zählen, nie Zeit, sonst wären Seeds nicht wiederholbar.
+
+**Der Prüfteil darf nie Teil der Abbruchbedingung werden**, sonst ist seine Zahl keine Prüfung mehr. Er kann weiter unter dem Halten liegen.
+
+Gemessen im Prüfteil gegen die festen 40 Runden: Kauftraining **+3,1 (±1,3)**, 125 Vergleiche; Tief +1,5 (±1,4), 64. Der Gewinn
+kommt fast ganz von einzelnen Aktien im Tagestakt (+8,4 ±3,9), Körbe rund 0. 200 statt 40 Runden nach dem Plus: +0,4 (±1,3) und −1,9 (±2,6),
+deshalb bleibt es bei 40. Halten war im Tagestakt weiterhin besser (einzeln 18,9 gegen 11,5 %, Körbe 15,0 gegen 4,9 %).
+
+**Meldungen im Tiefentraining** zeigt die Hauptseite (`toast` in app.js): Der Rahmen reicht unten aus dem Bild.
+
 ### Das Training rechnet feste 40 Runden, keine einstellbare Zeit (seit dem Abend des 26. Dezember 2026)
 
 Den Regler „Wie lange soll gerechnet werden?“ (`rechenzeit`) gibt es nicht mehr; ein mitgeschicktes `rechenzeit` wird
-ignoriert. `Nachschaerfrunden` läuft immer `NachRunden` = 40 Runden. Gemessen im Prüfteil gegen die Suche ohne Nachschärfen
+ignoriert. Seit dem 27. Dezember 2026 gelten die 40 Runden ab dem Plus, siehe oben. Gemessen im Prüfteil gegen die Suche ohne Nachschärfen
 (248 Vergleiche, Kauf und Tief, 4h und Tag, Aktien und Körbe): 4 Runden +0,5 (±0,6), **40 Runden +2,5 (±1,3)**, 200 Runden
 −0,1 (±1,6, nur einzelne Aktien im Kauftraining). Länger rechnen hebt nur noch den Lernteil.
 `TrainingStellung.Voll = false` heißt „gar nicht nachschärfen“ (innere Proben der Automatik).
 `BoersenFortschritt.Teil` lässt den Balken die Runden zählen.
 
-**Seeds** (Können `seeds`): `seed` = „4711“ (40 Runden) oder „4711-35“ (genau 35 Runden). Derselbe Seed ist exakt wiederholbar; darum
+**Seeds** (Können `seeds`): `seed` = „4711“ (Rundenzahl nach der Regel oben) oder „4711-35“ (genau 35 Runden). Derselbe Seed ist exakt wiederholbar; darum
 darf die Rundengröße nie vom Tempo abhängen. Ohne Angabe würfelt `SeedLesen` einen. `SeedGebiet`: acht Gebiete aus
 Notbremse × Raster × Stufen, `(seed - 1) % 8`; fünf der zehn Ausgangspunkte bleiben darin. Das Formular stellt auf Wunsch
 mehrere fortlaufende Seeds in die Warteschlange.

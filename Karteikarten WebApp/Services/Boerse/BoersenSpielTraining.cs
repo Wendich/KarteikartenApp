@@ -796,6 +796,8 @@ public sealed partial class BoersenSpiel
         /// <summary>Läuft seit dem Beginn der Rechnung – daran misst das Nachschärfen, wie viel Zeit noch bleibt.</summary>
         /// <summary>„Seed-Runden“ des Nachschärfens und das Gebiet dazu.</summary>
         public (string Seed, string Gebiet) Seed { get; set; }
+        /// <summary>Ob das Halten im Lernteil geschlagen wurde, nach wie vielen Runden, und wie viele es insgesamt waren.</summary>
+        public (bool Erreicht, int Ab, int Runden) Plus { get; set; }
         /// <summary>Die Haltedauer aus dem ersten Suchschritt.</summary>
         public int Halten { get; set; }
         public System.Diagnostics.Stopwatch Uhr { get; } = System.Diagnostics.Stopwatch.StartNew();
@@ -1111,28 +1113,37 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private const int NachStarts = 10;
 
-    /// <summary>
-    /// So viele Runden schärft jedes Training nach. Den Regler „Wie lange soll gerechnet werden?“ gibt es seit dem
-    /// 26.12.2026 nicht mehr: Bis etwa 40 Runden wird der Prüfteil im Schnitt etwas besser, 200 Runden brachten nur im
-    /// Lernteil noch etwas (Zahlen in der KI-LANDKARTE.md). Fest heißt auch: Derselbe Seed ergibt immer dasselbe,
-    /// egal wie beschäftigt der Server gerade ist.
-    /// </summary>
+    /// <summary>So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt.</summary>
     private const int NachRunden = 40;
 
-    /// <summary>Zählt die Runden des Nachschärfens und meldet sie dem Fortschrittsbalken. Ein alter Seed wie
-    /// „4711-35“ bringt seine eigene Rundenzahl mit.</summary>
+    /// <summary>So viele Runden wird höchstens nach einer Einstellung gesucht, die das Halten schlägt. Manche Papiere
+    /// steigen im Lernteil so gleichmäßig, dass es keine gibt; ohne Grenze liefe die Rechnung dann ewig.</summary>
+    private const int SuchRunden = 400;
+
+    /// <summary>
+    /// Die Regel „suchen, bis der Unterschied zum Halten im Plus ist, dann dort weiterschärfen“ (Wunsch vom 27.12.2026).
+    /// Zählt die Runden und meldet sie dem Fortschrittsbalken. Ein alter Seed wie „4711-35“ bringt seine eigene
+    /// Rundenzahl mit. Die Zeit spielt keine Rolle: Nur so ergibt derselbe Seed immer dasselbe.
+    /// </summary>
     private sealed class Nachschaerfrunden(string? nutzer, int genau)
     {
-        private readonly int _bis = genau > 0 ? genau : NachRunden;
         public int Runde { get; private set; }
+        /// <summary>Nach so vielen Runden war das Plus erreicht; -1 = noch nicht.</summary>
+        public int PlusAb { get; private set; } = -1;
+        public bool ImPlus => PlusAb >= 0;
+        public void PlusErreicht() => PlusAb = Runde;
+        private int Bis => genau > 0 ? genau : ImPlus ? PlusAb + NachRunden : SuchRunden;
+
         /// <summary>Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, dann 8 und ab da immer 16.</summary>
         public int Punkte => 1 << Math.Min(Runde, 4);
 
         /// <summary>Beginnt die nächste Runde; false, wenn alle durch sind.</summary>
         public bool Weiter()
         {
-            BoersenFortschritt.Teil(nutzer, (double)Runde / _bis, $"Nachschärfen, Runde {Math.Min(Runde + 1, _bis)} von {_bis}");
-            if (Runde >= _bis) return false;
+            BoersenFortschritt.Teil(nutzer, (double)Runde / Bis, ImPlus
+                ? $"Besser als Halten, weiter nachschärfen, Runde {Math.Min(Runde - PlusAb + 1, Bis - PlusAb)} von {Bis - PlusAb}"
+                : $"Suche, bis das Halten geschlagen ist, Runde {Math.Min(Runde + 1, Bis)} von höchstens {Bis}");
+            if (Runde >= Bis) return false;
             Runde++;
             return true;
         }
@@ -1198,7 +1209,9 @@ public sealed partial class BoersenSpiel
         /// <summary>Der mittlere der drei Drittel-Erträge – die Zahl, nach der ausgewählt wird.</summary>
         double Hinten = 0,
         /// <summary>Alle drei Drittel einzeln, damit die Streuung sichtbar wird.</summary>
-        double[]? Drittel = null);
+        double[]? Drittel = null,
+        /// <summary>Vorsprung vor dem Halten, streng: der kleinere aus ganzem Lernteil und mittlerem Drittel.</summary>
+        double Vorsprung = 0);
 
     /// <summary>
     /// Schritt 2c: über den besten Bremszeilen jedes Stufenprofil in jeder Höhe. Danach eine
@@ -1253,6 +1266,8 @@ public sealed partial class BoersenSpiel
         // Stellschraube.
         StufenZeile Sieger(IReadOnlyList<StufenZeile> aus) =>
             BoersenWahl.WaehlenOhneReisswolf(aus, z => Streng(z, g), z => Abw(z, e), Reiss);
+        // Schlägt das Halten im ganzen Lernteil und in mindestens zwei seiner drei Drittel.
+        static bool Plus(StufenZeile z) => z.Vorsprung > 0 && !Reiss(z);
 
         var grobAlle = new List<StufenZeile>(GrobRaster(g, e, pause, basis, alleMitnahmen: true));
         foreach (var kfg in e.Freuden(KaufFreuden).Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
@@ -1416,12 +1431,33 @@ public sealed partial class BoersenSpiel
             var gut = sauber.Length > 0 ? sauber : passend;
             var gebiet = SeedGebiet.Zu(e.Seed, gut.Select(z => z.Bremse.Prozent), e.Zahlen(StufenZahlen).Length > 1);
             bool Drin(StufenZeile z) => gebiet.Drin(z.Bremse.Prozent, z.Weite, z.Stufen);
-            var starts = Starts([.. gut], NachStarts / 2);
-            var frei = starts.Count;
-            if (gut.Where(Drin).ToArray() is { Length: > 0 } drin)
-                starts.AddRange(Starts(drin, NachStarts / 2).Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
-            var gruppen = starts.Select(x => new List<StufenZeile> { x.Zeile }).ToArray();
-            var versuche = new int[starts.Count];
+            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden);
+            if (gut.Any(Plus)) zeit.PlusErreicht();
+            List<(StufenZeile Zeile, string Name)> starts = [];
+            List<StufenZeile>[] gruppen = [];
+            int[] versuche = [];
+            var frei = 0;
+            Beginnen([.. gut.Where(z => zeit.ImPlus ? Plus(z) : true)]);
+
+            // Legt die Ausgangspunkte fest: am Anfang und noch einmal, sobald das Halten geschlagen ist.
+            void Beginnen(StufenZeile[] aus)
+            {
+                Startpunkte();
+                starts = Starts(aus, NachStarts / 2);
+                frei = starts.Count;
+                if (aus.Where(Drin).ToArray() is { Length: > 0 } drin)
+                    starts.AddRange(Starts(drin, NachStarts / 2).Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
+                gruppen = [.. starts.Select(x => new List<StufenZeile> { x.Zeile })];
+                versuche = new int[starts.Count];
+            }
+            void Startpunkte()
+            {
+                for (var k = 0; k < starts.Count; k++)
+                    if (versuche[k] > 0) g.Startpunkte.Add((starts[k].Name, Streng(starts[k].Zeile, g), Streng(Bester(gruppen[k]), g), versuche[k]));
+            }
+            // Ist das Halten geschlagen, wird nur noch von Einstellungen aus weitergesucht, die das auch schaffen.
+            StufenZeile Bester(List<StufenZeile> gruppe) => Sieger(e.Nah(gruppe, QuoteVon) is var nah && zeit.ImPlus
+                && nah.Where(Plus).ToArray() is { Length: > 0 } plus ? plus : nah);
 
             var freuden = e.Freuden(KaufFreuden);
             var zahlen = e.Zahlen(StufenZahlen);
@@ -1460,7 +1496,6 @@ public sealed partial class BoersenSpiel
                 return z;
             }
 
-            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden);
             while (zeit.Weiter())
             {
                 var (runde, punkte) = (zeit.Runde, zeit.Punkte);
@@ -1469,7 +1504,7 @@ public sealed partial class BoersenSpiel
                 {
                     // Jeder Ausgangspunkt hat seinen eigenen Sieger. Nähmen alle den gemeinsamen, liefen
                     // nach der ersten Runde wieder alle auf denselben Fleck.
-                    var sp = BoersenWahl.WaehlenOhneReisswolf(e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+                    var sp = Bester(gruppen[k]);
                     var ziel = plan.Count + 3 * punkte;
                     void Dazu(StufenZeile z)
                     {
@@ -1502,12 +1537,16 @@ public sealed partial class BoersenSpiel
                 foreach (var gr in gruppen) Ausduennen(gr, 40_000, Reiss, z => e.Fern(QuoteVon(z)), z => Streng(z, g));
                 // Nicht nach jeder Runde: Was die nächste wieder braucht, soll sie nicht neu lernen.
                 if (runde % 4 == 0) g.Aufraeumen(stand);
+                if (!zeit.ImPlus && e.Nah([.. bisher, .. nach], QuoteVon).Where(Plus).ToArray() is { Length: > 0 } da)
+                {
+                    zeit.PlusErreicht();
+                    Beginnen(da);
+                }
             }
             g.Aufraeumen(stand);
             g.Seed = ($"{e.Seed}-{zeit.Runde}", gebiet.Name);
-            for (var k = 0; k < starts.Count; k++)
-                g.Startpunkte.Add((starts[k].Name, Streng(starts[k].Zeile, g), Streng(BoersenWahl.WaehlenOhneReisswolf(
-                    e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss), g), versuche[k]));
+            Startpunkte();
+            g.Plus = (zeit.ImPlus, Math.Max(0, zeit.PlusAb), zeit.Runde);
         }
 
         // Jede Einstellung läuft viermal: einmal über den ganzen Lernteil und einmal über jedes Drittel.
@@ -1522,7 +1561,10 @@ public sealed partial class BoersenSpiel
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
 
         var alle = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Concat(nach).ToArray();
-        var gewinner = Sieger(e.Nah(alle, QuoteVon));
+        var antretend = e.Nah(alle, QuoteVon);
+        var gewinner = Sieger(e.Voll && antretend.Where(Plus).ToArray() is { Length: > 0 } imPlus ? imPlus : antretend);
+        // Bei „selten handeln“ kann die beste Zeile aus einer früheren Runde stammen; g.Plus sagt, was der Sieger wirklich schafft.
+        g.Plus = g.Plus with { Erreicht = Plus(gewinner) };
         // Angezeigt nach der strengen Zahl, Gewinner zuerst – sonst erklärte die Liste die Wahl
         // nicht, sondern widerspräche ihr.
         return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
@@ -1697,7 +1739,7 @@ public sealed partial class BoersenSpiel
             // Kandidaten machen den Lernteil besser und den Prüfteil schlechter; mehr Prüfung je
             // Kandidat macht das Gegenteil.
             var spanne = g.Grenze - g.Beginn;
-            var drittel = new double[3];
+            var (drittel, vor) = (new double[3], new double[3]);
             for (var t = 0; t < 3; t++)
             {
                 var von = g.Beginn + spanne * t / 3;
@@ -1707,11 +1749,13 @@ public sealed partial class BoersenSpiel
                     pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
                     mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
                 drittel[t] = start > 0 ? (d.Endwert / start - 1) * 100 : 0;
+                vor[t] = start > 0 ? (d.Endwert - d.Halten) / start * 100 : 0;
             }
             zeilen[i] = new StufenZeile(b.Gedaechtnis, b.Q, br, b.VerkaufAnteil, id, name, einsatz, faktor, lauf, fein,
                 weite, stufenZahl, mn, pause, e.KaufFreude, halten,
                 sturm.Faktor, sturm.Raus, sturm.Name ?? "keine",
-                BoersenWahl.Mittlerer(drittel[0], drittel[1], drittel[2]), drittel);
+                BoersenWahl.Mittlerer(drittel[0], drittel[1], drittel[2]), drittel,
+                BoersenWahl.Streng(start > 0 ? (lauf.Endwert - lauf.Halten) / start * 100 : 0, vor[0], vor[1], vor[2]));
         });
         return zeilen;
     }
@@ -2081,6 +2125,7 @@ public sealed partial class BoersenSpiel
                 schritte = Rechenschritte([.. g.Rechnung.Take(1), ("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
                     ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung.Skip(1)]),
                 seed = g.Seed.Seed, seedGebiet = g.Seed.Gebiet,
+                plus = new { erreicht = g.Plus.Erreicht, ab = g.Plus.Ab, runden = g.Plus.Runden },
                 startpunkte = StartpunkteZeigen(g.Startpunkte),
                 bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(

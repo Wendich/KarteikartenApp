@@ -177,6 +177,10 @@ html.vollbild main { max-width: none; }
 .toast.ok { border-left-color: var(--green); }
 .toast.err { border-left-color: var(--red); }
 .toast b { display: block; margin-bottom: 2px; }
+/* Viele Aktien in einer Meldung: umbrechen und nach vier Zeilen kürzen, nie aus dem Bild laufen */
+.toasts { max-height: calc(100vh - 40px); max-width: calc(100vw - 40px); justify-content: flex-end; }
+.toast { min-width: min(280px, 100%); overflow-wrap: anywhere; flex-shrink: 0; }
+.toast span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes tin { from { transform: translateY(10px); opacity: 0; } }
 
 /* Marktübersicht: Krypto, Stufe 1–3, Tops & Flops (markt.js) */
