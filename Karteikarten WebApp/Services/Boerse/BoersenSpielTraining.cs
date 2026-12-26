@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Einfacher Modus des KI-Agenten: „Gewinn-Training“ (Reiter „Schnell-Training“).
+// Einfacher Modus des KI-Agenten: „Gewinn-Training“ (Reiter „Kauf-Training“).
 //
 // Gedacht für den Fall, dass man nicht erst Lernfenster, Durchgänge und Takt verstehen will:
 // Wertpapier, Geld, Zeitraum, Verlustgrenze – fertig. Den Rest sucht das Programm selbst.
@@ -29,7 +29,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 public sealed partial class BoersenSpiel
 {
     /// <summary>
-    /// Die Einstellungen, die das Schnell-Training im <b>Tagestakt</b> durchprobiert.
+    /// Die Einstellungen, die das Kauf-Training im <b>Tagestakt</b> durchprobiert.
     /// Ausgesucht aus einer Rastersuche auf echten Kursen: In diesem Bereich liegen die
     /// brauchbaren Werte, darunter wird er hektisch, darüber verschläft er die Wende.
     /// </summary>
@@ -362,7 +362,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
-    /// Holt die Kurse für Schnell-Training und Kurs-Analyse: mit Vorlauf für das größte Lernfenster,
+    /// Holt die Kurse für Kauf-Training und Kurs-Analyse: mit Vorlauf für das größte Lernfenster,
     /// in der Spielwährung, im gewünschten Takt gebündelt – und sagt, wo der handelbare Teil beginnt
     /// (<c>Beginn</c>) und wo der Lernteil endet (<c>Grenze</c>, zwei Drittel). <b>Eine</b> Stelle für
     /// beide, damit die Analyse genau die Kurse sieht, mit denen danach trainiert wird.
@@ -1514,16 +1514,16 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
-    /// Schnell-Training: sucht auf dem Lernteil die beste Einstellung und prüft sie auf dem
+    /// Kauf-Training: sucht auf dem Lernteil die beste Einstellung und prüft sie auf dem
     /// unberührten Prüfteil. Verändert nichts am Depot.
     /// </summary>
     public async Task<object> TrainingAsync(string nutzer, JsonObject d)
     {
         var stellung = StellungLesen(d);
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
-        // Rechnen – stünde hier nur „Schnell-Training“, sähe der Balken in dieser ganzen Zeit aus,
+        // Rechnen – stünde hier nur „Kauf-Training“, sähe der Balken in dieser ganzen Zeit aus,
         // als hinge er.
-        BoersenFortschritt.Starten(nutzer, 4, "Schnell-Training", "Kurse holen und ausmessen");
+        BoersenFortschritt.Starten(nutzer, 4, "Kauf-Training", "Kurse holen und ausmessen");
         var g = await TrainingLadenAsync(nutzer, d);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);

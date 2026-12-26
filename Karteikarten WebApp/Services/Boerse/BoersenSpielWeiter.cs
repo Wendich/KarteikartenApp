@@ -5,7 +5,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // Weitertraining: denselben Zeitraum mehrmals rückwirkend durchgehen statt nur einmal.
 //
 // ───── Warum ─────
-// Das gewöhnliche Schnell-Training teilt den Zeitraum einmal: zwei Drittel suchen, ein Drittel
+// Das gewöhnliche Kauf-Training teilt den Zeitraum einmal: zwei Drittel suchen, ein Drittel
 // prüfen. Dieses eine Drittel ist *eine* Stichprobe. Ob eine Einstellung etwas taugt oder ob sie
 // im letzten Drittel zufällig Glück hatte, lässt sich daran nicht unterscheiden – genau da wird
 // man zu Recht stutzig.
@@ -89,7 +89,7 @@ public sealed partial class BoersenSpiel
         // ── Der Agent, der geprüft werden soll ──
         //
         // Hier stand bis zum 25.12.2026 nur Notbremse und Verkaufsanteil, dazu „const int
-        // stufen = 4“. Alles andere, was das Schnell-Training findet – Kauffreude, Rasterweite,
+        // stufen = 4“. Alles andere, was das Kauf-Training findet – Kauffreude, Rasterweite,
         // Stufenzahl und -profil, Gewinnmitnahme, Mindesthaltedauer, Sturmwarnung, Pause –, fiel
         // unter den Tisch und lief hier auf dem Vorgabewert. Die Kauffreude schickte die
         // Oberfläche sogar mit, und der Server las sie nicht.
@@ -130,7 +130,7 @@ public sealed partial class BoersenSpiel
             await TrainingKurseAsync(s, sym, jahre, takt, kandidatenListe.Max(k => k.Lernfenster));
         var grund = BoersenQAgent.Grundlagen(kerzen);
         // Mit der gefundenen Rasterweite – liefe die Prüfung auf einem anderen Raster, prüfte sie
-        // einen anderen Agenten. Dieselbe Regel wie im Schnell-Training.
+        // einen anderen Agenten. Dieselbe Regel wie im Kauf-Training.
         var raster = BoersenQAgent.Grundlagen(kerzen, rasterWeite);
         var handelbar = kerzen.Count - beginn;
         // Jedes Fenster braucht genug Takte, um überhaupt etwas zu zeigen, und davor muss Suchzeit

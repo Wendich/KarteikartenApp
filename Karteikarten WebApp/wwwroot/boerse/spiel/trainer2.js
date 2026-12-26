@@ -9,7 +9,7 @@
 (() => {
   const R = { symbol: null, name: null, auto: true, einheit: 'h', jahre: 2, broker: 't212', laeuft: false };
   const BROKER = [['t212', 'Trading 212 – günstigster'], ['ibkr', 'Interactive Brokers'], ['spiel', 'Gebühren aus dem Spiel']];
-  // Dieselbe Auswahl wie im Schnell-Training (JAHRE in training.js)
+  // Dieselbe Auswahl wie im Kauf-Training (JAHRE in training.js)
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
     [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
   const p0 = x => nf(0).format(x ?? 0), p1 = x => nf(1, 1).format(x ?? 0), p2 = x => nf(2, 2).format(x ?? 0);
@@ -240,7 +240,7 @@
         r.bestanden ? 'Probe bestanden' : 'Nicht besser als Zufall'}</span></h2><span class="muted">${esc(r.symbol)}</span></div>
       <p style="margin:0 0 12px">${r.bestanden
         ? 'Die beste Regel hat die Glücksprobe bestanden und war auch auf unbekannten Kursen besser als gleich viel zu halten. Das ist ein Hinweis, kein Beweis: Bei vielen geprüften Papieren besteht ab und zu eines aus Glück.'
-        : 'Die beste Regel sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Schnell-Training.'}</p>
+        : 'Die beste Regel sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Kauf-Training.'}</p>
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Hinweis:</b> ${esc(r.hinweis)}</p>` : ''}
       <div class="probe-karten">
         ${karte('Gewählter Takt', takte(r.takt), `${R.einheit === 'min' ? st(r.takt) : p0(r.takt * 60) + ' min'} · ${wieOft}`)}

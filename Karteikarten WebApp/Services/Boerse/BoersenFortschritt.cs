@@ -39,7 +39,7 @@ internal static class BoersenFortschritt
     /// ERSTEN Schritt – also das, was gerade anläuft, nicht der Name des Ganzen.
     ///
     /// <para>Dass es den gibt, hat einen Grund: Vorher stand hier <c>Was = abschnitt</c>, und der
-    /// Balken zeigte „Schnell-Training: Schnell-Training“ bei 0 Prozent, solange die Kurse geholt
+    /// Balken zeigte „Kauf-Training: Kauf-Training“ bei 0 Prozent, solange die Kurse geholt
     /// wurden – und das dauert. Ein Balken, der minutenlang auf null steht und sich selbst
     /// wiederholt, sieht aus wie ein Totraum, und genau so wurde er auch gemeldet.</para>
     /// </summary>

@@ -310,7 +310,7 @@ public sealed class BoersenAgent
     /// <summary>
     /// Pause nach einem Ausstieg, in Börsentagen: So lange kauft der Agent dieses Wertpapier nicht
     /// wieder, nachdem er ganz ausgestiegen ist. 0 = aus. Gedacht gegen das Zurückspringen in einen
-    /// noch fallenden Kurs – das Schnell-Training misst den passenden Wert aus dem Kursverlauf.
+    /// noch fallenden Kurs – das Kauf-Training misst den passenden Wert aus dem Kursverlauf.
     /// Ein Teilverkauf löst keine Pause aus; er ist kein Ausstieg.
     /// </summary>
     public int PauseTage { get; set; }
@@ -339,7 +339,7 @@ public sealed class BoersenAgent
     /// <summary>
     /// Wie sich das Geld über die vier Stufen verteilt – siehe <see cref="BoersenStufen.Profile"/>.
     /// Leer oder „gleich“ heißt: jede Stufe gleich groß, so wie es vor dem 25.12.2026 das Einzige
-    /// war. Gesetzt wird es aus dem Schnell-Training, das die Profile durchprobiert.
+    /// war. Gesetzt wird es aus dem Kauf-Training, das die Profile durchprobiert.
     /// </summary>
     public string Stufenprofil { get; set; } = "";
 
@@ -352,7 +352,7 @@ public sealed class BoersenAgent
     /// <summary>
     /// Wie weit die Lageklassen seines Q-Lerners gezogen werden (siehe <c>BoersenQAgent.Grundlagen</c>).
     /// 1 heißt: ungefähr gleich volle Klassen, gemessen an der Bewegung dieses Papiers. Kleiner ist
-    /// feiner, größer gröber. Das Schnell-Training sucht den Wert mit.
+    /// feiner, größer gröber. Das Kauf-Training sucht den Wert mit.
     ///
     /// <para>Der Vorgabewert 1 gilt auch für Agenten, die vor dem 25.12.2026 angelegt wurden –
     /// absichtlich: Bis dahin stand das Raster in festen Prozentzahlen, die bei feinen Takten und
@@ -448,7 +448,7 @@ public sealed class BoersenAgent
 }
 
 /// <summary>
-/// Ein Fonds: das im Schnell-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
+/// Ein Fonds: das im Kauf-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
 ///
 /// Er ist eine <b>Aufzeichnung</b>, kein Handelnder: Ein Fonds kauft nichts und taucht im Motor
 /// nirgends auf. Er hält fest, welche Wertpapiere zusammen trainiert wurden, welche Einstellung
@@ -649,7 +649,7 @@ public sealed class BoersenVorlage
     public string Mode { get; set; } = "ask";
     public BoersenLernen Lernen { get; set; } = new();
     public BoersenQLernen Q { get; set; } = new();
-    /// <summary>Startguthaben des Probelaufs bzw. des Schnell-Trainings (0 = nicht gespeichert).</summary>
+    /// <summary>Startguthaben des Probelaufs bzw. des Kauf-Trainings (0 = nicht gespeichert).</summary>
     public double Start { get; set; }
     /// <summary>Takt des Probelaufs, mit dem sie entstanden ist („1d“).</summary>
     public string? Takt { get; set; }
@@ -660,7 +660,7 @@ public sealed class BoersenVorlage
     public string? Symbol { get; set; }
     public string? SymbolName { get; set; }
     /// <summary>
-    /// Bei einem Korb (Schnell-Training mit mehreren Wertpapieren) die ganze Liste – sonst leer.
+    /// Bei einem Korb (Kauf-Training mit mehreren Wertpapieren) die ganze Liste – sonst leer.
     /// <see cref="Symbol"/> bleibt daneben stehen und hält das erste davon fest, damit eine
     /// Korb-Vorlage auch dort noch etwas sagt, wo nur ein Wertpapier gemeint sein kann.
     /// </summary>
@@ -775,7 +775,7 @@ public sealed class BoersenStand
     public List<BoersenAgent> Agents { get; set; } = [];
     /// <summary>Gespeicherte Einstellungen zum Wiederverwenden (Reiter „KI-Agent“).</summary>
     public List<BoersenVorlage> Vorlagen { get; set; } = [];
-    /// <summary>Die gespeicherten Fonds aus dem Schnell-Training (BoersenSpielFonds.cs).</summary>
+    /// <summary>Die gespeicherten Fonds aus dem Kauf-Training (BoersenSpielFonds.cs).</summary>
     public List<BoersenFonds> Fonds { get; set; } = [];
     /// <summary>
     /// Die zuletzt vergebene Fondsnummer. Steht hier und wird nicht aus der Liste errechnet, damit

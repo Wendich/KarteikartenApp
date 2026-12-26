@@ -21,7 +21,7 @@
 
   const F = { symbol: null, bogen: null, laeuft: false, aufwand: 'mittel', offen: false };
 
-  // Dieselbe kleine Karte wie im Schnell-Training; die dortige steckt in einer eigenen Kapsel.
+  // Dieselbe kleine Karte wie im Kauf-Training; die dortige steckt in einer eigenen Kapsel.
   const karte = (titel, wert, unten, cls = '') =>
     `<div class="probe-karte"><div class="t">${esc(titel)}</div><div class="v ${cls}">${wert}</div>
      <div class="sub">${unten}</div></div>`;

@@ -1650,7 +1650,7 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Faster (früher Schnelltrainer 2): 384 Vergleiche je Takt samt Glücksprobe (Services/Boerse/BoersenSpielTrainer2.cs)
     boerse.MapPost("/agent/trainer2", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await s.Trainer2Async(n, await BoerseDaten(c))));
-    // Schnell-Training: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
+    // Kauf-Training: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
     // Kurs-Analyse: leitet aus dem Kursverlauf Startwerte ab (Services/Boerse/BoersenKursAnalyse.cs)
     boerse.MapPost("/agent/kursanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));

@@ -6,7 +6,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 // Korb-Training: mehrere Wertpapiere gleichzeitig, ein gemeinsames Geld – und die Frage, nach
 // welcher Regel zwischen ihnen umgeschichtet wird. Gegenstück in der Oberfläche: Reiter
-// „Schnell-Training“ (wwwroot/boerse/spiel/training.js), sobald dort mehr als ein Papier steht.
+// „Kauf-Training“ (wwwroot/boerse/spiel/training.js), sobald dort mehr als ein Papier steht.
 //
 // ───── Was hier anders ist als beim Training mit einem Papier ─────
 // Bei einem Papier gibt es nur eine Frage: kaufen oder nicht. Bei mehreren kommt die zweite dazu:

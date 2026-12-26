@@ -1,6 +1,6 @@
 /* ───────── Massenabfertigung: ein ganzer Index durch die Automatik ─────────
 
-   Das Schnell-Training im Automatik-Modus nacheinander über jedes Wertpapier eines Index laufen
+   Das Kauf-Training im Automatik-Modus nacheinander über jedes Wertpapier eines Index laufen
    lassen und am Ende eine Rangliste bekommen. Server: Services/Boerse/BoersenSpielReihe.cs.
 
    WARUM DAS NICHT EINE LANGE ANFRAGE IST: Ein einzelner Automatik-Lauf braucht eine halbe bis eine
@@ -394,7 +394,7 @@
     // (training.js). Keine zweite Abschrift hier: Sonst liefe die Reihe irgendwann mit anderen
     // Werten als der Einzellauf, und man verglich Zahlen, die nicht vergleichbar sind.
     if (typeof window.trAutomatikEinstellungen !== 'function') {
-      toast('Geht nicht', 'Das Schnell-Training ist noch nicht geladen', 'err');
+      toast('Geht nicht', 'Das Kauf-Training ist noch nicht geladen', 'err');
       return;
     }
     const daten = { ...window.trAutomatikEinstellungen(), index: sel.value, hoechstens: n, art };

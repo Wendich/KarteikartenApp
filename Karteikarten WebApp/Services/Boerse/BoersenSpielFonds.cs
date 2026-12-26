@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Fonds: das im Schnell-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
+// Fonds: das im Kauf-Training antrainierte Kaufverhalten, aufgehoben und durchnummeriert.
 //
 // ───── Warum es das gibt ─────
 // Ein Training rechnet eine halbe Minute und wirft Zahlen aus, die beim nächsten Klick weg sind.
@@ -16,7 +16,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // gibt keine Order. Er ist die Klammer um eine Gruppe von Agenten.
 //
 // „Fonds kaufen“ heißt deshalb: Für jedes seiner Wertpapiere wird ein Agent angelegt, mit genau
-// der Einstellung, die im Schnell-Training für dieses Papier herauskam – Lernfenster, Durchgänge,
+// der Einstellung, die im Kauf-Training für dieses Papier herauskam – Lernfenster, Durchgänge,
 // Notbremse, Verkaufsanteil und Pause nach dem Ausstieg. Diese Agenten handeln ab dann wie jeder
 // andere Agent im Spiel, und das eingesetzte Geld fließt wie bei jedem Kauf aus dem Guthaben.
 // Anhalten entfernt die Agenten wieder; die gekauften Stücke bleiben im Depot liegen, denn sie
@@ -164,7 +164,7 @@ public sealed partial class BoersenSpiel
     /// hängen die gelernten Zahlen aus dem Training (Lernteil, Prüfteil, Lernfenster je Papier) –
     /// tauscht man ein Papier aus, stünden darüber weiter die Zahlen eines Laufs, der dieses
     /// Papier nie gesehen hat. Dann log der Fonds über sich selbst. Für eine andere Mischung
-    /// gehört ein neuer Lauf gerechnet; das Schnell-Training trägt einen vorhandenen Fonds dafür
+    /// gehört ein neuer Lauf gerechnet; das Kauf-Training trägt einen vorhandenen Fonds dafür
     /// mit einem Klick ins Formular ein.</para>
     ///
     /// <para><b>Im Betrieb</b> ändern sich nur Dinge, die der Agent von Takt zu Takt neu liest:

@@ -4,7 +4,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 // „Antrainieren“ – der Knopf im Agenten-Dialog, der Vorschläge für die Felder ausrechnet.
 //
-// Anders als das Schnell-Training legt das hier nichts an: Es rechnet nur und sagt, welche Zahlen
+// Anders als das Kauf-Training legt das hier nichts an: Es rechnet nur und sagt, welche Zahlen
 // auf dem gewählten Zeitraum am besten gewesen wären. Jeder Aufruf rechnet neu, mit genau den
 // Werten, die gerade in den Feldern stehen (Einsatz, Stufen, Verkaufsanteil, Zeitraum, Takt).
 //
@@ -18,7 +18,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 //                 für die Zuversichts-Schwelle, die man in einen Satz schreiben kann.
 //
 // ───── Immer geteilt ─────
-// Wie beim Schnell-Training entscheidet nur der Lernteil (die ersten zwei Drittel) über den
+// Wie beim Kauf-Training entscheidet nur der Lernteil (die ersten zwei Drittel) über den
 // Vorschlag; der Prüfteil (das letzte Drittel) wird danach einmal gerechnet und daneben gestellt.
 // Steht da etwas deutlich Schlechteres, ist der Vorschlag eine Marotte der Vergangenheit.
 

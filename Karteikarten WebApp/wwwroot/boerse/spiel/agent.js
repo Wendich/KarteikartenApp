@@ -224,7 +224,7 @@
             ${a.stufenprofil && a.naechsteStufe
               ? `<div class="sub ${a.naechsteStufeWort === 'sehr viel' || a.naechsteStufeWort === 'viel' ? 'pos'
                   : a.naechsteStufeWort === 'wenig' || a.naechsteStufeWort === 'sehr wenig' ? 'neg' : ''}"
-                  title="Das Stufenprofil aus dem Schnell-Training verteilt dasselbe Geld ungleich über die vier Stufen">
+                  title="Das Stufenprofil aus dem Kauf-Training verteilt dasselbe Geld ungleich über die vier Stufen">
                   nächste Stufe <b>${money(a.naechsteStufe)}</b> – ${esc(a.naechsteStufeWort)}</div>`
               : ''}
             ${a.lernen?.aktiv ? `<div class="sub lern-stand">Zuversicht <b>${a.lernen.stand == null ? '–' : p2(a.lernen.stand) + ' %'}</b>
@@ -532,7 +532,7 @@
     { id: 'q', name: 'Q-Lerner', kurz: 'Lernt durch Ausprobieren.', info: 'Du gibst ihm nur die Notbremse. Wann gekauft und verkauft wird, entscheidet er selbst.' },
     { id: 'lernen', name: 'Lern-Agent', kurz: 'Schätzt aus ähnlichen Lagen.', info: 'Du gibst ihm drei Zahlen: ab welcher Zuversicht er kauft, Gewinnziel und Verlustgrenze.' },
   ];
-  // Der Risiko-Agent entsteht im Schnell-Training (risiko.js) und steht deshalb nicht in der Auswahl.
+  // Der Risiko-Agent entsteht im Kauf-Training (risiko.js) und steht deshalb nicht in der Auswahl.
   const RISIKO = { id: 'risiko', name: 'Bestand nach Risiko' };
   const typVon = a => (a?.art === 'risiko' ? 'risiko' : a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
   const typInfo = id => id === 'risiko' ? RISIKO : TYPEN.find(t => t.id === id) || TYPEN[0];
@@ -616,7 +616,7 @@
   }
 
   /* ───────── Q-Lerner: Einstellungsblock ───────── */
-  /* „60m“ → „1 Stunde“, „4h“ → „4 Stunden“. Dieselben Namen wie im Schnell-Training; der Nutzer
+  /* „60m“ → „1 Stunde“, „4h“ → „4 Stunden“. Dieselben Namen wie im Kauf-Training; der Nutzer
      soll am Agenten denselben Takt wiedererkennen, den er dort eingestellt hat. */
   const TAKTNAMEN = { '5m': '5 Minuten', '15m': '15 Minuten', '60m': '1 Stunde', '1d': '1 Tag',
     '1wk': '1 Woche', '1mo': '1 Monat' };
@@ -747,7 +747,7 @@
   const vorlageTitel = v => [
     typInfo(v.typ).name + (v.symbolName ? ' für ' + v.symbolName : ''),
     // Eine Vorlage aus dem Korb-Training bringt mehrere Wertpapiere mit. Hier steht nur, dass es
-    // sie gibt; ein Korb lässt sich nur im Schnell-Training wieder laden.
+    // sie gibt; ein Korb lässt sich nur im Kauf-Training wieder laden.
     (v.symbole || []).length > 1 ? `Korb aus ${v.symbole.length} Wertpapieren: ${v.symbole.join(', ')}` : '',
     v.notiz ? 'Probelauf: ' + v.notiz : '',
     `Einsatz ${money(v.amount)}, ${v.maxSteps} Stufen, höchstens ${inNum(v.verkaufAnteil)} % verkaufen`,
@@ -888,7 +888,7 @@
           value="${inNum(a.pauseTage ?? 0)}"><span class="unit">Börsentage</span></div>
         <small class="hint">Ist er <b>ganz</b> ausgestiegen, kauft er dieses Wertpapier so viele Börsentage lang
           nicht wieder – gegen das Zurückspringen in einen noch fallenden Kurs. 0 heißt aus. Ein Teilverkauf
-          zählt nicht als Ausstieg. Das Schnell-Training misst den passenden Wert aus dem Kursverlauf.</small></label>` : ''}
+          zählt nicht als Ausstieg. Das Kauf-Training misst den passenden Wert aus dem Kursverlauf.</small></label>` : ''}
       <label class="field"><span>Wie soll er handeln?</span>
         <select id="agModus">
           <option value="ask" ${(a.mode || 'ask') === 'ask' ? 'selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
@@ -1119,7 +1119,7 @@
     const tkarte = (t, v, sub, cls = '') =>
       `<div class="probe-karte"><div class="t">${esc(t)}</div><div class="v ${cls}">${v}</div><div class="sub">${sub}</div></div>`;
 
-    // Dieselbe Ehrlichkeit wie im Schnell-Training: Der Lernteil darf nicht als Versprechen durchgehen.
+    // Dieselbe Ehrlichkeit wie im Kauf-Training: Der Lernteil darf nicht als Versprechen durchgehen.
     function trainWarnung(lern, pruef, halten) {
       const satz = pruef < 0 && lern > 0
         ? 'Im geprüften Teil hat dieser Vorschlag Geld verloren, obwohl er im Lernteil vorn lag. Das heißt meistens: '

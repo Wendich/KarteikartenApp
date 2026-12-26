@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Automatik im Schnell-Training: alle Stellschrauben einmal durchprobieren.
+// Automatik im Kauf-Training: alle Stellschrauben einmal durchprobieren.
 //
 // ───── Was hier gesucht wird und was nicht ─────
 // Nicht gesucht wird, was der Mensch entscheiden muss, weil es keine Frage des besseren Ertrags
@@ -28,14 +28,14 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // Können, sondern Rauschen.
 //
 // Das Gedächtnis (Lernfenster und Episoden) steht nicht im Raster. Es wird zum Schluss gesucht –
-// vom gewöhnlichen Schnell-Training, das ohnehin alle Gedächtnisse durchprobiert. Im Raster läuft
+// vom gewöhnlichen Kauf-Training, das ohnehin alle Gedächtnisse durchprobiert. Im Raster läuft
 // jede Einstellung mit zwei festen Gedächtnissen, dem mittleren und dem aus den Kursen
 // abgeleiteten, und es zählt das bessere der beiden. So kostet eine Rasterzeile einen Lauf statt
 // zwölf, und das Gedächtnis des Siegers wird trotzdem richtig gewählt.
 //
 // ───── Warum der Prüfteil ehrlich bleibt ─────
 // Das ganze Raster läuft **nur auf dem Lernteil**. Der Prüfteil wird genau einmal angefasst: vom
-// abschließenden Schnell-Training mit der gefundenen Einstellung. Würde stattdessen nach dem
+// abschließenden Kauf-Training mit der gefundenen Einstellung. Würde stattdessen nach dem
 // besten Prüfteil gesucht, wäre dessen Zahl nichts mehr wert – man hätte 96-mal gewürfelt und die
 // höchste Augenzahl als Können ausgegeben.
 //
@@ -81,7 +81,7 @@ public partial class BoersenSpiel
 
     /// <summary>
     /// Die Takte, die bei eingeschalteter Takt-Suche gegeneinander antreten – dieselben sechs, die
-    /// auch im Schnell-Training zur Auswahl stehen (training.js, TAKTE).
+    /// auch im Kauf-Training zur Auswahl stehen (training.js, TAKTE).
     /// </summary>
     /// <summary>
     /// Die volle Takt-Leiter, die die Automatik durchprobiert – von zehn Minuten bis zum Monat.
@@ -260,8 +260,8 @@ public partial class BoersenSpiel
     }
 
     /// <summary>
-    /// Automatik: probiert die Stellschrauben des Schnell-Trainings einmal durch und rechnet dann
-    /// mit der besten Einstellung ein gewöhnliches Schnell-Training – dessen Prüfteil ist die
+    /// Automatik: probiert die Stellschrauben des Kauf-Trainings einmal durch und rechnet dann
+    /// mit der besten Einstellung ein gewöhnliches Kauf-Training – dessen Prüfteil ist die
     /// ehrliche Zahl. Zeitraum, Takt, Startguthaben und Einsatz kommen unverändert vom Nutzer.
     /// Verändert nichts am Depot.
     /// </summary>
@@ -412,12 +412,12 @@ public partial class BoersenSpiel
         var hinweis = grundlage.Hinweis;
 
         var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, AutoKaufFreude);
-        BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Schnell-Training");
+        BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Kauf-Training");
 
         var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
         var sieger = sortiert[0];
 
-        // ── Das abschließende Schnell-Training: dieselbe Rechnung wie von Hand ──
+        // ── Das abschließende Kauf-Training: dieselbe Rechnung wie von Hand ──
         // Es sucht sich sein Gedächtnis selbst (charakter „auto“) und fasst den Prüfteil genau
         // einmal an. Dessen Zahl ist die einzige, die hier etwas über die Zukunft sagt.
         var dNeu = new JsonObject

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// „Bestand nach Risiko“ im Schnell-Training: die Rechnung für die Oberfläche (risiko.js) und der
+// „Bestand nach Risiko“ im Kauf-Training: die Rechnung für die Oberfläche (risiko.js) und der
 // Schritt des laufenden Agenten. Die Regeln selbst und ihre Begründung stehen in BoersenRisiko.cs.
 public sealed partial class BoersenSpiel
 {

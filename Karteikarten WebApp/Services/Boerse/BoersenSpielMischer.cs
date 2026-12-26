@@ -51,7 +51,7 @@ internal static class MischLast
     /// So viele Kerne darf eine Rechnung benutzen. Am 25.12.2026 von 16 auf 48 verdreifacht.
     ///
     /// <para>Die Zahl ist nicht geraten, sie steht in der Tabelle darunter: Der Q-Lerner – und
-    /// der ist es, der beim Schnell-Training die Zeit frisst – geht von 16 auf 64 Kernen von
+    /// der ist es, der beim Kauf-Training die Zeit frisst – geht von 16 auf 64 Kernen von
     /// 0,60 s auf 0,32 s herunter. 48 liegt noch im Bereich, in dem es sich lohnt.</para>
     ///
     /// <para><b>Mehr wäre nicht besser.</b> Der Lern-Mischer wird auf 192 Kernen sogar wieder

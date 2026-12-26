@@ -1,5 +1,5 @@
 'use strict';
-/* Börsenspiel – Reiter „Schnell-Training“: der einfache Modus des KI-Agenten.
+/* Börsenspiel – Reiter „Kauf-Training“: der einfache Modus des KI-Agenten.
    Sechs Felder, ein Knopf – die Einstellungen des Q-Lerners sucht der Server selbst
    (Services/Boerse/BoersenSpielTraining.cs) und prüft sie auf einem Abschnitt, den die
    Auswahl nicht gesehen hat.
@@ -103,7 +103,7 @@
         if (b) b.style.width = `${Math.max(2, st.prozent)}%`;
         const w = $('#fbWas');
         // Den Abschnitt nur davorsetzen, wenn er nicht dasselbe sagt wie der Schritt – sonst stand
-        // hier „Schnell-Training: Schnell-Training“.
+        // hier „Kauf-Training: Kauf-Training“.
         if (w) w.textContent = st.was && st.was !== st.abschnitt
           ? `${st.abschnitt}: ${st.was}` : (st.abschnitt || st.was || '');
         zeit.textContent = `Schritt ${st.schritt} von ${st.gesamt}`
@@ -229,7 +229,7 @@
     ziel.dataset.fertig = '1';
     ziel.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Schnell-Training</h2>
+      <div class="panel-head"><h2>Kauf-Training</h2>
         <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – fünf Felder, den Rest sucht das Programm</span></div>
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
         <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
@@ -607,7 +607,7 @@
           bis: r ? vDatum(r.bis) : heute,
           symbol: erstes()?.symbol, symbolName: erstes()?.name,
           symbole: T.papiere.map(x => x.symbol),
-          notiz: r ? `Schnell-Training ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
+          notiz: r ? `Kauf-Training ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
             + `nur halten ${proz(r.pruefung.haltenErtrag)}` : null,
         };
       },
@@ -660,7 +660,7 @@
   /* ───────── Der letzte Stand überlebt das Neuladen ─────────
 
      Bis zum 25.12.2026 stand nach jedem F5 wieder Solana im Feld, und alle eingetragenen Papiere
-     waren weg. Das ist beim Schnell-Training besonders ärgerlich: Ein Korb aus fünf Papieren ist
+     waren weg. Das ist beim Kauf-Training besonders ärgerlich: Ein Korb aus fünf Papieren ist
      Tipparbeit, und das Neuladen passiert schon deshalb oft, weil ein langer Lauf abgebrochen ist.
 
      Gemerkt wird im Browser (localStorage), nicht im Spielstand: Es ist eine Arbeitsnotiz dieses
@@ -707,7 +707,7 @@
     }
     /* ── Einmalige Umstellung auf die neue Vorgabe (25.12.2026) ──
        Takt und Zeitraum werden aus einem alten Stand NICHT übernommen. Sonst bekäme niemand die
-       neue Vorgabe zu sehen, der das Schnell-Training schon einmal benutzt hat – und das sind
+       neue Vorgabe zu sehen, der das Kauf-Training schon einmal benutzt hat – und das sind
        genau die, bei denen bisher 2 Jahre im Tagestakt stand und deshalb weniger als eine
        Beobachtung je Marktlage herauskam. Die Wertpapierauswahl und alle übrigen Felder bleiben
        erhalten; nur diese zwei werden einmal zurückgesetzt. Danach merkt sich der Stand sie
@@ -2844,7 +2844,7 @@
     $('#trVerlaufCsv').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + verlaufCsv()], { type: 'text/csv' }));
-      a.download = 'schnelltraining-verlauf.csv';
+      a.download = 'kauf-training-verlauf.csv';
       a.click();
       URL.revokeObjectURL(a.href);
     };
@@ -2946,7 +2946,7 @@
 
   /* Ein Fonds aus einem feinen Takt in einen kaufbaren verwandeln – in einem Klick.
 
-     Warum es das gibt: Das Schnell-Training probiert die Takte selbst durch und wählt den
+     Warum es das gibt: Das Kauf-Training probiert die Takte selbst durch und wählt den
      ertragreichsten. Das sind fast immer die feinen, weil dort mehr Bewegung drin ist. Gekauft
      werden kann ein Fonds aber nur, wenn sein Takt zu dem passt, in dem die Agenten laufen – sonst
      hieße ein Lernfenster von 2400 Stunden-Takten plötzlich 2400 Börsentage. Die Automatik baute

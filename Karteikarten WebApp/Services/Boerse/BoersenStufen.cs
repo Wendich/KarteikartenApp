@@ -1,7 +1,7 @@
 namespace Karteikarten_WebApp.Services.Boerse;
 
 // Die Stufen und der Teilverkauf – eine Stelle für alle, die handeln oder Handel durchrechnen:
-// Motor und Probelauf (BoersenSpielAgent, BoersenSpielProbelauf), Schnell-Training
+// Motor und Probelauf (BoersenSpielAgent, BoersenSpielProbelauf), Kauf-Training
 // (BoersenSpielTraining, BoersenKorbLauf), Antrainieren und die Mischer.
 //
 // Vorher stand dieselbe Regel an sieben Stellen. Solange sie überall gleich lautet, misst das

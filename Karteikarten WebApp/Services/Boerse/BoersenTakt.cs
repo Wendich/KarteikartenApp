@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Der Takt („Aktualisierungsrate“): wie oft der KI-Agent im Probelauf, im Schnell-Training und
+// Der Takt („Aktualisierungsrate“): wie oft der KI-Agent im Probelauf, im Kauf-Training und
 // beim Antrainieren gefragt wird. Eine Stelle für alle drei, damit überall dieselben Takte gelten.
 //
 // ───── Woher die Takte kommen ─────
