@@ -23,7 +23,10 @@
 (() => {
   const A = { symbol: null, name: null, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
-    vonDatum: '', bisDatum: '' };
+    vonDatum: '', bisDatum: '',
+    // Takt eines übernommenen Fonds, den die feste Liste nicht hat (z. B. „4d“ oder „7h“) – bekommt
+    // dann einen eigenen Knopf: [Schlüssel, Name].
+    fondsTakt: null };
   /// Ein Unix-Zeitstempel (Sekunden) als „2025-03-17“ – die Schreibweise, die <input type="date"> will.
   const alsDatum = ts => !(ts > 0) ? '' : new Date(ts * 1000).toISOString().slice(0, 10);
   const eigenerZeitraum = () => !!(A.vonDatum && A.bisDatum);
@@ -38,6 +41,9 @@
   const TAKTE = [['15m', '15 Minuten'], ['60m', '1 Stunde'], ['2h', '2 Stunden'],
     ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'],
     ['3d', '3 Tage'], ['1wk', '1 Woche'], ['1mo', '1 Monat']];
+  const takte = () => A.fondsTakt ? [...TAKTE, A.fondsTakt] : TAKTE;
+  /// Dieselben Schreibweisen, die BoersenTakt.Lesen auf dem Server versteht.
+  const taktGueltig = t => /^\d{1,4}([.,]\d{1,3})?(m|h|d)$/.test(t);
   const RASTER = [
     ['', 'automatisch – das feinste, das in ein paar Sekunden durchläuft'],
     ['grob', 'grob – ein paar tausend Pläne, sofort fertig'],
@@ -95,8 +101,7 @@
             Drittel ist der Prüfteil, den die Auswahl nie zu sehen bekommt.</small></label>
 
         <label class="field"><span>3. Takt</span>
-          <div class="chips links" id="asTakt">${TAKTE.map(([w, n]) =>
-            `<button type="button" class="chip" data-t="${w}">${esc(n)}</button>`).join('')}</div>
+          <div class="chips links" id="asTakt"></div>
           <small class="hint" id="asTaktInfo"></small></label>
 
         <div class="row2">
@@ -123,9 +128,10 @@
     <div id="asErgebnis"></div>`;
 
     waehlen();
-    let timer;
+    let timer, suche = 0;
     $('#asSuche').oninput = e => {
       clearTimeout(timer);
+      const nr = ++suche;
       const q = e.target.value.trim();
       if (!q) { $('#asTreffer').innerHTML = ''; return; }
       // Die eigenen Fonds stecken schon im geladenen Spielstand – sofort da, ohne Anfrage.
@@ -142,13 +148,15 @@
       if (eigene) $('#asTreffer').innerHTML = eigene;
       const verdrahten = () => {
         $$('#asTreffer .sr[data-s]').forEach(el => el.onclick = () => {
+          // Eine noch laufende Suche darf die Liste nach der Auswahl nicht wieder aufklappen.
+          clearTimeout(timer); suche++;
           const f = el.dataset.fonds ? (S?.fonds || []).find(x => String(x.id) === el.dataset.fonds) : null;
           $('#asTreffer').innerHTML = ''; $('#asSuche').value = '';
           if (f) {
             // Derselbe Weg wie der Knopf „Zu den Auto-Sätzen“ im Fonds – ein Eingang, eine Regel.
             window.autoSaetzeFuellen({
               symbol: el.dataset.s, name: el.dataset.n,
-              jahre: A.jahre, takt: f.takt, von: f.von, bis: f.bis,
+              jahre: A.jahre, takt: f.takt, taktName: f.taktName, von: f.von, bis: f.bis,
               woher: `aus deinem Fonds „${f.name}“`,
             });
             return;
@@ -161,13 +169,14 @@
       timer = setTimeout(async () => {
         try {
           const r = await api.get('/api/search?q=' + encodeURIComponent(q));
+          if (nr !== suche) return;
           $('#asTreffer').innerHTML = eigene + (r.length
             ? r.map(x => `<div class="sr" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}"><div>
                 <div class="n">${esc(x.name)}</div><div class="muted">${esc(x.symbol)}</div></div>
                 <div class="m">${esc(x.type)}</div></div>`).join('')
             : (eigene ? '' : '<div class="sr muted">Nichts gefunden</div>'));
           verdrahten();
-        } catch (err) { $('#asTreffer').innerHTML = eigene + `<div class="sr neg">${esc(err.message)}</div>`; verdrahten(); }
+        } catch (err) { if (nr !== suche) return; $('#asTreffer').innerHTML = eigene + `<div class="sr neg">${esc(err.message)}</div>`; verdrahten(); }
       }, 280);
     };
 
@@ -185,7 +194,6 @@
       $('#asVon').value = ''; $('#asBis').value = '';
       waehlen();
     };
-    $$('#asTakt .chip').forEach(b => b.onclick = () => { A.takt = b.dataset.t; waehlen(); });
     $('#asRaster').onchange = () => { A.raster = $('#asRaster').value; };
     $('#asStart').onclick = starten;
   }
@@ -212,9 +220,14 @@
             + 'aus. Der Endtag zählt ganz mit. In feinen Takten reicht der Kursdienst nur rund zwei Jahre '
             + 'zurück; liegt dein „von“ davor, wird gekürzt und das steht im Ergebnis.';
     }
-    $$('#asTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === A.takt));
-    $('#asTaktInfo').textContent = /h$|^60m$/.test(A.takt)
-      ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, und jeder Handel kostet Gebühr. Die gefundenen '
+    // Jedes Mal neu gezeichnet, weil der Takt eines übernommenen Fonds dazukommen kann.
+    $('#asTakt').innerHTML = takte().map(([w, n]) =>
+      `<button type="button" class="chip${w === A.takt ? ' on' : ''}" data-t="${esc(w)}">${esc(n)}</button>`).join('');
+    $$('#asTakt .chip').forEach(b => b.onclick = () => { A.takt = b.dataset.t; waehlen(); });
+    $('#asTaktInfo').textContent = /[hm]$/.test(A.takt)
+      ? (/h$|^60m$/.test(A.takt) ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, und'
+        : 'In Minuten-Takten gibt es nur knapp zwei Monate Kurse, und')
+        + ' jeder Handel kostet Gebühr. Die gefundenen '
         + 'Sätze laufen im Spiel trotzdem auf Tageskursen – zum Ausprobieren gedacht.'
       : 'Der Agent im Spiel schaut einmal am Tag nach. Zum Übernehmen passt der Tagestakt am besten.';
   }
@@ -390,10 +403,10 @@
      und ein Training vom Februar bis Dezember wurde auf „letztes Jahr“ gerundet, also auf einen
      ganz anderen Abschnitt, der bis heute reichte. Fehlen die Zeitstempel, bleibt es beim Runden.
 
-     Ist der Takt des Fonds hier gar nicht wählbar (z. B. ein Monatstakt), bleibt der eingestellte
-     stehen und es wird gesagt, warum. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
+     Steht der Takt des Fonds nicht in der festen Liste (z. B. „4d“ oder „7h“ aus der Automatik),
+     bekommt er einen eigenen Knopf. Nur ein unlesbarer Takt wird abgelehnt, und das wird gesagt. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
      dem Nutzer, und die Suche kostet Rechenzeit. */
-  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, von, bis, woher } = {}) => {
+  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, taktName, von, bis, woher } = {}) => {
     if (!symbol) return;
     aufbauen();
     A.symbol = symbol;
@@ -415,8 +428,9 @@
     }
     if (takt) {
       if (TAKTE.some(x => x[0] === takt)) A.takt = takt;
+      else if (taktGueltig(takt)) { A.fondsTakt = [takt, taktName || takt]; A.takt = takt; }
       else anmerkungen.push(`den Takt „${takt}“ gibt es hier nicht – es bleibt bei „${
-        (TAKTE.find(x => x[0] === A.takt) || ['', A.takt])[1]}“`);
+        (takte().find(x => x[0] === A.takt) || ['', A.takt])[1]}“`);
     }
 
     setView('autosaetze');

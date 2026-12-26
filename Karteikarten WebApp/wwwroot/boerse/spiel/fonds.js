@@ -701,7 +701,7 @@
       // ihn auf eine feste Stufe zu runden, die bis heute reicht. Nur auf denselben Kursen sind
       // die Ergebnisse überhaupt vergleichbar – darum geht es bei dieser Übernahme.
       von: f.von, bis: f.bis,
-      takt: f.takt,
+      takt: f.takt, taktName: f.taktName,
       woher: `${f.name}${(f.papiere || []).length > 1 ? ` · ${papier.name || papier.symbol}` : ''}`,
     });
   }
