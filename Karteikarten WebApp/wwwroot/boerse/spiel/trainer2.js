@@ -132,7 +132,7 @@
     const kurz = lies(R.auto ? '#t2Von' : '#t2Takt') < 1
       ? ' Achtung: Unter einer Stunde gibt es nur 55 Tage Kurse, dann ist das ganze Ergebnis viel unsicherer.' : '';
     $('#t2TaktHinweis').textContent = fehler || (R.auto
-      ? `Zusammen ${p0(parseNum($('#t2Anzahl').value) * 384)} Vergleiche. Möglich sind ${takte(0.25)} bis ${takte(72)}, kurze Takte liegen dichter beieinander als lange.`
+      ? `Zusammen ${p0(parseNum($('#t2Anzahl').value) * 384)} Vergleiche. Möglich sind ${takte(0.25)} bis ${takte(72)}, gleichmäßig verteilt: alle ${takte((lies('#t2Bis') - lies('#t2Von')) / (parseNum($('#t2Anzahl').value) - 1))} ein Takt.`
       : `Möglich sind ${takte(0.25)} bis ${takte(200)}.`) + (fehler ? '' : ' Gezählt wird Börsenzeit: Ein Aktientag hat auf Xetra rund 9 Stunden, Krypto 24.' + kurz);
     $('#t2TaktHinweis').classList.toggle('neg', !!fehler);
     $('#t2BrokerHinweis').textContent = {

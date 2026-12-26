@@ -27,9 +27,8 @@ public static class BoersenTrainer2
     public const int MinTakte = 16, MaxTakte = 50;
 
     /// <summary>
-    /// So viele Takte zwischen <paramref name="von"/> und <paramref name="bis"/> (Stunden, beide dabei), jeder
-    /// um denselben Faktor länger als der vorige: Der Unterschied zwischen 1 und 2 Stunden ist groß, der
-    /// zwischen 70 und 71 keiner. Auf ganze Minuten gerundet, keiner doppelt.
+    /// So viele Takte zwischen <paramref name="von"/> und <paramref name="bis"/> (Stunden, beide dabei), alle
+    /// im selben Abstand – so gewünscht vom Nutzer. Auf ganze Minuten gerundet, keiner doppelt.
     /// </summary>
     public static double[] Leiter(int anzahl, double von, double bis)
     {
@@ -38,10 +37,7 @@ public static class BoersenTrainer2
         if (b - a + 1 < anzahl)
             throw new BoersenFehler($"In diese Spanne passen nur {b - a + 1} Takte von je einer Minute Abstand – Spanne größer oder Anzahl kleiner wählen");
         var m = new int[anzahl];
-        for (var i = 0; i < anzahl; i++) m[i] = (int)Math.Round(a * Math.Pow((double)b / a, i / (anzahl - 1.0)));
-        for (var i = 1; i < anzahl; i++) m[i] = Math.Max(m[i], m[i - 1] + 1);
-        m[^1] = b;
-        for (var i = anzahl - 2; i >= 0; i--) m[i] = Math.Min(m[i], m[i + 1] - 1);
+        for (var i = 0; i < anzahl; i++) m[i] = (int)Math.Round(a + (double)(b - a) * i / (anzahl - 1));
         return [.. m.Select(x => x / 60.0)];
     }
     public const int JeTakt = 384;

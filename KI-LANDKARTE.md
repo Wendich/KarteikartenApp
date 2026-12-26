@@ -1138,7 +1138,7 @@ deployen, dann mergen.
   (`benchmarks/07-zielbestand`, Aufruf `-- risiko`); `-- agent <datei>` spielt den Agenten durch.
 - **Faster** (hieß zuerst „Schnelltrainer 2“, daher `trainer2` in den Namen; seit 26.12.2026, Können `faster`, eigener Reiter `#v-trainer2`, `trainer2.js`):
   `BoersenTrainer2.cs` = Rechenkern (4 Regeln × 8 Rückblicke × 3 Schwellen × 4 Verlustgrenzen = 384 je
-  Takt, Auto-Modus 16 bis 50 Takte aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
+  Takt, Auto-Modus 16 bis 50 Takte in gleichem Abstand aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
   Brokerkosten (Stand 26.12.2026, stehen auch als Text in `trainer2.js`). Takt in **Börsenstunden**
   mit Komma oder Minuten (die Seite rechnet um, der Server kennt nur Stunden), ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, liegt einer darunter, laufen alle auf
   Viertelstundenkerzen (55 Tage). Ladebalken über `BoersenFortschritt`. Legt **keinen Agenten** an, weil
