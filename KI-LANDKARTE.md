@@ -1136,6 +1136,14 @@ deployen, dann mergen.
   `RisikoSchritt` vor jeder Order. Kein Nachholen nach Ausfällen, denn das Ziel hängt nur an jetzt.
   **`BoersenRisiko.Faktor` nicht nach Gefühl ändern:** Er ist geeicht
   (`benchmarks/07-zielbestand`, Aufruf `-- risiko`); `-- agent <datei>` spielt den Agenten durch.
+- **Schnelltrainer 2** (seit 26.12.2026, Können `trainer2`, eigener Reiter `#v-trainer2`, `trainer2.js`):
+  `BoersenTrainer2.cs` = Rechenkern (4 Regeln × 8 Rückblicke × 3 Schwellen × 4 Verlustgrenzen = 384 je
+  Takt, Auto-Modus 16 Takte), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
+  Brokerkosten (Stand 26.12.2026, stehen auch als Text in `trainer2.js`). Takt nur in **Börsenstunden**,
+  Kommazahl, ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, darunter auf
+  Viertelstundenkerzen (55 Tage). Ladebalken über `BoersenFortschritt`. Legt **keinen Agenten** an, weil
+  die Messung (`benchmarks/08-trainer2`) keinen Vorsprung zeigte. Raster nicht nachbessern, bis es gut
+  aussieht: Die Glücksprobe gilt nur für das Raster, das vorher feststand.
 - **Schnell-Training** (`Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,

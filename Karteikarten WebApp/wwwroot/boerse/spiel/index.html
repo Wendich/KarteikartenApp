@@ -25,6 +25,7 @@
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
   <button data-view="training">Schnell-Training</button>
+  <button data-view="trainer2" hidden>Schnelltrainer 2</button>
   <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
        Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
        wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
@@ -254,6 +255,8 @@
 
   <!-- SCHNELL-TRAINING (einfacher Modus, training.js) -->
   <section class="view" id="v-training"></section>
+  <!-- SCHNELLTRAINER 2 (trainer2.js) -->
+  <section class="view" id="v-trainer2"></section>
 
   <!-- FONDS: aufgehobenes Kaufverhalten aus dem Schnell-Training (fonds.js) -->
   <section class="view" id="v-autosaetze"></section>
@@ -830,6 +833,7 @@
 <script src="agent.js"></script>
 <script src="risiko.js"></script>
 <script src="training.js"></script>
+<script src="trainer2.js"></script>
 <script src="fonds.js"></script>
 <script src="reihe.js"></script>
 <script src="autosaetze.js"></script>

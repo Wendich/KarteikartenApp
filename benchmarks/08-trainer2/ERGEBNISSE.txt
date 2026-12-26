@@ -1,0 +1,36 @@
+08 - Schnelltrainer 2 (26.12.2026)
+==================================
+Raster, Bewertung und Urteilsregel standen vor dem ersten Lauf fest und wurden danach nicht geaendert.
+KURZ: Die Suche rechnet richtig (Selbstprobe), findet auf Stundenkursen der DAX-Werte aber keinen
+ verlaesslichen Vorsprung. Takte von 4 bis 24 Stunden liegen dicht beieinander; keiner ist klar der beste.
+EINSCHRAENKUNGEN: ein einziger Zeitraum (rund zwei Jahre, steigender Markt), heutige DAX-Mitglieder, keine
+ Dividenden, Papiere haengen zusammen, Spanne 0,05 % je Order angenommen. Schwache Ordnung uebersieht die
+ Gluecksprobe meistens (siehe Selbstprobe) - "nicht bestanden" heisst nicht "bewiesen wertlos".
+
+Selbstprobe Zufallskurse: Glücksprobe bestanden in 3 % von 60
+Selbstprobe Kurse mit schwachem Trend: Glücksprobe bestanden in 22 % von 60
+Selbstprobe Kurse mit starkem Trend: Glücksprobe bestanden in 95 % von 60
+
+######## Trading 212: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 10 s
+Prüfteil im Mittel: Trainer 2 +0.7 %  (Einbruch 4.2, investiert 12 %, Handel 23.9) | halten mit gleichem Bestand +1.2 % | nur halten +8.5 % (Einbruch 19.6) | Lernteil +10.7 %
+Vorsprung vor gleichem Bestand -0.48 Punkte (Standardfehler 0.46, zu klein, da Papiere zusammenhängen), besser bei 19 von 40
+Glücksprobe <= 5 %: 0 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 2 von 40
+Gewählter Takt: 1h×1  4h×3  5h×2  6h×4  8h×7  10h×5  12h×4  16h×2  24h×3  36h×2  48h×2  72h×5
+Bester Lernwert je Takt (Mittel, Punkte×100): 1h 1.44  1.5h 1.49  2h 1.49  2.5h 1.52  3h 1.51  4h 1.62  5h 1.50  6h 1.62  8h 1.69  10h 1.53  12h 1.63  16h 1.57  24h 1.55  36h 1.52  48h 1.34  72h 1.39
+Regel: Ausbruch×3  Rücksetzer×30  Trend×4  Schwung×3
+
+######## IBKR: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 9 s
+Prüfteil im Mittel: Trainer 2 +1.0 %  (Einbruch 4.0, investiert 12 %, Handel 16.2) | halten mit gleichem Bestand +0.9 % | nur halten +8.4 % (Einbruch 19.6) | Lernteil +9.9 %
+Vorsprung vor gleichem Bestand +0.07 Punkte (Standardfehler 0.45, zu klein, da Papiere zusammenhängen), besser bei 21 von 40
+Glücksprobe <= 5 %: 0 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 3 von 40
+Gewählter Takt: 1h×1  2h×1  4h×2  5h×1  6h×4  8h×8  10h×6  12h×4  16h×1  24h×2  36h×2  48h×2  72h×6
+Bester Lernwert je Takt (Mittel, Punkte×100): 1h 1.33  1.5h 1.36  2h 1.37  2.5h 1.39  3h 1.40  4h 1.46  5h 1.35  6h 1.49  8h 1.55  10h 1.39  12h 1.52  16h 1.48  24h 1.45  36h 1.45  48h 1.28  72h 1.34
+Regel: Ausbruch×3  Rücksetzer×32  Trend×3  Schwung×2
+
+######## Spiel 5 EUR: 40 Papiere, 6144 Vergleiche je Papier, 200 Glücksproben, 9 s
+Prüfteil im Mittel: Trainer 2 +0.2 %  (Einbruch 4.1, investiert 11 %, Handel 13.4) | halten mit gleichem Bestand +0.7 % | nur halten +8.4 % (Einbruch 19.6) | Lernteil +8.9 %
+Vorsprung vor gleichem Bestand -0.56 Punkte (Standardfehler 0.45, zu klein, da Papiere zusammenhängen), besser bei 17 von 40
+Glücksprobe <= 5 %: 0 von 40 (Zufall: 2); Zeitpunkte im Prüfteil <= 5 %: 3 von 40
+Gewählter Takt: 1h×1  2h×1  2.5h×1  3h×1  4h×1  5h×1  6h×2  8h×8  10h×5  12h×5  16h×1  24h×2  36h×3  48h×2  72h×6
+Bester Lernwert je Takt (Mittel, Punkte×100): 1h 1.15  1.5h 1.22  2h 1.22  2.5h 1.23  3h 1.26  4h 1.28  5h 1.21  6h 1.32  8h 1.37  10h 1.22  12h 1.36  16h 1.35  24h 1.31  36h 1.34  48h 1.20  72h 1.26
+Regel: Ausbruch×2  Rücksetzer×32  Trend×4  Schwung×2

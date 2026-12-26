@@ -308,11 +308,11 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .vorschlag-satz { font-size: 13px; font-style: italic; margin-bottom: 2px; }
 
 /* Schnell-Training (einfacher Modus) */
-#v-training .chips.links .chip.on, #v-autosaetze .chips.links .chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+#v-training .chips.links .chip.on, #v-trainer2 .chips.links .chip.on, #v-autosaetze .chips.links .chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
 /* Neues Verfahren gewählt (risiko.js): alles vom alten Training ausblenden, und umgekehrt */
 #v-training.risiko-an > :not(#rkKopf):not(#rkFlaeche) { display: none; }
 #v-training:not(.risiko-an) > #rkFlaeche { display: none; }
-#v-training form .field { margin-bottom: 14px; }
+#v-training form .field, #v-trainer2 form .field { margin-bottom: 14px; }
 #v-training .btns { margin-top: 4px; }
 #v-training .tbl tr.gewaehlt { background: var(--panel2); font-weight: 600; }
 #v-training .probe-h3 { margin: 20px 0 10px; font-size: 15px; }
