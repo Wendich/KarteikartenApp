@@ -3082,6 +3082,9 @@ Gemessen im Prüfteil gegen die festen 40 Runden: Kauftraining **+3,1 (±1,3)**,
 kommt fast ganz von einzelnen Aktien im Tagestakt (+8,4 ±3,9), Körbe rund 0. 200 statt 40 Runden nach dem Plus: +0,4 (±1,3) und −1,9 (±2,6),
 deshalb bleibt es bei 40. Halten war im Tagestakt weiterhin besser (einzeln 18,9 gegen 11,5 %, Körbe 15,0 gegen 4,9 %).
 
+**Gemessen und verworfen: mehrere Einstellungen handeln gemeinsam.** Die Sieger der zehn Ausgangspunkte teilen sich das Geld, 185 Fälle im
+Kauftraining, davon 57 frisch: −2,7 Punkte (±1,2) gegen den einen Sieger. Ohne die Mindestgebühr von 5 € wären es +0,4 (±1,2), also auch nichts.
+
 **Meldungen im Tiefentraining** zeigt die Hauptseite (`toast` in app.js): Der Rahmen reicht unten aus dem Bild.
 
 ### Das Training rechnet feste 40 Runden, keine einstellbare Zeit (seit dem Abend des 26. Dezember 2026)
