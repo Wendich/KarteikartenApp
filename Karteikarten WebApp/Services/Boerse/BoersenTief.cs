@@ -110,7 +110,6 @@ internal static class BoersenTief
         "kursanalyse" => s.KursAnalyseAsync(nutzer, d),
         "training" => s.TrainingAsync(nutzer, d),
         "automatik" => s.TrainingAutomatikAsync(nutzer, d),
-        "weitertraining" => s.WeiterTrainingAsync(nutzer, d),
         "korbtraining" => s.KorbTrainingAsync(nutzer, d),
         "korbautomatik" => s.KorbAutomatikAsync(nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),

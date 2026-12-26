@@ -81,6 +81,10 @@ public sealed partial class BoersenSpiel
 
         /// <summary>Von wo aus nachgeschärft wurde und was es im Lernteil brachte (strenge Zahl, in Prozent).</summary>
         public List<(string Name, double Vorher, double Nachher, int Versuche)> Startpunkte { get; } = [];
+        public string? Nutzer { get; set; }
+        /// <summary>Läuft seit dem Beginn der Rechnung, wie beim einzelnen Papier.</summary>
+        public (string Seed, string Gebiet) Seed { get; set; }
+        public System.Diagnostics.Stopwatch Uhr { get; } = System.Diagnostics.Stopwatch.StartNew();
 
         /// <summary>Merkt sich, welche Tabellen es gibt; <see cref="Aufraeumen"/> wirft alle späteren weg. Das
         /// Nachschärfen lernt Tausende, die danach niemand mehr braucht – behalten wären es viele Gigabyte.</summary>
@@ -491,7 +495,7 @@ public sealed partial class BoersenSpiel
             kreuz.RemoveAll(zweite.ContainsKey);
             Laufen(kreuz);
         }
-        var vorNach = ergebnisse.Count;
+        var scharf = 0;
 
         // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
         // Dieselbe Regel wie beim einzelnen Papier (siehe MindestSekunden dort): Die Suche hört
@@ -503,18 +507,26 @@ public sealed partial class BoersenSpiel
         if (voll)
         {
             // Von zehn Ausgangspunkten aus, wie beim einzelnen Papier (NachStarts).
-            var scharfUhr = System.Diagnostics.Stopwatch.StartNew();
             static KorbFein Schluessel(KorbFein f) => f with { Woher = "", AusFeinsuche = false, SturmName = "" };
             var bekannt = ergebnisse.Select(x => Schluessel(x.Item1)).ToHashSet();
             var passend = e.Nah(ergebnisse, KorbQuote);
             var sauber = passend.Where(x => !Reiss(x)).ToArray();
-            var starts = BoersenWahl.Startpunkte(sauber.Length > 0 ? sauber : passend,
-                BoersenWahl.WaehlenOhneReisswolf(passend, Streng, x => Abw(x.Item1), Reiss), NachStarts, Streng,
+            List<((KorbFein, BoersenKorbLauf.KorbLauf) Zeile, string Name)> Starts((KorbFein, BoersenKorbLauf.KorbLauf)[] aus, int anzahl) => BoersenWahl.Startpunkte(aus,
+                BoersenWahl.WaehlenOhneReisswolf(aus, Streng, x => Abw(x.Item1), Reiss), anzahl, Streng,
                 [x => x.Item1.Stufen == 1 ? "1 Stufe" : $"{x.Item1.Stufen} Stufen", x => "Verteilung: " + x.Item1.ProfilName,
                     x => $"Kauffreude {Fmt(x.Item1.KaufFreude, 0)}", x => $"Rasterweite {Fmt(x.Item1.RasterWeite, 2)}",
                     x => x.Item1.BremsBezug == "hoch" ? "Notbremse am Höchstkurs" : "Notbremse am Einstand",
                     x => x.Item1.GewinnPct > 0 ? "mit Gewinnmitnahme" : "ohne Gewinnmitnahme"]);
+            // Wie beim einzelnen Papier: die Hälfte überall, die andere im Gebiet des Seeds.
+            var gut = sauber.Length > 0 ? sauber : [.. passend];
+            var gebiet = SeedGebiet.Zu(e.Seed, gut.Select(x => x.Item1.Verlust), e.Zahlen(StufenZahlen).Length > 1);
+            bool Drin(KorbFein f) => gebiet.Drin(f.Verlust, f.RasterWeite, f.Stufen);
+            var starts = Starts(gut, NachStarts / 2);
+            var frei = starts.Count;
+            if (gut.Where(x => Drin(x.Item1)).ToArray() is { Length: > 0 } drin)
+                starts.AddRange(Starts(drin, NachStarts / 2).Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
             var gruppen = starts.Select(x => new List<(KorbFein, BoersenKorbLauf.KorbLauf)> { x.Zeile }).ToArray();
+            var versuche = new int[starts.Count];
 
             var freuden = e.Freuden(KaufFreuden);
             var zahlen = e.Zahlen(StufenZahlen);
@@ -523,7 +535,7 @@ public sealed partial class BoersenSpiel
             var halteplan = HaltePlan(g.Takt).ToArray();
             int?[] pausen = papiere.Any(x => x.Analyse.PauseTakte > 0) ? [null, 0, -1] : [null];
             var stand = g.Tabellenstand();
-            var wuerfel = new Random(4711);
+            var wuerfel = new Random(e.Seed);
             double[] verkaufAnteile = e.VerkaufSuchen ? [.. e.VerkaufKreuz().Select(x => x.Anteil).Distinct()] : anteile;
             T Eins<T>(IReadOnlyList<T> liste) => liste[wuerfel.Next(liste.Count)];
 
@@ -549,9 +561,11 @@ public sealed partial class BoersenSpiel
                 return f;
             }
 
-            for (var runde = 1; runde <= NachRunden && scharfUhr.Elapsed.TotalSeconds < NachSekunden(e); runde++)
+            var zeit = new Nachschaerfzeit(g.Uhr, e.Rechenzeit, e.Runden);
+            if (e.Runden == 0) BoersenFortschritt.ZeitBis(g.Nutzer, e.Rechenzeit - g.Uhr.Elapsed.TotalSeconds, "Nachschärfen, bis die eingestellte Zeit um ist");
+            while (zeit.Weiter())
             {
-                var punkte = 1 << runde;
+                var (runde, punkte) = (zeit.Runde, zeit.Punkte);
                 var plan = new List<KorbFein>();
                 var woher = new Dictionary<KorbFein, int>();
                 for (var k = 0; k < starts.Count; k++)
@@ -561,11 +575,11 @@ public sealed partial class BoersenSpiel
                     void Dazu(KorbFein f)
                     {
                         f = f with { Woher = $"Nachschärfen, Runde {runde}", AusFeinsuche = true };
-                        if (plan.Count < ziel && bekannt.Add(Schluessel(f))) { plan.Add(f); woher[f] = k; }
+                        if (plan.Count < ziel && (k < frei || Drin(f)) && bekannt.Add(Schluessel(f))) { plan.Add(f); woher[f] = k; }
                     }
                     for (var i = 0; i < punkte; i++)
                     {
-                        var f = 0.4 + 1.6 * (i + 0.5) / punkte;
+                        var f = 0.4 + 1.6 * zeit.Stelle(i, wuerfel);
                         Dazu(sp with { RasterWeite = Math.Round(Math.Clamp(sp.RasterWeite * f, 0.2, 4), 2) });
                         if (sp.Verlust > 0) Dazu(sp with { Verlust = Math.Round(Math.Clamp(sp.Verlust * f, 1, 90), 1) });
                         if (sp.GewinnPct > 0) Dazu(sp with { GewinnPct = Math.Round(Math.Clamp(sp.GewinnPct * f, 1, 200), 1) });
@@ -574,12 +588,18 @@ public sealed partial class BoersenSpiel
                 }
                 var ab = ergebnisse.Count;
                 Laufen(plan);
-                foreach (var x in ergebnisse.Skip(ab)) gruppen[woher[x.Item1]].Add(x);
-                g.Aufraeumen(stand);
+                foreach (var x in ergebnisse.Skip(ab)) { gruppen[woher[x.Item1]].Add(x); versuche[woher[x.Item1]]++; }
+                scharf += ergebnisse.Count - ab;
+                Ausduennen(ergebnisse, 400_000, Reiss, x => e.Fern(KorbQuote(x)), Streng);
+                foreach (var gr in gruppen) Ausduennen(gr, 40_000, Reiss, x => e.Fern(KorbQuote(x)), Streng);
+                // Nicht nach jeder Runde: Was die nächste wieder braucht, soll sie nicht neu lernen.
+                if (runde % 4 == 0) g.Aufraeumen(stand);
             }
+            g.Aufraeumen(stand);
+            g.Seed = ($"{e.Seed}-{zeit.Runde}", gebiet.Name);
             for (var k = 0; k < starts.Count; k++)
                 g.Startpunkte.Add((starts[k].Name, Streng(starts[k].Zeile), Streng(BoersenWahl.WaehlenOhneReisswolf(
-                    e.Nah(gruppen[k], KorbQuote), Streng, x => Abw(x.Item1), Reiss)), gruppen[k].Count - 1));
+                    e.Nah(gruppen[k], KorbQuote), Streng, x => Abw(x.Item1), Reiss)), versuche[k]));
         }
 
         if (voll)
@@ -592,7 +612,7 @@ public sealed partial class BoersenSpiel
             Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", mitVerkauf - mitKurs);
             Zaehlen("Kauffreude, Haltedauer und Sturmwarnung einzeln", feinPlan.Count - mitVerkauf);
             Zaehlen(BoersenTief.An || e.QuoteAktiv ? "Haltedauer × Sturmwarnung × Pause × Kauffreude" : "Haltedauer × Sturmwarnung × Pause", kreuz.Count);
-            Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", ergebnisse.Count - vorNach);
+            Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
         }
 
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss);
@@ -793,8 +813,12 @@ public sealed partial class BoersenSpiel
     {
         EigeneStufen(d);
         var stellung = StellungLesen(d);
+        BoersenFortschritt.Starten(nutzer, 3, "Korb", "Kurse holen");
         var g = await KorbLadenAsync(nutzer, d);
+        g.Nutzer = nutzer;
+        BoersenFortschritt.Schritt(nutzer, "Gedächtnisse lernen");
         KorbLernen(g, stellung.Charakter);
+        BoersenFortschritt.Schritt(nutzer, "Einstellungen durchprobieren");
         return KorbAuswerten(g, stellung, KorbWaehlen(g, stellung));
     }
 
@@ -956,6 +980,7 @@ public sealed partial class BoersenSpiel
                 kandidaten = wahl.Suche.Length,
                 schritte = Rechenschritte([("Gedächtnisse × Weitblick, je Papier", gedZahl, gedZahl),
                     ("Umschichtungen mit der Vorgabe", laeufe.Length, laeufe.Length), .. g.Rechnung]),
+                seed = g.Seed.Seed, seedGebiet = g.Seed.Gebiet,
                 startpunkte = StartpunkteZeigen(g.Startpunkte),
                 bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(

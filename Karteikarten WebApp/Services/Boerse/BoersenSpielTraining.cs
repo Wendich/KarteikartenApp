@@ -513,13 +513,15 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private readonly record struct TrainingStellung(
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
-        double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0,
+        double Rechenzeit = MindestSekunden,
         int Stufen = TrainingStufen, double RasterWeite = 1, string Eigen = "",
         bool FreudeFest = false, double QuoteVon = 0, double QuoteBis = 0, bool ZahlFest = false,
         // Betrag nach Kurs: null = ausprobieren, sonst die feste Stärke (0 = aus)
         double? Kurs = 0,
         // Den Verkaufsanteil feiner suchen und vom Kurs abhängig machen
-        bool VerkaufSuchen = false)
+        bool VerkaufSuchen = false,
+        // Startwert des Nachschärfens; Runden > 0 rechnet genau so viele statt nach der Uhr
+        int Seed = 1, int Runden = 0)
     {
         /// <summary>Die Kauffreuden, die antreten: alle, oder nur die fest eingestellte.</summary>
         public double[] Freuden(double[] alle) => FreudeFest ? [KaufFreude] : alle;
@@ -610,10 +612,53 @@ public sealed partial class BoersenSpiel
         return Math.Clamp(Zahl(d["kursStufen"], "Betrag nach Kurs", pflicht: false, positiv: false) ?? 0, -100, 100);
     }
 
+    /// <summary>
+    /// Der Seed aus der Anfrage: „4711“ (rechnet, bis die Zeit um ist) oder „4711-35“ (genau 35 Runden, also
+    /// auf gleichen Kursen exakt dasselbe Ergebnis, egal wie schnell der Server gerade ist).
+    /// </summary>
+    private static (int Seed, int Runden) SeedLesen(JsonObject d)
+    {
+        var text = (d["seed"] as JsonValue)?.ToString().Trim() ?? "";
+        // Ohne Angabe jedes Mal ein anderer. StellungLesen setzt ihn in die Anfrage, damit alle denselben sehen.
+        if (text.Length == 0) d["seed"] = text = Random.Shared.Next(1, 1_000_000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var teile = text.Split('-');
+        if (teile.Length > 2 || !int.TryParse(teile[0], out var seed) || seed is < 1 or > 999_999_999)
+            throw new BoersenFehler("Der Seed muss eine Zahl von 1 bis 999999999 sein, zum Beispiel 4711");
+        var runden = 0;
+        if (teile.Length == 2 && (!int.TryParse(teile[1], out runden) || runden is < 1 or > 20_000))
+            throw new BoersenFehler("Hinter dem Strich im Seed steht die Zahl der Runden, zum Beispiel 4711-35");
+        return (seed, runden);
+    }
+
+    /// <summary>
+    /// Das Gebiet, das ein Seed zusätzlich absucht. Acht gibt es: enge oder weite Notbremse, feines oder grobes
+    /// Raster, wenige oder viele Stufen. Aufeinanderfolgende Seeds liegen in verschiedenen Gebieten, acht
+    /// hintereinander decken alle ab.
+    /// </summary>
+    private readonly record struct SeedGebiet(int Nummer, double Bremse, bool MitStufen)
+    {
+        public static SeedGebiet Zu(int seed, IEnumerable<double> bremsen, bool stufenFrei)
+        {
+            var liste = bremsen.Where(x => x > 0).Distinct().Order().ToArray();
+            return new((seed - 1) % 8, liste.Length > 0 ? liste[liste.Length / 2] : 10, stufenFrei);
+        }
+
+        private bool Weit => (Nummer & 1) == 1;
+        private bool Grob => (Nummer & 2) == 2;
+        private bool Viele => (Nummer & 4) == 4;
+
+        public bool Drin(double bremse, double weite, int stufen) =>
+            (Weit ? bremse >= Bremse : bremse <= Bremse) && (Grob ? weite >= 1 : weite <= 1)
+            && (!MitStufen || (Viele ? stufen >= 4 : stufen <= 3));
+
+        public string Name => $"Notbremse {(Weit ? "ab" : "bis")} {Fmt(Bremse, 1)} %, {(Grob ? "grobes" : "feines")} Raster"
+            + (!MitStufen ? "" : Viele ? ", 4 bis 8 Stufen" : ", 1 bis 3 Stufen");
+    }
+
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -646,16 +691,8 @@ public sealed partial class BoersenSpiel
         // positiv: false – die 0 ist hier die Vorgabe und heißt „aus“, kein Tippfehler.
         var pause = (int)Math.Clamp(Zahl(d["pause"], "Pause", pflicht: false, positiv: false) ?? 0, -1, 500);
         var kaufFreude = Math.Clamp(Zahl(d["kauffreude"], "Kauffreude", pflicht: false, positiv: false) ?? 0, 0, 100);
-        // Die Rechenzeit: wie lange die Suche mindestens verdichten soll, ehe sie aufhört.
-        // Geklammert auf 20 Sekunden bis 5 Minuten – darunter bliebe keine Zeit zum Verdichten,
-        // darüber läuft der Browser in seine eigene Wartegrenze.
-        var rechenzeit = Math.Clamp(
-            Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden,
-            MindestSekunden, HoechstSekunden);
-        // Die Jagd: breiter streuen und weitersuchen, bis die Suchprüfung im Plus ist.
-        var jagd = d["jagd"] is JsonValue jv && jv.TryGetValue<bool>(out var jb) && jb;
-        var jagdZiel = Math.Clamp(
-            Zahl(d["jagdZiel"], "Jagd-Ziel", pflicht: false, positiv: false) ?? 0, 0, 50);
+        // Die Rechenzeit gilt für die ganze Rechnung. Unter 20 Sekunden kommt nur, was die Automatik nach ihrem Raster übrig lässt.
+        var rechenzeit = Math.Clamp(Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? MindestSekunden, 1, HoechstSekunden);
         // Stufenzahl und Rasterweite sind STARTWERTE, keine Festlegungen: Die Suche probiert
         // weiterhin die ganze Leiter durch. Was der Nutzer hier einträgt, ist der Anker der
         // Sparsamkeitsregel – bei Gleichstand gewinnt sein Wert, nicht irgendein gefundener.
@@ -665,9 +702,9 @@ public sealed partial class BoersenSpiel
             Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) ?? 1, 0.2, 4);
         var (fest, qVon, qBis) = FreudeUndQuote(d);
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
-            rechenzeit, jagd, jagdZiel, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
+            rechenzeit, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
             d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf,
-            KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf);
+            KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf, SeedLesen(d).Seed, SeedLesen(d).Runden);
     }
 
     /// <summary>
@@ -752,33 +789,20 @@ public sealed partial class BoersenSpiel
         public required string? Hinweis { get; init; }
 
         /// <summary>
-        /// Die Mitte des Prüfteils – die Trennlinie zwischen <b>Suchprüfung</b> und
-        /// <b>Schlussprüfung</b>.
-        ///
-        /// <para>Gebraucht wird sie für die Jagd. Wer so lange weitersucht, bis der Prüfteil im
-        /// Plus ist, hat hinterher keinen Prüfteil mehr: Er hat so oft hingesehen, bis ihm eine
-        /// Zahl gefiel, und das ist dieselbe Rosinenpickerei, gegen die die Rauschmarge und die
-        /// Drittelprüfung gebaut sind – nur eine Ebene höher.</para>
-        ///
-        /// <para>Deshalb wird der Prüfteil geteilt. Die Jagd darf in die <b>erste</b> Hälfte
-        /// sehen und so lange suchen, bis die im Plus ist. Die <b>zweite</b> sieht sie nie, und
-        /// nur die wird hinterher als Urteil ausgewiesen. Stehen beide verschieden da, war der
-        /// Fund der Jagd Rauschen – und genau das soll man dann sehen können.</para>
+        /// Die Mitte des Prüfteils. Beide Hälften werden einzeln gerechnet und nebeneinander gezeigt; die
+        /// Gewichtsrechnung sieht nur in die erste.
         /// </summary>
         public int PruefMitte => Grenze + (Kerzen.Count - Grenze) / 2;
 
-        /// <summary>
-        /// Was die Jagd getan hat. Steht hier und nicht im Rückgabewert der Suche, weil die
-        /// Auswertung in einer anderen Methode sitzt und die Suche sonst ihre Signatur ändern
-        /// müsste. Wird nur von der Jagd geschrieben, und die läuft einmal je Anfrage.
-        /// </summary>
-        /// <summary>Die Gewichtsrechnung – siehe <c>Gewichte</c>. Liegt hier aus demselben Grund
-        /// wie die Jagd-Zahlen: Die Auswertung sitzt in einer anderen Methode.</summary>
+        /// <summary>Läuft seit dem Beginn der Rechnung – daran misst das Nachschärfen, wie viel Zeit noch bleibt.</summary>
+        /// <summary>„Seed-Runden“ des Nachschärfens und das Gebiet dazu.</summary>
+        public (string Seed, string Gebiet) Seed { get; set; }
+        public System.Diagnostics.Stopwatch Uhr { get; } = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>Die Gewichtsrechnung – siehe <c>Gewichte</c>. Liegt hier, weil die Auswertung in einer
+        /// anderen Methode sitzt.</summary>
         public (string Name, double Gewicht, double Klein, double Gross, int N)[] Gewichte { get; set; } = [];
 
-        public int JagdRunden { get; set; }
-        public bool JagdErreicht { get; set; }
-        public double JagdBest { get; set; }
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
         private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
@@ -1081,47 +1105,55 @@ public sealed partial class BoersenSpiel
     // weil das Gitter das Optimum nicht trifft – lag bei fünf Stützstellen bei 7,7 % und liegt
     // bei neun bei 2,1 % (benchmarks/04-raster.py). Unter rund 7 % lohnt kein feineres Gitter
     // mehr, weil die Messung selbst nicht genauer ist.
-    /// <summary>
-    /// Die <b>Untergrenze</b> des Schiebereglers und zugleich die Vorgabe, wenn nichts geschickt
-    /// wird: So lange rechnet eine Suche mindestens, ehe sie aufhört. Ist sie vorher fertig, geht
-    /// die übrige Zeit ins Verdichten des Gitters.
-    ///
-    /// <para>Der Wunsch dahinter war ausdrücklich: „so ausführlich, dass es immer mindestens
-    /// 20 Sekunden lädt“. Das ist keine Schikane an der Maschine, sondern die ehrlichere
-    /// Verwendung von Rechenzeit, die ohnehin da ist – 48 Kerne, die nach vier Sekunden
-    /// stillstehen, haben das Ergebnis nicht besser gemacht.</para>
-    ///
-    /// <para>Geprüft wird die Zeit <b>vor</b> jeder Runde, nicht mittendrin: Eine angefangene
-    /// Runde läuft zu Ende. Die Gesamtdauer liegt deshalb über 20 Sekunden, nicht darunter.</para>
-    /// </summary>
+    /// <summary>Die Vorgabe und der kleinste Wert des Schiebereglers „Wie lange soll gerechnet werden?“.</summary>
     private const double MindestSekunden = 20;
 
-    /// <summary>Die Obergrenze des Schiebereglers: fünf Minuten.</summary>
+    /// <summary>Die Obergrenze des Schiebereglers: fünf Minuten, im Tiefentraining fünfzehn.</summary>
     private static double HoechstSekunden => BoersenTief.Wahl(300, 900);
 
     /// <summary>
-    /// Höchstens so viele Verdichtungsrunden. Runde n legt 2^n Stützstellen in den Bereich, also
-    /// zuletzt 256 – feiner aufzulösen, als die Messung selbst unterscheiden kann, brächte nichts
-    /// mehr. In aller Regel ist vorher die Zeit um; diese Zahl ist nur die Reißleine.
-    /// </summary>
-    private static int NachRunden => BoersenTief.Wahl(8, 10);
-
-    /// <summary>
-    /// Nachgeschärft wird von zehn verschiedenen Ausgangspunkten aus statt nur vom Sieger, jeder mit so vielen
-    /// Versuchen wie früher der eine: also das Zehnfache (Wunsch vom 26.12.2026).
+    /// Nachgeschärft wird von zehn verschiedenen Ausgangspunkten aus statt nur vom Sieger (Wunsch vom 26.12.2026).
     /// </summary>
     private const int NachStarts = 10;
 
-    /// <summary>So lange darf das Nachschärfen höchstens dauern: zehnmal die eingestellte Zeit, höchstens 15 Minuten.</summary>
-    private static double NachSekunden(TrainingStellung e) => Math.Min(900, e.Rechenzeit * 10);
+    /// <summary>
+    /// Teilt dem Nachschärfen die Zeit ein: Es läuft, bis die eingestellte Rechenzeit seit Beginn um ist.
+    ///
+    /// <para>Bis zum 26.12.2026 war nach festen 8 (Tief: 10) Runden Schluss. Auf diesem Server sind die in wenigen
+    /// Sekunden durch, der Regler änderte also gar nichts.</para>
+    ///
+    /// <para>Vier Runden laufen immer, auch wenn schon die Suche davor die Zeit verbraucht hat. Die Größe der Runden
+    /// ist fest und hängt nicht am Tempo: Nur so ergibt derselbe Seed mit derselben Rundenzahl dasselbe.</para>
+    /// </summary>
+    private sealed class Nachschaerfzeit(System.Diagnostics.Stopwatch uhr, double bis, int genau)
+    {
+        public int Runde { get; private set; }
+        /// <summary>Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, dann 8 und ab da immer 16.</summary>
+        public int Punkte => 1 << Math.Min(Runde, 4);
 
-    /// <summary>Höchstens so viele Jagdrunden, auch wenn die Zeit noch reicht – danach ist der
-    /// Faktorbereich so weit aufgezogen, dass die Einstellungen nichts mehr mit dem zu tun haben,
-    /// was jemand von Hand eingeben würde.</summary>
-    private const int JagdRundenMax = 12;
+        /// <summary>Beginnt die nächste Runde; false, wenn die Zeit um oder die verlangte Rundenzahl erreicht ist.</summary>
+        public bool Weiter()
+        {
+            if (genau > 0 ? Runde >= genau : Runde >= 4 && uhr.Elapsed.TotalSeconds >= bis) return false;
+            Runde++;
+            return true;
+        }
 
-    /// <summary>So viele der besten Zeilen je Jagdrunde bekommen einen Lauf auf der Suchprüfung.</summary>
-    private const int JagdProbe = 8;
+        /// <summary>Wo der i-te Punkt im Bereich 0 bis 1 liegt: jeder in seinem Abschnitt, die Stelle darin würfelt der Seed.</summary>
+        public double Stelle(int i, Random wuerfel) => (i + wuerfel.NextDouble()) / Punkte;
+    }
+
+    /// <summary>
+    /// Lange Läufe rechnen Millionen Einstellungen. Ab <paramref name="hoechstens"/> bleibt nur die bessere Hälfte
+    /// im Speicher; die Auswahl sieht ohnehin nur die Spitze an.
+    /// </summary>
+    private static void Ausduennen<T>(List<T> liste, int hoechstens, Func<T, bool> reiss, Func<T, double> fern, Func<T, double> wert)
+    {
+        if (liste.Count <= hoechstens) return;
+        var bleibt = liste.OrderBy(reiss).ThenBy(fern).ThenByDescending(wert).Take(hoechstens / 2).ToArray();
+        liste.Clear();
+        liste.AddRange(bleibt);
+    }
 
     /// <remarks>Seit dem 26.12.2026 nur noch 1: Eingesetzt wird immer genau der eingestellte Betrag. In Prozent
     /// ändert die Höhe nichts (Hinweis des Nutzers), nur eine feste Gebühr wiegt bei kleinem Einsatz schwerer.
@@ -1181,7 +1213,6 @@ public sealed partial class BoersenSpiel
     private StufenZeile[] TrainingStufenSuche(TrainingGrundlage g, TrainingStellung e,
         BremsZeile[] bremsen, int pause)
     {
-        var uhr = System.Diagnostics.Stopwatch.StartNew();
         var echte = bremsen.Where(z => !z.Vergleich).ToArray();
         if (echte.Length == 0) return [];
         // Zuerst von jedem Gedächtnis die beste Bremse, dann der Rest: Sonst füllte ein einziges Gedächtnis mit
@@ -1363,6 +1394,7 @@ public sealed partial class BoersenSpiel
         // sind es Stützstellen auf einer stetigen Kurve: Zwischen zwei guten Werten liegt wieder
         // ein guter, und das Verdichten findet ihn, statt neu zu würfeln.
         var nach = new List<StufenZeile>();
+        var scharf = 0;
         // Rechenzeit 0 heißt ausdrücklich „gar nicht verdichten“. Das ist kein fehlender Wert,
         // sondern was die Automatik für ihre inneren Proben braucht: Sie ruft diese Suche rund
         // hundertmal auf, und liefe jede davon ins Zeitbudget, dauerte ein Durchgang das
@@ -1370,7 +1402,6 @@ public sealed partial class BoersenSpiel
         var budget = e.Rechenzeit;
         if (budget > 0)
         {
-            var scharfUhr = System.Diagnostics.Stopwatch.StartNew();
             static object Schluessel(StufenZeile z) => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick,
                 (z.Bremse.Bezug, z.Bremse.Prozent, z.VerkaufAnteil, z.Profil, z.Weite, z.Stufen),
                 (z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Pause, z.KaufFreude, z.Halten, z.SturmFaktor, z.SturmRaus));
@@ -1378,12 +1409,21 @@ public sealed partial class BoersenSpiel
             var bekannt = bisher.Select(Schluessel).ToHashSet();
             var passend = e.Nah(bisher, QuoteVon);
             var sauber = passend.Where(z => !Reiss(z)).ToArray();
-            var starts = BoersenWahl.Startpunkte(sauber.Length > 0 ? sauber : passend,
-                BoersenWahl.WaehlenOhneReisswolf(passend, z => Streng(z, g), z => Abw(z, e), Reiss), NachStarts, z => Streng(z, g),
+            List<(StufenZeile Zeile, string Name)> Starts(StufenZeile[] aus, int anzahl) => BoersenWahl.Startpunkte(aus,
+                BoersenWahl.WaehlenOhneReisswolf(aus, z => Streng(z, g), z => Abw(z, e), Reiss), anzahl, z => Streng(z, g),
                 [z => "Gedächtnis: " + z.Gedaechtnis, z => z.Stufen == 1 ? "1 Stufe" : $"{z.Stufen} Stufen", z => "Verteilung: " + z.ProfilName,
                     z => $"Kauffreude {Fmt(z.KaufFreude, 0)}", z => z.Bremse.Nachgezogen ? "Notbremse am Höchstkurs" : "Notbremse am Einstand",
                     z => z.Mitnahme.Prozent > 0 ? "mit Gewinnmitnahme" : "ohne Gewinnmitnahme"]);
+            // Die Hälfte sucht überall, die andere bleibt im Gebiet des Seeds. So deckt jeder Seed etwas anderes ab.
+            var gut = sauber.Length > 0 ? sauber : passend;
+            var gebiet = SeedGebiet.Zu(e.Seed, gut.Select(z => z.Bremse.Prozent), e.Zahlen(StufenZahlen).Length > 1);
+            bool Drin(StufenZeile z) => gebiet.Drin(z.Bremse.Prozent, z.Weite, z.Stufen);
+            var starts = Starts([.. gut], NachStarts / 2);
+            var frei = starts.Count;
+            if (gut.Where(Drin).ToArray() is { Length: > 0 } drin)
+                starts.AddRange(Starts(drin, NachStarts / 2).Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
             var gruppen = starts.Select(x => new List<StufenZeile> { x.Zeile }).ToArray();
+            var versuche = new int[starts.Count];
 
             var freuden = e.Freuden(KaufFreuden);
             var zahlen = e.Zahlen(StufenZahlen);
@@ -1394,8 +1434,8 @@ public sealed partial class BoersenSpiel
             var pausen = Pausen(g);
             var halteplan = HaltePlan(g).ToArray();
             var stand = g.Tabellenstand();
-            // Fester Startwert: Derselbe Lauf soll zweimal dasselbe ergeben.
-            var wuerfel = new Random(4711);
+            // Derselbe Seed würfelt zweimal dasselbe.
+            var wuerfel = new Random(e.Seed);
             T Eins<T>(T[] liste) => liste[wuerfel.Next(liste.Length)];
 
             // Mehrere Stellschrauben auf einmal verstellen, zwei bis vier, jedes Mal andere.
@@ -1422,11 +1462,11 @@ public sealed partial class BoersenSpiel
                 return z;
             }
 
-            for (var runde = 1; runde <= NachRunden && scharfUhr.Elapsed.TotalSeconds < NachSekunden(e); runde++)
+            var zeit = new Nachschaerfzeit(g.Uhr, budget, e.Runden);
+            if (e.Runden == 0) BoersenFortschritt.ZeitBis(g.Nutzer, budget - g.Uhr.Elapsed.TotalSeconds, "Nachschärfen, bis die eingestellte Zeit um ist");
+            while (zeit.Weiter())
             {
-                // Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, Runde 3 deren 8 … und zwar
-                // immer in die Lücken: (i + ½) / Punkte trifft nie einen schon gerechneten Wert.
-                var punkte = 1 << runde;
+                var (runde, punkte) = (zeit.Runde, zeit.Punkte);
                 var plan = new List<(int Start, StufenZeile Z)>();
                 for (var k = 0; k < starts.Count; k++)
                 {
@@ -1438,11 +1478,11 @@ public sealed partial class BoersenSpiel
                     {
                         z = z with { Fein = true, Bremse = z.Bremse with { Woher = $"Nachschärfen, Runde {runde}" } };
                         // Was schon gerechnet ist, bringt nichts Neues; der Platz geht an eine Mischung.
-                        if (plan.Count < ziel && bekannt.Add(Schluessel(z))) plan.Add((k, z));
+                        if (plan.Count < ziel && (k < frei || Drin(z)) && bekannt.Add(Schluessel(z))) plan.Add((k, z));
                     }
                     for (var i = 0; i < punkte; i++)
                     {
-                        var f = 0.4 + 1.6 * (i + 0.5) / punkte;
+                        var f = 0.4 + 1.6 * zeit.Stelle(i, wuerfel);
                         Dazu(sp with { Bremse = sp.Bremse with { Prozent = Math.Round(Math.Clamp(sp.Bremse.Prozent * f, 1, 90), 1) } });
                         // Auf Hundertstel: feiner unterscheidet die Messung nicht, und jede Weite wird eigens gelernt.
                         Dazu(sp with { Weite = Math.Round(Math.Clamp(sp.Weite * f, 0.2, 4), 2) });
@@ -1458,94 +1498,19 @@ public sealed partial class BoersenSpiel
                     neu[i] = StufenLaeufe(g, e with { KaufFreude = z.KaufFreude }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz,
                         z.Faktor, z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], z.Halten, (z.SturmFaktor, z.SturmRaus, z.SturmName))[0];
                 });
-                for (var i = 0; i < neu.Length; i++) gruppen[plan[i].Start].Add(neu[i]);
+                for (var i = 0; i < neu.Length; i++) { gruppen[plan[i].Start].Add(neu[i]); versuche[plan[i].Start]++; }
                 nach.AddRange(neu);
-                g.Aufraeumen(stand);
+                scharf += neu.Length;
+                Ausduennen(nach, 400_000, Reiss, z => e.Fern(QuoteVon(z)), z => Streng(z, g));
+                foreach (var gr in gruppen) Ausduennen(gr, 40_000, Reiss, z => e.Fern(QuoteVon(z)), z => Streng(z, g));
+                // Nicht nach jeder Runde: Was die nächste wieder braucht, soll sie nicht neu lernen.
+                if (runde % 4 == 0) g.Aufraeumen(stand);
             }
+            g.Aufraeumen(stand);
+            g.Seed = ($"{e.Seed}-{zeit.Runde}", gebiet.Name);
             for (var k = 0; k < starts.Count; k++)
                 g.Startpunkte.Add((starts[k].Name, Streng(starts[k].Zeile, g), Streng(BoersenWahl.WaehlenOhneReisswolf(
-                    e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss), g), gruppen[k].Count - 1));
-        }
-
-        // ── Die Jagd: breiter streuen, bis die Suchprüfung im Plus ist ──
-        //
-        // Hier wird ausdrücklich etwas getan, was sonst verboten ist: Es wird gesucht, bis eine
-        // PRÜFZAHL gefällt. Das ist Rosinenpickerei, und sie ist nur deshalb vertretbar, weil die
-        // Jagd einen eigenen Prüfteil bekommt, den sie verbrauchen darf – die erste Hälfte. Die
-        // zweite Hälfte sieht sie nie und bleibt das ehrliche Urteil (siehe PruefMitte).
-        //
-        // „Breiter streuen“ heißt: Der Faktorbereich wächst mit jeder Runde über das übliche
-        // 0,4–2,0 hinaus, und die Auswahl nimmt nicht mehr die Sparsamkeitsregel als Maß, sondern
-        // das Schlechtere aus Lernteil und Suchprüfung. Wer auf beidem gleichzeitig gut ist, hat
-        // eher etwas gefunden als einer, der nur im Lernteil glänzt.
-        var jagdRunden = 0;
-        var jagdProben = 0;
-        var scharf = nach.Count;
-        var jagdErreicht = false;
-        var jagdBest = double.NegativeInfinity;
-        if (e.Jagd)
-        {
-            // Ab hier gezählt: Das Nachschärfen davor dauert jetzt länger und darf der Jagd die Zeit nicht nehmen.
-            var frist = uhr.Elapsed.TotalSeconds + Math.Max(budget, MindestSekunden);
-            double SuchPruef(StufenZeile z)
-            {
-                var st = g.Start;
-                var lauf = TrainingSpielen(g.S, g.Kerzen, g.Grenze, g.PruefMitte, z.Q, st,
-                    z.Einsatz, z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen,
-                    z.VerkaufAnteil, g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
-                    g.Tabellen(z.Q, z.Einsatz, z.Weite), z.Bremse.Bezug, z.Profil,
-                    z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Halten, z.SturmFaktor, z.SturmRaus);
-                return st > 0 ? (lauf.Endwert / st - 1) * 100 : 0;
-            }
-
-            while (!jagdErreicht && jagdRunden < JagdRundenMax && uhr.Elapsed.TotalSeconds < frist)
-            {
-                jagdRunden++;
-                // Der Bereich wächst: Runde 1 von 0,3 bis 2,6, Runde 2 von 0,2 bis 3,2 …
-                var unten = Math.Max(0.1, 0.4 - 0.1 * jagdRunden);
-                var oben = 2.0 + 0.6 * jagdRunden;
-                var punkte = 6 + 2 * jagdRunden;
-                var sp = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz, .. umfeld, .. nach], QuoteVon),
-                    z => Streng(z, g), z => Abw(z, e), Reiss);
-                var plan2 = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor,
-                    Bremse Br, bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
-                // Breiter streuen heißt auch: nicht nur um den Sieger, sondern über ALLE Profile
-                // und alle Gedächtnisse der Grundliste – die Jagd darf das Feld wechseln.
-                foreach (var bzz in basis)
-                    foreach (var prof in e.Profile)
-                        for (var i = 0; i < punkte; i++)
-                        {
-                            var f = unten + (oben - unten) * (i + 0.5) / punkte;
-                            // Bremse und Rasterweite unabhängig voneinander streuen. Mit demselben Faktor für
-                            // beide liefe die Jagd nur auf der Diagonalen: enge Bremse nie mit grobem Raster.
-                            var f2 = unten + (oben - unten) * (i * (punkte % 7 == 0 ? 5 : 7) % punkte + 0.5) / punkte;
-                            plan2.Add((bzz, prof.Id, prof.Name, sp.Einsatz, sp.Faktor,
-                                sp.Bremse with
-                                {
-                                    Prozent = Math.Round(Math.Clamp(sp.Bremse.Prozent * f, 1, 90), 1),
-                                    Woher = $"Jagd, Runde {jagdRunden}",
-                                }, true, Math.Round(Math.Clamp(sp.Weite * f2, 0.2, 4), 3),
-                                sp.Stufen, sp.Mitnahme));
-                        }
-                var runde = StufenLaeufe(g, e with { KaufFreude = sp.KaufFreude }, sp.Pause, plan2,
-                    sp.Halten, (sp.SturmFaktor, sp.SturmRaus, sp.SturmName));
-                nach.AddRange(runde);
-
-                // Nur die aussichtsreichsten bekommen einen Lauf auf der Suchprüfung – sie alle
-                // durchzurechnen kostete so viel wie die Runde selbst.
-                foreach (var z in runde.OrderByDescending(z => Streng(z, g)).Take(JagdProbe))
-                {
-                    var sp2 = SuchPruef(z);
-                    jagdProben++;
-                    // Gewertet wird das SCHLECHTERE aus Lernteil und Suchprüfung. Wer nur auf
-                    // einem von beiden gut ist, hat nichts gefunden.
-                    jagdBest = Math.Max(jagdBest, Math.Min(Streng(z, g), sp2));
-                    if (sp2 >= e.JagdZiel && Streng(z, g) > 0) jagdErreicht = true;
-                }
-            }
-            g.JagdRunden = jagdRunden;
-            g.JagdErreicht = jagdErreicht;
-            g.JagdBest = double.IsNegativeInfinity(jagdBest) ? 0 : jagdBest;
+                    e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss), g), versuche[k]));
         }
 
         // Jede Einstellung läuft viermal: einmal über den ganzen Lernteil und einmal über jedes Drittel.
@@ -1558,8 +1523,6 @@ public sealed partial class BoersenSpiel
         Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", verkauf.Length);
         Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count);
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
-        Zaehlen("Jagd", nach.Count - scharf);
-        if (jagdProben > 0) g.Rechnung.Add(("Proben der Jagd in der ersten Hälfte des Prüfteils", jagdProben, jagdProben));
 
         var alle = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Concat(nach).ToArray();
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(e.Nah(alle, QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
@@ -1979,9 +1942,7 @@ public sealed partial class BoersenSpiel
             Gebuehr(s, einsatz));
 
         // ── Die beiden Hälften des Prüfteils, einzeln ──
-        // Die erste darf die Jagd verbrauchen, die zweite nie. Berechnet werden sie immer, damit
-        // man auch ohne Jagd sieht, ob das Ergebnis über den Prüfteil hinweg stabil ist oder nur
-        // an einer Stelle hängt.
+        // Damit man sieht, ob das Ergebnis über den Prüfteil hinweg stabil ist oder nur an einer Stelle hängt.
         TrainingLauf HaelfteSpielen(int von, int bis) => TrainingSpielen(s, kerzen, von, bis,
             gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "", takt.MaxLernen,
             verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, null, bremse.Bezug, profil,
@@ -2102,6 +2063,7 @@ public sealed partial class BoersenSpiel
                 kandidaten = stufenZeilen.Length,
                 schritte = Rechenschritte([("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
                     ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung]),
+                seed = g.Seed.Seed, seedGebiet = g.Seed.Gebiet,
                 startpunkte = StartpunkteZeigen(g.Startpunkte),
                 bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(
@@ -2355,8 +2317,7 @@ public sealed partial class BoersenSpiel
                     ? Math.Round(100.0 * pruef.UnbekannteLagen / pruef.Takte, 1) : 0,
             },
             // ── Die beiden Hälften des Prüfteils ──
-            // „such“ ist die, in die die Jagd sehen darf; „schluss“ ist die, die sie nie sieht.
-            // Ohne Jagd sind es einfach zwei unabhängige Prüfungen: Stehen sie verschieden da,
+            // Zwei unabhängige Prüfungen: Stehen sie verschieden da,
             // hängt das Ergebnis an einer Stelle und nicht an der Einstellung.
             // Welche Stellschraube den Prüfteil trägt – siehe Gewichte(). Gemessen auf der
             // ersten Hälfte des Prüfteils, das Urteil bleibt die zweite.
@@ -2374,17 +2335,6 @@ public sealed partial class BoersenSpiel
                 schlussTakte = schlussPruef.Takte,
                 einig = Math.Sign(Pct(suchPruef)) == Math.Sign(Pct(schlussPruef)),
             },
-            jagd = e.Jagd ? new
-            {
-                an = true,
-                ziel = e.JagdZiel,
-                runden = g.JagdRunden,
-                erreicht = g.JagdErreicht,
-                bestes = Math.Round(g.JagdBest, 2),
-                // Das Urteil der Jagd ist NICHT die Zahl, auf die sie gejagt hat, sondern die
-                // andere Hälfte. Alles andere wäre, die eigene Hausaufgabe zu benoten.
-                urteil = Math.Round(Pct(schlussPruef), 2),
-            } : null,
             warnung,
             // Was die Kurse selbst hergeben – und ob die Wahl daher kam
             analyse,

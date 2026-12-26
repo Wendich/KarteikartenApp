@@ -314,21 +314,19 @@
         <b>Unterschied</b> ist deshalb die ehrlichere: Sie sagt, was der Lerner gegenüber bloßem
         Halten zustande gebracht hat. Ein Papier mit +40 % Wertsteigerung, dessen Kurs von allein um
         45 % gestiegen ist, hat nichts geleistet. Wer wirklich wissen will, ob ein Kandidat trägt,
-        rechnet ihn einzeln nach – mit mehrmals rückwirkender Prüfung.</small>` : ''}
+        rechnet ihn einzeln nach.</small>` : ''}
     </div>`;
     verdrahten();
   }
 
   /* ───────── Bedienung ───────── */
 
-  /* Wie lange ein einzelnes Papier grob braucht. Die eingestellte Rechenzeit ist die Untergrenze
-     der Feinsuche, nicht die ganze Dauer – dazu kommen Kursabruf, Grobraster und Prüfteil, grob
-     noch einmal dasselbe. Mit Takt-Suche das Dreifache, weil dann mehrere Takte durchprobiert
-     werden. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
+  /* Wie lange ein einzelnes Papier grob braucht: die eingestellte Rechenzeit, dazu Kursabruf und
+     Prüfteil. Eine Schätzung, kein Versprechen; die Reihe zeigt später die gemessene Restzeit. */
   function jeStueck() {
     if (art === 'gemeinsam') return 2.5;   // nur Kurse holen, gerechnet wird einmal am Ende
     const z = Math.max(20, parseInt($('#trZeit')?.value, 10) || 20);
-    return ($('#trTakteSuchen')?.checked ? 3 : 1) * (z * 2 + 5);
+    return z + 8;
   }
 
   function schaetzung() {

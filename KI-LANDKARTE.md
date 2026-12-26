@@ -1166,8 +1166,8 @@ deployen, dann mergen.
   Ein Gedächtnis immer samt Weitblick vergleichen (`Zu(z)`). Im Korb gehören die Tabellen zur Stufenzahl der Zeile,
   und die Umschichtung wird am Ende mit der gefundenen Einstellung noch einmal verglichen.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
-  je 1.530 (Kauf) oder 6.138 (Tief) Versuche ohne Doppelte; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
-  `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB. Zeitgrenze: zehnmal die Rechenzeit, höchstens 15 Minuten.
+  so viele Versuche ohne Doppelte, wie in die Rechenzeit passen; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
+  `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB.
 - **Menge nach Kurs** (Können `kursstufen`, `verkaufsuche`): Kaufbetrag und Verkaufsanteil hängen am Abstand zum Schnitt der letzten
   20 Takte (`BoersenStufen.Abstand/Kursfaktor`). Die Stärken stehen in der Profilkennung: `steigend~kurs20~verk-10`, immer über
   `MitKurs`/`MitVerkauf` bauen. Der Agent merkt sich `KursAbstand`. Den Verkaufsanteil sucht das Training selbst (`VerkaufKreuz`),
@@ -1205,20 +1205,6 @@ deployen, dann mergen.
   Notiz), sonst der Stand der Felder; geladen wird nur, was es im Kauftraining gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
-- **Weitertraining / mehrmals rückwirkend** (`Services/Boerse/BoersenSpielWeiter.cs`, Route
-  `/boerse/api/agent/weitertraining`, Knopf im Kauftraining-Ergebnis): schneidet den Zeitraum
-  in F+1 gleich lange Teile und geht **anchored walk-forward** vor – für Fenster f wird auf allem
-  davor gesucht und im Fenster f geprüft, F-mal nacheinander. Jedes Fenster startet die Suche bei
-  der Einstellung, die das vorige gefunden hat (das ist das „Weitertrainieren mit den ermittelten
-  Werten“), und darf in bis zu `MaxRunden` Runden nachsuchen: Runde 1 weit (`×0,6 … ×1,7` Lernfenster,
-  `×0,5 … ×2` Durchgänge), spätere Runden eng. **Abgebrochen wird am Suchteil, nie am Prüffenster** –
-  eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr; wer bis zum guten Prüfergebnis
-  weitersucht, würfelt bis zur Sechs. Ergibt „in keinem Fenster besser als Halten“, sagt das Urteil
-  genau das, statt weiterzusuchen. Rechenaufwand: grob das Sechsfache eines gewöhnlichen Trainings.
-  Oberfläche: der Knopf am Ergebnis **und** (seit 25.12.2026) Feld 10 im Formular – ein Schalter
-  „gleich mehrmals rückwirkend prüfen“, der nach einem erfolgreichen Einzel-Training von selbst
-  weiterrechnet, dazu die beiden Zahlen Fenster (2–6) und Runden (1–4), die vorher fest im
-  JavaScript standen. Beim Korb greift der Schalter nicht (`/weitertraining` kennt ein Symbol).
 - **Pause nach dem Ausstieg** (gemessen in `BoersenKursAnalyse` als `PauseTakte`, angewandt in
   `TrainingSpielen`, `BoersenKorbLauf` (`KorbPapier.Pause`), `BoersenSpielProbelauf` und im echten
   Agenten (`BoersenAgent.PauseTage`/`PauseAb`, Sperre in `AgentSchritt`)): Nach einem **vollständigen**
@@ -1400,7 +1386,7 @@ deployen, dann mergen.
   die Hilfe `kann(name)`): **wwwroot geht mit dem Merge auf `main` sofort live, der Serverteil erst
   mit `entwicklung.sh deploy`.** In diesem Zwischenraum darf die Seite keine Knöpfe zeigen, hinter
   denen noch nichts steht – sie fragt deshalb nach, statt zu raten (`kann('vorlagen')`,
-  `kann('kursanalyse')`, `kann('korbtraining')`, `kann('fonds')`, `kann('weitertraining')`). Neue
+  `kann('kursanalyse')`, `kann('korbtraining')`, `kann('fonds')`, `kann('seeds')`). Neue
   Namen dort eintragen,
   sobald eine Oberfläche sie braucht; alte nie entfernen.
 
@@ -2878,26 +2864,6 @@ Namenskonflikt besteht nicht — kein Ergebnis trägt selbst ein `error`-Feld.
 Nebenbei: Meine eigenen Deploys haben seine laufenden Aufträge mehrfach abgeschossen (jeder
 Deploy startet den Dienst neu). Das ist unvermeidlich, aber es erklärt einen Teil der Abbrüche.
 
-### Was das mehrmals rückwirkende Prüfen taugt (25. Dezember 2026)
-
-`benchmarks/06-rueckwirkend.py`, Zahlen in `ERGEBNISSE.txt`. Zwei Funde:
-
-1. **Das Zählen ist das schwache Glied.** „In allen vier Fenstern besser als Halten“ lässt bei
-   20 % guten Kandidaten immer noch mehr als die Hälfte Wertlose durch (43 % danach wirklich gut).
-   Bei gleicher Fehlalarmquote erkennt das **Mitteln** des Mehrertrags rund anderthalb- bis
-   dreimal so viele gute Einstellungen wie das Zählen — und wird mit mehr Fenstern besser,
-   während das Zählen zerfällt.
-2. **Die Prüfung prüfte einen anderen Agenten als den gefundenen.** `BoersenSpielWeiter.cs` las
-   nur Notbremse und Verkaufsanteil und hatte `const int stufen = 4`. Kauffreude, Rasterweite,
-   Stufenzahl und -profil, Gewinnmitnahme, Mindesthaltedauer, Sturmwarnung und Pause liefen auf
-   Vorgabewerten — die Kauffreude schickte die Oberfläche sogar mit, und der Server las sie nicht.
-   Das war der eigentliche Grund, warum die Prüfung wenig brachte. Jetzt wird alles gelesen und
-   weitergereicht, samt Lageraster in der gefundenen Weite.
-
-Nicht geändert, weil der Benchmark es **nicht** stützt: die Auswahl auf dem Suchteil (roher
-Endwert schlägt die strenge Zahl in beiden geprüften Welten) und die Übernahme des
-Vorrundensiegers (praktisch gleichauf mit frischer Suche, aber billiger).
-
 ### Die Stufenzahl galt nur halb (25. Dezember 2026)
 
 Nachtrag zum Formularfeld von vorhin: `TrainingStufen = 4` stand noch an sechs Stellen, an denen
@@ -3069,44 +3035,29 @@ Mindesthaltedauer): Eine neue Stellschraube wird gebaut und an die Suche angesch
 an jeden Weg, auf dem die Einstellung das Training verlässt. Wer eine hinzufügt, muss **alle vier**
 Wege nachziehen: Prüflauf, Fonds, Agent, Anzeige.
 
-### Die Jagd – und warum der Prüfteil dafür geteilt wird (25. Dezember 2026)
+### Jagd und „Mehrmals rückwirkend prüfen“ sind entfernt (26. Dezember 2026)
 
-Ein Knopf im Kauftraining: **breiter streuen und weitersuchen, bis die Prüfung im Plus ist**
-(`jagd`, `jagdZiel` in der Anfrage). Die Jagd zieht den Faktorbereich je Runde weiter auf
-(Runde 1: 0,3–2,6, Runde 2: 0,2–3,2 …), probiert dabei **alle** Profile und **alle** Gedächtnisse
-der Grundliste durch und wertet nach dem **Schlechteren aus Lernteil und Suchprüfung**.
+Beides wurde gemessen und taugte nichts; bitte nicht wieder einbauen.
 
-**Das ist für sich genommen Rosinenpickerei.** Wer so lange sucht, bis eine Prüfzahl gefällt, hat
-hinterher keine Prüfung mehr. Es ist dieselbe Falle, gegen die Rauschmarge und Drittelprüfung
-gebaut sind – nur eine Ebene höher.
+- **Jagd** (24 Aktien): Ihr Fund kam in 23 von 24 Fällen gar nicht im Ergebnis an. Mit eingebauter Auswahl war die
+  ungesehene zweite Hälfte schlechter: +0,7 % statt +2,3 %.
+- **Mehrmals rückwirkend** (32 Aktien, 4h und Tagestakt): Ein gutes Urteil sagte über das nächste Fenster nichts
+  (Korrelation −0,20 und +0,08). Übernommen wurde daraus ohnehin nichts.
 
-**Deshalb wird der Prüfteil geteilt** (`TrainingGrundlage.PruefMitte`):
+Die beiden Hälften des Prüfteils (`TrainingGrundlage.PruefMitte`) werden weiter gerechnet und gezeigt.
 
-| | wer sieht hinein | wofür |
-|---|---|---|
-| erste Hälfte („Suchprüfung") | die Jagd, beliebig oft | das Ziel, auf das sie hinarbeitet |
-| zweite Hälfte („Schlussprüfung") | **niemand während der Suche** | das ausgewiesene Urteil |
+### Das Training rechnet nach der Uhr, nicht nach der Liste (neu am 26. Dezember 2026)
 
-Laufen die beiden auseinander, war der Fund Rauschen – und das steht dann auch so in der Anzeige.
-Beide Hälften werden **immer** gerechnet, auch ohne Jagd: Zwei aufeinanderfolgende Zeiträume mit
-verschiedenem Vorzeichen heißen, dass das Ergebnis am Zeitraum hängt und nicht an der Einstellung.
+Der Regler „Wie lange soll gerechnet werden?“ (`rechenzeit`, 20 s bis 5 min, Tief 15 min) gilt für die **ganze** Rechnung.
+`Nachschaerfzeit` schärft in festen Runden nach, bis `g.Uhr` die Zeit erreicht; mindestens vier Runden. Die Automatik
+zieht die Zeit für ihr Raster ab (`RestZeit`). Vorher war nach 8 oder 10 Runden Schluss, der Regler wirkte also nicht.
+`BoersenFortschritt.ZeitBis` lässt den Balken die Zeit zählen, `Ausduennen` begrenzt den Speicher langer Läufe.
+`Rechenzeit = 0` heißt weiter „gar nicht verdichten“ (innere Proben der Automatik).
 
-Die Jagd läuft höchstens die am Regler eingestellte Zeit und höchstens `JagdRundenMax = 12`
-Runden. Je Runde bekommen nur die `JagdProbe = 8` besten Zeilen einen Lauf auf der Suchprüfung.
-
-### Das Training rechnet nach der Uhr, nicht nach der Liste (25. Dezember 2026)
-
-**Einstellbar am Schieberegler: 20 Sekunden bis 5 Minuten** (`rechenzeit` in der Anfrage,
-`TrainingStellung.Rechenzeit`, geklammert in `StellungLesen`). Die Suche hört auf, wenn die Zeit
-um ist, nicht wenn ihre Liste zu Ende ist.
-
-**`Rechenzeit = 0` heißt ausdrücklich „gar nicht verdichten“** – kein fehlender Wert. Das brauchen
-die inneren Proben der Automatik: Sie ruft die Suche rund hundertmal auf, und liefe jede davon
-ins Zeitbudget, dauerte ein Durchgang das Hundertfache. Verdichtet wird nur die abschließende
-Suche; deren `dNeu` bekommt den Reglerwert durchgereicht. Was übrig bleibt, geht in ein immer **feineres Gitter über den
-ganzen Bereich** (Runde n legt 2ⁿ Stützstellen hinein, immer in die Lücken). Gilt für das
-einzelne Papier und für den Korb. Geprüft wird die Zeit vor jeder Runde – eine angefangene Runde
-läuft zu Ende, die Gesamtdauer liegt also über 20 Sekunden, nicht darunter.
+**Seeds** (Können `seeds`): `seed` = „4711“ (nach der Uhr) oder „4711-35“ (genau 35 Runden, dann exakt wiederholbar; darum
+darf die Rundengröße nie vom Tempo abhängen). Ohne Angabe würfelt `SeedLesen` einen. `SeedGebiet`: acht Gebiete aus
+Notbremse × Raster × Stufen, `(seed - 1) % 8`; fünf der zehn Ausgangspunkte bleiben darin. Das Formular stellt auf Wunsch
+mehrere fortlaufende Seeds in die Warteschlange.
 
 **Hier stand zuerst das Gegenteil, und es war falsch.** Der erste Entwurf zog ein Fenster um die
 bisherige Spitze immer enger zusammen. Nachgemessen (`benchmarks/05-nachschaerfen.py`):
@@ -3557,32 +3508,6 @@ Einzel-Ergebnis „Aufheben und mit Kaufspanne anlegen“ (`fondsAufheben(korb, 
 nicht von selbst**. Betrag, Handelsart und Spanne gehören dem Nutzer; ein Knopf im
 Trainingsergebnis, der Geld ausgibt, wäre eine böse Überraschung. Die Knöpfe erscheinen nur im
 Tagestakt, denn ein Agent im Spiel schaut einmal am Tag nach.
-
-
-## Rückwirkend prüfen: der Fächer, und warum er keinen Sieger kennt (25. Dezember 2026)
-
-Feld 11 („Gleich mehrmals rückwirkend prüfen“) hat eine dritte Stufe: **„an, und mit mehreren
-Einteilungen prüfen“**. Sie rechnet die rückwirkende Prüfung acht Mal – ein Kreuz, kein Raster:
-die Fensterzahl von 2 bis 6 bei der eingestellten Rundenzahl, die Rundenzahl von 1 bis 4 bei der
-eingestellten Fensterzahl. Ein volles Raster wären zwanzig Läufe, und der zweite Nutzen jedes
-weiteren ist klein.
-
-**Hier wird nichts gesucht, und es gibt keinen Sieger – mit Absicht.** Die Fensterzahl ist keine
-Stellschraube des Agenten, sondern die Einstellung des Messgeräts. Wer unter acht Prüfverfahren das
-günstigste aussucht und dessen Zahl hinschreibt, hat nicht gemessen, sondern ausgewählt, und zwar
-ausgerechnet an der Zahl, die das rückwirkende Prüfen überhaupt erst glaubwürdig machen soll. Wenn
-hier jemals ein „bestes Fenster“ eingebaut wird, ist das kein Ausbau, sondern die Zerstörung des
-einzigen ehrlichen Maßes im Börsenspiel.
-
-Der Nutzen ist ein anderer: Die Tafel zeigt die **Spannweite** des Abstands zum bloßen Halten über
-alle acht Prüfungen. Bleibt er durchweg positiv, hängt das Urteil nicht an der Einteilung. Wechselt
-er das Vorzeichen, trug das erste Ergebnis nicht – gemessen war dann die Einteilung, nicht das
-Papier. Genau das steht auch unter der Tafel.
-
-**Außerdem:** Der Schalter in Feld 11 wirkte bisher nur nach dem gewöhnlichen Training. Wer die
-**Automatik** drückte, bekam die rückwirkende Prüfung schlicht nicht, ohne dass irgendwo stand
-warum. Beide laufen jetzt über dieselbe Stelle (`weiterAnschluss()` in `training.js`). Beim Korb
-gibt es die rückwirkende Prüfung weiterhin nicht.
 
 
 ## Korb: warum „Nur der Stärkste“ nicht mehr automatisch gewinnt (25. Dezember 2026)

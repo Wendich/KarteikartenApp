@@ -157,8 +157,6 @@ public sealed partial class BoersenSpiel
             // Papiers – und dann vergleicht man Zahlen, die nicht vergleichbar sind.
             ["stufen"] = Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen,
             ["rasterWeite"] = Zahl(d["rasterWeite"], "Rasterweite", pflicht: false, positiv: false) ?? 1,
-            ["jagd"] = d["jagd"]?.GetValue<bool>() ?? false,
-            ["jagdZiel"] = Zahl(d["jagdZiel"], "Jagdziel", pflicht: false, positiv: false) ?? 0,
         };
         FreudeUndQuoteWeiter(d, vorlage);
         if (d["kauffreude"] is not null) vorlage["kauffreude"] = d["kauffreude"]!.DeepClone();

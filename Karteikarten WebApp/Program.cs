@@ -1675,9 +1675,6 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         }));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "automatik", await BoerseDaten(c), c.RequestAborted)));
-    // Mehrmals rückwirkend trainieren (Services/Boerse/BoersenSpielWeiter.cs)
-    boerse.MapPost("/agent/weitertraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "weitertraining", await BoerseDaten(c), c.RequestAborted)));
     // Mehrere Papiere auf einmal samt Umschichtung (Services/Boerse/BoersenSpielKorb.cs)
     boerse.MapPost("/agent/korbtraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "korbtraining", await BoerseDaten(c), c.RequestAborted)));

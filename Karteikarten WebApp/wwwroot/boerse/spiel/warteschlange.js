@@ -89,7 +89,7 @@ window.warteschlange = o => {
   return {
     /// Eine Rechnung hinten anstellen: { name, text, anfrage }
     dazu(e) {
-      if (liste.length >= MAX) { toast('Warteschlange voll', `Mehr als ${MAX} Einträge gehen nicht – erst fertige entfernen.`, 'err'); return; }
+      if (liste.length >= MAX) { toast('Warteschlange voll', `Mehr als ${MAX} Einträge gehen nicht – erst fertige entfernen.`, 'err'); return false; }
       liste.push({ ...e, id: Math.random().toString(36).slice(2, 12) || 'a', stand: 'wartet' });
       toast('In der Warteschlange', `${e.name}: ${e.text}`, 'ok');
       zeichnen();

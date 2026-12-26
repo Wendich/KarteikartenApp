@@ -19,7 +19,7 @@
     // Jahre im Stundentakt geben rund 3000 Takte. Zwei Jahre im Stundentakt gingen nicht: Der
     // Kursdienst liefert Stundenkerzen nur 700 Tage zurück, und 2 Jahre sind 730.
     jahre: 1.5, charakter: 'auto', takt: '60m',
-    laeuft: false, ergebnis: null, korb: null, weiter: null,
+    laeuft: false, ergebnis: null, korb: null,
   };
   /// Das erste (bei einem Papier: das einzige) der gewählten Wertpapiere.
   const erstes = () => T.papiere[0] || null;
@@ -62,8 +62,6 @@
     // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
     // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
     rasterWeite: rasterWert(),
-    jagd: jagdAn(),
-    jagdZiel: jagdZiel(),
   });
 
   /* Ein Wertpapier von außen ins Formular setzen – gebraucht von der Rangliste der Reihe. */
@@ -130,13 +128,6 @@
   function zumErgebnis() {
     const z = $('#trErgebnis');
     if (z) requestAnimationFrame(() => z.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }
-
-  /// Jagd an? Und auf welches Ziel?
-  function jagdAn() { return !!$('#trJagd')?.checked; }
-  function jagdZiel() {
-    const v = parseFloat(($('#trJagdZiel')?.value || '0').replace(',', '.'));
-    return Number.isFinite(v) ? Math.min(50, Math.max(0, v)) : 0;
   }
 
   /// Startwerte für Stufenzahl und Rasterweite. Beide werden mitgesucht; das hier ist der Anker.
@@ -472,38 +463,6 @@
               immer mit dem bei „aus“. Der Verlauf unten hält beide nebeneinander fest.</div></label>
         </div>
 
-        ${kann('weitertraining') ? `<div class="row2">
-          <label class="field"><span>${kann('pause') ? '10.' : '9.'} Gleich mehrmals rückwirkend prüfen</span>
-            <select id="trWeiterAn">
-              <option value="0">aus – nur das gewöhnliche Training</option>
-              <option value="1">an – im Anschluss automatisch</option>
-              <option value="2" selected>an, und mit mehreren Einteilungen prüfen</option>
-            </select>
-            <small class="hint">Der Prüfteil des gewöhnlichen Trainings ist <b>eine</b> Stichprobe. Steht
-              dieser Schalter auf „an“, wird nach dem Training sofort der Zeitraum in mehrere Fenster
-              geschnitten und Fenster für Fenster geprüft – dieselbe Rechnung wie der Knopf „Mehrmals
-              rückwirkend trainieren“ unten am Ergebnis, nur ohne zweites Drücken. Das dauert ein
-              Vielfaches; bei einem Korb geht es nicht. Gilt auch für die <b>Automatik</b>: Steht der
-              Schalter auf „an“, wird im Anschluss an die Automatik geprüft.<br><br>
-              <b>„Mit mehreren Einteilungen“</b> rechnet die Prüfung acht Mal – die Fensterzahl von 2 bis 6
-              und die Rundenzahl von 1 bis 4 – und stellt die Ergebnisse nebeneinander. Es wird dabei
-              am Ende ein <b>Gesamturteil über alle acht</b> gebildet – zusammengelegt, nicht
-              ausgesucht. Die günstigste Einteilung herauszupicken gibt es nicht: Die Fensterzahl ist
-              keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts, und wer sich davon
-              die günstigste aussucht, hat nicht gemessen, sondern ausgewählt. Der Nutzen ist ein anderer:
-              Du siehst, ob das Urteil überhaupt trägt oder nur an der Einteilung hing. Das dauert
-              entsprechend acht Mal so lange.</small></label>
-          <label class="field"><span>Wie gründlich?</span>
-            <div class="input-row">
-              <input id="trWeiterFenster" type="text" inputmode="numeric" value="4" style="max-width:4.5rem">
-              <span class="unit">Fenster</span>
-              <input id="trWeiterRunden" type="text" inputmode="numeric" value="2" style="max-width:4.5rem">
-              <span class="unit">Runden Nachsuchen</span></div>
-            <small class="hint">Fenster: in wie viele Abschnitte der Zeitraum geschnitten wird (2 bis 6).
-              Runden: wie oft in jedem Fenster um den bisherigen Sieger herum nachgesucht werden darf
-              (1 bis 4). Mehr von beidem heißt vor allem mehr Rechenzeit.</small></label>
-        </div>` : ''}
-
         <div class="btns">
           ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
@@ -514,7 +473,7 @@
           ${kann('automatik') ? '<button type="button" class="btn ghost small" id="trReihenAuto">+ Automatik in die Warteschlange</button>' : ''}
         </div>
         <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
-          Werten. Die mehrfache rückwirkende Prüfung aus Feld 10 läuft dort nicht mit.</small>
+          Werten.</small>
         <div class="row2">
           <label class="field"><span>Rasterweite</span>
             <input id="trRaster" type="number" min="0.2" max="4" step="0.05" value="1">
@@ -525,30 +484,19 @@
         <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
           <input id="trZeit" type="range" min="20" max="${TIEF ? 900 : 300}" step="10" value="${TIEF ? 120 : 20}">
           <small class="hint" id="trZeitInfo"></small>
-          <small class="muted">Am Ende wird von zehn verschiedenen Voreinstellungen aus nachgeschärft. Dafür gilt
-            höchstens das <b>Zehnfache</b> dieser Zeit, nie mehr als 15 Minuten. Meist ist es viel früher fertig. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
-            Einstellung, die näher am Optimum liegt; ab etwa zwei Minuten ist das Gitter feiner,
-            als die Messung noch unterscheiden kann.</small></label>
-        <label class="zeile" style="margin:8px 0 0">
-          <input type="checkbox" id="trJagd">
-          <span><b>Jagd:</b> breiter streuen und weitersuchen, bis die Prüfung im Plus ist</span></label>
-        <div id="trJagdZeile" style="display:none;margin:4px 0 0 24px">
-          <label class="field"><span>Ziel in Prozent</span>
-            <input id="trJagdZiel" type="number" min="0" max="50" step="0.5" value="0"
-              style="max-width:8em"></label>
-          <small class="muted" style="display:block;margin:6px 0 0">
-            <b>Dieser Knopf tut etwas, was sonst verboten ist</b>, und du sollst wissen, was.
-            Normalerweise wird der Prüfteil einmal gerechnet und gilt. Wer dagegen so lange
-            weitersucht, bis die Prüfzahl gefällt, hat hinterher keine Prüfung mehr – sondern nur
-            noch die eine Einstellung, die zufällig auf diesem Stück Kurs gut aussah.<br><br>
-            Damit trotzdem eine ehrliche Zahl übrig bleibt, <b>wird der Prüfteil geteilt</b>: Die
-            Jagd darf in die erste Hälfte sehen und auf sie hinarbeiten. Die zweite Hälfte sieht
-            sie nie, und nur die wird hinterher als Urteil ausgewiesen.<br><br>
-            <b>Steht die zweite Hälfte schlechter da als die erste, war der Fund Rauschen.</b>
-            Das ist kein Fehler der Jagd – das ist genau die Auskunft, für die die Teilung da ist.
-            Die Jagd läuft höchstens die eingestellte Rechenzeit lang und bricht ab, wenn sie das
-            Ziel nicht erreicht; dann steht es auch so da.</small>
-        </div>
+          <small class="muted">Gilt für die ganze Rechnung. Nach der festen Suche schärft das Training von zehn
+            Voreinstellungen aus nach, bis die Zeit um ist. Bei vielen Aktien kann schon die feste Suche länger dauern.</small></label>
+        ${kann('seeds') ? `<div class="row2" style="margin-top:8px">
+          <label class="field"><span>Seed</span>
+            <div class="input-row"><input id="trSeed" type="text" maxlength="16" placeholder="leer = jedes Mal ein neuer">
+              <button type="button" class="btn ghost small" id="trSeedLeer">Leeren</button></div>
+            <small class="muted">Der Seed legt fest, wo das Training zusätzlich sucht. Es gibt acht Gebiete. Trägst du den
+              vollen Seed eines Ergebnisses ein, zum Beispiel <b>4711-35</b>, kommt bei gleichen Einstellungen und Kursen dasselbe heraus.
+              Die Zahl hinter dem Strich sind die Runden; die eingestellte Zeit gilt dann nicht.</small></label>
+          <label class="field"><span>Seeds je Klick in die Warteschlange</span>
+            <input id="trSeedZahl" type="number" min="1" max="24" step="1" value="1" style="max-width:6em">
+            <small class="muted">Bei 8 kommt jedes Gebiet einmal dran.</small></label>
+        </div>` : ''}
         ${kann('automatik') ? `<label class="zeile" id="trTakteZeile" style="margin:6px 0 0">
           <!-- Von Haus aus an (25.12.2026): Der Takt war an jedem bisher gerechneten Papier die
                wirksamste einzelne Stellschraube - zwischen bestem und schlechtestem Takt lagen im
@@ -582,7 +530,6 @@
     </div>
     <div id="trSchlange"></div>
     <div id="trAnalyseErgebnis"></div>
-    <div id="trFaecher"></div>
     <div id="trErgebnis"></div>
     <!-- Der Verlauf steht UNTER dem Ergebnis: Er ist der Rückblick auf frühere Läufe, und wer
          gerade eben gerechnet hat, will zuerst die neue Zahl sehen, nicht die alten. -->
@@ -675,7 +622,7 @@
     $$('#trTakt .chip').forEach(b => b.onclick = () => { T.takt = b.dataset.t; waehlen(); });
     if ($('#trTaktEigen')) $('#trTaktEigen').oninput = waehlen;
     if ($('#trZeit')) $('#trZeit').oninput = waehlen;
-    if ($('#trJagd')) $('#trJagd').onchange = waehlen;
+
     $('#trCharakter').onchange = () => { T.charakter = $('#trCharakter').value; waehlen(); };
     if ($('#trPauseArt')) $('#trPauseArt').onchange = pauseFeld;
     pauseFeld();
@@ -695,6 +642,7 @@
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
     schlangeBauen();
     $('#trReihen').onclick = () => anstellen(false);
+    if ($('#trSeedLeer')) $('#trSeedLeer').onclick = () => { $('#trSeed').value = ''; };
     if ($('#trReihenAuto')) $('#trReihenAuto').onclick = () => anstellen(true);
     if ($('#trTakteSuchen')) $('#trTakteSuchen').onchange = waehlen;
     if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
@@ -967,7 +915,6 @@
     }
     $$('#trTakt .chip').forEach(b => b.classList.toggle('on', b.dataset.t === T.takt));
     if ($('#trTaktEigenZeile')) $('#trTaktEigenZeile').style.display = T.takt === 'eigen' ? '' : 'none';
-    if ($('#trJagdZeile')) $('#trJagdZeile').style.display = $('#trJagd')?.checked ? '' : 'none';
     if ($('#trZeitInfo')) {
       const z = rechenzeit();
       $('#trZeitInfo').textContent = z < 60
@@ -1098,15 +1045,10 @@
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const korb = mehrere();
     const takteSuchen = !korb && !!($('#trTakteSuchen') && $('#trTakteSuchen').checked);
-    let fertig = false;
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAuto').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
-    // Auch die Tafel der mehrfachen Einteilungen: Sie wurde bisher nie geleert und blieb nach
-    // einem Lauf stehen. Danach las man die Meldung des ALTEN Laufs über dem neuen Ergebnis –
-    // im schlimmsten Fall ein „Abgebrochen“, obwohl gerade alles durchgelaufen war.
-    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     balkenAn('#trErgebnis', korb
       ? `Die Korb-Automatik läuft: Erst werden die Lerner aller ${T.papiere.length} Papiere angelernt, `
         + 'dann rund hundert Einstellungen durchgespielt – jede mit allen vier Umschichtungen –, und zum '
@@ -1139,7 +1081,6 @@
       autoUebernehmen(r.automatik.gewaehlt,
         korb ? { ...r.training, gesamt: r.training.einsatz } : r.training);
       verlaufMerken(r.training, korb, true);
-      fertig = !korb;
     } catch (e) {
       $('#trErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
     } finally {
@@ -1148,9 +1089,6 @@
       $('#trStart2').disabled = false;
       $('#trAuto').disabled = false;
     }
-    // Wie nach dem gewöhnlichen Training – und aus demselben Grund erst nach dem „finally“.
-    // Beim Korb gibt es die rückwirkende Prüfung nicht, deshalb nur beim Einzelpapier.
-    if (fertig) await weiterAnschluss();
   }
 
   /// Die gefundene Einstellung ins Formular schreiben. Nur die vier gesuchten Felder – Zeitraum,
@@ -1267,6 +1205,9 @@
     </div>`;
   }
 
+  /// Der eingetragene Seed, „4711“ oder „4711-35“; leer heißt: jedes Mal ein neuer.
+  const seedWert = () => ($('#trSeed')?.value || '').replace(/\s/g, '');
+
   /// Was die Felder gerade sagen, als fertige Anfrage – für die Knöpfe und für die Warteschlange.
   function anfrage(auto) {
     const korb = mehrere();
@@ -1274,7 +1215,7 @@
       ...(korb ? { symbole: T.papiere.map(x => x.symbol) } : { symbol: erstes().symbol }),
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
       ...geldFelder(), ...handelFelder(), rechenzeit: rechenzeit(), rasterWeite: rasterWert(),
-      jagd: jagdAn(), jagdZiel: jagdZiel(),
+      ...(seedWert() ? { seed: seedWert() } : {}),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
@@ -1311,7 +1252,7 @@
       zeigen: (r, e) => {
         if (T.laeuft && !ausSchlange) { toast('Bitte warten', 'Gerade läuft eine Rechnung von Hand.', 'err'); return; }
         const t = r.training || r;
-        ['#trFaecher', '#trAnalyseErgebnis'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+        ['#trAnalyseErgebnis'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
         if (e.anfrage.korb) { T.korb = t; korbZeigen(t); } else { T.ergebnis = t; zeigen(t); }
         if (r.automatik) $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik));
         zumErgebnis();
@@ -1322,9 +1263,18 @@
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const q = anfrage(auto), b = q.body;
     const takt = q.auto && b.takte ? 'Takt wird gesucht' : 'Takt ' + ((TAKTE.find(x => x[0] === b.takt) || [])[1] || taktName(b.takt));
-    schlange.dazu({ name: T.papiere.map(x => x.name).join(', '), anfrage: q,
+    // Mehrere Seeds: fortlaufende Zahlen, denn benachbarte Seeds suchen in verschiedenen Gebieten.
+    const zahl = $('#trSeedZahl') ? Math.min(24, Math.max(1, Math.round(parseNum($('#trSeedZahl').value) || 1))) : 1;
+    if (seedWert() && !/^\d{1,9}(-\d{1,5})?$/.test(seedWert())) { toast('Der Seed muss eine Zahl sein', 'Zum Beispiel 4711', 'err'); return; }
+    const erster = parseInt(seedWert(), 10) || 1 + Math.floor(Math.random() * 900000);
+    for (let i = 0; i < zahl; i++) {
+      const seed = zahl === 1 && seedWert() ? seedWert() : String(erster + i);
+      const qi = kann('seeds') ? { ...q, body: { ...b, seed } } : q;
+      if (schlange.dazu({ name: T.papiere.map(x => x.name).join(', '), anfrage: qi,
       text: [auto ? 'Automatik' : 'Training', takt, `${nf(0, 1).format(b.jahre)} Jahre`, `${b.stufen} Stufen`,
-        ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`])].join(' · ') });
+        ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`]),
+        ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }) === false) break;
+    }
   }
 
   async function starten() {
@@ -1336,7 +1286,6 @@
     $('#trStart2').disabled = true;
     // Alte Tafeln weg, ehe die neue Rechnung anläuft – sonst stehen Meldungen des letzten Laufs
     // über dem neuen Ergebnis.
-    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     if ($('#trAnalyseErgebnis')) $('#trAnalyseErgebnis').innerHTML = '';
     balkenAn('#trErgebnis', `Das Training läuft – es sucht `
       + 'und schärft danach von zehn Voreinstellungen aus nach.');
@@ -1355,9 +1304,6 @@
       T.laeuft = false;
       $('#trStart2').disabled = false;
     }
-    // Der Schalter aus Feld 10: gleich weiterrechnen. Erst hier, nach dem „finally“ – vorher steht
-    // T.laeuft noch auf true und das Weitertraining würde sich selbst abweisen.
-    if (fertig) await weiterAnschluss();
     return fertig;
   }
 
@@ -1370,10 +1316,6 @@
     T.laeuft = true;
     $('#trStart2').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = '';
-    // Auch die Tafel der mehrfachen Einteilungen: Sie wurde bisher nie geleert und blieb nach
-    // einem Lauf stehen. Danach las man die Meldung des ALTEN Laufs über dem neuen Ergebnis –
-    // im schlimmsten Fall ein „Abgebrochen“, obwohl gerade alles durchgelaufen war.
-    if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
       + `gegeneinander an. Danach schärft es von zehn Voreinstellungen aus nach.`);
@@ -1875,38 +1817,21 @@
   function haelftenSatz(r) {
     const h = r && r.haelften;
     if (!h) return '';
-    const j = r.jagd;
     const kl = x => x >= 0 ? 'pos' : 'neg';
     const z = x => `${x >= 0 ? '+' : ''}${nf(2).format(x)} %`;
     let satz;
-    if (j && j.an) {
-      satz = j.erreicht
-        ? (h.schlussErtrag >= 0
-          ? `<b class="pos">Die Jagd hat ihr Ziel erreicht – und die zweite Hälfte hält mit.</b>
-             Das ist der Fall, in dem der Fund etwas taugt: Gesucht wurde auf der ersten Hälfte,
-             bestätigt hat es die zweite, in die nie jemand gesehen hat.`
-          : `<b class="neg">Die Jagd hat ihr Ziel erreicht – aber nur auf der Hälfte, auf die sie
-             gejagt hat.</b> Die zweite Hälfte steht im Minus. Das heißt: Die Einstellung passt zu
-             diesem einen Stück Kurs und sonst nirgends. <b>Nimm sie nicht.</b> Genau dafür ist
-             die Teilung da.`)
-        : `<b>Die Jagd hat ihr Ziel nicht erreicht</b> – nach ${nf(0).format(j.runden)} Runden war
-           die Zeit um. Das Beste, was sie auf Lernteil und Suchprüfung gleichzeitig gefunden hat,
-           waren ${z(j.bestes)}. Mehr Zeit kann helfen; wahrscheinlicher ist, dass dieses Papier
-           in diesem Takt nichts hergibt.`;
-    } else {
       satz = h.einig
         ? `Beide Hälften zeigen in dieselbe Richtung – das Ergebnis hängt nicht an einer einzelnen
            Stelle im Kursverlauf.`
         : `<b>Die beiden Hälften widersprechen sich.</b> Dieselbe Einstellung, zwei
            aufeinanderfolgende Zeiträume, zwei verschiedene Vorzeichen: Der Gesamtwert oben ist
            dann eher Zufall als Können.`;
-    }
     return `<div class="panel" style="margin-top:8px">
       <div class="karten">
-        <div class="karte"><span>Erste Hälfte${j && j.an ? ' (für die Jagd)' : ''}</span>
+        <div class="karte"><span>Erste Hälfte</span>
           <b class="${kl(h.suchErtrag)}">${z(h.suchErtrag)}</b>
           <small>nur halten: ${z(h.suchHalten)} · ${nf(0).format(h.suchTakte)} Takte</small></div>
-        <div class="karte"><span>Zweite Hälfte${j && j.an ? ' (das Urteil)' : ''}</span>
+        <div class="karte"><span>Zweite Hälfte</span>
           <b class="${kl(h.schlussErtrag)}">${z(h.schlussErtrag)}</b>
           <small>nur halten: ${z(h.schlussHalten)} · ${nf(0).format(h.schlussTakte)} Takte</small></div>
       </div>
@@ -2033,7 +1958,10 @@
     const dr = a.drittel && a.drittel.length === 3 ? a.drittel : null;
     const sch = a.schritte || [], summe = k => sch.reduce((n, x) => n + x[k], 0);
     const takte = r.takteLernen || 0;
-    return `${sch.length ? `<div class="probe-kopf" style="margin-top:12px">
+    return `${a.seed ? `<div class="probe-kopf" style="margin-top:12px"><b>Seed ${esc(a.seed)}</b>
+      <button type="button" class="btn ghost small" onclick="document.getElementById('trSeed').value='${esc(a.seed)}'">Ins Formular eintragen</button>
+      <p class="muted" style="margin:6px 0 0">Sein Gebiet: ${esc(a.seedGebiet)}. Dort sucht die Hälfte des Nachschärfens, die andere Hälfte sucht überall.
+        Vergleichst du mehrere Seeds, liegt der beste auch durch Glück vorn.</p></div>` : ''}${sch.length ? `<div class="probe-kopf" style="margin-top:12px">
       <b>Was gerechnet wurde: ${nf(0).format(summe('laeufe'))} Durchläufe</b>
       <div class="table-wrap" style="margin-top:8px"><table class="tbl eng">
         <tr><th>Schritt</th><th class="r">Einstellungen</th><th class="r">Durchläufe</th></tr>
@@ -2443,18 +2371,6 @@
       <small class="hint"><b>Nimm den Prüfteil</b> – diesen Abschnitt hat die Auswahl nie gesehen. Weichen die
         Zahlen vom Prüfteil oben ab, gilt die aus dem Probelauf: Sie stammt aus der genaueren Rechnung.</small>
 
-      ${kann('weitertraining') ? `<h3 class="probe-h3">Mehrmals rückwirkend prüfen</h3>
-        <p class="muted" style="margin:-6px 0 10px">Der Prüfteil oben ist <b>eine</b> Stichprobe – ob die
-          Einstellung etwas taugt oder im letzten Drittel Glück hatte, kann er nicht unterscheiden. „Mehrmals
-          rückwirkend“ schneidet den Zeitraum in mehrere Fenster und geht Fenster für Fenster so vor, wie man es
-          in Wirklichkeit müsste: für Fenster 2 nur auf Fenster 1 suchen und auf Fenster 2 prüfen, für Fenster 3
-          auf 1+2 suchen und auf 3 prüfen, und so weiter. In jedem Fenster darf dabei <b>mit den gefundenen
-          Werten weitergesucht</b> werden – jede Runde enger um den bisherigen Sieger herum.</p>
-        <div class="btns"><button class="btn" id="trWeiter">Mehrmals rückwirkend trainieren</button></div>
-        <small class="hint">Das rechnet ein Vielfaches des gewöhnlichen Trainings und dauert entsprechend.
-          Abgebrochen wird eine Runde, sobald sie auf dem <b>Suchteil</b> das Halten schlägt – nie anhand des
-          Prüffensters, denn eine Zahl, auf die hin gesucht wurde, ist keine Prüfung mehr.</small>` : ''}
-
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
         ${kann('fonds') ? '<button class="btn ghost" id="trFonds">Als Fonds aufheben</button>' : ''}
@@ -2476,7 +2392,7 @@
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
     $('#trNochmal').onclick = starten;
-    if ($('#trWeiter')) $('#trWeiter').onclick = weiterTraining;
+
     if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);
     if ($('#trFondsAgenten')) $('#trFondsAgenten').onclick = () => fondsAufheben(false, true);
     if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
@@ -2549,291 +2465,6 @@
       await refresh();
       setView('agent');
     } catch (e) { toast('Fehler', e.message, 'err'); }
-  }
-
-  /* ───────── Mehrmals rückwirkend trainieren ─────────
-     Server: Services/Boerse/BoersenSpielWeiter.cs. Der Zeitraum wird in Fenster geschnitten; für
-     jedes Fenster wird nur auf der Zeit davor gesucht (in mehreren Runden, enger werdend) und dann
-     im Fenster geprüft. Jede Prüfzahl ist damit ungesehen – aber es gibt mehrere davon, und erst
-     daraus wird ein Urteil. */
-  /// Eine der beiden Zahlen aus Feld 10, in ihren erlaubten Bereich gezwungen.
-  const weiterZahl = (wahl, standard, unten, oben) =>
-    Math.round(Math.min(oben, Math.max(unten, parseNum($(wahl)?.value) || standard)));
-
-  /// Was nach einem fertigen Einzel-Training folgt, je nach Schalter in Feld 11. Steht an einer
-  /// Stelle, damit das gewöhnliche Training und die Automatik sich gleich verhalten – vorher kannte
-  /// nur das gewöhnliche Training den Schalter, und wer die Automatik drückte, bekam die
-  /// rückwirkende Prüfung schlicht nicht, ohne dass irgendwo stand warum.
-  async function weiterAnschluss() {
-    const wahl = $('#trWeiterAn')?.value;
-    if (wahl === '1') await weiterTraining();
-    else if (wahl === '2') await weiterFaecher();
-  }
-
-  /// Eine einzelne rückwirkende Prüfung. Die Einstellung kommt aus dem Training, das gerade
-  /// gelaufen ist – nur Fenster und Runden werden von außen bestimmt.
-  function weiterAnfrage(fenster, runden) {
-    const r = T.ergebnis;
-    // Ohne Einzel-Ergebnis gibt es nichts zu prüfen. Das kann vorkommen, wenn zuletzt ein Korb
-    // gerechnet wurde: Die rückwirkende Prüfung kennt nur ein Papier, und T.ergebnis hielte dann
-    // noch die Zahlen eines viel älteren Laufs.
-    if (!r || !r.symbol) throw new Error('Die rückwirkende Prüfung gibt es nur für ein einzelnes Wertpapier');
-    return api.post('/api/agent/weitertraining', {
-      symbol: r.symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-      // r.gesamt ist der Einsatz über alle Stufen; r.einsatz ist der je Stufe. Hier stand
-      // r.einsatz * r.stufen, was dasselbe sein sollte – aber nach der Einsatzhöhen-Suche und dem
-      // Runden war es das nicht immer, und ein Cent zu viel ließ die Prüfung mit „Der Einsatz
-      // muss mindestens 4 betragen und darf das Startguthaben nicht übersteigen“ abbrechen.
-      // Deshalb der gemeldete Gesamtbetrag, und sicherheitshalber am Startguthaben gedeckelt.
-      start: r.start, einsatz: Math.min(r.gesamt || r.einsatz * r.stufen, r.start),
-      verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
-      lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden,
-      // ── Der ganze gefundene Agent, nicht nur zwei Zahlen davon ──
-      // Bis zum 25.12.2026 gingen nur Notbremse und Verkaufsanteil mit; alles andere lief auf
-      // dem Vorgabewert, und die Kauffreude schickte die Oberfläche zwar mit, der Server las sie
-      // aber nicht. Die Prüfung prüfte damit einen ANDEREN Agenten als den im Bericht – und das
-      // war der Hauptgrund, warum sie wenig brachte.
-      kauffreude: r.kaufFreude ?? kaufFreude(),
-      stufen: r.stufen || r.stufenZahl || 4,
-      rasterWeite: r.raster?.weite ?? 1,
-      stufenProfil: r.stufenProfil || 'gleich',
-      mitnahmeProzent: r.mitnahme?.prozent ?? 0,
-      mitnahmeAnteil: r.mitnahme?.anteil ?? 100,
-      mindestHalten: r.halten?.takte ?? 0,
-      sturmFaktor: r.sturm?.faktor ?? 0,
-      sturmRaus: !!(r.sturm?.raus),
-      bremsBezug: r.bremse?.bezug || 'einstand',
-      pause: r.pause ?? 0,
-      runden, fenster,
-    });
-  }
-
-  async function weiterTraining() {
-    const r = T.ergebnis;
-    if (!r || belegt()) return;
-    T.laeuft = true;
-    if ($('#trWeiter')) $('#trWeiter').disabled = true;
-    $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="muted">Mehrmals rückwirkend trainieren:
-      Für jedes Fenster wird neu gesucht und geprüft. Das dauert ein Vielfaches des gewöhnlichen
-      Trainings.</p></div>`;
-    try {
-      const w = await weiterAnfrage(weiterZahl('#trWeiterFenster', 4, 2, 6), weiterZahl('#trWeiterRunden', 2, 1, 4));
-      T.weiter = w;
-      weiterZeigen(w);
-    } catch (e) {
-      $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
-    } finally {
-      balkenAus();
-      T.laeuft = false;
-      if ($('#trWeiter')) $('#trWeiter').disabled = false;
-    }
-  }
-
-  /* ───────── Mehrere Fenster- und Rundenzahlen: ein Fächer, keine Suche ─────────
-
-     Hier wird ausdrücklich **nicht** die beste Fenster- oder Rundenzahl gesucht, und das Ergebnis
-     kennt keinen Sieger. Der Grund ist nicht Bequemlichkeit, sondern dass die Suche das Ergebnis
-     wertlos machen würde: Die Fensterzahl ist keine Stellschraube des Agenten, sondern die
-     Einstellung des Messgeräts. Wer unter neun Prüfverfahren das günstigste aussucht und dessen
-     Zahl hinschreibt, hat nicht gemessen, sondern ausgewählt – und zwar an genau der Zahl, die das
-     ganze rückwirkende Prüfen überhaupt erst glaubwürdig machen soll.
-
-     Wofür es dann gut ist: zu sehen, **woran das Urteil hängt**. Stehen bei allen Fensterzahlen
-     ähnliche Werte, trägt das Urteil. Kippt es zwischen „in 4 von 4 Fenstern vorn“ und „in 1 von 6“,
-     war die ursprüngliche Zahl ein Zufall der Einteilung und sagt über das Papier nichts.
-
-     Gerechnet wird ein Kreuz, kein Raster: einmal die Fensterzahl von 2 bis 6 bei der eingestellten
-     Rundenzahl, einmal die Rundenzahl von 1 bis 4 bei der eingestellten Fensterzahl. Das sind acht
-     Durchläufe statt der zwanzig eines vollen Rasters, und der zweite Nutzen jedes weiteren ist
-     klein – beide Reihen zusammen zeigen schon, ob eine der zwei Zahlen das Urteil trägt. */
-  async function weiterFaecher() {
-    const r = T.ergebnis;
-    if (!r || belegt()) return;
-    const fGew = weiterZahl('#trWeiterFenster', 4, 2, 6);
-    const rGew = weiterZahl('#trWeiterRunden', 2, 1, 4);
-    const plan = [];
-    for (let f = 2; f <= 6; f++) plan.push({ fenster: f, runden: rGew, reihe: 'Fenster' });
-    for (let rd = 1; rd <= 4; rd++) if (rd !== rGew) plan.push({ fenster: fGew, runden: rd, reihe: 'Runden' });
-
-    T.laeuft = true;
-    if ($('#trWeiter')) $('#trWeiter').disabled = true;
-    const fertig = [];
-    try {
-      for (let i = 0; i < plan.length; i++) {
-        faecherZeigen(fertig, plan, i, fGew, rGew);
-        const w = await weiterAnfrage(plan[i].fenster, plan[i].runden);
-        // Der Server darf die Fensterzahl kürzen, wenn die Kurse nicht reichen – dann steht in
-        // w.fenster eine andere Zahl als angefragt. Gezeigt wird, was wirklich gerechnet wurde.
-        fertig.push({ ...plan[i], fenster: w.fenster, besser: w.besser, mittel: w.mittel });
-        // Die eingestellte Kombination ist die, mit der weitergearbeitet wird – sie bekommt
-        // zusätzlich die gewohnte ausführliche Tafel.
-        if (plan[i].fenster === fGew && plan[i].runden === rGew) { T.weiter = w; weiterZeigen(w); }
-      }
-      faecherZeigen(fertig, plan, plan.length, fGew, rGew);
-    } catch (e) {
-      faecherZeigen(fertig, plan, plan.length, fGew, rGew, e.message);
-    } finally {
-      balkenAus();
-      T.laeuft = false;
-      if ($('#trWeiter')) $('#trWeiter').disabled = false;
-    }
-  }
-
-  /// Die Fächer-Tafel. Wächst mit – nach jedem fertigen Durchlauf neu gezeichnet, damit man bei
-  /// acht Läufen nicht minutenlang auf ein leeres Feld schaut.
-  /* Ein Gesamturteil aus allen Einteilungen.
-
-     Gefragt war „das beste ermitteln“. Die beste Einteilung AUSZUSUCHEN geht nicht – die
-     Fensterzahl ist keine Stellschraube des Agenten, sondern die Einstellung des Messgeräts, und
-     wer sich davon die günstigste heraussucht, hat nicht gemessen, sondern ausgewählt. Was aber
-     sehr wohl geht und die eigentliche Frage beantwortet: alle Einteilungen ZUSAMMENLEGEN und
-     eine einzige Zahl daraus machen.
-
-     Als Messfehler dient hier nicht die Streuung innerhalb einer Einteilung, sondern die Spanne
-     ZWISCHEN ihnen. Der Grund: Die acht Durchläufe sehen alle dieselben Kurse, nur anders
-     geschnitten – sie sind nicht unabhängig, und ihre Fehler zusammenzurechnen, als wären sie es,
-     würde die Genauigkeit erfinden. Die Spanne dagegen sagt genau das, wofür diese Ansicht da
-     ist: ob das Urteil trägt oder nur an der Einteilung hing. */
-  function gesamtUrteil(fertig) {
-    if (!fertig || fertig.length < 2) return '';
-    const m = fertig.map(x => x.mittel);
-    const schnitt = m.reduce((a, b) => a + b, 0) / m.length;
-    const tief = Math.min(...m), hoch = Math.max(...m);
-    const einig = tief > 0 || hoch < 0;
-    const groesserAlsFehler = fertig.every(x => Math.abs(x.mittel) > (x.fehler ?? 0));
-    const satz = !einig
-      ? `Das Urteil <b>hängt an der Einteilung</b>: Je nachdem, wie der Zeitraum geschnitten wird,
-         liegt der Lerner vorn oder hinten (${proz(tief)} bis ${proz(hoch)} Prozentpunkte). Damit ist
-         die Frage nicht beantwortet, sondern widerlegt – über dieses Papier in diesem Takt lässt
-         sich aus diesen Kursen nichts Belastbares sagen.`
-      : schnitt > 0
-        ? (groesserAlsFehler
-          ? `Das Urteil <b>trägt</b>: In jeder der ${nf(0).format(m.length)} Einteilungen liegt der Lerner
-             vorn, und zwar jedes Mal um mehr als den eigenen Messfehler. Im Schnitt
-             ${proz(schnitt)} Prozentpunkte, über alle Einteilungen zwischen ${proz(tief)} und
-             ${proz(hoch)}. Mehr als „es hat in der Vergangenheit mehrfach funktioniert“ ist damit
-             trotzdem nicht gesagt.`
-          : `In allen ${nf(0).format(m.length)} Einteilungen liegt der Lerner vorn, im Schnitt
-             ${proz(schnitt)} Prozentpunkte (${proz(tief)} bis ${proz(hoch)}). Das Vorzeichen ist also
-             stabil – aber in mindestens einer Einteilung ist der Vorsprung kleiner als ihr eigener
-             Messfehler. Ein Hinweis, keine Gewissheit.`)
-        : `Das Urteil trägt, fällt aber <b>gegen</b> den Lerner: In allen
-           ${nf(0).format(m.length)} Einteilungen liegt er hinter dem bloßen Halten, im Schnitt
-           ${proz(schnitt)} Prozentpunkte (${proz(tief)} bis ${proz(hoch)}). Bei diesem Wertpapier in
-           diesem Takt war Kaufen und Liegenlassen besser – und das ist kein Grund, weiterzusuchen.`;
-    return `<div class="lernbox" style="margin:0 0 12px"><p style="margin:0"><b>Gesamturteil über alle
-      ${nf(0).format(m.length)} Einteilungen.</b> ${satz}</p>
-      <p class="muted" style="margin:8px 0 0">Zusammengelegt, nicht ausgesucht: Die günstigste
-      Einteilung herauszupicken wäre keine Messung mehr. Als Spanne steht deshalb der Unterschied
-      <i>zwischen</i> den Einteilungen – die acht Durchläufe sehen dieselben Kurse, nur anders
-      geschnitten, und sind deshalb nicht unabhängig voneinander.</p></div>`;
-  }
-
-  function faecherZeigen(fertig, plan, bisher, fGew, rGew, fehler) {
-    const ziel = $('#trFaecher');
-    if (!ziel) return;
-    const lauf = bisher < plan.length
-      ? `<p class="muted">Läuft: ${bisher + 1} von ${plan.length} – gerade ${plan[bisher].fenster} Fenster,
-         ${plan[bisher].runden} Runden. Jeder Durchlauf ist eine vollständige rückwirkende Prüfung.</p>`
-      : '';
-    const reihe = (titel, zeilen) => !zeilen.length ? '' : `
-      <h3 class="probe-h3">${esc(titel)}</h3>
-      <div class="table-wrap"><table class="tbl">
-        <tr><th>Fenster</th><th>Runden</th><th class="r">vorn in</th><th class="r">Ø gegen Halten</th>
-          <th class="r">Messfehler</th></tr>
-        ${zeilen.map(x => `<tr${x.fenster === fGew && x.runden === rGew ? ' class="gewaehlt"' : ''}>
-          <td>${nf(0).format(x.fenster)}${x.fenster === fGew && x.runden === rGew ? ' ✓' : ''}</td>
-          <td>${nf(0).format(x.runden)}</td>
-          <td class="r">${nf(0).format(x.besser)} von ${nf(0).format(x.fenster)}</td>
-          <td class="r ${klasse(x.mittel)}">${proz(x.mittel)}<br>
-            <span class="muted">Prozentpunkte</span></td>
-          <td class="r muted">±${nf(2).format(x.fehler ?? 0)}</td></tr>`).join('')}
-      </table></div>`;
-
-    // Das eigentliche Urteil steht nicht in einer einzelnen Zeile, sondern in der Spannweite.
-    let schluss = '';
-    if (fertig.length > 1) {
-      const werte = fertig.map(x => x.mittel);
-      const tief = Math.min(...werte);
-      const hoch = Math.max(...werte);
-      const alleVorn = fertig.every(x => x.besser * 2 > x.fenster);
-      const alleHinten = fertig.every(x => x.besser * 2 <= x.fenster);
-      schluss = `<p class="muted" style="margin:10px 0 0"><b>Was das zusammen sagt:</b> Der Abstand zum
-        bloßen Halten liegt über alle ${nf(0).format(fertig.length)} Prüfungen zwischen ${proz(tief)} und
-        ${proz(hoch)} Prozentpunkten. ${
-        tief > 0 ? 'Er bleibt in jeder Einteilung positiv – das Urteil hängt also nicht daran, wie man schneidet.'
-        : hoch < 0 ? 'Er bleibt in jeder Einteilung negativ – auch das ist ein klares Urteil, nur das andere.'
-        : 'Er wechselt das Vorzeichen, je nachdem wie man schneidet. Dann trägt das Ergebnis nicht: Was die '
-          + 'erste Prüfung gesagt hat, war die Einteilung und nicht das Papier.'}${
-        alleVorn ? ' In jeder Prüfung lag der Lerner in der Mehrzahl der Fenster vorn.'
-        : alleHinten ? ' In keiner einzigen Prüfung lag er in der Mehrzahl der Fenster vorn.' : ''}
-        <span class="muted">Dieser Satz zählt noch ab; entschieden wird oben über den Mittelwert.</span></p>`;
-    }
-
-    ziel.innerHTML = `<div class="panel">
-      <div class="panel-head"><h2>Mehrere Einteilungen geprüft</h2>
-        <span class="muted">${nf(0).format(fertig.length)} von ${nf(0).format(plan.length)} gerechnet</span></div>
-      ${fehler ? `<p class="neg">Abgebrochen: ${esc(fehler)}</p>` : lauf}
-      ${bisher >= plan.length ? gesamtUrteil(fertig) : ''}
-      ${reihe('Fensterzahl durchvariiert (Runden ' + rGew + ')', fertig.filter(x => x.reihe === 'Fenster'))}
-      ${reihe('Rundenzahl durchvariiert (Fenster ' + fGew + ')', fertig.filter(x => x.reihe === 'Runden'))}
-      ${schluss}
-      <small class="hint" style="display:block;margin-top:10px">Hier wird <b>nicht</b> die beste Fenster-
-        oder Rundenzahl gesucht, und es gibt keinen Sieger. Das wäre der größte Fehler, den man an dieser
-        Stelle machen kann: Die Fensterzahl ist keine Stellschraube des Agenten, sondern die Einstellung
-        des Messgeräts. Wer unter acht Prüfverfahren das günstigste aussucht und dessen Zahl hinschreibt,
-        hat nicht gemessen, sondern ausgewählt – ausgerechnet an der Zahl, die das rückwirkende Prüfen
-        glaubwürdig machen soll. Die Tafel ist dazu da, zu sehen, <b>woran das Urteil hängt</b>. Das ✓
-        steht bei der Einteilung, die du oben eingestellt hast; nur deren ausführliche Tafel steht
-        darüber.</small>
-    </div>`;
-  }
-
-  function weiterZeigen(w) {
-    const gut = w.besser === w.fenster;
-    $('#trAnalyseErgebnis').innerHTML = `<div class="panel">
-      <div class="panel-head"><h2>Mehrmals rückwirkend: ${esc(w.name || w.symbol)}</h2>
-        <span class="muted">${w.fenster} Fenster · Takt ${esc(w.taktName)} ·
-          ${dt(w.von, false)} bis ${dt(w.bis, false)}</span></div>
-
-      <div class="probe-karten">
-        ${karte('Besser als Halten in', `${w.besser} von ${w.fenster}`, 'Fenstern',
-          gut ? 'pos' : w.besser === 0 ? 'neg' : '')}
-        ${karte('Im Mittel gegenüber Halten', proz(w.mittel), 'Prozentpunkte je Fenster', klasse(w.mittel))}
-        ${karte('Gesucht wurde ab', `${nf(0).format(w.startLernfenster)} / ${nf(0).format(w.startEpisoden)}`,
-          'Lernfenster / Durchgänge aus dem Training')}
-        ${karte('Zuletzt gefunden', `${nf(0).format(w.gewaehlt.lernfenster)} / ${nf(0).format(w.gewaehlt.episoden)}`,
-          'mit dieser Einstellung würdest du weiterarbeiten')}
-      </div>
-
-      <p class="${gut ? 'pos' : w.besser === 0 ? 'neg' : 'muted'}" style="font-weight:600;margin:14px 0 10px">
-        ${esc(w.urteil)}</p>
-
-      <div class="table-wrap"><table class="tbl">
-        <tr><th>Fenster</th><th>Gesucht auf</th><th class="r">Suchteil</th><th class="r">Geprüft im Fenster</th>
-          <th class="r">nur halten</th><th class="r">Unterschied</th><th class="r">Handel</th></tr>
-        ${w.ergebnisse.map(x => `<tr${x.besser ? ' class="gewaehlt"' : ''}>
-          <td><b>${x.nummer}</b> ${dt(x.von, false)}–${dt(x.bis, false)}<br>
-            <span class="muted">${nf(0).format(x.takte)} Takte · Lernfenster ${nf(0).format(x.lernfenster)},
-            ${nf(0).format(x.episoden)} Durchgänge${x.runden > 1 ? `, ${x.runden} Runden` : ''}</span></td>
-          <td class="muted">${dt(x.suchVon, false)}–${dt(x.suchBis, false)}<br>
-            ${nf(0).format(x.suchTakte)} Takte</td>
-          <td class="r ${klasse(x.suchErtrag - x.suchHalten)}">${proz(x.suchErtrag)}<br>
-            <span class="muted">halten ${proz(x.suchHalten)}</span></td>
-          <td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b><br>
-            <span class="muted">${money(x.endwert, w.waehrung)}</span></td>
-          <td class="r ${klasse(x.haltenErtrag)}">${proz(x.haltenErtrag)}</td>
-          <td class="r ${klasse(x.ertrag - x.haltenErtrag)}"><b>${proz(x.ertrag - x.haltenErtrag)}</b>
-            ${x.besser ? ' ✓' : ''}</td>
-          <td class="r">${nf(0).format(x.kaeufe + x.verkaeufe)}<br>
-            <span class="muted">${x.notbremsen} Notbremsen</span></td></tr>`).join('')}
-      </table></div>
-      <small class="hint">Die Spalte <b>Suchteil</b> zeigt, was die Einstellung auf der Zeit <i>vor</i> dem Fenster
-        gebracht hat – darauf wurde sie ausgesucht, diese Zahl ist also geschönt. Die Spalte <b>Geprüft im
-        Fenster</b> hat die Auswahl nie gesehen. Nur wenn in den meisten Fenstern ein ✓ steht, hat der Lerner
-        wirklich etwas gekonnt und nicht bloß einmal Glück gehabt.</small>
-    </div>`;
-    $('#trAnalyseErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* ───────── Fonds ─────────
@@ -2969,7 +2600,7 @@
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
       kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, kursFest: !!r.kursFest, kursStaerke: r.kursStaerke || 0, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
-      pauseArt: form.pauseArt, pauseEigen: form.pauseEigen,
+      pauseArt: form.pauseArt, pauseEigen: form.pauseEigen, seed: r.auswahl?.seed || '',
       einstellung: r.gewaehlt?.name || '',
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
       pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
@@ -2984,7 +2615,7 @@
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
       <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
-        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}</span></td>
+        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
       <td><b>${esc(namen[0] || '–')}</b>${namen.length > 1
         ? `<br><span class="muted">und ${namen.length - 1} weitere: ${esc(namen.slice(1).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
