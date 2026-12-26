@@ -217,7 +217,7 @@ public partial class BoersenSpiel
     /// der zwei Gedächtnisse. Läuft ausschließlich auf dem Lernteil.
     /// </summary>
     private AutoZeile[] AutoRaster(BoersenStand s, AutoGrundlage g, double start, double einsatz,
-        int stufen, double[] verkaufAnteile, double[] kaufFreuden, string? eigen, int[] stufenZahlen)
+        int stufen, double[] verkaufAnteile, double[] kaufFreuden, string grundprofil, int[] stufenZahlen)
     {
         // Schlägt die Kurs-Analyse gar keine Pause vor, wären „keine“ und „aus den Kursen“ dasselbe –
         // dann bleibt nur eine der beiden Spalten übrig, statt jede Zeile doppelt zu rechnen.
@@ -248,7 +248,7 @@ public partial class BoersenSpiel
                 // Ohne das lernte die Automatik 160-mal dasselbe.
                 var lauf = TrainingSpielen(s, g.Kerzen, g.Beginn, g.Grenze, q, start, jeStufe, r.Stufen, r.Verlust,
                     g.Meta.Type ?? "", g.Takt.MaxLernen, r.VerkaufAnteil, g.Grundzahlen, pause,
-                    g.Analyse.DipTakte, r.KaufFreude, g.Tabellen(s, q, jeStufe), stufenProfil: eigen ?? "gleich");
+                    g.Analyse.DipTakte, r.KaufFreude, g.Tabellen(s, q, jeStufe), stufenProfil: grundprofil);
                 if (beste is null || lauf.Endwert > beste.Endwert)
                     beste = new AutoZeile(r.Verlust, r.VerkaufAnteil, r.PauseEin, pause, r.KaufFreude,
                         lauf.Endwert, start > 0 ? (lauf.Endwert / start - 1) * 100 : 0,
@@ -342,7 +342,7 @@ public partial class BoersenSpiel
                     BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} ausgelassen");
                     continue;
                 }
-                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, wunsch.Freuden(AutoGrobKaufFreude), eigen, wunsch.Zahlen(AutoStufen));
+                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, wunsch.Freuden(AutoGrobKaufFreude), wunsch.Grundprofil, wunsch.Zahlen(AutoStufen));
                 var top = grob.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, g.Grenze - g.Beginn))).ThenByDescending(z => z.Endwert).First();
                 taktZeilen.Add(new AutoTaktZeile(k.Schluessel, k.Name, top.Ertrag, top.Handel,
                     g.Kerzen.Count - g.Beginn, Math.Round(g.Tage), grob.Length));
@@ -416,7 +416,7 @@ public partial class BoersenSpiel
         var gedaechtnisse = grundlage.Gedaechtnisse;
         var hinweis = grundlage.Hinweis;
 
-        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, wunsch.Freuden(AutoKaufFreude), eigen, wunsch.Zahlen(AutoStufen));
+        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, wunsch.Freuden(AutoKaufFreude), wunsch.Grundprofil, wunsch.Zahlen(AutoStufen));
         BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Kauftraining");
 
         var sortiert = zeilen.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, grundlage.Grenze - grundlage.Beginn))).ThenByDescending(z => z.Endwert).ToArray();
@@ -638,7 +638,7 @@ public partial class BoersenSpiel
             // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
                 "ausgewogen", 0, Stufen: r.Stufen, Eigen: eigen ?? "",
-                FreudeFest: wunsch.FreudeFest, QuoteVon: wunsch.QuoteVon, QuoteBis: wunsch.QuoteBis, ZahlFest: wunsch.ZahlFest);
+                FreudeFest: wunsch.FreudeFest, QuoteVon: wunsch.QuoteVon, QuoteBis: wunsch.QuoteBis, ZahlFest: wunsch.ZahlFest, Kurs: wunsch.Kurs ?? 0);
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];

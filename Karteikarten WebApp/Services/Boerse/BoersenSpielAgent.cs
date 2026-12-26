@@ -263,7 +263,7 @@ public sealed partial class BoersenSpiel
         // Nennt der Satz keinen eigenen Betrag, entscheidet das Stufenprofil: Dieselbe Summe über
         // vier Stufen, nur anders verteilt. a.Steps ist die Zahl der schon gezogenen Stufen und
         // damit genau der Index der nächsten.
-        return r?.Einsatz ?? BoersenStufen.Einsatz(a.Stufenprofil, a.Steps, a.Amount, a.MaxSteps);
+        return r?.Einsatz ?? BoersenStufen.Einsatz(a.Stufenprofil, a.Steps, a.Amount, a.MaxSteps, a.KursAbstand, a.HeldCost);
     }
 
     /// <summary>Durchschnittlicher Einstand des Agenten je Stück (Gebühr eingeschlossen).</summary>
@@ -1007,13 +1007,17 @@ public sealed partial class BoersenSpiel
                     qModell, qKerzen, (qKerzen?.Count ?? 0) - 1, qHinweis, takt, jetzt);
 
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
-                    && schrittJetzt is { } schritt)
+                    && schrittJetzt is { } schritt
+                    // Hängt der Betrag am Kurs und ist das vorgesehene Geld aufgebraucht, gibt es nichts zu kaufen.
+                    && (schritt.Seite != "buy" || AgentEinsatz(a, schritt.Regel, kurs) > 0))
                 {
                     var einsatz = AgentEinsatz(a, schritt.Regel, kurs);
                     // Der Satz hat Vorrang; sagt er nichts (oder entscheidet der Q-Lerner), gilt
                     // der Verkaufsanteil des Agenten.
                     var anteil = schritt.Regel is { Side: "sell" } rr && rr.Anteil < 100
                         ? rr.Anteil : Math.Clamp(a.VerkaufAnteil, 1, 100);
+                    // Verkauft der Lerner selbst, darf der Anteil am Kurs hängen; ein Satz wie die Notbremse nicht.
+                    if (schritt.Regel is null) anteil = BoersenStufen.VerkaufAnteil(a.Stufenprofil, anteil, a.KursAbstand);
                     if (schritt.Regel is { } getroffen)
                     {
                         getroffen.Treffer++;
@@ -1078,6 +1082,7 @@ public sealed partial class BoersenSpiel
             {
                 var haelt = a.HeldQty > Eps;
                 var gewinn = haelt && AgentEinstand(a) is double ein && ein > 0 ? (kurs - ein) / ein * 100 : 0;
+                a.KursAbstand = BoersenStufen.Abstand(qKerzen, qIndex);
                 qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qIndex, haelt, gewinn,
                     kaufFreude: a.KaufFreude);
                 // ── Sturmwarnung ──

@@ -154,18 +154,36 @@
   /// „ausprobieren“ schickt vier als Ausgangspunkt der Suche, „fest“ genau die eingestellte Zahl.
   const stufenFelder = () => !$('#trStufenArt') ? { stufen: stufenWert() }
     : { stufen: stufenFrei() ? 4 : stufenWert(), stufenZahlFest: !stufenFrei() };
+  /// Betrag nach Kurs: „auto“ probiert aus, eine Zahl gilt fest (0 = aus). Gegenstück: BoersenStufen.MitKurs.
+  const KURSSTUFEN = [['auto', 'ausprobieren – der beste gewinnt (Vorgabe)'], ['0', 'aus – der Kurs spielt keine Rolle'],
+    ['10', 'bei niedrigem Kurs etwas mehr'], ['20', 'bei niedrigem Kurs deutlich mehr'], ['40', 'bei niedrigem Kurs viel mehr'],
+    ['-10', 'bei hohem Kurs etwas mehr'], ['-20', 'bei hohem Kurs deutlich mehr'], ['-40', 'bei hohem Kurs viel mehr']];
+  const kursWahl = () => $('#trKursStufen') ? ($('#trKursStufen').value || 'auto') : '0';
+  const kursFelder = () => !$('#trKursStufen') ? {} : { ...(kann('verkaufsuche') ? { verkaufSuchen: true, verkaufAnteil: 100 } : {}), kursStufen: kursWahl() === 'auto' ? 'auto' : +kursWahl() };
+  const kursFaktor = (staerke, abstand) => Math.min(2.5, Math.max(0.25, 1 + staerke * abstand / 100));
   const stufenBetraege = () => STUFEN_IDS.slice(0, stufenWert()).map(id => parseNum($('#' + id).value) || 0);
   function geldFelder() {
-    if (!eigeneStufen()) return { start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value), ...stufenFelder() };
+    if (!eigeneStufen()) return { start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value), ...stufenFelder(), ...kursFelder() };
     const b = stufenBetraege(), summe = Math.round(b.reduce((a, x) => a + x, 0) * 100) / 100;
-    return { start: summe, einsatz: summe, stufen: b.length, stufenBetraege: b };
+    return { start: summe, einsatz: summe, stufen: b.length, stufenBetraege: b, ...kursFelder() };
   }
   function geldZeigen() {
     if (!$('#trGuthabenAn')) return;
     const eigen = eigeneStufen(), n = stufenWert();
     $('#trGuthabenFeld').style.display = eigen ? 'none' : '';
     $('#trStufenFeld').style.display = eigen ? '' : 'none';
-    STUFEN_IDS.forEach((id, i) => { $('#' + id).closest('label').style.display = i < n ? '' : 'none'; });
+    STUFEN_IDS.forEach((id, i) => { $('#' + id).closest('.field').style.display = i < n ? '' : 'none'; });
+    $$('#trStufenFeld [data-weg]').forEach(x => { x.style.display = n > 1 ? '' : 'none'; });
+    $('#trStufeDazu').style.display = n < 8 ? '' : 'none';
+    $('#trStufenZahlFeld').style.display = eigen ? 'none' : '';
+    if ($('#trKursHinweis')) {
+      const w = kursWahl(), basis = eigen ? stufenBetraege()[0] : 1000;
+      $('#trKursHinweis').innerHTML = w === 'auto'
+        ? (eigen ? 'Bei eigenen Beträgen bleibt das <b>aus</b>, damit deine Zahlen gelten. Wähle hier eine Stärke, wenn sie sich nach dem Kurs richten sollen.'
+          : `Probiert ${TIEF ? 12 : 6} Stärken mit jeder Stufenzahl und jeder Verteilung und dazu „aus“.`)
+        : w === '0' ? 'Der Betrag hängt nur von der Stufe ab.'
+        : `Gemessen am Durchschnitt der letzten 20 Takte. Beispiel: Aus ${money(basis)} werden 5 % darunter ${money(basis * kursFaktor(+w, 5))} und 5 % darüber ${money(basis * kursFaktor(+w, -5))}. Alle Stufen zusammen kosten nie mehr als vorgesehen.`;
+    }
     $('#trStufenSumme').textContent = `Zusammen ${money(geldFelder().start)}` + (mehrere() ? ', beim Korb gleichmäßig auf die Wertpapiere verteilt' : '');
     $('#trStufenHinweis').innerHTML = eigen ? 'So viele Stufen haben oben einen eigenen Betrag. <b>Fest</b>: Das Training ändert weder Zahl noch Beträge.'
       : !$('#trStufenArt') ? STUFEN_HINWEIS
@@ -184,10 +202,41 @@
   function geldSetzen(start, profil) {
     if (start > 0) $('#trStart').value = inNum(start);
     if (!$('#trGuthabenAn')) return;
-    const b = String(profil || '').startsWith('eigen:') ? profil.slice(6).split(';').map(Number).filter(x => x > 0).slice(0, 8) : [];
+    const [grund, kurs] = String(profil || '').split('~kurs').map(x => x.split('~')[0]);
+    const b = grund.startsWith('eigen:') ? grund.slice(6).split(';').map(Number).filter(x => x > 0).slice(0, 8) : [];
     $('#trGuthabenAn').checked = !b.length;
-    if (b.length) { $('#trStufen').value = String(b.length); b.forEach((x, i) => { $('#' + STUFEN_IDS[i]).value = inNum(x); }); }
+    if (b.length) { $('#trStufen').value = String(b.length); b.forEach((x, i) => { $('#' + STUFEN_IDS[i]).value = inNum(x); }); if ($('#trKursStufen')) kursSetzen(kurs || 0); }
     geldZeigen();
+  }
+
+  /// Eine Stärke aus einem Ergebnis ins Feld; das Tiefentraining findet auch Werte, die nicht in der Liste stehen.
+  function kursSetzen(w) {
+    const feld = $('#trKursStufen');
+    if (!feld) return;
+    if (![...feld.options].some(o => o.value === String(w))) feld.add(new Option(`Stärke ${w}`, String(w)));
+    feld.value = String(w);
+  }
+
+  function stufeDazu() {
+    const n = stufenWert();
+    if (n >= 8) return;
+    $('#' + STUFEN_IDS[n]).value = $('#' + STUFEN_IDS[n - 1]).value;
+    $('#trStufen').value = String(n + 1);
+    geldZeigen(); standSichern();
+  }
+  function stufeWeg(i) {
+    const n = stufenWert();
+    if (n <= 1) return;
+    for (let k = i; k < n - 1; k++) $('#' + STUFEN_IDS[k]).value = $('#' + STUFEN_IDS[k + 1]).value;
+    $('#trStufen').value = String(n - 1);
+    geldZeigen(); standSichern();
+  }
+  /// Vom Startguthaben zu eigenen Stufen: mit gleichen Teilen davon anfangen, statt mit fremden Zahlen.
+  function eigeneBeginnen() {
+    const n = stufenWert(), ganz = parseNum($('#trStart').value) || 10000;
+    STUFEN_IDS.forEach(id => { $('#' + id).value = inNum(Math.floor(ganz / n * 100) / 100); });
+    $('#trGuthabenAn').checked = false;
+    geldZeigen(); standSichern();
   }
 
   function rasterWert() {
@@ -262,7 +311,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Versuche', 'bis 15.300', 'bis 61.380']];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Versuche', 'bis 15.300', 'bis 61.380']];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -342,25 +391,41 @@
             <div class="input-row"><input id="trStart" type="text" inputmode="decimal" value="10000">
               <span class="unit">${esc(cs(base()))}</span></div></label></div>
         <small class="hint" style="display:block;margin:-6px 0 8px">Das ganze Startguthaben wird eingesetzt. Wie es sich
-          auf die Stufen verteilt, sucht das Training.</small></div>
+          auf die Stufen verteilt, sucht das Training.</small>
+        ${kann('eigenestufen') ? '<button type="button" class="btn small ghost" id="trEigeneStufen" style="margin:0 0 10px">＋ Eigene Stufen festlegen</button>' : ''}</div>
         ${kann('eigenestufen') ? `<div id="trStufenFeld" style="display:none">
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 10px">
-            ${STUFEN_IDS.map((id, i) => `<label class="field"><span>Stufe ${i + 1}</span>
-              <div class="input-row"><input id="${id}" type="text" inputmode="decimal" value="2500">
-                <span class="unit">${esc(cs(base()))}</span></div></label>`).join('')}</div>
+            ${STUFEN_IDS.map((id, i) => `<div class="field"><span>Stufe ${i + 1}
+              <button type="button" class="btn small ghost" data-weg="${i}" title="Stufe ${i + 1} entfernen" aria-label="Stufe ${i + 1} entfernen" style="padding:0 7px">×</button></span>
+              <div class="input-row"><input id="${id}" type="text" inputmode="decimal" value="2500" aria-label="Betrag Stufe ${i + 1}">
+                <span class="unit">${esc(cs(base()))}</span></div></div>`).join('')}</div>
+          <button type="button" class="btn small" id="trStufeDazu" style="margin:0 0 10px">＋ Stufe hinzufügen</button>
           <small class="hint" style="display:block;margin:-6px 0 8px"><b id="trStufenSumme"></b>. Mehr als das wird nie
-            eingesetzt. Nach einem Verlust kauft er mit dem, was davon übrig ist. Die Zahl der Stufen stellst du weiter unten ein.</small></div>` : ''}
+            eingesetzt. Nach einem Verlust kauft er mit dem, was davon übrig ist. Bis zu 8 Stufen sind möglich.</small></div>` : ''}
+        <div class="row2">
+          <label class="field" id="trStufenZahlFeld"><span>Stufenzahl</span>
+            ${kann('stufenwahl') ? `<select id="trStufenArt"><option value="auto">ausprobieren – 1 bis 8 Stufen (Vorgabe)</option>
+              <option value="fest">feste Zahl</option></select>` : ''}
+            <input id="trStufen" type="number" min="1" max="8" step="1" value="4">
+            <small class="muted" id="trStufenHinweis">${STUFEN_HINWEIS}</small></label>
+          ${kann('kursstufen') ? `<label class="field"><span>Kaufbetrag nach aktuellem Kurs</span>
+            <select id="trKursStufen">${KURSSTUFEN.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
+            <small class="muted" id="trKursHinweis"></small></label>` : ''}
+        </div>
 
         <div class="row2">
           <label class="field"><span>5. Verlustgrenze (Notbremse)</span>
             <div class="input-row"><input id="trVerlust" type="text" inputmode="decimal" value="15">
               <span class="unit">%</span></div>
             <small class="hint">Fällt der Kurs so weit unter seinen Einstand, wird verkauft – egal was der Lerner meint.</small></label>
-          <label class="field"><span>6. Beim Verkaufen höchstens</span>
+          ${kann('verkaufsuche') ? `<div class="field"><span>6. Wie viel beim Verkaufen</span>
+            <div class="probe-kopf" style="margin:0"><b>Wird ausprobiert.</b> Das Training testet ${TIEF ? 18 : 10} Anteile von ${TIEF ? 10 : 15} bis 100 % des Bestands,
+              dazu jeweils, ob der Anteil vom aktuellen Kurs abhängen soll. Das beste Ergebnis gewinnt.</div>
+            <input id="trVerkaufAnteil" type="hidden" value="100"></div>` : `<label class="field"><span>6. Beim Verkaufen höchstens</span>
             <div class="input-row"><input id="trVerkaufAnteil" type="text" inputmode="decimal" value="100">
               <span class="unit">% des Bestands</span></div>
             <small class="hint">100 heißt: ganz raus. 99 heißt: Es bleibt immer ein Rest liegen – die Runde gilt
-              trotzdem als beendet, er darf also wieder von vorn kaufen.</small></label>
+              trotzdem als beendet, er darf also wieder von vorn kaufen.</small></label>`}
         </div>
 
         <div class="row2">
@@ -451,11 +516,6 @@
         <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
           Werten. Die mehrfache rückwirkende Prüfung aus Feld 10 läuft dort nicht mit.</small>
         <div class="row2">
-          <label class="field"><span>Stufenzahl</span>
-            ${kann('stufenwahl') ? `<select id="trStufenArt"><option value="auto">ausprobieren – 1 bis 8 Stufen (Vorgabe)</option>
-              <option value="fest">feste Zahl</option></select>` : ''}
-            <input id="trStufen" type="number" min="1" max="8" step="1" value="4">
-            <small class="muted" id="trStufenHinweis">${STUFEN_HINWEIS}</small></label>
           <label class="field"><span>Rasterweite</span>
             <input id="trRaster" type="number" min="0.2" max="4" step="0.05" value="1">
             <small class="muted">Wie fein der Lerner den Markt einteilt. 1 heißt: die Grenzen
@@ -622,7 +682,11 @@
     if ($('#trGuthabenAn')) {
       $('#trGuthabenAn').onchange = () => { geldZeigen(); standSichern(); };
       ['trStufen', ...STUFEN_IDS].forEach(id => $('#' + id).addEventListener('input', geldZeigen));
+      $('#trEigeneStufen').onclick = eigeneBeginnen;
+      $('#trStufeDazu').onclick = stufeDazu;
+      $$('#trStufenFeld [data-weg]').forEach(b => b.onclick = () => stufeWeg(+b.dataset.weg));
     }
+    if ($('#trKursStufen')) $('#trKursStufen').onchange = () => { geldZeigen(); standSichern(); };
     if ($('#trStufenArt')) $('#trStufenArt').onchange = () => { geldZeigen(); standSichern(); };
     geldZeigen();
     if ($('#trQuote')) $('#trQuote').onchange = () => { quoteZeigen(); standSichern(); };
@@ -702,7 +766,7 @@
           maxSteps: r ? r.stufen : geld.stufen,
           verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
           start: geld.start,
-          stufenprofil: geld.stufenBetraege ? 'eigen:' + geld.stufenBetraege.join(';') : '',
+          stufenprofil: geld.stufenBetraege ? 'eigen:' + geld.stufenBetraege.join(';') + (+geld.kursStufen ? '~kurs' + geld.kursStufen : '') : '',
           mode: 'ask',
           q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein } : undefined,
           takt: T.takt === 'eigen' ? taktEigen() : T.takt,
@@ -1214,7 +1278,7 @@
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
-      verkaufAnteil: parseNum($('#trVerkaufAnteil').value), pause: pauseWert() });
+      verkaufAnteil: kann('verkaufsuche') ? 100 : parseNum($('#trVerkaufAnteil').value), pause: pauseWert() });
     return { korb, auto, body, pfad: '/api/agent/' + (korb ? 'korb' : '') + (auto ? 'automatik' : 'training'),
       // Was der Verlauf aus dem Formular braucht – bis die Schlange drankommt, steht dort längst etwas anderes.
       form: { jahre: T.jahre, charakter: T.charakter, pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
@@ -2187,6 +2251,21 @@
             : `${nf(2, 2).format(x / gleich)}× einer gleichen Stufe`,
           x / gleich >= 1.25 ? 'pos' : x / gleich <= 0.8 ? 'neg' : '')).join('')}
       </div>
+      ${r.kursStaerke ? `<p style="margin:10px 0 4px"><b>Der Betrag richtet sich nach dem Kurs.</b> Oben steht der Grundbetrag, hier die erste Stufe:</p>
+        <div class="table-wrap"><table class="tbl eng"><tr><th>Kurs gegenüber dem Schnitt der letzten 20 Takte</th><th class="r">Stufe 1</th></tr>
+        ${[10, 5, 2, 0, -2, -5, -10].map(x => `<tr><td>${x > 0 ? `${x} % darunter` : x < 0 ? `${-x} % darüber` : 'genau darauf'}</td><td class="r">${money(Math.min(b[0] * kursFaktor(r.kursStaerke, x), b.reduce((a, y) => a + y, 0)), r.waehrung)}</td></tr>`).join('')}</table></div>` : ''}
+      ${(r.verkaufVergleich || []).length > 1 ? `<p style="margin:12px 0 4px"><b>Beim Verkaufen: ${p1(r.verkaufAnteil)} % des Bestands${
+          r.verkaufStaerke ? `, bei ${r.verkaufStaerke > 0 ? 'hohem' : 'niedrigem'} Kurs mehr` : ', egal wo der Kurs steht'}</b></p>
+        ${r.verkaufStaerke ? `<p class="muted" style="margin:0 0 6px">5 % über dem Schnitt der letzten 20 Takte verkauft er ${p1(Math.min(100, r.verkaufAnteil * kursFaktor(r.verkaufStaerke, 5)))} %,
+          5 % darunter ${p1(Math.min(100, r.verkaufAnteil * kursFaktor(r.verkaufStaerke, -5)))} %. Die Notbremse verkauft immer alles.</p>` : ''}
+        <div class="table-wrap"><table class="tbl eng"><tr><th>Beste Verkaufsregeln</th><th class="r">Getestete Einstellungen</th><th class="r">Beste im Lernteil</th></tr>
+        ${r.verkaufVergleich.map(x => { const da = x.anteil === r.verkaufAnteil && x.staerke === (r.verkaufStaerke || 0),
+            n = `${p1(x.anteil)} %, ${x.staerke === 0 ? 'fest' : `bei ${x.staerke > 0 ? 'hohem' : 'niedrigem'} Kurs mehr, Stärke ${Math.abs(x.staerke)}`}`;
+          return `<tr><td>${da ? `<b>${n} – gewählt</b>` : n}</td><td class="r">${nf(0).format(x.einstellungen)}</td><td class="r">${x.ertrag > 0 ? '+' : ''}${p1(x.ertrag)} %</td></tr>`; }).join('')}</table></div>` : ''}
+      ${(r.kursVergleich || []).length > 1 ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
+        <tr><th>Betrag nach Kurs</th><th class="r">Getestete Einstellungen</th><th class="r">Beste im Lernteil</th></tr>
+        ${r.kursVergleich.map(x => { const da = x.staerke === (r.kursStaerke || 0), n = x.staerke === 0 ? 'aus' : `${x.staerke > 0 ? 'niedriger' : 'hoher'} Kurs mehr, Stärke ${Math.abs(x.staerke)}`;
+          return `<tr><td>${da ? `<b>${n} – gewählt</b>` : n}</td><td class="r">${nf(0).format(x.einstellungen)}</td><td class="r">${x.ertrag > 0 ? '+' : ''}${p1(x.ertrag)} %</td></tr>`; }).join('')}</table></div>` : ''}
       ${(r.stufenVergleich || []).length > 1 ? `<div class="table-wrap" style="margin-top:10px"><table class="tbl eng">
         <tr><th>Stufenzahl</th><th class="r">Getestete Einstellungen</th><th class="r">Beste im Lernteil</th></tr>
         ${r.stufenVergleich.map(x => { const da = x.zahl === (r.stufenZahl || r.stufen);
@@ -2889,7 +2968,7 @@
       // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
-      kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
+      kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, kursFest: !!r.kursFest, kursStaerke: r.kursStaerke || 0, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
       pauseArt: form.pauseArt, pauseEigen: form.pauseEigen,
       einstellung: r.gewaehlt?.name || '',
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
@@ -3054,6 +3133,7 @@
       $('#trStufenArt').value = e.stufenFest ? 'fest' : 'auto';
       if (e.stufenZahl > 0) $('#trStufen').value = String(e.stufenZahl);
     }
+    if ($('#trKursStufen')) { if (e.kursFest) kursSetzen(e.kursStaerke || 0); else $('#trKursStufen').value = 'auto'; }
     geldSetzen(e.start, e.stufenprofil);
     // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
     // mehr. Er steht weiter im Analysetext.

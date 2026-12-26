@@ -448,6 +448,12 @@ public sealed partial class BoersenSpiel
         // bisher einfach ihren Fund – jetzt sucht es selbst, mit allen Gedächtnissen und der
         // gefundenen Bremse.
         var mitZahl = feinPlan.Count;
+        foreach (var (st, pr) in voll ? e.KursKreuz() : [])
+            feinPlan.Add(spitze with { Stufen = st, Profil = pr.Id, ProfilName = pr.Name, AusFeinsuche = true });
+        var mitKurs = feinPlan.Count;
+        foreach (var (anteil, staerke) in voll ? e.VerkaufKreuz() : [])
+            feinPlan.Add(spitze with { VerkaufAnteil = anteil, Profil = BoersenStufen.MitVerkauf(spitze.Profil, staerke).Id, AusFeinsuche = true });
+        var mitVerkauf = feinPlan.Count;
         foreach (var kf in e.Freuden(KaufFreuden).Where(x => Math.Abs(x - spitze.KaufFreude) > 0.5))
             feinPlan.Add(spitze with { KaufFreude = kf, AusFeinsuche = true });
         // ── Die Mindesthaltedauer ──
@@ -512,15 +518,18 @@ public sealed partial class BoersenSpiel
 
             var freuden = e.Freuden(KaufFreuden);
             var zahlen = e.Zahlen(StufenZahlen);
+            double[] verkaeufe = [0, .. e.Verkaufsstaerken];
+            double[] kurse = [e.Kurs ?? 0, .. e.Kursstaerken];
             var halteplan = HaltePlan(g.Takt).ToArray();
             int?[] pausen = papiere.Any(x => x.Analyse.PauseTakte > 0) ? [null, 0, -1] : [null];
             var stand = g.Tabellenstand();
             var wuerfel = new Random(4711);
+            double[] verkaufAnteile = e.VerkaufSuchen ? [.. e.VerkaufKreuz().Select(x => x.Anteil).Distinct()] : anteile;
             T Eins<T>(IReadOnlyList<T> liste) => liste[wuerfel.Next(liste.Count)];
 
             KorbFein Mischen(KorbFein f)
             {
-                foreach (var was in Enumerable.Range(0, 11).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in Enumerable.Range(0, 13).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     f = was switch
                     {
                         0 => f with { Verlust = Math.Round(Math.Clamp(f.Verlust * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) },
@@ -531,9 +540,11 @@ public sealed partial class BoersenSpiel
                         5 => f with { Pause = Eins(pausen) },
                         6 => f with { MindestHalten = Eins(halteplan) },
                         7 => Eins(SturmVarianten) is var sw ? f with { SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name } : f,
-                        8 => Eins(e.Profile) is var pr ? f with { Profil = pr.Id, ProfilName = pr.Name } : f,
+                        8 => BoersenStufen.MitVerkauf(BoersenStufen.MitKurs(Eins(e.Profile).Id, BoersenStufen.ProfilOder(f.Profil).Kurs).Id, BoersenStufen.ProfilOder(f.Profil).Verk) is var pr ? f with { Profil = pr.Id, ProfilName = pr.Name } : f,
                         9 => f with { Stufen = Eins(zahlen) },
-                        _ => f with { VerkaufAnteil = Eins(anteile) },
+                        11 => BoersenStufen.MitKurs(f.Profil, Eins(kurse)) is var pk ? f with { Profil = pk.Id, ProfilName = pk.Name } : f,
+                        12 => f with { Profil = BoersenStufen.MitVerkauf(f.Profil, Eins(verkaeufe)).Id },
+                        _ => f with { VerkaufAnteil = Eins(verkaufAnteile) },
                     };
                 return f;
             }
@@ -577,7 +588,9 @@ public sealed partial class BoersenSpiel
             Zaehlen("Grobraster: Notbremse × Verkaufsanteil × Stufenverteilung × Rasterweite × Gewinnmitnahme", grob.Count);
             Zaehlen("Feinsuche: Notbremse und Rasterweite", ohneZahl);
             Zaehlen("Stufenzahl × Stufenverteilung × Notbremse", mitZahl - ohneZahl);
-            Zaehlen("Kauffreude, Haltedauer und Sturmwarnung einzeln", feinPlan.Count - mitZahl);
+            Zaehlen("Betrag nach Kurs × Stufenzahl × Verteilung", mitKurs - mitZahl);
+            Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", mitVerkauf - mitKurs);
+            Zaehlen("Kauffreude, Haltedauer und Sturmwarnung einzeln", feinPlan.Count - mitVerkauf);
             Zaehlen(BoersenTief.An || e.QuoteAktiv ? "Haltedauer × Sturmwarnung × Pause × Kauffreude" : "Haltedauer × Sturmwarnung × Pause", kreuz.Count);
             Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", ergebnisse.Count - vorNach);
         }
@@ -913,6 +926,10 @@ public sealed partial class BoersenSpiel
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
             start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis, freudeFest = e.FreudeFest, stufenZahlFest = e.ZahlFest,
+            verkaufStaerke = BoersenStufen.ProfilOder(fein.Profil).Verk,
+            verkaufVergleich = VerkaufVergleich(wahl.Suche.Select(x => (x.F.VerkaufAnteil, x.F.Profil, x.L.Endwert)), start),
+            kursStaerke = BoersenStufen.ProfilOder(fein.Profil).Kurs, kursFest = e.Kurs is not null,
+            kursVergleich = KursVergleich(wahl.Suche.Select(x => (x.F.Profil, x.L.Endwert)), start),
             stufenVergleich = StufenVergleich(wahl.Suche.Select(x => (x.F.Stufen, x.L.Endwert)), start),
             quoteZiel = QuoteZiel(e, TrainingStellung.Quote(laeufe[besteStrat].Kaeufe + laeufe[besteStrat].Verkaeufe, laeufe[besteStrat].Takte)),
             satz = fein.BremsBezug == "hoch"

@@ -44,7 +44,7 @@ public static class BoersenStufen
 
     /// <summary>Ein Stufenprofil: wie sich das Geld über die Stufen verteilt.</summary>
     /// <param name="Gewichte">Vielfache des Grundeinsatzes je Stufe; die Summe ist die Stufenzahl.</param>
-    public readonly record struct Profil(string Id, string Name, double[] Gewichte, string Erklaerung);
+    public readonly record struct Profil(string Id, string Name, double[] Gewichte, string Erklaerung, double Kurs = 0, double Verk = 0);
 
     /// <summary>Die Stufenzahl, für die die Profile gebaut sind.</summary>
     public const int Stufen = 4;
@@ -90,9 +90,91 @@ public static class BoersenStufen
         return Eigene[id] = p;
     }
 
+    // ───────────────────────── Betrag nach Kurs ─────────────────────────
+    //
+    // Ein Profil sagt, wie groß die wievielte Stufe ist. Ob der Kurs gerade hoch oder tief steht, wusste es
+    // nicht. Seit dem 26.12.2026 kann der Betrag zusätzlich am Kurs hängen: am Abstand zum Schnitt der letzten
+    // 20 Takte. Die Stärke steht in der Kennung („steigend~kurs20“), damit sie überall mitwandert, wo das
+    // Profil schon hinkommt: Fonds, Agent, Vorlage, rückwirkende Prüfung.
+
+    // Dasselbe gilt seit demselben Tag für den Verkauf („gleich~verk20“): bei hohem Kurs mehr vom Bestand abgeben.
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Profil> MitKursen = new();
+
+    /// <summary>Dasselbe Profil mit einer anderen Kursstärke beim Kauf; 0 nimmt sie weg.</summary>
+    /// <param name="staerke">Um so viel Prozent wächst der Betrag je Prozent unter dem Schnitt; negativ: über dem Schnitt mehr.</param>
+    public static Profil MitKurs(string? id, double staerke) => Bauen(id, staerke, ProfilOder(id).Verk);
+
+    /// <summary>Dasselbe für den Verkauf: positiv heißt, bei hohem Kurs einen größeren Teil verkaufen.</summary>
+    public static Profil MitVerkauf(string? id, double staerke) => Bauen(id, ProfilOder(id).Kurs, staerke);
+
+    private static Profil Bauen(string? id, double kurs, double verk)
+    {
+        static string Teil(string wort, double w) => Math.Abs(w) < 0.5 ? ""
+            : wort + Math.Round(Math.Clamp(w, -100, 100)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return ProfilOder((id ?? "gleich").Split('~')[0] + Teil("~kurs", kurs) + Teil("~verk", verk));
+    }
+
+    private static Profil KursProfil(string id)
+    {
+        if (MitKursen.TryGetValue(id, out var p)) return p;
+        var teile = id.Split('~');
+        p = ProfilOder(teile[0]);
+        double Lesen(string wort) => teile.Skip(1).FirstOrDefault(x => x.StartsWith(wort, StringComparison.Ordinal)) is { } t
+            && double.TryParse(t[wort.Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w)
+            && double.IsFinite(w) ? Math.Round(Math.Clamp(w, -100, 100)) : 0;
+        var (k, v) = (Lesen("kurs"), Lesen("verk"));
+        if (k != 0)
+            p = p with
+            {
+                Id = p.Id + "~kurs" + k.ToString(System.Globalization.CultureInfo.InvariantCulture), Kurs = k,
+                Name = p.Name + (k > 0 ? ", bei niedrigem Kurs mehr" : ", bei hohem Kurs mehr"),
+                Erklaerung = p.Erklaerung + $" Dazu hängt der Betrag am Kurs: Je Prozent {(k > 0 ? "unter" : "über")} dem Schnitt der "
+                    + $"letzten 20 Takte setzt er {Math.Abs(k):0} Prozent mehr, auf der anderen Seite entsprechend weniger.",
+            };
+        if (v != 0)
+            p = p with
+            {
+                Id = p.Id + "~verk" + v.ToString(System.Globalization.CultureInfo.InvariantCulture), Verk = v,
+                Erklaerung = p.Erklaerung + $" Auch der Verkauf hängt am Kurs: Bei {(v > 0 ? "hohem" : "niedrigem")} Kurs gibt er einen größeren Teil ab.",
+            };
+        if (MitKursen.Count > 5000) MitKursen.Clear();
+        return MitKursen[id] = p;
+    }
+
+    /// <summary>Wie viel Prozent des Bestands beim jetzigen Kurs verkauft werden. Die Notbremse fragt hier nicht, sie räumt immer ganz.</summary>
+    public static double VerkaufAnteil(string? profil, double anteil, double abstand) =>
+        ProfilOder(profil).Verk is var v && v != 0 ? Math.Clamp(anteil * Kursfaktor(v, -abstand), 1, 100) : anteil;
+
+    /// <summary>Wie viel Prozent der Kurs unter dem Schnitt der letzten 20 Takte steht; negativ heißt darüber.</summary>
+    public static double Abstand(IReadOnlyList<Kerze> k, int i)
+    {
+        double summe = 0;
+        var n = 0;
+        for (var j = Math.Max(0, i - 19); j <= i; j++) if (k[j].Close > 0) { summe += k[j].Close; n++; }
+        return n < 5 || k[i].Close <= 0 ? 0 : (summe / n - k[i].Close) / (summe / n) * 100;
+    }
+
+    /// <summary>Das Vielfache, das aus Stärke und Abstand wird: mindestens ein Viertel, höchstens das Zweieinhalbfache.</summary>
+    public static double Kursfaktor(double staerke, double abstand) => Math.Clamp(1 + staerke * abstand / 100, 0.25, 2.5);
+
+    /// <summary>
+    /// Der Einsatz der nächsten Stufe beim jetzigen Kurs. Alle Stufen zusammen kosten nie mehr als vorgesehen: Wer
+    /// früh viel setzt, hat für später weniger. Bleibt nur ein Krümel, ist es 0, dann wird nicht gekauft.
+    /// </summary>
+    public static double Einsatz(string? profil, int stufe, double grundEinsatz, int stufen, double abstand, double kostenBisher)
+    {
+        var basis = Einsatz(profil, stufe, grundEinsatz, stufen);
+        var k = ProfilOder(profil).Kurs;
+        if (k == 0) return basis;
+        var betrag = Math.Min(basis * Kursfaktor(k, abstand), grundEinsatz * stufen - kostenBisher);
+        return betrag < Math.Min(basis, grundEinsatz) / 5 ? 0 : betrag;
+    }
+
     /// <summary>Ein Profil nachschlagen; ein unbekannter Name ergibt „alle Stufen gleich groß“.</summary>
     /// <remarks>„eigen:500;1000;1500“ sind selbst festgelegte Beträge je Stufe (EigenesProfil).</remarks>
-    public static Profil ProfilOder(string? id) => id is not null && id.StartsWith("eigen:", StringComparison.Ordinal)
+    public static Profil ProfilOder(string? id) => id is not null && id.Length < 260 && id.Contains('~')
+        ? KursProfil(id) : id is not null && id.StartsWith("eigen:", StringComparison.Ordinal)
         ? EigenesProfil(id) :
         Profile.FirstOrDefault(x => x.Id == (id ?? "")) is { Id: not null and not "" } p ? p : Profile[0];
 

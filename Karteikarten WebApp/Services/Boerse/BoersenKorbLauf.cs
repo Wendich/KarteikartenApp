@@ -248,13 +248,16 @@ public static class BoersenKorbLauf
         // Kauft für Papier p eine Stufe, wenn Geld und Höchstanteil es hergeben. true, wenn gekauft.
         bool Kaufen(int p, int i, double gesamtWert)
         {
+            var kursAbhaengig = BoersenStufen.ProfilOder(stufenProfil).Kurs != 0;
             if (stufe[p] >= stufen) return false;
             var kurs = papiere[p].Kerzen[i].Close;
             if (kurs <= 0) return false;
             var kasse = strat.EigeneToepfe ? eigen[p] : frei;
             // Das Stufenprofil verteilt dasselbe Geld ungleich über die Stufen – stufe[p] ist die
             // Zahl der schon gezogenen und damit der Index der nächsten.
-            var betrag = Math.Min(BoersenStufen.Einsatz(stufenProfil, stufe[p], stufenGroesse[p]), kasse);
+            var betrag = Math.Min(kursAbhaengig
+                ? BoersenStufen.Einsatz(stufenProfil, stufe[p], stufenGroesse[p], stufen, BoersenStufen.Abstand(papiere[p].Kerzen, i), kosten[p])
+                : BoersenStufen.Einsatz(stufenProfil, stufe[p], stufenGroesse[p], stufen), kasse);
             if (betrag < 1) return false;
             // Höchstanteil: Was dieses Papier danach wert wäre, darf den Anteil nicht überschreiten.
             var schonDrin = menge[p] * kurs;
@@ -475,7 +478,8 @@ public static class BoersenKorbLauf
                 }
                 if (will[p] == 2)
                 {
-                    Verkaufen(p, i, verkaufAnteil);
+                    Verkaufen(p, i, BoersenStufen.ProfilOder(stufenProfil).Verk == 0 ? verkaufAnteil
+                        : BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(papiere[p].Kerzen, i)));
                     if (strat.NurStaerkster) gesperrt[p] = true;
                 }
             }

@@ -198,6 +198,8 @@ public sealed partial class BoersenSpiel
         // denn der Höchstkurs startet beim Einstieg.
         var nachgezogen = bremsBezug == "hoch";
         double hoechst = 0;
+        var kursAbhaengig = BoersenStufen.ProfilOder(stufenProfil).Kurs != 0;
+        var verkaufNachKurs = BoersenStufen.ProfilOder(stufenProfil).Verk != 0;
 
         for (var i = von; i < bis; i++)
         {
@@ -275,7 +277,8 @@ public sealed partial class BoersenSpiel
                         // anders über die vier Stufen (BoersenStufen.Einsatz).
                         // Die Stufenzahl gehört dazu: Die Profile sind für vier Stufen aufgeschrieben und
                         // werden bei anderer Zahl umgelegt (BoersenStufen.Gewicht).
-                        var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen);
+                        var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen,
+                            kursAbhaengig ? BoersenStufen.Abstand(kerzen, i) : 0, kosten);
                         // Reicht das Geld nach einem Verlust nicht mehr für die volle Stufe, wird mit
                         // dem gekauft, was da ist – wie im Korb. Vorher fiel der Kauf ganz aus: Bei
                         // vollem Einsatz in einer Stufe war nach dem ersten Verlust für immer Schluss.
@@ -320,7 +323,8 @@ public sealed partial class BoersenSpiel
                     // die Pause, die nur den Wiedereinstieg verzögert, kürzt sie die Zahl der
                     // Runden selbst. Die Notbremse hält sie NICHT auf: Ein Schutz, der auf einen
                     // Termin wartet, ist kein Schutz.
-                    else if (aktion == 2 && haelt && i - letzterKauf >= mindestHalten) Verkaufen(verkaufAnteil);
+                    else if (aktion == 2 && haelt && i - letzterKauf >= mindestHalten)
+                        Verkaufen(verkaufNachKurs ? BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(kerzen, i)) : verkaufAnteil);
                 }
             }
 
@@ -511,7 +515,11 @@ public sealed partial class BoersenSpiel
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
         double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0,
         int Stufen = TrainingStufen, double RasterWeite = 1, string Eigen = "",
-        bool FreudeFest = false, double QuoteVon = 0, double QuoteBis = 0, bool ZahlFest = false)
+        bool FreudeFest = false, double QuoteVon = 0, double QuoteBis = 0, bool ZahlFest = false,
+        // Betrag nach Kurs: null = ausprobieren, sonst die feste Stärke (0 = aus)
+        double? Kurs = 0,
+        // Den Verkaufsanteil feiner suchen und vom Kurs abhängig machen
+        bool VerkaufSuchen = false)
     {
         /// <summary>Die Kauffreuden, die antreten: alle, oder nur die fest eingestellte.</summary>
         public double[] Freuden(double[] alle) => FreudeFest ? [KaufFreude] : alle;
@@ -533,8 +541,38 @@ public sealed partial class BoersenSpiel
 
         /// <summary>Hat der Nutzer die Beträge je Stufe selbst festgelegt? Dann sucht niemand Verteilung oder Zahl.</summary>
         public bool StufenFest => Eigen.Length > 0;
-        public string Grundprofil => StufenFest ? Eigen : "gleich";
-        public BoersenStufen.Profil[] Profile => StufenFest ? [BoersenStufen.ProfilOder(Eigen)] : BoersenStufen.Profile;
+        public string Grundprofil => BoersenStufen.MitKurs(StufenFest ? Eigen : "gleich", Kurs ?? 0).Id;
+        public BoersenStufen.Profil[] Profile => StufenFest ? [BoersenStufen.ProfilOder(Grundprofil)]
+            : Kurs is null or 0 ? BoersenStufen.Profile : [.. BoersenStufen.Profile.Select(KursDazu)];
+        private BoersenStufen.Profil KursDazu(BoersenStufen.Profil p) => BoersenStufen.MitKurs(p.Id, Kurs ?? 0);
+        /// <summary>Die Kursstärken, die antreten; leer, wenn eine fest eingestellt ist.</summary>
+        public double[] Kursstaerken => Kurs is null ? BoersenTief.Wahl<double[]>([-40, -20, -10, 10, 20, 40],
+            [-60, -40, -30, -20, -10, -5, 5, 10, 20, 30, 40, 60]) : [];
+
+        public double[] Verkaufsstaerken => VerkaufSuchen ? BoersenTief.Wahl<double[]>([-40, -20, -10, 10, 20, 40],
+            [-60, -40, -30, -20, -10, -5, 5, 10, 20, 30, 40, 60]) : [];
+        /// <summary>Verkaufsanteil × Kursstärke, beides zusammen: Der Anteil ist nur der Mittelwert, um den der Kurs ihn verschiebt.</summary>
+        public (double Anteil, double Staerke)[] VerkaufKreuz()
+        {
+            if (!VerkaufSuchen) return [];
+            double[] staerken = [0, .. Verkaufsstaerken];
+            return [.. from a in BoersenTief.Wahl<double[]>([100, 90, 80, 70, 60, 50, 40, 33, 25, 15],
+                           [100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 33, 25, 20, 15, 10])
+                       from v in staerken select (a, v)];
+        }
+
+        /// <summary>
+        /// Betrag nach Kurs × Stufenzahl × Verteilung. Alle drei zusammen, weil sie dasselbe Geld aufteilen: Wer bei
+        /// tiefem Kurs viel setzt, braucht vielleicht weniger Stufen.
+        /// </summary>
+        public (int Zahl, BoersenStufen.Profil Profil)[] KursKreuz()
+        {
+            var ich = this;
+            return [.. from st in Zahlen(StufenZahlen)
+                       from pr in st == 1 ? ich.Profile[..1] : ich.Profile
+                       from k in ich.Kursstaerken
+                       select (st, BoersenStufen.MitKurs(pr.Id, k))];
+        }
         /// <summary>Die Stufenzahlen, die antreten: alle, oder nur die fest eingestellte (auch bei eigenen Beträgen).</summary>
         public int[] Zahlen(int[] alle) => StufenFest || ZahlFest ? [Stufen] : alle;
         public int[] AndereStufen(int jetzt) => [.. Zahlen(StufenZahlen).Where(x => x != jetzt)];
@@ -563,10 +601,19 @@ public sealed partial class BoersenSpiel
         return (d["freudeFest"] is JsonValue f && f.TryGetValue<bool>(out var b) && b, von, bis);
     }
 
+    /// <summary>„kursStufen“: „auto“ probiert aus, eine Zahl gilt fest. Eigene Beträge bleiben bei „auto“ unverändert,
+    /// denn dort steht „fest“ dran; wer sie am Kurs hängen will, stellt eine Stärke ein.</summary>
+    private static double? KursLesen(JsonObject d)
+    {
+        if (d["kursStufen"] is JsonValue v && v.TryGetValue<string>(out var wort) && wort == "auto")
+            return d["stufenBetraege"] is JsonArray ? 0 : null;
+        return Math.Clamp(Zahl(d["kursStufen"], "Betrag nach Kurs", pflicht: false, positiv: false) ?? 0, -100, 100);
+    }
+
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -619,7 +666,8 @@ public sealed partial class BoersenSpiel
         var (fest, qVon, qBis) = FreudeUndQuote(d);
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
             rechenzeit, jagd, jagdZiel, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
-            d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf);
+            d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf,
+            KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf);
     }
 
     /// <summary>
@@ -1225,6 +1273,10 @@ public sealed partial class BoersenSpiel
                 bf == 1 ? spitze.Bremse : spitze.Bremse with { Prozent = Math.Round(Math.Clamp(spitze.Bremse.Prozent * bf, 1, 90), 1), Woher = "Suche nach der Stufenzahl" },
                 true, spitze.Weite, st, spitze.Mitnahme));
         // Mit der Kauffreude des Siegers, sonst träte er hier gegen Einstellungen an, denen sie fehlt.
+        var ohneKurs = feinPlan.Count;
+        foreach (var (st, pr) in e.KursKreuz())
+            feinPlan.Add((basisZeile, pr.Id, pr.Name, spitze.Einsatz * spitze.Stufen / (double)st, spitze.Faktor,
+                spitze.Bremse, true, spitze.Weite, st, spitze.Mitnahme));
         var fein = StufenLaeufe(g, e with { KaufFreude = spitze.KaufFreude }, pause, feinPlan);
 
         // ── Pause und Kauffreude ──
@@ -1241,6 +1293,14 @@ public sealed partial class BoersenSpiel
                 .Where(mn => mn != spitze2.Mitnahme || Math.Abs(kf - spitze2.KaufFreude) > 0.5)
                 .Select(mn => (zeile2, spitze2.Profil, spitze2.ProfilName, spitze2.Einsatz, spitze2.Faktor,
                     spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, mn))]));
+        spitze2 = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+
+        // ── Wie viel er beim Verkaufen abgibt, und ob das am Kurs hängt ──
+        var verkauf = StufenLaeufe(g, e with { KaufFreude = spitze2.KaufFreude }, pause, [.. e.VerkaufKreuz()
+            .Where(x => x.Staerke != 0 || Math.Abs(x.Anteil - spitze2.VerkaufAnteil) > 0.5)
+            .Select(x => (Zu(spitze2) with { VerkaufAnteil = x.Anteil }, BoersenStufen.MitVerkauf(spitze2.Profil, x.Staerke).Id, spitze2.ProfilName,
+                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme))]);
+        mitKreuz.AddRange(verkauf);
         spitze2 = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
 
         // ── Pause, Sturmwarnung und Haltedauer: immer in jeder Kombination ──
@@ -1327,7 +1387,9 @@ public sealed partial class BoersenSpiel
 
             var freuden = e.Freuden(KaufFreuden);
             var zahlen = e.Zahlen(StufenZahlen);
-            var anteile = BremsAnteile(e.VerkaufAnteil);
+            double[] verkaeufe = [0, .. e.Verkaufsstaerken];
+            double[] kurse = [e.Kurs ?? 0, .. e.Kursstaerken];
+            double[] anteile = e.VerkaufSuchen ? [.. e.VerkaufKreuz().Select(x => x.Anteil).Distinct()] : BremsAnteile(e.VerkaufAnteil);
             var mitnahmen = MitnahmeVarianten(g.Analyse).ToArray();
             var pausen = Pausen(g);
             var halteplan = HaltePlan(g).ToArray();
@@ -1339,7 +1401,7 @@ public sealed partial class BoersenSpiel
             // Mehrere Stellschrauben auf einmal verstellen, zwei bis vier, jedes Mal andere.
             StufenZeile Mischen(StufenZeile z)
             {
-                foreach (var was in Enumerable.Range(0, 11).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in Enumerable.Range(0, 13).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     z = was switch
                     {
                         0 => z with { Bremse = z.Bremse with { Prozent = Math.Round(Math.Clamp(z.Bremse.Prozent * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) } },
@@ -1351,8 +1413,10 @@ public sealed partial class BoersenSpiel
                         5 => z with { Pause = Eins(pausen) },
                         6 => z with { Halten = Eins(halteplan) },
                         7 => Eins(SturmVarianten) is var sw ? z with { SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name } : z,
-                        8 => Eins(e.Profile) is var pr ? z with { Profil = pr.Id, ProfilName = pr.Name } : z,
+                        8 => BoersenStufen.MitVerkauf(BoersenStufen.MitKurs(Eins(e.Profile).Id, BoersenStufen.ProfilOder(z.Profil).Kurs).Id, BoersenStufen.ProfilOder(z.Profil).Verk) is var pr ? z with { Profil = pr.Id, ProfilName = pr.Name } : z,
                         9 => Eins(zahlen) is var st ? z with { Einsatz = z.Einsatz * z.Stufen / st, Stufen = st } : z,
+                        11 => BoersenStufen.MitKurs(z.Profil, Eins(kurse)) is var pk ? z with { Profil = pk.Id, ProfilName = pk.Name } : z,
+                        12 => z with { Profil = BoersenStufen.MitVerkauf(z.Profil, Eins(verkaeufe)).Id },
                         _ => z with { VerkaufAnteil = Eins(anteile) },
                     };
                 return z;
@@ -1488,8 +1552,10 @@ public sealed partial class BoersenSpiel
         void Zaehlen(string was, int n) { if (n > 0) g.Rechnung.Add((was, n, n * 4)); }
         Zaehlen("Grobraster: Notbremse × Stufenverteilung × Rasterweite × (Gewinnmitnahme + Kauffreude)", grob.Length);
         Zaehlen("Feinsuche: Notbremse und Rasterweite", ohneZahl);
-        Zaehlen("Stufenzahl × Stufenverteilung × Notbremse", fein.Length - ohneZahl);
-        Zaehlen("Gewinnmitnahme × Kauffreude", mitKreuz.Count);
+        Zaehlen("Stufenzahl × Stufenverteilung × Notbremse", ohneKurs - ohneZahl);
+        Zaehlen("Betrag nach Kurs × Stufenzahl × Verteilung", fein.Length - ohneKurs);
+        Zaehlen("Gewinnmitnahme × Kauffreude", mitKreuz.Count - verkauf.Length);
+        Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", verkauf.Length);
         Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count);
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
         Zaehlen("Jagd", nach.Count - scharf);
@@ -1794,6 +1860,22 @@ public sealed partial class BoersenSpiel
             ertrag = start > 0 ? Math.Round((x.Max(y => y.Endwert) / start - 1) * 100, 1) : 0,
         })];
 
+    /// <summary>Dasselbe je Kursstärke.</summary>
+    private static object[] KursVergleich(IEnumerable<(string Profil, double Endwert)> liste, double start) =>
+        [.. liste.GroupBy(x => BoersenStufen.ProfilOder(x.Profil).Kurs).OrderBy(x => x.Key).Select(x => new
+        {
+            staerke = x.Key, einstellungen = x.Count(),
+            ertrag = start > 0 ? Math.Round((x.Max(y => y.Endwert) / start - 1) * 100, 1) : 0,
+        })];
+
+    /// <summary>Die besten Verkaufsregeln (Anteil und Kursstärke) im Lernteil.</summary>
+    private static object[] VerkaufVergleich(IEnumerable<(double Anteil, string Profil, double Endwert)> liste, double start) =>
+        [.. liste.GroupBy(x => (x.Anteil, BoersenStufen.ProfilOder(x.Profil).Verk)).Select(x => new
+        {
+            anteil = x.Key.Anteil, staerke = x.Key.Verk, einstellungen = x.Count(),
+            ertrag = start > 0 ? Math.Round((x.Max(y => y.Endwert) / start - 1) * 100, 1) : 0,
+        }).OrderByDescending(x => x.ertrag).Take(8)];
+
     private static object? QuoteZiel(TrainingStellung e, double lern) => !e.QuoteAktiv ? null
         : new { von = e.QuoteVon, bis = e.QuoteBis, lern = Math.Round(lern, 1), erreicht = e.Fern(lern) <= 0 };
 
@@ -1995,6 +2077,10 @@ public sealed partial class BoersenSpiel
             verkaufAnteil,
             kaufFreude,
             freudeFest = e.FreudeFest, stufenZahlFest = e.ZahlFest,
+            verkaufStaerke = BoersenStufen.ProfilOder(profil).Verk,
+            verkaufVergleich = VerkaufVergleich(stufenZeilen.Select(z => (z.VerkaufAnteil, z.Profil, z.Lauf.Endwert)), start),
+            kursStaerke = BoersenStufen.ProfilOder(profil).Kurs, kursFest = e.Kurs is not null,
+            kursVergleich = KursVergleich(stufenZeilen.Select(z => (z.Profil, z.Lauf.Endwert)), start),
             stufenVergleich = StufenVergleich(stufenZeilen.Select(z => (z.Stufen, z.Lauf.Endwert)), start),
             quoteZiel = QuoteZiel(e, TrainingStellung.Quote(beste.Lauf.Kaeufe + beste.Lauf.Verkaeufe, beste.Lauf.Takte)),
             pause,

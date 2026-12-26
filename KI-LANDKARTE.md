@@ -1168,6 +1168,10 @@ deployen, dann mergen.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
   je 1.530 (Kauf) oder 6.138 (Tief) Versuche ohne Doppelte; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
   `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB. Zeitgrenze: zehnmal die Rechenzeit, höchstens 15 Minuten.
+- **Menge nach Kurs** (Können `kursstufen`, `verkaufsuche`): Kaufbetrag und Verkaufsanteil hängen am Abstand zum Schnitt der letzten
+  20 Takte (`BoersenStufen.Abstand/Kursfaktor`). Die Stärken stehen in der Profilkennung: `steigend~kurs20~verk-10`, immer über
+  `MitKurs`/`MitVerkauf` bauen. Der Agent merkt sich `KursAbstand`. Den Verkaufsanteil sucht das Training selbst (`VerkaufKreuz`),
+  das Feld dafür gibt es nicht mehr. Die Notbremse verkauft immer alles.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus

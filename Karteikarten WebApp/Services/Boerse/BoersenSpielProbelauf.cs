@@ -303,6 +303,7 @@ public sealed partial class BoersenSpiel
                 {
                     var haelt = agent.HeldQty > Eps;
                     var gewinn = haelt && agent.HeldQty > 0 ? (kurs - agent.HeldCost / agent.HeldQty) / (agent.HeldCost / agent.HeldQty) * 100 : 0;
+                    agent.KursAbstand = BoersenStufen.Abstand(kerzen, i);
                     qEnt = BoersenQAgent.Entscheiden(qModell, kerzen, i, haelt, gewinn,
                         kaufFreude: agent.KaufFreude);
                     if (qEnt is { } qx)
@@ -366,6 +367,7 @@ public sealed partial class BoersenSpiel
                 else
                 {
                     var anteilPct = regel is { Anteil: < 100 } ? regel.Anteil : Math.Clamp(agent.VerkaufAnteil, 1, 100);
+                    if (regel is null) anteilPct = BoersenStufen.VerkaufAnteil(agent.Stufenprofil, anteilPct, agent.KursAbstand);
                     var gewollt = agent.HeldQty * anteilPct / 100.0;
                     if (agent.HeldQty - gewollt <= Eps) gewollt = agent.HeldQty;
                     var vorherQty = agent.HeldQty;
