@@ -291,6 +291,10 @@ public partial class BoersenSpiel
 
         // Bei eigenen Beträgen oder fester Zahl steht sie fest, sonst ist 4 nur der Ausgangspunkt der Suche.
         var stufen = wunsch.StufenFest || wunsch.ZahlFest ? wunsch.Stufen : 4;
+        // Das Raster sucht nur mit dem Geld des Lerners; das Abschlusstraining zieht den Grundstock selbst ab.
+        var (startGanz, gesamtGanz, frei) = (start, gesamt, 1 - GrundstockLesen(d));
+        start *= frei;
+        gesamt *= frei;
         var einsatz = Math.Round(gesamt / stufen, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
 
@@ -428,8 +432,8 @@ public partial class BoersenSpiel
         var dNeu = new JsonObject
         {
             ["symbol"] = sym,
-            ["start"] = start,
-            ["einsatz"] = gesamt,
+            ["start"] = startGanz,
+            ["einsatz"] = gesamtGanz,
             ["jahre"] = jahre,
             ["takt"] = takt.Schluessel,
             ["charakter"] = "auto",

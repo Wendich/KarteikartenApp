@@ -1184,8 +1184,11 @@ deployen, dann mergen.
 - **Fassungsvergleich im Tiefentraining** (26 Körbe, 4h, sechs ausgelieferte Fassungen): Kein Rechenschritt ging verloren. „Nur der Stärkste“
   erlaubt gegen verboten: erste 14 Körbe +6,4 (±3,2), 12 neue +0,1 (±3,7), im Kauftraining schadete er. Derselbe Korb brachte damit je nach
   Seed +26,9 oder −3,1 %. Einzelne Bestwerte sagen hier nichts.
-- **Grundstock** (Können `grundstock`, nur Körbe, 0–90 %): `BoersenKorbLauf.Spielen(grundstock)` kauft den Anteil im ersten Takt gleich
+- **Grundstock** (Können `grundstock` für Körbe, `grundstockeinzel` für einzelne Aktien, 0–90 %): `BoersenKorbLauf.Spielen(grundstock)` kauft den Anteil im ersten Takt gleich
   verteilt und verkauft ihn nie; der Lerner sucht und handelt mit dem Rest (`LernerStart`). Warnungen und Fonds beurteilen nur den Lerner.
+  Beim einzelnen Papier rechnet alles mit `TrainingGrundlage.Start` = Geld des Lerners; `StartGanz` und der Grundstock kommen erst in
+  `TrainingAuswerten` (`MitGrundstock`) dazu. Hälften, Zufallstest und Gebührengrenze betreffen dort nur den Lerner.
+  135 Fälle mit einzelnen Aktien, 50 % gegen 0 %: +4,9 (±3,7), Median +1,1, im Minus 50 → 55.
   Prüfteil, 24 Körbe: 4h/2 J. 0 % −2,6 · 50 % −0,9 · 75 % +0,3 · nur halten +1,7; Tag/5 J. +5,5 · +8,9 · +12,6 · +15,0.
 - **Warteschlange** (`warteschlange.js`): Ist der Server weg (502, 52x, abgerissene Antwort), wartet sie und stellt den Auftrag bis zu
   dreimal neu an, statt alle folgenden scheitern zu lassen. Fehler haben „Nochmal“. „Zufällige Aktien“ (`zufallAnstellen` in

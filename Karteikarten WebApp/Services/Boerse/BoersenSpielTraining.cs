@@ -151,7 +151,9 @@ public sealed partial class BoersenSpiel
         // gebuehrErsatz: Rechnet den Lauf mit einer ANDEREN Gebühr durch, ohne die Einstellungen des
         //   Spielers anzufassen – für die Gebühren-Schmerzgrenze. Standard null = die echte Gebühr.
         List<(int Ein, int Aus)>? spannen = null,
-        Func<double, double>? gebuehrErsatz = null)
+        Func<double, double>? gebuehrErsatz = null,
+        // verlauf: der Wert nach jedem Takt, damit sich der Rückschlag samt Grundstock ausrechnen lässt.
+        List<(int Takt, double Wert)>? verlauf = null)
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
@@ -331,6 +333,7 @@ public sealed partial class BoersenSpiel
             var wert = geld + menge * kurs;
             spitze = Math.Max(spitze, wert);
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
+            verlauf?.Add((i, wert));
             continue;
 
             // Verkauf nach dem eingestellten Anteil. Bleibt nur ein Krümel übrig, ist die Runde
@@ -777,6 +780,10 @@ public sealed partial class BoersenSpiel
         /// <summary>Was wirklich gerechnet wurde, Schritt für Schritt: Name, Einstellungen, Durchläufe.</summary>
         public List<(string Was, int Varianten, int Laeufe)> Rechnung { get; } = [];
         public required double Start { get; init; }
+        /// <summary>Das eingestellte Startguthaben, mit Grundstock. <c>Start</c> ist nur das Geld des Lerners.</summary>
+        public double StartGanz { get; init; }
+        /// <summary>„Grundstock halten“ als Anteil, 0 bis 0,9.</summary>
+        public double Grundstock { get; init; }
         /// <summary>Der Einsatz je Stufe.</summary>
         public required double Einsatz { get; init; }
         public required BoersenTakt.Info Takt { get; init; }
@@ -882,6 +889,11 @@ public sealed partial class BoersenSpiel
         var gesamt = Pflicht(d["einsatz"], "Einsatz");
         if (gesamt < 4 || gesamt > start)
             throw new BoersenFehler("Der Einsatz muss mindestens 4 betragen und darf das Startguthaben nicht übersteigen");
+        // Ab hier rechnet alles nur mit dem Geld des Lerners. Der Grundstock kommt erst im Ergebnis dazu.
+        var grundstock = GrundstockLesen(d);
+        var startGanz = start;
+        start *= 1 - grundstock;
+        gesamt *= 1 - grundstock;
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         // Takt aus Services/Boerse/BoersenTakt.cs – fest („1d“, „60m“) oder eigene Zahl („4h“, „3d“).
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
@@ -897,7 +909,7 @@ public sealed partial class BoersenSpiel
             await TrainingKurseAsync(s, sym, jahre, takt, liste.Max(k => k.Lernfenster));
         return new TrainingGrundlage
         {
-            S = s, Sym = sym, Nutzer = nutzer, Start = start, Einsatz = einsatz, Takt = takt,
+            S = s, Sym = sym, Nutzer = nutzer, Start = start, StartGanz = startGanz, Grundstock = grundstock, Einsatz = einsatz, Takt = takt,
             Kerzen = kerzen, Meta = meta, Beginn = beginn, Grenze = grenze, Hinweis = hinweis,
             // Die Lagen hängen nur an den Kursen – einmal für alle Läufe ausrechnen.
             Grund = BoersenQAgent.Grundlagen(kerzen),
@@ -1969,6 +1981,7 @@ public sealed partial class BoersenSpiel
         // Die Marktzeit-Spannen werden hier mitgeschrieben (und nur hier) – der Zufalls-Gegenspieler
         // weiter unten braucht sie, um dieselbe Zeit im Markt zu stehen wie der Lerner.
         var pruefSpannen = new List<(int Ein, int Aus)>();
+        var pruefVerlauf = new List<(int Takt, double Wert)>();
         // Die Tabellen EINMAL lernen und an alle Prüfläufe weiterreichen. Ohne das lernte jeder der
         // dreizehn Läufe der Gebühren-Schmerzgrenze sie neu – dreizehnmal dasselbe Ergebnis, denn
         // das Lernen hat einen festen Startwert (BoersenQAgent, Random(12345)), aber auch
@@ -1981,7 +1994,7 @@ public sealed partial class BoersenSpiel
             // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
             pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
-            sturm.Faktor, sturm.Raus, pruefSpannen);
+            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf);
 
         // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
         var zufall = ZufallsVergleich(s, kerzen, grenze, kerzen.Count, start, einsatz, stufen,
@@ -2029,6 +2042,45 @@ public sealed partial class BoersenSpiel
         var lernErtrag = Proz(beste.Lauf.Endwert, start);
         var pruefErtrag = Proz(pruef.Endwert, start);
         var pruefHalten = Proz(pruef.Halten, start);
+
+        // ── Der Grundstock (wie im Korb, BoersenKorbLauf) ──
+        // Am ersten Takt des Abschnitts gekauft und nie verkauft. Der Lerner weiß nichts von ihm.
+        var kernGeld = g.StartGanz - start;
+        var mitKern = kernGeld > 0;
+        (double Ende, double Halten, double Rueckschlag, double Gebuehr, double KernEnde) MitGrundstock(
+            TrainingLauf l, List<(int Takt, double Wert)> verlauf, int von, int bis)
+        {
+            var gebuehr = Gebuehr(s, kernGeld);
+            var (kurs0, kurs1) = (kerzen[von].Close, kerzen[bis - 1].Close);
+            var kauft = kurs0 > 0 && kernGeld > gebuehr;
+            var stueck = kauft ? (kernGeld - gebuehr) / kurs0 : 0;
+            var bar = kauft ? 0 : kernGeld;
+            double spitze = g.StartGanz, rueck = 0;
+            foreach (var (i, wert) in verlauf)
+            {
+                var zusammen = wert + bar + stueck * kerzen[i].Close;
+                spitze = Math.Max(spitze, zusammen);
+                rueck = Math.Max(rueck, (spitze - zusammen) / spitze * 100);
+            }
+            var kern = bar + stueck * kurs1;
+            return (l.Endwert + kern, kurs0 > 0 ? (g.StartGanz - Gebuehr(s, g.StartGanz)) / kurs0 * kurs1 : g.StartGanz,
+                rueck, kauft ? gebuehr : 0, kern);
+        }
+        var lernVerlauf = new List<(int Takt, double Wert)>();
+        // Der Sieger noch einmal über den Lernteil, nur um den Verlauf mitzuschreiben.
+        if (mitKern)
+            TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "",
+                takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, g.Tabellen(gewaehlt, einsatz, rasterWeite),
+                bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, verlauf: lernVerlauf);
+        var lernGanz = mitKern ? MitGrundstock(beste.Lauf, lernVerlauf, beginn, grenze)
+            : (beste.Lauf.Endwert, beste.Lauf.Halten, beste.Lauf.Rueckschlag, 0, 0);
+        var pruefGanz = mitKern ? MitGrundstock(pruef, pruefVerlauf, grenze, kerzen.Count)
+            : (pruef.Endwert, pruef.Halten, pruef.Rueckschlag, 0, 0);
+        object TeileZeigen(TrainingLauf l, double kernEnde) => new
+        {
+            kernEnde = Math.Round(kernEnde, 2), kernErtrag = Proz(kernEnde, kernGeld),
+            lernerEnde = Math.Round(l.Endwert, 2), lernerErtrag = Proz(l.Endwert, start), lernerRueckschlag = l.Rueckschlag,
+        };
 
         // Warnung, wenn der geprüfte Teil deutlich abfällt – dann hat die Wahl vor allem die
         // Vergangenheit auswendig gelernt.
@@ -2091,7 +2143,13 @@ public sealed partial class BoersenSpiel
             bis = kerzen[^1].Ts,
             takteLernen = grenze - beginn,
             taktePruefen = kerzen.Count - grenze,
-            start,
+            start = g.StartGanz,
+            grundstock = !mitKern ? null : new
+            {
+                prozent = Math.Round(g.Grundstock * 100, 1),
+                geld = Math.Round(kernGeld, 2), lerner = Math.Round(start, 2), gebuehren = Math.Round(pruefGanz.Item4, 2),
+                lern = TeileZeigen(beste.Lauf, lernGanz.Item5), pruefung = TeileZeigen(pruef, pruefGanz.Item5),
+            },
             einsatz,
             gesamt = einsatz * stufen,
             stufen,
@@ -2307,15 +2365,15 @@ public sealed partial class BoersenSpiel
             }),
             lern = new
             {
-                endwert = beste.Lauf.Endwert, ertrag = lernErtrag,
-                halten = beste.Lauf.Halten, haltenErtrag = Proz(beste.Lauf.Halten, start),
-                rueckschlag = beste.Lauf.Rueckschlag, kaeufe = beste.Lauf.Kaeufe,
+                endwert = lernGanz.Item1, ertrag = Proz(lernGanz.Item1, g.StartGanz),
+                halten = lernGanz.Item2, haltenErtrag = Proz(lernGanz.Item2, g.StartGanz),
+                rueckschlag = lernGanz.Item3, kaeufe = beste.Lauf.Kaeufe,
                 verkaeufe = beste.Lauf.Verkaeufe, notbremsen = beste.Lauf.Notbremsen, lagen = beste.Lauf.Lagen,
                 pausiert = beste.Lauf.Pausiert,
                 mitnahmen = beste.Lauf.Mitnahmen,
                 // ── Was der Handel selbst gekostet hat ──
                 gebuehren = beste.Lauf.Gebuehren,
-                gebuehrenAnteil = start > 0 ? Math.Round(beste.Lauf.Gebuehren / start * 100, 2) : 0,
+                gebuehrenAnteil = start > 0 ? Math.Round(beste.Lauf.Gebuehren / g.StartGanz * 100, 2) : 0,
                 takte = beste.Lauf.Takte,
                 // Die Handelsquote: Ausführungen je 100 Takte. Erst sie macht zwei Einstellungen
                 // vergleichbar – 698 Handel sagen allein nichts, 698 auf 2622 Takte schon.
@@ -2358,13 +2416,13 @@ public sealed partial class BoersenSpiel
             datenlage = Datenlage(beste.Lauf.Takte, beste.Lauf.Lagen, pruef.Takte, takt.Name),
             pruefung = new
             {
-                endwert = pruef.Endwert, ertrag = pruefErtrag,
-                halten = pruef.Halten, haltenErtrag = pruefHalten,
-                rueckschlag = pruef.Rueckschlag, kaeufe = pruef.Kaeufe,
+                endwert = pruefGanz.Item1, ertrag = Proz(pruefGanz.Item1, g.StartGanz),
+                halten = pruefGanz.Item2, haltenErtrag = Proz(pruefGanz.Item2, g.StartGanz),
+                rueckschlag = pruefGanz.Item3, kaeufe = pruef.Kaeufe,
                 verkaeufe = pruef.Verkaeufe, notbremsen = pruef.Notbremsen, lagen = pruef.Lagen,
                 mitnahmen = pruef.Mitnahmen,
                 gebuehren = pruef.Gebuehren,
-                gebuehrenAnteil = start > 0 ? Math.Round(pruef.Gebuehren / start * 100, 2) : 0,
+                gebuehrenAnteil = start > 0 ? Math.Round(pruef.Gebuehren / g.StartGanz * 100, 2) : 0,
                 takte = pruef.Takte,
                 quote = pruef.Takte > 0
                     ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,

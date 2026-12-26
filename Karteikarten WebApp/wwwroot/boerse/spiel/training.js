@@ -51,6 +51,7 @@
     takt: T.takt === 'eigen' ? taktEigen() : T.takt,
     takte: !!$('#trTakteSuchen')?.checked,
     ...geldFelder(), ...handelFelder(),
+    ...(kann('grundstockeinzel') && $('#trGrundstock') ? { grundstock: Math.min(90, Math.max(0, parseNum($('#trGrundstock').value) || 0)) } : {}),
     // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
     // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
     rasterWeite: rasterWert(),
@@ -144,15 +145,16 @@
   const kursFelder = () => !$('#trKursStufen') ? {} : { ...(kann('verkaufsuche') ? { verkaufSuchen: true, verkaufAnteil: 100 } : {}), kursStufen: kursWahl() === 'auto' ? 'auto' : +kursWahl() };
   const kursFaktor = (staerke, abstand) => Math.min(2.5, Math.max(0.25, 1 + staerke * abstand / 100));
   const stufenBetraege = () => STUFEN_IDS.slice(0, stufenWert()).map(id => parseNum($('#' + id).value) || 0);
-  /// Grundstock: So viel Prozent werden gleich verteilt gekauft und nie verkauft. Nur beim Korb (BoersenKorbLauf).
-  const grundstock = () => !$('#trGrundstock') || !mehrere() ? 0 : Math.min(90, Math.max(0, parseNum($('#trGrundstock').value) || 0));
+  /// Grundstock: So viel Prozent werden am Anfang gekauft und nie verkauft.
+  const grundstockGeht = () => mehrere() ? kann('grundstock') : kann('grundstockeinzel');
+  const grundstock = () => !$('#trGrundstock') || !grundstockGeht() ? 0 : Math.min(90, Math.max(0, parseNum($('#trGrundstock').value) || 0));
   function grundstockZeigen(geld) {
     const feld = $('#trGrundstockFeld');
     if (!feld) return;
-    feld.style.display = mehrere() ? '' : 'none';
+    feld.style.display = grundstockGeht() ? '' : 'none';
     const g = grundstock(), kern = geld * g / 100;
     $('#trGrundstockHinweis').innerHTML = g > 0
-      ? `<b>${money(kern)}</b> werden am ersten Tag gleich verteilt gekauft und liegen gelassen. Mit den übrigen <b>${money(geld - kern)}</b>
+      ? `<b>${money(kern)}</b> werden am ersten Tag ${mehrere() ? 'gleich verteilt ' : ''}gekauft und liegen gelassen. Mit den übrigen <b>${money(geld - kern)}</b>
          handelt der Lerner${eigeneStufen() ? ', deine Stufen werden dafür im selben Verhältnis kleiner' : ''}. 0 schaltet den Grundstock aus, höchstens 90.`
       : 'Aus: Der Lerner handelt mit dem ganzen Geld.';
   }
@@ -1211,7 +1213,7 @@
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
       ...geldFelder(), ...handelFelder(), rasterWeite: rasterWert(),
       ...(seedWert() ? { seed: seedWert() } : {}),
-      ...(korb && kann('grundstock') ? { grundstock: grundstock() } : {}),
+      ...(grundstockGeht() ? { grundstock: grundstock() } : {}),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
@@ -1677,8 +1679,8 @@
     const nichts = (a.kaeufe || 0) + (a.verkaeufe || 0) === 0;
     return `<h3 class="probe-h3">${esc(titel)}</h3>
       ${nichts ? `<p class="neg" style="font-weight:600;margin:-6px 0 10px">
-        Hier wurde <b>gar nicht gehandelt</b> – das Geld lag den ganzen Abschnitt in bar. Die Zahlen
-        unten sind deshalb kein Ergebnis, sondern nur das unangetastete Startguthaben, und
+        Hier wurde <b>gar nicht gehandelt</b> – das Geld ${r.grundstock ? 'des Lerners ' : ''}lag den ganzen Abschnitt in bar. Die Zahlen
+        unten sind deshalb kein Ergebnis, sondern nur ${r.grundstock ? 'der Grundstock und ' : ''}das unangetastete Startguthaben, und
         „Unterschied zum Halten“ sagt nichts über den Lerner, sondern nur, wohin der Markt gelaufen
         ist.</p>` : ''}
       <p class="muted" style="margin:-6px 0 10px">${hinweis}${wenigerGeld
@@ -1771,6 +1773,7 @@
     if (!z && !gg) return '';
     return `<details class="lernbox" open style="margin-top:12px">
       <summary><b>Zweite Meinung: taugte das Kaufverhalten?</b></summary>
+      ${r.grundstock ? '<p class="muted">Hier zählt nur der Lerner, ohne Grundstock.</p>' : ''}
       ${!z
         ? `<p class="muted">Der Lerner war im Prüfteil nie im Markt – es gibt kein Kaufverhalten,
            das sich beurteilen ließe.</p>`
@@ -1901,6 +1904,7 @@
            aufeinanderfolgende Zeiträume, zwei verschiedene Vorzeichen: Der Gesamtwert oben ist
            dann eher Zufall als Können.`;
     return `<div class="panel" style="margin-top:8px">
+      ${r.grundstock ? '<p class="muted" style="margin:0 0 8px">Die beiden Hälften des Prüfteils, nur der Lerner ohne Grundstock:</p>' : ''}
       <div class="karten">
         <div class="karte"><span>Erste Hälfte</span>
           <b class="${kl(h.suchErtrag)}">${z(h.suchErtrag)}</b>
@@ -1940,7 +1944,7 @@
     const g = r.gegenprobe;
     if (!g) return '';
     const mit = r.pause > 0;
-    const unterschied = r.lern.ertrag - g.ertrag;
+    const unterschied = (r.grundstock?.lern.lernerErtrag ?? r.lern.ertrag) - g.ertrag;
     return `<p class="${g.besser ? 'neg' : 'pos'}" style="margin:10px 0 0">
       <b>Gegenprobe zur Pause:</b> Dieselbe Einstellung ${mit ? 'ohne' : 'mit'} Pause
       ${mit ? '' : `(${nf(0).format(g.pause)} Takte) `}hätte im Lernteil ${proz(g.ertrag)} ergeben –
@@ -2384,6 +2388,8 @@
 
       <div id="trVerlaufPlatz"></div>
 
+      ${grundstockBlock(r)}
+
       ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
       <div class="probe-kopf" style="margin-top:14px">
@@ -2455,6 +2461,8 @@
       <small class="hint"><b>Nimm den Prüfteil</b> – diesen Abschnitt hat die Auswahl nie gesehen. Weichen die
         Zahlen vom Prüfteil oben ab, gilt die aus dem Probelauf: Sie stammt aus der genaueren Rechnung.</small>
 
+      ${r.grundstock ? `<p class="muted" style="margin:12px 0 0"><b>Der Grundstock geht nicht mit in Agent, Fonds und Probelauf.</b> Sie bekommen
+        nur das Geld des Lerners (${money(r.grundstock.lerner, r.waehrung)}). Den Grundstock kaufst du selbst: ${money(r.grundstock.geld, r.waehrung)}, danach liegen lassen.</p>` : ''}
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
         ${kann('fonds') ? '<button class="btn ghost" id="trFonds">Als Fonds aufheben</button>' : ''}
@@ -2500,7 +2508,7 @@
     window.probelaufFuellen({
       symbol: r.symbol, name: r.name,
       saetze: [r.satz],                       // die Notbremse – im Q-Betrieb der einzige wirksame Satz
-      amount: r.einsatz, maxSteps: r.stufen, verkaufAnteil: r.verkaufAnteil, start: r.start,
+      amount: r.einsatz, maxSteps: r.stufen, verkaufAnteil: r.verkaufAnteil, start: r.grundstock?.lerner ?? r.start,
       von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
       art: 'q',
       kauffreude: r.kaufFreude ?? 0,
@@ -2570,7 +2578,7 @@
       : (korb ? '#trKorbFonds' : '#trFonds'));
     if (knopf) knopf.disabled = true;
     // Die Agenten eines Fonds handeln nur; der Grundstock bleibt draußen, also auch aus Geld und Zahlen.
-    const gs = korb && r.grundstock;
+    const gs = r.grundstock;
     const nurLerner = (a, t) => !gs ? a : { ...a, endwert: t.lernerEnde, ertrag: t.lernerErtrag, rueckschlag: t.lernerRueckschlag,
       halten: gs.lerner * (1 + a.haltenErtrag / 100) };
     try {
@@ -2624,7 +2632,8 @@
         notiz: korb
           ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“${gs
             ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`
-          : `Einzel-Training ${r.gewaehlt.name}`,
+          : `Einzel-Training ${r.gewaehlt.name}${gs
+            ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`,
       });
       await refresh();
       if (TIEF) await window.parent.refresh();
@@ -2869,7 +2878,7 @@
       if (e.stufenZahl > 0) $('#trStufen').value = String(e.stufenZahl);
     }
     if ($('#trKursStufen')) { if (e.kursFest) kursSetzen(e.kursStaerke || 0); else $('#trKursStufen').value = 'auto'; }
-    if ($('#trGrundstock') && e.korb) $('#trGrundstock').value = inNum(e.grundstock || 0);
+    if ($('#trGrundstock')) $('#trGrundstock').value = inNum(e.grundstock || 0);
     geldSetzen(e.start, e.stufenprofil);
     // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
     // mehr. Er steht weiter im Analysetext.
