@@ -254,7 +254,8 @@ public sealed partial class BoersenSpiel
     /// ändert, muss die anderen mitziehen, sonst lässt sich ein gefundener Wert nicht
     /// zurückschreiben.
     /// </summary>
-    private static double[] KaufFreuden => BoersenTief.Wahl<double[]>([0, 8, 15, 22, 30, 40, 50], [0, 4, 8, 12, 15, 22, 30, 40, 50, 65, 80, 100]);
+    private static double[] KaufFreuden => BoersenTief.Wahl<double[]>([0, 4, 8, 12, 15, 22, 30, 40, 50, 65, 80, 100],
+        [0, 2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 35, 40, 45, 50, 60, 70, 80, 100]);
 
     /// <summary>
     /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
@@ -392,10 +393,11 @@ public sealed partial class BoersenSpiel
             // nicht immer – in einer Erholung kostet sie den ganzen Aufschwung.
             + (f.SturmFaktor > 0 ? 0.3 : 0);
 
+        static double KorbQuote((KorbFein F, BoersenKorbLauf.KorbLauf L) x) => TrainingStellung.Quote(x.L.Kaeufe + x.L.Verkaeufe, x.L.Takte);
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
 
-        var spitze = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;
+        var spitze = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss).Item1;
 
         // Feinsuche: Bremsweite enger um den Scheitelpunkt.
         var feinPlan = new List<KorbFein>();
@@ -420,7 +422,7 @@ public sealed partial class BoersenSpiel
         // Die Automatik probiert sie zwar im Raster, aber das abschließende Training übernahm
         // bisher einfach ihren Fund – jetzt sucht es selbst, mit allen Gedächtnissen und der
         // gefundenen Bremse.
-        foreach (var kf in KaufFreuden.Where(x => Math.Abs(x - spitze.KaufFreude) > 0.5))
+        foreach (var kf in e.Freuden(KaufFreuden).Where(x => Math.Abs(x - spitze.KaufFreude) > 0.5))
             feinPlan.Add(spitze with { KaufFreude = kf, AusFeinsuche = true });
         // ── Die Mindesthaltedauer ──
         // Die direkteste Bremse gegen Gebühren, und im Korb wiegt sie schwerer als beim einzelnen
@@ -436,6 +438,11 @@ public sealed partial class BoersenSpiel
             {
                 SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name, AusFeinsuche = true,
             });
+        // Mit gewünschter Handelsquote Haltedauer und Kauffreude auch zusammen: Einzeln reicht oft keine von beiden.
+        if (e.QuoteAktiv)
+            feinPlan.AddRange(from hl in HaltePlan(g.Takt) where hl > 0 from kf in e.Freuden(KaufFreuden)
+                              where Math.Abs(kf - spitze.KaufFreude) > 0.5
+                              select spitze with { MindestHalten = hl, KaufFreude = kf, AusFeinsuche = true });
         Laufen(feinPlan);
 
         // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
@@ -449,7 +456,7 @@ public sealed partial class BoersenSpiel
         for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < budget; runde++)
         {
             var punkte = 1 << runde;
-            var sp = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss).Item1;
+            var sp = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss).Item1;
             var plan = new List<KorbFein>();
             for (var i = 0; i < punkte; i++)
             {
@@ -475,7 +482,7 @@ public sealed partial class BoersenSpiel
             Laufen(plan);
         }
 
-        var gewinner = BoersenWahl.WaehlenOhneReisswolf(ergebnisse, Streng, x => Abw(x.Item1), Reiss);
+        var gewinner = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss);
         // Angezeigt wird nach der strengen Zahl sortiert, damit die Liste die Wahl erklärt und
         // nicht ihr widerspricht; der Gewinner steht oben, auch wenn eine Zeile mit größerer Zahl
         // innerhalb der Rauschmarge liegt.
@@ -777,7 +784,8 @@ public sealed partial class BoersenSpiel
             waehrung = s.Settings.Currency,
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
-            start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis,
+            start, einsatz = gesamt, stufen, verlust, verkaufAnteil, kaufFreude, hinweis, freudeFest = e.FreudeFest,
+            quoteZiel = QuoteZiel(e, TrainingStellung.Quote(laeufe[besteStrat].Kaeufe + laeufe[besteStrat].Verkaeufe, laeufe[besteStrat].Takte)),
             satz = fein.BremsBezug == "hoch"
                 ? $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem höchsten Kurs seit dem Einstieg liegt"
                 : $"Verkaufen, wenn der Kurs {Fmt(verlust)} Prozent unter dem Einstand liegt",

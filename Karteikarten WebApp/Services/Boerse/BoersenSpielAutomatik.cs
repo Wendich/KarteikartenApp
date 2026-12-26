@@ -269,6 +269,8 @@ public partial class BoersenSpiel
     {
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
+        // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.
+        var wunsch = StellungLesen(d);
         var (_, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
 
@@ -323,7 +325,7 @@ public partial class BoersenSpiel
                     kandidaten.Add(info);
             }
 
-            var kandidatenLaeufe = new List<(AutoGrundlage G, double Ertrag, string Schluessel, int Takte)>();
+            var kandidatenLaeufe = new List<(AutoGrundlage G, double Ertrag, string Schluessel, int Takte, double Quote)>();
             var vorgabeTakt = takt.Schluessel;
             BoersenFortschritt.Starten(nutzer, kandidaten.Count, "Takte durchprobieren");
             foreach (var k in kandidaten)
@@ -340,11 +342,11 @@ public partial class BoersenSpiel
                     BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} ausgelassen");
                     continue;
                 }
-                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, AutoGrobKaufFreude, eigen);
-                var top = grob.OrderByDescending(z => z.Endwert).First();
+                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, wunsch.Freuden(AutoGrobKaufFreude), eigen);
+                var top = grob.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, g.Grenze - g.Beginn))).ThenByDescending(z => z.Endwert).First();
                 taktZeilen.Add(new AutoTaktZeile(k.Schluessel, k.Name, top.Ertrag, top.Handel,
                     g.Kerzen.Count - g.Beginn, Math.Round(g.Tage), grob.Length));
-                kandidatenLaeufe.Add((g, top.Ertrag, k.Schluessel, g.Kerzen.Count - g.Beginn));
+                kandidatenLaeufe.Add((g, top.Ertrag, k.Schluessel, g.Kerzen.Count - g.Beginn, TrainingStellung.Quote(top.Handel, g.Grenze - g.Beginn)));
                 BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} gerechnet");
             }
             if (kandidatenLaeufe.Count == 0)
@@ -398,7 +400,7 @@ public partial class BoersenSpiel
                     + "der Kursdienst sie nicht so weit zurück liefert.");
 
             var meisteTakte = auswahl.Max(x => x.Takte);
-            var gewinnerTakt = BoersenWahl.Waehlen(auswahl, x => x.Ertrag, x =>
+            var gewinnerTakt = BoersenWahl.Waehlen(wunsch.Nah(auswahl, x => x.Quote), x => x.Ertrag, x =>
                 (x.Schluessel == vorgabeTakt ? 0 : 1)
                 + (meisteTakte > 0 ? 1 - Math.Sqrt((double)x.Takte / meisteTakte) : 0));
             grundlage = gewinnerTakt.G;
@@ -414,10 +416,10 @@ public partial class BoersenSpiel
         var gedaechtnisse = grundlage.Gedaechtnisse;
         var hinweis = grundlage.Hinweis;
 
-        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, AutoKaufFreude, eigen);
+        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, wunsch.Freuden(AutoKaufFreude), eigen);
         BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Kauftraining");
 
-        var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
+        var sortiert = zeilen.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, grundlage.Grenze - grundlage.Beginn))).ThenByDescending(z => z.Endwert).ToArray();
         var sieger = sortiert[0];
 
         // ── Das abschließende Kauftraining: dieselbe Rechnung wie von Hand ──
@@ -441,6 +443,7 @@ public partial class BoersenSpiel
             // Der Regler gilt auch hier: Das Abschlusstraining ist die Suche, die verdichten soll.
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
+        FreudeUndQuoteWeiter(d, dNeu);
         if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
         var training = await TrainingAsync(nutzer, dNeu);
 
@@ -580,6 +583,8 @@ public partial class BoersenSpiel
     {
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
+        // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.
+        var wunsch = StellungLesen(d);
         var g = await KorbLadenAsync(nutzer, d);
 
         // Einmal lernen, für genau die Gedächtnisse, die das Raster danach benutzt.
@@ -603,7 +608,7 @@ public partial class BoersenSpiel
         // der Feinsuche stecken, besteht das Raster nur noch aus Pause und Kauffreude; vollständig
         // sind das acht Zeilen statt zweiunddreißig. Es ist also nicht nur wieder bezahlbar,
         // sondern billiger als vorher.
-        var kaufFreuden = AutoKaufFreude;
+        var kaufFreuden = wunsch.Freuden(AutoKaufFreude);
 
         // ── Die Feinsuche läuft jetzt in jeder Rasterzeile mit ──
         // Damit sucht jede Zeile ihre eigene Notbremse (sieben Weiten, beide Formen), ihren
@@ -632,7 +637,8 @@ public partial class BoersenSpiel
             // Rechenzeit 0: Diese Probe ist eine von rund hundert und darf nicht ins Zeitbudget
             // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
-                "ausgewogen", 0, Stufen: r.Stufen, Eigen: eigen ?? "");
+                "ausgewogen", 0, Stufen: r.Stufen, Eigen: eigen ?? "",
+                FreudeFest: wunsch.FreudeFest, QuoteVon: wunsch.QuoteVon, QuoteBis: wunsch.QuoteBis);
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
@@ -645,7 +651,7 @@ public partial class BoersenSpiel
                 lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id, wahl.Fein.Stufen);
         });
 
-        var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
+        var sortiert = zeilen.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, g.Grenze - g.Beginn))).ThenByDescending(z => z.Endwert).ToArray();
         var sieger = sortiert[0];
 
         // ── Das abschließende Korb-Training: dieselbe Rechnung wie von Hand ──
@@ -675,6 +681,7 @@ public partial class BoersenSpiel
             ["stufen"] = (double)sieger.Stufen,
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
+        FreudeUndQuoteWeiter(d, dNeu);
         if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
         var training = await KorbTrainingAsync(nutzer, dNeu);
 
@@ -697,7 +704,7 @@ public partial class BoersenSpiel
             + "sie weiter außen, käme jede Verlustgrenze derselben Pause auf dasselbe Ergebnis – das Raster "
             + "wäre achtmal so lang und seine Spalten sagten nichts. Was in den Spalten „Notbremse“ und "
             + "„Verkaufsanteil“ steht, ist deshalb das Gefundene.",
-            "Die Kauffreude wird vollständig durchprobiert (0, 8, 15, 22, 30, 40 und 50), auch bei vielen Papieren, "
+            "Die Kauffreude wird vollständig durchprobiert (von 0 bis 100), auch bei vielen Papieren, "
             + "und im abschließenden Training läuft das ganze Grobraster einmal je Kauffreude – kreuz und "
             + "quer mit allem anderen. Das kostet Laufzeit, aber kein zusätzliches Lernen: Die Kauffreude "
             + "ändert die Gebühr nicht, also auch nicht die Q-Tabellen. "

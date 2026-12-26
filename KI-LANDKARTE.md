@@ -1156,6 +1156,9 @@ deployen, dann mergen.
   `stufenBetraege` in der Anfrage. `EigeneStufen(d)` setzt Startguthaben und Einsatz auf die Summe; Zahl und Verteilung
   werden dann nicht gesucht. Das Profil heißt `eigen:500;1000;2500` und wandert so in Fonds, Agenten und Vorlagen
   (`BoersenStufen.ProfilOder`). `auswahl.schritte` zählt, was je Rechenschritt gerechnet wurde.
+- **Kauffreude und Handelsquote** (Können `handelsquote`, beide Trainings): Kauffreude „ausprobieren“ oder fest
+  (`freudeFest`). `quoteVon`/`quoteBis` = Käufe plus Verkäufe je 100 Takte im Lernteil; `TrainingStellung.Nah` lässt
+  bei der Auswahl nur Passendes antreten, sonst das Nächstliegende. `quoteZiel` im Ergebnis sagt, ob es gelang.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus

@@ -160,6 +160,8 @@ public sealed partial class BoersenSpiel
             ["jagd"] = d["jagd"]?.GetValue<bool>() ?? false,
             ["jagdZiel"] = Zahl(d["jagdZiel"], "Jagdziel", pflicht: false, positiv: false) ?? 0,
         };
+        FreudeUndQuoteWeiter(d, vorlage);
+        if (d["kauffreude"] is not null) vorlage["kauffreude"] = d["kauffreude"]!.DeepClone();
         if (d["stufenBetraege"] is JsonArray { Count: > 0 }) vorlage["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
         if (d["pause"] is not null) vorlage["pause"] = d["pause"]!.DeepClone();
 

@@ -57,7 +57,7 @@
     jahre: T.jahre,
     takt: T.takt === 'eigen' ? taktEigen() : T.takt,
     takte: !!$('#trTakteSuchen')?.checked,
-    ...geldFelder(),
+    ...geldFelder(), ...handelFelder(),
     rechenzeit: rechenzeit(),
     // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
     // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
@@ -232,7 +232,7 @@
   // BoersenSpielKorb.cs). Fehlte ein gefundener Wert hier, ließe er sich nicht ins Formular
   // zurückschreiben und verschwände lautlos.
   const KAUFFREUDE = [
-    [0, 'aus – er kauft nur, wenn er es selbst für richtig hält (Vorgabe)'],
+    [0, 'aus – er kauft nur, wenn er es selbst für richtig hält'],
     [8, 'kaum – nur, wenn „kaufen“ ganz dicht hinter „halten“ liegt'],
     [15, 'ein wenig – auch, wenn „kaufen“ knapp hinter „halten“ liegt'],
     [22, 'etwas mehr – auch bei gut einem Fünftel Rückstand'],
@@ -241,6 +241,10 @@
     [50, 'hoch – auch, wenn „kaufen“ nur halb so gut aussieht'],
     [100, 'immer dabei – kaufen, solange er nicht verkaufen will'],
   ];
+  /* Handelsquote: Käufe plus Verkäufe je 100 Takte, [von, bis], 0 bei „bis“ = nach oben offen. */
+  const QUOTEN = [['egal', 'egal – es zählt nur das Ergebnis', 0, 0], ['selten', 'selten – höchstens 5 je 100 Takte', 0, 5],
+    ['mittel', 'mittel – 5 bis 15 je 100 Takte', 5, 15], ['oft', 'oft – 15 bis 30 je 100 Takte', 15, 30],
+    ['sehroft', 'sehr oft – mindestens 30 je 100 Takte', 30, 0], ['eigen', 'eigene Spanne', 0, 0]];
   /* 1,5 Jahre ist am 25.12.2026 dazugekommen, und zwar aus einem handfesten Grund: Der
      Stundentakt reicht beim Kursdienst nur 700 Tage zurück. Zwei Jahre sind 730 – damit fällt
      er aus der Takt-Suche heraus (BoersenSpielAutomatik prüft jahre * 365 + 30 <= MaxTageZurueck),
@@ -253,7 +257,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 7, 12], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 7, 8]];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 7, 8]];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -374,8 +378,8 @@
 
         <div class="row2">
           <label class="field"><span>${kann('pause') ? '9.' : '8.'} Kauffreude</span>
-            <select id="trKaufFreude">${KAUFFREUDE.map(([w, n]) =>
-              `<option value="${w}">${esc(n)}</option>`).join('')}</select>
+            <select id="trKaufFreude">${kann('handelsquote') ? `<option value="auto">ausprobieren – ${TIEF ? 20 : 12} Werte von 0 bis 100, der beste gewinnt (Vorgabe)</option>` : ''}${
+              KAUFFREUDE.map(([w, n]) => `<option value="${kann('handelsquote') ? 'f' : ''}${w}">${kann('handelsquote') ? `fest ${w}: ` : ''}${esc(n)}</option>`).join('')}</select>
             <small class="hint">Gegen den Fall „hier wurde gar nicht gehandelt“. Der Lerner rechnet die
               Gebühr mit; in feinen Takten oder bei kleinen Stufen kostet ein Hin und Zurück mehr, als der
               Kurs in mehreren Takten zurücklegt – dann ist Nichtstun für ihn das einzig Richtige, und du
@@ -383,6 +387,14 @@
               Waagschale: Wie knapp darf „kaufen“ hinter dem Sieger liegen, damit trotzdem gekauft wird?
               Gemessen in Anteilen der Spanne dieser Lage, also unabhängig von Papier und Takt.
               <b>Verkaufen behält immer Vorrang.</b></small></label>
+          ${kann('handelsquote') ? `<label class="field"><span>Handelsquote: Wie oft soll er handeln?</span>
+            <select id="trQuote">${QUOTEN.map(([w, n]) => `<option value="${w}">${esc(n)}</option>`).join('')}</select>
+            <div class="input-row" id="trQuoteEigen" style="display:none;margin-top:6px">
+              <input id="trQuoteVon" type="text" inputmode="decimal" value="5"><span class="unit">bis</span>
+              <input id="trQuoteBis" type="text" inputmode="decimal" value="15"><span class="unit">je 100 Takte</span></div>
+            <small class="hint">Gezählt werden Käufe und Verkäufe zusammen. Es gewinnt die beste Einstellung, die im Lernteil in
+              dieser Spanne liegt. Gibt es keine, gilt die nächstliegende, und das steht dann im Ergebnis. Im Prüfteil kann die
+              Quote abweichen. <b>Öfter handeln kostet mehr Gebühren.</b></small></label>` : ''}
           <label class="field"><span>Was das nicht ist</span>
             <div class="probe-kopf" style="margin:0">Keine bessere Einsicht, sondern eine
               <b>Übersteuerung</b>. Jeder Handel kostet weiter Gebühr, und die zahlt der Ertrag. Wollte der
@@ -605,6 +617,8 @@
       ['trStufen', ...STUFEN_IDS].forEach(id => $('#' + id).addEventListener('input', geldZeigen));
     }
     geldZeigen();
+    if ($('#trQuote')) $('#trQuote').onchange = () => { quoteZeigen(); standSichern(); };
+    quoteZeigen();
     $('#trStart2').onclick = starten;
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
     schlangeBauen();
@@ -625,7 +639,29 @@
     $('#trPauseEinheit').style.display = eigen ? '' : 'none';
   }
   /// Der Wert aus Feld 9 (0–100). Fehlt das Feld, ist die Kauffreude aus.
-  const kaufFreude = () => Math.max(0, Math.min(100, +($('#trKaufFreude')?.value ?? 0) || 0));
+  const kaufFreude = () => Math.max(0, Math.min(100, +String($('#trKaufFreude')?.value ?? 0).replace('f', '') || 0));
+  /// Kauffreude und Handelsquote für die Anfrage. „auto“ probiert alle Kauffreuden aus, sonst gilt die gewählte fest.
+  function handelFelder() {
+    if (!$('#trQuote')) return { kauffreude: kaufFreude() };
+    const w = $('#trQuote').value, q = QUOTEN.find(x => x[0] === w) || QUOTEN[0];
+    const zahl = id => Math.max(0, parseNum($(id).value) || 0);
+    return { kauffreude: kaufFreude(), freudeFest: $('#trKaufFreude').value !== 'auto',
+      quoteVon: w === 'eigen' ? zahl('#trQuoteVon') : q[2], quoteBis: w === 'eigen' ? zahl('#trQuoteBis') : q[3] };
+  }
+  function quoteZeigen() {
+    if (!$('#trQuote')) return;
+    // Ein gemerktes Formular von früher kennt „auto“ noch nicht; ohne das bliebe das Feld leer und hieße „fest 0“.
+    if (!$('#trKaufFreude').value) $('#trKaufFreude').value = 'auto';
+    if (!$('#trQuote').value) $('#trQuote').value = 'egal';
+    $('#trQuoteEigen').style.display = $('#trQuote').value === 'eigen' ? '' : 'none';
+  }
+  function quoteBlock(r) {
+    const q = r.quoteZiel;
+    if (!q) return '';
+    const spanne = q.bis > 0 ? `${p1(q.von)} bis ${p1(q.bis)}` : `mindestens ${p1(q.von)}`;
+    return `<p class="${q.erreicht ? 'muted' : 'neg'}" style="margin:8px 0 0"><b>Handelsquote:</b> gewünscht ${spanne} je 100 Takte,
+      im Lernteil ${p1(q.lern)}, im Prüfteil ${p1(r.pruefung.quote)}.${q.erreicht ? '' : ' <b>Keine Einstellung lag in deiner Spanne</b> – gewählt wurde unter denen, die ihr am nächsten kommen.'}</p>`;
+  }
 
   function pauseWert() {
     const art = $('#trPauseArt');
@@ -1062,7 +1098,7 @@
     $('#trVerlust').value = inNum(w.verlust ?? g.verlust);
     $('#trVerkaufAnteil').value = inNum(w.verkaufAnteil ?? g.verkaufAnteil);
     const kf = t ? (t.kaufFreude ?? 0) : g.kauffreude;
-    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === kf)) $('#trKaufFreude').value = String(kf);
+    if (!$('#trQuote') && $('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === kf)) $('#trKaufFreude').value = String(kf);
     // Die Einsatzhöhe sucht das Training mit. Ohne sie im Formular ließe sich das Ergebnis von
     // Hand nicht wiederholen – und genau das ist der Sinn der Übernahme.
     // Die Einsatzhöhe wird NICHT mehr zurückgeschrieben: Es gibt kein Feld mehr dafür, und der
@@ -1165,12 +1201,12 @@
     const body = {
       ...(korb ? { symbole: T.papiere.map(x => x.symbol) } : { symbol: erstes().symbol }),
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-      ...geldFelder(), rechenzeit: rechenzeit(), rasterWeite: rasterWert(),
+      ...geldFelder(), ...handelFelder(), rechenzeit: rechenzeit(), rasterWeite: rasterWert(),
       jagd: jagdAn(), jagdZiel: jagdZiel(),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
-      verkaufAnteil: parseNum($('#trVerkaufAnteil').value), pause: pauseWert(), kauffreude: kaufFreude() });
+      verkaufAnteil: parseNum($('#trVerkaufAnteil').value), pause: pauseWert() });
     return { korb, auto, body, pfad: '/api/agent/' + (korb ? 'korb' : '') + (auto ? 'automatik' : 'training'),
       // Was der Verlauf aus dem Formular braucht – bis die Schlange drankommt, steht dort längst etwas anderes.
       form: { jahre: T.jahre, charakter: T.charakter, pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
@@ -1324,11 +1360,12 @@
         Startguthaben ${money(r.start, r.waehrung)}, davon höchstens ${money(r.einsatz, r.waehrung)} im Markt,
         ${r.stufen} Stufen je Papier, Notbremse ${esc(r.bremse ? r.bremse.name : p1(r.verlust) + ' % unter dem Einstand')}${
           r.verkaufAnteil < 100 ? `, Verkauf von je ${p1(r.verkaufAnteil)} % des Bestands` : ''}${
-          r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
+          r.freudeFest ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b>, von dir fest eingestellt` : r.kaufFreude > 0 ? `. <b>Kauffreude ${nf(0).format(r.kaufFreude)}</b> – eine Übersteuerung des
           Lerners; sie hat sich in der Suche gegen „aus“ durchgesetzt, und zwar deutlich: Bei Gleichstand
-          hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch 8, 15, 22, 30, 40 und 50, keine war besser'}.
+          hätte „aus“ gewonnen` : '. <b>Kauffreude aus</b> – durchprobiert wurden auch höhere Werte bis 100, keiner war besser'}.
       </div>
 
+      ${quoteBlock(r)}
       ${auswahlBlock(r)}
       ${weitblickBlock(r)}
       ${bremsBlock(r)}
@@ -2248,6 +2285,7 @@
             ${nf(0).format(r.pauseTage)} Kalendertage)` : ''}.
       </div>
 
+      ${quoteBlock(r)}
       ${auswahlBlock(r)}
       ${weitblickBlock(r)}
       ${bremsBlock(r)}
@@ -2832,7 +2870,7 @@
       // Stufe. Im Formular steht beides Mal die Summe – also hier gleich umrechnen.
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
-      kaufFreude: r.kaufFreude ?? 0,
+      kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, quoteZiel: r.quoteZiel || null,
       pauseArt: form.pauseArt, pauseEigen: form.pauseEigen,
       einstellung: r.gewaehlt?.name || '',
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
@@ -2999,7 +3037,13 @@
     void e;
     if (e.verlust > 0) $('#trVerlust').value = inNum(e.verlust);
     if (e.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(e.verkaufAnteil);
-    if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === (e.kaufFreude ?? 0)))
+    if ($('#trQuote')) {
+      const w = e.freudeFest ? 'f' + (e.kaufFreude ?? 0) : 'auto', z = e.quoteZiel;
+      if ([...$('#trKaufFreude').options].some(o => o.value === w)) $('#trKaufFreude').value = w;
+      $('#trQuote').value = !z ? 'egal' : (QUOTEN.find(x => x[0] !== 'egal' && x[2] === z.von && x[3] === z.bis && x[0] !== 'eigen') || ['eigen'])[0];
+      if (z) { $('#trQuoteVon').value = inNum(z.von); $('#trQuoteBis').value = inNum(z.bis); }
+      quoteZeigen();
+    } else if ($('#trKaufFreude') && KAUFFREUDE.some(x => x[0] === (e.kaufFreude ?? 0)))
       $('#trKaufFreude').value = String(e.kaufFreude ?? 0);
     const art = $('#trPauseArt');
     if (art && e.pauseArt != null) {
