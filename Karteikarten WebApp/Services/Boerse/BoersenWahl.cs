@@ -169,4 +169,23 @@ internal static class BoersenWahl
     /// </summary>
     public static double Streng(double ganz, double d1, double d2, double d3) =>
         Math.Min(ganz, Mittlerer(d1, d2, d3));
+
+    /// <summary>
+    /// Verschiedene Ausgangspunkte fürs Nachschärfen: der bisherige Sieger und dazu reihum die Besten aus
+    /// verschiedenen Voreinstellungen (jedes Gedächtnis, jede Stufenzahl, jede Verteilung …). Wer nur um den
+    /// Sieger sucht, findet nie den Gipfel nebenan, der im groben Raster knapp daneben lag.
+    /// </summary>
+    /// <param name="gruppen">Je Voreinstellung eine Funktion, die eine Zeile beim Namen ihrer Gruppe nennt.</param>
+    public static List<(T Zeile, string Name)> Startpunkte<T>(IReadOnlyList<T> alle, T sieger, int anzahl,
+        Func<T, double> wert, Func<T, string>[] gruppen) where T : notnull
+    {
+        var aus = new List<(T Zeile, string Name)> { (sieger, "bisheriger Sieger") };
+        var reihen = gruppen.Select(gr => new Queue<(T Zeile, string Name)>(alle.GroupBy(gr)
+            .Select(x => (Zeile: x.MaxBy(wert)!, Name: x.Key)).OrderByDescending(x => wert(x.Zeile)))).ToArray();
+        while (aus.Count < anzahl && reihen.Any(x => x.Count > 0))
+            foreach (var reihe in reihen)
+                while (aus.Count < anzahl && reihe.TryDequeue(out var x))
+                    if (!aus.Any(y => y.Zeile.Equals(x.Zeile))) { aus.Add(x); break; }
+        return aus;
+    }
 }

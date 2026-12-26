@@ -734,6 +734,17 @@ public sealed partial class BoersenSpiel
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
 
         private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
+
+        /// <summary>Von wo aus nachgeschärft wurde und was es im Lernteil brachte (strenge Zahl, in Prozent).</summary>
+        public List<(string Name, double Vorher, double Nachher, int Versuche)> Startpunkte { get; } = [];
+
+        /// <summary>Merkt sich, welche Tabellen es gibt; <see cref="Aufraeumen"/> wirft alle späteren weg. Das
+        /// Nachschärfen lernt Tausende, die danach niemand mehr braucht – behalten wären es viele Gigabyte.</summary>
+        public HashSet<(int, int, int, long, long)> Tabellenstand() => [.. _tabellen.Keys];
+        public void Aufraeumen(HashSet<(int, int, int, long, long)> behalten)
+        {
+            foreach (var k in _tabellen.Keys) if (!behalten.Contains(k)) _tabellen.TryRemove(k, out _);
+        }
         private readonly ConcurrentDictionary<long, BoersenGrundlage> _raster = new();
 
         /// <summary>
@@ -1047,6 +1058,15 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static int NachRunden => BoersenTief.Wahl(8, 10);
 
+    /// <summary>
+    /// Nachgeschärft wird von zehn verschiedenen Ausgangspunkten aus statt nur vom Sieger, jeder mit so vielen
+    /// Versuchen wie früher der eine: also das Zehnfache (Wunsch vom 26.12.2026).
+    /// </summary>
+    private const int NachStarts = 10;
+
+    /// <summary>So lange darf das Nachschärfen höchstens dauern: zehnmal die eingestellte Zeit, höchstens 15 Minuten.</summary>
+    private static double NachSekunden(TrainingStellung e) => Math.Min(900, e.Rechenzeit * 10);
+
     /// <summary>Höchstens so viele Jagdrunden, auch wenn die Zeit noch reicht – danach ist der
     /// Faktorbereich so weit aufgezogen, dass die Einstellungen nichts mehr mit dem zu tun haben,
     /// was jemand von Hand eingeben würde.</summary>
@@ -1122,7 +1142,7 @@ public sealed partial class BoersenSpiel
             .Distinct().Take(ProfilZeilen).ToArray();
         // Der Weitblick gehört dazu. Ohne ihn griff die Suche nach einem anderen Gedächtnis als dem des Siegers.
         BremsZeile Zu(StufenZeile z) => basis.First(b => b.Q.Lernfenster == z.Q.Lernfenster && b.Q.Episoden == z.Q.Episoden
-            && b.Q.Weitblick == z.Q.Weitblick && Math.Abs(b.VerkaufAnteil - z.VerkaufAnteil) < 0.5);
+            && b.Q.Weitblick == z.Q.Weitblick) with { VerkaufAnteil = z.VerkaufAnteil };
         // Die eingestellte Bremse muss mit in die Stufensuche, auch wenn sie es nicht unter die
         // besten drei geschafft hat: Sonst kann die Sparsamkeitsregel sie gar nicht mehr wählen,
         // und das Training empfähle in jedem Fall eine Abweichung – obwohl die eingestellte
@@ -1288,35 +1308,99 @@ public sealed partial class BoersenSpiel
         // hundertmal auf, und liefe jede davon ins Zeitbudget, dauerte ein Durchgang das
         // Hundertfache. Verdichtet wird nur die abschließende Suche.
         var budget = e.Rechenzeit;
-        for (var runde = 1; runde <= NachRunden && uhr.Elapsed.TotalSeconds < budget; runde++)
+        if (budget > 0)
         {
-            // Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, Runde 3 deren 8 … und zwar
-            // immer in die Lücken: (i + ½) / Punkte trifft nie einen schon gerechneten Wert.
-            var punkte = 1 << runde;
-            var sp = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz, .. umfeld, .. nach], QuoteVon),
-                z => Streng(z, g), z => Abw(z, e), Reiss);
-            var bz = Zu(sp);
-            var pr = BoersenStufen.ProfilOder(sp.Profil);
-            var plan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor,
-                Bremse Br, bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
-            for (var i = 0; i < punkte; i++)
+            var scharfUhr = System.Diagnostics.Stopwatch.StartNew();
+            static object Schluessel(StufenZeile z) => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick,
+                (z.Bremse.Bezug, z.Bremse.Prozent, z.VerkaufAnteil, z.Profil, z.Weite, z.Stufen),
+                (z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Pause, z.KaufFreude, z.Halten, z.SturmFaktor, z.SturmRaus));
+            StufenZeile[] bisher = [.. grob, .. fein, .. mitKreuz, .. umfeld];
+            var bekannt = bisher.Select(Schluessel).ToHashSet();
+            var passend = e.Nah(bisher, QuoteVon);
+            var sauber = passend.Where(z => !Reiss(z)).ToArray();
+            var starts = BoersenWahl.Startpunkte(sauber.Length > 0 ? sauber : passend,
+                BoersenWahl.WaehlenOhneReisswolf(passend, z => Streng(z, g), z => Abw(z, e), Reiss), NachStarts, z => Streng(z, g),
+                [z => "Gedächtnis: " + z.Gedaechtnis, z => z.Stufen == 1 ? "1 Stufe" : $"{z.Stufen} Stufen", z => "Verteilung: " + z.ProfilName,
+                    z => $"Kauffreude {Fmt(z.KaufFreude, 0)}", z => z.Bremse.Nachgezogen ? "Notbremse am Höchstkurs" : "Notbremse am Einstand",
+                    z => z.Mitnahme.Prozent > 0 ? "mit Gewinnmitnahme" : "ohne Gewinnmitnahme"]);
+            var gruppen = starts.Select(x => new List<StufenZeile> { x.Zeile }).ToArray();
+
+            var freuden = e.Freuden(KaufFreuden);
+            var zahlen = e.Zahlen(StufenZahlen);
+            var anteile = BremsAnteile(e.VerkaufAnteil);
+            var mitnahmen = MitnahmeVarianten(g.Analyse).ToArray();
+            var pausen = Pausen(g);
+            var halteplan = HaltePlan(g).ToArray();
+            var stand = g.Tabellenstand();
+            // Fester Startwert: Derselbe Lauf soll zweimal dasselbe ergeben.
+            var wuerfel = new Random(4711);
+            T Eins<T>(T[] liste) => liste[wuerfel.Next(liste.Length)];
+
+            // Mehrere Stellschrauben auf einmal verstellen, zwei bis vier, jedes Mal andere.
+            StufenZeile Mischen(StufenZeile z)
             {
-                var f = 0.4 + 1.6 * (i + 0.5) / punkte;
-                plan.Add((bz, pr.Id, pr.Name, sp.Einsatz, sp.Faktor,
-                    sp.Bremse with
+                foreach (var was in Enumerable.Range(0, 11).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                    z = was switch
                     {
-                        Prozent = Math.Round(Math.Clamp(sp.Bremse.Prozent * f, 1, 90), 1),
-                        Woher = $"Verdichten, Runde {runde}",
-                    }, true, sp.Weite, sp.Stufen, sp.Mitnahme));
-                plan.Add((bz, pr.Id, pr.Name, sp.Einsatz, sp.Faktor, sp.Bremse, true,
-                    Math.Round(Math.Clamp(sp.Weite * f, 0.2, 4), 3), sp.Stufen, sp.Mitnahme));
-                if (sp.Mitnahme.Prozent > 0)
-                    plan.Add((bz, pr.Id, pr.Name, sp.Einsatz, sp.Faktor, sp.Bremse, true, sp.Weite,
-                        sp.Stufen, sp.Mitnahme with
-                        { Prozent = Math.Round(Math.Clamp(sp.Mitnahme.Prozent * f, 1, 200), 1) }));
+                        0 => z with { Bremse = z.Bremse with { Prozent = Math.Round(Math.Clamp(z.Bremse.Prozent * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) } },
+                        1 => z with { Bremse = z.Bremse with { Bezug = z.Bremse.Nachgezogen ? "einstand" : "hoch" } },
+                        // Nur wenige Weiten: Jede kostet eigene Tabellen.
+                        2 => z with { Weite = Math.Round(Math.Clamp(z.Weite * Eins([0.8, 0.9, 1.1, 1.25]), 0.2, 4), 2) },
+                        3 => z with { Mitnahme = Eins(mitnahmen) },
+                        4 => z with { KaufFreude = Eins(freuden) },
+                        5 => z with { Pause = Eins(pausen) },
+                        6 => z with { Halten = Eins(halteplan) },
+                        7 => Eins(SturmVarianten) is var sw ? z with { SturmFaktor = sw.Faktor, SturmRaus = sw.Raus, SturmName = sw.Name } : z,
+                        8 => Eins(e.Profile) is var pr ? z with { Profil = pr.Id, ProfilName = pr.Name } : z,
+                        9 => Eins(zahlen) is var st ? z with { Einsatz = z.Einsatz * z.Stufen / st, Stufen = st } : z,
+                        _ => z with { VerkaufAnteil = Eins(anteile) },
+                    };
+                return z;
             }
-            nach.AddRange(StufenLaeufe(g, e with { KaufFreude = sp.KaufFreude }, sp.Pause, plan,
-                sp.Halten, (sp.SturmFaktor, sp.SturmRaus, sp.SturmName)));
+
+            for (var runde = 1; runde <= NachRunden && scharfUhr.Elapsed.TotalSeconds < NachSekunden(e); runde++)
+            {
+                // Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, Runde 3 deren 8 … und zwar
+                // immer in die Lücken: (i + ½) / Punkte trifft nie einen schon gerechneten Wert.
+                var punkte = 1 << runde;
+                var plan = new List<(int Start, StufenZeile Z)>();
+                for (var k = 0; k < starts.Count; k++)
+                {
+                    // Jeder Ausgangspunkt hat seinen eigenen Sieger. Nähmen alle den gemeinsamen, liefen
+                    // nach der ersten Runde wieder alle auf denselben Fleck.
+                    var sp = BoersenWahl.WaehlenOhneReisswolf(e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+                    var ziel = plan.Count + 3 * punkte;
+                    void Dazu(StufenZeile z)
+                    {
+                        z = z with { Fein = true, Bremse = z.Bremse with { Woher = $"Nachschärfen, Runde {runde}" } };
+                        // Was schon gerechnet ist, bringt nichts Neues; der Platz geht an eine Mischung.
+                        if (plan.Count < ziel && bekannt.Add(Schluessel(z))) plan.Add((k, z));
+                    }
+                    for (var i = 0; i < punkte; i++)
+                    {
+                        var f = 0.4 + 1.6 * (i + 0.5) / punkte;
+                        Dazu(sp with { Bremse = sp.Bremse with { Prozent = Math.Round(Math.Clamp(sp.Bremse.Prozent * f, 1, 90), 1) } });
+                        // Auf Hundertstel: feiner unterscheidet die Messung nicht, und jede Weite wird eigens gelernt.
+                        Dazu(sp with { Weite = Math.Round(Math.Clamp(sp.Weite * f, 0.2, 4), 2) });
+                        if (sp.Mitnahme.Prozent > 0)
+                            Dazu(sp with { Mitnahme = sp.Mitnahme with { Prozent = Math.Round(Math.Clamp(sp.Mitnahme.Prozent * f, 1, 200), 1) } });
+                    }
+                    for (var versuch = 0; plan.Count < ziel && versuch < punkte * 40; versuch++) Dazu(Mischen(sp));
+                }
+                var neu = new StufenZeile[plan.Count];
+                Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+                {
+                    var z = plan[i].Z;
+                    neu[i] = StufenLaeufe(g, e with { KaufFreude = z.KaufFreude }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz,
+                        z.Faktor, z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], z.Halten, (z.SturmFaktor, z.SturmRaus, z.SturmName))[0];
+                });
+                for (var i = 0; i < neu.Length; i++) gruppen[plan[i].Start].Add(neu[i]);
+                nach.AddRange(neu);
+                g.Aufraeumen(stand);
+            }
+            for (var k = 0; k < starts.Count; k++)
+                g.Startpunkte.Add((starts[k].Name, Streng(starts[k].Zeile, g), Streng(BoersenWahl.WaehlenOhneReisswolf(
+                    e.Nah(gruppen[k], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss), g), gruppen[k].Count - 1));
         }
 
         // ── Die Jagd: breiter streuen, bis die Suchprüfung im Plus ist ──
@@ -1337,7 +1421,8 @@ public sealed partial class BoersenSpiel
         var jagdBest = double.NegativeInfinity;
         if (e.Jagd)
         {
-            var frist = Math.Max(budget, MindestSekunden);
+            // Ab hier gezählt: Das Nachschärfen davor dauert jetzt länger und darf der Jagd die Zeit nicht nehmen.
+            var frist = uhr.Elapsed.TotalSeconds + Math.Max(budget, MindestSekunden);
             double SuchPruef(StufenZeile z)
             {
                 var st = g.Start;
@@ -1406,7 +1491,7 @@ public sealed partial class BoersenSpiel
         Zaehlen("Stufenzahl × Stufenverteilung × Notbremse", fein.Length - ohneZahl);
         Zaehlen("Gewinnmitnahme × Kauffreude", mitKreuz.Count);
         Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count);
-        Zaehlen("Nachschärfen um den Sieger", scharf);
+        Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
         Zaehlen("Jagd", nach.Count - scharf);
         if (jagdProben > 0) g.Rechnung.Add(("Proben der Jagd in der ersten Hälfte des Prüfteils", jagdProben, jagdProben));
 
@@ -1712,6 +1797,9 @@ public sealed partial class BoersenSpiel
     private static object? QuoteZiel(TrainingStellung e, double lern) => !e.QuoteAktiv ? null
         : new { von = e.QuoteVon, bis = e.QuoteBis, lern = Math.Round(lern, 1), erreicht = e.Fern(lern) <= 0 };
 
+    private static object[] StartpunkteZeigen(IEnumerable<(string Name, double Vorher, double Nachher, int Versuche)> liste) =>
+        [.. liste.Select(x => new { name = x.Name, vorher = Math.Round(x.Vorher, 1), nachher = Math.Round(x.Nachher, 1), versuche = x.Versuche })];
+
     private static object[] Rechenschritte(IEnumerable<(string Was, int Varianten, int Laeufe)> liste) =>
         [.. liste.Select(x => new { was = x.Was, einstellungen = x.Varianten, laeufe = x.Laeufe })];
 
@@ -1928,6 +2016,7 @@ public sealed partial class BoersenSpiel
                 kandidaten = stufenZeilen.Length,
                 schritte = Rechenschritte([("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
                     ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung]),
+                startpunkte = StartpunkteZeigen(g.Startpunkte),
                 bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(
                     stufenSieger is { } ms ? Streng(ms, g) : 0, stufenZeilen.Length), 2),

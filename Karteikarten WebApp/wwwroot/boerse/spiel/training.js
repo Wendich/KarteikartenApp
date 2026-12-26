@@ -200,12 +200,6 @@
     return Number.isFinite(v) ? Math.min(TIEF ? 900 : 300, Math.max(20, v)) : 20;
   }
 
-  /// Die eingestellte Zeit, wie man sie vorliest.
-  function zeitWort() {
-    const z = rechenzeit();
-    return z < 60 ? `${z} Sekunden` : `${nf(0, 1).format(z / 60)} Minuten`;
-  }
-
   /* Takte wie „4d“ oder „7h“ stehen nicht in der festen Liste, kommen aber mit übernommenen Fonds
      herein. Der Server rechnet sie; hier bekommen sie einen eigenen Knopf (siehe waehlen). */
   const taktBekannt = t => TAKTE.some(x => x[0] === t);
@@ -268,7 +262,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7]];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Versuche', 'bis 15.300', 'bis 61.380']];
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -471,8 +465,8 @@
         <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
           <input id="trZeit" type="range" min="20" max="${TIEF ? 900 : 300}" step="10" value="${TIEF ? 120 : 20}">
           <small class="hint" id="trZeitInfo"></small>
-          <small class="muted">Das ist die Obergrenze für das Verfeinern am Ende: Dort wird das Gitter über
-            alle Stellschrauben immer enger. Ist es schon vorher fein genug, hört die Suche früher auf. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
+          <small class="muted">Am Ende wird von zehn verschiedenen Voreinstellungen aus nachgeschärft. Dafür gilt
+            höchstens das <b>Zehnfache</b> dieser Zeit, nie mehr als 15 Minuten. Meist ist es viel früher fertig. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
             Einstellung, die näher am Optimum liegt; ab etwa zwei Minuten ist das Gitter feiner,
             als die Messung noch unterscheiden kann.</small></label>
         <label class="zeile" style="margin:8px 0 0">
@@ -1280,8 +1274,8 @@
     // über dem neuen Ergebnis.
     if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     if ($('#trAnalyseErgebnis')) $('#trAnalyseErgebnis').innerHTML = '';
-    balkenAn('#trErgebnis', `Das Training läuft – es rechnet mindestens ${zeitWort()} und `
-      + 'verdichtet bis dahin sein Gitter über alle Stellschrauben.');
+    balkenAn('#trErgebnis', `Das Training läuft – es sucht `
+      + 'und schärft danach von zehn Voreinstellungen aus nach.');
     try {
       const q = anfrage(false);
       const r = await api.post(q.pfad, q.body);
@@ -1318,7 +1312,7 @@
     if ($('#trFaecher')) $('#trFaecher').innerHTML = '';
     balkenAn('#trErgebnis', `Das Korb-Training läuft: ${T.papiere.length} Kursverläufe werden geholt `
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
-      + `gegeneinander an. Es rechnet mindestens ${zeitWort()} und verdichtet bis dahin.`);
+      + `gegeneinander an. Danach schärft es von zehn Voreinstellungen aus nach.`);
     try {
       const q = anfrage(false);
       const r = await api.post(q.pfad, q.body);
@@ -1983,7 +1977,12 @@
         <tr><td><b>Zusammen</b></td><td class="r"><b>${nf(0).format(summe('einstellungen'))}</b></td><td class="r"><b>${nf(0).format(summe('laeufe'))}</b></td></tr></table></div>
       <p class="muted" style="margin:8px 0 0">Ein Durchlauf spielt den Lernteil (${nf(0).format(takte)} Takte) oder eines seiner Drittel
         durch und trifft <b>in jedem Takt eine Entscheidung</b>. Die ${nf(0).format(a.bilder)} Kursbilder sind keine Rechnungen, sondern
-        die Marktlagen, die er dabei unterscheidet.${a.kandidaten && r.papiere ? ' Beim Korb gilt das für alle Papiere gemeinsam.' : ''}</p></div>` : ''}
+        die Marktlagen, die er dabei unterscheidet.${a.kandidaten && r.papiere ? ' Beim Korb gilt das für alle Papiere gemeinsam.' : ''}</p>
+      ${(a.startpunkte || []).length ? `<p style="margin:12px 0 4px"><b>Nachgeschärft von ${a.startpunkte.length} Voreinstellungen aus</b></p>
+      <div class="table-wrap"><table class="tbl eng"><tr><th>Ausgangspunkt</th><th class="r">Versuche</th><th class="r">Vorher</th><th class="r">Nachher</th></tr>
+        ${a.startpunkte.map(x => `<tr><td>${esc(x.name)}</td><td class="r">${nf(0).format(x.versuche)}</td><td class="r">${proz(x.vorher)}</td><td class="r">${proz(x.nachher)}</td></tr>`).join('')}</table></div>
+      <p class="muted" style="margin:6px 0 0">Die Prozente stammen aus dem <b>Lernteil</b>: der schlechtere Wert aus dem Ganzen und dem mittleren Drittel. Ob es
+        wirklich hilft, sagt nur der Prüfteil.</p>` : ''}</div>` : ''}
     <div class="probe-kopf" style="margin-top:12px">
       <b>Wie streng ausgewählt wurde</b>
       <p class="muted" style="margin:8px 0 0">Es sind <b>${nf(0).format(a.kandidaten)} Einstellungen</b>

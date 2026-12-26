@@ -77,6 +77,13 @@ public static class BoersenKorbLauf
         public double LernErtrag { get; set; }
         /// <summary>Die mitgeschobenen Tabellen: ab welchem Takt welche gilt.</summary>
         public (int Ab, BoersenQModell Modell)[] Modelle { get; set; } = [];
+        /// <summary>Dasselbe Papier mit anderem Raster und anderen Tabellen – so laufen mehrere Weiten gleichzeitig.</summary>
+        public KorbPapier Mit(BoersenGrundlage grund, (int Ab, BoersenQModell Modell)[] modelle, int pause)
+        {
+            var k = (KorbPapier)MemberwiseClone();
+            (k.Grund, k.Modelle, k.Pause) = (grund, modelle, pause);
+            return k;
+        }
     }
 
     /// <summary>Was ein Korblauf ergeben hat.</summary>

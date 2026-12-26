@@ -1162,9 +1162,12 @@ deployen, dann mergen.
 - **Stufenzahl** (Können `stufenwahl`, beide Trainings): „ausprobieren“ (1–8, `StufenKreuz`: Zahl × Verteilung × Notbremse)
   oder fest (`stufenZahlFest`). `stufenVergleich` zeigt je Zahl das beste Ergebnis im Lernteil.
 - **Reihenfolge der Suche** (seit 26.12.2026): Gedächtnis → Notbremse → großes Raster → Feinsuche → Stufenzahl →
-  Gewinnmitnahme × Kauffreude → Pause × Sturm × Haltedauer → Nachschärfen um den JETZIGEN Sieger → Auswahl → Prüfteil.
+  Gewinnmitnahme × Kauffreude → Pause × Sturm × Haltedauer → Nachschärfen von zehn Ausgangspunkten → Auswahl → Prüfteil.
   Ein Gedächtnis immer samt Weitblick vergleichen (`Zu(z)`). Im Korb gehören die Tabellen zur Stufenzahl der Zeile,
   und die Umschichtung wird am Ende mit der gefundenen Einstellung noch einmal verglichen.
+- **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
+  je 1.530 (Kauf) oder 6.138 (Tief) Versuche ohne Doppelte; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
+  `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB. Zeitgrenze: zehnmal die Rechenzeit, höchstens 15 Minuten.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus
