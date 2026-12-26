@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Massenabfertigung: das Kauf-Training im Automatik-Modus über jedes Wertpapier eines ganzen
+// Massenabfertigung: das Kauftraining im Automatik-Modus über jedes Wertpapier eines ganzen
 // Index laufen lassen und am Ende eine Rangliste ausgeben.
 //
 // ───── Warum das im Hintergrund läuft und nicht in der Anfrage ─────

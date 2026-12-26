@@ -1,15 +1,15 @@
 'use strict';
-/* Börsenspiel – Reiter „Faster“ (hieß zuerst „Schnelltrainer 2“, daher der Dateiname).
+/* Börsenspiel – Reiter „Tiefentraining“ (hieß zuerst „Schnelltrainer 2“, dann „Faster“; daher der Dateiname).
 
-   Vier nachlesbare Kaufregeln, 384 Vergleiche je Takt, im Auto-Modus auf 16 bis 50 Takten in
+   200 Kursbilder und 384 Vergleiche je Takt, im Auto-Modus auf 16 bis 50 Takten in
    einer wählbaren Spanne. Eingabe in Börsenstunden mit Komma oder in Minuten; zum Server gehen Stunden. Rechenkern: Services/Boerse/BoersenTrainer2.cs,
    Abruf: BoersenSpielTrainer2.cs, Messung: benchmarks/08-trainer2.
    Eigenes Modul, teilt mit training.js nur die Fortschrittsabfrage des Servers.
-   Der Reiter bleibt versteckt, bis der Server ihn kennt (kann('faster')). */
+   Der Reiter bleibt versteckt, bis der Server ihn kennt (kann('tiefentraining')). */
 (() => {
   const R = { symbol: null, name: null, auto: true, einheit: 'h', jahre: 2, broker: 't212', laeuft: false };
   const BROKER = [['t212', 'Trading 212 – günstigster'], ['ibkr', 'Interactive Brokers'], ['spiel', 'Gebühren aus dem Spiel']];
-  // Dieselbe Auswahl wie im Kauf-Training (JAHRE in training.js)
+  // Dieselbe Auswahl wie im Kauftraining (JAHRE in training.js)
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
     [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
   const p0 = x => nf(0).format(x ?? 0), p1 = x => nf(1, 1).format(x ?? 0), p2 = x => nf(2, 2).format(x ?? 0);
@@ -21,7 +21,7 @@
   const klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
 
   window.trainer2Anzeigen = v => {
-    const da = kann('faster');
+    const da = kann('tiefentraining');
     const reiter = $('#tabs [data-view="trainer2"]');
     if (reiter) reiter.hidden = !da;
     if (v !== 'trainer2') return;
@@ -34,9 +34,17 @@
     v.dataset.fertig = '1';
     v.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Faster</h2><span class="muted">384 Vergleiche je Takt</span></div>
-      <p class="muted" style="margin:0 0 14px">Probiert vier einfache Kaufregeln in vielen Einstellungen durch, prüft die beste
-        auf Kursen, die sie nie gesehen hat, und sagt dir, ob sie besser war als Glück.</p>
+      <div class="panel-head"><h2>Tiefentraining</h2><span class="muted">200 Kursbilder und 384 Vergleiche je Takt</span></div>
+      <p class="muted" style="margin:0 0 14px">Teilt jeden Moment in eines von 200 Kursbildern ein und lernt, nach
+        welchen es besser weiterging als üblich. Die beste Einstellung wird auf Kursen geprüft, die sie nie gesehen hat.
+        Es rechnet auf der zweiten CPU und kann neben dem Kauftraining laufen.</p>
+      <details style="margin:0 0 14px"><summary>Die vier Fragen hinter den 200 Kursbildern</summary>
+        <div class="table-wrap"><table class="tbl"><tr><th>Frage</th><th class="r">Stufen</th></tr>
+          <tr><td>Was tat der Kurs zuletzt? (sehr schwach bis sehr stark)</td><td class="r">5</td></tr>
+          <tr><td>Wie unruhig waren die letzten 20 Kerzen?</td><td class="r">4</td></tr>
+          <tr><td>Wo steht er zwischen Tief und Hoch des Rückblicks?</td><td class="r">5</td></tr>
+          <tr><td>Zeigt der große Trend auf- oder abwärts?</td><td class="r">2</td></tr>
+          <tr><td>5 × 4 × 5 × 2</td><td class="r"><b>200</b></td></tr></table></div></details>
       <form id="t2Form" autocomplete="off" onsubmit="return false">
         <div class="field"><span>1. Wertpapier</span>
           <div class="search-box" style="margin-bottom:6px">
@@ -81,9 +89,12 @@
           <div class="chips links" id="t2Broker">${BROKER.map(([w, n]) =>
             `<button type="button" class="chip" data-b="${w}">${esc(n)}</button>`).join('')}</div>
           <small class="hint" id="t2BrokerHinweis"></small></div>
-        <div class="btns"><button type="button" class="btn big" id="t2Start">Training starten</button></div>
+        <div class="btns"><button type="button" class="btn big" id="t2Start">Training starten</button>
+          <button type="button" class="btn ghost" id="t2Reihen">+ In die Warteschlange</button></div>
+        <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen Werten.</small>
       </form>
     </div>
+    <div id="t2Schlange"></div>
     <div id="t2Ergebnis"></div>`;
     $$('#t2Modus .chip').forEach(b => b.onclick = () => { R.auto = b.dataset.a === '1'; zeichnen(); });
     $$('#t2Jahre .chip').forEach(b => b.onclick = () => { R.jahre = +b.dataset.j; zeichnen(); });
@@ -98,6 +109,7 @@
     ['#t2Takt', '#t2Von', '#t2Bis', '#t2Anzahl'].forEach(id => { $(id).oninput = zeichnen; });
     $$('#t2Broker .chip').forEach(b => b.onclick = () => { R.broker = b.dataset.b; zeichnen(); });
     $('#t2Start').onclick = rechnen;
+    schlangeBauen();
     suchfeld();
     zeichnen();
   }
@@ -170,7 +182,7 @@
 
   /* Der Ladebalken fragt den Server, bei welchem Schritt er wirklich steht. */
   let uhr = null;
-  function balken() {
+  function balken(lauf) {
     const t0 = Date.now();
     $('#t2Ergebnis').innerHTML = `<div class="panel">
       <p id="t2Was" style="margin:0 0 8px">Kurse werden geholt …</p>
@@ -180,7 +192,7 @@
       <p id="t2Zeit" class="muted" style="margin:6px 0 0"></p></div>`;
     const tick = async () => {
       let s = null;
-      try { s = (await api.get('/api/agent/fortschritt'))?.stand; } catch { /* nur die Anzeige */ }
+      try { s = (await api.get('/api/agent/fortschritt?tief=' + lauf))?.stand; } catch { /* nur die Anzeige */ }
       const b = $('#t2Balken');
       if (!b || !R.laeuft) return;
       const lief = Math.round((Date.now() - t0) / 1000);
@@ -195,6 +207,29 @@
     uhr = setInterval(tick, 500);
   }
 
+  const anfrage = () => ({ symbol: R.symbol, topf: parseNum($('#t2Topf').value), einbruch: parseNum($('#t2Einbruch').value),
+    broker: R.broker, jahre: R.jahre, auto: R.auto,
+    ...(R.auto ? { anzahl: parseNum($('#t2Anzahl').value), von: lies('#t2Von'), bis: lies('#t2Bis') } : { takt: lies('#t2Takt') }) });
+
+  /// Warteschlange (warteschlange.js). Der Server rechnet zwei Läufe zugleich: Von Hand starten geht daneben.
+  function schlangeBauen() {
+    const schlange = window.warteschlange({
+      schluessel: 'bh-schlange-tief', ziel: $('#t2Schlange'), frei: () => true, sperren: () => {},
+      balken: e => '/api/agent/fortschritt?tief=' + e.id,
+      rechnen: e => api.post('/api/agent/trainer2', { lauf: e.id, ...e.anfrage }),
+      kurz: r => ({ gut: r.bestanden, text: `${r.bestanden ? 'Probe bestanden' : 'Nicht besser als Zufall'}: ${proz(r.pruefen.ertrag)}, gleich viel halten ${proz(r.gleich)}` }),
+      zeigen: r => { if (R.laeuft) toast('Bitte warten', 'Gerade läuft eine Rechnung von Hand.', 'err'); else zeigen(r); },
+    });
+    $('#t2Reihen').onclick = () => {
+      if (!R.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+      const fehler = eingabeFehler();
+      if (fehler) { toast('Takt prüfen', fehler, 'err'); return; }
+      const a = anfrage();
+      schlange.dazu({ name: R.name, anfrage: a, text: [a.auto ? `${p0(a.anzahl)} Takte von ${takte(a.von)} bis ${takte(a.bis)}` : `Takt ${takte(a.takt)}`,
+        `${nf(0, 1).format(a.jahre)} Jahre`, `Einbruch ${nf(0, 1).format(a.einbruch)} %`, BROKER.find(b => b[0] === a.broker)[1].split(' – ')[0]].join(' · ') });
+    };
+  }
+
   async function rechnen() {
     if (R.laeuft) return;
     if (!R.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
@@ -202,11 +237,10 @@
     if (fehler) { toast('Takt prüfen', fehler, 'err'); return; }
     R.laeuft = true;
     $('#t2Start').disabled = true;
-    balken();
+    const lauf = Math.random().toString(36).slice(2, 12) || 'a';   // eigener Balken je Lauf
+    balken(lauf);
     try {
-      const r = await api.post('/api/agent/trainer2', { symbol: R.symbol, topf: parseNum($('#t2Topf').value),
-        einbruch: parseNum($('#t2Einbruch').value), broker: R.broker, jahre: R.jahre, auto: R.auto,
-        ...(R.auto ? { anzahl: parseNum($('#t2Anzahl').value), von: lies('#t2Von'), bis: lies('#t2Bis') } : { takt: lies('#t2Takt') }) });
+      const r = await api.post('/api/agent/trainer2', { lauf, ...anfrage() });
       R.laeuft = false;
       zeigen(r);
     } catch (e) {
@@ -218,13 +252,9 @@
     }
   }
 
-  const zeit = (r, n = '') => (r.tageweise ? `${p0(r.rueck)} Börsentage${n}` : st(r.rueck));
-  const REGEL = {
-    Trend: r => `Kaufen, wenn der Kurs über seinem Durchschnitt der letzten ${zeit(r)} liegt; verkaufen, wenn er darunter fällt.`,
-    Schwung: r => `Kaufen, wenn der Kurs höher steht als vor ${zeit(r, 'n')}; verkaufen, wenn er tiefer steht.`,
-    Ausbruch: r => `Kaufen nahe dem Hoch der letzten ${zeit(r)}; verkaufen, wenn er in die untere Hälfte der Spanne fällt.`,
-    Rücksetzer: r => `Kaufen, wenn der Kurs deutlich unter seinen Durchschnitt der letzten ${zeit(r)} gefallen ist; verkaufen, sobald er ihn wieder erreicht.`,
-  };
+  const zeit = r => (r.tageweise ? `${p0(r.rueck)} Börsentage` : st(r.rueck));
+  /// Die drei Schwellen in Worten
+  const DEUTLICH = { 0: 'überhaupt', 0.5: 'etwas', 1: 'deutlich' };
 
   function zeigen(r) {
     const w = r.waehrung;
@@ -239,24 +269,36 @@
       <div class="panel-head"><h2>${esc(r.name || r.symbol)}: <span class="${r.bestanden ? 'pos' : 'neg'}">${
         r.bestanden ? 'Probe bestanden' : 'Nicht besser als Zufall'}</span></h2><span class="muted">${esc(r.symbol)}</span></div>
       <p style="margin:0 0 12px">${r.bestanden
-        ? 'Die beste Regel hat die Glücksprobe bestanden und war auch auf unbekannten Kursen besser als gleich viel zu halten. Das ist ein Hinweis, kein Beweis: Bei vielen geprüften Papieren besteht ab und zu eines aus Glück.'
-        : 'Die beste Regel sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Kauf-Training.'}</p>
+        ? 'Die beste Einstellung hat die Glücksprobe bestanden und war auch auf unbekannten Kursen besser als gleich viel zu halten. Das ist ein Hinweis, kein Beweis: Bei vielen geprüften Papieren besteht ab und zu eines aus Glück.'
+        : 'Die beste Einstellung sieht im Rückblick gut aus, hält der Prüfung aber nicht stand. <b>Handle nicht danach.</b> Sinnvoller ist „Bestand nach Risiko“ im Kauftraining.'}</p>
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Hinweis:</b> ${esc(r.hinweis)}</p>` : ''}
       <div class="probe-karten">
         ${karte('Gewählter Takt', takte(r.takt), `${R.einheit === 'min' ? st(r.takt) : p0(r.takt * 60) + ' min'} · ${wieOft}`)}
         ${karte('Vergleiche', p0(r.vergleiche), `und ${p0(r.proben)} Glücksproben`)}
         ${karte('Glück allein', p1(r.glueck) + ' %', 'so oft findet die Suche ebenso Gutes auf gemischten Kursen; gut wären höchstens 5 %')}
       </div>
-      <h3 class="probe-h3">Die beste Regel: ${esc(r.regel)}</h3>
-      <p style="margin:-4px 0 0">${REGEL[r.regel](r)} ${r.stopp ? `Notverkauf bei ${p0(r.stopp)} % Verlust.` : 'Ohne Notverkauf.'}
+      <h3 class="probe-h3">Die beste Einstellung</h3>
+      <p style="margin:-4px 0 0">Rückblick ${zeit(r)}. Gekauft wird, wenn ein Kursbild ${DEUTLICH[r.schwelle]} besser war als üblich, verkauft, wenn es
+        ${DEUTLICH[r.schwelle]} schlechter war. ${r.stopp ? `Notverkauf bei ${p0(r.stopp)} % Verlust.` : 'Ohne Notverkauf.'}
         Je Kauf derzeit etwa ${money(r.order, w)}.</p>
+
+      <h3 class="probe-h3">Die Kursbilder</h3>
+      <p style="margin:-4px 0 8px"><b>Zuletzt:</b> ${esc(r.jetzt.text)}. Nach der Tabelle: <b>${esc(r.jetzt.rat)}</b>${r.bestanden ? '' : ', aber die Tabelle hat die Probe nicht bestanden'}.
+        ${p0(r.gesehen)} von ${p0(r.bilder)} Kursbildern kamen im Lernteil vor.</p>
+      <div class="table-wrap"><table class="tbl">
+        <tr><th>Beste und schlechteste Kursbilder</th><th class="r">Kerzen</th><th class="r">danach im Schnitt</th><th class="r">Note</th></tr>
+        ${[...r.beste, ...[...r.schlechteste].reverse()].map(b => `<tr><td>${esc(b.text)}</td><td class="r">${p0(b.kerzen)}</td>
+          <td class="r ${klasse(b.danach)}">${b.danach >= 0 ? '+' : ''}${p2(b.danach)} %</td><td class="r ${klasse(b.note)}">${b.note >= 0 ? '+' : ''}${p1(b.note)}</td></tr>`).join('')}
+      </table></div>
+      <small class="hint" style="display:block;margin-top:8px">„Danach“ meint den nächsten Takt. Die Note vergleicht mit dem Üblichen;
+        seltene Kursbilder lehnen sich an ähnliche an. Bilder unter zehn Kerzen fehlen hier.</small>
 
       <h3 class="probe-h3">Auf unbekannten Kursen</h3>
       <p class="muted" style="margin:-6px 0 8px">${dt(r.grenze, false)} bis ${dt(r.bis, false)}, mit Kosten, ohne Dividenden${r.fremd ? ' und ohne Wechselkursschwankung' : ''}.
         Gesucht wurde nur vom ${dt(r.von, false)} bis dahin, dort waren es ${proz(r.lernen.ertrag)}.</p>
       <div class="table-wrap"><table class="tbl">
         <tr><th></th><th class="r">Ertrag</th><th class="r">größter Einbruch</th><th class="r">investiert</th><th class="r">Handel</th></tr>
-        ${zeile('Faster', r.pruefen, true)}
+        ${zeile('Tiefentraining', r.pruefen, true)}
         ${zeile('Gleich viel einfach halten', { ertrag: r.gleich, investiert: r.pruefen.investiert })}
         ${zeile('Alles halten', { ...r.halten, investiert: 100 })}
       </table></div>

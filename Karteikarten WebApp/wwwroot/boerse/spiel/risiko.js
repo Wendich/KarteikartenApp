@@ -1,5 +1,5 @@
 'use strict';
-/* Börsenspiel – „Bestand nach Risiko“ im Reiter Kauf-Training.
+/* Börsenspiel – „Bestand nach Risiko“ im Reiter Kauftraining.
 
    Fragt nicht, WANN gekauft werden soll, sondern WIE VIEL man halten kann, ohne mehr als den
    genannten Einbruch zu riskieren. Rechenregeln: Services/Boerse/BoersenRisiko.cs, Abruf:

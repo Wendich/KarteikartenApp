@@ -1,5 +1,5 @@
 'use strict';
-/* Börsenspiel – Reiter „Kauf-Training“: der einfache Modus des KI-Agenten.
+/* Börsenspiel – Reiter „Kauftraining“: der einfache Modus des KI-Agenten.
    Sechs Felder, ein Knopf – die Einstellungen des Q-Lerners sucht der Server selbst
    (Services/Boerse/BoersenSpielTraining.cs) und prüft sie auf einem Abschnitt, den die
    Auswahl nicht gesehen hat.
@@ -103,7 +103,7 @@
         if (b) b.style.width = `${Math.max(2, st.prozent)}%`;
         const w = $('#fbWas');
         // Den Abschnitt nur davorsetzen, wenn er nicht dasselbe sagt wie der Schritt – sonst stand
-        // hier „Kauf-Training: Kauf-Training“.
+        // hier „Kauftraining: Kauftraining“.
         if (w) w.textContent = st.was && st.was !== st.abschnitt
           ? `${st.abschnitt}: ${st.was}` : (st.abschnitt || st.was || '');
         zeit.textContent = `Schritt ${st.schritt} von ${st.gesamt}`
@@ -229,7 +229,7 @@
     ziel.dataset.fertig = '1';
     ziel.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Kauf-Training</h2>
+      <div class="panel-head"><h2>Kauftraining</h2>
         <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – fünf Felder, den Rest sucht das Programm</span></div>
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
         <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
@@ -380,6 +380,12 @@
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
         </div>
+        <div class="btns">
+          <button type="button" class="btn ghost small" id="trReihen">+ Training in die Warteschlange</button>
+          ${kann('automatik') ? '<button type="button" class="btn ghost small" id="trReihenAuto">+ Automatik in die Warteschlange</button>' : ''}
+        </div>
+        <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
+          Werten. Die mehrfache rückwirkende Prüfung aus Feld 10 läuft dort nicht mit.</small>
         <div class="row2">
           <label class="field"><span>Stufenzahl</span>
             <input id="trStufen" type="number" min="1" max="8" step="1" value="4">
@@ -452,6 +458,7 @@
           Analyse ohnehin mit; vorher gefragt, kannst du die Werte aber noch ändern.</small>` : ''}
       </form>
     </div>
+    <div id="trSchlange"></div>
     <div id="trAnalyseErgebnis"></div>
     <div id="trFaecher"></div>
     <div id="trErgebnis"></div>
@@ -552,6 +559,9 @@
     pauseFeld();
     $('#trStart2').onclick = starten;
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
+    schlangeBauen();
+    $('#trReihen').onclick = () => anstellen(false);
+    if ($('#trReihenAuto')) $('#trReihenAuto').onclick = () => anstellen(true);
     if ($('#trTakteSuchen')) $('#trTakteSuchen').onchange = waehlen;
     if ($('#trAnalyse')) $('#trAnalyse').onclick = analysieren;
     vorlagenVerdrahten();
@@ -607,7 +617,7 @@
           bis: r ? vDatum(r.bis) : heute,
           symbol: erstes()?.symbol, symbolName: erstes()?.name,
           symbole: T.papiere.map(x => x.symbol),
-          notiz: r ? `Kauf-Training ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
+          notiz: r ? `Kauftraining ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
             + `nur halten ${proz(r.pruefung.haltenErtrag)}` : null,
         };
       },
@@ -660,7 +670,7 @@
   /* ───────── Der letzte Stand überlebt das Neuladen ─────────
 
      Bis zum 25.12.2026 stand nach jedem F5 wieder Solana im Feld, und alle eingetragenen Papiere
-     waren weg. Das ist beim Kauf-Training besonders ärgerlich: Ein Korb aus fünf Papieren ist
+     waren weg. Das ist beim Kauftraining besonders ärgerlich: Ein Korb aus fünf Papieren ist
      Tipparbeit, und das Neuladen passiert schon deshalb oft, weil ein langer Lauf abgebrochen ist.
 
      Gemerkt wird im Browser (localStorage), nicht im Spielstand: Es ist eine Arbeitsnotiz dieses
@@ -707,7 +717,7 @@
     }
     /* ── Einmalige Umstellung auf die neue Vorgabe (25.12.2026) ──
        Takt und Zeitraum werden aus einem alten Stand NICHT übernommen. Sonst bekäme niemand die
-       neue Vorgabe zu sehen, der das Kauf-Training schon einmal benutzt hat – und das sind
+       neue Vorgabe zu sehen, der das Kauftraining schon einmal benutzt hat – und das sind
        genau die, bei denen bisher 2 Jahre im Tagestakt stand und deshalb weniger als eine
        Beobachtung je Marktlage herauskam. Die Wertpapierauswahl und alle übrigen Felder bleiben
        erhalten; nur diese zwei werden einmal zurückgesetzt. Danach merkt sich der Stand sie
@@ -763,7 +773,7 @@
     // Die Automatik gibt es auch für den Korb. Dort kostet sie mehr, weil in jeder Rasterzeile
     // zusätzlich die vier Umschichtungen antreten – deshalb der deutlichere Hinweis.
     if ($('#trAuto')) {
-      $('#trAuto').disabled = !erstes();
+      $('#trAuto').disabled = !erstes() || T.laeuft;
       $('#trAuto').textContent = mehrere()
         ? 'Automatik: alles durchprobieren (Korb)'
         : 'Automatik: alles durchprobieren';
@@ -823,7 +833,7 @@
      dem Server (Services/Boerse/BoersenKursAnalyse.cs) und nur auf dem Lernteil; der Prüfteil
      bleibt ungesehen, sonst wäre seine Zahl nichts mehr wert. */
   async function analysieren() {
-    if (T.laeuft) return;
+    if (belegt()) return;
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     T.laeuft = true;
     $('#trAnalyse').disabled = true;
@@ -926,7 +936,7 @@
   /// was herauskam – und die Siegereinstellung ins Formular geschrieben, damit man sie von Hand
   /// nachrechnen, verändern oder übernehmen kann.
   async function automatik() {
-    if (T.laeuft) return;
+    if (belegt()) return;
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const korb = mehrere();
     const takteSuchen = !korb && !!($('#trTakteSuchen') && $('#trTakteSuchen').checked);
@@ -951,21 +961,8 @@
           : 'Die Automatik läuft – rund hundert Einstellungen werden auf dem Lernteil durchgespielt, '
             + 'danach das eigentliche Training mit der besten davon.');
     try {
-      const r = korb
-        ? await api.post('/api/agent/korbautomatik', {
-            symbole: T.papiere.map(x => x.symbol), jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-            start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
-            rechenzeit: rechenzeit(),
-        stufen: stufenWert(), rasterWeite: rasterWert(),
-        jagd: jagdAn(), jagdZiel: jagdZiel(),
-          })
-        : await api.post('/api/agent/automatik', {
-            symbol: erstes().symbol, jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt, takte: takteSuchen,
-            start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
-            rechenzeit: rechenzeit(),
-        stufen: stufenWert(), rasterWeite: rasterWert(),
-        jagd: jagdAn(), jagdZiel: jagdZiel(),
-          });
+      const q = anfrage(true);
+      const r = await api.post(q.pfad, q.body);
       if (korb) { T.korb = r.training; korbZeigen(r.training); }
       else { T.ergebnis = r.training; zeigen(r.training); }
       zumErgebnis();
@@ -1112,8 +1109,69 @@
     </div>`;
   }
 
+  /// Was die Felder gerade sagen, als fertige Anfrage – für die Knöpfe und für die Warteschlange.
+  function anfrage(auto) {
+    const korb = mehrere();
+    const body = {
+      ...(korb ? { symbole: T.papiere.map(x => x.symbol) } : { symbol: erstes().symbol }),
+      jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
+      start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
+      rechenzeit: rechenzeit(), stufen: stufenWert(), rasterWeite: rasterWert(),
+      jagd: jagdAn(), jagdZiel: jagdZiel(),
+    };
+    if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
+    else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),
+      verkaufAnteil: parseNum($('#trVerkaufAnteil').value), pause: pauseWert(), kauffreude: kaufFreude() });
+    return { korb, auto, body, pfad: '/api/agent/' + (korb ? 'korb' : '') + (auto ? 'automatik' : 'training'),
+      // Was der Verlauf aus dem Formular braucht – bis die Schlange drankommt, steht dort längst etwas anderes.
+      form: { jahre: T.jahre, charakter: T.charakter, pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
+        pauseEigen: Math.max(0, Math.round(parseNum($('#trPause')?.value) || 0)) } };
+  }
+
+  /* ───────── Warteschlange (warteschlange.js) ───────── */
+  let schlange = null, ausSchlange = false;
+  /// Läuft schon etwas? Sagt es dann auch, statt den Knopf wortlos zu übergehen.
+  function belegt() {
+    if (T.laeuft) toast('Es läuft schon eine Rechnung', ausSchlange ? 'Die Warteschlange rechnet gerade. Neue Läufe bitte hinten anstellen.' : 'Bitte warten, bis sie fertig ist.', 'err');
+    return T.laeuft;
+  }
+  function schlangeBauen() {
+    if (!window.warteschlange) return;
+    schlange = window.warteschlange({
+      schluessel: 'bh-schlange-kauf', ziel: $('#trSchlange'),
+      frei: () => !T.laeuft,
+      sperren: an => { T.laeuft = ausSchlange = an; $('#trStart2').disabled = an; if ($('#trAuto')) $('#trAuto').disabled = an || !erstes(); },
+      balken: () => '/api/agent/fortschritt',
+      rechnen: async e => {
+        const q = e.anfrage, r = await api.post(q.pfad, q.body);
+        verlaufMerken(q.auto ? r.training : r, q.korb, q.auto, q.form);
+        return r;
+      },
+      kurz: r => {
+        const t = r.training || r;
+        return { gut: t.pruefung.ertrag > t.pruefung.haltenErtrag, text: `Prüfteil ${proz(t.pruefung.ertrag)}, nur halten ${proz(t.pruefung.haltenErtrag)}` };
+      },
+      zeigen: (r, e) => {
+        if (T.laeuft && !ausSchlange) { toast('Bitte warten', 'Gerade läuft eine Rechnung von Hand.', 'err'); return; }
+        const t = r.training || r;
+        ['#trFaecher', '#trAnalyseErgebnis'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
+        if (e.anfrage.korb) { T.korb = t; korbZeigen(t); } else { T.ergebnis = t; zeigen(t); }
+        if (r.automatik) $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik));
+        zumErgebnis();
+      },
+    });
+  }
+  function anstellen(auto) {
+    if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    const q = anfrage(auto), b = q.body;
+    const takt = q.auto && b.takte ? 'Takt wird gesucht' : 'Takt ' + ((TAKTE.find(x => x[0] === b.takt) || [])[1] || taktName(b.takt));
+    schlange.dazu({ name: T.papiere.map(x => x.name).join(', '), anfrage: q,
+      text: [auto ? 'Automatik' : 'Training', takt, `${nf(0, 1).format(b.jahre)} Jahre`, `${b.stufen} Stufen`,
+        ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`])].join(' · ') });
+  }
+
   async function starten() {
-    if (T.laeuft) return false;
+    if (belegt()) return false;
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return false; }
     if (mehrere()) return await korbStarten();
     T.laeuft = true;
@@ -1126,17 +1184,8 @@
     balkenAn('#trErgebnis', `Das Training läuft – es rechnet mindestens ${zeitWort()} und `
       + 'verdichtet bis dahin sein Gitter über alle Stellschrauben.');
     try {
-      const r = await api.post('/api/agent/training', {
-        symbol: erstes().symbol, jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-        start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
-        verlust: parseNum($('#trVerlust').value),
-        verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
-        pause: pauseWert(),
-        kauffreude: kaufFreude(),
-        rechenzeit: rechenzeit(),
-        stufen: stufenWert(), rasterWeite: rasterWert(),
-        jagd: jagdAn(), jagdZiel: jagdZiel(),
-      });
+      const q = anfrage(false);
+      const r = await api.post(q.pfad, q.body);
       T.ergebnis = r;
       zeigen(r);
       zumErgebnis();
@@ -1172,18 +1221,8 @@
       + 'und ausgemessen, jedes Papier bekommt seinen Lerner, danach treten vier Umschichtungs-Regeln '
       + `gegeneinander an. Es rechnet mindestens ${zeitWort()} und verdichtet bis dahin.`);
     try {
-      const r = await api.post('/api/agent/korbtraining', {
-        symbole: T.papiere.map(x => x.symbol),
-        jahre: T.jahre, charakter: T.charakter, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-        start: parseNum($('#trStart').value), einsatz: parseNum($('#trStart').value),
-        verlust: parseNum($('#trVerlust').value),
-        verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
-        pause: pauseWert(),
-        kauffreude: kaufFreude(),
-        rechenzeit: rechenzeit(),
-        stufen: stufenWert(), rasterWeite: rasterWert(),
-        jagd: jagdAn(), jagdZiel: jagdZiel(),
-      });
+      const q = anfrage(false);
+      const r = await api.post(q.pfad, q.body);
       T.korb = r;
       korbZeigen(r);
       zumErgebnis();
@@ -2377,7 +2416,7 @@
 
   async function weiterTraining() {
     const r = T.ergebnis;
-    if (!r || T.laeuft) return;
+    if (!r || belegt()) return;
     T.laeuft = true;
     if ($('#trWeiter')) $('#trWeiter').disabled = true;
     $('#trAnalyseErgebnis').innerHTML = `<div class="panel"><p class="muted">Mehrmals rückwirkend trainieren:
@@ -2415,7 +2454,7 @@
      klein – beide Reihen zusammen zeigen schon, ob eine der zwei Zahlen das Urteil trägt. */
   async function weiterFaecher() {
     const r = T.ergebnis;
-    if (!r || T.laeuft) return;
+    if (!r || belegt()) return;
     const fGew = weiterZahl('#trWeiterFenster', 4, 2, 6);
     const rGew = weiterZahl('#trWeiterRunden', 2, 1, 4);
     const plan = [];
@@ -2718,7 +2757,8 @@
 
   /* Ein fertiges Ergebnis in den Verlauf legen. Gerechnet wird hier nichts: Es werden genau die
      Zahlen festgehalten, die oben im Ergebnis stehen. */
-  function verlaufMerken(r, korb, auto) {
+  /// @param form Formularwerte von damals, wenn die Rechnung aus der Warteschlange kommt
+  function verlaufMerken(r, korb, auto, form = anfrage(!!auto).form) {
     if (!r || !r.pruefung || !r.lern) return;
     verlauf.push({
       ts: Math.floor(Date.now() / 1000),
@@ -2726,7 +2766,7 @@
       auto: !!auto,
       papiere: (korb ? r.papiere : [{ symbol: r.symbol, name: r.name }])
         .map(x => ({ symbol: x.symbol, name: x.name || x.symbol })),
-      takt: r.takt, taktName: r.taktName, jahre: T.jahre, charakter: T.charakter,
+      takt: r.takt, taktName: r.taktName, jahre: form.jahre, charakter: form.charakter,
       von: r.von, bis: r.bis, waehrung: r.waehrung,
       start: r.start,
       // „Einsatz“ meint im Korb schon die Summe für alle Papiere, im Einzel-Training den Betrag je
@@ -2734,8 +2774,7 @@
       imMarkt: korb ? r.einsatz : r.einsatz * r.stufen,
       verlust: r.verlust, verkaufAnteil: r.verkaufAnteil,
       kaufFreude: r.kaufFreude ?? 0,
-      pauseArt: $('#trPauseArt') ? $('#trPauseArt').value : '0',
-      pauseEigen: Math.max(0, Math.round(parseNum($('#trPause')?.value) || 0)),
+      pauseArt: form.pauseArt, pauseEigen: form.pauseEigen,
       einstellung: r.gewaehlt?.name || '',
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
       pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
@@ -2844,7 +2883,7 @@
     $('#trVerlaufCsv').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + verlaufCsv()], { type: 'text/csv' }));
-      a.download = 'kauf-training-verlauf.csv';
+      a.download = 'kauftraining-verlauf.csv';
       a.click();
       URL.revokeObjectURL(a.href);
     };
@@ -2946,7 +2985,7 @@
 
   /* Ein Fonds aus einem feinen Takt in einen kaufbaren verwandeln – in einem Klick.
 
-     Warum es das gibt: Das Kauf-Training probiert die Takte selbst durch und wählt den
+     Warum es das gibt: Das Kauftraining probiert die Takte selbst durch und wählt den
      ertragreichsten. Das sind fast immer die feinen, weil dort mehr Bewegung drin ist. Gekauft
      werden kann ein Fonds aber nur, wenn sein Takt zu dem passt, in dem die Agenten laufen – sonst
      hieße ein Lernfenster von 2400 Stunden-Takten plötzlich 2400 Börsentage. Die Automatik baute

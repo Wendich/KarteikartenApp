@@ -62,6 +62,9 @@ public sealed partial class BoersenSpiel
         };
     }
 
+    /// <summary>Immer nur eine Auto-Suche zugleich, damit die Website daneben flüssig bleibt.</summary>
+    private static readonly SemaphoreSlim SparplanSperre = new(1, 1);
+
     /// <summary>
     /// Rückblick auf alten Kursen: Sparplan mit Grenzen gegen denselben Sparplan ohne. Mit „auto“ sucht der
     /// Server die Grenzen selbst und vergleicht nur auf dem letzten Drittel, das die Suche nie gesehen hat.
@@ -114,7 +117,7 @@ public sealed partial class BoersenSpiel
         if (auto)
         {
             const int proben = 300;
-            await Trainer2Sperre.WaitAsync();
+            await SparplanSperre.WaitAsync();
             try
             {
                 BoersenFortschritt.Starten(nutzer, proben + 1, "Sparplan", "Grenzen suchen und auf Glück prüfen");
@@ -122,7 +125,7 @@ public sealed partial class BoersenSpiel
                     Math.Clamp(Environment.ProcessorCount / 4, 1, 48), () => BoersenFortschritt.Schritt(nutzer, "Grenzen suchen und auf Glück prüfen")));
                 (grenzen, glueck, von) = ([.. f.Grenzen], f.Glueck, f.Grenze);
             }
-            finally { Trainer2Sperre.Release(); }
+            finally { SparplanSperre.Release(); }
         }
 
         var passt = BoersenSparGrenzen.Zusammen(k, grenzen, alle);

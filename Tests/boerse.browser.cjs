@@ -232,11 +232,12 @@ const assert = require('node:assert/strict');
             { data: { symbol: 'SAP.DE', art: 'risiko', topf: 10000, einbruch: 20, amount: 10000, maxSteps: 1, mode: 'ask', active: true } });
         assert.ok(ra.ok(), 'Risiko-Agent anlegen: ' + await ra.text());
 
-        // Faster: 384 Vergleiche bei eigenem Takt mit Komma, 16-mal so viele im Auto-Modus.
+        // Tiefentraining: 200 Kursbilder, 384 Vergleiche bei eigenem Takt mit Komma, 16-mal so viele im Auto-Modus.
         const t2 = async d => (await p.request.post(base + '/boerse/api/agent/trainer2',
             { data: { symbol: 'SAP.DE', topf: 10000, einbruch: 20, broker: 't212', ...d }, timeout: 120000 })).json();
         assert.equal((await t2({ auto: false, takt: 2.5 })).vergleiche, 384);
-        assert.equal((await t2({ auto: true })).vergleiche, 6144);
+        const zwei = await Promise.all([t2({ auto: true, lauf: 'a1' }), t2({ auto: true, lauf: 'b2' })]);
+        for (const z of zwei) { assert.equal(z.vergleiche, 6144); assert.equal(z.bilder, 200); assert.ok(z.jetzt.text); }
         assert.equal((await t2({ auto: true, anzahl: 50, von: 1.5, bis: 12.25 })).vergleiche, 19200);
         assert.equal((await t2({ auto: true, jahre: 5 })).tageweise, true);
         assert.ok((await t2({ auto: false, takt: 2.5, jahre: 3 })).error, 'Stundentakt über 3 Jahre abgelehnt.');

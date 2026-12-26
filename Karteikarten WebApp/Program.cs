@@ -1647,10 +1647,10 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Bestand nach Risiko: wie viel halten statt wann kaufen (Services/Boerse/BoersenSpielRisiko.cs)
     boerse.MapPost("/agent/risiko", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.RisikoAsync(n, await BoerseDaten(c))));
-    // Faster (früher Schnelltrainer 2): 384 Vergleiche je Takt samt Glücksprobe (Services/Boerse/BoersenSpielTrainer2.cs)
+    // Tiefentraining (früher Faster): 200 Kursbilder und 384 Vergleiche je Takt samt Glücksprobe (Services/Boerse/BoersenSpielTrainer2.cs)
     boerse.MapPost("/agent/trainer2", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await s.Trainer2Async(n, await BoerseDaten(c))));
-    // Kauf-Training: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
+    // Kauftraining: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
     // Kurs-Analyse: leitet aus dem Kursverlauf Startwerte ab (Services/Boerse/BoersenKursAnalyse.cs)
     boerse.MapPost("/agent/kursanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));
@@ -1665,7 +1665,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, async n =>
         {
             await Task.CompletedTask;
-            return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(n) };
+            return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(
+                c.Request.Query["tief"].ToString() is { Length: > 0 } lauf ? Karteikarten_WebApp.Services.Boerse.BoersenSpiel.TiefSchluessel(n, lauf) : n) };
         }));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));

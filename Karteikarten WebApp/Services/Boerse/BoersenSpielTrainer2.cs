@@ -2,15 +2,19 @@ using System.Text.Json.Nodes;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// „Faster“ (früher Schnelltrainer 2): Kurse holen, Brokerkosten einsetzen, rechnen lassen, Urteil schreiben.
+// Tiefentraining (früher Schnelltrainer 2, dann Faster): Kurse holen, Brokerkosten einsetzen, rechnen lassen, Urteil schreiben.
 // Die Regeln und ihre Begründung stehen in BoersenTrainer2.cs, die Oberfläche in trainer2.js.
 public sealed partial class BoersenSpiel
 {
     /// <summary>Halbe Spanne zwischen Kauf- und Verkaufskurs je Order – vorsichtig angenommen; im DAX auf Xetra sind es eher 0,025 %.</summary>
     private const double Trainer2Spanne = .0005;
     private const int Trainer2Proben = 400;
-    /// <summary>Immer nur eine Suche zugleich, damit die Website daneben flüssig bleibt.</summary>
-    private static readonly SemaphoreSlim Trainer2Sperre = new(1, 1);
+    /// <summary>Zwei Suchen dürfen gleichzeitig laufen; sie teilen sich die Threads aus <see cref="BoersenTiefKerne"/>.</summary>
+    private static readonly SemaphoreSlim Trainer2Sperre = new(2, 2);
+
+    /// <summary>Eigener Fortschritt je Lauf, damit sich zwei Läufe und das Kauftraining nicht den Balken überschreiben.</summary>
+    internal static string TiefSchluessel(string nutzer, string? lauf) =>
+        nutzer + "|tief|" + (lauf is { Length: > 0 and <= 16 } && lauf.All(char.IsAsciiLetterOrDigit) ? lauf : "");
 
     public async Task<object> Trainer2Async(string nutzer, JsonObject d)
     {
@@ -39,7 +43,15 @@ public sealed partial class BoersenSpiel
         }
         var broker = Text(d, "broker") is "t212" or "ibkr" ? Text(d, "broker")! : "spiel";
 
-        BoersenFortschritt.Starten(nutzer, 1, "Faster", "Kurse holen");
+        var balken = TiefSchluessel(nutzer, Text(d, "lauf"));
+        BoersenFortschritt.Starten(balken, 1, "Tiefentraining", "Kurse holen");
+        try { return await TiefRechnenAsync(s, sym, topf, einbruch, auto, takt, jahre, takte, broker, balken); }
+        finally { BoersenFortschritt.Fertig(balken); }
+    }
+
+    private static async Task<object> TiefRechnenAsync(BoersenStand s, string sym, double topf, double einbruch, bool auto, double takt,
+        double jahre, double[] takte, string broker, string balken)
+    {
         // Der Kursdienst gibt Stundenkerzen gut 700 Tage zurück, Viertelstundenkerzen nur 55, Tageskerzen
         // beliebig weit. Über zwei Jahre laufen deshalb ALLE Takte auf Tageskerzen, unter einer Stunde alle
         // auf Viertelstundenkerzen – sonst wären sie nicht vergleichbar.
@@ -100,15 +112,16 @@ public sealed partial class BoersenSpiel
         };
 
         var kerzenJahr = k.Count / ((k[^1].Ts - k[0].Ts) / 31_557_600);
-        BoersenFortschritt.Schritt(nutzer, "Warten, bis eine andere Rechnung fertig ist");
+        BoersenFortschritt.Schritt(balken, "Warten, bis eines der zwei laufenden Trainings fertig ist");
         await Trainer2Sperre.WaitAsync();
         BoersenTrainer2.Ergebnis r;
         try
         {
-            BoersenFortschritt.Starten(nutzer, takte.Length + Trainer2Proben, "Faster", "Einstellungen vergleichen");
-            r = await Task.Run(() => BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, rueckblicke, jeStunde,
+            BoersenFortschritt.Starten(balken, takte.Length + Trainer2Proben, "Tiefentraining", "Einstellungen vergleichen");
+            var planer = BoersenTiefKerne.Planer;
+            r = await Task.Factory.StartNew(() => BoersenTrainer2.Suchen([.. k.Select(x => x.Open)], [.. k.Select(x => x.Close)], takte, rueckblicke, jeStunde,
                 kerzenJahr, JeTag(k), topf, einbruch / 100, kosten, Trainer2Proben,
-                Math.Clamp(Environment.ProcessorCount / 4, 1, 48), was => BoersenFortschritt.Schritt(nutzer, was)));
+                planer.Faeden, was => BoersenFortschritt.Schritt(balken, was), planer), CancellationToken.None, TaskCreationOptions.None, planer);
         }
         finally { Trainer2Sperre.Release(); }
 
@@ -116,6 +129,16 @@ public sealed partial class BoersenSpiel
         var bestanden = r.Glueck <= .05 && r.Pruefen.Ertrag > r.GleichErtrag && r.Pruefen.Handel > 0;
         var rueck = tageweise ? rueckblicke[r.E.Rueck] : rueckblicke[r.E.Rueck] / jeStunde;
         object L(BoersenTrainer2.Lauf l) => new { ertrag = l.Ertrag, einbruch = l.Einbruch, handel = l.Handel, gebuehren = l.Gebuehren, investiert = l.Investiert };
+
+        // Die Kursbilder der besten Einstellung: das von jetzt und die mit den besten und schlechtesten Noten.
+        // Bilder mit weniger als zehn Kerzen sagen nichts und bleiben in der Liste weg.
+        object B(BoersenTrainer2.BildNote b) => new
+        {
+            text = string.Join(", ", BoersenTrainer2.Zerlegen(b.Bild).Select((x, i) => BoersenTrainer2.Antworten[i][x])),
+            note = b.Note, kerzen = b.Kerzen, danach = b.Danach,
+            rat = b.Note > r.E.Schwelle ? "kaufen" : b.Note < -r.E.Schwelle ? "verkaufen" : "abwarten",
+        };
+        var haeufig = r.Tabelle.Where(b => b.Kerzen >= 10).OrderByDescending(b => b.Note).ToArray();
 
         // Was ein Takt an Bewegung hergibt und was einmal Kaufen und Verkaufen davon wegnimmt
         var sigma = Math.Sqrt(k.Zip(k.Skip(1), (a, b) => Math.Pow(Math.Clamp(Math.Log(b.Close / a.Close), -.2, .2), 2)).Average()) * Math.Sqrt(jeStunde);
@@ -133,7 +156,9 @@ public sealed partial class BoersenSpiel
         {
             symbol = sym, name = meta.Name, waehrung = s.Settings.Currency, topf, einbruch, auto, fein, tageweise, jahre, hinweis, broker, fremd, bestanden,
             vergleiche = r.Vergleiche, proben = r.Proben, glueck = r.Glueck * 100, zeitpunkte = r.Zeitpunkte * 100,
-            takt = r.E.Takt, stundenTag, regel = BoersenTrainer2.Regeln[r.E.Regel], rueck,
+            takt = r.E.Takt, stundenTag, rueck, vorsicht = BoersenTrainer2.Vorsichten[r.E.Vorsicht],
+            bilder = BoersenTrainer2.Bilder, gesehen = r.Tabelle.Count(b => b.Kerzen > 0), jetzt = B(r.Tabelle[r.Jetzt]),
+            beste = haeufig.Where(b => b.Note > 0).Take(4).Select(B), schlechteste = haeufig.Reverse().Where(b => b.Note < 0).Take(4).Select(B),
             schwelle = r.E.Schwelle, stopp = r.E.Stopp * 100, order,
             von = k[r.Von].Ts, grenze = k[r.Grenze].Ts, bis = k[r.Bis - 1].Ts,
             lernen = L(r.Lernen), pruefen = L(r.Pruefen),

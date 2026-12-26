@@ -2,7 +2,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 // Kurs-Analyse: Was sagt der Kursverlauf eines Wertpapiers über die Einstellungen, mit denen man es
 // bearbeiten sollte? Gegenstück in der Oberfläche: der Kasten „Was die Kurse sagen“ im Reiter
-// „Kauf-Training“ (wwwroot/boerse/spiel/training.js).
+// „Kauftraining“ (wwwroot/boerse/spiel/training.js).
 //
 // ───── Was hier gemessen wird – und warum gerade das ─────
 // Aus der Vergangenheit lässt sich die *Rendite* nicht ableiten; wer das versucht, rechnet sich nur
@@ -230,7 +230,7 @@ public static class BoersenKursAnalyse
         // Verlustgrenze: hinter die gewöhnliche Gegenbewegung, aber nicht ins Nirgendwo.
         var verlust = Runden(Math.Clamp(dip90, 3, 60), dip90 < 12 ? 0.5 : 1);
         // Lernfenster: so weit zurück, wie die Schwankung noch zur heutigen passt – begrenzt auf den
-        // Bereich, in dem das Kauf-Training ohnehin Kurse vorhält.
+        // Bereich, in dem das Kauftraining ohnehin Kurse vorhält.
         var (unten, oben) = takt.Tagesliste ? (80, 500) : (400, 3000);
         var lernfenster = (int)Math.Round(Math.Clamp(regime, unten, oben) / (takt.Tagesliste ? 10.0 : 100.0))
             * (takt.Tagesliste ? 10 : 100);
@@ -265,7 +265,7 @@ public static class BoersenKursAnalyse
             // gar nicht gab.
             regime > oben
                 ? $"Die Schwankung passt über den ganzen angeschauten Abschnitt ({regime} Takte) zur heutigen – "
-                    + $"ein Phasenwechsel ist nicht zu sehen. Mehr als {oben} Takte lernt das Kauf-Training "
+                    + $"ein Phasenwechsel ist nicht zu sehen. Mehr als {oben} Takte lernt das Kauftraining "
                     + $"nicht, deshalb das Lernfenster {lernfenster} mit {episoden} Durchgängen."
                 : regime < unten
                     ? $"Schon {regime} Takte zurück schwankte das Papier ganz anders als heute – für den Lerner "

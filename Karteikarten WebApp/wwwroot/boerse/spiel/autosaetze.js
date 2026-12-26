@@ -33,11 +33,11 @@
 
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'],
     [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
-  // Sechs Takte waren es bis zum 25.12.2026; es fehlten die, die das Kauf-Training längst
+  // Sechs Takte waren es bis zum 25.12.2026; es fehlten die, die das Kauftraining längst
   // kennt. Die halben Stunden (30m, 90m, …) stehen bewusst NICHT hier: Sie entstehen aus
   // 15-Minuten-Kerzen, und die gibt es nur für die letzten knapp zwei Monate – für einen Satz,
   // der dauerhaft laufen soll, ist das zu wenig Geschichte. Wer sie braucht, nimmt das
-  // Kauf-Training mit eigener Zahl.
+  // Kauftraining mit eigener Zahl.
   const TAKTE = [['15m', '15 Minuten'], ['60m', '1 Stunde'], ['2h', '2 Stunden'],
     ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'],
     ['3d', '3 Tage'], ['1wk', '1 Woche'], ['1mo', '1 Monat']];
@@ -135,7 +135,7 @@
       const q = e.target.value.trim();
       if (!q) { $('#asTreffer').innerHTML = ''; return; }
       // Die eigenen Fonds stecken schon im geladenen Spielstand – sofort da, ohne Anfrage.
-      // Anders als im Kauf-Training wird hier ein EINZELNES Wertpapier gebraucht: Auto-Sätze
+      // Anders als im Kauftraining wird hier ein EINZELNES Wertpapier gebraucht: Auto-Sätze
       // lesen die Kurse eines Papiers und schlagen Sätze dafür vor. Ein Fonds mit mehreren
       // Papieren klappt deshalb zu seinen Papieren auf, statt sich als Ganzes wählen zu lassen –
       // und jedes davon bringt den Takt und den genauen Zeitraum des Fonds mit.

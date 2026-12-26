@@ -917,9 +917,9 @@ deployen, dann mergen.
   **Stundentakt verliert fast jede Einstellung**, weil die Gebühr je Handel den Vorteil auffrisst.
   Werden die Profile geändert, die Zahlen im Text mit ändern – sie stehen auch in der
   Einstellungs-Übersicht in `index.html`.
-- **Automatik im Kauf-Training** (`Services/Boerse/BoersenSpielAutomatik.cs`,
+- **Automatik im Kauftraining** (`Services/Boerse/BoersenSpielAutomatik.cs`,
   `POST /boerse/api/agent/automatik`, Können `automatik`, seit 25.12.2026): probiert die
-  Stellschrauben einmal durch und rechnet dann mit der besten ein gewöhnliches Kauf-Training.
+  Stellschrauben einmal durch und rechnet dann mit der besten ein gewöhnliches Kauftraining.
   **Raster:** Notbremse 8/15/25/40 × Verkaufsanteil 100/60/30 × Pause keine/aus den Kursen ×
   Kauffreude 0/15/30/50 = 96 Einstellungen (48, wenn die Analyse keine Pause vorschlägt).
   **Nicht gesucht** werden Zeitraum, Takt, Startguthaben und Einsatz – das ist Absicht und steht
@@ -931,7 +931,7 @@ deployen, dann mergen.
   plus ein volles Training. **Der Prüfteil bleibt ehrlich**, weil das Raster ihn nie anfasst – er
   wird genau einmal berührt, vom abschließenden `TrainingAsync`. Die Rückgabe ist
   `{ art, automatik{versuche, gewaehlt, liste, hinweise, …}, training }`; `training` ist ein
-  unverändertes Kauf-Training-Ergebnis, das die Oberfläche durch `zeigen()` schickt. Nur für ein
+  unverändertes Kauftraining-Ergebnis, das die Oberfläche durch `zeigen()` schickt. Nur für ein
   einzelnes Papier.
 - **Automatik für den Korb** (`KorbAutomatikAsync` in derselben Datei,
   `POST /boerse/api/agent/korbautomatik`, seit 25.12.2026): dasselbe Raster, nur dass in jeder Zeile
@@ -965,7 +965,7 @@ deployen, dann mergen.
   optionaler Parameter in `Entscheiden` und `Handlung` (beide über `Zug`/`Einstieg`); gesetzt aus
   `TrainingSpielen`/`BoersenKorbLauf` (Rumpffeld `kauffreude`), aus dem Agenten (`a.KaufFreude`, im
   Spielstand, über `/boerse/api/agent`) und im Probelauf. Der Mischer-Lerner lässt sie bei 0 – er
-  sucht andere Dinge. Oberfläche: Feld 10 im Kauf-Training, im Verlauf mit angezeigt und in der
+  sucht andere Dinge. Oberfläche: Feld 10 im Kauftraining, im Verlauf mit angezeigt und in der
   CSV mit ausgegeben; „Übernehmen“ und „Probelauf“ geben sie mit, sonst handelte der echte Agent
   anders als das Training, das ihn empfohlen hat. **Ehrlich bleiben:** keine bessere Einsicht,
   sondern eine Übersteuerung – das steht auch in der Oberfläche neben dem Feld.
@@ -986,7 +986,7 @@ deployen, dann mergen.
   verkaufen“ verknüpfen musste – leicht zu vergessen und an jeder Stelle anders geschrieben.
   Jetzt steckt die Regel in `Zug`, das hinter `Entscheiden` **und** `Handlung` sitzt: `Aktion == 1`
   heißt „kaufen oder nachkaufen“. `WillRein` und der Parameter `qWillRein` in `AgentSchritt` sind
-  deshalb weg; der Motor, der Probelauf, das Kauf-Training, der Korb und der Mischer-Lerner
+  deshalb weg; der Motor, der Probelauf, das Kauftraining, der Korb und der Mischer-Lerner
   fragen alle nur noch einmal. Im Tagebuch des Agenten steht weiterhin „nachkaufen, Stufe x von y“,
   wenn er schon hält – unterschieden wird dort nur noch der Text, nicht mehr die Entscheidung.
   Ausgenommen bleibt die **Sperre der Rotation** – sie ist gegen Hin und Her gebaut und bleibt
@@ -1012,7 +1012,7 @@ deployen, dann mergen.
   eine Tabelle je Agent mit jeder Einstellung und ihrer Wirkung. **Bei Änderungen an Einstellungen
   dort nachziehen.**
 - **Takt / Aktualisierungsrate** (`Services/Boerse/BoersenTakt.cs`): **eine** Stelle für Probelauf,
-  Kauf-Training und Antrainieren. `BoersenTakt.Lesen` kennt die festen Abstände des Kursdienstes
+  Kauftraining und Antrainieren. `BoersenTakt.Lesen` kennt die festen Abstände des Kursdienstes
   (5m, 15m, 60m, 1d, 1wk, 1mo) **und eigene Zahlen**: `"4h"` = alle vier Stunden (1–72), `"3d"` = alle
   drei Börsentage (1–90). Solche Takte baut `BoersenTakt.Buendeln` aus mehreren Kerzen zusammen
   (Eröffnung der ersten, Schluss der letzten, Hoch/Tief aus allen) – **vom Ende her gezählt**, damit das
@@ -1120,13 +1120,13 @@ deployen, dann mergen.
   `saetze` (560 Kombinationen aus Gewinnziel × Nachkauf-Abstand × Verlustgrenze, gespielt von
   `SatzSpielen` – eine eigene schlanke Schleife ohne Parser, inhaltlich die drei Standardsätze;
   liefert „bestes Ergebnis“ und „ruhigste unter den guten“ als fertige Sätze),
-  `q` (die Kandidaten des Kauf-Trainings über `TrainingSpielen`) und
+  `q` (die Kandidaten des Kauftrainings über `TrainingSpielen`) und
   `lernen` (96 Einstellungen; bewertet wird der **Vorsprung der Trefferquote vor der Grundrate** auf
   dem Prüfteil, höchstens 400 Stichproben, weil „ähnlichste Lagen“ je Schätzung das ganze
   Lernfenster durchläuft; liefert auch die Zuversichts-Schwelle als Satz).
   Überall dieselbe Teilung in zwei Drittel Lernteil und ein Drittel Prüfteil wie beim
-  Kauf-Training.
-- **Bestand nach Risiko** (seit 26.12.2026, Können `risiko`; im Reiter Kauf-Training die
+  Kauftraining.
+- **Bestand nach Risiko** (seit 26.12.2026, Können `risiko`; im Reiter Kauftraining die
   voreingestellte Auswahl): bestimmt **wie viel** gehalten wird, nicht wann gekauft wird.
   `BoersenRisiko.cs` = Rechenkern (Schwankung, Ziel, Auftrag, Durchspielen), `BoersenSpielRisiko.cs` =
   `POST /boerse/api/agent/risiko` (`RisikoAsync`, ändert nichts) und `RisikoSchritt` für den laufenden
@@ -1136,9 +1136,18 @@ deployen, dann mergen.
   `RisikoSchritt` vor jeder Order. Kein Nachholen nach Ausfällen, denn das Ziel hängt nur an jetzt.
   **`BoersenRisiko.Faktor` nicht nach Gefühl ändern:** Er ist geeicht
   (`benchmarks/07-zielbestand`, Aufruf `-- risiko`); `-- agent <datei>` spielt den Agenten durch.
-- **Faster** (hieß zuerst „Schnelltrainer 2“, daher `trainer2` in den Namen; seit 26.12.2026, Können `faster`, eigener Reiter `#v-trainer2`, `trainer2.js`):
-  `BoersenTrainer2.cs` = Rechenkern (4 Regeln × 8 Rückblicke × 3 Schwellen × 4 Verlustgrenzen = 384 je
-  Takt, Auto-Modus 16 bis 50 Takte in gleichem Abstand aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
+- **Warteschlange** (`warteschlange.js`) für Kauftraining und Tiefentraining: nur im Browser-Tab, je Training eine
+  eigene; Einträge in `sessionStorage`, ganze Ergebnisse nur im Arbeitsspeicher. Beide Trainings bauen ihre Anfrage in
+  `anfrage()`, damit Knopf und Schlange dasselbe schicken.
+- **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
+  kann (iPhone), legt sich der Rahmen über die ganze Webseite. Klasse `vollbild` an `<html>` hebt die Breitengrenze auf.
+- **Tiefentraining** (hieß „Schnelltrainer 2“, dann „Faster“, daher `trainer2` in den Namen; Können `tiefentraining`, eigener Reiter `#v-trainer2`, `trainer2.js`):
+  `BoersenTrainer2.cs` = Rechenkern: 5 × 4 × 5 × 2 = **200 Kursbilder**, je Takt eine eigene Tabelle, benotet nur auf
+  Abschnitten, die nicht mitgelernt haben; 8 Rückblicke × 4 Vorsichten × 3 Schwellen × 4 Verlustgrenzen = 384 je
+  Takt. **Threads:** `BoersenTiefKerne.cs`, fest auf CPU 2 (72–95, 168–191; `BLUEPRINTHUB_TIEF_CPUS`), das
+  Sprachmodell behält dort 24 Kerne. Rechenfelder je Thread wiederverwenden (`Werkbank`), sonst wird es dort
+  siebenmal langsamer. Zwei Läufe zugleich, eigener Balken je Lauf (`/agent/fortschritt?tief=<lauf>`).
+  Auto-Modus 16 bis 50 Takte in gleichem Abstand aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
   Brokerkosten (Stand 26.12.2026, stehen auch als Text in `trainer2.js`). Takt in **Börsenstunden**
   mit Komma oder Minuten (die Seite rechnet um, der Server kennt nur Stunden). Zeitraum `jahre` 0,5 bis 5
   (Können `fasterzeit`): bis 2 Jahre Stundenkerzen, darüber Tageskerzen mit mindestens einem Börsentag Takt, ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, liegt einer darunter, laufen alle auf
@@ -1153,7 +1162,7 @@ deployen, dann mergen.
   Fehlt `grenzen` in der Anfrage, bleiben die Grenzen des Plans. Rhythmus `takt` (Können `sparfein`): alle `Takt`
   Stunden (0,25 bis 8784, Uhrzeit), bei geschlossener Börse eine Rate zur Öffnung, zählt beim Ändern der Rate
   weiter. `Geduld` ist in Monaten zu 30,44 Tagen gespeichert, die Seite zeigt Tage. Messung: `benchmarks/09-sparplan-grenzen`.
-- **Kauf-Training** (hieß bis 26.12.2026 „Schnell-Training“; `Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
+- **Kauftraining** (hieß bis 26.12.2026 „Schnell-Training“, kurz „Kauf-Training“; `Services/Boerse/BoersenSpielTraining.cs`, Route `/boerse/api/agent/training`,
   Oberfläche `wwwroot/boerse/spiel/training.js`, eigener Reiter `#v-training`): der einfache Modus.
   Acht Felder (Wertpapier, Zeitraum, **Takt 60m/4h/12h/1d/2d/1wk**, Startguthaben, Einsatz, Verlustgrenze,
   Verkaufsanteil, Charakter); der Rest
@@ -1170,16 +1179,16 @@ deployen, dann mergen.
   Durchgänge, Einsatz, Stufen, Verkaufsanteil, Notbremsen-Satz, Takt und Zeitraum über
   `window.probelaufFuellen` an den Probelauf im Reiter „KI-Agent“ – einmal nur der **Prüfteil**
   (ab `grenze`, die ehrliche Probe) und einmal der ganze Zeitraum. **Kein zweites Formular im
-  Kauf-Training:** Der Probelauf steht einmal in `agent.js`, von dort geht es weiter zu „Agent
+  Kauftraining:** Der Probelauf steht einmal in `agent.js`, von dort geht es weiter zu „Agent
   anlegen“ und „als Vorlage speichern“. Weichen die Zahlen ab, gilt der Probelauf (echter
   `AgentSchritt` statt schlanker Nachbildung). **Vorlagen** gibt es dort ebenfalls (Zeile oben im
   Formular, Knopf unter dem Ergebnis): Gespeichert wird die gefundene Einstellung, sobald ein
   Ergebnis zum gewählten Wertpapier vorliegt (mit Lernfenster, Durchgängen und dem Prüfteil als
-  Notiz), sonst der Stand der Felder; geladen wird nur, was es im Kauf-Training gibt
+  Notiz), sonst der Stand der Felder; geladen wird nur, was es im Kauftraining gibt
   (Wertpapier, Takt, Geld, Notbremse, Verkaufsanteil, Jahre aus dem Zeitraum der Vorlage) –
   Lernfenster und Durchgänge sucht es wieder selbst.
 - **Weitertraining / mehrmals rückwirkend** (`Services/Boerse/BoersenSpielWeiter.cs`, Route
-  `/boerse/api/agent/weitertraining`, Knopf im Kauf-Training-Ergebnis): schneidet den Zeitraum
+  `/boerse/api/agent/weitertraining`, Knopf im Kauftraining-Ergebnis): schneidet den Zeitraum
   in F+1 gleich lange Teile und geht **anchored walk-forward** vor – für Fenster f wird auf allem
   davor gesucht und im Fenster f geprüft, F-mal nacheinander. Jedes Fenster startet die Suche bei
   der Einstellung, die das vorige gefunden hat (das ist das „Weitertrainieren mit den ermittelten
@@ -1233,7 +1242,7 @@ deployen, dann mergen.
   Monatskerzen), bleibt stehen und wird im Hinweis genannt. **Gestartet wird nicht von selbst** –
   der Einsatz je Stufe gehört dem Nutzer, und die Suche kostet Rechenzeit.
 - **Fonds** (`Services/Boerse/BoersenSpielFonds.cs`, Reiter `wwwroot/boerse/spiel/fonds.js`,
-  Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Kauf-Training
+  Routen `/boerse/api/agent/fonds`, `/fonds/loeschen`, `/fonds/angelegt`): das im Kauftraining
   antrainierte Kaufverhalten, aufgehoben und **durchnummeriert** („Fonds 1“, „Fonds 2“ …). Der
   Zähler `BoersenStand.FondsZaehler` steht im Spielstand und wird **nicht** aus der Liste
   errechnet, damit Nummern nach dem Löschen nicht wieder frei werden. Ein Fonds hält Wertpapiere,
@@ -1249,7 +1258,7 @@ deployen, dann mergen.
   Ertrag.
 - **Korb-Training** (`Services/Boerse/BoersenSpielKorb.cs` holt die Kurse und ordnet an,
   `Services/Boerse/BoersenKorbLauf.cs` rechnet, Route `/boerse/api/agent/korbtraining`): dasselbe
-  Kauf-Training, aber mit **zwei bis sechs Wertpapieren gleichzeitig** und einem gemeinsamen
+  Kauftraining, aber mit **zwei bis sechs Wertpapieren gleichzeitig** und einem gemeinsamen
   Geld. Jedes Papier behält seinen eigenen Q-Lerner (der entscheidet *wann*), dazu kommt die Frage,
   die es bei einem Papier nicht gibt: **wohin das Geld geht**, wenn mehrere kaufen wollen, und ob
   Geld aus einem Verkauf beim selben Papier liegen bleibt. Vier Umschichtungen treten gegeneinander
@@ -1281,7 +1290,7 @@ deployen, dann mergen.
   damit sich die Geldrechnung für sich allein nachrechnen lässt – mit selbstgebauten Q-Tabellen, die
   immer kaufen oder immer verkaufen, wurde genau das geprüft (Gelderhaltung, Stufengrenze, Gebühren
   auf den Cent, Schwelle der Notbremse von beiden Seiten, Obergrenze gegen Klumpen, Teilverkäufe).
-  Oberfläche: Feld 1 des Kauf-Trainings nimmt eine **Liste** von Papieren (`T.papiere`,
+  Oberfläche: Feld 1 des Kauftrainings nimmt eine **Liste** von Papieren (`T.papiere`,
   `korbZeigen()` in `training.js`); bei einem Papier läuft unverändert `TrainingAsync`.
 - **Gemeinsame Zeitachse des Korbs: Fächer statt Zeitstempel** (25.12.2026): Verglichen wird der
   Zeitabschnitt, nicht die Sekunde. Jeder Markt hat seine eigene Uhrzeit – die Tageskerze einer
@@ -1294,7 +1303,7 @@ deployen, dann mergen.
   wirklich auseinanderliegt: Wochenenden bei Kryptowährung neben Aktie und die paar Feiertage. Die
   Fehlermeldung nennt jetzt zusätzlich **das Papier mit der kürzesten Reihe**, statt den Nutzer
   blind probieren zu lassen.
-- **Verlauf im Kauf-Training** (`training.js`, `verlauf*`, seit 25.12.2026): Jede gerechnete
+- **Verlauf im Kauftraining** (`training.js`, `verlauf*`, seit 25.12.2026): Jede gerechnete
   Runde – einzeln wie Korb – landet in einer Liste unter dem Formular, neueste oben, mit
   Wertsteigerung des Prüfteils, „nur halten“ im selben Zeitraum und dem Unterschied in
   Prozentpunkten (klein darunter der geschönte Lernteil). „Werte laden“ legt die Einstellungen
@@ -1327,7 +1336,7 @@ deployen, dann mergen.
   festen Kandidaten nicht, sondern treten als drei weitere (abgeleitet, ×0,6, ×1,6) gegen sie an und
   sind überall mit ★ markiert (`Abgeleitet` am Kandidaten, `abgeleitetGewonnen` in der Antwort).
   Oberfläche: Knopf „Erst die Kurse ansehen“ und `analyseBlock()` in `training.js`, Erklärung in
-  `index.html` unter „4. Kauf-Training“. Geprüft mit einem Rechenprüfstand auf erzeugten Reihen
+  `index.html` unter „4. Kauftraining“. Geprüft mit einem Rechenprüfstand auf erzeugten Reihen
   (ruhig/unruhig/Trend/Rückkehr/Phasenwechsel/Gebühren/Grenzfälle) – siehe Commit.
 - **Probelauf auf alte Kurse** (`BoersenSpielProbelauf.cs`, API `/boerse/api/agent/probelauf`): lässt
   dieselben Sätze über einen frei gewählten vergangenen Zeitraum laufen (`BoersenKurse.VerlaufAsync`
@@ -1360,7 +1369,7 @@ deployen, dann mergen.
   nicht am Gerät hängen. Höchstens 40; **gleicher Name überschreibt**, damit nicht zehn ähnliche
   entstehen. Nichts Gelerntes wird mitgespeichert (`Stand`, `Gelernt`, `Lage`, `Werte` werden
   geleert), und `Lernen.Aktiv` richtet sich immer nach `Typ`. Die Zeile `vorlagenZeile(praefix)`
-  steht an drei Stellen („ag“ im Dialog, „pb“ im Probelauf, „tr“ im Kauf-Training); **was eine
+  steht an drei Stellen („ag“ im Dialog, „pb“ im Probelauf, „tr“ im Kauftraining); **was eine
   Vorlage dort füllt und was gelesen wird, hinterlegt jede Seite selbst** in
   `VORLAGEN[praefix] = { lesen, anwenden }` – deshalb muss keine andere Stelle wissen, wie die
   Felder der jeweiligen Seite heißen. Für Reiter außerhalb von `agent.js` ist das Nötige unter
@@ -2196,14 +2205,14 @@ Start mit vielen Dateien mitliefern.** Danach ist entschieden, was gehostet und 
 
 Der Nutzer fand seine Fonds „im Auto-Modus“ nicht. Richtig: Nur die Suche unter **Handeln** kannte
 die eigenen Fonds (`fondsTreffer` in `app.js`), die drei anderen Suchfelder fragten ausschließlich
-`/api/search`, also den Marktdienst. Ein Fonds aus dem Kauf-Training steht dort nie.
+`/api/search`, also den Marktdienst. Ein Fonds aus dem Kauftraining steht dort nie.
 
 `fondsTreffer` ist jetzt `window.fondsTreffer` und wird geteilt. Die Treffer kommen **sofort**,
 ohne Anfrage – die Fonds stecken schon im geladenen Spielstand – und stehen über den Wertpapieren.
 
 Ein Fonds bedeutet aber in jedem Feld etwas anderes, und das darf nicht vereinheitlicht werden:
 
-* **Kauf-Training, Feld 1** (`training.js`): Ein Klick trägt **alle** Wertpapiere des Fonds ein
+* **Kauftraining, Feld 1** (`training.js`): Ein Klick trägt **alle** Wertpapiere des Fonds ein
   und übernimmt Takt und Zeitraum. Das ist der Sinn – denselben Korb noch einmal durchrechnen,
   etwa mit der Automatik. Doppelte werden vorher herausgefiltert, sonst meldete `papierDazu` für
   jedes schon eingetragene Papier einzeln „Schon dabei“: fünf rote Meldungen für einen Klick.
@@ -2275,7 +2284,7 @@ zum Prüfteil auf unter ein Drittel (dort 80,9 % → 6,4 %), vergleicht man zwei
 Die Prüfzahl misst dann fast nur die wenigen Einstiege, bei denen die Bremse zuschlug.
 
 
-## Was das Kauf-Training jetzt sucht – vollständig (25. Dezember 2026)
+## Was das Kauftraining jetzt sucht – vollständig (25. Dezember 2026)
 
 Gestaffelt, nicht als Kreuzprodukt: Gedächtnisse → die besten drei bekommen die Bremsensuche →
 die besten drei davon die große Suche → Feinsuche am Scheitelpunkt. Der Prüfteil wird genau
@@ -2417,7 +2426,7 @@ Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit
 ### Massenabfertigung: ein ganzer Index durch die Automatik (25. Dezember 2026)
 
 **Vom Nutzer gewünscht.** `Services/Boerse/BoersenSpielReihe.cs`, Oberfläche
-`wwwroot/boerse/spiel/reihe.js` (unten im Kauf-Training), Fähigkeit `reihe`.
+`wwwroot/boerse/spiel/reihe.js` (unten im Kauftraining), Fähigkeit `reihe`.
 Endpunkte `/agent/reihe/{indizes,starten,stand,stoppen,leeren}`.
 
 Die Mitgliederlisten gab es **schon**: `wwwroot/boerse/spiel/indizes.json`, 24 Indizes von DAX 40
@@ -2459,7 +2468,7 @@ rund **3000 Takte** statt der rund 500 aus zwei Jahren im Tagestakt. Neue Zeitra
 **Zwei Dinge, ohne die die Vorgabe wirkungslos geblieben wäre:**
 
 1. **Der gespeicherte Formularstand hätte sie überschrieben.** `standLaden()` stellte Takt und
-   Zeitraum wieder her — ausgerechnet bei denen, die das Kauf-Training schon benutzt haben und
+   Zeitraum wieder her — ausgerechnet bei denen, die das Kauftraining schon benutzt haben und
    deshalb auf 2 Jahre / Tagestakt standen. Neu: `STAND_FASSUNG = 2`. Ein Stand ohne diese Nummer
    gibt Takt und Zeitraum **nicht** mehr zurück; Wertpapiere und alle übrigen Felder bleiben.
 
@@ -2640,8 +2649,8 @@ ungefiltert.
 
 **Vom Nutzer gemeldet.** Zwei Ursachen, und die zweite war keine Schönheitsfrage:
 
-1. `Starten()` setzte `Was = abschnitt`, der Balken zeigte also „Kauf-Training:
-   Kauf-Training“ bei 0 Prozent, solange die Kurse geholt wurden — und das dauert. `Starten`
+1. `Starten()` setzte `Was = abschnitt`, der Balken zeigte also „Kauftraining:
+   Kauftraining“ bei 0 Prozent, solange die Kurse geholt wurden — und das dauert. `Starten`
    nimmt jetzt einen Text für den ersten Schritt („Kurse holen und ausmessen“), und die Oberfläche
    setzt den Abschnitt nur davor, wenn er etwas anderes sagt.
 2. **`Abschnitt()` stieg aus, wenn es noch keinen Stand gab.** Die Automatik rief `Starten` nur bei
@@ -2677,7 +2686,7 @@ Drei Gruppen, und die Grenzen sind der eigentliche Inhalt dieser Arbeit:
    in Gruppe 1, und die Agentennotiz behauptete eine Änderung, die gar nicht stattfand.)
 3. **Nie änderbar:** die Wertpapiere. An ihnen hängen die Zahlen aus dem Training; tauscht man
    eines aus, stünden darüber weiter die Zahlen eines Laufs, der es nie gesehen hat. Für eine
-   andere Mischung gibt es „Ins Kauf-Training laden“.
+   andere Mischung gibt es „Ins Kauftraining laden“.
 
 Der Server weist eine Anfrage, die ein gesperrtes Feld enthält, **zurück**, statt es still zu
 verschlucken; die Oberfläche schickt es bei laufenden Fonds gar nicht erst mit.
@@ -2705,7 +2714,7 @@ Danach abgesucht, zwei Fundorte, beide behoben:
 wird die Antwort des Kursdienstes gelesen, kein Nutzerfeld, und ein Kurs von 0 wäre tatsächlich
 ein Fehler.
 
-### Hat Solana einen Vorteil? Teils – aber nicht im Kauf-Training (25. Dezember 2026)
+### Hat Solana einen Vorteil? Teils – aber nicht im Kauftraining (25. Dezember 2026)
 
 **Vom Nutzer vermutet**, und die Vermutung trifft etwas Echtes, nur an anderer Stelle:
 
@@ -2714,11 +2723,11 @@ ein Fehler.
   Tagestakt). Sie heißen auch so: „Solana – vorsichtig“, „Solana – ausgewogen“. Diese Profile an
   Solana zu messen heißt, sie an den Kursen zu messen, auf die sie eingestellt wurden. Der
   Hilfetext in `index.html` sagt das jetzt dazu, statt es nur als Vorteil zu verkaufen.
-* **Das Kauf-Training benutzt sie nicht.** `TrainingKandidatenTag` / `-Stunde` ist eine
+* **Das Kauftraining benutzt sie nicht.** `TrainingKandidatenTag` / `-Stunde` ist eine
   neutrale Leiter („kurzes/mittleres/langes Gedächtnis“), für jedes Papier dieselbe, und es wird
   jedes Mal von vorn gelernt — das Training **speichert nichts** je Papier.
 
-Was Solana im Kauf-Training trotzdem bevorteilt, ist baulich und hat mit Einstellungen nichts
+Was Solana im Kauftraining trotzdem bevorteilt, ist baulich und hat mit Einstellungen nichts
 zu tun: **Krypto handelt rund um die Uhr.** Im gemeldeten Lauf ergab Bechtle im 11-Stunden-Takt
 über 359 Tage **206 Takte** (also 6,3 Handelsstunden je Tag); Solana ergäbe bei 24 Stunden rund
 **783** — fast das Vierfache. Mehr Takte heißt mehr gelernte Lagen, heißt weniger „Lagen ohne
@@ -3044,7 +3053,7 @@ Wege nachziehen: Prüflauf, Fonds, Agent, Anzeige.
 
 ### Die Jagd – und warum der Prüfteil dafür geteilt wird (25. Dezember 2026)
 
-Ein Knopf im Kauf-Training: **breiter streuen und weitersuchen, bis die Prüfung im Plus ist**
+Ein Knopf im Kauftraining: **breiter streuen und weitersuchen, bis die Prüfung im Plus ist**
 (`jagd`, `jagdZiel` in der Anfrage). Die Jagd zieht den Faktorbereich je Runde weiter auf
 (Runde 1: 0,3–2,6, Runde 2: 0,2–3,2 …), probiert dabei **alle** Profile und **alle** Gedächtnisse
 der Grundliste durch und wertet nach dem **Schlechteren aus Lernteil und Suchprüfung**.
@@ -3123,7 +3132,7 @@ Gitter – dort ist die Messung selbst ungenauer als das Raster.
 `MischLast.Kerne` von 16 auf 48. Die Maschine hat 192, aber mehr wäre **nicht** besser: Der
 Lern-Mischer wird auf 192 Kernen wieder langsamer (3,2 s auf 64, 4,1 s auf 192), weil er
 unablässig kleine Felder anlegt und das Aufräumen dieses Speichers eine gemeinsame Engstelle ist.
-Der Q-Lerner – der beim Kauf-Training die Zeit frisst – geht von 16 auf 64 Kernen von 0,60 s
+Der Q-Lerner – der beim Kauftraining die Zeit frisst – geht von 16 auf 64 Kernen von 0,60 s
 auf 0,32 s herunter; 48 liegt noch im lohnenden Bereich.
 
 ### Fortschrittsbalken (25. Dezember 2026)
@@ -3316,7 +3325,7 @@ seither das **Gefundene**. Die Ausdünnung des Verkaufsanteils bei vielen Papier
 hinfällig und entfernt.
 
 
-## Das Kauf-Training sucht jetzt viel mehr (25. Dezember 2026)
+## Das Kauftraining sucht jetzt viel mehr (25. Dezember 2026)
 
 Drei Dinge waren vorher gesetzt, obwohl sie messbar sind. Jetzt werden sie gesucht:
 
@@ -3384,7 +3393,7 @@ Depot zeigte dann einen Wert, den an keiner Börse jemand zahlt.
 
 Bis hierher lernte **jeder** Agent auf Tageskerzen (`TageskerzenAsync`). Ein Fonds aus einem
 feineren Takt war deshalb nicht kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte beim Agenten
-2400 Börsentage geheißen – zehn Jahre statt vier Monaten. Da das Kauf-Training seit dem
+2400 Börsentage geheißen – zehn Jahre statt vier Monaten. Da das Kauftraining seit dem
 24.12.2026 die Takte selbst durchprobiert und fast immer einen feinen wählt, baute die Automatik
 zuverlässig Fonds, die niemand kaufen konnte. Im Depot des Nutzers waren vier von fünf so.
 
@@ -3406,7 +3415,7 @@ war der Umbau klein:
 * Die Pause nach dem Ausstieg zählt in Takten statt in Börsentagen. **Nebenbei repariert:** Der
   Kalenderweg rechnete mit `TagSek * 7/5`, aber `TagSek` zählt die Wochenenden schon mit – die
   Pause dauerte dort rund vierzig Prozent zu lang.
-* `/api/agent` nimmt jetzt `takt`; das Kauf-Training gibt ihn beim Übernehmen mit.
+* `/api/agent` nimmt jetzt `takt`; das Kauftraining gibt ihn beim Übernehmen mit.
 
 **Was bleibt:** Der Kursdienst reicht in feinen Takten weniger weit zurück. Passt das Lernfenster
 nicht in die verfügbaren Kerzen, steht das als Hinweis am Agenten – nicht stumm.
@@ -3442,7 +3451,7 @@ wird wie früher auf eine Stufe gerundet.
 Das Börsenspiel benutzte dasselbe Wort für zwei völlig verschiedene Sachen:
 
 * **Fonds als Wertpapier** – ETFs und klassische Investmentfonds, an einer Börse zu kaufen.
-* **Fonds im Spiel** – ein aufgehobenes Kauf-Training, ein selbst zusammengestellter Korb aus
+* **Fonds im Spiel** – ein aufgehobenes Kauftraining, ein selbst zusammengestellter Korb aus
   Q-Lernern. Besitzt nichts, handelt nicht.
 
 Ein Nutzer wollte das Erste und landete beim Zweiten; die Suche nach dem Reiter und dem Kaufknopf
@@ -3473,7 +3482,7 @@ Ein Nutzer hat den Reiter gefunden und trotzdem nicht kaufen können, ohne zu se
 
 **Jetzt** steht an genau der Stelle, an der sonst der Kaufbogen stünde, ein Kasten mit dem Grund
 und einem Knopf **„Mit Tagestakt neu rechnen“** – der lädt dieselben Papiere und denselben
-Zeitraum ins Kauf-Training und stellt den Takt auf „1 Tag“
+Zeitraum ins Kauftraining und stellt den Takt auf „1 Tag“
 (`window.trainingFuellen(f, tagestakt)`). In der Vergleichstafel oben steht außerdem je Zeile
 „nicht kaufbar – kein Tagestakt“, und wenn **keiner** kaufbar ist, sagt das ein Satz unter der
 Tafel.
@@ -3520,7 +3529,7 @@ im Augenblick des Fondskaufs) in zwei feste Kurse um. Die stehen danach im Tageb
 sind also nachlesbar. Verlässt der Kurs die Spanne, schreibt der Motor das **einmal** ins Tagebuch
 und merkt sich das in `KaufGesperrt` – sonst stünde dort alle 20 Sekunden derselbe Satz.
 
-**Das Kauf-Training kennt die Spanne nicht.** Seine Zahlen sind ohne sie gerechnet; sie ist ein
+**Das Kauftraining kennt die Spanne nicht.** Seine Zahlen sind ohne sie gerechnet; sie ist ein
 Halteseil fürs laufende Spiel, keine Stellschraube, die mittrainiert würde. Das steht auch so unter
 dem Eingabefeld.
 

@@ -156,7 +156,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauf-Training', trainer2: 'Faster', agent: 'KI-Agent', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', trainer2: 'Tiefentraining', agent: 'KI-Agent', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -193,8 +193,8 @@ function renderView() {
   else if (view === 'tx') renderTx();
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
-  if (window.trainer2Anzeigen) window.trainer2Anzeigen(view); // Reiter Faster (trainer2.js)
-  if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauf-Training (training.js)
+  if (window.trainer2Anzeigen) window.trainer2Anzeigen(view); // Reiter Tiefentraining (trainer2.js)
+  if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauftraining (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
   if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter Auto-Sätze (autosaetze.js)
 }
@@ -463,7 +463,7 @@ function fondsZeile() {
   ziel.innerHTML = `
   ${laufen.length ? `<div class="panel">
     <div class="panel-head"><h2>Laufende Fonds</h2>
-      <span class="muted">${laufen.length} Fonds · angelegt im Kauf-Training</span></div>
+      <span class="muted">${laufen.length} Fonds · angelegt im Kauftraining</span></div>
     <div class="table-wrap"><table class="tbl">
       <tr><th>Fonds</th><th class="r">Papiere</th><th class="r">Geld</th><th class="r">im Depot</th>
         <th class="r">abgerechnet</th><th class="r">G/V</th><th class="r">offen</th></tr>
@@ -481,7 +481,7 @@ function fondsZeile() {
         <th class="r">gegen Halten</th><th class="r">Agenten</th></tr>
       ${ruheZeilen}
     </table></div>
-    <small class="hint">Diese Fonds sind Aufzeichnungen aus dem Kauf-Training: Sie besitzen nichts und
+    <small class="hint">Diese Fonds sind Aufzeichnungen aus dem Kauftraining: Sie besitzen nichts und
       kaufen nichts, sie kosten also auch nichts. Die Zahlen sind <b>Prüfteil</b>-Zahlen aus der
       Vergangenheit, kein Guthaben. Auf die Zeile klicken, um sie anzusehen, zu kaufen oder zu löschen.</small>
   </div>` : ''}`;
@@ -548,7 +548,7 @@ function eigeneFondsSuchen(q) {
     .sort((a, b) => b.nummer - a.nummer)
     .slice(0, 5);
 }
-/* Dieselbe Suche brauchen auch das Kauf-Training und die Auto-Sätze – dort gibt es eigene
+/* Dieselbe Suche brauchen auch das Kauftraining und die Auto-Sätze – dort gibt es eigene
    Suchfelder, und wer einen Fonds gebaut hat, sucht ihn dort genauso wie unter „Handeln“. */
 // Ohne den gemeinsamen Lerner: Dessen Wertpapiere sind ein ganzer Index und passen in keinen Korb.
 // Die Funktion darf NICHT selbst fondsTreffer heißen: Eine Funktion auf oberster Ebene ist dasselbe

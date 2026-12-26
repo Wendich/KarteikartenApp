@@ -1,5 +1,5 @@
 'use strict';
-/* Börsenspiel – Reiter „Fonds“: das im Kauf-Training antrainierte Kaufverhalten, aufgehoben
+/* Börsenspiel – Reiter „Fonds“: das im Kauftraining antrainierte Kaufverhalten, aufgehoben
    und durchnummeriert.
 
    Ein Fonds ist eine Aufzeichnung, kein Handelnder: Er besitzt nichts und kauft nichts. Er hält
@@ -110,7 +110,7 @@
         <b>Handeln</b>: Fonds und ETFs werden dort gehandelt wie eine Aktie, gesucht nach Namen
         („MSCI World“, „DWS Top Dividende“) oder nach ISIN. Dieser Reiter ist etwas anderes.</p>
       <p class="muted" style="margin:0 0 10px">Ein <b>eigener Fonds</b> ist das Kaufverhalten, das im
-        <b>Kauf-Training</b> herausgekommen ist – aufgehoben, durchnummeriert und vergleichbar. Er hält fest,
+        <b>Kauftraining</b> herausgekommen ist – aufgehoben, durchnummeriert und vergleichbar. Er hält fest,
         welche Wertpapiere zusammen trainiert wurden, welche Einstellung jeder Lerner bekam, nach welcher Regel
         umgeschichtet wurde und was im Prüfteil dabei herauskam. An einer Börse gibt es ihn nicht – du hast ihn
         selbst zusammengestellt.</p>
@@ -122,9 +122,9 @@
       ? `<div class="panel"><p class="muted">Kein Fonds steht gerade im Plus – von
           ${alle().length} insgesamt. Nimm „Nur positive“ wieder heraus, um alle zu sehen.</p></div>`
       : `<div class="panel"><p class="muted">Noch kein Fonds. Geh ins
-      <b>Kauf-Training</b>, lass ein Training laufen und drück unten im Ergebnis auf
+      <b>Kauftraining</b>, lass ein Training laufen und drück unten im Ergebnis auf
       <b>„Als Fonds aufheben“</b>.</p>
-      <div class="btns"><button class="btn" id="foZumTraining">Zum Kauf-Training</button></div></div>`)
+      <div class="btns"><button class="btn" id="foZumTraining">Zum Kauftraining</button></div></div>`)
       : vergleich(f) + f.map(karte).join('')}`;
 
     if ($('#foZumTraining')) $('#foZumTraining').onclick = () => setView('training');
@@ -173,7 +173,7 @@
       <div class="panel-head"><h2>${esc(f.name)}</h2>
         <span class="muted">${papiere.length === 1 ? 'Ein Wertpapier'
           : 'Korb aus ' + papiere.length + ' Wertpapieren'} · Takt ${esc(f.taktName || f.takt)}
-          · aus dem Kauf-Training, nicht von einer Börse</span></div>
+          · aus dem Kauftraining, nicht von einer Börse</span></div>
       <p class="muted" style="margin:0 0 10px">${papiere.map(q => esc(q.name || q.symbol)).join(', ')}${
         f.pruefung ? ` · im Prüfteil <b class="${klasse(f.pruefung.ertrag)}">${proz(f.pruefung.ertrag)}</b>
           gegenüber <b>${proz(f.pruefung.haltenErtrag)}</b> fürs bloße Halten` : ''}</p>
@@ -430,7 +430,7 @@
           nachgekauft.<br><br>
           <b>Es gilt nur fürs Kaufen.</b> Verkaufen bleibt außerhalb der Spanne erlaubt – eine Sperre,
           die auch den Ausstieg blockiert, stünde genau dann im Weg, wenn die Notbremse greifen muss.
-          Und das Kauf-Training weiß von der Spanne nichts: Seine Zahlen sind ohne sie gerechnet.</small></label>
+          Und das Kauftraining weiß von der Spanne nichts: Seine Zahlen sind ohne sie gerechnet.</small></label>
       <div class="btns" style="margin-top:10px">
         <button class="btn" data-fo-kaufen="${esc(f.id)}">Fonds kaufen</button>
       </div>
@@ -585,7 +585,7 @@
               title="Dieselben Papiere und denselben Zeitraum im Tagestakt neu durchrechnen und als neuen Fonds aufheben"
               >Im Tagestakt neu rechnen</button>`
           : ''}
-        <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Kauf-Training laden</button>
+        <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Kauftraining laden</button>
         ${papiere.map(q => `<button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="${esc(q.symbol)}"
           title="Zeitraum und Takt dieses Fonds in den Reiter Auto-Sätze übernehmen">Auto-Sätze${
             papiere.length > 1 ? ': ' + esc(q.name || q.symbol) : ''}</button>`).join('')}
@@ -655,7 +655,7 @@
   }
 
   /* In einem Klick kaufbar machen: im Tagestakt neu rechnen, aufheben, Kaufbogen öffnen.
-     Die Arbeit macht das Kauf-Training (training.js → trainingNeuRechnen); hier steht nur der
+     Die Arbeit macht das Kauftraining (training.js → trainingNeuRechnen); hier steht nur der
      Knopf, weil hier die Stelle ist, an der man merkt, dass es nicht geht. */
   function umrechnen(id) {
     const f = alle().find(x => x.id === id);
@@ -664,7 +664,7 @@
     window.trainingNeuRechnen(f, TAKT_AGENT);
   }
 
-  /* Den Fonds zurück ins Kauf-Training legen: dieselben Papiere, derselbe Takt, dieselben
+  /* Den Fonds zurück ins Kauftraining legen: dieselben Papiere, derselbe Takt, dieselben
      Beträge. Das Formular steht dort, ein zweites hier wäre dieselbe Sache ein zweites Mal. */
   function laden(id, tagestakt = false) {
     const f = alle().find(x => x.id === id);
@@ -733,7 +733,7 @@
 
      Die Wertpapiere selbst lassen sich nie tauschen. An ihnen hängen die Zahlen aus dem Training;
      tauscht man eines aus, stünden darüber weiter die Zahlen eines Laufs, der es nie gesehen hat.
-     Dann löge der Fonds über sich selbst. Dafür gibt es „Ins Kauf-Training laden“. */
+     Dann löge der Fonds über sich selbst. Dafür gibt es „Ins Kauftraining laden“. */
   function aendernZeigen(id) {
     const f = alle().find(x => x.id === id);
     const ziel = $('#foAendern-' + id);
@@ -805,7 +805,7 @@
       <small class="hint">Die <b>Wertpapiere</b> lassen sich hier nicht tauschen. An ihnen hängen die
         Zahlen aus dem Training – tauschtest du eines aus, stünden darüber weiter die Zahlen eines
         Laufs, der es nie gesehen hat, und der Fonds löge über sich selbst. Für eine andere Mischung
-        nimm „Ins Kauf-Training laden“ und rechne neu.</small>
+        nimm „Ins Kauftraining laden“ und rechne neu.</small>
     </div>`;
     verdrahten(ziel);
   }

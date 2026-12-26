@@ -8,7 +8,28 @@ using Karteikarten_WebApp.Services.Boerse;
 /// Echter Aufruf von Trainer2Async mit einem Spielstand nur im Speicher; schreibt die Antworten in einen Ordner.
 static class Antwort
 {
-    public static async Task Laufen(string ordner)
+    /// Zwei große Läufe zugleich: Auf welchen CPUs wird gerechnet, und stören sich die Balken?
+    public static async Task Zugleich()
+    {
+        var spiel = Spiel();
+        Task<object> Los(string sym, string lauf, string b) => spiel.Trainer2Async("probe", (JsonObject)JsonNode.Parse($"{{\"symbol\":\"{sym}\",\"lauf\":\"{lauf}\",\"topf\":10000,\"einbruch\":20,\"broker\":\"{b}\",\"auto\":true,\"anzahl\":50}}")!);
+        async Task<double> Zeit(params Task<object>[] t) { var u = Stopwatch.StartNew(); await Task.WhenAll(t); return u.Elapsed.TotalSeconds; }
+        await Zeit(Los("SAP.DE", "a", "t212"), Los("SIE.DE", "b", "t212"));          // Kurse in den Zwischenspeicher
+        Console.WriteLine($"allein {await Zeit(Los("SAP.DE", "a", "t212")):0.0} s");
+        var lesen = typeof(BoersenSpiel).Assembly.GetType("Karteikarten_WebApp.Services.Boerse.BoersenFortschritt")!.GetMethod("Lesen")!;
+        var beide = Zeit(Los("SAP.DE", "a", "t212"), Los("SIE.DE", "b", "t212"));
+        while (!beide.IsCompleted)
+        {
+            await Task.Delay(400);
+            var cpus = Directory.GetDirectories("/proc/self/task").Select(d => { try { return File.ReadAllText(d + "/stat"); } catch { return ""; } })
+                .Where(x => x.Contains("(Tiefentraining") && x[(x.LastIndexOf(')') + 2)..].StartsWith('R')).Select(x => int.Parse(x[(x.LastIndexOf(')') + 2)..].Split(' ')[36])).ToArray();
+            Console.WriteLine($"rechnende Threads {cpus.Length}, außerhalb 72-95/168-191: {cpus.Count(c => c is not (>= 72 and <= 95 or >= 168 and <= 191))}; "
+                + string.Join(" | ", new[] { "a", "b" }.Select(l => JsonSerializer.Serialize(lesen.Invoke(null, ["probe|tief|" + l])))));
+        }
+        Console.WriteLine($"beide zugleich {await beide:0.0} s");
+    }
+
+    static BoersenSpiel Spiel()
     {
         const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var spiel = new BoersenSpiel(null!, null!);
@@ -16,6 +37,12 @@ static class Antwort
         var ein = Activator.CreateInstance(cache.GetType().GetGenericArguments()[1], true)!;
         var stand = new BoersenStand(); stand.Settings.Currency = "EUR"; stand.Settings.FeeFixed = 1; stand.Settings.FeeMin = 5;
         ein.GetType().GetField("Stand", F)!.SetValue(ein, stand); cache["probe"] = ein;
+        return spiel;
+    }
+
+    public static async Task Laufen(string ordner)
+    {
+        var spiel = Spiel();
         foreach (var (name, felder) in new[] {
             ("auto", "\"auto\":true"), ("fuenfzig", "\"auto\":true,\"anzahl\":50,\"von\":1.5,\"bis\":12.25"), ("fein", "\"auto\":true,\"anzahl\":20,\"von\":0.25,\"bis\":3"),
             ("halb", "\"auto\":true,\"jahre\":0.5"), ("eins", "\"auto\":true,\"jahre\":1"), ("fuenf", "\"auto\":true,\"jahre\":5"), ("dreibtc", "\"auto\":true,\"jahre\":3"), ("x tag", "\"auto\":false,\"takt\":2.5,\"jahre\":3"), ("x kurz", "\"auto\":true,\"bis\":8,\"jahre\":5"), ("handtag", "\"auto\":false,\"takt\":18,\"jahre\":5"),

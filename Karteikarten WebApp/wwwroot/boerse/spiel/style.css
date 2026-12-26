@@ -31,6 +31,8 @@ code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 .badge:empty { display: none; }
 
 main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
+html.vollbild { background: var(--bg); overflow-y: auto; }
+html.vollbild main { max-width: none; }
 .view { display: none; }
 .view.on { display: block; }
 
@@ -311,7 +313,7 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .probe-handel { max-height: 420px; overflow-y: auto; }
 .vorschlag-satz { font-size: 13px; font-style: italic; margin-bottom: 2px; }
 
-/* Kauf-Training (einfacher Modus) */
+/* Kauftraining (einfacher Modus) */
 #v-training .chips.links .chip.on, #v-trainer2 .chips.links .chip.on, #v-autosaetze .chips.links .chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
 /* Neues Verfahren gewählt (risiko.js): alles vom alten Training ausblenden, und umgekehrt */
 #v-training.risiko-an > :not(#rkKopf):not(#rkFlaeche) { display: none; }
@@ -391,7 +393,7 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .vorlage .chip.weg { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none;
   padding-left: 7px; padding-right: 9px; color: var(--muted); }
 .vorlage .chip.weg:hover { color: var(--red); border-color: var(--red); }
-/* Die Liste der Wertpapiere im Kauf-Training (ein Papier oder ein ganzer Korb) */
+/* Die Liste der Wertpapiere im Kauftraining (ein Papier oder ein ganzer Korb) */
 .korb-liste { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
 .korb-papier { display: inline-flex; align-items: center; gap: 7px; padding: 4px 5px 4px 11px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--panel2); font-size: 13px; }

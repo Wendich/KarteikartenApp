@@ -13,6 +13,7 @@
   <div class="brand"><img src="icon.svg" alt=""><span>Börsenspiel</span></div>
   <div class="kpis" id="kpis"></div>
   <div class="top-actions">
+    <button type="button" class="btn ghost" id="btnVollbild" aria-pressed="false">⛶ Vollbild</button>
     <button class="btn ghost" id="btnSettings" title="Einstellungen">⚙ Einstellungen</button>
   </div>
 </header>
@@ -24,8 +25,8 @@
   <button data-view="watch">Watchlist</button>
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
-  <button data-view="training">Kauf-Training</button>
-  <button data-view="trainer2" hidden>Faster</button>
+  <button data-view="training">Kauftraining</button>
+  <button data-view="trainer2" hidden>Tiefentraining</button>
   <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
        Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
        wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
@@ -35,7 +36,7 @@
        Hinweis. Ein Nutzer hat genau danach gesucht. Sie stehen deshalb jetzt von Anfang an da;
        ausgeblendet werden sie nur noch, wenn der Server die Fähigkeit wirklich nicht meldet. -->
   <button data-view="autosaetze" id="autoSaetzeTab">Auto-Sätze</button>
-  <button data-view="fonds" id="fondsTab" title="Aufgehobene Kauf-Trainings – nicht zu verwechseln mit Fonds als Wertpapier, die unter „Handeln“ gekauft werden">Eigene Fonds <span class="badge" id="fondsCount"></span></button>
+  <button data-view="fonds" id="fondsTab" title="Aufgehobene Kauftrainings – nicht zu verwechseln mit Fonds als Wertpapier, die unter „Handeln“ gekauft werden">Eigene Fonds <span class="badge" id="fondsCount"></span></button>
   <button data-view="agent">KI-Agent <span class="badge" id="agentCount"></span></button>
   <button data-view="rank">Rangliste &amp; Gruppen</button>
   <button data-view="krypto">Krypto</button>
@@ -91,7 +92,7 @@
       Namen („MSCI World“, „DWS Top Dividende“) oder nach der <b>ISIN</b> („IE00B4L5Y983“). Auch
       klassische Investmentfonds sind dabei; die haben Kürzel wie <code>0P00000G7B.F</code>, die man
       nicht kennen muss – die Suche findet sie über den Namen.</p>
-      <p class="muted">Deine <b>eigenen Fonds</b> aus dem Kauf-Training findest du hier auch: Tipp
+      <p class="muted">Deine <b>eigenen Fonds</b> aus dem Kauftraining findest du hier auch: Tipp
       den Namen oder die Nummer ein („Fonds 1“), und sie stehen über den Wertpapieren – mit ihrem
       Kaufbogen gleich hier, ohne den Reiter zu wechseln. Sie sind keine Börsenpapiere, sondern von dir
       zusammengestellte Körbe; gekauft wird je Wertpapier ein Agent mit der antrainierten Einstellung.</p>
@@ -255,10 +256,10 @@
 
   <!-- KAUF-TRAINING (einfacher Modus, training.js) -->
   <section class="view" id="v-training"></section>
-  <!-- FASTER, früher Schnelltrainer 2 (trainer2.js) -->
+  <!-- TIEFENTRAINING, früher Faster (trainer2.js) -->
   <section class="view" id="v-trainer2"></section>
 
-  <!-- FONDS: aufgehobenes Kaufverhalten aus dem Kauf-Training (fonds.js) -->
+  <!-- FONDS: aufgehobenes Kaufverhalten aus dem Kauftraining (fonds.js) -->
   <section class="view" id="v-autosaetze"></section>
   <section class="view" id="v-fonds"></section>
 
@@ -309,7 +310,7 @@
             „KI-Agent“ sind auf genau diesen Kursen durchgerechnet – damit ist der erste Versuch kein Blindflug.
             <b>Und genau deshalb Vorsicht:</b> Diese Profile an Solana zu messen heißt, sie an den Kursen zu messen,
             auf die sie eingestellt wurden. Ihre schönen Zahlen gelten für die Vergangenheit, aus der sie stammen –
-            an einem anderen Papier hat niemand sie je geprüft. Das <b>Kauf-Training</b> benutzt diese Profile
+            an einem anderen Papier hat niemand sie je geprüft. Das <b>Kauftraining</b> benutzt diese Profile
             nicht: Es tritt mit einer neutralen Leiter von Gedächtnissen an und lernt jedes Mal von vorn, für jedes
             Papier gleich. Für Aktien und ETFs geht alles genauso, nur ohne vorgerechnete Zahlen.</td></tr>
           <tr><td>Gebühren (Reiter „Einstellungen“)</td><td><b>Neobroker</b> (1 € fest)</td><td>Bei Filialbank-Gebühren
@@ -337,7 +338,7 @@
           <b>Notbremse von 25 %</b>. Danach <b>„Alles durchmischen“</b> (rechnet rund eine Sekunde) und vergleiche,
           ob der Vorschlag die fertige Einstellung wirklich schlägt – im <i>Prüfteil</i>, nicht im Lernteil.
           Die mutige Einstellung (Lernfenster 80) nur <b>mit</b> Notbremse.
-          <br>Wer lieber geführt wird: Der Reiter <b>Kauf-Training</b> macht genau diese Runde in sechs Feldern –
+          <br>Wer lieber geführt wird: Der Reiter <b>Kauftraining</b> macht genau diese Runde in sechs Feldern –
           er probiert acht Einstellungen durch und legt den Q-Lerner am Ende selbst an. Von seinem Ergebnis aus
           geht es mit einem Knopf weiter in den Probelauf – am besten <b>nur mit dem Prüfteil</b>, den die Auswahl
           nie gesehen hat.</p>
@@ -483,7 +484,7 @@
           wie gut halten, kaufen und verkaufen dort bisher waren, <b>Gebühren schon abgezogen</b>. Kennt er eine Lage nicht, hält er.
           Im Tagebuch steht zu jeder Entscheidung die erkannte Lage und die drei Zahlen.</p>
 
-        <h3 class="hilfe-h3">4. Kauf-Training <span class="muted">(eigener Reiter – der einfache Weg)</span></h3>
+        <h3 class="hilfe-h3">4. Kauftraining <span class="muted">(eigener Reiter – der einfache Weg)</span></h3>
         <table class="tbl hilfe-tbl">
           <tr><th>Einstellung</th><th>Was sie bewirkt</th></tr>
           <tr><td>Wertpapier</td><td>Was durchgespielt wird. Immer im Tagestakt.</td></tr>
@@ -678,7 +679,7 @@
             Art, Wertpapier, Ergebnis und alle Sätze.</td></tr>
           <tr><td>✕ neben dem Namen</td><td>Löscht die Vorlage nach einer Rückfrage. Schon angelegte Agenten bleiben,
             wie sie sind.</td></tr>
-          <tr><td>Im Kauf-Training</td><td>Dieselbe Zeile steht auch dort ganz oben im Formular, dazu ein Knopf
+          <tr><td>Im Kauftraining</td><td>Dieselbe Zeile steht auch dort ganz oben im Formular, dazu ein Knopf
             unter dem Ergebnis. <b>Gespeichert</b> wird die <i>gefundene</i> Einstellung, sobald ein Ergebnis zum
             gewählten Wertpapier vorliegt – mit Lernfenster, Durchgängen und dem Ergebnis des Prüfteils als Notiz;
             vorher das, was in den Feldern steht. <b>Geladen</b> wird daraus, was es dort gibt: Wertpapier, Takt,
@@ -726,7 +727,7 @@
         <p class="muted">Weiter mit dem Fonds als Aufzeichnung – zwei Knöpfe machen daraus etwas anderes:</p>
         <table class="tbl hilfe-tbl">
           <tr><th>Knopf</th><th>Was er tut</th></tr>
-          <tr><td>Ins Kauf-Training laden</td><td>Legt Wertpapiere, Takt, Zeitraum und alle Beträge zurück ins
+          <tr><td>Ins Kauftraining laden</td><td>Legt Wertpapiere, Takt, Zeitraum und alle Beträge zurück ins
             Formular – zum Neurechnen mit anderem Takt oder längerem Zeitraum.</td></tr>
           <tr><td>Löschen</td><td>Nimmt den Fonds weg. Schon angelegte Agenten bleiben, wie sie sind.</td></tr>
         </table>
@@ -833,11 +834,13 @@
 <script src="spargrenzen.js"></script>
 <script src="agent.js"></script>
 <script src="risiko.js"></script>
+<script src="warteschlange.js"></script>
 <script src="training.js"></script>
 <script src="trainer2.js"></script>
 <script src="fonds.js"></script>
 <script src="reihe.js"></script>
 <script src="autosaetze.js"></script>
 <script src="firma.js"></script>
+<script src="vollbild.js"></script>
 </body>
 </html>
