@@ -98,7 +98,7 @@ public sealed partial class BoersenSpiel
             // genau dann, wenn die Suche keine Haltedauer und keine Sturmwarnung gefunden hat –
             // also im Normalfall.
             MindestHalten = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) is double mh
-                ? (int)Math.Clamp(mh, 0, 400) : 0,
+                ? (int)Math.Clamp(mh, 0, 2000) : 0,
             SturmFaktor = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf && sf > 0
                 ? Math.Clamp(sf, 1.2, 5.0) : 0,
             SturmRaus = d["sturmRaus"] is JsonValue sr && sr.TryGetValue<bool>(out var srb) && srb,

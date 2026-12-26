@@ -279,10 +279,10 @@ public sealed partial class BoersenSpiel
     /// nichts, etwa ein Tag, etwa drei Tage, etwa zwei Wochen. Eine feste Zahl wie „10 Takte“
     /// wäre im Stundentakt eineinhalb Tage und im Wochentakt zehn Wochen.
     /// </summary>
-    private static int[] HaltePlan(BoersenTakt.Info takt)
+    private static int[] HaltePlan(BoersenTakt.Info takt, int lernteil)
     {
         var jeTag = Math.Max(1, (int)Math.Round(BoersenTakt.TagSek / Math.Max(1, takt.KalenderSek)));
-        return [0, .. new[] { 1, 3, 14 }.Select(t => jeTag * t).Where(x => x is > 0 and < 400).Distinct()];
+        return [0, .. new[] { 1, 3, 14, 30, 63, 126 }.Select(t => jeTag * t).Where(x => x > 0 && x <= Math.Min(2000, lernteil / 2)).Distinct()];
     }
 
     private static (KorbFein Beste, (KorbFein, BoersenKorbLauf.KorbLauf, double)[] Alle) KorbFeinSuche(
@@ -387,7 +387,6 @@ public sealed partial class BoersenSpiel
                 dritte[liste[i].F] = drittel[i];
             }
         }
-        Laufen(grob);
 
         // Das Startguthaben ist immer das eingestellte, bei jeder Einsatzhöhe. Vorher rechnete
         // KorbSpielen bei kleinerem Einsatz auch mit weniger Startguthaben, der Bericht aber mit dem vollen:
@@ -404,14 +403,9 @@ public sealed partial class BoersenSpiel
             + Math.Abs(f.RasterWeite - (e.RasterWeite > 0 ? e.RasterWeite : 1))
             // Und die Stufenzahl: Bei gleichem Ergebnis gewinnt die eingetragene.
             + Math.Abs(f.Stufen - e.Stufen) / 8.0
-            // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist
-            // ausdrücklich eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich
-            // auslöst, kostet Gebühr. Sie muss sich also gegen „aus“ beweisen, nicht nur gegen
-            // das, was zufällig im Formular stand.
-            + Math.Max(0, f.KaufFreude) / 100.0
-            // Auch das Warten ist eine Abweichung: Bei gleichem Ergebnis gewinnt die Regel ohne
-            // Fessel, weil sie weniger annimmt.
-            + f.MindestHalten / 100.0
+            // Bei Gleichstand gewinnt, was länger im Markt bleibt.
+            - Math.Max(0, f.KaufFreude) / 100.0
+            - f.MindestHalten / 100.0
             // Die Sturmwarnung sagt voraus, dass auf Unruhe Verlust folgt. Das stimmt oft, aber
             // nicht immer – in einer Erholung kostet sie den ganzen Aufschwung.
             + (f.SturmFaktor > 0 ? 0.3 : 0);
@@ -420,7 +414,17 @@ public sealed partial class BoersenSpiel
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
             BoersenWahl.Reisswolf(x.L.Notbremsen, x.L.Verkaeufe);
 
-        var spitze = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss).Item1;
+        (KorbFein, BoersenKorbLauf.KorbLauf) Sieger(IReadOnlyList<(KorbFein, BoersenKorbLauf.KorbLauf)> aus) =>
+            BoersenWahl.WaehlenOhneReisswolf(aus, Streng, x => Abw(x.Item1), Reiss);
+
+        // Zuerst die Haltedauer, mit den Vorgaben; das große Raster sucht damit weiter (siehe HaltenZuerst beim einzelnen Papier).
+        Laufen([.. HaltePlan(g.Takt, g.Grenze - g.Beginn).Select(h => new KorbFein("einstand", e.Verlust, "Vorgabe", e.VerkaufAnteil, e.Grundprofil, "Vorgabe", 1, false,
+            e.RasterWeite > 0 ? e.RasterWeite : 1, e.Stufen, 0, 100, e.KaufFreude) { MindestHalten = h })]);
+        var zuerst = ergebnisse.Count;
+        var halten = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1.MindestHalten;
+        Laufen([.. grob.Select(f => f with { MindestHalten = halten })]);
+
+        var spitze = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1;
 
         // Feinsuche: Bremsweite enger um den Scheitelpunkt.
         var feinPlan = new List<KorbFein>();
@@ -463,7 +467,7 @@ public sealed partial class BoersenSpiel
         // ── Die Mindesthaltedauer ──
         // Die direkteste Bremse gegen Gebühren, und im Korb wiegt sie schwerer als beim einzelnen
         // Papier: Jede Umschichtung handelt zweimal und kostet damit zweimal.
-        foreach (var hl in HaltePlan(g.Takt).Where(x => x > 0 && x != spitze.MindestHalten))
+        foreach (var hl in HaltePlan(g.Takt, g.Grenze - g.Beginn).Where(x => x != spitze.MindestHalten))
             feinPlan.Add(spitze with { MindestHalten = hl, AusFeinsuche = true });
         // ── Die Sturmwarnung ──
         // Sie kostet kein Neulernen: Der Lerner lernt weiter AUCH aus den Krisen, er handelt in
@@ -476,7 +480,7 @@ public sealed partial class BoersenSpiel
             });
         // Mit gewünschter Handelsquote Haltedauer und Kauffreude auch zusammen: Einzeln reicht oft keine von beiden.
         if (e.QuoteAktiv)
-            feinPlan.AddRange(from hl in HaltePlan(g.Takt) where hl > 0 from kf in e.Freuden(KaufFreuden)
+            feinPlan.AddRange(from hl in HaltePlan(g.Takt, g.Grenze - g.Beginn) where hl > 0 from kf in e.Freuden(KaufFreuden)
                               where Math.Abs(kf - spitze.KaufFreude) > 0.5
                               select spitze with { MindestHalten = hl, KaufFreude = kf, AusFeinsuche = true });
         Laufen(feinPlan);
@@ -486,9 +490,9 @@ public sealed partial class BoersenSpiel
         var kreuz = new List<KorbFein>();
         if (voll)
         {
-            var mitte = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss).Item1;
+            var mitte = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1;
             int?[] pausen = pausenVorher.Any(x => x > 0) ? [null, 0] : papiere.Any(x => x.Analyse.PauseTakte > 0) ? [null, -1] : [null];
-            kreuz.AddRange(from hl in HaltePlan(g.Takt) from sw in SturmVarianten from pa in pausen
+            kreuz.AddRange(from hl in HaltePlan(g.Takt, g.Grenze - g.Beginn) from sw in SturmVarianten from pa in pausen
                            from kf in BoersenTief.An || e.QuoteAktiv ? e.Freuden(KaufFreuden) : [mitte.KaufFreude]
                            select mitte with { MindestHalten = hl, SturmFaktor = sw.Faktor, SturmRaus = sw.Raus,
                                SturmName = sw.Name, Pause = pa, KaufFreude = kf, AusFeinsuche = true });
@@ -532,7 +536,7 @@ public sealed partial class BoersenSpiel
             var zahlen = e.Zahlen(StufenZahlen);
             double[] verkaeufe = [0, .. e.Verkaufsstaerken];
             double[] kurse = [e.Kurs ?? 0, .. e.Kursstaerken];
-            var halteplan = HaltePlan(g.Takt).ToArray();
+            var halteplan = HaltePlan(g.Takt, g.Grenze - g.Beginn).ToArray();
             int?[] pausen = papiere.Any(x => x.Analyse.PauseTakte > 0) ? [null, 0, -1] : [null];
             var stand = g.Tabellenstand();
             var wuerfel = new Random(e.Seed);
@@ -605,6 +609,7 @@ public sealed partial class BoersenSpiel
         if (voll)
         {
             void Zaehlen(string was, int n) { if (n > 0) g.Rechnung.Add((was, n, n * 4)); }
+            Zaehlen("Haltedauer, mit den Vorgaben", zuerst);
             Zaehlen("Grobraster: Notbremse × Verkaufsanteil × Stufenverteilung × Rasterweite × Gewinnmitnahme", grob.Count);
             Zaehlen("Feinsuche: Notbremse und Rasterweite", ohneZahl);
             Zaehlen("Stufenzahl × Stufenverteilung × Notbremse", mitZahl - ohneZahl);
@@ -615,7 +620,7 @@ public sealed partial class BoersenSpiel
             Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
         }
 
-        var gewinner = BoersenWahl.WaehlenOhneReisswolf(e.Nah(ergebnisse, KorbQuote), Streng, x => Abw(x.Item1), Reiss);
+        var gewinner = Sieger(e.Nah(ergebnisse, KorbQuote));
         // Angezeigt wird nach der strengen Zahl sortiert, damit die Liste die Wahl erklärt und
         // nicht ihr widerspricht; der Gewinner steht oben, auch wenn eine Zeile mit größerer Zahl
         // innerhalb der Rauschmarge liegt.

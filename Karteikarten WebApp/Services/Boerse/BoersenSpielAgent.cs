@@ -377,7 +377,7 @@ public sealed partial class BoersenSpiel
         // Die Mindesthaltedauer aus dem Training. Nach oben begrenzt, damit ein Tippfehler den
         // Agenten nicht für Jahre festnagelt: 400 Takte sind im Stundentakt gut zwei Monate.
         var haltenWunsch = Zahl(d["mindestHalten"], "Mindesthaltedauer", pflicht: false, positiv: false) is double mh
-            ? (int)Math.Clamp(mh, 0, 400) : (int?)null;
+            ? (int)Math.Clamp(mh, 0, 2000) : (int?)null;
         // Die Sturmwarnung aus dem Training. Geklammert: unter 1,2 wäre fast jeder Takt ein
         // Sturm, über 5 praktisch keiner.
         var sturmWunsch = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf

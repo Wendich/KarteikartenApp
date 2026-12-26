@@ -1161,10 +1161,15 @@ deployen, dann mergen.
   bei der Auswahl nur Passendes antreten, sonst das Nächstliegende. `quoteZiel` im Ergebnis sagt, ob es gelang.
 - **Stufenzahl** (Können `stufenwahl`, beide Trainings): „ausprobieren“ (1–8, `StufenKreuz`: Zahl × Verteilung × Notbremse)
   oder fest (`stufenZahlFest`). `stufenVergleich` zeigt je Zahl das beste Ergebnis im Lernteil.
-- **Reihenfolge der Suche** (seit 26.12.2026): Gedächtnis → Notbremse → großes Raster → Feinsuche → Stufenzahl →
+- **Reihenfolge der Suche** (seit 26.12.2026): Haltedauer (`HaltenZuerst`, bis 126 Tage) → Gedächtnis → Notbremse → großes Raster → Feinsuche → Stufenzahl →
   Gewinnmitnahme × Kauffreude → Pause × Sturm × Haltedauer → Nachschärfen von zehn Ausgangspunkten → Auswahl → Prüfteil.
   Ein Gedächtnis immer samt Weitblick vergleichen (`Zu(z)`). Im Korb gehören die Tabellen zur Stufenzahl der Zeile,
   und die Umschichtung wird am Ende mit der gefundenen Einstellung noch einmal verglichen.
+- **Was die Schritte taugen** (gemessen 26.12.2026, 64 Aktien, 12 Schritte in 10 zufälligen Reihenfolgen): Der Lerner nimmt vom Anstieg und
+  vom Rückgang gleich viel mit (je rund 30–36 %), hat also kein Zeitgefühl. Lern- und Prüfteil hängen je Schritt kaum zusammen.
+  Nur die Haltedauer half, und zwar früh gesucht. Darum: zuerst, länger, und bei Gleichstand gewinnt längeres Halten (`Abw`).
+  Gegen den alten Stand: einzelne Aktien +2,1 (±1,5) Punkte, Körbe +4,5 (4h) und +9,5 (Tag). Ohne Nutzen getestet: glätten, schlechtestes
+  Drittel, nur wechseln wenn alle Drittel besser sind, Hürde für Kauffreude und Betrag nach Kurs.
 - **Nachschärfen** (`NachStarts` = 10, `BoersenWahl.Startpunkte`): vom Sieger und den Besten verschiedener Voreinstellungen aus,
   so viele Versuche ohne Doppelte, wie in die Rechenzeit passen; einzelne Werte und Mischungen aus zwei bis vier Stellschrauben.
   `Aufraeumen` wirft die dabei gelernten Tabellen weg, sonst wären es viele GB.

@@ -797,6 +797,8 @@ public sealed partial class BoersenSpiel
         /// <summary>Läuft seit dem Beginn der Rechnung – daran misst das Nachschärfen, wie viel Zeit noch bleibt.</summary>
         /// <summary>„Seed-Runden“ des Nachschärfens und das Gebiet dazu.</summary>
         public (string Seed, string Gebiet) Seed { get; set; }
+        /// <summary>Die Haltedauer aus dem ersten Suchschritt.</summary>
+        public int Halten { get; set; }
         public System.Diagnostics.Stopwatch Uhr { get; } = System.Diagnostics.Stopwatch.StartNew();
 
         /// <summary>Die Gewichtsrechnung – siehe <c>Gewichte</c>. Liegt hier, weil die Auswertung in einer
@@ -1078,7 +1080,7 @@ public sealed partial class BoersenSpiel
             var (k, b, anteil, vergleich) = plan[i];
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, k.Q, g.Start, g.Einsatz,
                 e.Stufen, b.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, anteil, g.Grund, pause,
-                g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug, e.Grundprofil);
+                g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug, e.Grundprofil, mindestHalten: g.Halten);
             zeilen[i] = new BremsZeile(k.Name, k.Q, k.Abgeleitet, b, anteil, lauf, vergleich);
         });
         // Das Beste zuerst, Vergleichszeilen bleiben hinten: Sie sind keine Vorschläge.
@@ -1253,6 +1255,9 @@ public sealed partial class BoersenSpiel
         // die Gewinnmitnahmen laufen einmal bei der eingestellten Kauffreude. Aus 7 × 19 werden
         // 7 + 19 = 26: rund fünfmal weniger Durchläufe bei gleicher Abdeckung jeder einzelnen
         // Stellschraube.
+        StufenZeile Sieger(IReadOnlyList<StufenZeile> aus) =>
+            BoersenWahl.WaehlenOhneReisswolf(aus, z => Streng(z, g), z => Abw(z, e), Reiss);
+
         var grobAlle = new List<StufenZeile>(GrobRaster(g, e, pause, basis, alleMitnahmen: true));
         foreach (var kfg in e.Freuden(KaufFreuden).Where(x => Math.Abs(x - e.KaufFreude) > 0.5))
             grobAlle.AddRange(GrobRaster(g, e with { KaufFreude = kfg }, pause, basis, alleMitnahmen: false));
@@ -1272,10 +1277,10 @@ public sealed partial class BoersenSpiel
             from mn in (alleMitnahmen ? MitnahmeVarianten(g.Analyse) : [MitnahmeVarianten(g.Analyse)[0]])
             select (b, pr.Id, pr.Name, g.Einsatz * f, f, b.Bremse, false,
                 Math.Round(Math.Clamp(w * (e.RasterWeite > 0 ? e.RasterWeite : 1), 0.1, 6), 3),
-                e.Stufen, mn)]);
+                e.Stufen, mn)], g.Halten);
 
         // ── Feinsuche: oben am Scheitelpunkt enger abtasten ──
-        var spitze = BoersenWahl.WaehlenOhneReisswolf(e.Nah(grob, QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+        var spitze = Sieger(e.Nah(grob, QuoteVon));
         var feinPlan = new List<(BremsZeile B, string Id, string Name, double Einsatz, double Faktor, Bremse Br,
             bool Fein, double Weite, int Stufen, Mitnahme Mn)>();
         var basisZeile = Zu(spitze);
@@ -1308,13 +1313,13 @@ public sealed partial class BoersenSpiel
         foreach (var (st, pr) in e.KursKreuz())
             feinPlan.Add((basisZeile, pr.Id, pr.Name, spitze.Einsatz * spitze.Stufen / (double)st, spitze.Faktor,
                 spitze.Bremse, true, spitze.Weite, st, spitze.Mitnahme));
-        var fein = StufenLaeufe(g, e with { KaufFreude = spitze.KaufFreude }, pause, feinPlan);
+        var fein = StufenLaeufe(g, e with { KaufFreude = spitze.KaufFreude }, pause, feinPlan, g.Halten);
 
         // ── Pause und Kauffreude ──
         // Beide wurden bisher nur von der Automatik durchprobiert; wer von Hand trainiert, bekam
         // einfach, was er eingetippt hatte. Sie kosten nichts: Keine der beiden ändert die
         // Gebühr, also auch nicht die gelernten Tabellen – es sind reine Durchläufe.
-        var spitze2 = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+        var spitze2 = Sieger(e.Nah([.. grob, .. fein], QuoteVon));
         // Gewinnmitnahme und Kauffreude zusammen: Im großen Raster läuft jede nur mit der Vorgabe der anderen.
         // Wer früher verkauft, muss aber auch wieder einsteigen wollen – das zeigt sich erst gemeinsam.
         var mitKreuz = new List<StufenZeile>();
@@ -1323,16 +1328,16 @@ public sealed partial class BoersenSpiel
             mitKreuz.AddRange(StufenLaeufe(g, e with { KaufFreude = kf }, pause, [.. MitnahmeVarianten(g.Analyse)
                 .Where(mn => mn != spitze2.Mitnahme || Math.Abs(kf - spitze2.KaufFreude) > 0.5)
                 .Select(mn => (zeile2, spitze2.Profil, spitze2.ProfilName, spitze2.Einsatz, spitze2.Faktor,
-                    spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, mn))]));
-        spitze2 = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+                    spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, mn))], g.Halten));
+        spitze2 = Sieger(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon));
 
         // ── Wie viel er beim Verkaufen abgibt, und ob das am Kurs hängt ──
         var verkauf = StufenLaeufe(g, e with { KaufFreude = spitze2.KaufFreude }, pause, [.. e.VerkaufKreuz()
             .Where(x => x.Staerke != 0 || Math.Abs(x.Anteil - spitze2.VerkaufAnteil) > 0.5)
             .Select(x => (Zu(spitze2) with { VerkaufAnteil = x.Anteil }, BoersenStufen.MitVerkauf(spitze2.Profil, x.Staerke).Id, spitze2.ProfilName,
-                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme))]);
+                spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme))], g.Halten);
         mitKreuz.AddRange(verkauf);
-        spitze2 = BoersenWahl.WaehlenOhneReisswolf(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+        spitze2 = Sieger(e.Nah([.. grob, .. fein, .. mitKreuz], QuoteVon));
 
         // ── Pause, Sturmwarnung und Haltedauer: immer in jeder Kombination ──
         // Einzeln probiert konnte am Ende nur eine von ihnen gewinnen, nie zwei zusammen. Im Kauftraining an der
@@ -1360,7 +1365,7 @@ public sealed partial class BoersenSpiel
                          from sw in SturmVarianten
                          from hl in HaltePlan(g)
                          from kf in breit ? e.Freuden(KaufFreuden) : [z.KaufFreude]
-                         where p != z.Pause || sw.Faktor > 0 || hl > 0 || Math.Abs(kf - z.KaufFreude) > 0.5
+                         where p != z.Pause || sw.Faktor > 0 || hl != z.Halten || Math.Abs(kf - z.KaufFreude) > 0.5
                          select (z, p, sw, hl, kf)).ToArray();
             var teile = new StufenZeile[kreuz.Length][];
             Parallel.For(0, kreuz.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
@@ -1432,7 +1437,7 @@ public sealed partial class BoersenSpiel
             double[] anteile = e.VerkaufSuchen ? [.. e.VerkaufKreuz().Select(x => x.Anteil).Distinct()] : BremsAnteile(e.VerkaufAnteil);
             var mitnahmen = MitnahmeVarianten(g.Analyse).ToArray();
             var pausen = Pausen(g);
-            var halteplan = HaltePlan(g).ToArray();
+            var halteplan = HaltePlan(g);
             var stand = g.Tabellenstand();
             // Derselbe Seed würfelt zweimal dasselbe.
             var wuerfel = new Random(e.Seed);
@@ -1525,7 +1530,7 @@ public sealed partial class BoersenSpiel
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
 
         var alle = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Concat(nach).ToArray();
-        var gewinner = BoersenWahl.WaehlenOhneReisswolf(e.Nah(alle, QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss);
+        var gewinner = Sieger(e.Nah(alle, QuoteVon));
         // Angezeigt nach der strengen Zahl, Gewinner zuerst – sonst erklärte die Liste die Wahl
         // nicht, sondern widerspräche ihr.
         return [.. alle.Where(z => !z.Equals(gewinner)).OrderByDescending(z => Streng(z, g)).Prepend(gewinner)];
@@ -1620,13 +1625,9 @@ public sealed partial class BoersenSpiel
         // hat. Durch acht geteilt, damit eine Stufe mehr etwa so schwer wiegt wie ein Achtel
         // Rasterweite – sonst entschiede allein sie.
         + Math.Abs(z.Stufen - e.Stufen) / 8.0
-        // Die Kauffreude wird gegen NULL gemessen, nicht gegen die Eingabe: Sie ist ausdrücklich
-        // eine Übersteuerung des Lerners, und jeder Handel, den sie zusätzlich auslöst, kostet
-        // Gebühr. Sie muss sich gegen „aus“ beweisen.
-        + Math.Max(0, z.KaufFreude) / 100.0
-        // Auch das Warten ist eine Abweichung: Bei gleichem Ergebnis gewinnt die Regel ohne
-        // Fessel, weil sie weniger über die Zukunft annimmt.
-        + z.Halten / 100.0
+        // Bei Gleichstand gewinnt, was länger im Markt bleibt. Früher war es umgekehrt, und das kostete Anstieg.
+        - Math.Max(0, z.KaufFreude) / 100.0
+        - z.Halten / 100.0
         // Und die Sturmwarnung erst recht. Sie sagt voraus, dass auf Unruhe Verlust folgt – das
         // stimmt oft, aber nicht immer, und in einer Erholung kostet sie den ganzen Aufschwung.
         + (z.SturmFaktor > 0 ? 0.3 : 0);
@@ -1673,8 +1674,10 @@ public sealed partial class BoersenSpiel
         var jeTag = Math.Max(1, (int)Math.Round(BoersenTakt.TagSek / Math.Max(1, g.Takt.KalenderSek)));
         // Sieben Stufen statt vier: 3,5 % Rasterverlust statt 13 % (benchmarks/04-raster.py).
         // In Tagen gedacht, in Takte umgerechnet – ein halber Tag bis drei Wochen.
-        return [0, .. BoersenTief.Wahl<double[]>([0.5, 1, 2, 3.5, 7, 14, 21], [0.25, 0.5, 1, 1.5, 2, 3, 3.5, 5, 7, 10, 14, 21, 28])
-            .Select(t => (int)Math.Round(jeTag * t)).Where(x => x is > 0 and < 400).Distinct()];
+        // Lange Zeiten gehören dazu, höchstens der halbe Lernteil: Dort lag im Prüfteil fast der ganze Gewinn dieses Schritts.
+        return [0, .. BoersenTief.Wahl<double[]>([0.5, 1, 2, 3.5, 7, 14, 21, 30, 42, 63, 90, 126],
+                [0.25, 0.5, 1, 1.5, 2, 3, 3.5, 5, 7, 10, 14, 21, 28, 35, 42, 52, 63, 77, 90, 108, 126])
+            .Select(t => (int)Math.Round(jeTag * t)).Where(x => x > 0 && x <= Math.Min(2000, (g.Grenze - g.Beginn) / 2)).Distinct()];
     }
 
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
@@ -1744,7 +1747,7 @@ public sealed partial class BoersenSpiel
     private TrainingLauf TrainingLernteil(TrainingGrundlage g, TrainingStellung e, BoersenQLernen q, int pause) =>
         TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, q, g.Start, g.Einsatz, e.Stufen, e.Verlust,
             g.Meta.Type ?? "", g.Takt.MaxLernen, e.VerkaufAnteil, g.Grund, pause, g.Analyse.DipTakte,
-            e.KaufFreude, g.Tabellen(q), stufenProfil: e.Grundprofil);
+            e.KaufFreude, g.Tabellen(q), stufenProfil: e.Grundprofil, mindestHalten: g.Halten);
 
     /// <summary>
     /// Welche Weitblicke durchprobiert werden: der aus dem Takt abgeleitete und – sofern er sich
@@ -1787,6 +1790,27 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>
+    /// Der erste Suchschritt: wie lange nach einem Kauf mindestens gehalten wird, mit dem mittleren Gedächtnis und
+    /// sonst lauter Vorgaben. Alles danach sucht mit dieser Dauer weiter; die Kreuzsuche probiert später wieder alle.
+    ///
+    /// <para>Warum zuerst (Messung vom 26.12.2026, 64 Aktien, zwölf Schritte in zufälligen Reihenfolgen): Die Haltedauer
+    /// war der einzige Schritt, der im Prüfteil in beiden Takten half. Ganz hinten verlor sie ihren Nutzen, weil alles andere
+    /// schon auf kurzes Halten eingestellt war.</para>
+    /// </summary>
+    private void HaltenZuerst(TrainingGrundlage g, TrainingStellung e)
+    {
+        var kandidaten = TrainingKandidaten(g.Analyse, g.Takt, e.Charakter);
+        var k = kandidaten[kandidaten.Count / 2];
+        var q = new BoersenQLernen { Lernfenster = k.Lernfenster, Episoden = k.Episoden, NeuAlle = 20, Weitblick = TrainingWeitblicke(g.Takt)[0] };
+        var pause = e.PauseEin < 0 ? g.Analyse.PauseTakte : e.PauseEin;
+        var zeile = new BremsZeile(k.Name, q, k.Abgeleitet, new Bremse("einstand", e.Verlust, "Vorgabe"), e.VerkaufAnteil, default, false);
+        var zeilen = HaltePlan(g).SelectMany(h => StufenLaeufe(g, e, pause, [(zeile, e.Grundprofil, "Vorgabe", g.Einsatz, 1, zeile.Bremse, false,
+            e.RasterWeite > 0 ? e.RasterWeite : 1, e.Stufen, MitnahmeVarianten(g.Analyse)[0])], h)).ToArray();
+        g.Halten = BoersenWahl.WaehlenOhneReisswolf(e.Nah(zeilen, QuoteVon), z => Streng(z, g), z => Abw(z, e), Reiss).Halten;
+        g.Rechnung.Add(("Haltedauer, mit den Vorgaben", zeilen.Length, zeilen.Length * 4));
+    }
+
+    /// <summary>
     /// Kauftraining: sucht auf dem Lernteil die beste Einstellung und prüft sie auf dem
     /// unberührten Prüfteil. Verändert nichts am Depot.
     /// </summary>
@@ -1801,6 +1825,7 @@ public sealed partial class BoersenSpiel
         var g = await TrainingLadenAsync(nutzer, d);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);
+        HaltenZuerst(g, stellung);
         var gedaechtnisse = TrainingWaehlen(g, stellung);
         // Schritt 2b: über den besten Gedächtnissen auch die Notbremse und den Verkaufsanteil
         // durchprobieren. Kostet fast nichts, weil die Tabellen schon gelernt sind.
@@ -2061,8 +2086,8 @@ public sealed partial class BoersenSpiel
             auswahl = new
             {
                 kandidaten = stufenZeilen.Length,
-                schritte = Rechenschritte([("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
-                    ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung]),
+                schritte = Rechenschritte([.. g.Rechnung.Take(1), ("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
+                    ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung.Skip(1)]),
                 seed = g.Seed.Seed, seedGebiet = g.Seed.Gebiet,
                 startpunkte = StartpunkteZeigen(g.Startpunkte),
                 bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
