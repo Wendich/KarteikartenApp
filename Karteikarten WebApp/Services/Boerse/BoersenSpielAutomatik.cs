@@ -217,7 +217,7 @@ public partial class BoersenSpiel
     /// der zwei Gedächtnisse. Läuft ausschließlich auf dem Lernteil.
     /// </summary>
     private AutoZeile[] AutoRaster(BoersenStand s, AutoGrundlage g, double start, double einsatz,
-        int stufen, double[] verkaufAnteile, double[] kaufFreuden)
+        int stufen, double[] verkaufAnteile, double[] kaufFreuden, string? eigen)
     {
         // Schlägt die Kurs-Analyse gar keine Pause vor, wären „keine“ und „aus den Kursen“ dasselbe –
         // dann bleibt nur eine der beiden Spalten übrig, statt jede Zeile doppelt zu rechnen.
@@ -226,7 +226,7 @@ public partial class BoersenSpiel
                       from va in verkaufAnteile
                       from p in pausen
                       from kf in kaufFreuden
-                      from st in AutoStufen
+                      from st in eigen is null ? AutoStufen : [stufen]
                       select (Verlust: v, VerkaufAnteil: va, PauseEin: p, KaufFreude: kf,
                               Stufen: st)).ToArray();
 
@@ -248,7 +248,7 @@ public partial class BoersenSpiel
                 // Ohne das lernte die Automatik 160-mal dasselbe.
                 var lauf = TrainingSpielen(s, g.Kerzen, g.Beginn, g.Grenze, q, start, jeStufe, r.Stufen, r.Verlust,
                     g.Meta.Type ?? "", g.Takt.MaxLernen, r.VerkaufAnteil, g.Grundzahlen, pause,
-                    g.Analyse.DipTakte, r.KaufFreude, g.Tabellen(s, q, jeStufe));
+                    g.Analyse.DipTakte, r.KaufFreude, g.Tabellen(s, q, jeStufe), stufenProfil: eigen ?? "gleich");
                 if (beste is null || lauf.Endwert > beste.Endwert)
                     beste = new AutoZeile(r.Verlust, r.VerkaufAnteil, r.PauseEin, pause, r.KaufFreude,
                         lauf.Endwert, start > 0 ? (lauf.Endwert / start - 1) * 100 : 0,
@@ -267,6 +267,8 @@ public partial class BoersenSpiel
     /// </summary>
     public async Task<object> TrainingAutomatikAsync(string nutzer, JsonObject d)
     {
+        EigeneStufen(d);
+        var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         var (_, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
 
@@ -285,7 +287,8 @@ public partial class BoersenSpiel
         // Lauf überhaupt nichts, weil Abschnitt() ohne vorhandenen Stand früher ausstieg.
         BoersenFortschritt.Starten(nutzer, takteSuchen ? 2 : 3, "Automatik", "Kurse holen");
 
-        const int stufen = 4;
+        // Bei eigenen Beträgen steht die Stufenzahl fest, sonst ist 4 nur der Ausgangspunkt der Suche.
+        var stufen = eigen is null ? 4 : (int)(Zahl(d["stufen"], "Stufenzahl") ?? 4);
         var einsatz = Math.Round(gesamt / stufen, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
 
@@ -337,7 +340,7 @@ public partial class BoersenSpiel
                     BoersenFortschritt.Schritt(nutzer, $"Takt {k.Name} ausgelassen");
                     continue;
                 }
-                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, AutoGrobKaufFreude);
+                var grob = AutoRaster(s, g, start, einsatz, stufen, AutoGrobVerkaufAnteil, AutoGrobKaufFreude, eigen);
                 var top = grob.OrderByDescending(z => z.Endwert).First();
                 taktZeilen.Add(new AutoTaktZeile(k.Schluessel, k.Name, top.Ertrag, top.Handel,
                     g.Kerzen.Count - g.Beginn, Math.Round(g.Tage), grob.Length));
@@ -411,7 +414,7 @@ public partial class BoersenSpiel
         var gedaechtnisse = grundlage.Gedaechtnisse;
         var hinweis = grundlage.Hinweis;
 
-        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, AutoKaufFreude);
+        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, AutoKaufFreude, eigen);
         BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Kauftraining");
 
         var sortiert = zeilen.OrderByDescending(z => z.Endwert).ToArray();
@@ -438,6 +441,7 @@ public partial class BoersenSpiel
             // Der Regler gilt auch hier: Das Abschlusstraining ist die Suche, die verdichten soll.
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
+        if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
         var training = await TrainingAsync(nutzer, dNeu);
 
         // ── Wie weit liegt der Sieger überhaupt vorn? ──
@@ -574,6 +578,8 @@ public partial class BoersenSpiel
     /// </summary>
     public async Task<object> KorbAutomatikAsync(string nutzer, JsonObject d)
     {
+        EigeneStufen(d);
+        var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         var g = await KorbLadenAsync(nutzer, d);
 
         // Einmal lernen, für genau die Gedächtnisse, die das Raster danach benutzt.
@@ -615,7 +621,7 @@ public partial class BoersenSpiel
         var startAnteil = Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) ?? 100;
         var raster = (from p in pausen
                       from kf in kaufFreuden
-                      from st in AutoStufen
+                      from st in eigen is null ? AutoStufen : [g.Stufen]
                       select (Verlust: startVerlust, VerkaufAnteil: startAnteil,
                               PauseEin: p, KaufFreude: kf, Stufen: st)).ToArray();
 
@@ -626,7 +632,7 @@ public partial class BoersenSpiel
             // Rechenzeit 0: Diese Probe ist eine von rund hundert und darf nicht ins Zeitbudget
             // laufen. Verdichtet wird erst die abschließende Suche mit dem Sieger.
             var stellung = new TrainingStellung(r.Verlust, r.VerkaufAnteil, r.PauseEin, r.KaufFreude,
-                "ausgewogen", 0, Stufen: r.Stufen);
+                "ausgewogen", 0, Stufen: r.Stufen, Eigen: eigen ?? "");
             var wahl = KorbWaehlen(g, stellung, knapp: true);
             var lauf = wahl.Laeufe[wahl.Beste];
             var strat = wahl.Strategien[wahl.Beste];
@@ -669,6 +675,7 @@ public partial class BoersenSpiel
             ["stufen"] = (double)sieger.Stufen,
             ["rechenzeit"] = Zahl(d["rechenzeit"], "Rechenzeit", pflicht: false) ?? 20,
         };
+        if (eigen is not null) dNeu["stufenBetraege"] = d["stufenBetraege"]!.DeepClone();
         var training = await KorbTrainingAsync(nutzer, dNeu);
 
         // ── Wie weit liegt der Sieger überhaupt vorn? ──

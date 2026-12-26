@@ -510,7 +510,30 @@ public sealed partial class BoersenSpiel
     private readonly record struct TrainingStellung(
         double Verlust, double VerkaufAnteil, int PauseEin, double KaufFreude, string Charakter,
         double Rechenzeit = MindestSekunden, bool Jagd = false, double JagdZiel = 0,
-        int Stufen = TrainingStufen, double RasterWeite = 1);
+        int Stufen = TrainingStufen, double RasterWeite = 1, string Eigen = "")
+    {
+        /// <summary>Hat der Nutzer die Beträge je Stufe selbst festgelegt? Dann sucht niemand Verteilung oder Zahl.</summary>
+        public bool StufenFest => Eigen.Length > 0;
+        public string Grundprofil => StufenFest ? Eigen : "gleich";
+        public BoersenStufen.Profil[] Profile => StufenFest ? [BoersenStufen.ProfilOder(Eigen)] : BoersenStufen.Profile;
+        public int[] AndereStufen(int jetzt) => StufenFest ? [] : [.. StufenZahlen.Where(x => x != jetzt)];
+    }
+
+    /// <summary>
+    /// Ohne Startguthaben: Der Nutzer legt die Beträge je Stufe fest („stufenBetraege“). Startguthaben und
+    /// Einsatz sind dann ihre Summe. Muss am Anfang jedes Trainings stehen, bevor jemand diese Werte liest.
+    /// </summary>
+    private static void EigeneStufen(JsonObject d)
+    {
+        if (d["stufenBetraege"] is not JsonArray { Count: > 0 } liste) return;
+        var werte = liste.Select(x => Zahl(x, "Betrag je Stufe") ?? 0).ToArray();
+        if (werte.Length > 8) throw new BoersenFehler("Höchstens 8 Stufen");
+        if (werte.Any(x => x is < 1 or > 1e8)) throw new BoersenFehler("Jede Stufe braucht einen Betrag zwischen 1 und 100.000.000");
+        var summe = Math.Round(werte.Sum(), 2);
+        if (summe < 100) throw new BoersenFehler("Die Stufen müssen zusammen mindestens 100 ergeben");
+        d["start"] = summe; d["einsatz"] = summe; d["stufen"] = (double)werte.Length;
+        d["stufenEigen"] = BoersenStufen.EigeneKennung(werte);
+    }
 
     /// <summary>Liest die Stellschrauben aus dem Anfragekörper – für alle Trainings dieselbe Prüfung.</summary>
     private static TrainingStellung StellungLesen(JsonObject d)
@@ -541,7 +564,7 @@ public sealed partial class BoersenSpiel
         var rasterWeite = Math.Clamp(
             Zahl(d["rasterWeite"], "Rasterweite", pflicht: false) ?? 1, 0.2, 4);
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
-            rechenzeit, jagd, jagdZiel, stufen, rasterWeite);
+            rechenzeit, jagd, jagdZiel, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "");
     }
 
     /// <summary>
@@ -612,6 +635,8 @@ public sealed partial class BoersenSpiel
         public required string Sym { get; init; }
         /// <summary>Für wen gerechnet wird – nur für den Fortschrittsbalken; null bei inneren Proben.</summary>
         public string? Nutzer { get; init; }
+        /// <summary>Was wirklich gerechnet wurde, Schritt für Schritt: Name, Einstellungen, Durchläufe.</summary>
+        public List<(string Was, int Varianten, int Laeufe)> Rechnung { get; } = [];
         public required double Start { get; init; }
         /// <summary>Der Einsatz je Stufe.</summary>
         public required double Einsatz { get; init; }
@@ -915,7 +940,7 @@ public sealed partial class BoersenSpiel
             var (k, b, anteil, vergleich) = plan[i];
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, k.Q, g.Start, g.Einsatz,
                 e.Stufen, b.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, anteil, g.Grund, pause,
-                g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug);
+                g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(k.Q), b.Bezug, e.Grundprofil);
             zeilen[i] = new BremsZeile(k.Name, k.Q, k.Abgeleitet, b, anteil, lauf, vergleich);
         });
         // Das Beste zuerst, Vergleichszeilen bleiben hinten: Sie sind keine Vorschläge.
@@ -990,6 +1015,12 @@ public sealed partial class BoersenSpiel
     // und er ist bewusst bezahlt.
     private static double[] RasterWeiten => BoersenTief.Wahl<double[]>([0.5, 0.65, 0.8, 1, 1.25, 1.55, 1.9], [0.5, 0.65, 0.8, 0.9, 1, 1.1, 1.25, 1.55, 1.9]);
 
+    /// <summary>Dasselbe feiner, nur für ein einzelnes Papier. Dafür wurde frei, was die Einsatzhöhe an Rechenzeit
+    /// kostete (26.12.2026); im Korb bräuchte jede Weite je Papier eigene Tabellen.</summary>
+    private static double[] RasterWeitenFein => BoersenTief.Wahl<double[]>(
+        [0.5, 0.57, 0.65, 0.72, 0.8, 0.9, 1, 1.12, 1.25, 1.4, 1.55, 1.7, 1.9],
+        [0.4, 0.45, 0.5, 0.57, 0.65, 0.72, 0.8, 0.9, 1, 1.12, 1.25, 1.4, 1.55, 1.7, 1.9, 2.2, 2.5]);
+
     /// <summary>
     /// Wie viele Stufen das Geld bekommt. Bis zum 25.12.2026 waren es immer vier – eine Zahl, die
     /// nie jemand entschieden hat. Weniger, größere Stufen sparen Gebühr; mehr, kleinere steigen
@@ -1001,7 +1032,7 @@ public sealed partial class BoersenSpiel
     private static int[] StufenZahlen => BoersenTief.Wahl<int[]>([1, 2, 3, 4, 5, 6, 8], [1, 2, 3, 4, 5, 6, 7, 8]);
 
     /// <summary>So viele der besten Bremszeilen bekommen die Profil- und Höhensuche.</summary>
-    private static int ProfilZeilen => BoersenTief.Wahl(3, 6);
+    private static int ProfilZeilen => BoersenTief.Wahl(9, 18);
 
     /// <summary>Ein durchgespieltes Paket aus Gedächtnis, Bremse, Verkaufsanteil, Stufenprofil und Höhe.</summary>
     private readonly record struct StufenZeile(
@@ -1069,12 +1100,12 @@ public sealed partial class BoersenSpiel
         StufenZeile[] GrobRaster(TrainingGrundlage g, TrainingStellung e, int pause, BremsZeile[] basis,
             bool alleMitnahmen)
             => StufenLaeufe(g, e, pause, [.. from b in basis
-            from pr in BoersenStufen.Profile
+            from pr in e.Profile
             from f in HoehenFaktoren
             // Die Weiten sind VIELFACHE der eingestellten, nicht absolute Zahlen: Trägt jemand
             // 0,24 ein, tastet die Suche um 0,24 herum ab und nicht um 1 herum. Bei der Vorgabe 1
             // kommt dasselbe heraus wie vorher.
-            from w in RasterWeiten
+            from w in RasterWeitenFein
             // Die Gewinnmitnahme kostet hier wenig: Sie ändert nichts an der Gebühr, also auch
             // nichts an den gelernten Tabellen – es ist nur ein weiterer Durchlauf, kein Lernen.
             from mn in (alleMitnahmen ? MitnahmeVarianten(g.Analyse) : [MitnahmeVarianten(g.Analyse)[0]])
@@ -1106,7 +1137,7 @@ public sealed partial class BoersenSpiel
         // Stufenzahl ändert den Einsatz je Stufe und damit die Gebühr, also muss für jede neu
         // gelernt werden. Am Scheitelpunkt gesucht kostet sie drei Läufe statt tausend. Der
         // Gesamteinsatz bleibt gleich – zwei Stufen heißen doppelt so große Stufen.
-        foreach (var st in StufenZahlen.Where(x => x != spitze.Stufen))
+        foreach (var st in e.AndereStufen(spitze.Stufen))
             feinPlan.Add((basisZeile, profil.Id, profil.Name,
                 spitze.Einsatz * spitze.Stufen / (double)st, spitze.Faktor,
                 spitze.Bremse, true, spitze.Weite, st, spitze.Mitnahme));
@@ -1118,6 +1149,7 @@ public sealed partial class BoersenSpiel
         // Gebühr, also auch nicht die gelernten Tabellen – es sind reine Durchläufe.
         var spitze2 = BoersenWahl.WaehlenOhneReisswolf([.. grob, .. fein], z => Streng(z, g), z => Abw(z, e), Reiss);
         var umfeld = new List<StufenZeile>();
+        var kreuzZahl = 0;
         foreach (var p2 in Pausen(g).Where(x => x != pause))
             umfeld.AddRange(StufenLaeufe(g, e, p2, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
@@ -1166,6 +1198,7 @@ public sealed partial class BoersenSpiel
                     z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], hl, sw);
             });
             umfeld.AddRange(teile.SelectMany(x => x));
+            kreuzZahl = kreuz.Length;
             BoersenFortschritt.Schritt(g.Nutzer, "Nachschärfen");
         }
         // Die Kauffreude steht nicht mehr hier: Sie läuft jetzt im Grobraster kreuz und quer mit
@@ -1274,7 +1307,7 @@ public sealed partial class BoersenSpiel
                 // Breiter streuen heißt auch: nicht nur um den Sieger, sondern über ALLE Profile
                 // und alle Gedächtnisse der Grundliste – die Jagd darf das Feld wechseln.
                 foreach (var bzz in basis)
-                    foreach (var prof in BoersenStufen.Profile)
+                    foreach (var prof in e.Profile)
                         for (var i = 0; i < punkte; i++)
                         {
                             var f = unten + (oben - unten) * (i + 0.5) / punkte;
@@ -1305,6 +1338,14 @@ public sealed partial class BoersenSpiel
             g.JagdErreicht = jagdErreicht;
             g.JagdBest = double.IsNegativeInfinity(jagdBest) ? 0 : jagdBest;
         }
+
+        // Jede Einstellung läuft viermal: einmal über den ganzen Lernteil und einmal über jedes Drittel.
+        void Zaehlen(string was, int n) { if (n > 0) g.Rechnung.Add((was, n, n * 4)); }
+        Zaehlen("Grobraster: Notbremse × Stufenverteilung × Rasterweite × (Gewinnmitnahme + Kauffreude)", grob.Length);
+        Zaehlen("Feinsuche: Notbremse, Rasterweite und Stufenzahl", fein.Length);
+        Zaehlen("Pause, Sturmwarnung und Haltedauer einzeln", umfeld.Count - kreuzZahl);
+        Zaehlen("Pause × Sturmwarnung × Haltedauer × Kauffreude", kreuzZahl);
+        Zaehlen(e.Jagd ? "Nachschärfen und Jagd" : "Nachschärfen", nach.Count);
 
         var alle = grob.Concat(fein).Concat(umfeld).Concat(nach).ToArray();
         var gewinner = BoersenWahl.WaehlenOhneReisswolf(alle, z => Streng(z, g), z => Abw(z, e), Reiss);
@@ -1526,7 +1567,7 @@ public sealed partial class BoersenSpiel
     private TrainingLauf TrainingLernteil(TrainingGrundlage g, TrainingStellung e, BoersenQLernen q, int pause) =>
         TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, q, g.Start, g.Einsatz, e.Stufen, e.Verlust,
             g.Meta.Type ?? "", g.Takt.MaxLernen, e.VerkaufAnteil, g.Grund, pause, g.Analyse.DipTakte,
-            e.KaufFreude, g.Tabellen(q));
+            e.KaufFreude, g.Tabellen(q), stufenProfil: e.Grundprofil);
 
     /// <summary>
     /// Welche Weitblicke durchprobiert werden: der aus dem Takt abgeleitete und – sofern er sich
@@ -1574,6 +1615,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     public async Task<object> TrainingAsync(string nutzer, JsonObject d)
     {
+        EigeneStufen(d);
         var stellung = StellungLesen(d);
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
         // Rechnen – stünde hier nur „Kauftraining“, sähe der Balken in dieser ganzen Zeit aus,
@@ -1595,6 +1637,9 @@ public sealed partial class BoersenSpiel
         BoersenFortschritt.Schritt(nutzer, "Prüfteil rechnen");
         return TrainingAuswerten(g, stellung, gedaechtnisse, bremsen, stufen);
     }
+
+    private static object[] Rechenschritte(IEnumerable<(string Was, int Varianten, int Laeufe)> liste) =>
+        [.. liste.Select(x => new { was = x.Was, einstellungen = x.Varianten, laeufe = x.Laeufe })];
 
     /// <summary>Schritt 3: die gewählte Einstellung einmal über den Prüfteil, und alles aufschreiben.</summary>
     private object TrainingAuswerten(TrainingGrundlage g, TrainingStellung e, TrainingErgebnis[] ergebnisse,
@@ -1631,8 +1676,8 @@ public sealed partial class BoersenSpiel
         var verkaufAnteil = stufenSieger?.VerkaufAnteil ?? sieger.VerkaufAnteil;
         if (verkaufAnteil <= 0) verkaufAnteil = e.VerkaufAnteil;
         // Stufenprofil und Höhe. Startguthaben und Einsatz bleiben immer die eingestellten.
-        var profil = stufenSieger?.Profil ?? "gleich";
-        var profilName = stufenSieger?.ProfilName ?? BoersenStufen.Profile[0].Name;
+        var profil = stufenSieger?.Profil ?? e.Grundprofil;
+        var profilName = stufenSieger?.ProfilName ?? e.Profile[0].Name;
         // Die gefundene Rasterweite – und damit das Lageraster, mit dem auch der Prüfteil laufen
         // muss. Liefe er mit einem anderen, prüfte er einen anderen Agenten.
         var rasterWeite = stufenSieger?.Weite ?? 1;
@@ -1804,6 +1849,9 @@ public sealed partial class BoersenSpiel
             auswahl = new
             {
                 kandidaten = stufenZeilen.Length,
+                schritte = Rechenschritte([("Gedächtnisse × Weitblick", ergebnisse.Length, ergebnisse.Length),
+                    ("Gedächtnis × Notbremse × Verkaufsanteil", bremsen.Length, bremsen.Length), .. g.Rechnung]),
+                bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(
                     stufenSieger is { } ms ? Streng(ms, g) : 0, stufenZeilen.Length), 2),
                 margeAlt = Math.Round(BoersenWahl.Marge(
@@ -1900,7 +1948,7 @@ public sealed partial class BoersenSpiel
                 pruef = pruef.Mitnahmen,
             },
             stufenBetraege = Enumerable.Range(0, stufen)
-                .Select(i => Math.Round(BoersenStufen.Einsatz(profil, i, einsatz, stufen), 2)),
+                .Select(i => Math.Round(BoersenStufen.Einsatz(profil, i, e.StufenFest ? start / stufen : einsatz, stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(profil).Erklaerung,
             // ── Das Lageraster ──
             raster = new

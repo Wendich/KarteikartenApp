@@ -60,6 +60,7 @@ public sealed partial class BoersenSpiel
             Lernen = LernenLesen(d["lernen"]) ?? new BoersenLernen(),
             Q = QLesen(d["q"]) ?? new BoersenQLernen(),
             Start = Math.Round(startGeld, 2), Takt = takt,
+            Stufenprofil = BoersenStufen.ProfilOder(Text(d, "stufenprofil")).Id is var pid && pid.StartsWith("eigen:") ? pid : "",
             Von = Datum(Text(d, "von")), Bis = Datum(Text(d, "bis")),
             Symbol = Text(d, "symbol") is string sym && sym.Length is > 0 and <= 40 ? sym : null,
             SymbolName = Kurz(Text(d, "symbolName"), 80),

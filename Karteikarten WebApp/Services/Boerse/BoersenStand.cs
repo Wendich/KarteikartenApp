@@ -655,6 +655,8 @@ public sealed class BoersenVorlage
     public BoersenQLernen Q { get; set; } = new();
     /// <summary>Startguthaben des Probelaufs bzw. des Kauftrainings (0 = nicht gespeichert).</summary>
     public double Start { get; set; }
+    /// <summary>Selbst festgelegte Beträge je Stufe („eigen:500;1000“) – leer heißt: mit Startguthaben gerechnet.</summary>
+    public string Stufenprofil { get; set; } = "";
     /// <summary>Takt des Probelaufs, mit dem sie entstanden ist („1d“).</summary>
     public string? Takt { get; set; }
     /// <summary>Zeitraum des Probelaufs als Datum „2024-01-31“ – nur zum Wiederholen desselben Laufs.</summary>

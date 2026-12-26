@@ -70,8 +70,30 @@ public static class BoersenStufen
             + "dem ein Rücksetzer meist schon tief genug ist, aber noch nicht gekippt."),
     ];
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Profil> Eigene = new();
+
+    /// <summary>Die Kennung eines Profils aus selbst festgelegten Beträgen – sie wandert mit in Fonds und Agenten.</summary>
+    public static string EigeneKennung(IEnumerable<double> betraege) => "eigen:" + string.Join(";",
+        betraege.Select(x => Math.Round(x, 2).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static Profil EigenesProfil(string id)
+    {
+        if (Eigene.TryGetValue(id, out var p)) return p;
+        if (id.Length > 200) return Profile[0];
+        var werte = id[6..].Split(';').Select(x => double.TryParse(x, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var w) && double.IsFinite(w) ? w : 0).ToArray();
+        if (werte.Length is < 1 or > 8 || werte.Any(x => x <= 0)) return Profile[0];
+        var mittel = werte.Average();
+        p = new(id, "deine eigenen Beträge", [.. werte.Select(x => x / mittel)],
+            "Die Beträge hast du selbst festgelegt. Das Training hat sie und die Zahl der Stufen nicht verändert.");
+        if (Eigene.Count > 2000) Eigene.Clear();
+        return Eigene[id] = p;
+    }
+
     /// <summary>Ein Profil nachschlagen; ein unbekannter Name ergibt „alle Stufen gleich groß“.</summary>
-    public static Profil ProfilOder(string? id) =>
+    /// <remarks>„eigen:500;1000;1500“ sind selbst festgelegte Beträge je Stufe (EigenesProfil).</remarks>
+    public static Profil ProfilOder(string? id) => id is not null && id.StartsWith("eigen:", StringComparison.Ordinal)
+        ? EigenesProfil(id) :
         Profile.FirstOrDefault(x => x.Id == (id ?? "")) is { Id: not null and not "" } p ? p : Profile[0];
 
     /// <summary>

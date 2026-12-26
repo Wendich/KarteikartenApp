@@ -303,7 +303,7 @@ public sealed partial class BoersenSpiel
                     e.Stufen, mn.Pct, mn.Anteil, e.KaufFreude)];
 
         var grob = Plan(varianten.Select(v => (v.Bezug, v.Prozent, v.Woher)),
-            HoehenFaktoren, BoersenStufen.Profile, false, RasterWeiten);
+            HoehenFaktoren, e.Profile, false, RasterWeiten);
 
         // Die Drittel des Lernteils – Grundlage der Gegenprobe (BoersenWahl.Streng).
         // Drei Abschnitte statt einer zweiten Hälfte: Eine Einstellung muss in mindestens zwei
@@ -412,7 +412,7 @@ public sealed partial class BoersenSpiel
             feinPlan.Add(spitze with { RasterWeite = Math.Round(spitze.RasterWeite * rf, 3), AusFeinsuche = true });
         // Die Stufenzahl: am Scheitelpunkt und nicht im groben Raster, sonst vervierfachte sie die
         // ganze Suche. Der Gesamteinsatz bleibt gleich, nur seine Aufteilung ändert sich.
-        foreach (var st in StufenZahlen.Where(x => x != spitze.Stufen))
+        foreach (var st in e.AndereStufen(spitze.Stufen))
             feinPlan.Add(spitze with { Stufen = st, AusFeinsuche = true });
         // ── Die Kauffreude ──
         // Sie kostet nichts an Lernzeit: Sie ändert die Gebühr nicht und damit die gelernten
@@ -523,7 +523,7 @@ public sealed partial class BoersenSpiel
                 };
                 var endwert = TrainingSpielen(g.S, roh.Kerzen, g.Beginn, g.Grenze, q, g.TeilStart, g.TeilEinsatz,
                     e.Stufen, e.Verlust, roh.Typ, g.Takt.MaxLernen, e.VerkaufAnteil, roh.Grund, pause,
-                    kaufFreude: e.KaufFreude, modelle: g.Tabellen(p, q)).Endwert;
+                    kaufFreude: e.KaufFreude, modelle: g.Tabellen(p, q), stufenProfil: e.Grundprofil).Endwert;
                 var name = TrainingWeitblicke(g.Takt).Length > 1 ? $"{k.Name}, Weitblick {w}" : k.Name;
                 if (beste is null || endwert > beste.Value.Endwert) beste = (name, q, k.Abgeleitet, endwert);
             }
@@ -577,7 +577,7 @@ public sealed partial class BoersenSpiel
             // Ohne Feinsuche gilt, was eingestellt ist – als Eintrag, der genauso aussieht wie ein
             // gefundener, damit die Auswertung keinen Sonderfall kennen muss.
             var vorgabe = new KorbFein("einstand", e.Verlust, "deine Vorgabe", e.VerkaufAnteil,
-                "gleich", BoersenStufen.Profile[0].Name, 1, false);
+                e.Grundprofil, e.Profile[0].Name, 1, false, Stufen: e.Stufen);
             return new KorbWahl(papiere, strategien, laeufe, besteStrat, raus, vorgabe,
                 [(vorgabe, laeufe[besteStrat], 0)]);
         }
@@ -597,7 +597,7 @@ public sealed partial class BoersenSpiel
             // −1 heißt: die eingestellte. Nur so kann 0 („aus“) ein eigener, suchbarer Wert sein –
             // und genau 0 ist der wichtigste Vergleichswert der Kauffreude.
             fein is { KaufFreude: >= 0 } kf ? kf.KaufFreude : e.KaufFreude,
-            fein?.BremsBezug ?? "einstand", fein?.Profil ?? "gleich",
+            fein?.BremsBezug ?? "einstand", fein?.Profil ?? e.Grundprofil,
             fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0,
             fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false);
 
@@ -644,6 +644,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     public async Task<object> KorbTrainingAsync(string nutzer, JsonObject d)
     {
+        EigeneStufen(d);
         var stellung = StellungLesen(d);
         var g = await KorbLadenAsync(nutzer, d);
         KorbLernen(g, stellung.Charakter);
@@ -799,6 +800,9 @@ public sealed partial class BoersenSpiel
             auswahl = new
             {
                 kandidaten = wahl.Suche.Length,
+                schritte = Rechenschritte([("Umschichtungen im Vergleich", laeufe.Length, laeufe.Length),
+                    ("Notbremse × Verkaufsanteil × Stufenverteilung × Rasterweite × Gewinnmitnahme, Feinsuche, Nachschärfen", wahl.Suche.Length, wahl.Suche.Length * 4)]),
+                bilder = BoersenQAgent.LagenZahl(BoersenTief.An) / 8,
                 marge = Math.Round(BoersenWahl.Marge(
                     wahl.Suche.Length > 0 ? wahl.Suche.Max(x => x.Streng) : 0, wahl.Suche.Length), 2),
                 margeAlt = Math.Round(BoersenWahl.Marge(
@@ -871,7 +875,7 @@ public sealed partial class BoersenSpiel
                     : "",
             },
             stufenBetraege = Enumerable.Range(0, stufen)
-                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, teilEinsatz, stufen), 2)),
+                .Select(i => Math.Round(BoersenStufen.Einsatz(fein.Profil, i, e.StufenFest ? start / papiere.Length / stufen : teilEinsatz, stufen), 2)),
             stufenErklaerung = BoersenStufen.ProfilOder(fein.Profil).Erklaerung,
             // ── Das Lageraster ──
             // Beim Korb hat jedes Papier sein eigenes, aber alle mit derselben Weite. Angezeigt
