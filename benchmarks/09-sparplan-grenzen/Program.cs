@@ -26,7 +26,7 @@ foreach (var gebuehr in new[] { 0.0, 5.0 })
     foreach (var krypto in new[] { false, true })
     {
         var teil = alle.Where(x => x.N.Contains("-USD") == krypto).ToArray();
-        var kosten = new BoersenTrainer2.Kosten(0, gebuehr, 0);
+        var kosten = new BoersenSparGrenzen.Kosten(0, gebuehr, 0);
         Console.WriteLine($"\n######## {(krypto ? "Krypto" : "DAX")}: {teil.Length} Papiere, Gebühr {gebuehr} EUR je Kauf, 100 EUR im Monat, spätestens nach 6 Monaten / nie erzwungen");
         foreach (var (n, und, g) in muster)
         {
@@ -52,7 +52,7 @@ foreach (var gebuehr in new[] { 0.0, 5.0 })
 var fund = new (double Plus, double Glueck)[alle.Length];
 Parallel.For(0, alle.Length, new ParallelOptions { MaxDegreeOfParallelism = 48 }, i =>
 {
-    var (_, k, t) = alle[i]; var kosten = new BoersenTrainer2.Kosten(0, 5, 0);
+    var (_, k, t) = alle[i]; var kosten = new BoersenSparGrenzen.Kosten(0, 5, 0);
     var von = k.FindIndex(x => x.Ts >= Math.Max(k[^1].Ts - 10 * 31_557_600.0, k[0].Ts + 366 * 86400.0));
     var f = BoersenSparGrenzen.Suchen(k, t, von, 100, 6, kosten, 100, 1);
     var p = BoersenSparGrenzen.Zusammen(k, f.Grenzen, true);

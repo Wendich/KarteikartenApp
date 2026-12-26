@@ -1141,19 +1141,15 @@ deployen, dann mergen.
   `anfrage()`, damit Knopf und Schlange dasselbe schicken.
 - **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
   kann (iPhone), legt sich der Rahmen über die ganze Webseite. Klasse `vollbild` an `<html>` hebt die Breitengrenze auf.
-- **Tiefentraining** (hieß „Schnelltrainer 2“, dann „Faster“, daher `trainer2` in den Namen; Können `tiefentraining`, eigener Reiter `#v-trainer2`, `trainer2.js`):
-  `BoersenTrainer2.cs` = Rechenkern: 5 × 4 × 5 × 2 = **200 Kursbilder**, je Takt eine eigene Tabelle, benotet nur auf
-  Abschnitten, die nicht mitgelernt haben; 8 Rückblicke × 4 Vorsichten × 3 Schwellen × 4 Verlustgrenzen = 384 je
-  Takt. **Threads:** `BoersenTiefKerne.cs`, fest auf CPU 2 (72–95, 168–191; `BLUEPRINTHUB_TIEF_CPUS`), das
-  Sprachmodell behält dort 24 Kerne. Rechenfelder je Thread wiederverwenden (`Werkbank`), sonst wird es dort
-  siebenmal langsamer. Zwei Läufe zugleich, eigener Balken je Lauf (`/agent/fortschritt?tief=<lauf>`).
-  Auto-Modus 16 bis 50 Takte in gleichem Abstand aus `Leiter(anzahl, von, bis)`, Spanne 0,25–72 h), `BoersenSpielTrainer2.cs` = `POST /boerse/api/agent/trainer2` mit den
-  Brokerkosten (Stand 26.12.2026, stehen auch als Text in `trainer2.js`). Takt in **Börsenstunden**
-  mit Komma oder Minuten (die Seite rechnet um, der Server kennt nur Stunden). Zeitraum `jahre` 0,5 bis 5
-  (Können `fasterzeit`): bis 2 Jahre Stundenkerzen, darüber Tageskerzen mit mindestens einem Börsentag Takt, ohne Bündeln: Ab 1 h laufen alle Takte auf denselben Stundenkerzen, liegt einer darunter, laufen alle auf
-  Viertelstundenkerzen (55 Tage). Ladebalken über `BoersenFortschritt`. Legt **keinen Agenten** an, weil
-  die Messung (`benchmarks/08-trainer2`) keinen Vorsprung zeigte. Raster nicht nachbessern, bis es gut
-  aussieht: Die Glücksprobe gilt nur für das Raster, das vorher feststand.
+- **Tiefentraining** (Können `tiefkauf`, Reiter `#v-tief`): **dieselbe Rechnung wie das Kauftraining, nur gründlicher** – kein
+  eigener Rechenkern (der alte, `BoersenTrainer2.cs`, ist gelöscht). Seite: `tief.js` lädt `index.html?tief=1` in einen
+  Rahmen, also dasselbe Formular samt Vorlagen; Abweichungen stehen bei `TIEF` in `app.js`/`training.js`. Neue
+  Stellschrauben des Kauftrainings gibt es damit automatisch auch hier.
+  Server: `BoersenTief.cs` startet die App ein zweites Mal als Rechenprogramm (`--tiefentraining`, `taskset` + `nice`)
+  auf CPU 2 (`/sys/devices/system/node/node1`), dadurch liegt auch der **Arbeitsspeicher auf Knoten 2** und seine
+  Speicherbereinigung hält die Website nicht an. Höchstens zwei zugleich, weitere warten. `BoersenTief.Wahl(kauf, tief)`
+  wählt überall die längere Werteliste. 200 statt 45 Kursbilder (`BoersenGrenzen.Fein`, 1600 statt 360 Lagen); `Fein` muss
+  an jedem gespeicherten Modell mitwandern, sonst passt die Tabelle nicht zu den Kursbildern.
 - **Sparpläne mit Grenzen** (seit 26.12.2026, Können `spargrenzen`): `BoersenSparGrenzen.cs` = Rechenkern
   (Durchschnitt, Tief, Hoch je Zeitraum in Kalendertagen; Durchspielen; Auto-Suche), `BoersenSpielSparplan.cs` =
   `POST /boerse/api/sparplan/test` und das Lesen der Eingaben, `spargrenzen.js` = Abschnitt im Dialog aus

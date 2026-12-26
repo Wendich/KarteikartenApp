@@ -106,7 +106,7 @@ MODELS = {
         # Denkt immer (Harmony); fuer den Kurztest knapp halten und genug Tokens lassen.
         "test_kwargs": {"reasoning_effort": "low"}, "test_tokens": 400,
     },
-    # Nur für die KI-Karteikarten der Website: MoE mit 4B aktiven Parametern, passt komplett in die
+    # Standardmodell und Modell der KI-Karteikarten: MoE mit 4B aktiven Parametern, passt komplett in die
     # 16 GB der Radeon VII (keine Experten auf der CPU) und ist dadurch viel schneller als Qwen.
     # Nur 5 von 30 Schichten haben globale Attention (2 KV-Koepfe), der Rest Sliding Window 1024.
     "gemma26b": {
@@ -270,7 +270,9 @@ MODELS = {
         "ladefrist": 5400, "test_timeout": 1800,
     },
 }
-STANDARD = "qwen35b"
+# Seit 26.12.2026 Gemma: liegt ganz auf der Grafikkarte, der Arbeitsspeicher von Prozessor 2 bleibt
+# damit fuer das Tiefentraining des Boersenspiels frei (Services/Boerse/BoersenTief.cs).
+STANDARD = "gemma26b"
 # Fruehere Modelle: nur noch als laufender Ausgangszustand eines Wechsels erkannt, nicht mehr waehlbar.
 RETIRED = {
     "35b": {

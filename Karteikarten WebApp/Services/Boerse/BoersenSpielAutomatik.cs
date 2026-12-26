@@ -62,11 +62,11 @@ namespace Karteikarten_WebApp.Services.Boerse;
 public partial class BoersenSpiel
 {
     /// <summary>Notbremse in Prozent – von eng bis weit, in Schritten, die man auch erklären kann.</summary>
-    private static readonly double[] AutoVerlust = [8, 15, 25, 40];
+    private static double[] AutoVerlust => BoersenTief.Wahl<double[]>([8, 15, 25, 40], [5, 8, 11, 15, 20, 25, 40]);
     /// <summary>Wie viel Prozent des Bestands ein Verkauf umfasst: alles, gut die Hälfte, ein Drittel.</summary>
     private static readonly double[] AutoVerkaufAnteil = [100, 80, 60, 40, 25];
     /// <summary>Kauffreude (BoersenQAgent.Beste): aus, wenig, mittel, hoch.</summary>
-    private static readonly double[] AutoKaufFreude = [0, 15, 30, 50];
+    private static double[] AutoKaufFreude => BoersenTief.Wahl<double[]>([0, 15, 30, 50], [0, 8, 15, 22, 30, 50]);
 
     /// <summary>
     /// Auf so viele Stufen verteilt das Raster den Einsatz. Nicht die ganze Leiter 1–8: Jede
@@ -75,7 +75,7 @@ public partial class BoersenSpiel
     /// („alles auf einmal“ bis „in acht Portionen“), die Zwischenwerte sucht danach die Feinsuche
     /// des abschließenden Trainings.
     /// </summary>
-    private static readonly int[] AutoStufen = [1, 2, 4, 8];
+    private static int[] AutoStufen => BoersenTief.Wahl<int[]>([1, 2, 4, 8], [1, 2, 3, 4, 6, 8]);
     /// <summary>Pause nach dem Ausstieg: keine, oder der aus den Kursen gemessene Vorschlag (-1).</summary>
     private static readonly int[] AutoPause = [0, -1];
 
@@ -189,7 +189,7 @@ public partial class BoersenSpiel
     private async Task<AutoGrundlage> AutoGrundlageAsync(
         BoersenStand s, string sym, double jahre, BoersenTakt.Info takt, double einsatz)
     {
-        var kandidatenListe = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+        var kandidatenListe = TrainingListe(takt);
         var (kerzen, meta, beginn, grenze, hinweis) =
             await TrainingKurseAsync(s, sym, jahre, takt, kandidatenListe.Max(k => k.Lernfenster));
         var grund = BoersenQAgent.Grundlagen(kerzen);
@@ -385,11 +385,11 @@ public partial class BoersenSpiel
                 taktHinweise.Add($"{kandidatenLaeufe.Count - reichhaltig.Count} von "
                     + $"{kandidatenLaeufe.Count} Takten kamen nicht in die engere Wahl: Sie geben "
                     + $"weniger als {StoffUntergrenze} Takte her, und damit hat die Q-Tabelle mit "
-                    + $"{BoersenQAgent.Lagen} Fächern zu wenig zu lernen. Ein hoher Lernteil wäre "
+                    + $"{BoersenQAgent.LagenZahl(BoersenTief.An)} Fächern zu wenig zu lernen. Ein hoher Lernteil wäre "
                     + "dort auswendig gelernt, nicht gelernt.");
             else if (reichhaltig.Count == 0)
                 taktHinweise.Add($"Kein Takt gibt {StoffUntergrenze} Takte her – bei "
-                    + $"{BoersenQAgent.Lagen} Fächern in der Q-Tabelle ist das für alle zu wenig. "
+                    + $"{BoersenQAgent.LagenZahl(BoersenTief.An)} Fächern in der Q-Tabelle ist das für alle zu wenig. "
                     + "Gewählt wurde trotzdem der beste; nimm einen längeren Zeitraum oder einen "
                     + "feineren Takt. Achtung: Ab zwei Jahren fallen die feinen Takte heraus, weil "
                     + "der Kursdienst sie nicht so weit zurück liefert.");

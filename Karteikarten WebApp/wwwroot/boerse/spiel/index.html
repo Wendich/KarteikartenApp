@@ -26,7 +26,7 @@
   <button data-view="tx">Transaktionen</button>
   <button data-view="plans">Sparpläne</button>
   <button data-view="training">Kauftraining</button>
-  <button data-view="trainer2" hidden>Tiefentraining</button>
+  <button data-view="tief" hidden>Tiefentraining</button>
   <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
        Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
        wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
@@ -256,8 +256,8 @@
 
   <!-- KAUF-TRAINING (einfacher Modus, training.js) -->
   <section class="view" id="v-training"></section>
-  <!-- TIEFENTRAINING, früher Faster (trainer2.js) -->
-  <section class="view" id="v-trainer2"></section>
+  <!-- TIEFENTRAINING: dieselbe Seite wie das Kauftraining in einem Rahmen (tief.js) -->
+  <section class="view" id="v-tief"></section>
 
   <!-- FONDS: aufgehobenes Kaufverhalten aus dem Kauftraining (fonds.js) -->
   <section class="view" id="v-autosaetze"></section>
@@ -836,7 +836,7 @@
 <script src="risiko.js"></script>
 <script src="warteschlange.js"></script>
 <script src="training.js"></script>
-<script src="trainer2.js"></script>
+<script src="tief.js"></script>
 <script src="fonds.js"></script>
 <script src="reihe.js"></script>
 <script src="autosaetze.js"></script>

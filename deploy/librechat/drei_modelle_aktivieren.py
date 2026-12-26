@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uebernimmt die LibreChat-Auswahl der lokalen Modelle (Standard: Qwen 3.5 35B).
+"""Uebernimmt die LibreChat-Auswahl der lokalen Modelle (Standard: Gemma 4 26B).
 
 Der Name des Skripts stammt aus der Zeit, als es genau drei Modelle waren. Seit dem
 17.12.2026 sind es sechs (dazu die drei grossen von der M.2); massgeblich ist die Liste
@@ -27,6 +27,7 @@ from websuche_aktivieren import HOME, QUELLE, RUNTIME, neustart, speichern
 # Reihenfolge wie in librechat.yaml: erst die "*-zuhause"-Vorgaben, dann die
 # "*-entwicklung"-Vorgaben - beide in genau dieser Folge.
 MODELLE = [
+    "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL",
     "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K",
     "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M",
     "ggml-org/gpt-oss-120b-GGUF:MXFP4",

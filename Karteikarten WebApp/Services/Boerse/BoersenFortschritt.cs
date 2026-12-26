@@ -10,7 +10,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// ein Balken, der nur hin- und herläuft, sagt nichts. Deshalb legt die Rechnung hier ihren Stand
 /// ab, und die Seite fragt ihn nebenher ab.</para>
 ///
-/// <para>Je Nutzer ein Stand. Mehr braucht es nicht: Wer zwei Trainings gleichzeitig startet,
+/// <para>Je Nutzer ein Stand, dazu je Tiefentraining einer (BoersenTief.Schluessel). Mehr braucht es nicht: Wer zwei Trainings gleichzeitig startet,
 /// überschreibt sich selbst – das ist kein Schaden, nur ein springender Balken. Die Stände liegen
 /// im Arbeitsspeicher und sind nach einem Neustart weg; auch das ist richtig so, denn eine
 /// Rechnung überlebt den Neustart ohnehin nicht.</para>
@@ -25,12 +25,14 @@ internal static class BoersenFortschritt
         public string Abschnitt = "";
         public long Beginn;
         public bool Laeuft;
+        /// <summary>Beim Tiefentraining der fertige Stand aus dem Rechenprogramm.</summary>
+        public System.Text.Json.Nodes.JsonNode? Fremd;
     }
 
     private static readonly ConcurrentDictionary<string, Stand> Staende = new();
 
     /// <summary>Ein Stand, der länger als das nicht angefasst wurde, gilt als verwaist.</summary>
-    private const int TotSekunden = 600;
+    private const int TotSekunden = 7200;
 
     private static long Jetzt => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
@@ -75,7 +77,7 @@ internal static class BoersenFortschritt
         if (string.IsNullOrEmpty(nutzer)) return;
         if (!Staende.TryGetValue(nutzer, out var st))
         {
-            Starten(nutzer, gesamt, abschnitt);
+            Staende[nutzer] = new Stand { Gesamt = Math.Max(1, gesamt), Abschnitt = abschnitt, Was = abschnitt, Beginn = Jetzt, Laeuft = true };
             return;
         }
         st.Schritt = 0;
@@ -90,12 +92,19 @@ internal static class BoersenFortschritt
         if (!string.IsNullOrEmpty(nutzer)) Staende.TryRemove(nutzer, out _);
     }
 
+    /// <summary>Den Stand aus dem Rechenprogramm des Tiefentrainings weiterreichen (BoersenTief).</summary>
+    public static void Uebernehmen(string nutzer, System.Text.Json.Nodes.JsonNode? stand)
+    {
+        if (Staende.TryGetValue(nutzer, out var st)) st.Fremd = stand;
+    }
+
     /// <summary>Der Stand für die Seite. null, wenn gerade nichts läuft.</summary>
     public static object? Lesen(string? nutzer)
     {
         if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return null;
         var dauer = Jetzt - st.Beginn;
         if (dauer > TotSekunden) { Staende.TryRemove(nutzer, out _); return null; }
+        if (st.Fremd is { } fremd) return fremd.DeepClone();
         var schritt = Math.Min(st.Schritt, st.Gesamt);
         // Eine Restzeit erst schätzen, wenn genug Schritte da sind – aus einem einzigen Schritt
         // eine Hochrechnung zu bauen, ergäbe eine Zahl, die wild springt und niemandem hilft.

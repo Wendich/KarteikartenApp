@@ -1,18 +1,19 @@
 # Echter Modellwechsel auf dem Heimserver
 
-Es laeuft immer **genau ein GGUF-Modell**. Standard ist `qwen35b`
+Es laeuft immer **genau ein GGUF-Modell**. Standard ist `gemma26b` (seit 26.12.2026; ganz auf der Grafikkarte)
 (`python3 modellwechsel.py standard` laedt es).
 
 | Auswahl | API-Modellname | GGUF | GPU-Aufteilung |
 | --- | --- | --- | --- |
-| `qwen35b` (Standard) | `unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K` | `qwen35-35b-a3b-q6-k/Qwen3.5-35B-A3B-Q6_K.gguf`, 28.852.861.568 Bytes | `-ngl 99 -ncmoe 24` |
+| `gemma26b` (Standard) | `unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL` | `gemma4-26b-a4b-q3-k-xl/…-UD-Q3_K_XL.gguf`, 12.907.280.096 Bytes | `-ngl 99 -ncmoe 0`, Kontext 65.536 |
+| `qwen35b` | `unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K` | `qwen35-35b-a3b-q6-k/Qwen3.5-35B-A3B-Q6_K.gguf`, 28.852.861.568 Bytes | `-ngl 99 -ncmoe 24` |
 | `devstral24b` | `unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M` | `devstral-small-2-24b-q4-k-m/…-Q4_K_M.gguf`, 14.334.446.752 Bytes | `-ngl 13`, Kontext 155.648 (dicht; KV-Cache ~160 KiB/Token; NUMA 1 ~95 % belegt) |
 | `gptoss120b` | `ggml-org/gpt-oss-120b-GGUF:MXFP4` | `gpt-oss-120b-mxfp4/gpt-oss-120b-MXFP4.gguf`, 63.387.346.208 Bytes | `-ngl 99 -ncmoe 30` |
 
 RAM-Aufteilung: NUMA 0 (46,7 GB, CPUs 0-47/96-143) gehoert der Website. Das Modell rechnet auf
 CPUs 48-95 und nutzt strikt den RAM von NUMA 1 (29,5 GB, `--cpuset-mems 1`). Einzige Ausnahme:
 `gptoss120b` braucht ~50 GB CPU-RAM und darf nur bei ausdruecklicher Wahl NUMA 0 mitnutzen
-(`--cpuset-mems 0,1`). Danach mit `standard` zurueck zu Qwen 3.5 35B.
+(`--cpuset-mems 0,1`). Danach mit `standard` zurueck zu Gemma 4 26B.
 
 Kontextgroesse pro Modell (`ctx` in MODELS, Vorgabe 16.384): Devstral 155.648 (bis ~95 % RAM auf NUMA 1, gemessen 28,5 von 30,2 GB; VRAM ~16,0 GB). LibreChat-`tokenConfig` muss dazu passen.
 

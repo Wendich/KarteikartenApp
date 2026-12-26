@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "trainer2", "faster", "fasterzeit", "spargrenzen", "sparfein", "tiefentraining"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "weitertraining", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf"];
 
     private sealed class Eintrag
     {
@@ -542,6 +542,17 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     }
 
     public async Task<string> BasisWaehrungAsync(string nutzer) => (await EintragAsync(nutzer)).Stand?.Settings.Currency ?? "EUR";
+
+    /// <summary>Die Spieleinstellungen (Währung und Gebühren) – mehr braucht ein Training vom Spielstand nicht.</summary>
+    internal async Task<BoersenEinstellungen> EinstellungenAsync(string nutzer) => (await SpielAsync(nutzer)).S.Settings;
+
+    /// <summary>Ein Spiel ohne Datenbank, nur zum Rechnen (Rechenprogramm des Tiefentrainings, BoersenTief).</summary>
+    internal static BoersenSpiel NurRechnen(string nutzer, BoersenEinstellungen einstellungen)
+    {
+        var spiel = new BoersenSpiel(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoersenSpiel>.Instance);
+        spiel._cache[nutzer] = new Eintrag { Stand = new BoersenStand { Settings = einstellungen } };
+        return spiel;
+    }
 
     public async Task NeuesSpielAsync(string nutzer, JsonObject d)
     {

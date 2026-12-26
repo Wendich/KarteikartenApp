@@ -71,6 +71,22 @@ public sealed partial class BoersenSpiel
         ("sehr langes Gedächtnis, gründlich",   3000, 120),
     ];
 
+    // Zwölf weitere Gedächtnisse, die nur das Tiefentraining dazunimmt (BoersenTief). Die äußersten
+    // Lernfenster bleiben gleich: Sie bestimmen, wie viel Vorlauf vor dem Zeitraum gebraucht wird.
+    private static readonly (string Name, int Lernfenster, int Episoden)[] TiefKandidatenTag = TiefListe(TrainingKandidatenTag,
+        (90, 300), (120, 40), (150, 200), (180, 40), (200, 70), (220, 250), (270, 60), (300, 80), (350, 120), (400, 150), (450, 60), (500, 300));
+    private static readonly (string Name, int Lernfenster, int Episoden)[] TiefKandidatenStunde = TiefListe(TrainingKandidatenStunde,
+        (800, 200), (1000, 40), (1000, 100), (1200, 200), (1500, 40), (1500, 100), (1500, 200), (2000, 300), (2500, 40), (2500, 120), (3000, 40), (3000, 200));
+
+    private static (string Name, int Lernfenster, int Episoden)[] TiefListe(
+        (string Name, int Lernfenster, int Episoden)[] liste, params (int Fenster, int Episoden)[] dazu) =>
+        [.. liste, .. dazu.Select(x => ($"Gedächtnis {x.Fenster} Takte, {x.Episoden} Durchgänge", x.Fenster, x.Episoden))];
+
+    /// <summary>Die festen Gedächtnisse für diesen Takt – im Tiefentraining doppelt so viele.</summary>
+    private static (string Name, int Lernfenster, int Episoden)[] TrainingListe(BoersenTakt.Info takt) => takt.Tagesliste
+        ? BoersenTief.Wahl(TrainingKandidatenTag, TiefKandidatenTag)
+        : BoersenTief.Wahl(TrainingKandidatenStunde, TiefKandidatenStunde);
+
     /// <summary>Ergebnis eines einzelnen Trainingslaufs.</summary>
     private readonly record struct TrainingLauf(
         double Endwert, double Halten, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Lagen,
@@ -229,8 +245,7 @@ public sealed partial class BoersenSpiel
                 var sturm = false;
                 if (sturmFaktor > 0 && grund.Schwankung > 0)
                 {
-                    var mm = BoersenLernAgent.Merkmale(kerzen, i);
-                    sturm = mm is not null && mm[3] > grund.Schwankung * sturmFaktor;
+                    sturm = grund.Bewegung[i] > grund.Schwankung * sturmFaktor;
                     if (sturm) stuerme++;
                 }
                 // Im Sturm aussteigen, wenn das gewählt wurde. Vor der Kaufprüfung, damit nicht
@@ -456,7 +471,7 @@ public sealed partial class BoersenSpiel
         const int stufen = 4;
         var gesamt = Math.Clamp(Zahl(d["einsatz"], "Einsatz", pflicht: false) ?? 10_000, 4, 1e9);
         var einsatz = Math.Max(1, Math.Round(gesamt / stufen, 2));
-        var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+        var liste = TrainingListe(takt);
 
         var (kerzen, meta, beginn, grenze, hinweis) =
             await TrainingKurseAsync(s, sym, jahre, takt, liste.Max(k => k.Lernfenster));
@@ -546,8 +561,9 @@ public sealed partial class BoersenSpiel
     private static List<(string Name, int Lernfenster, int Episoden, bool Abgeleitet)> TrainingKandidaten(
         BoersenKursAnalyse.Ergebnis analyse, BoersenTakt.Info takt, string charakter, bool knapp = false)
     {
-        var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
-        var mitte = liste[liste.Length / 2].Lernfenster;
+        var liste = TrainingListe(takt);
+        var grundliste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+        var mitte = grundliste[grundliste.Length / 2].Lernfenster;
         var fest = charakter switch
         {
             "vorsichtig" => liste.Where(k => k.Lernfenster > mitte).ToArray(),
@@ -594,6 +610,8 @@ public sealed partial class BoersenSpiel
     {
         public required BoersenStand S { get; init; }
         public required string Sym { get; init; }
+        /// <summary>Für wen gerechnet wird – nur für den Fortschrittsbalken; null bei inneren Proben.</summary>
+        public string? Nutzer { get; init; }
         public required double Start { get; init; }
         /// <summary>Der Einsatz je Stufe.</summary>
         public required double Einsatz { get; init; }
@@ -708,12 +726,12 @@ public sealed partial class BoersenSpiel
         var einsatz = Math.Round(gesamt / stufenZahl, 2);
         if (einsatz < 1) throw new BoersenFehler("Der Einsatz ist zu klein – mindestens 4 je Training");
 
-        var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+        var liste = TrainingListe(takt);
         var (kerzen, meta, beginn, grenze, hinweis) =
             await TrainingKurseAsync(s, sym, jahre, takt, liste.Max(k => k.Lernfenster));
         return new TrainingGrundlage
         {
-            S = s, Sym = sym, Start = start, Einsatz = einsatz, Takt = takt,
+            S = s, Sym = sym, Nutzer = nutzer, Start = start, Einsatz = einsatz, Takt = takt,
             Kerzen = kerzen, Meta = meta, Beginn = beginn, Grenze = grenze, Hinweis = hinweis,
             // Die Lagen hängen nur an den Kursen – einmal für alle Läufe ausrechnen.
             Grund = BoersenQAgent.Grundlagen(kerzen),
@@ -767,9 +785,10 @@ public sealed partial class BoersenSpiel
         // Sechs Weiten statt drei und drei Anteile statt zwei: Mit drei Stützstellen lag der
         // Rasterverlust bei 25 % (benchmarks/04-raster.py), mit sechs bei gut 4 %. Kostet nichts
         // an Lernzeit – die Gewinnmitnahme ändert die Gebühr nicht, es sind reine Durchläufe.
-        foreach (var (mal, wort) in new[]
-                 { (2.5, "2,5"), (4.0, "4"), (6.0, "6"), (9.0, "9"), (13.0, "13"), (19.0, "19") })
-            foreach (var anteil in new[] { 33.0, 50.0, 100.0 })
+        foreach (var (mal, wort) in BoersenTief.Wahl<(double, string)[]>(
+                 [(2.5, "2,5"), (4.0, "4"), (6.0, "6"), (9.0, "9"), (13.0, "13"), (19.0, "19")],
+                 [(2.5, "2,5"), (3.2, "3,2"), (4.0, "4"), (5.0, "5"), (6.0, "6"), (7.5, "7,5"), (9.0, "9"), (11.0, "11"), (13.0, "13"), (19.0, "19")]))
+            foreach (var anteil in BoersenTief.Wahl<double[]>([33, 50, 100], [25, 33, 50, 75, 100]))
                 aus.Add(new(Math.Round(Math.Clamp(s * mal, 1, 200), 1), anteil,
                     $"{wort} × die übliche Bewegung je Takt"));
         return aus;
@@ -824,6 +843,16 @@ public sealed partial class BoersenSpiel
         Dazu(a.Dip90, "so tief geht es in 9 von 10 Fällen");
         Dazu(a.SchwankungTakt * 3, "3 × die übliche Bewegung je Takt");
         Dazu(a.SchwankungTakt * 6, "6 × die übliche Bewegung je Takt");
+        if (BoersenTief.An)
+        {
+            Dazu(vorgabe * 0.4, "viel enger als deine Vorgabe");
+            Dazu(vorgabe * 0.8, "etwas enger als deine Vorgabe");
+            Dazu(vorgabe * 1.25, "etwas weiter als deine Vorgabe");
+            Dazu(vorgabe * 2.2, "viel weiter als deine Vorgabe");
+            Dazu(a.SchwankungTakt * 4.5, "4,5 × die übliche Bewegung je Takt");
+            Dazu(a.SchwankungTakt * 9, "9 × die übliche Bewegung je Takt");
+            Dazu(a.SchwankungTakt * 13, "13 × die übliche Bewegung je Takt");
+        }
         return aus;
     }
 
@@ -850,7 +879,7 @@ public sealed partial class BoersenSpiel
     /// ausgestiegen zu sein.</para>
     /// </summary>
     private static double[] BremsAnteile(double eingestellt) =>
-        [.. new[] { eingestellt, 100.0, 80, 60, 40, 25 }
+        [.. BoersenTief.Wahl<double[]>([eingestellt, 100, 80, 60, 40, 25], [eingestellt, 100, 90, 80, 70, 60, 50, 40, 33, 25])
             .Where(x => x is > 0 and <= 100)
             .Select(x => Math.Round(x, 1)).Distinct()];
 
@@ -894,7 +923,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>So viele der besten Gedächtnisse bekommen die volle Bremsensuche.</summary>
-    private const int BremsGedaechtnisse = 3;
+    private static int BremsGedaechtnisse => BoersenTief.Wahl(3, 6);
 
     // ───────── Stufenprofil und Einsatzhöhe ─────────
     //
@@ -928,14 +957,14 @@ public sealed partial class BoersenSpiel
     private const double MindestSekunden = 20;
 
     /// <summary>Die Obergrenze des Schiebereglers: fünf Minuten.</summary>
-    private const double HoechstSekunden = 300;
+    private static double HoechstSekunden => BoersenTief.Wahl(300, 900);
 
     /// <summary>
     /// Höchstens so viele Verdichtungsrunden. Runde n legt 2^n Stützstellen in den Bereich, also
     /// zuletzt 256 – feiner aufzulösen, als die Messung selbst unterscheiden kann, brächte nichts
     /// mehr. In aller Regel ist vorher die Zeit um; diese Zahl ist nur die Reißleine.
     /// </summary>
-    private const int NachRunden = 8;
+    private static int NachRunden => BoersenTief.Wahl(8, 10);
 
     /// <summary>Höchstens so viele Jagdrunden, auch wenn die Zeit noch reicht – danach ist der
     /// Faktorbereich so weit aufgezogen, dass die Einstellungen nichts mehr mit dem zu tun haben,
@@ -945,7 +974,7 @@ public sealed partial class BoersenSpiel
     /// <summary>So viele der besten Zeilen je Jagdrunde bekommen einen Lauf auf der Suchprüfung.</summary>
     private const int JagdProbe = 8;
 
-    private static readonly double[] HoehenFaktoren = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2];
+    private static double[] HoehenFaktoren => BoersenTief.Wahl<double[]>([0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2], [0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1, 1.2, 1.45, 1.7, 2, 2.4]);
 
     /// <summary>
     /// Wie weit die Lageklassen gezogen werden (1 = ungefähr gleich volle Klassen). Kleiner heißt
@@ -956,7 +985,7 @@ public sealed partial class BoersenSpiel
     // Mit drei Stützstellen das gröbste Gitter überhaupt: 25,3 % Rasterverlust. Mit sieben sind
     // es 4 % (benchmarks/04-raster.py). Jede Weite kostet eigenes Neulernen – das ist der Preis,
     // und er ist bewusst bezahlt.
-    private static readonly double[] RasterWeiten = [0.5, 0.65, 0.8, 1, 1.25, 1.55, 1.9];
+    private static double[] RasterWeiten => BoersenTief.Wahl<double[]>([0.5, 0.65, 0.8, 1, 1.25, 1.55, 1.9], [0.5, 0.65, 0.8, 0.9, 1, 1.1, 1.25, 1.55, 1.9]);
 
     /// <summary>
     /// Wie viele Stufen das Geld bekommt. Bis zum 25.12.2026 waren es immer vier – eine Zahl, die
@@ -966,10 +995,10 @@ public sealed partial class BoersenSpiel
     // Vier Stützstellen bedeuteten 13 % Rasterverlust. Mit sieben sind es 3,5 %. Die 1 ist dabei
     // kein Füllwert: Sie heißt „alles auf einmal hinein“, und das ist eine ernstzunehmende Regel –
     // sie zahlt die Gebühr genau einmal.
-    private static readonly int[] StufenZahlen = [1, 2, 3, 4, 5, 6, 8];
+    private static int[] StufenZahlen => BoersenTief.Wahl<int[]>([1, 2, 3, 4, 5, 6, 8], [1, 2, 3, 4, 5, 6, 7, 8]);
 
     /// <summary>So viele der besten Bremszeilen bekommen die Profil- und Höhensuche.</summary>
-    private const int ProfilZeilen = 3;
+    private static int ProfilZeilen => BoersenTief.Wahl(3, 6);
 
     /// <summary>Ein durchgespieltes Paket aus Gedächtnis, Bremse, Verkaufsanteil, Stufenprofil und Höhe.</summary>
     private readonly record struct StufenZeile(
@@ -1091,7 +1120,7 @@ public sealed partial class BoersenSpiel
         // Gebühr, also auch nicht die gelernten Tabellen – es sind reine Durchläufe.
         var spitze2 = BoersenWahl.WaehlenOhneReisswolf([.. grob, .. fein], z => Streng(z, g), z => Abw(z, e), Reiss);
         var umfeld = new List<StufenZeile>();
-        foreach (var p2 in new[] { 0, g.Analyse.PauseTakte, g.Analyse.PauseTakte * 2 }.Distinct().Where(x => x != pause))
+        foreach (var p2 in Pausen(g).Where(x => x != pause))
             umfeld.AddRange(StufenLaeufe(g, e, p2, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen, spitze2.Mitnahme)]));
         // ── Die Mindesthaltedauer ──
@@ -1112,6 +1141,35 @@ public sealed partial class BoersenSpiel
             umfeld.AddRange(StufenLaeufe(g, e, pause, [(basisZeile, spitze2.Profil, spitze2.ProfilName,
                 spitze2.Einsatz, spitze2.Faktor, spitze2.Bremse, true, spitze2.Weite, spitze2.Stufen,
                 spitze2.Mitnahme)], hl));
+        // ── Nur im Tiefentraining: alles mit allem ──
+        // Oben laufen Pause, Sturmwarnung und Mindesthaltedauer einzeln am Sieger. Ob sie zusammen
+        // etwas anderes ergeben, sieht man so nicht. Das Tiefentraining rechnet deshalb jede
+        // Kombination der drei mit jeder Kauffreude, und zwar an den drei besten Einstellungen.
+        // Gelernt wird dafür nichts neu, es sind reine Durchläufe.
+        if (BoersenTief.An)
+        {
+            BoersenFortschritt.Schritt(g.Nutzer, "Pause, Sturmwarnung, Haltedauer und Kauffreude in jeder Kombination");
+            var spitzen = grob.Concat(fein).OrderByDescending(z => Streng(z, g))
+                .DistinctBy(z => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick, z.Bremse.Bezug, z.Bremse.Prozent, z.Profil, z.Faktor, z.Weite, z.Stufen))
+                .Take(2).Prepend(spitze2).ToArray();
+            var kreuz = (from z in spitzen
+                         from p in Pausen(g)
+                         from sw in SturmVarianten
+                         from hl in HaltePlan(g)
+                         from kf in KaufFreuden
+                         select (z, p, sw, hl, kf)).ToArray();
+            var teile = new StufenZeile[kreuz.Length][];
+            Parallel.For(0, kreuz.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+            {
+                var (z, p, sw, hl, kf) = kreuz[i];
+                var b = basis.First(x => x.Q.Lernfenster == z.Q.Lernfenster && x.Q.Episoden == z.Q.Episoden
+                    && x.Q.Weitblick == z.Q.Weitblick && Math.Abs(x.VerkaufAnteil - z.VerkaufAnteil) < 0.5);
+                teile[i] = StufenLaeufe(g, e with { KaufFreude = kf }, p, [(b, z.Profil, z.ProfilName, z.Einsatz, z.Faktor,
+                    z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], hl, sw);
+            });
+            umfeld.AddRange(teile.SelectMany(x => x));
+            BoersenFortschritt.Schritt(g.Nutzer, "Nachschärfen");
+        }
         // Die Kauffreude steht nicht mehr hier: Sie läuft jetzt im Grobraster kreuz und quer mit
         // allem anderen durch, und ein zweites Abtasten am Sieger brächte nichts mehr.
         // ── Verdichten, bis das Zeitbudget aufgebraucht ist ──
@@ -1397,12 +1455,16 @@ public sealed partial class BoersenSpiel
     /// nichts, etwa ein Tag, etwa drei Tage, etwa zwei Wochen. Eine feste Zahl wie „10 Takte“
     /// wäre im Stundentakt eineinhalb Tage und im Wochentakt zehn Wochen; deshalb umgerechnet.
     /// </summary>
+    /// <summary>Die Pausen, die durchprobiert werden – Vielfache dessen, was die Kurs-Analyse vorschlägt.</summary>
+    private static int[] Pausen(TrainingGrundlage g) => [.. BoersenTief.Wahl<double[]>([0, 1, 2], [0, 0.5, 1, 1.5, 2, 3])
+        .Select(x => (int)Math.Round(g.Analyse.PauseTakte * x)).Distinct()];
+
     private static int[] HaltePlan(TrainingGrundlage g)
     {
         var jeTag = Math.Max(1, (int)Math.Round(BoersenTakt.TagSek / Math.Max(1, g.Takt.KalenderSek)));
         // Sieben Stufen statt vier: 3,5 % Rasterverlust statt 13 % (benchmarks/04-raster.py).
         // In Tagen gedacht, in Takte umgerechnet – ein halber Tag bis drei Wochen.
-        return [0, .. new[] { 0.5, 1, 2, 3.5, 7, 14, 21 }
+        return [0, .. BoersenTief.Wahl<double[]>([0.5, 1, 2, 3.5, 7, 14, 21], [0.25, 0.5, 1, 1.5, 2, 3, 3.5, 5, 7, 10, 14, 21, 28])
             .Select(t => (int)Math.Round(jeTag * t)).Where(x => x is > 0 and < 400).Distinct()];
     }
 
@@ -1488,6 +1550,8 @@ public sealed partial class BoersenSpiel
     private static int[] TrainingWeitblicke(BoersenTakt.Info takt)
     {
         var ausTakt = BoersenQAgent.WeitblickAus(takt.KalenderSek);
+        if (BoersenTief.An)
+            return [.. new[] { ausTakt, BoersenQAgent.WeitblickFest, Math.Max(5, ausTakt / 2), Math.Min(150, ausTakt * 2) }.Distinct()];
         return ausTakt == BoersenQAgent.WeitblickFest
             ? [BoersenQAgent.WeitblickFest]
             : [ausTakt, BoersenQAgent.WeitblickFest];
@@ -1523,7 +1587,7 @@ public sealed partial class BoersenSpiel
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
         // Rechnen – stünde hier nur „Kauftraining“, sähe der Balken in dieser ganzen Zeit aus,
         // als hinge er.
-        BoersenFortschritt.Starten(nutzer, 4, "Kauftraining", "Kurse holen und ausmessen");
+        BoersenFortschritt.Starten(nutzer, BoersenTief.Wahl(4, 6), BoersenTief.Wahl("Kauftraining", "Tiefentraining"), "Kurse holen und ausmessen");
         var g = await TrainingLadenAsync(nutzer, d);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);
@@ -1535,7 +1599,7 @@ public sealed partial class BoersenSpiel
         var bremsen = TrainingBremsen(g, stellung, gedaechtnisse, pause);
         // Schritt 2c: Stufenprofil und Einsatzhöhe – hier wird je Höhe neu gelernt, das ist der
         // teure Teil. Danach die Feinsuche rund um den besten Wert.
-        BoersenFortschritt.Schritt(nutzer, "Feinsuche und Nachschärfen – mindestens 20 Sekunden");
+        BoersenFortschritt.Schritt(nutzer, "Feinsuche und Nachschärfen");
         var stufen = TrainingStufenSuche(g, stellung, bremsen, pause);
         BoersenFortschritt.Schritt(nutzer, "Prüfteil rechnen");
         return TrainingAuswerten(g, stellung, gedaechtnisse, bremsen, stufen);
@@ -1742,6 +1806,7 @@ public sealed partial class BoersenSpiel
             {
                 name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20,
                 weitblick = beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest,
+                fein = grund.Grenzen.Fein,
             },
             // ── Wie streng ausgewählt wurde ──
             // Diese Zahlen beantworten die Frage, warum der Prüfteil oft schlechter ausfällt als
@@ -1862,6 +1927,7 @@ public sealed partial class BoersenSpiel
                 // Wie viele der 360 Lagen beim Lernen überhaupt vorkamen – das Maß dafür, ob der
                 // Lerner den Markt überhaupt unterscheiden konnte.
                 lagen = beste.Lauf.Lagen,
+                moeglich = BoersenQAgent.LagenZahl(grund.Grenzen.Fein),
             },
             einsatzVorgabe = Math.Round(g.Einsatz, 2),
             einsatzGeaendert = Math.Abs(einsatz - g.Einsatz) > 0.005,
@@ -1903,7 +1969,8 @@ public sealed partial class BoersenSpiel
             }),
             // Die ganze Suche zum Nachlesen: jede Bremse, jeder Verkaufsanteil, was dabei herauskam.
             // Die Zeile ohne Bremse ist als „vergleich“ gekennzeichnet und war nie wählbar.
-            bremsen = bremsen.Select(z => new
+            // Das Tiefentraining hat hier gut 1500 Zeilen; angezeigt werden die besten und der Vergleich.
+            bremsen = bremsen.Where((z, i) => i < 250 || z.Vergleich).Select(z => new
             {
                 gedaechtnis = z.Gedaechtnis,
                 lernfenster = z.Q.Lernfenster,

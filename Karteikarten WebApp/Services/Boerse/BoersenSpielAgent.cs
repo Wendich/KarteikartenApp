@@ -121,6 +121,7 @@ public sealed partial class BoersenSpiel
             // Wie weit er vorausplant. 0 heißt: die alte feste Abzinsung 0,95 – so bleiben
             // bestehende Agenten bei dem, was sie gelernt haben, bis sie neu trainiert werden.
             Weitblick = (int)(Zahl(d["weitblick"], "Weitblick", pflicht: false, positiv: false) ?? 0),
+            Fein = Wahr(d, "fein") ?? false,
         };
         if (e.Lernfenster is < 60 or > 4000) throw new BoersenFehler("Lernfenster: 60 bis 4000 Takte");
         if (e.Episoden is < 10 or > 1000) throw new BoersenFehler("Durchgänge: 10 bis 1000");
@@ -181,12 +182,12 @@ public sealed partial class BoersenSpiel
         // Der Weitblick gehört in den Schlüssel: Eine Tabelle, die mit anderer Abzinsung gelernt
         // wurde, ist eine andere Tabelle. Ohne ihn bekäme ein umgestellter Agent still die alte.
         var schluessel = $"q|{agentId}|{takt.Schluessel}|{e.Lernfenster}|{e.Episoden}|r{weite:0.###}"
-            + $"|w{(e.Weitblick > 0 ? e.Weitblick : BoersenQAgent.WeitblickFest)}";
+            + $"|w{(e.Weitblick > 0 ? e.Weitblick : BoersenQAgent.WeitblickFest)}{(e.Fein ? "|fein" : "")}";
         var jetzt = BoersenKurse.Jetzt();
         if (!QModelle.TryGetValue(schluessel, out var modell) || jetzt - modell.Gelernt > Haltbar(takt))
         {
             modell = BoersenQAgent.Lernen(kerzen, kerzen.Count - 1, e, gebuehrAnteil, jetzt,
-                grund: BoersenQAgent.Grundlagen(kerzen, weite));
+                grund: BoersenQAgent.Grundlagen(kerzen, weite, e.Fein));
             if (modell is null) return (null, kerzen, "Zu wenige Lernschritte möglich");
             QModelle[schluessel] = modell;
             if (QModelle.Count > 200) QModelle.Clear();
@@ -207,7 +208,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static BoersenQLernen QAbschrift(BoersenQLernen q) => new()
     {
-        Lernfenster = q.Lernfenster, Episoden = q.Episoden, NeuAlle = q.NeuAlle, Weitblick = q.Weitblick,
+        Lernfenster = q.Lernfenster, Episoden = q.Episoden, NeuAlle = q.NeuAlle, Weitblick = q.Weitblick, Fein = q.Fein,
     };
 
     private static string LernSchluessel(string agentId, BoersenLernen e) =>
@@ -563,6 +564,7 @@ public sealed partial class BoersenSpiel
                 qEin.Lage = altQ.Lage; qEin.Aktion = altQ.Aktion; qEin.Werte = altQ.Werte; qEin.Besuche = altQ.Besuche;
                 // Eine noch offene Seite von früher kennt das Feld nicht; dann bleibt der alte Wert.
                 if ((d["q"] as JsonObject)?.ContainsKey("weitblick") != true) qEin.Weitblick = altQ.Weitblick;
+                if ((d["q"] as JsonObject)?.ContainsKey("fein") != true) qEin.Fein = altQ.Fein;
                 agent.Q = qEin;
             }
             if (lernen is not null)

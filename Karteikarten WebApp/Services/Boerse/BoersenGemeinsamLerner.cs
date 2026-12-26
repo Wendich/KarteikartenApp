@@ -99,9 +99,10 @@ public static class BoersenGemeinsamLerner
     private static BoersenGrundlage Einteilen(Papier p, BoersenGrenzen g)
     {
         var klassen = new int[p.Kerzen.Count];
+        var bewegung = new double[p.Kerzen.Count];
         for (var i = 0; i < klassen.Length; i++)
-            klassen[i] = BoersenLernAgent.Merkmale(p.Kerzen, i) is double[] m ? g.Klasse(m) : -1;
-        return new BoersenGrundlage { Klassen = klassen, Grenzen = g };
+            (klassen[i], bewegung[i]) = BoersenLernAgent.Merkmale(p.Kerzen, i) is double[] m ? (g.Klasse(m), m[3]) : (-1, -1);
+        return new BoersenGrundlage { Klassen = klassen, Grenzen = g, Bewegung = bewegung };
     }
 
     /// <summary>

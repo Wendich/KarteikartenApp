@@ -35,7 +35,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // sich alle teilen. Wer aktualisiert, arbeitet für alle mit.
 //
 // ───── Welches Modell ─────
-// Das geladene Standardmodell des Servers (qwen35b). Die großen Modelle liegen auf der M.2 und
+// Das geladene Standardmodell des Servers (gemma26b). Die großen Modelle liegen auf der M.2 und
 // müssten erst eingewechselt werden – das dauert Minuten und blockiert jeden anderen KI-Dienst der
 // Seite. Für „aus Zahlen und zehn Schlagzeilen sechs Stichpunkte machen“ reicht das kleine Modell
 // bei weitem; der Rechercheaufwand steuert nicht das Modell, sondern wie viel Material es bekommt

@@ -32,9 +32,16 @@ modelSpecs:
     - bedrock
     - agents
   list:
+    - name: "gemma-zuhause"
+      label: "Gemma 4 26B"
+      description: "Standardmodell, am schnellsten: passt ganz auf die Grafikkarte. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
+      hideBadgeRow: false
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL"
     - name: "qwen-zuhause"
       label: "Qwen 3.5 35B"
-      description: "Standardmodell, schnell und vielseitig. Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
+      description: "Vielseitig, mit sehr langem Gedaechtnis (256k). Wird beim Absenden automatisch geladen, wenn kein anderer Chat laeuft (immer nur ein Modell geladen)."
       hideBadgeRow: false
       preset:
         endpoint: "Qwen Zuhause"
@@ -68,9 +75,21 @@ modelSpecs:
       preset:
         endpoint: "Qwen Zuhause"
         model: "unsloth/Kimi-K2-Thinking-GGUF:UD-Q2_K_XL"
+    - name: "gemma-entwicklung"
+      label: "Website-Entwicklung (Gemma)"
+      description: "Gemma 4 26B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 64k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
+      hideBadgeRow: false
+      mcpServers:
+        - "pc-bruecke"
+      conversation_starters:
+        - "Rufe pc_info auf und zeig mir git status."
+        - "Zeig mir die letzten 5 Commits und ob der Arbeitsordner sauber ist."
+      preset:
+        endpoint: "Qwen Zuhause"
+        model: "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL"
     - name: "qwen-entwicklung"
       label: "Website-Entwicklung (Qwen)"
-      description: "Qwen 3.5 35B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 256k Kontext, am schnellsten. Pro Aufgabe einen neuen Chat beginnen."
+      description: "Qwen 3.5 35B mit PC-Bruecke (Arbeitsanleitung fuegt die Website automatisch hinzu) fuer ~/bh-entwicklung. 256k Kontext, schnell. Pro Aufgabe einen neuen Chat beginnen."
       hideBadgeRow: false
       mcpServers:
         - "pc-bruecke"
@@ -140,6 +159,7 @@ endpoints:
         Host: "blueprinthub.org"
       models:
         default:
+          - "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL"
           - "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K"
           - "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M"
           - "ggml-org/gpt-oss-120b-GGUF:MXFP4"
@@ -149,6 +169,10 @@ endpoints:
       titleConvo: false
       modelDisplayLabel: "KI Zuhause (freigeschaltete Konten)"
       tokenConfig:
+        "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_XL":
+          prompt: 0
+          completion: 0
+          context: 65536
         "unsloth/Qwen3.5-35B-A3B-GGUF:Q6_K":
           prompt: 0
           completion: 0

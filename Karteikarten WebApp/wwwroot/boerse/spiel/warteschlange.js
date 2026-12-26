@@ -6,12 +6,13 @@
    Die Schlange lebt in diesem Browser-Tab: Er muss offen bleiben. Nach dem Neuladen steht sie noch da
    (sessionStorage), geht aber erst auf „Weiter“ wieder los; die ausführlichen Ergebnisse sind dann weg.
 
-   o = { schluessel, ziel (Element), frei() → darf jetzt gerechnet werden?, sperren(an), balken(e) → Adresse
+   o = { schluessel, gleichzeitig (wie viele auf einmal), ziel (Element), frei() → darf jetzt gerechnet werden?, sperren(an), balken(e) → Adresse
          des Fortschritts, rechnen(e) → Ergebnis, kurz(r) → { text, gut }, zeigen(r, e) } */
 window.warteschlange = o => {
   const MAX = 50;
   const voll = new Map();              // id → ganzes Ergebnis, nur im Arbeitsspeicher
-  let liste = [], an = true, laeuft = false, prozent = null;
+  let liste = [], an = true, laufend = 0;
+  const prozent = new Map();           // id → Fortschritt
   try {
     const v = JSON.parse(sessionStorage.getItem(o.schluessel) || '[]');
     if (Array.isArray(v)) liste = v.filter(e => e && e.id && e.name && e.anfrage).slice(0, MAX);
@@ -26,7 +27,7 @@ window.warteschlange = o => {
     sichern();
     if (!liste.length) { o.ziel.innerHTML = ''; return; }
     const STAND = { wartet: () => '<span class="muted">wartet</span>', fehler: e => `<span class="neg">${esc(e.kurz)}</span>`,
-      laeuft: () => `<b>rechnet${prozent == null ? ' …' : ` … ${nf(0).format(prozent)} %`}</b>`,
+      laeuft: e => `<b>rechnet …${prozent.has(e.id) ? ` ${nf(0).format(prozent.get(e.id))} %` : ''}</b>`,
       fertig: e => `<span class="${e.gut ? 'pos' : ''}">${esc(e.kurz)}</span>` };
     o.ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Warteschlange</h2><span class="muted">${wartend()} ${wartend() === 1 ? 'wartet' : 'warten'} · ${
@@ -51,19 +52,24 @@ window.warteschlange = o => {
     });
   }
 
-  async function weiter() {
-    if (laeuft || !an) return;
-    const e = liste.find(x => x.stand === 'wartet');
-    if (!e) return;
+  /// Startet, was noch Platz hat. Einer rechnet, im Tiefentraining zwei.
+  function weiter() {
     // Läuft gerade eine von Hand gestartete Rechnung, wartet die Schlange, bis sie fertig ist.
-    if (!o.frei()) { setTimeout(weiter, 1000); return; }
-    laeuft = true; prozent = null; e.stand = 'laeuft';
+    if (an && !laufend && wartend() && !o.frei()) { setTimeout(weiter, 1000); return; }
+    while (an && laufend < (o.gleichzeitig || 1) && wartend()) rechnen(liste.find(x => x.stand === 'wartet'));
+  }
+
+  async function rechnen(e) {
+    laufend++; e.stand = 'laeuft'; prozent.delete(e.id);
     o.sperren(true);
     zeichnen();
     const uhr = setInterval(async () => {
-      try { prozent = (await api.get(o.balken(e)))?.stand?.prozent ?? prozent; } catch { return; }
+      let p;
+      try { p = (await api.get(o.balken(e)))?.stand?.prozent; } catch { return; }
       const f = o.ziel.querySelector(`[data-stand="${e.id}"]`);
-      if (laeuft && f && e.stand === 'laeuft' && prozent != null) f.innerHTML = `<b>rechnet … ${nf(0).format(prozent)} %</b>`;
+      if (p == null || !f || e.stand !== 'laeuft') return;
+      prozent.set(e.id, p);
+      f.innerHTML = `<b>rechnet … ${nf(0).format(p)} %</b>`;
     }, 1000);
     try {
       const r = await o.rechnen(e);
@@ -72,11 +78,11 @@ window.warteschlange = o => {
       voll.set(e.id, r);
     } catch (f) { e.stand = 'fehler'; e.kurz = f.message; }
     clearInterval(uhr);
-    laeuft = false;
-    o.sperren(false);
+    laufend--;
+    if (!laufend) o.sperren(false);
     zeichnen();
     if (wartend()) weiter();
-    else toast('Warteschlange fertig', 'Alle Rechnungen sind durch.', 'ok');
+    else if (!laufend) toast('Warteschlange fertig', 'Alle Rechnungen sind durch.', 'ok');
   }
 
   zeichnen();

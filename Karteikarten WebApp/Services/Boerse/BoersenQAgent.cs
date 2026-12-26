@@ -98,15 +98,26 @@ public sealed class BoersenQModell
 /// </summary>
 public readonly record struct BoersenGrenzen(
     double Trend1, double Trend2, double Vola1, double Vola2, double Gewinn,
-    double Weite, double Schwankung, bool Fest)
+    double Weite, double Schwankung, bool Fest, bool Fein = false)
 {
     /// <summary>Das alte Raster mit festen Prozentzahlen – nur noch bei zu wenig Verlauf.</summary>
     public static readonly BoersenGrenzen Festes = new(1, 3, 1, 2.5, 3, 0, 0, true);
 
-    /// <summary>Der kursabhängige Teil der Lage aus fertigen Merkmalen; die Spanne ist maßstabsfrei.</summary>
-    public int Klasse(double[] m)
+    /// <summary>
+    /// Der kursabhängige Teil der Lage aus fertigen Merkmalen; die Spanne ist maßstabsfrei.
+    /// <para><see cref="Fein"/> (Tiefentraining) unterscheidet 200 statt 45 Kursbilder: 5 Trends × 4
+    /// Schwankungen × 5 Fünftel der Spanne × über oder unter dem langen Durchschnitt.</para>
+    /// </summary>
+    /// <param name="hoch">Steht der Kurs über dem langen Durchschnitt? Zählt nur bei <see cref="Fein"/>.</param>
+    public int Klasse(double[] m, bool hoch = false)
     {
         var trend = m[1] < -Trend2 ? 0 : m[1] < -Trend1 ? 1 : m[1] < Trend1 ? 2 : m[1] < Trend2 ? 3 : 4;
+        if (Fein)
+        {
+            var v4 = m[3] < Vola1 ? 0 : m[3] < (Vola1 + Vola2) / 2 ? 1 : m[3] < Vola2 ? 2 : 3;
+            var s5 = Math.Clamp((int)(m[4] / 20), 0, 4);
+            return ((trend * 4 + v4) * 5 + s5) * 2 + (hoch ? 1 : 0);
+        }
         var vola = m[3] < Vola1 ? 0 : m[3] < Vola2 ? 1 : 2;
         var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
         return (trend * 3 + vola) * 3 + spanne;
@@ -123,6 +134,8 @@ public sealed class BoersenGrundlage
 {
     /// <summary>Je Takt die Klasse aus Trend, Schwankung und Lage in der Spanne; −1 = zu wenig Verlauf.</summary>
     public int[] Klassen { get; init; } = [];
+    /// <summary>Je Takt die Schwankung der letzten 20 Takte (für die Sturmwarnung), einmal gerechnet statt in jedem Durchlauf; −1 = zu wenig Verlauf.</summary>
+    public double[] Bewegung { get; init; } = [];
     public BoersenGrenzen Grenzen { get; init; } = BoersenGrenzen.Festes;
 
     public double GewinnGrenze => Grenzen.Gewinn;
@@ -143,6 +156,22 @@ public static class BoersenQAgent
 
     private const int TrendKlassen = 5, VolaKlassen = 3, LageKlassen = 3, GewinnKlassen = 4;
     public const int Lagen = TrendKlassen * VolaKlassen * LageKlassen * 2 * GewinnKlassen;
+    /// <summary>Lagen in der feinen Einteilung des Tiefentrainings: 200 Kursbilder mal eigener Bestand.</summary>
+    public const int LagenFein = 200 * 2 * GewinnKlassen;
+    public static int LagenZahl(bool fein) => fein ? LagenFein : Lagen;
+
+    /// <summary>So viele Takte umfasst der lange Durchschnitt der feinen Einteilung.</summary>
+    private const int LangerSchnitt = 200;
+
+    /// <summary>Steht der Kurs über seinem langen Durchschnitt? Am Anfang der Reihe zählt, was da ist.</summary>
+    private static bool UeberSchnitt(IReadOnlyList<Kerze> k, int i)
+    {
+        var ab = Math.Max(0, i - LangerSchnitt + 1);
+        double summe = 0;
+        for (var j = ab; j <= i; j++) summe += k[j].Close;
+        return k[i].Close > summe / (i - ab + 1);
+    }
+
     /// <summary>So viele Lagen gehören zu einem Kursbild; die erste davon ist „kein Bestand“.</summary>
     internal const int LagenJeBild = 2 * GewinnKlassen;
 
@@ -196,7 +225,7 @@ public static class BoersenQAgent
         if (BoersenLernAgent.Merkmale(k, i) is not double[] m) return null;
         var g = grenzen ?? BoersenGrenzen.Festes;
         var gewinn = !haelt ? 0 : gewinnPct < -g.Gewinn ? 1 : gewinnPct < g.Gewinn ? 2 : 3;
-        return ((g.Klasse(m) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
+        return ((g.Klasse(m, g.Fein && UeberSchnitt(k, i)) * 2 + (haelt ? 1 : 0)) * GewinnKlassen) + gewinn;
     }
 
     /// <summary>
@@ -207,8 +236,10 @@ public static class BoersenQAgent
     /// Kerzen und am Takt, nicht am Bestand. Beim Lernen wurde dieselbe Zahl bisher je Schritt
     /// zweimal aus 80 Kerzen neu gebildet – bei 100 Durchgängen also hundertmal dasselbe.
     /// </summary>
-    public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1)
+    /// <param name="feinWunsch">Die 200 Kursbilder des Tiefentrainings; ohne Angabe entscheidet, ob gerade eines läuft.</param>
+    public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1, bool? feinWunsch = null)
     {
+        var fein = feinWunsch ?? BoersenTief.An;
         var klassen = new int[k.Count];
         var merkmale = new double[k.Count][];
         for (var i = 0; i < k.Count; i++)
@@ -254,7 +285,7 @@ public static class BoersenQAgent
         // Haltedauer von etwa 20 Takten zurücklegt.
         var gewinnGrenze = fest ? 3 : schwankung * Math.Sqrt(20) * 0.4 * weite;
         var grenzen = new BoersenGrenzen(trend1, trend2, vola1, vola2, gewinnGrenze,
-            fest ? 0 : weite, schwankung, fest);
+            fest ? 0 : weite, schwankung, fest, fein);
 
         for (var i = 0; i < k.Count; i++)
         {
@@ -262,12 +293,13 @@ public static class BoersenQAgent
             if (m.Length == 0) { klassen[i] = -1; continue; }
             // Die Lage in der Spanne ist schon maßstabsfrei (0 bis 100 Prozent der 60-Takte-Spanne)
             // und bleibt deshalb unverändert – siehe BoersenGrenzen.Klasse.
-            klassen[i] = grenzen.Klasse(m);
+            klassen[i] = grenzen.Klasse(m, fein && UeberSchnitt(k, i));
         }
         return new BoersenGrundlage
         {
             Klassen = klassen,
-            Grenzen = new(trend1, trend2, vola1, vola2, gewinnGrenze, fest ? 0 : weite, schwankung, fest),
+            Bewegung = [.. merkmale.Select(m => m.Length > 0 ? m[3] : -1)],
+            Grenzen = grenzen,
         };
     }
 
@@ -281,23 +313,33 @@ public static class BoersenQAgent
         return (kl[i] * 2 + (haelt ? 1 : 0)) * GewinnKlassen + gewinn;
     }
 
+    private static readonly string[] TrendText = ["stark gefallen", "gefallen", "seitwärts", "gestiegen", "stark gestiegen"];
+    private static readonly string[] GewinnText = ["kein Bestand", "Bestand im Minus", "Bestand etwa bei null", "Bestand im Plus"];
+
     /// <summary>Dieselbe Lage in Worten – damit im Tagebuch steht, warum er so entschieden hat.</summary>
-    public static string LageText(int lage)
+    public static string LageText(int lage, bool fein = false)
     {
         var gewinn = lage % GewinnKlassen;
         var rest = lage / GewinnKlassen;
         var haelt = rest % 2 == 1;
         rest /= 2;
+        if (fein)
+        {
+            var hoch = rest % 2 == 1; rest /= 2;
+            var f = rest % 5; rest /= 5;
+            string[] v4 = ["sehr ruhig", "eher ruhig", "eher bewegt", "sehr bewegt"];
+            string[] f5 = ["ganz unten", "im unteren Teil", "in der Mitte", "im oberen Teil", "ganz oben"];
+            return $"{TrendText[rest / 4]}, {v4[rest % 4]}, {f5[f]} in der Spanne, {(hoch ? "über" : "unter")} dem langen Durchschnitt, "
+                + (haelt ? GewinnText[gewinn] : "kein Bestand");
+        }
         var spanne = rest % LageKlassen;
         rest /= LageKlassen;
         var vola = rest % VolaKlassen;
         var trend = rest / VolaKlassen;
-        string[] trendText = ["stark gefallen", "gefallen", "seitwärts", "gestiegen", "stark gestiegen"];
         string[] volaText = ["ruhig", "normal bewegt", "sehr bewegt"];
         string[] spanneText = ["im unteren Drittel der Spanne", "in der Mitte der Spanne", "im oberen Drittel der Spanne"];
-        string[] gewinnText = ["kein Bestand", "Bestand im Minus", "Bestand etwa bei null", "Bestand im Plus"];
-        return $"{trendText[trend]}, {volaText[vola]}, {spanneText[spanne]}, "
-            + (haelt ? gewinnText[gewinn] : "kein Bestand");
+        return $"{TrendText[trend]}, {volaText[vola]}, {spanneText[spanne]}, "
+            + (haelt ? GewinnText[gewinn] : "kein Bestand");
     }
 
     /// <summary>
@@ -327,8 +369,9 @@ public static class BoersenQAgent
         // gespeicherte Agenten, die noch keinen Weitblick tragen, bei dem, was sie gelernt haben.
         var abzinsung = AbzinsungAus(e.Weitblick > 0 ? e.Weitblick : WeitblickFest);
         var episoden = Math.Clamp(episodenUeberschreiben ?? e.Episoden, 1, 1000);
-        var q = new double[Lagen, Aktionen];
-        var besuche = new int[Lagen];
+        var lagen = LagenZahl(grund.Grenzen.Fein);
+        var q = new double[lagen, Aktionen];
+        var besuche = new int[lagen];
         if (weiter is not null)
         {
             Array.Copy(weiter.Q, q, q.Length);
@@ -571,6 +614,6 @@ public static class BoersenQAgent
         var aktion = Zug(m, lage, haelt, kaufFreude);
         var gefragt = aktion == 1 ? lage - lage % LagenJeBild : lage;
         var werte = new[] { m.Q[gefragt, 0], m.Q[gefragt, 1], m.Q[gefragt, 2] };
-        return (aktion, werte, lage, LageText(lage), m.Besuche[gefragt]);
+        return (aktion, werte, lage, LageText(lage, m.Grenzen.Fein), m.Besuche[gefragt]);
     }
 }

@@ -19,6 +19,12 @@ public sealed class BoersenSparGrenze
 
 public static class BoersenSparGrenzen
 {
+    /// <summary>Kosten je Order: Provision (Anteil, mindestens Mindest) plus Spanne und Währungstausch.</summary>
+    public readonly record struct Kosten(double Anteil, double Mindest, double Spanne)
+    {
+        public double Fuer(double betrag) => betrag <= 0 ? 0 : Math.Max(Mindest, betrag * Anteil) + betrag * Spanne;
+    }
+
     public static readonly string[] Arten = ["unter", "ueber", "tief", "hoch"];
     public const int MaxGrenzen = 4, MinTage = 5, MaxTage = 730;
     private const double Tag = 86400, Monat = 30.44 * Tag;
@@ -80,7 +86,7 @@ public static class BoersenSparGrenzen
     /// <param name="geduld">Nach so vielen Monaten wird auch ohne passende Grenze gekauft; 0 = nie.</param>
     /// <param name="vergleich">Endwerte des normalen Sparplans je Kerze; daraus entstehen die Punkte.</param>
     public static Lauf Spielen(IReadOnlyList<Kerze> k, int[] faellig, bool[]? passt, int von, int bis, double rate, double geduld,
-        BoersenTrainer2.Kosten kosten, double[]? vergleich = null, double[]? werte = null)
+        Kosten kosten, double[]? vergleich = null, double[]? werte = null)
     {
         double bar = 0, stueck = 0, ein = 0, geb = 0, wartegeld = 0, laengste = 0, seit = 0, vor = 0, summe = 0, quadrat = 0;
         int kaeufe = 0, teil = 1;
@@ -131,7 +137,7 @@ public static class BoersenSparGrenzen
                where e[i].Art != e[j].Art || e[i].Tage != e[j].Tage select (e[i], (BoersenSparGrenze?)e[j])];
     }
 
-    private static (int Nr, double Punkte) Beste(IReadOnlyList<Kerze> k, int[] faellig, int von, int bis, double rate, double geduld, BoersenTrainer2.Kosten kosten)
+    private static (int Nr, double Punkte) Beste(IReadOnlyList<Kerze> k, int[] faellig, int von, int bis, double rate, double geduld, Kosten kosten)
     {
         var linien = new Dictionary<(string, int), double[]>();
         foreach (var t in SuchTage)
@@ -168,7 +174,7 @@ public static class BoersenSparGrenzen
     /// Sucht auf den ersten zwei Dritteln die besten Grenzen und prüft, wie oft dieselbe Suche auf
     /// blockweise gemischten Kursen ebenso Gutes findet. Der Rest bleibt für die Prüfung unberührt.
     /// </summary>
-    public static Fund Suchen(IReadOnlyList<Kerze> k, int[] faellig, int von, double rate, double geduld, BoersenTrainer2.Kosten kosten,
+    public static Fund Suchen(IReadOnlyList<Kerze> k, int[] faellig, int von, double rate, double geduld, Kosten kosten,
         int proben, int faeden, Action? schritt = null)
     {
         var grenze = von + (k.Count - von) * 2 / 3;

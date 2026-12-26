@@ -138,7 +138,7 @@ public sealed partial class BoersenSpiel
                 + "Startguthaben nicht übersteigen");
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.5, 10);
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
-        var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
+        var liste = TrainingListe(takt);
 
         // ── Kurse holen, noch ungebündelt ──
         var roh = new (List<Kerze> Kerzen, BoersenMeta Meta)[symbole.Length];
@@ -254,7 +254,7 @@ public sealed partial class BoersenSpiel
     /// ändert, muss die anderen mitziehen, sonst lässt sich ein gefundener Wert nicht
     /// zurückschreiben.
     /// </summary>
-    private static readonly double[] KaufFreuden = [0, 8, 15, 22, 30, 40, 50];
+    private static double[] KaufFreuden => BoersenTief.Wahl<double[]>([0, 8, 15, 22, 30, 40, 50], [0, 4, 8, 12, 15, 22, 30, 40, 50, 65, 80, 100]);
 
     /// <summary>
     /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:

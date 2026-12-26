@@ -94,7 +94,7 @@
     clearInterval(balkenUhr);
     const tick = async () => {
       let st = null;
-      try { st = (await api.get('/api/agent/fortschritt'))?.stand; } catch { /* egal */ }
+      try { st = (await api.get('/api/agent/fortschritt' + (TIEF ? '?tief=einzel' : '')))?.stand; } catch { /* egal */ }
       const lief = Math.round((Date.now() - t0) / 1000);
       const zeit = $('#fbZeit');
       if (!zeit) return;
@@ -217,6 +217,11 @@
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
     [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
 
+  /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
+  const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
+    ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Einsatzhöhe', 9, 12], ['Rasterweite', 7, 9],
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 7, 12], ['Mindesthaltedauer', 'bis 8', 'bis 14'], ['Pause', 3, 6], ['Stufenzahl', 7, 8]];
+
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
   const p2 = x => nf(2, 2).format(x || 0);
@@ -229,8 +234,20 @@
     ziel.dataset.fertig = '1';
     ziel.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Kauftraining</h2>
+      <div class="panel-head"><h2>${TRAINING}</h2>
         <span class="muted">Der einfache Weg zu einem <b>Q-Lerner</b> – fünf Felder, den Rest sucht das Programm</span></div>
+      ${TIEF ? `<p class="muted" style="margin:0 0 14px"><b>Dieselbe Rechnung wie im Kauftraining, nur gründlicher:</b>
+        Der Lerner unterscheidet <b>200 statt 45 Kursbilder</b>, und jede Stellschraube wird mit mehr Werten
+        durchprobiert – Pause, Sturmwarnung, Haltedauer und Kauffreude dazu in jeder Kombination. Gerechnet wird auf
+        der zweiten CPU, auch gleichzeitig mit dem Kauftraining.</p>
+        <details class="lernbox" style="margin:0 0 14px"><summary>Was wird mehr ausprobiert?</summary>
+          <div class="table-wrap"><table class="tbl">
+            <tr><th>Stellschraube</th><th class="r">Kauftraining</th><th class="r">Tiefentraining</th></tr>
+            ${MEHR.map(([a, b, c]) => `<tr><td>${a}</td><td class="r">${b}</td><td class="r">${c}</td></tr>`).join('')}</table></div>
+          <small class="hint">Die 200 Kursbilder: 5 Stufen, was der Kurs zuletzt tat × 4, wie unruhig er ist × 5, wo er
+            zwischen Tief und Hoch steht × 2, ob er über oder unter seinem langen Durchschnitt liegt.
+            <b>Mehr Bilder heißt auch weniger Beispiele je Bild</b>, und mehr Versuche heißt mehr Zufallstreffer. Es
+            zählt deshalb wie immer nur der Prüfteil.</small></details>` : ''}
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
         <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
         gegen acht feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
@@ -400,11 +417,10 @@
               gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
         </div>
         <label class="field" style="margin:8px 0 0"><span>Wie lange soll gerechnet werden?</span>
-          <input id="trZeit" type="range" min="20" max="300" step="10" value="20">
+          <input id="trZeit" type="range" min="20" max="${TIEF ? 900 : 300}" step="10" value="${TIEF ? 120 : 20}">
           <small class="hint" id="trZeitInfo"></small>
-          <small class="muted">Die Suche hört auf, wenn die Zeit um ist – nicht, wenn ihre Liste
-            durch ist. Was an Zeit übrig bleibt, geht in ein immer feineres Gitter über alle
-            Stellschrauben. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
+          <small class="muted">Das ist die Obergrenze für das Verfeinern am Ende: Dort wird das Gitter über
+            alle Stellschrauben immer enger. Ist es schon vorher fein genug, hört die Suche früher auf. <b>Mehr Zeit heißt nicht automatisch mehr Gewinn</b>, sondern eine
             Einstellung, die näher am Optimum liegt; ab etwa zwei Minuten ist das Gitter feiner,
             als die Messung noch unterscheiden kann.</small></label>
         <label class="zeile" style="margin:8px 0 0">
@@ -469,7 +485,7 @@
          grobe Rundumschlag, nicht die tägliche Arbeit. -->
     <div id="trReihe"></div>`;
 
-    if (window.risikoEinbauen) window.risikoEinbauen();   // Umschalter „Bestand nach Risiko“ (risiko.js)
+    if (window.risikoEinbauen && !TIEF) window.risikoEinbauen();   // Umschalter „Bestand nach Risiko“ (risiko.js)
     // Erst den letzten Stand zurückholen, dann zeichnen – sonst zeichnete waehlen() die
     // Vorgabe-Papiere und würde gleich darauf überschrieben.
     standLaden();
@@ -477,7 +493,7 @@
     verlaufZeichnen();
     // Die Massenabfertigung baut sich selbst auf und holt dabei den Stand einer eventuell noch
     // laufenden Reihe – die läuft auf dem Server weiter, auch über ein Neuladen hinweg.
-    if (typeof window.reiheAufbauen === 'function') window.reiheAufbauen();
+    if (typeof window.reiheAufbauen === 'function' && !TIEF) window.reiheAufbauen();
     // Jede Änderung im Formular wird gemerkt. Ein eigener Lauscher auf dem ganzen Kasten statt
     // einer Zeile je Feld: So fallen später hinzukommende Felder von selbst mit hinein.
     const kasten = $('#trForm') || ziel;
@@ -611,13 +627,13 @@
           verkaufAnteil: parseNum($('#trVerkaufAnteil').value),
           start: parseNum($('#trStart').value),
           mode: 'ask',
-          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 } : undefined,
+          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein } : undefined,
           takt: T.takt === 'eigen' ? taktEigen() : T.takt,
           von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
           bis: r ? vDatum(r.bis) : heute,
           symbol: erstes()?.symbol, symbolName: erstes()?.name,
           symbole: T.papiere.map(x => x.symbol),
-          notiz: r ? `Kauftraining ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
+          notiz: r ? `${TRAINING} ${r.gewaehlt.name}: Prüfteil ${proz(r.pruefung.ertrag)}, `
             + `nur halten ${proz(r.pruefung.haltenErtrag)}` : null,
         };
       },
@@ -680,7 +696,7 @@
 
      Ergebnisse werden NICHT gemerkt. Sie gehören zu Kursen, die beim nächsten Laden schon wieder
      andere sind; eine alte Zahl über einem neuen Formular wäre schlimmer als gar keine. */
-  const STAND_SCHLUESSEL = 'bh-training-stand';
+  const STAND_SCHLUESSEL = TIEF ? 'bh-tief-stand' : 'bh-training-stand';
   /// Hochzählen, wenn eine neue Vorgabe auch bei Leuten ankommen soll, die schon einen
   /// gespeicherten Stand haben. 2 = Stundentakt über 1,5 Jahre (25.12.2026).
   const STAND_FASSUNG = 2;
@@ -1138,12 +1154,12 @@
   function schlangeBauen() {
     if (!window.warteschlange) return;
     schlange = window.warteschlange({
-      schluessel: 'bh-schlange-kauf', ziel: $('#trSchlange'),
+      schluessel: TIEF ? 'bh-schlange-tief' : 'bh-schlange-kauf', gleichzeitig: TIEF ? 2 : 1, ziel: $('#trSchlange'),
       frei: () => !T.laeuft,
       sperren: an => { T.laeuft = ausSchlange = an; $('#trStart2').disabled = an; if ($('#trAuto')) $('#trAuto').disabled = an || !erstes(); },
-      balken: () => '/api/agent/fortschritt',
+      balken: e => '/api/agent/fortschritt' + (TIEF ? '?tief=' + e.id : ''),
       rechnen: async e => {
-        const q = e.anfrage, r = await api.post(q.pfad, q.body);
+        const q = e.anfrage, r = await api.post(q.pfad, TIEF ? { ...q.body, lauf: e.id } : q.body);
         verlaufMerken(q.auto ? r.training : r, q.korb, q.auto, q.form);
         return r;
       },
@@ -2134,11 +2150,12 @@
   function rasterBlock(r) {
     const x = r.raster;
     if (!x) return '';
-    const anteil = x.lagen ? x.lagen / 360 : 0;
+    const lagen = x.moeglich || 360;
+    const anteil = x.lagen ? x.lagen / lagen : 0;
     return `<div class="probe-kopf" style="margin-top:12px">
       <b>Wie fein er den Markt sieht</b>
       <div class="probe-karten" style="margin-top:10px">
-        ${karte('Erkannte Lagen', `${nf(0).format(x.lagen || 0)} von 360`,
+        ${karte('Erkannte Lagen', `${nf(0).format(x.lagen || 0)} von ${nf(0).format(lagen)}`,
           anteil >= 0.4 ? 'gut unterschieden' : anteil >= 0.2 ? 'brauchbar' : 'sehr wenig',
           anteil >= 0.4 ? 'pos' : anteil < 0.2 ? 'neg' : '')}
         ${karte('Rasterweite', nf(2, 2).format(x.weite || 1),
@@ -2148,7 +2165,7 @@
         ${karte('Trend-Grenzen', '±' + p2(x.trend1) + ' / ±' + p2(x.trend2) + ' %', 'über 5 Takte')}
       </div>
       <p class="muted" style="margin:10px 0 0">Der Lerner sieht den Markt nicht als Kurs, sondern als
-        eine von 360 <b>Lagen</b> – aus Trend, Schwankung, Lage in der Spanne und dem Stand der eigenen
+        eine von ${nf(0).format(lagen)} <b>Lagen</b> – aus Trend, Schwankung, Lage in der Spanne und dem Stand der eigenen
         Position. Wo die Grenzen zwischen diesen Lagen liegen, stand früher in festen Prozentzahlen.
         Die passten zu Tageskerzen einer gewöhnlichen Aktie und sonst nirgends: Bei einem Papier, das
         sich ${p2(x.schwankung)} % je Takt bewegt, lag „Schwankung unter 1 %“ immer zu – das Merkmal war
@@ -2156,7 +2173,7 @@
         ${x.fest ? '<b>Hier konnte nicht gemessen werden</b> (zu wenig Verlauf), es gilt noch das alte feste Raster.'
           : 'Jetzt liegen die Grenzen dort, wo dieses Papier sie selbst hinlegt, und die Klassen sind ungefähr gleich voll.'}</p>
       <p class="muted" style="margin:8px 0 0"><b>„Erkannte Lagen“ ist die Zahl, an der du es nachprüfst.</b>
-        Sie sagt, wie viele der 360 Lagen beim Lernen überhaupt vorkamen. Steht dort eine sehr kleine
+        Sie sagt, wie viele der ${nf(0).format(lagen)} Lagen beim Lernen überhaupt vorkamen. Steht dort eine sehr kleine
         Zahl, hat er fast alles über einen Kamm geschoren – dann hilft eine kleinere Rasterweite,
         ein gröberer Takt oder ein längerer Zeitraum.</p>
     </div>`;
@@ -2310,7 +2327,7 @@
       von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
       art: 'q',
       kauffreude: r.kaufFreude ?? 0,
-      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 },
+      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein },
     });
     toast('Werte in den Probelauf übernommen',
       (nurPruefteil ? 'Nur der Prüfteil' : 'Der ganze Zeitraum') + ' – unten auf „Probelauf starten“ drücken', 'ok');
@@ -2349,7 +2366,7 @@
         // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
         // also mit einer anderen Regel als der, die geprüft wurde.
         kauffreude: r.kaufFreude ?? 0,
-        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0 },
+        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
       await refresh();
@@ -2666,7 +2683,7 @@
           symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
           abgeleitet: !!x.einstellung.abgeleitet,
           lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
-          weitblick: x.einstellung.weitblick || 0,
+          weitblick: x.einstellung.weitblick || 0, fein: TIEF,
           neuAlle: x.einstellung.neuAlle,
           beitrag: x.beitrag, haltAnteil: x.haltAnteil,
           schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
@@ -2675,7 +2692,7 @@
         : [{
           symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
           abgeleitet: !!r.abgeleitetGewonnen,
-          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0,
+          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein,
           beitrag: 0, haltAnteil: 0,
           schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
           pause: r.pause || 0,
@@ -2713,9 +2730,10 @@
           : `Einzel-Training ${r.gewaehlt.name}`,
       });
       await refresh();
+      if (TIEF) await window.parent.refresh();
       if (direkt && window.fondsOeffnen) {
         toast(`${a.name} aufgehoben`, 'Unten im Kaufbogen Betrag, Handelsart und Kaufspanne festlegen', 'ok');
-        window.fondsOeffnen(a.id);
+        (TIEF ? window.parent : window).fondsOeffnen(a.id);
       } else {
         toast(`${a.name} aufgehoben`, 'Im Reiter „Fonds“ liegt er zum Vergleichen bereit', 'ok');
         if (confirm(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
@@ -2738,7 +2756,7 @@
 
      Die Liste liegt im Browser (localStorage), nicht im Spielstand. Sie ist eine Arbeitsnotiz; ein
      Ergebnis, das wirklich bleiben soll, gehört mit „Als Fonds aufheben“ in den Reiter „Fonds“. */
-  const VERLAUF_SCHLUESSEL = 'boerse-training-verlauf';
+  const VERLAUF_SCHLUESSEL = 'boerse-training-verlauf' + (TIEF ? '-tief' : '');
   // 250 statt 40: Seit es die Massenabfertigung gibt, kann ein einziger Nachmittag mehr als
   // vierzig Läufe erzeugen, und dann fiele die eigene Arbeit von gestern sofort heraus.
   const VERLAUF_MAX = 250;
@@ -2883,7 +2901,7 @@
     $('#trVerlaufCsv').onclick = () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + verlaufCsv()], { type: 'text/csv' }));
-      a.download = 'kauftraining-verlauf.csv';
+      a.download = TRAINING.toLowerCase() + '-verlauf.csv';
       a.click();
       URL.revokeObjectURL(a.href);
     };

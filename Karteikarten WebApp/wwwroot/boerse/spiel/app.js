@@ -5,6 +5,13 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* Tiefentraining: Der Reiter zeigt diese Seite noch einmal in einem Rahmen mit „?tief=1“ (tief.js). So hat es
+   dieselben Felder, Vorlagen und Auswertungen wie das Kauftraining, aber eigene Werte und eine eigene
+   Warteschlange, und beide rechnen nebeneinander. */
+const TIEF = new URLSearchParams(location.search).get('tief') === '1' && window.parent !== window;
+const TRAINING = TIEF ? 'Tiefentraining' : 'Kauftraining';
+if (TIEF) document.documentElement.classList.add('tief');
+
 // Die Schnittstelle liegt auf BlueprintHub unter /boerse/api (nur angemeldet, siehe Program.cs).
 async function antwortLesen(r) {
   if (r.status === 429) throw new Error('Zu viele Anfragen – bitte kurz warten');
@@ -29,6 +36,8 @@ async function antwortLesen(r) {
 const api = {
   async get(p) { return antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); },
   async post(p, b) {
+    // „lauf“ hält die Fortschrittsbalken mehrerer Tiefentrainings auseinander (Services/Boerse/BoersenTief.cs).
+    if (TIEF && p.startsWith('/api/agent/')) b = { lauf: 'einzel', ...b, tief: true };
     return antwortLesen(await fetch('/boerse' + p, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }));
   },
 };
@@ -78,7 +87,8 @@ function toast(title, body = '', kind = '') {
 
 /* ───────── Zustand ───────── */
 let S = null;
-let view = localStorage.getItem('boerse-view') || 'overview';
+let view = TIEF ? 'training' : localStorage.getItem('boerse-view') || 'overview';
+if (view === 'trainer2') view = 'tief';   // so hieß der Reiter bis zum 26.12.2026
 let histDays = 0;
 const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
 let seenTx = null;
@@ -87,8 +97,8 @@ async function refresh() {
   try {
     S = await api.get('/api/state');
   } catch (e) { console.error(e); return; }
-  if (!S.initialized) { showNewGame(true); return; }
-  checkFills();
+  if (!S.initialized) { if (!TIEF) showNewGame(true); return; }
+  if (!TIEF) checkFills();
   renderHeader();
   renderView();
 }
@@ -136,9 +146,11 @@ function pnlErklaerung() {
 }
 
 function setView(v) {
+  // Im Rahmen gibt es nur das Training; alles andere öffnet die Hauptseite – mit frischem Stand.
+  if (TIEF && v !== 'training') { window.parent.refresh(); window.parent.setView(v); return; }
   const wechsel = v !== view;
   if (wechsel) scrollPos[view] = window.scrollY;
-  view = v; localStorage.setItem('boerse-view', v);
+  view = v; if (!TIEF) localStorage.setItem('boerse-view', v);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (S?.initialized) renderView();
@@ -156,7 +168,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', trainer2: 'Tiefentraining', agent: 'KI-Agent', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', agent: 'KI-Agent', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -193,7 +205,7 @@ function renderView() {
   else if (view === 'tx') renderTx();
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
-  if (window.trainer2Anzeigen) window.trainer2Anzeigen(view); // Reiter Tiefentraining (trainer2.js)
+  if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Reiter Tiefentraining (tief.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauftraining (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
   if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter Auto-Sätze (autosaetze.js)
@@ -1227,7 +1239,8 @@ $('#btnSettings').onclick = () => {
 setView(view);
 setSide('buy');
 refresh().then(() => { if (view === 'trade' && T.symbol) openSymbol(T.symbol); });
-setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+// Der Rahmen des Tiefentrainings holt den Stand nur, solange er zu sehen ist.
+setInterval(() => { if (!document.hidden && !(TIEF && !window.frameElement?.offsetParent)) refresh(); }, 10000);
 setInterval(async () => {
   if (document.hidden || view !== 'trade' || !T.symbol || !T.quote) return;
   try {

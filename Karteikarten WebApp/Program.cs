@@ -8,6 +8,13 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 
+// Zweiter Start derselben App als reines Rechenprogramm auf CPU 2 (Services/Boerse/BoersenTief.cs)
+if (args is [Karteikarten_WebApp.Services.Boerse.BoersenTief.Schalter])
+{
+    await Karteikarten_WebApp.Services.Boerse.BoersenTief.ArbeiterAsync();
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration
     .AddJsonFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -1647,15 +1654,13 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Bestand nach Risiko: wie viel halten statt wann kaufen (Services/Boerse/BoersenSpielRisiko.cs)
     boerse.MapPost("/agent/risiko", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.RisikoAsync(n, await BoerseDaten(c))));
-    // Tiefentraining (früher Faster): 200 Kursbilder und 384 Vergleiche je Takt samt Glücksprobe (Services/Boerse/BoersenSpielTrainer2.cs)
-    boerse.MapPost("/agent/trainer2", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.Trainer2Async(n, await BoerseDaten(c))));
+    // Mit „tief“ in der Anfrage rechnen alle Trainings als Tiefentraining (Services/Boerse/BoersenTief.cs)
     // Kauftraining: einfacher Modus, sucht die Einstellung selbst (Services/Boerse/BoersenSpielTraining.cs)
     // Kurs-Analyse: leitet aus dem Kursverlauf Startwerte ab (Services/Boerse/BoersenKursAnalyse.cs)
     boerse.MapPost("/agent/kursanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.KursAnalyseAsync(n, await BoerseDaten(c))));
+        BoerseAusfuehren(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "kursanalyse", await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/agent/training", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.TrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "training", await BoerseDaten(c), c.RequestAborted)));
     // Automatik: alle Stellschrauben durchprobieren (Services/Boerse/BoersenSpielAutomatik.cs)
     // Wo ein laufendes Training gerade steht – für den Fortschrittsbalken
     // (Services/Boerse/BoersenFortschritt.cs). Nur lesen, kostet nichts.
@@ -1666,19 +1671,19 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         {
             await Task.CompletedTask;
             return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(
-                c.Request.Query["tief"].ToString() is { Length: > 0 } lauf ? Karteikarten_WebApp.Services.Boerse.BoersenSpiel.TiefSchluessel(n, lauf) : n) };
+                c.Request.Query["tief"].ToString() is { Length: > 0 } lauf ? Karteikarten_WebApp.Services.Boerse.BoersenTief.Schluessel(n, lauf) : n) };
         }));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.TrainingAutomatikAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "automatik", await BoerseDaten(c), c.RequestAborted)));
     // Mehrmals rückwirkend trainieren (Services/Boerse/BoersenSpielWeiter.cs)
     boerse.MapPost("/agent/weitertraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.WeiterTrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "weitertraining", await BoerseDaten(c), c.RequestAborted)));
     // Mehrere Papiere auf einmal samt Umschichtung (Services/Boerse/BoersenSpielKorb.cs)
     boerse.MapPost("/agent/korbtraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.KorbTrainingAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "korbtraining", await BoerseDaten(c), c.RequestAborted)));
     // Automatik für den Korb (Services/Boerse/BoersenSpielAutomatik.cs)
     boerse.MapPost("/agent/korbautomatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseLang(c, async n => await s.KorbAutomatikAsync(n, await BoerseDaten(c))));
+        BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "korbautomatik", await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
     // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).

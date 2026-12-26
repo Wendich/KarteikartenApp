@@ -232,17 +232,14 @@ const assert = require('node:assert/strict');
             { data: { symbol: 'SAP.DE', art: 'risiko', topf: 10000, einbruch: 20, amount: 10000, maxSteps: 1, mode: 'ask', active: true } });
         assert.ok(ra.ok(), 'Risiko-Agent anlegen: ' + await ra.text());
 
-        // Tiefentraining: 200 Kursbilder, 384 Vergleiche bei eigenem Takt mit Komma, 16-mal so viele im Auto-Modus.
-        const t2 = async d => (await p.request.post(base + '/boerse/api/agent/trainer2',
-            { data: { symbol: 'SAP.DE', topf: 10000, einbruch: 20, broker: 't212', ...d }, timeout: 120000 })).json();
-        assert.equal((await t2({ auto: false, takt: 2.5 })).vergleiche, 384);
-        const zwei = await Promise.all([t2({ auto: true, lauf: 'a1' }), t2({ auto: true, lauf: 'b2' })]);
-        for (const z of zwei) { assert.equal(z.vergleiche, 6144); assert.equal(z.bilder, 200); assert.ok(z.jetzt.text); }
-        assert.equal((await t2({ auto: true, anzahl: 50, von: 1.5, bis: 12.25 })).vergleiche, 19200);
-        assert.equal((await t2({ auto: true, jahre: 5 })).tageweise, true);
-        assert.ok((await t2({ auto: false, takt: 2.5, jahre: 3 })).error, 'Stundentakt über 3 Jahre abgelehnt.');
-        assert.ok((await t2({ auto: true, anzahl: 51 })).error, 'Mehr als 50 Takte abgelehnt.');
-        assert.ok((await t2({ auto: false, takt: 0.1 })).error, 'Zu kleiner Takt abgelehnt.');
+        // Tiefentraining: dieselbe Rechnung wie das Kauftraining mit 1600 statt 360 Lagen, zwei zugleich.
+        const tief = lauf => p.request.post(base + '/boerse/api/agent/training',
+            { data: { symbol: 'SAP.DE', jahre: 1.5, takt: '4h', start: 10000, rechenzeit: 20, tief: true, lauf }, timeout: 120000 });
+        for (const a of await Promise.all([tief('a1'), tief('b2')])) {
+            assert.ok(a.ok(), 'Tiefentraining: ' + await a.text());
+            const r = await a.json();
+            assert.equal(r.gewaehlt.fein, true); assert.equal(r.raster.moeglich, 1600);
+        }
 
         // Sparplan mit Grenzen: Rückblick, Anlegen, und Pausieren darf die Grenzen nicht löschen.
         const sp = (pfad, d) => p.request.post(base + '/boerse/api/sparplan' + pfad, { data: d, timeout: 120000 });

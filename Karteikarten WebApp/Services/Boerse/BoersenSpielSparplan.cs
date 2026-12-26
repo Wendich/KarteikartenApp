@@ -111,7 +111,7 @@ public sealed partial class BoersenSpiel
         var faellig = Termine(plan, k, stundenTag);
         var fx = await BoersenKurse.FxAsync(meta.Currency, s.Settings.Currency);
         var e = s.Settings;
-        var kosten = new BoersenTrainer2.Kosten(e.FeePct / 100, Math.Max(e.FeeMin, e.FeeFixed), 0);
+        var kosten = new BoersenSparGrenzen.Kosten(e.FeePct / 100, Math.Max(e.FeeMin, e.FeeFixed), 0);
         double? glueck = null;
         var gesucht = von;
         if (auto)

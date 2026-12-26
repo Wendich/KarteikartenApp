@@ -79,7 +79,7 @@ public sealed partial class BoersenSpiel
         {
             var bis = l.Takte.GetRange(0, i + 1);
             l.Modelle.Add((i,
-                q is null ? null : BoersenQAgent.Lernen(bis, i, q, gebuehr, bis[i].Ts, grund: BoersenQAgent.Grundlagen(bis, weite)),
+                q is null ? null : BoersenQAgent.Lernen(bis, i, q, gebuehr, bis[i].Ts, grund: BoersenQAgent.Grundlagen(bis, weite, q.Fein)),
                 lernen is null ? null : BoersenLernAgent.Lernen(bis, i, lernen, bis[i].Ts, schnell: true)));
         }
     }

@@ -433,8 +433,7 @@ public static class BoersenKorbLauf
                 for (var p = 0; p < n; p++)
                 {
                     var sch = papiere[p].Grund.Schwankung;
-                    var mSt = sch > 0 ? BoersenLernAgent.Merkmale(papiere[p].Kerzen, i) : null;
-                    imSturm[p] = mSt is not null && mSt[3] > sch * sturmFaktor;
+                    imSturm[p] = sch > 0 && papiere[p].Grund.Bewegung[i] > sch * sturmFaktor;
                     if (imSturm[p]) stuerme++;
                 }
 
