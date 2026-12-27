@@ -2586,6 +2586,9 @@ steigenden Markt Geld, ohne etwas zu wissen – und verliert gegen „nur halten
 gemacht zu haben. Beides sieht in der alten Zahl gleich aus.
 
 **A – Zufalls-Gegenspieler mit gleicher Marktzeit** (Monte-Carlo-Permutationstest, 200 Proben).
+Seit 27.12.2026 wandert mit jeder Spanne auch der Anteil mit, den der Lerner je Takt im Markt hatte (`anteile`). Vorher steckte
+der Zufallshändler sofort alles hinein und gewann bei steigenden Kursen schon dadurch; ältere p-Werte sind deshalb zu schlecht.
+
 Gewürfelt wird **nicht die Handelsrichtung**, sondern die **Reihenfolge der Zeitabschnitte**. Das
 ist der entscheidende Konstruktionspunkt, und die Recherche hat die erste Idee gekippt: Die
 Richtungs-Variante ist bei Nur-Kaufen-Systemen nachweislich blind, weil der Aufwärtstrend in der
@@ -3109,6 +3112,9 @@ ignoriert. Seit dem 27. Dezember 2026 gelten die 40 Runden ab dem Plus, siehe ob
 −0,1 (±1,6, nur einzelne Aktien im Kauftraining). Länger rechnen hebt nur noch den Lernteil.
 `TrainingStellung.Voll = false` heißt „gar nicht nachschärfen“ (innere Proben der Automatik).
 `BoersenFortschritt.Teil` lässt den Balken die Runden zählen.
+Seit 27.12.2026 bekommt das Nachschärfen 15 bis 99 % des Balkens (`schaerft`), und Automatiken teilen ihn auf (`bis`): Das
+Raster zählt jede Einstellung, vorher stand die Korb-Automatik minutenlang auf 0. Andere Anfragen löschen den Stand einer
+laufenden Rechnung nicht mehr (`Laeuft`). Die Automatik reicht jetzt auch Runden und Rasterweite weiter.
 
 **Seeds** (Können `seeds`): `seed` = „4711“ (Rundenzahl nach der Regel oben) oder „4711-35“ (genau 35 Runden). Derselbe Seed ist exakt wiederholbar; darum
 darf die Rundengröße nie vom Tempo abhängen. Ohne Angabe würfelt `SeedLesen` einen. `SeedGebiet`: acht Gebiete aus

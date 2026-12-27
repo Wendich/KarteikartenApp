@@ -1801,7 +1801,7 @@
     const farbe = z.pWert <= 0.05 ? 'pos' : z.pWert <= 0.2 ? '' : 'neg';
     return `<p style="margin:0 0 8px"><b>A – Gegen ${nf(0).format(z.proben)} Zufallshändler mit
       genau derselben Marktzeit.</b> Sie kaufen ${nf(0).format(z.segmente)}-mal wie er, halten
-      Spanne für Spanne gleich lang, setzen gleich viel ein und zahlen zusammen dieselben Gebühren –
+      Spanne für Spanne gleich lang, haben Takt für Takt gleich viel Geld im Markt und zahlen zusammen dieselben Gebühren –
       nur zu gewürfelten Zeitpunkten. Der Lerner stand
       <b>${nf(1).format(z.marktzeit)} %</b> der Zeit im Markt.</p>
       <div class="table-wrap"><table class="tbl">

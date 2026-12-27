@@ -161,6 +161,8 @@ internal static class BoersenVersuch
     internal static int Schnitt = 200;
     /// <summary>Was das Raster bringt. 1: ohne Trend. 2: ohne Schwankung. 3: ohne Spanne. 4: ohne Kursbild. 5: 200 statt 45 Bilder. 6: Rasterweite nicht suchen.</summary>
     internal static int Raster = 0;
+    /// <summary>1: Das Nachschärfen verstellt auch das Gedächtnis (Lernfenster, Durchgänge, Weitblick).</summary>
+    internal static int Gedaechtnis = 0;
 
     internal static bool Sperrt(BoersenGrundlage g, int i) => Trend is 1 or 2 or 5 && !g.Ueber[i];
     internal static bool Raus => Trend is 2 or 5;

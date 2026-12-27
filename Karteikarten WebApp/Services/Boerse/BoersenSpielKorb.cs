@@ -86,6 +86,8 @@ public sealed partial class BoersenSpiel
         /// <summary>Von wo aus nachgeschärft wurde und was es im Lernteil brachte (strenge Zahl, in Prozent).</summary>
         public List<(string Name, double Vorher, double Nachher, int Versuche)> Startpunkte { get; } = [];
         public string? Nutzer { get; set; }
+        /// <summary>Wird nach jeder Einstellung des großen Rasters gerufen, mit dessen Größe.</summary>
+        public Action<int>? Melden { get; set; }
         /// <summary>Ob das Halten im Lernteil geschlagen wurde, nach wie vielen Runden, und wie viele es insgesamt waren.</summary>
         public (bool Erreicht, int Ab, int Runden) Plus { get; set; }
         public (string Seed, string Gebiet) Seed { get; set; }
@@ -363,18 +365,18 @@ public sealed partial class BoersenSpiel
         // Eine Rasterzeile der Korb-Automatik (Voll = false): Pause und Stufenzahl stehen dort schon im Raster.
         var voll = e.Voll;
 
-        void Laufen(List<KorbFein> plan)
+        void Laufen(List<KorbFein> plan, Action<int>? melden = null)
         {
             // An Höhe, Rasterweite und Stufenzahl hängen die gelernten Tabellen. Jede Gruppe bekommt eigene
             // Papiere, damit alle gleichzeitig laufen: Beim Nachschärfen hat fast jede Einstellung ihre eigene Weite.
-            var gruppen = plan.GroupBy(f => (Math.Round(f.Faktor, 4), Math.Round(f.RasterWeite, 4), f.Stufen, f.Pause)).ToArray();
+            var gruppen = plan.GroupBy(f => (Math.Round(f.Faktor, 4), Math.Round(f.RasterWeite, 4), f.Stufen, f.Pause, f.Gedaechtnis)).ToArray();
             var eigene = gruppen.Select(_ => new BoersenKorbLauf.KorbPapier[papiere.Length]).ToArray();
             Parallel.For(0, gruppen.Length * papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, n =>
             {
                 var (gr, p) = (n / papiere.Length, n % papiere.Length);
-                var (hoehe, rw, st, pause) = gruppen[gr].Key;
+                var (hoehe, rw, st, pause, ged) = gruppen[gr].Key;
                 var teil = Math.Max(1, Math.Round(g.Gesamt * hoehe / papiere.Length / st, 2));
-                eigene[gr][p] = papiere[p].Mit(g.Raster(p, rw), g.Tabellen(p, papiere[p].Q, teil, rw), PauseFuer(p, pause));
+                eigene[gr][p] = papiere[p].Mit(g.Raster(p, rw), g.Tabellen(p, KorbFein.GedaechtnisVon(ged, p, papiere[p].Q), teil, rw), PauseFuer(p, pause));
             });
             var liste = gruppen.SelectMany((gr, n) => gr.Select(f => (F: f, Papiere: eigene[n]))).ToArray();
             var aus = new (KorbFein, BoersenKorbLauf.KorbLauf)[liste.Length];
@@ -399,6 +401,7 @@ public sealed partial class BoersenSpiel
                 }
                 vorne[i] = BoersenWahl.Streng(g.LernerStart > 0 ? (aus[i].Item2.Endwert - aus[i].Item2.Halten) / g.LernerStart * 100 : 0, vor[0], vor[1], vor[2]);
                 drittel[i] = d;
+                melden?.Invoke(liste.Length);
             });
             ergebnisse.AddRange(aus);
             for (var i = 0; i < liste.Length; i++)
@@ -445,7 +448,7 @@ public sealed partial class BoersenSpiel
             e.RasterWeite > 0 ? e.RasterWeite : 1, e.Stufen, 0, 100, e.KaufFreude) { MindestHalten = h })]);
         var zuerst = ergebnisse.Count;
         var halten = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1.MindestHalten;
-        Laufen([.. grob.Select(f => f with { MindestHalten = halten })]);
+        Laufen([.. grob.Select(f => f with { MindestHalten = halten })], g.Melden);
 
         var spitze = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1;
 
@@ -583,9 +586,11 @@ public sealed partial class BoersenSpiel
             double[] verkaufAnteile = e.VerkaufSuchen ? [.. e.VerkaufKreuz().Select(x => x.Anteil).Distinct()] : anteile;
             T Eins<T>(IReadOnlyList<T> liste) => liste[wuerfel.Next(liste.Count)];
 
+            var fenster = papiere.Select(x => GedaechtnisSpanne(x.Analyse, g.Takt, e.Charakter)).ToArray();
+            var schrauben = BoersenVersuch.Gedaechtnis > 0 ? 14 : 13;
             KorbFein Mischen(KorbFein f)
             {
-                foreach (var was in Enumerable.Range(0, 13).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in Enumerable.Range(0, schrauben).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     f = was switch
                     {
                         0 => f with { Verlust = Math.Round(Math.Clamp(f.Verlust * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) },
@@ -600,6 +605,9 @@ public sealed partial class BoersenSpiel
                         9 => f with { Stufen = Eins(zahlen) },
                         11 => BoersenStufen.MitKurs(f.Profil, Eins(kurse)) is var pk ? f with { Profil = pk.Id, ProfilName = pk.Name } : f,
                         12 => f with { Profil = BoersenStufen.MitVerkauf(f.Profil, Eins(verkaeufe)).Id },
+                        // Immer nur bei einem Papier: Jedes hat sein eigenes Gedächtnis.
+                        13 => wuerfel.Next(papiere.Length) is var nr
+                            ? f.MitGedaechtnis(nr, GedaechtnisMischen(KorbFein.GedaechtnisVon(f.Gedaechtnis, nr, papiere[nr].Q), fenster[nr], wuerfel)) : f,
                         _ => f with { VerkaufAnteil = Eins(verkaufAnteile) },
                     };
                 return f;
@@ -680,6 +688,9 @@ public sealed partial class BoersenSpiel
         var besteWeite = sortiert[0].Item1.RasterWeite;
         for (var p = 0; p < papiere.Length; p++)
         {
+            var q = KorbFein.GedaechtnisVon(sortiert[0].Item1.Gedaechtnis, p, papiere[p].Q);
+            if (!GleichesGedaechtnis(q, papiere[p].Q))
+                (papiere[p].Q, papiere[p].EinstellungName, papiere[p].Abgeleitet) = (q, GedaechtnisName(q), false);
             papiere[p].Modelle = g.Tabellen(p, papiere[p].Q, besteHoehe, besteWeite);
             papiere[p].Grund = g.Raster(p, besteWeite);
             papiere[p].Pause = PauseFuer(p, sortiert[0].Item1.Pause);
@@ -834,8 +845,23 @@ public sealed partial class BoersenSpiel
         int Stufen = TrainingStufen, double GewinnPct = 0, double GewinnAnteil = 100,
         double KaufFreude = -1, int MindestHalten = 0,
         double SturmFaktor = 0, bool SturmRaus = false, string SturmName = "keine",
-        int? Pause = null)
+        int? Pause = null,
+        // Nachgeschärfte Gedächtnisse einzelner Papiere, „Nummer:Lernfenster/Durchgänge/Weitblick“ mit ; dazwischen; leer = keine
+        string Gedaechtnis = "")
     {
+        /// <summary>Das Gedächtnis des Papiers <paramref name="p"/>: das nachgeschärfte, sonst <paramref name="sonst"/>.</summary>
+        public static BoersenQLernen GedaechtnisVon(string text, int p, BoersenQLernen sonst)
+        {
+            foreach (var teil in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                if (teil.Split(':', '/') is [var nr, var lf, var ep, var w] && int.Parse(nr) == p)
+                    return new() { Lernfenster = int.Parse(lf), Episoden = int.Parse(ep), Weitblick = int.Parse(w), NeuAlle = sonst.NeuAlle, Fein = sonst.Fein };
+            return sonst;
+        }
+        public KorbFein MitGedaechtnis(int p, BoersenQLernen q) => this with
+        {
+            Gedaechtnis = string.Join(';', Gedaechtnis.Split(';', StringSplitOptions.RemoveEmptyEntries).Where(x => !x.StartsWith($"{p}:"))
+                .Append($"{p}:{q.Lernfenster}/{q.Episoden}/{q.Weitblick}").Order(StringComparer.Ordinal)),
+        };
         public string BremsName => $"{Fmt(Verlust)} % unter dem "
             + (BremsBezug == "hoch" ? "Höchstkurs seit dem Einstieg" : "Einstand");
     }
@@ -869,7 +895,7 @@ public sealed partial class BoersenSpiel
     {
         EigeneStufen(d);
         var stellung = StellungLesen(d);
-        BoersenFortschritt.Starten(nutzer, 3, "Korb", "Kurse holen");
+        BoersenFortschritt.Starten(nutzer, 3, "Korb", "Kurse holen", schaerft: true);
         var g = await KorbLadenAsync(nutzer, d);
         g.Nutzer = nutzer;
         BoersenFortschritt.Schritt(nutzer, "Gedächtnisse lernen");

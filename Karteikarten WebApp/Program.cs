@@ -1512,7 +1512,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         // Standes selbst darf das natürlich nicht passieren, sonst löschte sich der Balken beim
         // Hinsehen; deshalb nur bei POST.
         var nutzer = c.User.Identity!.Name!;
-        var aufraeumen = HttpMethods.IsPost(c.Request.Method);
+        // Läuft schon eine lange Rechnung (BoerseLang), gehört der Stand ihr: Sonst löschte jeder Kauf im Spiel ihren Balken.
+        var aufraeumen = HttpMethods.IsPost(c.Request.Method) && !Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Laeuft(nutzer);
         try
         {
             return Results.Json(await aktion(nutzer) ?? new { ok = true });

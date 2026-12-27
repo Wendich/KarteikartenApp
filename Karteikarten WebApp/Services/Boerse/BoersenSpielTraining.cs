@@ -153,7 +153,9 @@ public sealed partial class BoersenSpiel
         List<(int Ein, int Aus)>? spannen = null,
         Func<double, double>? gebuehrErsatz = null,
         // verlauf: der Wert nach jedem Takt, damit sich der Rückschlag samt Grundstock ausrechnen lässt.
-        List<(int Takt, double Wert)>? verlauf = null)
+        List<(int Takt, double Wert)>? verlauf = null,
+        // anteile: welcher Teil des Werts nach jedem Takt im Markt steht, für den Zufalls-Gegenspieler.
+        double[]? anteile = null)
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
@@ -337,6 +339,7 @@ public sealed partial class BoersenSpiel
             spitze = Math.Max(spitze, wert);
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
             verlauf?.Add((i, wert));
+            if (anteile is not null && wert > 0) anteile[i - von] = menge * kurs / wert;
             continue;
 
             // Verkauf nach dem eingestellten Anteil. Bleibt nur ein Krümel übrig, ist die Runde
@@ -670,7 +673,7 @@ public sealed partial class BoersenSpiel
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -774,6 +777,40 @@ public sealed partial class BoersenSpiel
         var ersteFeste = aus.FindIndex(x => !x.Abgeleitet);
         if (ersteFeste >= 0) zwei.Add(aus[ersteFeste]);
         return zwei.Count > 0 ? zwei : aus;
+    }
+
+    // ───────── Zwischenwerte beim Gedächtnis (Nachschärfen) ─────────
+
+    private static bool GleichesGedaechtnis(BoersenQLernen a, BoersenQLernen b) =>
+        a.Lernfenster == b.Lernfenster && a.Episoden == b.Episoden && a.Weitblick == b.Weitblick;
+
+    private static string GedaechtnisName(BoersenQLernen q) =>
+        $"Gedächtnis {q.Lernfenster} Takte, {q.Episoden} Durchgänge, Weitblick {q.Weitblick} (nachgeschärft)";
+
+    /// <summary>
+    /// Wie kurz und wie lang ein nachgeschärftes Gedächtnis sein darf: die Spanne des gewählten Charakters und etwas
+    /// darüber hinaus, damit auch die Werte zwischen zwei Charakteren drankommen. Nie länger als das längste der
+    /// Liste, denn weiter reicht der geladene Vorlauf nicht.
+    /// </summary>
+    private static (int Von, int Bis) GedaechtnisSpanne(BoersenKursAnalyse.Ergebnis analyse, BoersenTakt.Info takt, string charakter)
+    {
+        var fest = TrainingKandidaten(analyse, takt, charakter).Where(x => !x.Abgeleitet).Select(x => x.Lernfenster).ToArray();
+        var alle = TrainingListe(takt).Select(x => x.Lernfenster).ToArray();
+        return (Math.Max(alle.Min(), (int)(fest.Min() * 0.85)), Math.Min(alle.Max(), (int)(fest.Max() * 1.15)));
+    }
+
+    /// <summary>Ein Gedächtnis in der Nähe: immer ein anderes Lernfenster, manchmal auch andere Durchgänge und ein anderer Weitblick.</summary>
+    private static BoersenQLernen GedaechtnisMischen(BoersenQLernen q, (int Von, int Bis) fenster, Random wuerfel)
+    {
+        double Faktor() => 0.7 + 0.7 * wuerfel.NextDouble();
+        return new()
+        {
+            // In Fünferschritten: Feiner unterscheidet die Messung nicht, und jedes Gedächtnis wird eigens gelernt.
+            Lernfenster = Math.Clamp((int)Math.Round(q.Lernfenster * Faktor() / 5) * 5, fenster.Von, fenster.Bis),
+            Episoden = wuerfel.Next(2) == 0 ? q.Episoden : Math.Clamp((int)Math.Round(q.Episoden * Faktor() / 5) * 5, 20, 300),
+            Weitblick = wuerfel.Next(2) == 0 ? q.Weitblick : Math.Clamp((int)Math.Round(q.Weitblick * Faktor()), 3, 150),
+            NeuAlle = q.NeuAlle, Fein = q.Fein,
+        };
     }
 
     /// <summary>
@@ -1255,8 +1292,9 @@ public sealed partial class BoersenSpiel
         var basis = echte.DistinctBy(z => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick)).Concat(echte)
             .Distinct().Take(ProfilZeilen).ToArray();
         // Der Weitblick gehört dazu. Ohne ihn griff die Suche nach einem anderen Gedächtnis als dem des Siegers.
-        BremsZeile Zu(StufenZeile z) => basis.First(b => b.Q.Lernfenster == z.Q.Lernfenster && b.Q.Episoden == z.Q.Episoden
-            && b.Q.Weitblick == z.Q.Weitblick) with { VerkaufAnteil = z.VerkaufAnteil };
+        // Ein nachgeschärftes Gedächtnis steht in keiner Liste und bringt sich selbst mit.
+        BremsZeile Zu(StufenZeile z) => (basis.FirstOrDefault(b => GleichesGedaechtnis(b.Q, z.Q)) is { Gedaechtnis: not null } b ? b
+            : new BremsZeile(z.Gedaechtnis, z.Q, false, z.Bremse, z.VerkaufAnteil, default, false)) with { VerkaufAnteil = z.VerkaufAnteil };
         // Die eingestellte Bremse muss mit in die Stufensuche, auch wenn sie es nicht unter die
         // besten drei geschafft hat: Sonst kann die Sparsamkeitsregel sie gar nicht mehr wählen,
         // und das Training empfähle in jedem Fall eine Abweichung – obwohl die eingestellte
@@ -1497,10 +1535,12 @@ public sealed partial class BoersenSpiel
             var wuerfel = new Random(e.Seed);
             T Eins<T>(T[] liste) => liste[wuerfel.Next(liste.Length)];
 
+            var fenster = GedaechtnisSpanne(g.Analyse, g.Takt, e.Charakter);
+            var schrauben = BoersenVersuch.Gedaechtnis > 0 ? 14 : 13;
             // Mehrere Stellschrauben auf einmal verstellen, zwei bis vier, jedes Mal andere.
             StufenZeile Mischen(StufenZeile z)
             {
-                foreach (var was in Enumerable.Range(0, 13).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in Enumerable.Range(0, schrauben).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     z = was switch
                     {
                         0 => z with { Bremse = z.Bremse with { Prozent = Math.Round(Math.Clamp(z.Bremse.Prozent * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) } },
@@ -1516,6 +1556,7 @@ public sealed partial class BoersenSpiel
                         9 => Eins(zahlen) is var st ? z with { Einsatz = z.Einsatz * z.Stufen / st, Stufen = st } : z,
                         11 => BoersenStufen.MitKurs(z.Profil, Eins(kurse)) is var pk ? z with { Profil = pk.Id, ProfilName = pk.Name } : z,
                         12 => z with { Profil = BoersenStufen.MitVerkauf(z.Profil, Eins(verkaeufe)).Id },
+                        13 => GedaechtnisMischen(z.Q, fenster, wuerfel) is var q ? z with { Q = q, Gedaechtnis = GedaechtnisName(q) } : z,
                         _ => z with { VerkaufAnteil = Eins(anteile) },
                     };
                 return z;
@@ -1884,7 +1925,7 @@ public sealed partial class BoersenSpiel
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
         // Rechnen – stünde hier nur „Kauftraining“, sähe der Balken in dieser ganzen Zeit aus,
         // als hinge er.
-        BoersenFortschritt.Starten(nutzer, BoersenTief.Wahl(4, 6), BoersenTief.Wahl("Kauftraining", "Tiefentraining"), "Kurse holen und ausmessen");
+        BoersenFortschritt.Starten(nutzer, BoersenTief.Wahl(4, 6), BoersenTief.Wahl("Kauftraining", "Tiefentraining"), "Kurse holen und ausmessen", schaerft: true);
         var g = await TrainingLadenAsync(nutzer, d);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);
@@ -1963,8 +2004,10 @@ public sealed partial class BoersenSpiel
         var stufenSieger = stufenZeilen.Length > 0 ? stufenZeilen[0] : (StufenZeile?)null;
         var sieger = bremsen.FirstOrDefault(z => !z.Vergleich);
         var siegerQ = stufenSieger?.Q ?? sieger.Q;
-        var beste = ergebnisse.FirstOrDefault(k => k.Q.Lernfenster == siegerQ.Lernfenster
-            && k.Q.Episoden == siegerQ.Episoden && k.Q.Weitblick == siegerQ.Weitblick) is { Name: not null } tr ? tr : ergebnisse[0];
+        // Ein nachgeschärftes Gedächtnis steht nicht in der Liste. Fiele die Wahl dann auf das erste, prüfte der Prüfteil einen anderen Lerner.
+        if (!ergebnisse.Any(k => GleichesGedaechtnis(k.Q, siegerQ)))
+            ergebnisse = [new(GedaechtnisName(siegerQ), siegerQ.Lernfenster, siegerQ.Episoden, false, stufenSieger?.Lauf ?? sieger.Lauf, siegerQ.Weitblick), .. ergebnisse];
+        var beste = ergebnisse.First(k => GleichesGedaechtnis(k.Q, siegerQ));
         var gewaehlt = beste.Q;
         var bremse = stufenSieger?.Bremse ?? sieger.Bremse;
         var verlust = bremse.Prozent > 0 ? bremse.Prozent : e.Verlust;
@@ -1997,6 +2040,7 @@ public sealed partial class BoersenSpiel
         // weiter unten braucht sie, um dieselbe Zeit im Markt zu stehen wie der Lerner.
         var pruefSpannen = new List<(int Ein, int Aus)>();
         var pruefVerlauf = new List<(int Takt, double Wert)>();
+        var pruefAnteile = new double[kerzen.Count - grenze];
         // Die Tabellen EINMAL lernen und an alle Prüfläufe weiterreichen. Ohne das lernte jeder der
         // dreizehn Läufe der Gebühren-Schmerzgrenze sie neu – dreizehnmal dasselbe Ergebnis, denn
         // das Lernen hat einen festen Startwert (BoersenQAgent, Random(12345)), aber auch
@@ -2009,11 +2053,10 @@ public sealed partial class BoersenSpiel
             // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
             pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
-            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf);
+            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile);
 
         // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
-        var zufall = ZufallsVergleich(s, kerzen, grenze, kerzen.Count, start, einsatz, stufen,
-            meta.Type ?? "", pruefSpannen, pruef.Gebuehren, pruef.Endwert);
+        var zufall = ZufallsVergleich(kerzen, grenze, kerzen.Count, start, pruefAnteile, pruefSpannen, pruef.Gebuehren, pruef.Endwert);
 
         // ── B: Die Gebühren-Schmerzgrenze (BoersenSpielProbe.cs) ──
         // Derselbe Prüfteil, nur mit einer anderen Gebühr. Der Lerner wird NICHT neu gelernt: Die

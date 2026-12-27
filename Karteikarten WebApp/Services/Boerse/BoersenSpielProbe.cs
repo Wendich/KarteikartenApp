@@ -38,9 +38,12 @@ public sealed partial class BoersenSpiel
     /// kauft. Darum bekommt der Zufallshändler nicht „die normale Gebühr“, sondern genau den
     /// Gebührenbetrag des Lerners, gleichmäßig auf seine Spannen verteilt. Sonst gewänne er allein
     /// dadurch, dass er seltener handelt – und das wäre kein Vergleich, sondern ein anderer Test.</para>
+    ///
+    /// <para><b>Wie der Einsatz gleich gemacht wird.</b> Mit jeder Spanne wandert der Anteil mit, den der Lerner
+    /// darin Takt für Takt im Markt hatte. Bis zum 27.12.2026 steckte der Zufallshändler jedes Mal sofort alles
+    /// Geld hinein, der Lerner aber nur Stufe für Stufe; bei steigenden Kursen gewann er schon dadurch.</para>
     /// </summary>
-    private object? ZufallsVergleich(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        double start, double einsatz, int stufen, string typ,
+    private object? ZufallsVergleich(IReadOnlyList<Kerze> kerzen, int von, int bis, double start, double[] anteile,
         List<(int Ein, int Aus)> spannen, double gebuehrenGesamt, double agentEndwert)
     {
         // Ohne Spanne gibt es nichts zu vergleichen: Wer nie im Markt war, hat kein Kaufverhalten,
@@ -70,19 +73,18 @@ public sealed partial class BoersenSpiel
         // Die Abschnitte, aus denen der Prüfteil besteht: abwechselnd draußen und drinnen.
         // Beide Längenlisten werden gleich getrennt gemischt und wieder abwechselnd ausgelegt –
         // so bleiben Anzahl und Dauer erhalten, nur die Lage ändert sich.
-        var drin = spannen.Select(x => Math.Max(1, x.Aus - x.Ein)).ToList();
-        var draussen = new List<int>();
+        var drin = spannen.Select(x => (x.Ein, Lang: Math.Max(1, x.Aus - x.Ein))).ToList();
+        var draussen = new List<(int Ein, int Lang)>();
         var vorher = von;
         foreach (var (ein, aus) in spannen)
         {
-            draussen.Add(Math.Max(0, ein - vorher));
+            draussen.Add((vorher, Math.Max(0, ein - vorher)));
             vorher = aus;
         }
-        draussen.Add(Math.Max(0, bis - 1 - vorher));
+        draussen.Add((vorher, Math.Max(0, bis - 1 - vorher)));
 
         // Gebühr je Seite, so dass der Zufallshändler in der Summe genau so viel zahlt wie der Lerner.
         var jeSeite = spannen.Count > 0 ? gebuehrenGesamt / (2.0 * spannen.Count) : 0;
-        var vollEinsatz = einsatz * stufen;
 
         // Fester Samen: Zwei Läufe mit denselben Zahlen sollen dasselbe Urteil ergeben. Ein
         // Perzentil, das bei jedem Neuladen wackelt, ist wertlos – man würde so lange neu rechnen,
@@ -99,23 +101,20 @@ public sealed partial class BoersenSpiel
 
             var geld = start;
             var i = von;
-            for (var k = 0; k < d1.Length && i < bis - 1; k++)
+            // Ein Abschnitt des Lerners an der Stelle i: derselbe Anteil im Markt, aber die Kurse von hier.
+            void Abschnitt((int Ein, int Lang) teil)
             {
-                i += k < d0.Length ? d0[k] : 0;                 // erst draußen warten
-                if (i >= bis - 1) break;
-                var ein = i;
-                var aus = Math.Min(bis - 1, ein + d1[k]);        // dann so lange halten wie der Lerner
-                if (aus <= ein) break;
-
-                var kurs = kerzen[ein].Close;
-                var summe = Math.Min(geld, vollEinsatz);
-                if (summe <= jeSeite || kurs <= 0) { i = aus; continue; }
-                // Dieselbe Stückelung wie im echten Lauf: Aktien ganzzahlig, Krypto in Bruchstücken.
-                var stueck = AgentStueck(s, summe - jeSeite, kurs, typ);
-                if (stueck <= 0) { i = aus; continue; }
-                geld -= stueck * kurs + jeSeite;
-                geld += stueck * kerzen[aus].Close - jeSeite;
-                i = aus;
+                for (var t = 0; t < teil.Lang && i < bis - 1; t++, i++)
+                    if (kerzen[i].Close > 0 && kerzen[i + 1].Close > 0)
+                        geld *= 1 + anteile[teil.Ein + t - von] * (kerzen[i + 1].Close / kerzen[i].Close - 1);
+            }
+            for (var k = 0; k < d0.Length; k++)
+            {
+                Abschnitt(d0[k]);
+                if (k >= d1.Length) continue;
+                geld -= jeSeite;
+                Abschnitt(d1[k]);
+                geld -= jeSeite;
             }
             ergebnisse[p] = geld;
         }
@@ -136,7 +135,7 @@ public sealed partial class BoersenSpiel
         {
             proben = ZufallsProben,
             segmente = spannen.Count,
-            marktzeit = Math.Round(100.0 * drin.Sum() / Math.Max(1, bis - 1 - von), 1),
+            marktzeit = Math.Round(100.0 * drin.Sum(x => x.Lang) / Math.Max(1, bis - 1 - von), 1),
             schlechter,
             besser,
             perzentil = Math.Round(100.0 * schlechter / ZufallsProben, 1),
@@ -201,7 +200,7 @@ public sealed partial class BoersenSpiel
         };
     }
 
-    private static void Mischen(int[] feld, Random r)
+    private static void Mischen<T>(T[] feld, Random r)
     {
         for (var i = feld.Length - 1; i > 0; i--)
         {

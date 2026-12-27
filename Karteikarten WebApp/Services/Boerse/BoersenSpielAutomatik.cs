@@ -217,7 +217,7 @@ public partial class BoersenSpiel
     /// der zwei Gedächtnisse. Läuft ausschließlich auf dem Lernteil.
     /// </summary>
     private AutoZeile[] AutoRaster(BoersenStand s, AutoGrundlage g, double start, double einsatz,
-        int stufen, double[] verkaufAnteile, double[] kaufFreuden, string grundprofil, int[] stufenZahlen)
+        int stufen, double[] verkaufAnteile, double[] kaufFreuden, string grundprofil, int[] stufenZahlen, Action<double>? melden = null)
     {
         // Schlägt die Kurs-Analyse gar keine Pause vor, wären „keine“ und „aus den Kursen“ dasselbe –
         // dann bleibt nur eine der beiden Spalten übrig, statt jede Zeile doppelt zu rechnen.
@@ -231,6 +231,7 @@ public partial class BoersenSpiel
                               Stufen: st)).ToArray();
 
         var zeilen = new AutoZeile[raster.Length];
+        var getan = 0;
         // Gleiche Deckelung wie überall sonst: Ein Knopfdruck darf nicht den ganzen Server belegen.
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
@@ -255,6 +256,7 @@ public partial class BoersenSpiel
                         lauf.Kaeufe + lauf.Verkaeufe, ged.Name, r.Stufen);
             }
             zeilen[idx] = beste!;
+            melden?.Invoke((double)Interlocked.Increment(ref getan) / raster.Length);
         });
         return zeilen;
     }
@@ -287,7 +289,8 @@ public partial class BoersenSpiel
         // Sofort einen Stand anlegen, noch vor dem ersten Kursabruf. Ohne das meldete die
         // Automatik erst bei „Takte durchprobieren“ etwas – und ohne Takt-Suche über den ganzen
         // Lauf überhaupt nichts, weil Abschnitt() ohne vorhandenen Stand früher ausstieg.
-        BoersenFortschritt.Starten(nutzer, takteSuchen ? 2 : 3, "Automatik", "Kurse holen");
+        BoersenFortschritt.Fertig(nutzer);   // ein abgebrochener Lauf davor soll den Balken nicht verschieben
+        BoersenFortschritt.Starten(nutzer, 1, "Automatik", "Kurse holen", bis: 1);
 
         // Bei eigenen Beträgen oder fester Zahl steht sie fest, sonst ist 4 nur der Ausgangspunkt der Suche.
         var stufen = wunsch.StufenFest || wunsch.ZahlFest ? wunsch.Stufen : 4;
@@ -331,7 +334,7 @@ public partial class BoersenSpiel
 
             var kandidatenLaeufe = new List<(AutoGrundlage G, double Ertrag, string Schluessel, int Takte, double Quote)>();
             var vorgabeTakt = takt.Schluessel;
-            BoersenFortschritt.Starten(nutzer, kandidaten.Count, "Takte durchprobieren");
+            BoersenFortschritt.Starten(nutzer, kandidaten.Count, "Takte durchprobieren", bis: 20);
             foreach (var k in kandidaten)
             {
                 AutoGrundlage g;
@@ -413,14 +416,15 @@ public partial class BoersenSpiel
         }
 
         // ── Stufe 2: das volle Raster auf dem gewählten (oder gefundenen) Takt ──
-        BoersenFortschritt.Abschnitt(nutzer, 3, "Raster rechnen");
+        BoersenFortschritt.Abschnitt(nutzer, 2, "Raster rechnen", bis: 25);
         grundlage ??= await AutoGrundlageAsync(s, sym, jahre, takt, einsatz);
         BoersenFortschritt.Schritt(nutzer, "Kurse und Gedächtnisse geladen");
         var analyse = grundlage.Analyse;
         var gedaechtnisse = grundlage.Gedaechtnisse;
         var hinweis = grundlage.Hinweis;
 
-        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, wunsch.Freuden(AutoKaufFreude), wunsch.Grundprofil, wunsch.Zahlen(AutoStufen));
+        var zeilen = AutoRaster(s, grundlage, start, einsatz, stufen, AutoVerkaufAnteil, wunsch.Freuden(AutoKaufFreude), wunsch.Grundprofil, wunsch.Zahlen(AutoStufen),
+            x => BoersenFortschritt.Teil(nutzer, x, "Raster rechnen"));
         BoersenFortschritt.Schritt(nutzer, "Raster durchgerechnet – jetzt das Kauftraining");
 
         var sortiert = zeilen.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, grundlage.Grenze - grundlage.Beginn))).ThenByDescending(z => z.Endwert).ToArray();
@@ -587,8 +591,10 @@ public partial class BoersenSpiel
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.
         var wunsch = StellungLesen(d);
-        BoersenFortschritt.Starten(nutzer, 2, "Automatik", "Kurse holen und Raster rechnen");
+        BoersenFortschritt.Fertig(nutzer);
+        BoersenFortschritt.Starten(nutzer, 3, "Automatik", "Kurse holen", bis: 30);
         var g = await KorbLadenAsync(nutzer, d);
+        BoersenFortschritt.Schritt(nutzer, "Gedächtnisse lernen");
 
         // Einmal lernen, für genau die Gedächtnisse, die das Raster danach benutzt.
         KorbLernen(g, "ausgewogen", knapp: true);
@@ -634,6 +640,10 @@ public partial class BoersenSpiel
                               PauseEin: p, KaufFreude: kf, Stufen: st)).ToArray();
 
         var zeilen = new AutoKorbZeile[raster.Length];
+        BoersenFortschritt.Schritt(nutzer, "Raster rechnen");
+        // Die Zeilen laufen gleichzeitig und werden fast zusammen fertig; deshalb zählt schon jede Einstellung darin.
+        long getan = 0;
+        g.Melden = zahl => BoersenFortschritt.Teil(nutzer, Math.Min(.99, (double)Interlocked.Increment(ref getan) / ((long)zahl * raster.Length)), "Raster rechnen");
         Parallel.For(0, raster.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, idx =>
         {
             var r = raster[idx];
@@ -653,6 +663,8 @@ public partial class BoersenSpiel
                 lauf.Endwert, g.LernerStart > 0 ? (lauf.Endwert / g.LernerStart - 1) * 100 : 0,
                 lauf.Kaeufe + lauf.Verkaeufe, strat.Name, strat.Id, wahl.Fein.Stufen);
         });
+
+        g.Melden = null;
 
         var sortiert = zeilen.OrderBy(z => wunsch.Fern(TrainingStellung.Quote(z.Handel, g.Grenze - g.Beginn))).ThenByDescending(z => z.Endwert).ToArray();
         var sieger = sortiert[0];

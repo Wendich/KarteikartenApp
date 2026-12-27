@@ -12,7 +12,13 @@ window.warteschlange = o => {
   const MAX = 50;
   const voll = new Map();              // id → ganzes Ergebnis, nur im Arbeitsspeicher
   let liste = [], an = true, laufend = 0, serverWeg = false;
-  const prozent = new Map();           // id → Fortschritt
+  const prozent = new Map();           // id → { p, was, rest }
+  const dauer = s => s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
+  const rechnet = id => {
+    const f = prozent.get(id);
+    return `<b>rechnet …${f ? ` ${nf(0).format(f.p)} %` : ''}</b>${f ? `<br><small class="muted">${esc(f.was)}${
+      f.rest > 0 ? ` · noch etwa ${dauer(f.rest)}` : ''}</small>` : ''}`;
+  };
   try {
     const v = JSON.parse(sessionStorage.getItem(o.schluessel) || '[]');
     if (Array.isArray(v)) liste = v.filter(e => e && e.id && e.name && e.anfrage).slice(0, MAX);
@@ -27,7 +33,7 @@ window.warteschlange = o => {
     sichern();
     if (!liste.length) { o.ziel.innerHTML = ''; return; }
     const STAND = { wartet: () => `<span class="muted">${serverWeg ? 'wartet auf den Server' : 'wartet'}</span>`, fehler: e => `<span class="neg">${esc(e.kurz)}</span>`,
-      laeuft: e => `<b>rechnet …${prozent.has(e.id) ? ` ${nf(0).format(prozent.get(e.id))} %` : ''}</b>`,
+      laeuft: e => rechnet(e.id),
       fertig: e => `<span class="${e.gut ? 'pos' : ''}">${esc(e.kurz)}</span>` };
     o.ziel.innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Warteschlange</h2><span class="muted">${wartend()} ${wartend() === 1 ? 'wartet' : 'warten'} · ${
@@ -82,12 +88,12 @@ window.warteschlange = o => {
     o.sperren(true);
     zeichnen();
     const uhr = setInterval(async () => {
-      let p;
-      try { p = (await api.get(o.balken(e)))?.stand?.prozent; } catch { return; }
+      let st;
+      try { st = (await api.get(o.balken(e)))?.stand; } catch { return; }
       const f = o.ziel.querySelector(`[data-stand="${e.id}"]`);
-      if (p == null || !f || e.stand !== 'laeuft') return;
-      prozent.set(e.id, p);
-      f.innerHTML = `<b>rechnet … ${nf(0).format(p)} %</b>`;
+      if (st?.prozent == null || !f || e.stand !== 'laeuft') return;
+      prozent.set(e.id, { p: st.prozent, was: st.was || '', rest: st.restSekunden });
+      f.innerHTML = rechnet(e.id);
     }, 3000);
     try {
       const r = await o.rechnen(e);

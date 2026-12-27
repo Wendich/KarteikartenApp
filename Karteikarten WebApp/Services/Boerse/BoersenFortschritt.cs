@@ -24,6 +24,12 @@ internal static class BoersenFortschritt
         public string Was = "";
         public string Abschnitt = "";
         public long Beginn;
+        /// <summary>Wann zuletzt etwas gemeldet wurde.</summary>
+        public long Zuletzt;
+        /// <summary>Dieser Abschnitt füllt den Balken von <see cref="Ab"/> bis <see cref="Bis"/> Prozent.</summary>
+        public double Ab, Bis = 100;
+        /// <summary>Mit Nachschärfen: Es braucht fast die ganze Zeit und bekommt deshalb fast den ganzen Balken.</summary>
+        public bool Schaerft, Geschaerft;
         public bool Laeuft;
         /// <summary>Wie weit der laufende Schritt schon ist (0 bis 1) und seit wann er läuft.</summary>
         public double Teil;
@@ -48,11 +54,15 @@ internal static class BoersenFortschritt
     /// wurden – und das dauert. Ein Balken, der minutenlang auf null steht und sich selbst
     /// wiederholt, sieht aus wie ein Totraum, und genau so wurde er auch gemeldet.</para>
     /// </summary>
-    public static void Starten(string? nutzer, int gesamt, string abschnitt, string? was = null)
+    /// <param name="bis">Kommt danach noch ein Abschnitt, endet dieser bei so viel Prozent; der nächste macht dort weiter.</param>
+    /// <param name="schaerft">Dieser Abschnitt schärft nach.</param>
+    public static void Starten(string? nutzer, int gesamt, string abschnitt, string? was = null, double bis = 100, bool schaerft = false)
     {
         if (string.IsNullOrEmpty(nutzer)) return;
+        var ab = Staende.TryGetValue(nutzer, out var alt) && alt.Bis < 100 ? alt.Bis : 0;
         Staende[nutzer] = new Stand
         {
+            Ab = ab, Bis = bis, Schaerft = schaerft, Zuletzt = Jetzt,
             Schritt = 0, Gesamt = Math.Max(1, gesamt), Abschnitt = abschnitt,
             Was = string.IsNullOrWhiteSpace(was) ? abschnitt : was, Beginn = Jetzt, Laeuft = true,
         };
@@ -63,7 +73,9 @@ internal static class BoersenFortschritt
     {
         if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
         Interlocked.Increment(ref st.Schritt);
+        if (st.Schaerft && st.Teil > 0) st.Geschaerft = true;
         st.Teil = 0;
+        st.Zuletzt = Jetzt;
         st.Was = was;
     }
 
@@ -73,7 +85,8 @@ internal static class BoersenFortschritt
         if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return;
         if (st.Teil <= 0) st.TeilSeit = Jetzt;
         st.Was = was;
-        st.Teil = Math.Clamp(anteil, 0, 1);
+        st.Teil = Math.Clamp(anteil, 1e-6, 1);
+        st.Zuletzt = Jetzt;
     }
 
     /// <summary>
@@ -85,16 +98,19 @@ internal static class BoersenFortschritt
     /// keinen Fortschritt, nicht bloß am Anfang. Lieber ein Balken, der bei „Raster rechnen“
     /// beginnt, als gar keiner.</para>
     /// </summary>
-    public static void Abschnitt(string? nutzer, int gesamt, string abschnitt)
+    public static void Abschnitt(string? nutzer, int gesamt, string abschnitt, double bis = 100)
     {
         if (string.IsNullOrEmpty(nutzer)) return;
         if (!Staende.TryGetValue(nutzer, out var st))
         {
-            Staende[nutzer] = new Stand { Gesamt = Math.Max(1, gesamt), Abschnitt = abschnitt, Was = abschnitt, Beginn = Jetzt, Laeuft = true };
+            Staende[nutzer] = new Stand { Gesamt = Math.Max(1, gesamt), Abschnitt = abschnitt, Was = abschnitt, Beginn = Jetzt, Zuletzt = Jetzt, Laeuft = true, Bis = bis };
             return;
         }
+        if (st.Bis < 100) st.Ab = st.Bis;
+        st.Bis = bis;
         st.Schritt = 0;
         st.Teil = 0;
+        st.Zuletzt = Jetzt;
         st.Gesamt = Math.Max(1, gesamt);
         st.Abschnitt = abschnitt;
         st.Was = abschnitt;
@@ -109,28 +125,35 @@ internal static class BoersenFortschritt
     /// <summary>Den Stand aus dem Rechenprogramm des Tiefentrainings weiterreichen (BoersenTief).</summary>
     public static void Uebernehmen(string nutzer, System.Text.Json.Nodes.JsonNode? stand)
     {
-        if (Staende.TryGetValue(nutzer, out var st)) st.Fremd = stand;
+        if (Staende.TryGetValue(nutzer, out var st)) (st.Fremd, st.Zuletzt) = (stand, Jetzt);
     }
+
+    public static bool Laeuft(string? nutzer) => !string.IsNullOrEmpty(nutzer) && Staende.ContainsKey(nutzer);
 
     /// <summary>Der Stand für die Seite. null, wenn gerade nichts läuft.</summary>
     public static object? Lesen(string? nutzer)
     {
         if (string.IsNullOrEmpty(nutzer) || !Staende.TryGetValue(nutzer, out var st)) return null;
         var dauer = Jetzt - st.Beginn;
-        if (dauer > TotSekunden) { Staende.TryRemove(nutzer, out _); return null; }
+        if (Jetzt - st.Zuletzt > TotSekunden) { Staende.TryRemove(nutzer, out _); return null; }
         if (st.Fremd is { } fremd) return fremd.DeepClone();
         var schritt = Math.Min(st.Schritt, st.Gesamt);
         // Eine Restzeit erst schätzen, wenn genug Schritte da sind – aus einem einzigen Schritt
         // eine Hochrechnung zu bauen, ergäbe eine Zahl, die wild springt und niemandem hilft.
-        var rest = schritt >= 2 && dauer > 0
+        // Mit Nachschärfen erst dort: Die Schritte davor sind kurz und sagen nichts über die Dauer.
+        var rest = !st.Schaerft && st.Ab <= 0 && st.Bis >= 100 && schritt >= 2 && dauer > 0
             ? (int)Math.Round((double)dauer / schritt * (st.Gesamt - schritt))
             : -1;
-        var prozent = 100.0 * schritt / st.Gesamt;
-        if (st.Teil > 0)
+        double anteil;
+        if (!st.Schaerft) anteil = Math.Min(1, (schritt + st.Teil) / st.Gesamt);
+        else if (st.Geschaerft) anteil = .99;
+        else if (st.Teil > 0)
         {
-            rest = (int)Math.Round((Jetzt - st.TeilSeit) / st.Teil * (1 - st.Teil));
-            prozent += (99 - Math.Min(99, prozent)) * st.Teil;
+            anteil = .15 + .84 * st.Teil;
+            if (st.Teil > .01) rest = (int)Math.Round((Jetzt - st.TeilSeit) / st.Teil * (1 - st.Teil));
         }
+        else anteil = .15 * Math.Min(1, (double)schritt / Math.Max(1, st.Gesamt - 1));
+        var prozent = st.Ab + (st.Bis - st.Ab) * anteil;
         return new
         {
             laeuft = st.Laeuft,
