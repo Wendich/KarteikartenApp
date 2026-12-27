@@ -7,7 +7,7 @@
    (sessionStorage), geht aber erst auf „Weiter“ wieder los; die ausführlichen Ergebnisse sind dann weg.
 
    o = { schluessel, gleichzeitig (wie viele auf einmal), ziel (Element), frei() → darf jetzt gerechnet werden?, sperren(an), balken(e) → Adresse
-         des Fortschritts, rechnen(e) → Ergebnis, kurz(r) → { text, gut }, zeigen(r, e) } */
+         des Fortschritts, rechnen(e) → Ergebnis, beenden(e) → true, wenn die Suche jetzt abkürzt, kurz(r) → { text, gut }, zeigen(r, e) } */
 window.warteschlange = o => {
   const MAX = 50;
   const voll = new Map();              // id → ganzes Ergebnis, nur im Arbeitsspeicher
@@ -42,7 +42,7 @@ window.warteschlange = o => {
         ${liste.map(e => `<tr><td>${!e.anfrage.korb && e.anfrage.body?.symbol ? kursLink(e.anfrage.body.symbol, e.name) : `<b>${esc(e.name)}</b>`}</td><td class="muted" style="white-space:normal">${esc(e.text)}</td>
           <td data-stand="${esc(e.id)}" style="white-space:normal">${STAND[e.stand](e)}</td>
           <td class="r">${voll.has(e.id) ? `<button type="button" class="btn ghost small" data-zeig="${esc(e.id)}">Ansehen</button> ` : ''}${e.stand === 'fehler' ? `<button type="button" class="btn ghost small" data-neu="${esc(e.id)}">Nochmal</button> ` : ''}${
-            e.stand === 'laeuft' ? '' : `<button type="button" class="btn ghost small" data-weg="${esc(e.id)}" aria-label="${esc(e.name)} aus der Warteschlange nehmen">✕</button>`}</td></tr>`).join('')}
+            e.stand === 'laeuft' ? (kann('beenden') && o.beenden ? `<button type="button" class="btn ghost small" data-ende="${esc(e.id)}"${e.endet ? ' disabled' : ''}>${e.endet ? 'Kommt zum Ende …' : 'Zum Ende kommen'}</button>` : '') : `<button type="button" class="btn ghost small" data-weg="${esc(e.id)}" aria-label="${esc(e.name)} aus der Warteschlange nehmen">✕</button>`}</td></tr>`).join('')}
       </table></div>
       <div class="btns links" style="margin-top:10px">
         ${wartend() ? `<button type="button" class="btn small" data-tun="an">${an ? 'Anhalten' : 'Weiter'}</button>` : ''}
@@ -53,6 +53,12 @@ window.warteschlange = o => {
     o.ziel.querySelectorAll('[data-neu]').forEach(b => b.onclick = () => {
       const e = liste.find(x => x.id === b.dataset.neu);
       if (e) { e.stand = 'wartet'; e.versuche = 0; zeichnen(); weiter(); }
+    });
+    o.ziel.querySelectorAll('[data-ende]').forEach(b => b.onclick = async () => {
+      const e = liste.find(x => x.id === b.dataset.ende);
+      b.disabled = true;
+      if (e && await o.beenden(e) && e.stand === 'laeuft') e.endet = true;
+      zeichnen();
     });
     o.ziel.querySelectorAll('[data-weg]').forEach(b => b.onclick = () => { liste = liste.filter(e => e.id !== b.dataset.weg); voll.delete(b.dataset.weg); zeichnen(); });
     o.ziel.querySelectorAll('[data-tun]').forEach(b => b.onclick = () => {
@@ -84,7 +90,7 @@ window.warteschlange = o => {
   }
 
   async function rechnen(e) {
-    laufend++; e.stand = 'laeuft'; prozent.delete(e.id);
+    laufend++; e.stand = 'laeuft'; e.endet = false; prozent.delete(e.id);
     o.sperren(true);
     zeichnen();
     const uhr = setInterval(async () => {

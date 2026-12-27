@@ -70,6 +70,13 @@
      Rechnung steht (Services/Boerse/BoersenFortschritt.cs). Fällt die Abfrage aus, verschwindet
      nur der Balken – die Rechnung selbst merkt davon nichts. */
   let balkenUhr = null;
+  const endetGleich = b => { if (b) { b.disabled = true; b.textContent = 'Kommt zum Ende …'; } };
+  /// Bricht nichts ab: Der Server hört auf zu suchen und rechnet das Ergebnis mit dem aus, was er hat (BoersenTief.BeendenAsync).
+  async function beenden(knopf, lauf) {
+    if (knopf) knopf.disabled = true;
+    try { await api.post('/api/agent/beenden', lauf ? { lauf } : {}); endetGleich(knopf); return true; }
+    catch (e) { if (knopf) knopf.disabled = false; toast('Das ging gerade nicht', e.message, 'err'); return false; }
+  }
   function balkenAn(wohin, was) {
     const ziel = $(wohin);
     if (!ziel) return;
@@ -79,7 +86,9 @@
       <div style="height:10px;border-radius:5px;background:var(--rand,#2a2a2a);overflow:hidden">
         <div id="fbBalken" style="height:100%;width:0;border-radius:5px;background:var(--gut,#4caf50);
           transition:width .4s ease"></div></div>
-      <p id="fbZeit" class="muted" style="margin:6px 0 0;font-size:.85em"></p></div>`;
+      <p id="fbZeit" class="muted" style="margin:6px 0 0;font-size:.85em"></p>
+      ${kann('beenden') ? `<div class="btns links" style="margin-top:10px"><button type="button" class="btn" id="fbEnde" title="Hört auf zu suchen und wertet das Beste aus, was bis jetzt gefunden ist">Zum Ende kommen</button></div>` : ''}</div>`;
+    if ($('#fbEnde')) $('#fbEnde').onclick = () => beenden($('#fbEnde'), TIEF ? 'einzel' : '');
     clearInterval(balkenUhr);
     const tick = async () => {
       let st = null;
@@ -95,6 +104,7 @@
         // hier „Kauftraining: Kauftraining“.
         if (w) w.textContent = st.was && st.was !== st.abschnitt
           ? `${st.abschnitt}: ${st.was}` : (st.abschnitt || st.was || '');
+        if (st.endet) endetGleich($('#fbEnde'));
         zeit.textContent = `Schritt ${st.schritt} von ${st.gesamt}`
           + ` · ${lief} s gelaufen`
           + (st.restSekunden >= 0 ? ` · noch etwa ${st.restSekunden} s` : '');
@@ -1249,6 +1259,7 @@
       frei: () => !T.laeuft,
       sperren: an => { T.laeuft = ausSchlange = an; $('#trStart2').disabled = an; if ($('#trAuto')) $('#trAuto').disabled = an || !erstes(); },
       balken: e => '/api/agent/fortschritt' + (TIEF ? '?tief=' + e.id : ''),
+      beenden: e => (kann('beenden') ? beenden(null, TIEF ? e.id : '') : false),
       rechnen: async e => {
         const q = e.anfrage, r = await api.post(q.pfad, TIEF ? { ...q.body, lauf: e.id } : q.body);
         verlaufMerken(q.auto ? r.training : r, q.korb, q.auto, q.form);

@@ -1226,7 +1226,8 @@ public sealed partial class BoersenSpiel
             BoersenFortschritt.Teil(nutzer, (double)Runde / Bis, ImPlus
                 ? $"Besser als Halten, weiter nachschärfen, Runde {Math.Min(Runde - PlusAb + 1, Bis - PlusAb)} von {Bis - PlusAb}"
                 : $"Suche, bis das Halten geschlagen ist, Runde {Math.Min(Runde + 1, Bis)} von höchstens {Bis}");
-            if (Runde >= Bis) return false;
+            // „Zum Ende kommen“. Mindestens eine Runde muss sein, denn ein Seed mit 0 Runden hieße „bis zum Schluss“.
+            if (Runde >= Bis || Runde > 0 && BoersenFortschritt.SollEnden(nutzer)) return false;
             Runde++;
             return true;
         }

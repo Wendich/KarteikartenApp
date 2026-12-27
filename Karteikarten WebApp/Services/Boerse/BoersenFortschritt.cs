@@ -40,6 +40,16 @@ internal static class BoersenFortschritt
 
     private static readonly ConcurrentDictionary<string, Stand> Staende = new();
 
+    /// <summary>
+    /// Wer auf „Zum Ende kommen“ gedrückt hat. Nicht im Stand selbst: Die Automatik legt für jeden Abschnitt einen neuen an, der Wunsch gilt aber
+    /// für die ganze Rechnung.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, bool> Enden = new();
+
+    /// <summary>Die Suche soll aufhören und das Beste auswerten, was sie hat. false, wenn gerade nichts läuft.</summary>
+    public static bool Beenden(string nutzer) => Staende.ContainsKey(nutzer) && (Enden[nutzer] = true);
+    public static bool SollEnden(string? nutzer) => !string.IsNullOrEmpty(nutzer) && Enden.ContainsKey(nutzer);
+
     /// <summary>Ein Stand, der länger als das nicht angefasst wurde, gilt als verwaist.</summary>
     private const int TotSekunden = 7200;
 
@@ -119,7 +129,9 @@ internal static class BoersenFortschritt
     /// <summary>Die Rechnung ist durch (oder abgebrochen).</summary>
     public static void Fertig(string? nutzer)
     {
-        if (!string.IsNullOrEmpty(nutzer)) Staende.TryRemove(nutzer, out _);
+        if (string.IsNullOrEmpty(nutzer)) return;
+        Staende.TryRemove(nutzer, out _);
+        Enden.TryRemove(nutzer, out _);
     }
 
     /// <summary>Den Stand aus dem Rechenprogramm des Tiefentrainings weiterreichen (BoersenTief).</summary>
@@ -164,6 +176,7 @@ internal static class BoersenFortschritt
             abschnitt = st.Abschnitt,
             sekunden = dauer,
             restSekunden = rest,
+            endet = SollEnden(nutzer),
         };
     }
 }

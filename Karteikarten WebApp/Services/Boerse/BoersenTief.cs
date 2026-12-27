@@ -30,6 +30,21 @@ internal static class BoersenTief
     /// <summary>Was ein laufendes Duell schon ergeben hat (Meister fertig, Herausforderer rechnet noch), je Balken.</summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, JsonNode> Zwischen = new();
 
+    /// <summary>Die Eingabe der laufenden Rechenprogramme, je Balken.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StreamWriter> Eingaben = new();
+    private const string EndeWort = "ENDE";
+
+    /// <summary>„Zum Ende kommen“: im Tiefentraining an das Rechenprogramm weitergeben, sonst gilt es gleich hier.</summary>
+    public static async Task<object> BeendenAsync(string nutzer, JsonObject d)
+    {
+        if (d["lauf"] is not JsonValue l || !l.TryGetValue<string>(out var lauf) || lauf.Length == 0)
+            return BoersenFortschritt.Beenden(nutzer) ? new { ok = true } : throw new BoersenFehler("Gerade läuft keine Rechnung");
+        if (!Eingaben.TryGetValue(Schluessel(nutzer, lauf), out var ein)) throw new BoersenFehler("Diese Rechnung hat noch nicht begonnen oder ist schon fertig");
+        try { await ein.WriteLineAsync(EndeWort); await ein.FlushAsync(); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { throw new BoersenFehler("Diese Rechnung ist gerade fertig geworden"); }
+        return new { ok = true };
+    }
+
     /// <summary>true nur im Rechenprogramm.</summary>
     public static bool An { get; private set; }
 
@@ -135,6 +150,8 @@ internal static class BoersenTief
         try
         {
             await p.StandardInput.WriteLineAsync(auftrag.ToJsonString().AsMemory(), ende);
+            await p.StandardInput.FlushAsync(ende);
+            Eingaben[balken] = p.StandardInput;
             JsonNode? ergebnis = null;
             // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, T = ein fertiger Versuch des Marathons, E = Ergebnis, X = Fehlermeldung für den Nutzer
             while (await p.StandardOutput.ReadLineAsync(ende) is string zeile)
@@ -150,6 +167,7 @@ internal static class BoersenTief
         finally
         {
             Zwischen.TryRemove(balken, out _);
+            Eingaben.TryRemove(balken, out _);
             // Seite geschlossen oder Fehler: nicht unbemerkt weiterrechnen
             try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
         }
@@ -295,7 +313,7 @@ internal static class BoersenTief
         // abgelegten Kurse passten nie (bis zum 27.12.2026 wurde jede Aktie bei jeder Rechnung neu geholt).
         if (BoersenKurse.Ablage is not null) BoersenSpiel.MessEnde = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
         // Schließt die Website die Leitung, ist niemand mehr da, der das Ergebnis haben will.
-        _ = Task.Run(async () => { while (await Console.In.ReadLineAsync() is not null) { } Environment.Exit(1); });
+        _ = Task.Run(async () => { while (await Console.In.ReadLineAsync() is { } wort) if (wort == EndeWort) BoersenFortschritt.Beenden(Nutzer); Environment.Exit(1); });
         var spiel = BoersenSpiel.NurRechnen(Nutzer, auftrag["einstellungen"].Deserialize<BoersenEinstellungen>() ?? new());
         var arbeit = Task.Run(() => Aufrufen(spiel, Nutzer, (string)auftrag["art"]!, (JsonObject)auftrag["d"]!));
         var zuletzt = "";

@@ -1683,6 +1683,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             return (object?)new { stand = Karteikarten_WebApp.Services.Boerse.BoersenFortschritt.Lesen(
                 c.Request.Query["tief"].ToString() is { Length: > 0 } lauf ? Karteikarten_WebApp.Services.Boerse.BoersenTief.Schluessel(n, lauf) : n) };
         }));
+    // „Zum Ende kommen“: Suche abkürzen und auswerten, was da ist
+    boerse.MapPost("/agent/beenden", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel _) =>
+        BoerseAusfuehren(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.BeendenAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/automatik", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "automatik", await BoerseDaten(c), c.RequestAborted)));
     // Mehrere Papiere auf einmal samt Umschichtung (Services/Boerse/BoersenSpielKorb.cs)

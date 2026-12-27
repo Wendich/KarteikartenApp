@@ -337,6 +337,7 @@ public partial class BoersenSpiel
             BoersenFortschritt.Starten(nutzer, kandidaten.Count, "Takte durchprobieren", bis: 20);
             foreach (var k in kandidaten)
             {
+                if (kandidatenLaeufe.Count > 0 && BoersenFortschritt.SollEnden(nutzer)) { ausgelassen.Add($"{k.Name} (nicht mehr probiert, du wolltest zum Ende kommen)"); continue; }
                 AutoGrundlage g;
                 try
                 {
