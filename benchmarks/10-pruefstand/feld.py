@@ -37,7 +37,7 @@ def rechnen(x):
     fall, ende, varianten = x; i = frei.get()
     try:
         kerne = f'{4 + i * 4}-{7 + i * 4},{100 + i * 4}-{103 + i * 4}'
-        r = subprocess.run(['nice', '-n', '19', 'taskset', '-c', kerne, 'timeout', '1500', 'dotnet', DLL,
+        r = subprocess.run(['nice', '-n', '19', 'taskset', '-c', kerne, 'timeout', '4000', 'dotnet', DLL,
             fall, a.takt, str(jahre), ende, '1' if a.tief else '0', '3', *varianten], capture_output=True, text=True)
         zeilen = [z for z in r.stdout.splitlines() if z.startswith('{')]
         with schloss, open(a.aus, 'a') as f: f.write(''.join(z + '\n' for z in zeilen))

@@ -147,6 +147,7 @@ public sealed partial class BoersenSpiel
         // siebzehnten Papier.
         var vorlage = new JsonObject
         {
+            ["runden"] = 40,   // kurz, sonst dauert ein ganzer Index viele Stunden
             ["start"] = Pflicht(d["start"], "Startguthaben"),
             ["einsatz"] = Pflicht(d["einsatz"], "Einsatz"),
             ["jahre"] = Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2,

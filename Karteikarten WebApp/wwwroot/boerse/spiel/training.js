@@ -304,7 +304,11 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 40, 40]];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 'wie eingestellt', 'wie eingestellt']];
+
+  /// Wie lange nachgeschärft wird, in Runden: Nur so ergibt derselbe Seed immer dasselbe.
+  const RUNDEN = [[40, 'Kurz – 40 Runden'], [800, 'Mittel – 800 Runden'], [3000, 'Lang – 3.000 Runden'], [6000, 'Sehr lang – 6.000 Runden']].filter(x => TIEF || x[0] <= 3000);   // Das Kauftraining rechnet im Programm der Website, dort fehlt der Speicher
+  const RUNDEN_VOR = TIEF ? 3000 : 800;
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -495,6 +499,10 @@
               liegen dort, wo dieses Papier sie selbst hinlegt. Kleiner heißt feiner, größer
               gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
         </div>
+        ${kann('runden') ? `<label class="field"><span>Wie lange soll gerechnet werden?</span>
+          <select id="trRunden">${RUNDEN.map(([z, t]) => `<option value="${z}"${z === RUNDEN_VOR ? ' selected' : ''}>${t}${z === RUNDEN_VOR ? ' (Vorgabe)' : ''}</option>`).join('')}</select>
+          <small class="muted">So viele Runden sucht das Training weiter, sobald es das Halten im Lernteil geschlagen hat. Steht hinter
+            dem Seed eine Rundenzahl, gilt die.</small></label>` : ''}
         ${kann('seeds') ? `<div class="row2" style="margin-top:8px">
           <label class="field"><span>Seed</span>
             <div class="input-row"><input id="trSeed" type="text" maxlength="16" placeholder="leer = jedes Mal ein neuer">
@@ -1214,6 +1222,7 @@
       jahre: T.jahre, takt: T.takt === 'eigen' ? taktEigen() : T.takt,
       ...geldFelder(), ...handelFelder(), rasterWeite: rasterWert(),
       ...(seedWert() ? { seed: seedWert() } : {}),
+      ...(kann('runden') && $('#trRunden') ? { runden: parseInt($('#trRunden').value, 10) || RUNDEN_VOR } : {}),
       ...(grundstockGeht() ? { grundstock: grundstock() } : {}),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
@@ -1320,6 +1329,7 @@
       if (schlange.dazu({ name: T.papiere.map(x => x.name).join(', '), anfrage: qi,
       text: [auto ? 'Automatik' : 'Training', takt, `${nf(0, 1).format(b.jahre)} Jahre`, `${b.stufen} Stufen`,
         ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`]),
+        ...(b.runden ? [`${nf(0).format(b.runden)} Runden`] : []),
         ...(b.grundstock > 0 ? [`Grundstock ${nf(0, 1).format(b.grundstock)} %`] : []),
         ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }, still) === false) return false;
     }

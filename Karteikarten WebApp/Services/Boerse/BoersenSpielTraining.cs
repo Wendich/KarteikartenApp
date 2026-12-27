@@ -530,8 +530,10 @@ public sealed partial class BoersenSpiel
         double? Kurs = 0,
         // Den Verkaufsanteil feiner suchen und vom Kurs abhängig machen
         bool VerkaufSuchen = false,
-        // Startwert des Nachschärfens; Runden > 0 rechnet genau so viele statt der üblichen (NachRunden)
-        int Seed = 1, int Runden = 0)
+        // Startwert des Nachschärfens; Runden > 0 (aus einem Seed wie „4711-839“) rechnet genau so viele
+        int Seed = 1, int Runden = 0,
+        // So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt
+        int Nach = NachRunden)
     {
         /// <summary>Die Kauffreuden, die antreten: alle, oder nur die fest eingestellte.</summary>
         public double[] Freuden(double[] alle) => FreudeFest ? [KaufFreude] : alle;
@@ -712,7 +714,8 @@ public sealed partial class BoersenSpiel
         return new(verlust, verkaufAnteil, pause, kaufFreude, Text(d, "charakter") ?? "auto",
             true, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
             d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf,
-            KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf, SeedLesen(d).Seed, SeedLesen(d).Runden);
+            KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf, SeedLesen(d).Seed, SeedLesen(d).Runden,
+            (int)Math.Clamp(Zahl(d["runden"], "Runden", pflicht: false) ?? BoersenTief.Wahl(NachRunden, NachRundenTief), 1, 10_000));
     }
 
     /// <summary>
@@ -1131,8 +1134,11 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private const int NachStarts = 10;
 
-    /// <summary>So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt.</summary>
-    private const int NachRunden = 40;
+    /// <summary>So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt, wenn die Seite nichts
+    /// anderes sagt. 800 entspricht den früheren 2,5 Minuten (Wunsch vom 27.12.2026; dazwischen waren es nur 40).</summary>
+    private const int NachRunden = 800;
+    /// <summary>Dasselbe im Tiefentraining, rund zwei bis drei Minuten.</summary>
+    private const int NachRundenTief = 3000;
 
     /// <summary>So viele Runden wird höchstens nach einer Einstellung gesucht, die das Halten schlägt. Manche Papiere
     /// steigen im Lernteil so gleichmäßig, dass es keine gibt; ohne Grenze liefe die Rechnung dann ewig.</summary>
@@ -1143,14 +1149,14 @@ public sealed partial class BoersenSpiel
     /// Zählt die Runden und meldet sie dem Fortschrittsbalken. Ein alter Seed wie „4711-35“ bringt seine eigene
     /// Rundenzahl mit. Die Zeit spielt keine Rolle: Nur so ergibt derselbe Seed immer dasselbe.
     /// </summary>
-    private sealed class Nachschaerfrunden(string? nutzer, int genau)
+    private sealed class Nachschaerfrunden(string? nutzer, int genau, int nach)
     {
         public int Runde { get; private set; }
         /// <summary>Nach so vielen Runden war das Plus erreicht; -1 = noch nicht.</summary>
         public int PlusAb { get; private set; } = -1;
         public bool ImPlus => PlusAb >= 0;
         public void PlusErreicht() => PlusAb = Runde;
-        private int Bis => genau > 0 ? genau : ImPlus ? PlusAb + NachRunden : SuchRunden;
+        private int Bis => genau > 0 ? genau : ImPlus ? PlusAb + nach : Math.Max(SuchRunden, nach);
 
         /// <summary>Runde 1 legt 2 Punkte in den Bereich, Runde 2 deren 4, dann 8 und ab da immer 16.</summary>
         public int Punkte => 1 << Math.Min(Runde, 4);
@@ -1449,22 +1455,23 @@ public sealed partial class BoersenSpiel
             var gut = sauber.Length > 0 ? sauber : passend;
             var gebiet = SeedGebiet.Zu(e.Seed, gut.Select(z => z.Bremse.Prozent), e.Zahlen(StufenZahlen).Length > 1);
             bool Drin(StufenZeile z) => gebiet.Drin(z.Bremse.Prozent, z.Weite, z.Stufen);
-            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden);
+            var zeit = new Nachschaerfrunden(g.Nutzer, e.Runden, e.Nach);
             if (gut.Any(Plus)) zeit.PlusErreicht();
             List<(StufenZeile Zeile, string Name)> starts = [];
             List<StufenZeile>[] gruppen = [];
             int[] versuche = [];
             var frei = 0;
-            Beginnen([.. gut.Where(z => zeit.ImPlus ? Plus(z) : true)]);
+            Beginnen([.. gut.Where(z => zeit.ImPlus ? Plus(z) : true)], [.. gut]);
 
             // Legt die Ausgangspunkte fest: am Anfang und noch einmal, sobald das Halten geschlagen ist.
-            void Beginnen(StufenZeile[] aus)
+            // Schlagen nur wenige das Halten, füllen die besten übrigen auf: Es sollen immer zehn sein.
+            void Beginnen(StufenZeile[] aus, StufenZeile[] rest)
             {
                 Startpunkte();
-                starts = Starts(aus, NachStarts / 2);
+                var drin = BoersenWahl.Auffuellen(NachStarts / 2, Starts, aus.Where(Drin).ToArray(), rest.Where(Drin).ToArray());
+                starts = BoersenWahl.Auffuellen(NachStarts - drin.Count, Starts, aus, rest);
                 frei = starts.Count;
-                if (aus.Where(Drin).ToArray() is { Length: > 0 } drin)
-                    starts.AddRange(Starts(drin, NachStarts / 2).Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
+                starts.AddRange(drin.Select(x => (x.Zeile, "Gebiet des Seeds: " + x.Name)));
                 gruppen = [.. starts.Select(x => new List<StufenZeile> { x.Zeile })];
                 versuche = new int[starts.Count];
             }
@@ -1518,11 +1525,13 @@ public sealed partial class BoersenSpiel
             {
                 var (runde, punkte) = (zeit.Runde, zeit.Punkte);
                 var plan = new List<(int Start, StufenZeile Z)>();
+                var beste = new StufenZeile[starts.Count];
+                Parallel.For(0, starts.Count, k => beste[k] = Bester(gruppen[k]));
                 for (var k = 0; k < starts.Count; k++)
                 {
                     // Jeder Ausgangspunkt hat seinen eigenen Sieger. Nähmen alle den gemeinsamen, liefen
                     // nach der ersten Runde wieder alle auf denselben Fleck.
-                    var sp = Bester(gruppen[k]);
+                    var sp = beste[k];
                     var ziel = plan.Count + 3 * punkte;
                     void Dazu(StufenZeile z)
                     {
@@ -1558,7 +1567,7 @@ public sealed partial class BoersenSpiel
                 if (!zeit.ImPlus && e.Nah([.. bisher, .. nach], QuoteVon).Where(Plus).ToArray() is { Length: > 0 } da)
                 {
                     zeit.PlusErreicht();
-                    Beginnen(da);
+                    Beginnen(da, [.. e.Nah([.. bisher, .. nach], QuoteVon).Where(z => !Reiss(z))]);
                 }
             }
             g.Aufraeumen(stand);

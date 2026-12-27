@@ -1,6 +1,6 @@
 // Ein Fall des Prüfstands: dieselben Papiere und derselbe Zeitraum, nacheinander mit jeder Variante.
 // Aufruf: pruefstand <Papiere, mit / getrennt> <Takt> <Jahre> <Ende JJJJ-MM-TT> <tief 0|1> <Seed> <Variante> [<Variante> …]
-// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage.
+// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage, runden=400 für genau so viele Runden.
 // Ausgabe: je Variante eine JSON-Zeile. Es wird nichts gespeichert und kein Spielstand angefasst.
 using System.Collections;
 using System.Globalization;
@@ -46,7 +46,7 @@ foreach (var variante in args[6..])
     foreach (var x in rest)
     {
         var (feld, wert) = (x.Split('=')[0], x.Split('=')[1]);
-        if (feld.Contains('.')) Setzen(feld, wert); else d[feld] = double.Parse(wert);
+        if (feld == "runden") d["seed"] = $"{seed}-{wert}"; else if (feld.Contains('.')) Setzen(feld, wert); else d[feld] = double.Parse(wert);
     }
     var aus = new JsonObject { ["fall"] = args[0], ["takt"] = takt, ["ende"] = args[3], ["tief"] = tief, ["seed"] = seed, ["variante"] = name };
     try
@@ -58,6 +58,11 @@ foreach (var variante in args[6..])
         (aus["lern"], aus["pruef"], aus["halten"], aus["rueck"]) = (Z("lern", "ertrag"), Z("pruefung", "ertrag"), Z("pruefung", "haltenErtrag"), Z("pruefung", "rueckschlag"));
         // Der Zufallshändler mit derselben Marktzeit, den das Training selbst rechnet (nur beim einzelnen Papier).
         if (r["zufall"]?["mittelErtrag"] is { } zu) (aus["zufall"], aus["pWert"]) = ((double)zu, (double)r["zufall"]!["pWert"]!);
+        // Wie lange gesucht wurde: Runden, ab welcher das Halten geschlagen war (-1 nie) und wie viele Einstellungen antraten.
+        var suche = r.ToJsonString();
+        double Aus(string muster) => System.Text.RegularExpressions.Regex.Match(suche, muster) is { Success: true } t ? double.Parse(t.Groups[1].Value) : -1;
+        (aus["runden"], aus["plusAb"]) = (Aus("\"plus\":\\{[^}]*\"runden\":(\\d+)"), suche.Contains("\"plus\":{\"erreicht\":true") ? Aus("\"plus\":\\{[^}]*\"ab\":(\\d+)") : -1);
+        if (Environment.GetEnvironmentVariable("ZEIGEN") == "1") Console.Error.WriteLine(suche);
         await Gegner(aus, (double)r["grenze"]!, (double)r["bis"]!);
     }
     catch (Exception e) { aus["fehler"] = e.Message[..Math.Min(160, e.Message.Length)]; }

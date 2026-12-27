@@ -188,4 +188,18 @@ internal static class BoersenWahl
                     if (!aus.Any(y => y.Zeile.Equals(x.Zeile))) { aus.Add(x); break; }
         return aus;
     }
+
+    /// <summary>
+    /// Ausgangspunkte aus <paramref name="zuerst"/>, und wenn das weniger als <paramref name="anzahl"/> sind, die
+    /// fehlenden aus <paramref name="rest"/>. Ohne das blieb nach der ersten Einstellung, die das Halten schlug,
+    /// oft nur ein einziger Ausgangspunkt übrig.
+    /// </summary>
+    public static List<(T Zeile, string Name)> Auffuellen<T>(int anzahl, Func<T[], int, List<(T Zeile, string Name)>> starts,
+        T[] zuerst, T[] rest) where T : notnull
+    {
+        List<(T Zeile, string Name)> aus = zuerst.Length > 0 ? starts(zuerst, anzahl) : [];
+        if (aus.Count < anzahl && rest.Length > 0)
+            aus.AddRange(starts(rest, anzahl).Where(x => !aus.Any(y => y.Zeile.Equals(x.Zeile))).Take(anzahl - aus.Count).ToArray());
+        return aus;
+    }
 }
