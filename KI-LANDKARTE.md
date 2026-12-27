@@ -1164,6 +1164,8 @@ deployen, dann mergen.
   eigener Rechenkern (der alte, `BoersenTrainer2.cs`, ist gelöscht). Seite: `tief.js` lädt `index.html?tief=1` in einen
   Rahmen, also dasselbe Formular samt Vorlagen; Abweichungen stehen bei `TIEF` in `app.js`/`training.js`. Neue
   Stellschrauben des Kauftrainings gibt es damit automatisch auch hier.
+  **Laufzeit der Rechenprogramme:** Microsofts .NET aus `~/.local/share/blueprinthub/dotnet/aktuell` (`deploy/boerse/dotnet_holen.sh`, läuft beim Deploy mit), weil die Ubuntu-Fassung
+  mit „Internal CLR error“ abstürzte. Stürzt ein Rechenprogramm ab (Code 134/139), fängt `BoersenTief.Starten` bis zu zweimal neu an, ohne schon Gemeldetes doppelt zu zählen.
   Server: `BoersenTief.cs` startet die App ein zweites Mal als Rechenprogramm (`--tiefentraining`, `taskset` + `nice`)
   auf CPU 2 (`/sys/devices/system/node/node1`), dadurch liegt auch der **Arbeitsspeicher auf Knoten 2** und seine
   Speicherbereinigung hält die Website nicht an. Höchstens zwei zugleich, weitere warten. `BoersenTief.Wahl(kauf, tief)`

@@ -470,6 +470,8 @@ befehl_deploy() {
     fi
 
     bauen Release || { hinweis "Nichts ausgeliefert, die laufende Version bleibt."; return 1; }
+    # Hält die .NET-Laufzeit der Rechenprogramme auf dem Stand des Systems. Klappt es nicht, rechnet die bisherige weiter.
+    bash "$PROJEKT/deploy/boerse/dotnet_holen.sh" || hinweis "Die .NET-Laufzeit für die Rechnungen konnte nicht aktualisiert werden, die bisherige bleibt."
 
     stand="$(git -C "$PROJEKT" rev-parse --short HEAD 2>/dev/null || echo ohne-git)"
     if [ -n "$(git -C "$PROJEKT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then

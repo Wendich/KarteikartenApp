@@ -124,10 +124,12 @@ cd "$ziel"
 teil="$(mktemp ".$name-$(date +%F_%H-%M-%S)-XXXXXX.tar.gz.gpg.partial")"
 archiv="${teil#.}"
 archiv="${archiv%.partial}"
-tar -czf - \
+# Code 1 heißt bei tar nur „eine Datei hat sich beim Lesen geändert“. Das ist nach einer Auslieferung normal und warf am 27.12.2026 sieben
+# Sicherungen weg. Echte Fehler haben Code 2. Die Datenbank ist eine eigene, in sich stimmige Kopie, und das Archiv wird unten geprüft.
+{ tar -czf - \
     "--exclude=$basis/Karteikarten WebApp/karteikarten.db*" \
     -C "$tmp" blueprinthub \
-    -C "$projekt/.." "$basis" \
+    -C "$projekt/.." "$basis" || [ $? -eq 1 ]; } \
     | "${gpg_befehl[@]}" --trust-model always --recipient "$empfaenger" \
         --compress-algo none --output "$teil" --yes --encrypt
 

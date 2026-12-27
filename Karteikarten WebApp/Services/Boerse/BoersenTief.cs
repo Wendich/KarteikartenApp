@@ -197,9 +197,36 @@ internal static class BoersenTief
         catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { return []; }
     }
 
+    /// <summary>
+    /// Microsofts eigene .NET-Laufzeit nur für die Rechenprogramme, geholt von deploy/boerse/dotnet_holen.sh. Die aus den Ubuntu-Paketen stürzte am
+    /// 27.12.2026 siebenmal mit „Internal CLR error“ ab, die von Microsoft bei 415 Starts nie. Fehlt sie, rechnet alles mit der Laufzeit der Website.
+    /// </summary>
+    private static readonly string RechenDotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "blueprinthub", "dotnet", "aktuell", "dotnet");
+    private const int Anlaeufe = 3;
+    /// <summary>Das Programm wurde von einem Signal beendet, das .NET selbst auslöst: SIGABRT oder SIGSEGV. Fehler in der Rechnung kommen dagegen als „X“-Zeile.</summary>
+    private sealed class Absturz(int code) : Exception($"Rechenprogramm abgestürzt (Code {code})");
+
+    /// <summary>Rechnet einen Auftrag. Stürzt das Programm ab, fängt es bis zu zweimal von vorn an, auf demselben Platz und mit demselben Seed.</summary>
     private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende, string? kerne = null, Action<JsonNode>? teil = null)
     {
-        var selbst = Environment.ProcessPath ?? "dotnet";
+        var gemeldet = 0;
+        for (var anlauf = 1; ; anlauf++)
+        {
+            // Ein neuer Anlauf rechnet dieselben Versuche in derselben Reihenfolge. Was schon gemeldet ist, darf nicht doppelt zählen.
+            var stelle = 0;
+            try { return await EinAnlauf(auftrag, balken, knoten, ende, kerne, teil is null ? null : t => { if (++stelle > gemeldet) { gemeldet = stelle; teil(t); } }); }
+            catch (Absturz ex)
+            {
+                await Console.Error.WriteLineAsync($"Börse: {ex.Message}, {balken}, Anlauf {anlauf} von {Anlaeufe}");
+                if (anlauf >= Anlaeufe) throw new BoersenFehler("Das Rechenprogramm ist mehrmals abgestürzt – bitte noch einmal starten");
+                await Task.Delay(1000 * anlauf, ende);
+            }
+        }
+    }
+
+    private static async Task<JsonNode> EinAnlauf(JsonObject auftrag, string balken, string knoten, CancellationToken ende, string? kerne, Action<JsonNode>? teil)
+    {
+        var selbst = File.Exists(RechenDotnet) ? RechenDotnet : Environment.ProcessPath ?? "dotnet";
         var info = new ProcessStartInfo { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
         // taskset setzt die CPU, bevor .NET anläuft: Erst dadurch legt es seinen Speicher auf deren Knoten an.
         var cpus = kerne ?? (knoten == KnotenDatei ? Environment.GetEnvironmentVariable("BLUEPRINTHUB_TIEF_CPUS") : null)
@@ -217,8 +244,12 @@ internal static class BoersenTief
         using var p = Process.Start(info) ?? throw new BoersenFehler("Das Rechenprogramm ließ sich nicht starten");
         try
         {
-            await p.StandardInput.WriteLineAsync(auftrag.ToJsonString().AsMemory(), ende);
-            await p.StandardInput.FlushAsync(ende);
+            try
+            {
+                await p.StandardInput.WriteLineAsync(auftrag.ToJsonString().AsMemory(), ende);
+                await p.StandardInput.FlushAsync(ende);
+            }
+            catch (IOException) { /* schon beim Anlaufen abgestürzt, das zeigt gleich der Code */ }
             Eingaben[balken] = p.StandardInput;
             JsonNode? ergebnis = null;
             // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, T = ein fertiger Versuch des Marathons, E = Ergebnis, X = Fehlermeldung für den Nutzer
@@ -229,6 +260,11 @@ internal static class BoersenTief
                 else if (zeile.StartsWith("T ")) teil?.Invoke(JsonNode.Parse(zeile[2..])!);
                 else if (zeile.StartsWith("E ")) ergebnis = JsonNode.Parse(zeile[2..]);
                 else if (zeile.StartsWith("X ")) throw new BoersenFehler(zeile[2..]);
+            }
+            if (ergebnis is null)
+            {
+                await p.WaitForExitAsync(ende);
+                if (p.ExitCode is 134 or 139) throw new Absturz(p.ExitCode);
             }
             return ergebnis ?? throw new BoersenFehler("Die Rechnung ist abgebrochen – bitte noch einmal starten");
         }
