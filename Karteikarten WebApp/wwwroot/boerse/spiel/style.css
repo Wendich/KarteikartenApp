@@ -618,14 +618,19 @@ body.asi-zieht iframe { pointer-events: none; }
 .asi-ein textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 40vh; font: inherit; }
 
 /* Reiter in zwei Zeilen (index.html, app.js → reiterZeigen) */
-.tab-haupt button { padding: 13px 18px; font-size: 19px; font-weight: 650; }
+.tab-haupt button { padding: 13px 16px; font-size: 22px; line-height: 26px; font-weight: 650; }
 .top-actions .btn { padding: 11px 14px; }
-@media (min-width: 1400px) {
-  .brand { font-size: 22px; }
-  .kpi .l { font-size: 14px; }
-  .kpi .v { font-size: 20px; }
-  .kpi .v small { font-size: 15px; }
+@media (min-width: 1250px) {
+  .top { gap: 20px; }
+  .brand { font-size: 25px; }
+  .kpi { line-height: 1.2; }
+  .kpi .l { font-size: 17px; }
+  .kpi .v { font-size: 24px; }
+  .kpi .v small { font-size: 18px; }
+  .top-actions .btn { font-size: 18px; }
 }
+/* Reicht der Platz nicht für alles in groß, weicht der Schriftzug; das Logo bleibt. */
+@media (min-width: 1250px) and (max-width: 1500px) { .brand span { display: none; } }
 .tab-haupt button.on[data-gruppe] { border-bottom-color: transparent; }
 .tab-haupt button.on > #openCountGruppe { display: none; }
 .tab-unter { border-top: 1px solid var(--border); }
@@ -701,7 +706,7 @@ tr.click:hover .dk-name { color: var(--accent); }
   .top .kpis { order: 3; flex: 1 0 100%; gap: 20px; }
   .top-actions .btn { padding: 6px 9px; font-size: 12.5px; }
   .tabs { top: 0; padding: 2px 8px 0; }
-  .tab-haupt button { padding: 11px 9px; font-size: 16px; }
+  .tab-haupt button { padding: 9px 9px; font-size: 18px; }
   .tab-unter button { padding: 8px 9px; font-size: 13.5px; }
   main { padding: 12px 10px 50px; }
   .panel { padding: 14px 12px; }
