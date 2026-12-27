@@ -1,4 +1,23 @@
 'use strict';
+/* Takte und Zeitspannen für Marathon und Live, damit beide dasselbe anbieten. Der Server kennt sie in BoersenMarathon.Takte und MindestJahre. */
+window.bhTakt = (() => {
+  const reihe = (bis, h, eins, viele) => Array.from({ length: bis }, (_, i) => [`${i + 1}${h}`, i ? `${i + 1} ${viele}` : eins]);
+  const namen = [...reihe(12, 'h', '1 Stunde', 'Stunden'), ...reihe(10, 'd', '1 Tag', 'Tage'), ['1wk', '1 Woche']];
+  const alt = ['4h', '12h', '1d', '2d', '1wk'];   // mehr kennt ein Server vor dem 27.12.2026 nicht
+  /// Kürzeste Spanne in Monaten
+  const ab = t => (t === '1wk' ? 36 : t.endsWith('d') ? Math.min(36, Math.max(6, parseInt(t, 10) * 6)) : 6);
+  const MONATE = [6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48, 60, 72, 84, 96, 108, 120];
+  const id = m => String(+(m / 12).toFixed(4));
+  return {
+    namen, ab, id,
+    liste: () => (kann('taktfein') ? namen : namen.filter(x => alt.includes(x[0]))),
+    /// Stundenkurse reichen 590 Tage zurück
+    bis: t => (t.endsWith('h') ? 19 : 120),
+    spannen(t) { return MONATE.filter(m => m >= ab(t) && m <= this.bis(t)).map(id); },
+    zeitName(z) { const m = Math.round(z * 12); return m === 12 ? 'Letztes Jahr' : m % 6 || m < 12 ? `Letzte ${m} Monate` : `Letzte ${String(m / 12).replace('.', ',')} Jahre`; },
+  };
+})();
+
 /* Börsenspiel – Reiter „Marathon“ (Services/Boerse/BoersenMarathon.cs): ein großer Startknopf wie beim Speedtest, dann
    rechnet der Server stundenlang Aktie um Aktie auf beiden CPUs. Die Seite zeigt nur den Stand; sie darf zu sein. */
 (() => {
@@ -30,8 +49,8 @@
   const felder = mitDauer => `<div class="ma-felder">
         ${mitDauer ? feld('stunden', 'Dauer', [['1', '1 Stunde'], ['3', '3 Stunden'], ['5', '5 Stunden'], ['8', '8 Stunden'], ['12', '12 Stunden'], ['24', '24 Stunden']]) : ''}
         ${feld('liste', 'Aktien', [['alle', 'Alle Indizes gemischt'], ...indizes.map(i => [i.id, `${i.name} – ${i.anzahl}`])])}
-        ${feld('takt', 'Takt', [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
-        ${feld('jahre', 'Zeitspanne', [['0', 'Passend zum Takt'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre'], ['5', '5 Jahre'], ['10', '10 Jahre']])}
+        ${feld('takt', 'Takt', [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ...window.bhTakt.liste()])}
+        ${feld('jahre', 'Zeitspanne', [['0', 'Passend zum Takt'], ...window.bhTakt.spannen(wahl.takt).map(z => [z, window.bhTakt.zeitName(z)])])}
         ${feld('laenge', 'Rechenlänge', [['beides', 'Kurz und lang vergleichen'], ['kurz', 'Nur kurz (viele Aktien)'], ['lang', 'Nur lang (wenige Aktien)']])}
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
@@ -52,7 +71,7 @@
         <div class="card"><div class="l">Trainings gerechnet</div><div class="v">${nf(0).format(st.laeufe)}</div></div>
         <div class="card"><div class="l">Auslastung des Servers</div><div class="v">${nf(0).format(st.last)} %</div></div>
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
-      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · 3 Versuche je Aktie · rechnet ${LAENGE[l.laenge] || ''}
+      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 2).format(x.jahre)} Jahre`).join(' und ')} · 3 Versuche je Aktie · rechnet ${LAENGE[l.laenge] || ''}
         · Handel ${l.quote > 0 ? `bis ${nf(0).format(l.quote)} je 100 Takte` : 'ohne Grenze'} · Grundstock ${l.grundstock > 0 ? `${nf(0).format(l.grundstock)} %` : 'aus'}</p>
       ${l.duelle ? `<p class="muted" style="text-align:center">Jede zweite Instanz rechnet Meister gegen Herausforderer. <button type="button" class="btn ghost small" id="maLive">Live ansehen</button></p>` : ''}
       ${st.warten > 0 ? `<p class="muted">Der Kursdienst bremst. Bis dahin rechnet der Marathon mit den Kursen, die schon da sind.</p>` : ''}
@@ -118,14 +137,14 @@
       <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±.</small></div>`;
   }
 
-  const TAKT = { '4 Stunden': '4h', '12 Stunden': '12h', '1 Tag': '1d', '2 Tage': '2d', '1 Woche': '1wk' };
+  const TAKT = Object.fromEntries(window.bhTakt.namen.map(([id, n]) => [n, id]));
   const ART = { normal: '', wieder: ' · anderer Seed', lang: ' · lang', kontrolle: ' · Kontrolle' };
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : dt(z.ts)}</td>
       <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
       ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
       <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r">${nf(0).format(z.handel)}</td>`}
-      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}">Live verbessern</button>` : ''}${kann('marathonfonds') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}</td></tr>`;
+      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-w="${TAKT[z.taktName] || ''}|${z.jahre}">Live verbessern</button>` : ''}${kann('marathonfonds') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}</td></tr>`;
 
   function verlauf() {
     if (!st.zeilen.length) return st.lauf?.aktiv && !st.lauf.pausiert ? `<div class="panel"><div class="panel-head"><h2>Verlauf</h2></div>
@@ -151,12 +170,15 @@
     ziel().innerHTML = `<div class="panel ma">${tacho()}${kopf()}</div>${auswertung()}${verlauf()}`;
     ziel().querySelectorAll('[data-ma]').forEach(s => s.onchange = () => {
       wahl[s.dataset.ma] = s.value;
+      const neu = s.dataset.ma === 'takt';
+      if (neu && wahl.jahre !== '0' && !window.bhTakt.spannen(wahl.takt).includes(wahl.jahre)) wahl.jahre = '0';   // die Spanne passt nicht zum neuen Takt
       try { localStorage.setItem('bh-marathon', JSON.stringify(wahl)); } catch { /* voll */ }
+      if (neu) { s.blur(); zeichnen(); }
     });
     ziel().querySelectorAll('[data-ma-ord]').forEach(b => b.onclick = () => { ordnung = b.dataset.maOrd; holen(); });
     ziel().querySelectorAll('[data-ma-pruef]').forEach(b => b.onclick = () => window.zeitspannePruefen({
       papiere: [{ symbol: b.dataset.maPruef, name: b.dataset.n }], jahre: +b.dataset.j, takt: TAKT[b.dataset.t], taktName: b.dataset.t, woher: 'aus dem Marathon' }));
-    ziel().querySelectorAll('[data-ma-live]').forEach(b => b.onclick = () => window.liveAktie(b.dataset.maLive, b.dataset.n));
+    ziel().querySelectorAll('[data-ma-live]').forEach(b => b.onclick = () => { const [takt, jahre] = b.dataset.w.split('|'); window.liveAktie(b.dataset.maLive, b.dataset.n, takt, jahre); });
     ziel().querySelectorAll('[data-ma-fonds]').forEach(b => b.onclick = async () => {
       const z = JSON.parse(b.dataset.maFonds), id = `${z.symbol}|${z.ts}`;
       anlegen.add(id); b.disabled = true; b.textContent = 'Wird angelegt …';
@@ -175,7 +197,7 @@
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
       return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: +wahl.duelle };
     };
-    if ($('#maLive')) $('#maLive').onclick = () => setView('live');
+    if ($('#maLive')) $('#maLive').onclick = () => window.liveWie(st.lauf);
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
     tun('maPause', async () => {
       await api.post('/api/marathon/pausieren', {});

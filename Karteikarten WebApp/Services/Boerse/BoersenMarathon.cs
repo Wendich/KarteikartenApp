@@ -68,7 +68,13 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     private sealed record Laufend(string Symbol, string Name, bool Tief, string TaktName, string Balken, long Seit);
 
     /// <summary>Die wählbaren Takte und der Zeitraum, der zu ihnen passt. „wechsel“ nimmt 12 Stunden und 1 Tag abwechselnd.</summary>
-    private static readonly (string Takt, double Jahre)[] Takte = [("4h", 1.5), ("12h", 1.5), ("1d", 5), ("2d", 5), ("1wk", 10)];
+    private static readonly (string Takt, double Jahre)[] Takte  =
+        [.. Enumerable.Range(1, 12).Select(n => ($"{n}h", 1.5)), .. Enumerable.Range(1, 10).Select(n => ($"{n}d", n <= 4 ? 5.0 : 10)), ("1wk", 10)];
+    /// <summary>
+    /// So viele Jahre braucht ein Takt mindestens, damit genug Kerzen zum Lernen und Prüfen da sind. Dieselbe Regel steht als bhTakt.ab in marathon.js.
+    /// Über 12 Stunden geht es nicht: Stundenkurse reichen rund 2 Jahre zurück, und davon braucht der Lerner 181 Takte Vorlauf.
+    /// </summary>
+    internal static double MindestJahre(string takt) => takt == "1wk" ? 3 : takt.EndsWith('d') && int.Parse(takt[..^1]) is var n ? Math.Clamp(n * 0.5, 0.5, 3) : 0.5;
     private static (string Takt, double Jahre)[] Arten(Lauf l) => Arten(l.Takt, l.Jahre);
     internal static (string Takt, double Jahre)[] Arten(string takt, double jahre) => [.. Takte.Where(x => takt == "wechsel" ? x.Takt is "12h" or "1d" : x.Takt == takt)
         // Stundenkurse reichen nur rund zwei Jahre zurück.
@@ -180,6 +186,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         if (liste != l.Liste) { (l.NrKauf, l.NrTief) = (-1, -1); l.OffenKauf.Clear(); l.OffenTief.Clear(); }
         (l.Liste, l.ListenName, l.Kauf, l.Tief, l.Takt, l.Laenge) = (liste, name, kauf, tief, takt, laenge);
         l.Jahre = Z(d, "jahre", l.Jahre) is > 0 and var j ? Math.Clamp(j, 0.5, 10) : 0;
+        if (l.Jahre > 0 && Takte.FirstOrDefault(x => x.Takt == takt).Takt is { } eigener && l.Jahre < MindestJahre(eigener) - 0.01)
+            throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ muss die Zeitspanne mindestens {MindestJahre(eigener).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} Jahre lang sein");
         l.Grundstock = Math.Clamp(Z(d, "grundstock", l.Grundstock), 0, 90);
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
         // Halbe Aktien passen nur zu denselben Einstellungen.

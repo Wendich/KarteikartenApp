@@ -124,7 +124,11 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     // ── Eine einzelne Aktie ──
     private const string Aktie = "aktie:";
     private const int Halbjahre = 16, HalbjahrTage = 183, Kontrollen = 6, MindestTeile = 8, MindestHalbjahre = 14, StundenTage = 590;   // 14 = 6 im Vorkampf + 8 im Endkampf
-    private static readonly string[] AktieTakte = ["1d", "2d"];
+    /// <summary>
+    /// So viele Jahre darf die Zeitspanne einer einzelnen Aktie höchstens haben, 0 = diesen Takt gibt es dort nicht. Vor jedem Prüfabschnitt
+    /// liegen der Vorlauf und möglichst ein Jahr zum Lernen, und Stundenkurse reichen nur rund 700 Tage zurück. Über 4 Tagen hätte das Lernjahr zu wenige Kerzen.
+    /// </summary>
+    private static double AktieHoechstens(string takt) => !int.TryParse(takt[..^1], out var n) ? 0 : takt.EndsWith('h') ? n <= 6 ? 1 : n <= 12 ? 0.5 : 0 : takt.EndsWith('d') && n <= 4 ? 20 : 0;
 
     /// <summary>Die Liste, wie sie antritt: die Aktien eines Index oder die Halbjahre einer Aktie („SAP.DE@183“ endet vor 183 Tagen).</summary>
     private (string Name, List<(string Symbol, string Name)> Werte) ListeLesen(string liste, Zeit zeit)
@@ -174,7 +178,11 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     {
         if (liste.StartsWith(Aktie))
         {
-            if (z.Id.Length > 0 && z.Jahre < (takte == "2d" ? 0.99 : 0.49)) throw new BoersenFehler(takte == "2d" ? "Im Takt „2 Tage“ muss die Zeitspanne mindestens 1 Jahr lang sein" : "Die Zeitspanne muss mindestens ein halbes Jahr lang sein");
+            var eigener = takte == "wechsel" ? "1d" : takte;
+            var (ab, hoechstens) = (BoersenMarathon.MindestJahre(eigener), AktieHoechstens(eigener));
+            if (z.Id.Length > 0 && z.Jahre < ab - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ muss die Zeitspanne mindestens {Dauer(ab)} lang sein");
+            if (eigener.EndsWith('h') && (z.Von is { } anfang ? (DateTime.UtcNow.Date - anfang).Days / 365.0 : z.Jahre) > hoechstens + 0.01)
+                throw new BoersenFehler($"Bei einer einzelnen Aktie reichen die Kurse im Takt „{BoersenTakt.Lesen(eigener).Name}“ nur für die letzten {Dauer(hoechstens)}");
             if (werte < MindestHalbjahre) throw new BoersenFehler("In diese Zeitspanne passen zu wenige Prüfabschnitte. Nimm eine etwas längere.");
             return;
         }
@@ -182,8 +190,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         if (z.Jahre > 10.01) throw new BoersenFehler("Mehr als 10 Jahre gehen nicht");
         foreach (var (takt, _) in ArtenFuer(liste, takte, z))
         {
-            var (mindestens, text) = takt switch { "1wk" => (3.0, "3 Jahre"), "2d" => (1.0, "1 Jahr"), _ => (0.5, "ein halbes Jahr") };
-            if (z.Jahre < mindestens - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(takt).Name}“ muss die Zeitspanne mindestens {text} lang sein");
+            if (z.Jahre < BoersenMarathon.MindestJahre(takt) - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(takt).Name}“ muss die Zeitspanne mindestens {Dauer(BoersenMarathon.MindestJahre(takt))} lang sein");
             if (takt.EndsWith('h') && z.Von is { } von && (DateTime.UtcNow.Date - von).Days > StundenTage)
                 throw new BoersenFehler($"Stundenkurse gibt es erst ab {DateTime.UtcNow.Date.AddDays(-StundenTage).ToString("dd.MM.yyyy", Deutsch)}. Nimm einen späteren Anfang oder einen Takt ab 1 Tag.");
         }
@@ -202,7 +209,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
 
     /// <summary>Takte und Zeitraum. Bei einer Aktie 1,5 Jahre: Der Prüfteil ist das letzte Drittel, also genau ein Halbjahr.</summary>
     private static (string Takt, double Jahre)[] ArtenFuer(string liste, string takte, Zeit zeit) => !liste.StartsWith(Aktie) ? BoersenMarathon.Arten(takte, zeit.Jahre)
-        : takte == "wechsel" ? [("1d", AktieJahre(zeit))] : AktieTakte.Contains(takte) ? [(takte, AktieJahre(zeit))] : [];
+        : takte == "wechsel" ? [("1d", AktieJahre(zeit))] : AktieHoechstens(takte) > 0 ? [(takte, AktieJahre(zeit))] : [];
     private static double AktieJahre(Zeit z) => AbschnittTage(z) is var t && t < HalbjahrTage ? 1 + t / 365.0 : 1.5;
 
     private static int VorkampfLaenge(Arena a) => Math.Clamp(a.Groesse / 3, 6, Vorkampf);
@@ -458,14 +465,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         string T(string f, string sonst) => d[f] is JsonValue w && w.TryGetValue<string>(out var x) ? x : sonst;
         var (liste, takt) = (T("liste", "alle"), T("takt", "wechsel"));
         var instanzen = d["instanzen"] is JsonValue i && i.TryGetValue<double>(out var z) && double.IsFinite(z) ? (int)Math.Clamp(z, 1, 20) : 20;
-        var zeit = ZeitLesen(T("zeit", ""));
+        // Die Vorgabe für eine einzelne Aktie sind acht Jahre, so weit reichen Stundenkurse nicht.
+        var zeit = ZeitLesen(T("zeit", "") is { Length: > 0 } gewaehlt ? gewaehlt : liste.StartsWith(Aktie) && takt.EndsWith('h') ? "0.5" : "");
         var (name, werte) = ListeLesen(liste, zeit);
         var aktie = liste.StartsWith(Aktie);
         if (aktie) (liste, name) = (Aktie + name, T("name", name) is { Length: > 0 and <= 80 } n ? n : name);
         // Vorkampf und Endkampf brauchen verschiedene Aktien, sonst prüft sich der Sieger an sich selbst.
         if (!aktie && werte.Count < Mindestens) throw new BoersenFehler($"Für den Live-Modus braucht die Liste mindestens {Mindestens} Aktien");
         if (ArtenFuer(liste, takt, zeit).Length == 0) throw new BoersenFehler(aktie
-            ? "Bei einer einzelnen Aktie gehen nur 1 Tag und 2 Tage: Stundenkurse reichen nur zwei Jahre zurück, das ist zu wenig zum Lernen und Prüfen"
+            ? "Bei einer einzelnen Aktie gehen 1 bis 12 Stunden und 1 bis 4 Tage. Für längere Takte gibt es zu wenige Kurse zum Lernen"
             : "Diesen Takt gibt es im Live-Modus nicht");
         ZeitPruefen(liste, takt, zeit, werte.Count);
         lock (_schloss)

@@ -1185,6 +1185,8 @@ deployen, dann mergen.
   Suchgebiet. Das ersetzt seit dem 27.12.2026 „Versuche je Aktie“ (`wieder`) und die Nachversuche nur nach einem Minus (`kontrolle`). Jeder
   fertige Versuch wird sofort gespeichert (`T `-Zeile), `Halbe` merkt sie sich über Pause und Neustart. Vorn steht im Verlauf der beste
   Versuch nach dem Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten.
+- **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
+  beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
   Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste

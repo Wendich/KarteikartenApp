@@ -15,29 +15,28 @@
   /// Die gewählte Zeitspanne, wie der Server sie versteht: leer, „3“ (Jahre) oder „2019-01-01_2023-12-31“
   const zeitId = () => (!kann('livezeit') ? '' : wahl.zeit === 'monate' ? monateId(wahl.monate) : wahl.zeit !== 'genau' ? wahl.zeit : wahl.von && wahl.bis ? `${wahl.von}_${wahl.bis}` : '');
   /// 18 Monate und „1,5 Jahre“ sind dieselbe Zeitspanne und teilen sich den Meister.
-  const monateId = m => String(+(m / 12).toFixed(4));
+  const monateId = window.bhTakt.id;
   const tagText = x => x.split('-').reverse().join('.');
   const zeitName = z => {
     if (z.includes('_')) return z.split('_').map(tagText).join(' bis ');
-    const m = Math.round(z * 12);
-    return m === 12 ? 'Letztes Jahr' : m % 6 || m < 12 ? `Letzte ${m} Monate` : `Letzte ${String(m / 12).replace('.', ',')} Jahre`;
+    return window.bhTakt.zeitName(z);
   };
   /// Kürzeste und längste Spanne in Monaten, wie BoersenMeister.ZeitPruefen sie zulässt; Stundenkurse reichen 590 Tage zurück
-  const monateGrenzen = () => [{ '1wk': 36, '2d': 12 }[wahl.takt] || 6, wahl.takt.endsWith('h') ? 19 : 120];
-  const MONATE = [6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48, 60, 72, 84, 96, 108, 120];
+  const monateGrenzen = () => [window.bhTakt.ab(wahl.takt), window.bhTakt.bis(wahl.takt)];
+  /// Eine einzelne Aktie: längste Spanne in Jahren je Takt, 0 = geht nicht (BoersenMeister.AktieHoechstens)
+  const aktieBis = t => { const n = parseInt(t, 10); return t.endsWith('h') ? (!kann('taktfein') ? 0 : n <= 6 ? 1 : 0.5) : t.endsWith('d') && n <= (kann('taktfein') ? 4 : 2) ? 20 : 0; };
   const zeitVorgaben = () => {
     if (istAktie()) {   // 8 Jahre sind die Vorgabe
-      const ab = !kann('livekurz') ? 7 : wahl.takt === '2d' ? 1 : 0.5;
-      return Array.from({ length: (20 - ab) * 2 + 1 }, (_, i) => String(ab + i / 2)).filter(z => z !== '8');
+      const ab = !kann('livekurz') ? 7 : window.bhTakt.ab(wahl.takt) / 12;
+      return Array.from({ length: (aktieBis(wahl.takt) - ab) * 2 + 1 }, (_, i) => String(ab + i / 2)).filter(z => z !== '8');
     }
-    const [ab, bis] = monateGrenzen();
-    return MONATE.filter(m => m >= ab && m <= bis).map(monateId);
+    return window.bhTakt.spannen(wahl.takt);
   };
   const zeitWahl = () => {
     const vor = zeitVorgaben();
     // Dazu alles, was schon einen Meister hat, und die gerade gewählte Spanne
     const mehr = [...new Set([...(st.zeiten || []), wahl.zeit])].filter(z => z && z !== 'genau' && z !== 'monate' && !vor.includes(z));
-    return [['', istAktie() ? 'Letzte 8 Jahre (16 Halbjahre)' : 'Passend zum Takt'],
+    return [...(istAktie() && wahl.takt.endsWith('h') ? [] : [['', istAktie() ? 'Letzte 8 Jahre (16 Halbjahre)' : 'Passend zum Takt']]),
       ...vor.map(z => [z, zeitName(z) + (istAktie() && z >= 7 ? ` (${z * 2} Halbjahre)` : '')]), ...mehr.map(z => [z, zeitName(z)]),
       ...(istAktie() ? [] : [['monate', 'Eigene Zahl an Monaten …']]), ['genau', 'Genau von … bis …']];
   };
@@ -48,10 +47,16 @@
   };
   /// Passt die Spanne nicht mehr zu Aktien oder Takt, gilt wieder die Vorgabe.
   const zeitAnpassen = () => {
+    if (istAktie()) {
+      if (wahl.zeit === 'genau' || wahl.zeit.includes('_')) return;
+      const vor = zeitVorgaben(), stunden = wahl.takt.endsWith('h');   // Stundenkurse reichen nicht für die Vorgabe von 8 Jahren
+      if (!vor.includes(wahl.zeit)) wahl.zeit = stunden ? (+wahl.zeit > +vor.at(-1) ? vor.at(-1) : vor[0]) : '';
+      return;
+    }
     const [ab, bis] = monateGrenzen();
-    if (wahl.zeit === 'monate' && !istAktie()) wahl.monate = String(Math.min(bis, Math.max(ab, Math.round(+wahl.monate) || 18)));
+    if (wahl.zeit === 'monate') wahl.monate = String(Math.min(bis, Math.max(ab, Math.round(+wahl.monate) || 18)));
     else if (wahl.zeit !== 'genau' && !wahl.zeit.includes('_') && !zeitVorgaben().includes(wahl.zeit)
-      && (istAktie() || !(Math.round(wahl.zeit * 12) >= ab && Math.round(wahl.zeit * 12) <= bis))) wahl.zeit = '';
+      && !(Math.round(wahl.zeit * 12) >= ab && Math.round(wahl.zeit * 12) <= bis)) wahl.zeit = '';
   };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-live') || '{}')); } catch { /* Vorgaben */ }
 
@@ -66,7 +71,7 @@
   };
   function waehlen(liste, name) {
     Object.assign(wahl, { liste, name: name || '' });
-    if (istAktie() && !['1d', '2d'].includes(wahl.takt)) wahl.takt = '1d';
+    if (istAktie() && !aktieBis(wahl.takt)) wahl.takt = '1d';
     zeitAnpassen();
     merken();
     document.activeElement?.blur?.();
@@ -102,16 +107,17 @@
         ${istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
       <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`])])}
         ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
-        ${feld('takt', 'Takt', istAktie() ? [['1d', '1 Tag'], ['2d', '2 Tage']] : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
+        ${feld('takt', 'Takt', istAktie() ? window.bhTakt.liste().filter(x => aktieBis(x[0])) : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ...window.bhTakt.liste()])}
         ${kann('livezeit') ? feld('zeit', 'Zeitspanne', zeitWahl()) : ''}
         ${kann('livezeit') && wahl.zeit === 'genau' ? `<label class="field"><span>Von</span><input type="date" data-li-tag="von" value="${esc(wahl.von)}"></label><label class="field"><span>Bis</span><input type="date" data-li-tag="bis" value="${esc(wahl.bis)}"></label>` : ''}
         ${kann('livezeit') && wahl.zeit === 'monate' ? `<label class="field"><span>Monate (${monateGrenzen().join(' bis ')})</span><input type="number" step="1" min="${monateGrenzen()[0]}" max="${monateGrenzen()[1]}" data-li-tag="monate" value="${esc(wahl.monate)}"></label>` : ''}
         ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}</div>
-      ${kann('livezeit') ? `<p class="muted">${istAktie() ? (abschnitt() ? `Diese Zeitspanne wird in rund 16 Abschnitte von je ${abschnitt()} Tagen geteilt, jeder wird einzeln geprüft. Gelernt wird jeweils im Jahr davor. Die neuesten ${abschnitt()} Tage bleiben zur Kontrolle.${abschnitt() < 60 ? ' <b>In so kurzen Abschnitten wird selten gehandelt.</b> Ein klarer Sieger ist dann unwahrscheinlich, verlässlicher sind 5 Jahre und mehr.' : ''}` : 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor.')
+      ${kann('livezeit') ? `<p class="muted">${istAktie() ? (abschnitt() ? `Diese Zeitspanne wird in rund 16 Abschnitte von je ${abschnitt()} Tagen geteilt, jeder wird einzeln geprüft. Gelernt wird jeweils im Jahr davor${wahl.takt.endsWith('h') ? ', soweit die Stundenkurse reichen' : ''}. Die neuesten ${abschnitt()} Tage bleiben zur Kontrolle.${abschnitt() < 60 ? ' <b>In so kurzen Abschnitten wird selten gehandelt.</b> Ein klarer Sieger ist dann unwahrscheinlich, verlässlicher sind 5 Jahre und mehr.' : ''}` : 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor.')
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
         Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
+        <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
   }
@@ -273,6 +279,12 @@
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = 'live.csv'; a.click(); URL.revokeObjectURL(a.href);
     });
+    if ($('#liMarathon')) tun('liMarathon', async () => {
+      const l = (await api.get('/api/marathon/stand')).lauf;
+      if (!l) throw new Error('Es gab noch keinen Marathon.');
+      window.liveWie(l);
+      toast('Übernommen', `${l.listenName}: Aktien, Takt, Zeitspanne und Instanzen. Handel und Raster sucht der Live-Modus selbst.`, 'ok');
+    });
     tun('liStart', async () => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen }); });
     tun('liStopp', async () => { if (await fragen('Den Live-Modus abbrechen? Meister und Duelle bleiben erhalten.')) await api.post('/api/live/stoppen', {}); });
     tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste und Zeitspanne vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste, zeit: zeitId() }); });
@@ -291,7 +303,17 @@
   }
 
   /// Eine Aktie von woanders übernehmen (Knopf im Marathon-Verlauf)
-  window.liveAktie = (symbol, name) => { waehlen('aktie:' + symbol, name); setView('live'); window.scrollTo(0, 0); };
+  const spanne = jahre => (+jahre > 0 ? String(+jahre) : '');
+  window.liveAktie = (symbol, name, takt, jahre) => {
+    if (takt) Object.assign(wahl, { takt, zeit: spanne(jahre) });
+    waehlen('aktie:' + symbol, name); setView('live'); window.scrollTo(0, 0);
+  };
+  /// Aktien, Takt, Zeitspanne und Stärke eines Marathons. Handel und Raster nicht: Die sucht der Live-Modus selbst.
+  window.liveWie = l => {
+    const n = l.kauf + l.tief;
+    Object.assign(wahl, { takt: l.takt, zeit: spanne(l.jahre), instanzen: n >= 20 ? '20' : n >= 10 ? '10' : '4' });
+    waehlen(l.liste, l.listenName); setView('live'); window.scrollTo(0, 0);
+  };
 
   window.liveAnzeigen = v => {
     const reiter = $('#tabs [data-view=live]');

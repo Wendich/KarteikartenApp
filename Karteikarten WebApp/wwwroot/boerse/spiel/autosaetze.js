@@ -531,6 +531,7 @@
         anmerkungen.push(`Zeitraum auf ${JAHRE.find(x => x[0] === naechste)[1].toLowerCase()} gerundet`);
       A.jahre = naechste;
     }
+    if (takt === '1h') takt = '60m';   // so heißt die Stunde hier
     if (takt) {
       if (TAKTE.some(x => x[0] === takt)) A.takt = takt;
       else if (taktGueltig(takt)) { A.fondsTakt = [takt, taktName || takt]; A.takt = takt; }
