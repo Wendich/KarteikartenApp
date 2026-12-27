@@ -122,13 +122,13 @@ public static class BoersenKorbLauf
     /// geht das Geld ja sofort in ein anderes Papier; eine Pause würde die Rotation nur lahmlegen
     /// und das Depot läge in bar.
     /// </remarks>
-    public static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
+    internal static KorbLauf Spielen(Func<double, double> gebuehr, KorbPapier[] papiere, int von, int bis,
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
         double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
         double sturmFaktor = 0, bool sturmRaus = false, double grundstock = 0,
         // Der Kaufsatz neben dem Lerner, je Papier und Takt (BoersenKaufSatz)
-        bool[][]? satzTrifft = null, bool satzNur = false)
+        bool[][]? satzTrifft = null, bool satzNur = false, BoersenHandelsBuch? buch = null)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -241,13 +241,14 @@ public static class BoersenKorbLauf
         }
 
         // Verkauft von Papier p den Anteil „anteil“ (in Prozent des Bestands).
-        void Verkaufen(int p, int i, double anteil, bool pausieren = true)
+        void Verkaufen(int p, int i, double anteil, string warum, bool pausieren = true)
         {
             var kurs = papiere[p].Kerzen[i].Close;
             if (menge[p] <= Eps || kurs <= 0) return;
             var stueck = menge[p] * BoersenStufen.Anteil(menge[p], anteil, kurs, stufenGroesse[p]) / 100;
             var brutto = stueck * kurs;
             var gebuehrV = gebuehr(brutto);
+            buch?.Verkauf(p, i, kurs, brutto, stueck / menge[p] * 100, warum);
             gebuehren += gebuehrV;
             var netto = brutto - gebuehrV;
             var teilKosten = kosten[p] * (stueck / menge[p]);
@@ -323,6 +324,7 @@ public static class BoersenKorbLauf
                 if (fremd > 0.01) { umschichtungen++; umgeschichtet += fremd; }
             }
             kaeufe++;
+            buch?.Kauf(p, i, kurs, betrag - kosten1);
             letzterKauf[p] = i;
             return true;
         }
@@ -352,7 +354,7 @@ public static class BoersenKorbLauf
                 if (gewinnPct > 0 && i - letzterKauf[p] >= mindestHalten
                     && kurs >= kosten[p] / menge[p] * (1 + gewinnPct / 100))
                 {
-                    Verkaufen(p, i, gewinnAnteil);
+                    Verkaufen(p, i, gewinnAnteil, "Gewinnmitnahme");
                     mitnahmen++;
                     if (menge[p] <= Eps) continue;
                 }
@@ -362,7 +364,7 @@ public static class BoersenKorbLauf
                 if (kurs > hoechst[p]) hoechst[p] = kurs;
                 if (kurs <= (nachgezogen ? hoechst[p] : kosten[p] / menge[p]) * (1 - verlustPct / 100))
                 {
-                    Verkaufen(p, i, 100);
+                    Verkaufen(p, i, 100, "Notbremse");
                     notbremsen++;
                 }
             }
@@ -390,7 +392,7 @@ public static class BoersenKorbLauf
                     // Kleinkram nicht anfassen: Ein Verkauf unter einer halben Stufe kostet mehr
                     // Gebühr, als die Zurechtrückung wert ist.
                     if (ueber < Math.Max(1, stufenGroesse[p] / 2)) continue;
-                    Verkaufen(p, i, ueber / wertP * 100, pausieren: false);
+                    Verkaufen(p, i, ueber / wertP * 100, "Anteil war zu groß geworden", pausieren: false);
                     abgeschmolzen++;
                 }
                 gesamtWert = Wert(i);
@@ -493,7 +495,7 @@ public static class BoersenKorbLauf
                 // nicht im selben Takt in ein anderes Papier wandert, das ebenso im Sturm steht.
                 if (imSturm[p] && (sturmRaus || BoersenVersuch.Raus && BoersenVersuch.Sperrt(papiere[p].Grund, i)))
                 {
-                    Verkaufen(p, i, 100);
+                    Verkaufen(p, i, 100, "Sturmwarnung");
                     sturmAusstiege++;
                     continue;
                 }
@@ -506,13 +508,13 @@ public static class BoersenKorbLauf
                     // aufnimmt – sonst stünde dieselbe Verschiebung zweimal in der Zahl. Bleibt das
                     // Geld liegen, weil kein Lerner kaufen will, war es eben auch keine
                     // Umschichtung, sondern nur ein Verkauf.
-                    Verkaufen(p, i, 100, pausieren: false);
+                    Verkaufen(p, i, 100, "Umschichtung in ein stärkeres Papier", pausieren: false);
                     continue;
                 }
                 if (will[p] == 2)
                 {
                     Verkaufen(p, i, BoersenStufen.ProfilOder(stufenProfil).Verk == 0 ? verkaufAnteil
-                        : BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(papiere[p].Kerzen, i)));
+                        : BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(papiere[p].Kerzen, i)), "Lerner");
                     if (strat.NurStaerkster) gesperrt[p] = true;
                 }
             }

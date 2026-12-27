@@ -1460,6 +1460,8 @@
          wurden sowohl die Einstellung jedes Lerners als auch die Umschichtung ausgesucht – diese Zahl ist deshalb
          <b>doppelt geschönt</b>.`, um(r.lern))}
 
+      ${window.handelsbild.platz(r.diagramm, 'trHandelsbild')}
+
       <div id="trVerlaufPlatz"></div>
 
       ${grundstockBlock(r)}
@@ -1581,6 +1583,7 @@
         dagegen nur die Einstellungen fest, damit du denselben Korb neu rechnen kannst.</small>
     </div>`;
 
+    window.handelsbild.zeigen($('#trHandelsbild'), r.diagramm, { waehrung: r.waehrung, grundstock: !!r.grundstock });
     const el = $('#trKorbChart');
     if (el) {
       lineChart(el, (r.punkte || []).map(pt => [pt[0], pt[1]]), {
@@ -2428,6 +2431,8 @@
         `Die ersten ${nf(0).format(r.takteLernen)} Takte (je ${esc(r.taktName)}). Auf diesem Abschnitt wurden alle Einstellungen
          ausprobiert, deshalb ist diese Zahl <b>geschönt</b>: Die beste von vielen sieht immer gut aus.`)}
 
+      ${window.handelsbild.platz(r.diagramm, 'trHandelsbild')}
+
       <div id="trVerlaufPlatz"></div>
 
       ${grundstockBlock(r)}
@@ -2514,6 +2519,7 @@
           + `${nf(0).format(r.gewaehlt.lernfenster)} Börsentage statt „${esc(r.taktName)}“ – also etwas ganz `
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
+    window.handelsbild.zeigen($('#trHandelsbild'), r.diagramm, { waehrung: r.waehrung, grundstock: !!r.grundstock });
     $('#trNochmal').onclick = starten;
 
     if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);

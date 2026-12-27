@@ -106,33 +106,76 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
 
     // ───────────────────────────── Für die Seite ─────────────────────────────
 
+    /// <summary>Die Zeile, die die Seite meint, und der Lauf, aus dem sie stammt.</summary>
+    private (Zeile Z, Lauf? Lauf) Finden(string nutzer, JsonObject d)
+    {
+        lock (_schloss)
+            return (Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Ts == (long)Z(d, "ts", 0) && x.Symbol == T(d, "symbol", "") && x.Tief == Z(d, "tief", 0) > 0
+                && x.Versuch == T(d, "versuch", "") && Math.Abs(x.Weite - Z(d, "weite", 1)) < 1e-6 && x.Seed == (int)Z(d, "seed", 0))
+                ?? throw new BoersenFehler("Dieses Ergebnis gibt es nicht mehr"), _lauf?.Nutzer == nutzer ? _lauf : null);
+    }
+
+    /// <summary>Rechnet ein Ergebnis mit demselben Seed und demselben Ende noch einmal.</summary>
+    private async Task<JsonNode> NachrechnenAsync(string nutzer, Zeile z, Lauf? lauf, string wofuer, CancellationToken ende)
+    {
+        var takt = Takte.First(x => BoersenTakt.Lesen(x.Takt).Name == z.TaktName).Takt;
+        double lang = z.Tief ? 3000 : 800;
+        // Der Marathon rechnet mit Kursen bis Mitternacht (BoersenTief.ArbeiterAsync), nicht bis zur Uhrzeit des Ergebnisses.
+        var start = z.Ts - (long)z.Sekunden;
+        var frage = Frage(z.Symbol, takt, z.Jahre, lauf?.Quote ?? 5, lauf?.Grundstock ?? 0, z.Seed);
+        (frage["rasterWeite"], frage["runden"], frage["bisTs"]) = (z.Weite, z.Versuch == "lang" || lauf?.Laenge == "lang" ? lang : 40, start - start % 86400);
+        var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), frage, KursOrdner, z.Tief, -1, $"marathon|{wofuer}|{nutzer}", ende, "nachrechnen");
+        // Kommt etwas anderes heraus, lief der alte Marathon mit anderen Einstellungen. Dann stünden fremde Zahlen da.
+        if (Math.Abs((double)r["pruef"]! - z.Pruef) > 0.5)
+            throw new BoersenFehler("Dieses ältere Ergebnis lässt sich nicht genau nachrechnen, seine Einstellungen wurden damals nicht gespeichert. Bei neuen Ergebnissen geht es.");
+        return r;
+    }
+
+    private const int BilderHoechstens = 3000;
+    private int _bilder;
+    private string BildOrdner(string nutzer) => Path.ChangeExtension(ZeilenDatei(nutzer), null) + "-bilder";
+    private string BildDatei(string nutzer, Zeile z) => Path.Combine(BildOrdner(nutzer), Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Kennung(z))))[..24].ToLowerInvariant() + ".json.gz");
+
+    /// <summary>Hebt Kurse und Handel eines Ergebnisses gepackt auf (rund 10 KB). Nachrechnen dauerte bei langen Läufen viele Minuten. Nur die neuesten bleiben.</summary>
+    private void BildSichern(string nutzer, Zeile z, JsonNode? bild)
+    {
+        if (bild is null) return;
+        try
+        {
+            Directory.CreateDirectory(BildOrdner(nutzer));
+            using (var strom = new System.IO.Compression.GZipStream(File.Create(BildDatei(nutzer, z)), System.IO.Compression.CompressionLevel.Optimal))
+                strom.Write(Encoding.UTF8.GetBytes(bild.ToJsonString()));
+            if (Interlocked.Increment(ref _bilder) % 100 == 1)
+                foreach (var alt in new DirectoryInfo(BildOrdner(nutzer)).GetFiles().OrderByDescending(x => x.LastWriteTimeUtc).Skip(BilderHoechstens)) alt.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex, "Marathon: Diagramm nicht gespeichert"); }
+    }
+
+    /// <summary>Kurse und Handel eines Ergebnisses für das Diagramm. Ältere Ergebnisse haben keines, die werden nachgerechnet.</summary>
+    public async Task<object> DiagrammAsync(string nutzer, JsonObject d, CancellationToken ende)
+    {
+        var (z, lauf) = Finden(nutzer, d);
+        if (File.Exists(BildDatei(nutzer, z)))
+            try
+            {
+                await using var strom = new System.IO.Compression.GZipStream(File.OpenRead(BildDatei(nutzer, z)), System.IO.Compression.CompressionMode.Decompress);
+                return new { diagramm = await JsonNode.ParseAsync(strom, cancellationToken: ende), grundstock = lauf?.Grundstock > 0, pruef = z.Pruef, z.Name, z.Symbol };
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException) { /* unlesbar: dann eben nachrechnen */ }
+        var r = await NachrechnenAsync(nutzer, z, lauf, "bild", ende);
+        BildSichern(nutzer, z, r["diagramm"]);
+        return new { diagramm = r["diagramm"], grundstock = r["grundstock"], pruef = (double)r["pruef"]!, z.Name, z.Symbol };
+    }
+
     /// <summary>Legt ein Ergebnis als Fonds an. Fehlen seine Regeln (Zeilen von vor dem 27.12.2026), wird es mit demselben Seed nachgerechnet.</summary>
     public async Task<object> AlsFondsAsync(string nutzer, JsonObject d, CancellationToken ende)
     {
-        Zeile? z; Lauf? lauf;
-        lock (_schloss)
-        {
-            z = Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Ts == (long)Z(d, "ts", 0) && x.Symbol == T(d, "symbol", "") && x.Tief == Z(d, "tief", 0) > 0
-                && x.Versuch == T(d, "versuch", "") && Math.Abs(x.Weite - Z(d, "weite", 1)) < 1e-6 && x.Seed == (int)Z(d, "seed", 0));
-            lauf = _lauf?.Nutzer == nutzer ? _lauf : null;
-        }
-        if (z is null) throw new BoersenFehler("Dieses Ergebnis gibt es nicht mehr");
+        var (z, lauf) = Finden(nutzer, d);
         JsonObject? fonds = null;
         if (File.Exists(FondsDatei(nutzer)))
             foreach (var x in File.ReadLines(FondsDatei(nutzer)))
                 if (x.StartsWith(Kennung(z) + "\t")) try { fonds = JsonNode.Parse(x[(x.IndexOf('\t') + 1)..]) as JsonObject; } catch (JsonException) { /* halbe Zeile */ }
-        if (fonds is null)
-        {
-            var takt = Takte.First(x => BoersenTakt.Lesen(x.Takt).Name == z.TaktName).Takt;
-            double lang = z.Tief ? 3000 : 800;
-            var frage = Frage(z.Symbol, takt, z.Jahre, lauf?.Quote ?? 5, lauf?.Grundstock ?? 0, z.Seed);
-            (frage["rasterWeite"], frage["runden"], frage["bisTs"]) = (z.Weite, z.Versuch == "lang" || lauf?.Laenge == "lang" ? lang : 40, z.Ts);
-            var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), frage, KursOrdner, z.Tief, -1, "marathon|fonds|" + nutzer, ende, "nachrechnen");
-            // Kommt etwas anderes heraus, lief der alte Marathon mit anderen Einstellungen. Dann trüge der Fonds fremde Zahlen.
-            if (Math.Abs((double)r["pruef"]! - z.Pruef) > 0.5)
-                throw new BoersenFehler("Dieses ältere Ergebnis lässt sich nicht genau nachrechnen, seine Einstellungen wurden damals nicht gespeichert. Bei neuen Ergebnissen geht es.");
-            fonds = (JsonObject)r["fonds"]!.DeepClone();
-        }
+        fonds ??= (JsonObject)(await NachrechnenAsync(nutzer, z, lauf, "fonds", ende))["fonds"]!.DeepClone();
         fonds["notiz"] = $"Aus dem Marathon, {(z.Tief ? "Tiefentraining" : "Kauftraining")}, Seed {z.Seed}. Gab es mehrere Versuche, war es der beste davon, da kann Glück dabei sein.";
         return await spiel.FondsAsync(nutzer, fonds);
     }
@@ -246,6 +289,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             Zeilen(nutzer).Clear();
             File.Delete(ZeilenDatei(nutzer));
             File.Delete(FondsDatei(nutzer));
+            if (Directory.Exists(BildOrdner(nutzer))) Directory.Delete(BildOrdner(nutzer), recursive: true);
         }
         return new { ok = true };
     }
@@ -464,6 +508,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                     var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
                         (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value);
                     Merken(lauf.Nutzer, neu, r["fonds"]);
+                    BildSichern(lauf.Nutzer, neu, r["diagramm"]);
                     if (eigene) lock (_schloss) { fertig.Add(new(neu.Versuch, neu.Weite, neu.Seed, z.Unterschied)); Sichern(); }
                 });
                 lock (_schloss) { lauf.Halbe.Remove(halb); Sichern(); }

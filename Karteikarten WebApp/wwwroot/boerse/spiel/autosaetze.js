@@ -289,7 +289,7 @@
           A.ergebnisse.push(e);
           if (!paket) {
             if (e.r) { A.ergebnis = e.r; zeigen(e.r); } else $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.fehler)}</p></div>`;
-            if (live) $('#asPaket').innerHTML = meisterZeigen(e);
+            if (live) { $('#asPaket').innerHTML = meisterZeigen(e); window.handelsbild.zeigen($('#asBild-meister'), e.m?.diagramm); }
           }
         } catch (e) { A.ergebnisse.push({ ...p, fehler: e.message }); }
       }
@@ -322,6 +322,7 @@
         ${karte('Größter Rückschlag', `${p1(m.rueckschlag)} %`, 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(m.handel), `Gebühren ${p1(m.gebuehren)} %`)}</div>
       ${m.handel ? '' : `<p class="muted">${ohneHandel}</p>`}
+      ${window.handelsbild.platz(m.diagramm, 'asBild-meister')}
       <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen.</small></div>`;
   }
 
@@ -383,6 +384,7 @@
         ${karte('Handel', nf(0).format(v.pruefHandel), 'Käufe und Verkäufe')}
       </div>
       ${v.pruefHandel ? '' : `<p class="muted" style="margin:8px 0 0">${ohneHandel}</p>`}
+      ${window.handelsbild.platz(v.diagramm, 'asBild-' + id)}
       <h4 class="probe-h3">Lernteil – hier wurde ausgesucht</h4>
       <div class="probe-karten">
         ${geldKarten(start, v.lernErtrag, r.haltenLern, w)}
@@ -464,6 +466,7 @@
         Die ehrliche Zahl steht oben bei den Vorlagen unter „Prüfteil“.</small>
     </div>`;
 
+    for (const [id, v] of [['empfohlen', e.empfohlen], ['beste', e.besteErtrag], ['ruhig', e.ruhigste]]) window.handelsbild.zeigen($('#asBild-' + id), v?.diagramm, { waehrung: r.waehrung });
     $$('#asErgebnis [data-as-agent]').forEach(b => b.onclick = () => anlegen(b.dataset.asAgent));
     $('#asErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

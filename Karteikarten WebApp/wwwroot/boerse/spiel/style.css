@@ -494,3 +494,13 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .li-treffer button:hover, .li-treffer button:focus-visible { background: var(--panel2); }
 .li-treffer > small { display: block; padding: 8px 10px; }
 .li-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 8px; }
+
+/* Kursdiagramm mit Kauf- und Verkaufslinien (handelsbild.js) */
+.hb-leiste { justify-content: flex-start !important; flex-wrap: wrap; gap: 6px !important; margin: 0 0 8px !important; align-items: center; }
+.hb-leiste select { width: auto !important; max-width: 100%; }
+.hb-bild { height: 400px; position: relative; }
+.hb-info { min-height: 2.8em; margin: 8px 0 4px; }
+.hb-strich { display: inline-block; width: 3px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--red); }
+.hb-strich.gruen { background: var(--green); }
+.modal:has(.hb) { width: 1100px; }
+@media (max-width: 560px) { .hb-bild { height: 320px; } }

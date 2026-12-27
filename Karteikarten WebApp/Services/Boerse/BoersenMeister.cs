@@ -612,7 +612,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         var (r, name, titel, seed) = await RechnenAsync(nutzer, d, BoersenKurse.SymbolPruefen(T("symbol")), zeit.Jahre, zeit.Zurueck, ende);
         var p = r["fonds"]!["pruefung"]!;
         return new { von = (double)r["fonds"]!["von"]!, bis = (double)r["fonds"]!["bis"]!, meister = titel > 0 ? $"Meister von {name}" : $"Ausgangseinstellung von {name}", seed, pruef = (double)p["ertrag"]!, halten = (double)p["haltenErtrag"]!, handel = (int)p["kaeufe"]! + (int)p["verkaeufe"]!,
-            rueckschlag = (double)p["rueckschlag"]!, gebuehren = (double)p["gebuehrenAnteil"]! };
+            rueckschlag = (double)p["rueckschlag"]!, gebuehren = (double)p["gebuehrenAnteil"]!, diagramm = r["diagramm"], grundstock = r["grundstock"] };
     }
 
     /// <summary>Eine Aktie einmal mit dem jetzigen Meister der genannten Arena; jahre 0 = die Länge der Arena.</summary>

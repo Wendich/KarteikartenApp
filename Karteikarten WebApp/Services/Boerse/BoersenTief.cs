@@ -222,7 +222,7 @@ internal static class BoersenTief
             var uhr = Stopwatch.StartNew();
             var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
             var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
-            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!) }, JsonSerializerOptions.Web));
+            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
             zahl++;
         }
         await Rechnen("normal", Weiten[0], seed, kurz);
@@ -240,7 +240,7 @@ internal static class BoersenTief
         BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
         d.Remove("bisTs");
         var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
-        return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!) };
+        return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"], grundstock = roh["training"]!["grundstock"] is not null };
     }
 
     /// <summary>Eine Aktie mit dem Meister aus dem Live-Modus, fertig für einen Fonds.</summary>
@@ -250,7 +250,8 @@ internal static class BoersenTief
         var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d["meister"]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
         An = tief;
         object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
-        return new { fonds = FondsDaten(JsonSerializer.SerializeToNode(roh, JsonSerializerOptions.Web)!["training"]!) };
+        var t = JsonSerializer.SerializeToNode(roh, JsonSerializerOptions.Web)!["training"]!;
+        return new { fonds = FondsDaten(t), diagramm = t["diagramm"], grundstock = t["grundstock"] is not null };
     }
 
     /// <summary>Was ein Fonds von einem Training wissen muss. Dieselben Felder trägt fondsAufheben in training.js zusammen, bitte beide

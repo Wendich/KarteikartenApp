@@ -1188,6 +1188,10 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **Kursdiagramm mit Verkaufslinien** (Können `handelsbild`): `BoersenHandelsBuch.cs` schreibt beim Sieger jeden Kauf und Verkauf mit
+  (`diagramm` in der Antwort von Einzeltraining, Korb, „Auf Zeitspanne prüfen“ und Live-Prüfung), `handelsbild.js` zeichnet es mit
+  TradingView Lightweight Charts (`wwwroot/lib/lightweight-charts`, Apache 2.0; Hinweis und Link müssen bleiben). Nie in der Suche
+  mitschreiben. Der Marathon hebt die neuesten 3000 Bilder gepackt auf (`<nutzer>-bilder/`), ältere rechnet `/marathon/diagramm` nach.
 - **„In Live verbessern“** im Verlauf beider Trainer: `inLive` in training.js → `liveAktie` in live.js → `BoersenMeister.AusErgebnis` (rundet auf die Werte der Schrauben). Mehrere angehakte Zeilen oder ein Korb
   werden eine Gruppe „aktie:A,B,C“ (`alleInLive` → `liveAktien`, Server `BoersenMeister.Aktien`, höchstens 30): ein Lauf, aber je Aktie eine eigene Arena mit eigenem Meister (`Teile`).
 - **„Zum Ende kommen“**: `BoersenTief.BeendenAsync` → `BoersenFortschritt.SollEnden`; die Suche hört nach der laufenden Runde auf, der Prüfteil wird normal gerechnet.

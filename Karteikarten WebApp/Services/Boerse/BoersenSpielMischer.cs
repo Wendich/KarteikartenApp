@@ -216,7 +216,7 @@ public sealed partial class BoersenSpiel
     /// einem Kursrückgang, sondern sobald die Zuversicht <c>p.Schwelle</c> erreicht.
     /// </param>
     private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null)
+        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null, BoersenHandelsBuch? buch = null)
     {
         var geld = start;
         double menge = 0, kosten = 0;
@@ -248,6 +248,7 @@ public sealed partial class BoersenSpiel
                     var teil = menge * BoersenStufen.Anteil(menge, p.VerkaufAnteil, kurs, einsatz) / 100.0;
                     if (menge - teil <= Eps) teil = menge;
                     var brutto = teil * kurs;
+                    buch?.Verkauf(0, i, kurs, brutto, teil / menge * 100, grund == 1 ? "Gewinnziel" : grund == 2 ? "Verlustgrenze" : "Schnellverkauf");
                     geld += brutto - Gebuehr(s, brutto);
                     kosten -= kosten * Math.Min(1, teil / menge);
                     var vorher = menge;
@@ -285,6 +286,7 @@ public sealed partial class BoersenSpiel
                         menge += stueck;
                         kosten += brutto + gebuehr;
                         letzterKauf = kurs;
+                        buch?.Kauf(0, i, kurs, brutto);
                         stufe++; kaeufe++;
                         if (kosten > maxImMarkt) maxImMarkt = kosten;
                     }
@@ -444,10 +446,12 @@ public sealed partial class BoersenSpiel
         object Vorlage(MischPunkt pk, string warum)
         {
             var plan = gewaehltesRaster.Plan(pk.Nummer);
-            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch);
-            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ, hoch: hoch);
+            var buch = new BoersenHandelsBuch();
+            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch, buch: buch);
+            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ, hoch: hoch, buch: buch);
             return new
             {
+                diagramm = buch.Zeigen([("", "", kerzen)], beginn, grenze),
                 warum,
                 saetze = MischSaetze(plan),
                 stufen = plan.Stufen,

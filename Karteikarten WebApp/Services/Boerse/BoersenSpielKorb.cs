@@ -859,7 +859,7 @@ public sealed partial class BoersenSpiel
 
     private static BoersenKorbLauf.KorbLauf KorbSpielen(KorbGrundlage g, TrainingStellung e,
         BoersenKorbLauf.KorbPapier[] papiere, BoersenKorbLauf.KorbStrategie strategie, int von, int bis, bool kurve,
-        KorbFein? fein = null, bool mitGrundstock = false) =>
+        KorbFein? fein = null, bool mitGrundstock = false, BoersenHandelsBuch? buch = null) =>
         BoersenKorbLauf.Spielen(b => Gebuehr(g.S, b), papiere, von, bis, strategie,
             g.LernerStart, g.Gesamt * (fein?.Faktor ?? 1),
             fein?.Stufen ?? e.Stufen, fein?.Verlust ?? e.Verlust, fein?.VerkaufAnteil ?? e.VerkaufAnteil, kurve,
@@ -870,7 +870,7 @@ public sealed partial class BoersenSpiel
             fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0,
             fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false,
             mitGrundstock ? g.Start - g.LernerStart : 0,
-            fein is { KaufSatz.Length: > 0 } ks ? [.. papiere.Select(p => g.Saetze(p).Fuer(ks.KaufSatz)!)] : null, BoersenKaufSatz.Nur(fein?.KaufSatz ?? ""));
+            fein is { KaufSatz.Length: > 0 } ks ? [.. papiere.Select(p => g.Saetze(p).Fuer(ks.KaufSatz)!)] : null, BoersenKaufSatz.Nur(fein?.KaufSatz ?? ""), buch);
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -971,12 +971,13 @@ public sealed partial class BoersenSpiel
 
         // Gesucht wurde nur mit dem Geld des Lerners. Das Ergebnis zählt den Grundstock mit.
         var lernerStart = g.LernerStart;
-        var lern = KorbSpielen(g, e, papiere, strategien[besteStrat], beginn, grenze, kurve: false, fein, mitGrundstock: true);
+        var buch = new BoersenHandelsBuch();
+        var lern = KorbSpielen(g, e, papiere, strategien[besteStrat], beginn, grenze, kurve: false, fein, mitGrundstock: true, buch);
 
         // Erst jetzt wird über den Prüfteil weitergelernt – nur für die gewählten Gedächtnisse.
         Parallel.For(0, papiere.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, p =>
             papiere[p].Modelle = g.TabellenBisEnde(p, papiere[p].Q, teilEinsatz, fein.RasterWeite));
-        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein, mitGrundstock: true);
+        var pruef = KorbSpielen(g, e, papiere, strategien[besteStrat], grenze, achse.Length, kurve: true, fein, mitGrundstock: true, buch);
 
         static double Proz(double wert, double basis) => basis > 0 ? (wert / basis - 1) * 100 : 0;
         var lernErtrag = Proz(lern.Endwert, start);
@@ -1342,6 +1343,7 @@ public sealed partial class BoersenSpiel
                     ? Math.Round(100.0 * (pruef.Kaeufe + pruef.Verkaeufe) / pruef.Takte, 1) : 0,
             },
             punkte = pruef.Punkte,
+            diagramm = buch.Zeigen([.. papiere.Select(x => (x.Symbol, x.Name, (IReadOnlyList<Kerze>)x.Kerzen))], beginn, grenze),
             warnung,
         };
     }

@@ -234,7 +234,7 @@
         ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${x.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${proz(x.meister)}${handel(x.handelMeister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}${handel(x.handelGegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
           <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td>
-          <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button>${einzeln(a) ? '' : fondsKnopf(a, papier(a, x))}</td></tr>`).join('')}</table></div>`;
+          <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button>${kann('handelsbild') ? ` <button type="button" class="btn ghost small" data-li-bild="${i}" title="Rechnet die Aktie mit dem jetzigen Meister und zeigt, wann wie viel verkauft wurde">Diagramm</button>` : ''}${einzeln(a) ? '' : fondsKnopf(a, papier(a, x))}</td></tr>`).join('')}</table></div>`;
     };
     const duelle = () => {
       const z = alle('verlauf');
@@ -275,6 +275,11 @@
     ziel().querySelectorAll('[data-li-positiv]').forEach(b => b.onclick = () => ordnen({ positiv: !ord.positiv }));
     const zeilen = gezeigt;
     ziel().querySelectorAll('[data-li-pruef]').forEach(b => b.onclick = () => { const { a, x } = zeilen[+b.dataset.liPruef]; pruefen(a, [papier(a, x)], zeitspanne(a, x)); });
+    ziel().querySelectorAll('[data-li-bild]').forEach(b => b.onclick = () => {
+      const { a, x } = zeilen[+b.dataset.liBild], p = papier(a, x), t = zeitspanne(a, x), tag = ts => new Date(ts * 1000).toISOString().slice(0, 10);
+      window.handelsbild.fenster(p.name, () => api.post('/api/live/pruefen', { symbol: p.symbol, liste: a.liste, takt: a.takt, zeit: a.zeit || '', spanne: t.bis ? `${tag(t.von)}_${tag(t.bis)}` : String(t.jahre) }),
+        r => `${esc(r.meister)}, neu gerechnet mit anderem Zufallsstart: ${proz(r.pruef)} im Prüfteil, nur halten ${proz(r.halten)}. Die Zahl kann darum von der Zeile im Verlauf abweichen.`);
+    });
     if ($('#liPaket')) $('#liPaket').onclick = () => { const p = paket(zeilen); if (p) pruefen(p.a, p.papiere, p.zeit); };
     ziel().querySelectorAll('[data-li]').forEach(s => s.onchange = () => {
       wahl[s.dataset.li] = s.value;

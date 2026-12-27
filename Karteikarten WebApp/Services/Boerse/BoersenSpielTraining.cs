@@ -157,7 +157,9 @@ public sealed partial class BoersenSpiel
         // anteile: welcher Teil des Werts nach jedem Takt im Markt steht, für den Zufalls-Gegenspieler.
         double[]? anteile = null,
         // satzTrifft: der Kaufsatz neben dem Lerner, je Takt; satzNur: als Bedingung statt als zusätzlicher Grund (BoersenKaufSatz).
-        bool[]? satzTrifft = null, bool satzNur = false)
+        bool[]? satzTrifft = null, bool satzNur = false,
+        // buch: schreibt jeden Handel mit, nur für den Sieger (BoersenHandelsBuch).
+        BoersenHandelsBuch? buch = null)
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
@@ -233,13 +235,13 @@ public sealed partial class BoersenSpiel
             if (menge > Eps && gewinnPct > 0 && i - letzterKauf >= mindestHalten
                 && kurs >= kosten / menge * (1 + gewinnPct / 100))
             {
-                Verkaufen(gewinnAnteil);
+                Verkaufen(gewinnAnteil, "Gewinnmitnahme");
                 mitnahmen++;
             }
             if (menge > Eps && verlustPct > 0
                 && kurs <= (nachgezogen ? hoechst : kosten / menge) * (1 - verlustPct / 100))
             {
-                Verkaufen(100);
+                Verkaufen(100, "Notbremse");
                 notbremsen++;
             }
             else if (modell is not null)
@@ -262,7 +264,7 @@ public sealed partial class BoersenSpiel
                 // im selben Takt verkauft und wieder gekauft wird.
                 if (sturm && (sturmRaus || gesperrt && BoersenVersuch.Raus) && haelt && i - letzterKauf >= mindestHalten)
                 {
-                    Verkaufen(100);
+                    Verkaufen(100, "Sturmwarnung");
                     sturmAusstiege++;
                     haelt = menge > Eps;
                 }
@@ -309,6 +311,7 @@ public sealed partial class BoersenSpiel
                             // Erste Stufe einer neuen Lage: Hier beginnt eine Marktzeit-Spanne.
                             if (spannen is not null && stufe == 0) spanneAb = i;
                             stufe++; kaeufe++; letzterKauf = i;
+                            buch?.Kauf(0, i, kurs, brutto);
                             // Erster Kauf nach einem Ausstieg: nachsehen, wie es weiterging.
                             if (letzterAusstieg >= 0)
                             {
@@ -334,7 +337,7 @@ public sealed partial class BoersenSpiel
                     // Runden selbst. Die Notbremse hält sie NICHT auf: Ein Schutz, der auf einen
                     // Termin wartet, ist kein Schutz.
                     else if (aktion == 2 && haelt && i - letzterKauf >= mindestHalten)
-                        Verkaufen(verkaufNachKurs ? BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(kerzen, i)) : verkaufAnteil);
+                        Verkaufen(verkaufNachKurs ? BoersenStufen.VerkaufAnteil(stufenProfil, verkaufAnteil, BoersenStufen.Abstand(kerzen, i)) : verkaufAnteil, "Lerner");
                 }
             }
 
@@ -347,10 +350,11 @@ public sealed partial class BoersenSpiel
 
             // Verkauf nach dem eingestellten Anteil. Bleibt nur ein Krümel übrig, ist die Runde
             // trotzdem zu Ende – genau wie im echten Agenten.
-            void Verkaufen(double anteil)
+            void Verkaufen(double anteil, string warum)
             {
                 var teil = menge * BoersenStufen.Anteil(menge, anteil, kurs, einsatz) / 100.0;
                 var bruttoV = teil * kurs;
+                buch?.Verkauf(0, i, kurs, bruttoV, teil / menge * 100, warum);
                 var gebuehrV = geb(bruttoV);
                 gebuehren += gebuehrV;
                 geld += bruttoV - gebuehrV;
@@ -2130,6 +2134,7 @@ public sealed partial class BoersenSpiel
         var pruefSpannen = new List<(int Ein, int Aus)>();
         var pruefVerlauf = new List<(int Takt, double Wert)>();
         var pruefAnteile = new double[kerzen.Count - grenze];
+        var buch = new BoersenHandelsBuch();
         // Die Tabellen EINMAL lernen und an alle Prüfläufe weiterreichen. Ohne das lernte jeder der
         // dreizehn Läufe der Gebühren-Schmerzgrenze sie neu – dreizehnmal dasselbe Ergebnis, denn
         // das Lernen hat einen festen Startwert (BoersenQAgent, Random(12345)), aber auch
@@ -2142,7 +2147,7 @@ public sealed partial class BoersenSpiel
             // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
             pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
-            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile, satzTrifft: satzAn, satzNur: satzNur);
+            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile, satzTrifft: satzAn, satzNur: satzNur, buch: buch);
 
         // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
         var zufall = ZufallsVergleich(kerzen, grenze, kerzen.Count, start, pruefAnteile, pruefSpannen, pruef.Gebuehren, pruef.Endwert);
@@ -2214,11 +2219,10 @@ public sealed partial class BoersenSpiel
                 rueck, kauft ? gebuehr : 0, kern);
         }
         var lernVerlauf = new List<(int Takt, double Wert)>();
-        // Der Sieger noch einmal über den Lernteil, nur um den Verlauf mitzuschreiben.
-        if (mitKern)
-            TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "",
+        // Der Sieger noch einmal über den Lernteil, nur um Verlauf und Handel mitzuschreiben.
+        TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "",
                 takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, g.Tabellen(gewaehlt, einsatz, rasterWeite),
-                bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, verlauf: lernVerlauf, satzTrifft: satzAn, satzNur: satzNur);
+                bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, verlauf: lernVerlauf, satzTrifft: satzAn, satzNur: satzNur, buch: buch);
         var lernGanz = mitKern ? MitGrundstock(beste.Lauf, lernVerlauf, beginn, grenze)
             : (beste.Lauf.Endwert, beste.Lauf.Halten, beste.Lauf.Rueckschlag, 0, 0);
         var pruefGanz = mitKern ? MitGrundstock(pruef, pruefVerlauf, grenze, kerzen.Count)
@@ -2290,6 +2294,7 @@ public sealed partial class BoersenSpiel
             bis = kerzen[^1].Ts,
             takteLernen = grenze - beginn,
             taktePruefen = kerzen.Count - grenze,
+            diagramm = buch.Zeigen([(sym, meta.Name ?? sym, kerzen)], beginn, grenze),
             start = g.StartGanz,
             grundstock = !mitKern ? null : new
             {

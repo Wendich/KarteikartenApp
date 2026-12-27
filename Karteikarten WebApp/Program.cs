@@ -1734,6 +1734,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stoppen(n))));
     boerse.MapPost("/marathon/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseLang(c, async n => await m.AlsFondsAsync(n, await BoerseDaten(c), c.RequestAborted)));
+    boerse.MapPost("/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
+        BoerseLang(c, async n => await m.DiagrammAsync(n, await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/marathon/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Leeren(n))));
     // ── Live: Meister gegen Herausforderer, bis zum Abbrechen (BoersenMeister.cs) ──
