@@ -2884,14 +2884,15 @@
     const x = e.papiere[n], w = fuerLive(e);
     liveSeite().liveAktie(x.symbol, x.name || x.symbol, w.takt, e.jahre, w.werte, `${TRAINING}, ${dt(e.ts)}, Prüfteil ${proz(e.pruef.ertrag)}`);
   }
-  /// Mehrere Zeilen auf einmal: alle Aktien zusammen, jede Einstellung wird ein Herausforderer. Live rechnet nur in einem Takt, es gilt der häufigste.
+  /// Mehrere Zeilen auf einmal: alle Aktien in einem Lauf, jede behält ihre eigene Einstellung. Live rechnet nur in einem Takt, es gilt der häufigste.
   function alleInLive(zeilen) {
     const papiere = [...new Map(zeilen.flatMap(e => e.papiere).map(x => [x.symbol, x])).values()];
     if (papiere.length > 30) { toast('Zu viele Aktien', `Gemeinsam gehen höchstens 30, gewählt sind ${papiere.length}.`, 'err'); return; }
     const w = zeilen.map(e => ({ e, ...fuerLive(e) }));
     const haeufigster = l => [...l.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0];
     const takt = haeufigster(w.map(x => x.takt)), jahre = haeufigster(w.filter(x => x.takt === takt).map(x => x.e.jahre));
-    const werte = [...new Map(w.map(x => [JSON.stringify(x.werte), x.werte])).values()].slice(0, 30);
+    // Jedes Ergebnis tritt nur bei seinen eigenen Aktien an.
+    const werte = w.map(x => ({ ...x.werte, symbole: x.e.papiere.map(p => p.symbol) }));
     liveSeite().liveAktien(papiere, takt, jahre, werte, zeilen.length === 1 ? `${TRAINING}, Korb vom ${dt(zeilen[0].ts)}, Prüfteil ${proz(zeilen[0].pruef.ertrag)}` : `${zeilen.length} Ergebnisse aus dem ${TRAINING}`);
     if (new Set(w.map(x => `${x.takt}|${x.e.jahre}`)).size > 1) toast('Verschiedene Takte oder Zeitspannen', 'Live rechnet alle Aktien gleich. Übernommen wurde, was am häufigsten vorkam.', 'info');
   }

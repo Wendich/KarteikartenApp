@@ -103,6 +103,7 @@
     if (l?.aktiv) return `<div class="panel"><div class="panel-head"><h2><i class="li-punkt"></i>Live</h2>
         <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.instanzen} Instanzen</span></div>
       ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
+      ${l.hinweis ? `<p class="muted">${esc(l.hinweis)}</p>` : ''}
       <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button></div></div>`;
     const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
     const nebenbei = st.arenen.some(a => a.laufend.length);
@@ -110,7 +111,7 @@
       ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
         ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
         Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
-        ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien suchen <b>einen gemeinsamen Meister</b>. Von jeder treten verschiedene Abschnitte ihres Kursverlaufs an, der neueste bleibt nur zur Kontrolle.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
+        ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
       <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`])])}
         ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
         ${feld('takt', 'Takt', istAktie() ? window.bhTakt.liste().filter(x => aktieBis(x[0])) : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ...window.bhTakt.liste()])}
@@ -126,7 +127,7 @@
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
-      ${ergebnis() ? `<p>${[].concat(ergebnis().werte).length > 1 ? 'Als erste Herausforderer treten nacheinander an' : 'Als erster Herausforderer tritt an'}: <b>${esc(ergebnis().woher)}</b>. Wer den Meister klar schlägt, wird neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : ''}
+      ${ergebnis() ? `<p>${aktienZahl() > 1 ? 'Als erste Herausforderer treten an, jedes Ergebnis bei seiner Aktie' : [].concat(ergebnis().werte).length > 1 ? 'Als erste Herausforderer treten nacheinander an' : 'Als erster Herausforderer tritt an'}: <b>${esc(ergebnis().woher)}</b>. Wer den Meister klar schlägt, wird neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : ''}
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
   }
 
@@ -154,6 +155,21 @@
         <small class="muted">${d.endkampf ? `Auf dem Weg zum Titel: ${nf(0).format(weg)} %. Entschieden wird nach ${(d.staende || [60, 100, 150]).join(', ').replace(/, (\d+)$/, ' oder $1')} Rechnungen.` : `Nach ${d.vorkampf || st.vorkampf} ${a.aktie ? 'Abschnitten' : 'Aktien'} geht es bei einem Vorsprung in den Endkampf mit anderen ${a.aktie ? 'Abschnitten' : 'Aktien'}.`}</small>` : ''}</div>`;
   }
 
+  /// Mehrere Aktien: eine Zeile je Aktie, die Einzelheiten auf Knopfdruck.
+  const offeneAktien = new Set();
+  const arenaId = a => `${a.liste}|${a.takt}`;
+  function gruppe() {
+    return `<div class="panel"><div class="panel-head"><h2>Jede Aktie mit eigener Einstellung</h2><span class="muted">${[...new Set(st.arenen.map(a => esc(a.taktName)))].join(', ')}${st.arenen[0].zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''}</span></div>
+      <div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th>Ihr Meister</th><th class="r">Abstand zum Halten</th><th class="r">Kontrolle gegen Halten</th><th>Herausforderer</th><th></th></tr>
+      ${st.arenen.map((a, i) => { const d = a.duell, k = a.kontrolle, um = k ? k.meister - k.halten : 0; return `<tr><td>${kursLink(a.liste.slice(6), a.listenName)}<br><span class="muted">${esc(a.liste.slice(6))}${st.arenen.some(b => b.takt !== a.takt) ? ` · ${esc(a.taktName)}` : ''}</span></td>
+        <td style="white-space:normal">${aenderung(a.meister)}${a.titel ? `<br><small class="muted">${nf(0).format(a.titel)}. Titelwechsel</small>` : ''}</td>
+        <td class="r ${klasse(a.abstand.mittel)}">${a.abstand.zahl ? `<b>${proz(a.abstand.mittel)}</b><br><small class="muted">${nf(0).format(a.abstand.zahl)} Rechnungen</small>` : '–'}</td>
+        <td class="r ${klasse(um)}">${k ? proz(um) : '–'}</td>
+        <td>${d ? `Nr. ${nf(0).format(d.nr)}, ${d.endkampf ? 'Endkampf' : 'Vorkampf'}<br><small class="muted">${d.paare} von ${d.ziel}${d.paare ? ` · Vorsprung ${proz(d.vorsprung)}` : ''}${a.wartend ? ` · danach noch ${a.wartend} übernommen` : ''}</small>` : '–'}</td>
+        <td class="r"><button type="button" class="btn ghost small" data-li-auf="${i}">${offeneAktien.has(arenaId(a)) ? 'Zuklappen' : 'Ansehen'}</button></td></tr>`; }).join('')}</table></div></div>
+      ${st.arenen.filter(a => offeneAktien.has(arenaId(a))).map(arena).join('')}`;
+  }
+
   /// Alles, was gerechnet wurde, über alle gezeigten Takte: entschiedene Duelle oder jeder einzelne Vergleich.
   let ansicht = 'vergleiche';
   // Wie im Kauftraining. Geordnet wird auf dem Server über alles Gespeicherte; hier nur noch über die Takte hinweg.
@@ -171,8 +187,11 @@
   }
   const pruefen = (a, papiere, zeit) => window.zeitspannePruefen({ papiere, ...zeit, takt: a.takt, taktName: a.taktName, woher: 'aus dem Live', live: { liste: a.liste, takt: a.takt, zeit: a.zeit || '', name: `${a.listenName}, ${a.taktName}` } });
   const handel = n => (n >= 0 ? `<br><small class="muted">${n ? `${nf(0).format(n)} Handel` : 'kein Handel'}</small>` : '');
-  const einzeln = a => a.aktie && !a.liste.includes(',');
-  const papier = (a, x) => { const symbol = x.symbol.split('@')[0]; return { symbol, name: einzeln(a) ? a.listenName : a.aktie ? a.namen?.[symbol] || symbol : x.name }; };
+  /// Mehrere einzelne Aktien, jede mit eigenem Meister
+  const istGruppe = () => new Set(st.arenen.map(a => a.liste)).size > 1 && st.arenen.every(a => a.aktie);
+  const einzeln = a => a.aktie && !istGruppe();
+  const zeilenName = (a, x) => (a.aktie ? `${istGruppe() ? `<b>${esc(a.listenName)}</b><br>` : ''}${esc(x.name)}` : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`);
+  const papier = (a, x) => { const symbol = x.symbol.split('@')[0]; return { symbol, name: a.aktie ? a.listenName : x.name }; };
   /// Die obersten Aktien der gezeigten Reihenfolge als Paket. Ein Paket hat nur einen Takt und einen Zeitraum.
   function paket(z) {
     const a = z[0]?.a;
@@ -196,7 +215,7 @@
   }
   function verlauf() {
     if (!st.arenen.length) return '';
-    const mehrere = st.arenen.length > 1, takt = a => (mehrere ? `<br><span class="muted">${esc(a.taktName)}</span>` : '');
+    const mehrere = new Set(st.arenen.map(a => a.takt)).size > 1, takt = a => (mehrere ? `<br><span class="muted">${esc(a.taktName)}</span>` : '');
     const rang = was => (ord.nach === 'neu' ? q => q.x.ts : was === 'verlauf' ? q => q.x.vorsprung : ord.nach === 'pruef' ? q => wert(q.x) : q => wert(q.x) - q.x.halten);
     const alle = was => st.arenen.flatMap(a => a[was].map(x => ({ a, x }))).filter(q => !ord.positiv || (was === 'verlauf' ? q.x.vorsprung : wert(q.x)) > 0)
       .sort((p, q) => rang(was)(q) - rang(was)(p)).slice(0, 100);
@@ -208,11 +227,11 @@
         : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th>Stand</th><th></th></tr>
         ${l.map(({ a, x }) => {
           const halb = x.meister != null, p = Math.max(0, Math.min(100, x.stand?.prozent || 0));
-          return `<tr class="fonds-unter"><td class="muted">seit ${dauer(st.jetzt - x.seit)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${a.duell?.nr || '–'}</td>
+          return `<tr class="fonds-unter"><td class="muted">seit ${dauer(st.jetzt - x.seit)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${a.duell?.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${halb ? proz(x.meister) : `${nf(0).format(p)} %<br><small class="muted">rechnet</small>`}</td><td class="r">${halb ? `${nf(0).format(p)} %<br><small class="muted">rechnet</small>` : '<span class="muted">wartet</span>'}</td>
           <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td></td></tr>`;
         }).join('')}
-        ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${x.nr || '–'}</td>
+        ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${x.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${proz(x.meister)}${handel(x.handelMeister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}${handel(x.handelGegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
           <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td>
           <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button>${einzeln(a) ? '' : fondsKnopf(a, papier(a, x))}</td></tr>`).join('')}</table></div>`;
@@ -221,7 +240,7 @@
       const z = alle('verlauf');
       return !z.length ? `<p class="muted">${ord.positiv && st.arenen.some(a => a.duelle) ? 'Kein Herausforderer lag vorn.' : 'Noch kein Duell entschieden. Das erste steht hier, sobald der Vorkampf vorbei ist.'}</p>`
         : `<div class="table-wrap"><table class="tbl"><tr><th>Entschieden</th><th class="r">Duell</th><th>Was der Herausforderer anders machte</th><th class="r">Vergleiche</th><th class="r">Vorsprung</th><th>Ergebnis</th></tr>
-        ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td class="r">${x.nr}</td><td style="white-space:normal">${aenderung(x.gegner)}</td><td class="r">${x.paare}</td>
+        ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}${istGruppe() ? `<br><b>${esc(a.listenName)}</b>` : ''}</td><td class="r">${x.nr}</td><td style="white-space:normal">${aenderung(x.gegner)}</td><td class="r">${x.paare}</td>
           <td class="r ${klasse(x.vorsprung)}">${proz(x.vorsprung)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span></td>
           <td>${x.sieg ? '<b class="pos">neuer Meister</b>' : x.endkampf ? 'im Endkampf verloren' : 'im Vorkampf verloren'}</td></tr>`).join('')}</table></div>`;
     };
@@ -246,8 +265,9 @@
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    ziel().innerHTML = `${kopf()}${st.arenen.map(arena).join('')}${verlauf()}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
+    ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
       ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
+    ziel().querySelectorAll('[data-li-auf]').forEach(b => b.onclick = () => { const id = arenaId(st.arenen[+b.dataset.liAuf]); if (!offeneAktien.delete(id)) offeneAktien.add(id); zeichnen(); });
     ziel().querySelectorAll('[data-li-ansicht]').forEach(b => b.onclick = () => { ansicht = b.dataset.liAnsicht; zeichnen(); });
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-live-ordnung', JSON.stringify(ord)); } catch { /* voll */ } zeichnen(); holen(); };
     ziel().querySelectorAll('[data-li-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.liOrd }));
@@ -316,7 +336,7 @@
   const spanne = jahre => (+jahre > 0 ? String(+jahre) : '');
   /// Mit ergebnis (aus dem Verlauf der beiden Trainer) tritt dessen Einstellung beim nächsten Start als erster Herausforderer an.
   window.liveAktie = (symbol, name, takt, jahre, ergebnis, woher) => window.liveAktien([{ symbol, name }], takt, jahre, ergebnis ? [ergebnis] : null, woher);
-  /// Mehrere Aktien als eine Gruppe mit gemeinsamem Meister. Geordnet wie auf dem Server (BoersenMeister.Aktien), sonst fände die Seite deren Meister nicht.
+  /// Mehrere Aktien in einem Lauf, jede mit eigenem Meister. Geordnet wie auf dem Server (BoersenMeister.Aktien), sonst fände die Seite die Gruppe nicht.
   window.liveAktien = (papiere, takt, jahre, ergebnis, woher) => {
     const namen = Object.fromEntries(papiere.map(x => [x.symbol, x.name || x.symbol])), kuerzel = Object.keys(namen).sort(), liste = 'aktie:' + kuerzel.join(',');
     const name = kuerzel.length <= 3 ? kuerzel.map(s => namen[s]).join(', ') : `${namen[kuerzel[0]]}, ${namen[kuerzel[1]]} und ${kuerzel.length - 2} weitere`;
