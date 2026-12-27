@@ -1171,7 +1171,7 @@ deployen, dann mergen.
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Massentest** (`BoersenMassentest.cs`, `massentest.js`, Können `massentest`, Routen `/massentest/*`, 27.12.2026): Durchlauf 0 = Kauf- und Tiefentraining je Aktie, danach je Durchlauf
   3 bis 16 Versuche rund um die beste Einstellung, dann eine Prüfung. Nach jedem zweiten und nach dem letzten rechnet die KI mit (`KiTeil`, `BoersenKi`), mit eigener Wertung.
-  Marathon, Massentest und Live teilen sich die 20 Plätze gerecht (`BoersenTief.PlatzNehmenAsync`): Wer am wenigsten rechnet, bekommt den nächsten freien. Trainings enden `Tage` vor `Lauf.Bis`, die Prüfung nimmt genau diese Tage (`MessPruefTage`): Das Verbessern darf sie nie sehen.
+  Marathon, Massentest und Live teilen sich die 40 Plätze (20 mal vier Kerne, jeder doppelt) gerecht (`BoersenTief.PlatzNehmenAsync`): Wer am wenigsten rechnet, bekommt den nächsten freien. Trainings enden `Tage` vor `Lauf.Bis`, die Prüfung nimmt genau diese Tage (`MessPruefTage`): Das Verbessern darf sie nie sehen.
   Je Lauf eine Datei in `~/.local/share/blueprinthub/massentest`. Jeder Lauf steht auch im Verlauf von „Auf Zeitspanne prüfen“ (`laufVerlauf.nachtragen`, Kennung `mt-…`).
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
   einem Neustart weiter. Eine Arena je Nutzer, Takt, Aktienliste und Zeitspanne (`ZeitLesen`: leer, „3“ Jahre oder „von_bis“; `/live/alsfonds` rechnet eine Aktie mit dem Meister als Fonds) (jeder Index ab 25 Aktien hat

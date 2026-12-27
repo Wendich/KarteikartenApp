@@ -159,10 +159,12 @@ public static class BoersenKnoepfe
         Aktie dazunehmen | Sucht eine Aktie und nimmt sie in die Auswahl.
         Auf welcher Zeitspanne prüfen | 30 Tage bis 2 Jahre, in Stunden-Takten höchstens 6 Monate. Das Verbessern benutzt diese Tage nie.
         Wie oft verbessern | 1 bis 100 Durchläufe.
-        Leistung | 20, 10 oder 4 Rechnungen zugleich. Laufen Live oder Marathon mit, bekommt jeder den gleichen Anteil.
+        Wie lange rechnen {Massentest} | Hört nach 1 Stunde bis 3 Tagen von selbst auf, auch wenn noch Durchläufe fehlen. „Weiter“ macht danach weiter.
+        Leistung | 40, 20 oder 8 Rechnungen zugleich. Laufen Live oder Marathon mit, bekommt jeder den gleichen Anteil.
         KI-Schätzungen | Rechnet nach jedem zweiten Durchlauf und am Ende auch mit der Aktien- oder Krypto-KI und zeigt sie in einer eigenen Spalte.
-        Anhalten / Weiter {Massentest} | Hält an und macht später an derselben Stelle weiter.
-        5 Durchläufe mehr | Verbessert einen fertigen Massentest weiter.
+        Anhalten / Weiter {Massentest} | Hält an und macht später an derselben Stelle weiter. In der Pause lassen sich Durchläufe, Leistung und KI ändern.
+        Weiter verbessern | Verbessert einen fertigen Massentest weiter, mit so vielen Durchläufen wie eingestellt.
+        Neuer Massentest | Öffnet das Formular mit der bisherigen Auswahl, für einen anderen Takt, eine andere Zeitspanne oder andere Aktien.
         Besser als Halten / Schlechter | Filtert die Liste. Oben steht immer die größte Differenz aus Wertsteigerung minus Halten.
         Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.
         # Live (live)

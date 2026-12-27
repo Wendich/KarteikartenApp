@@ -114,6 +114,10 @@ internal static class BoersenTief
     /// <para>Gemessen am 27.12.2026 auf CPU 2 (Aktien je Stunde): Kauf 2 × 24 Kerne 1469, 4 × 12 2511, 6 × 8 3391, 8 × 6 3995, 12 × 4 4797,
     /// 16 × 3 4665. Tief 2 × 24 1105, 6 × 8 2716, 12 × 4 4010. Viele kleine Rechnungen schlagen wenige große, weil jede
     /// Rechnung Strecken hat, die nur ein Kern abarbeiten kann.</para>
+    ///
+    /// <para>Seit dem Abend des 27.12.2026 gibt es jeden Platz zweimal. Jeder Kern kann zwei Aufgaben zugleich, eine Rechnung nutzt aber nur eine
+    /// (MischLast.Kerne in ArbeiterAsync). Gemessen auf 16 Kernen: 16 Rechnungen in 20,1 statt 31,2 Sekunden, 8 × 2 Kerne 22,7, die Ergebnisse
+    /// gleich. Der zweite Platz (Nummer + Hälfte) wird erst vergeben, wenn alle ersten besetzt sind.</para>
     /// </summary>
     public static readonly string[] MarathonPlaetze = PlaetzeBauen();
 
@@ -149,7 +153,8 @@ internal static class BoersenTief
         while (Schlange.Count > 0 && Belegt.Contains(false))
         {
             var x = Schlange.MinBy(x => Rechnet.GetValueOrDefault(x.Wer));   // bei Gleichstand, wer länger wartet
-            var platz = Enumerable.Range(0, Belegt.Length).Where(i => !Belegt[i]).MinBy(i => Math.Abs(i - x.Wunsch));
+            var halb = Belegt.Length / 2;
+            var platz = Enumerable.Range(0, Belegt.Length).Where(i => !Belegt[i]).OrderBy(i => Belegt[(i + halb) % Belegt.Length]).ThenBy(i => Math.Abs(i % halb - x.Wunsch % halb)).First();
             Schlange.Remove(x);
             Belegt[platz] = true;
             Rechnet[x.Wer] = Rechnet.GetValueOrDefault(x.Wer) + 1;
@@ -166,7 +171,8 @@ internal static class BoersenTief
                 // Beide Hälften eines Kerns gehören zusammen; jeder Kern steht dadurch genau einmal da.
                 .Select(x => File.ReadAllText($"/sys/devices/system/cpu/cpu{x}/topology/thread_siblings_list").Trim()).Distinct()
                 .Skip(frei).Chunk(KerneJePlatz).Where(x => x.Length == KerneJePlatz).Select(x => string.Join(',', x)).ToArray();
-            return [.. Knoten(KnotenDatei.Replace("node1", "node0"), KerneFuerWebsite), .. Knoten(KnotenDatei, 0)];
+            string[] einmal = [.. Knoten(KnotenDatei.Replace("node1", "node0"), KerneFuerWebsite), .. Knoten(KnotenDatei, 0)];
+            return [.. einmal, .. einmal];
         }
         catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { return []; }
     }

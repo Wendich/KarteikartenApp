@@ -86,6 +86,9 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     public sealed class Lauf
     {
         public bool MitKi { get; set; }
+        /// <summary>Höchstens so lange rechnen, 0 = bis alles fertig ist. „Schluss“ ist die Uhrzeit dazu und zählt ab „Start“ oder „Weiter“.</summary>
+        public double Stunden { get; set; }
+        public long Schluss { get; set; }
         public string Nutzer { get; set; } = "";
         public string Titel { get; set; } = "";
         public long Beginn { get; set; }
@@ -105,7 +108,10 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     }
     private sealed record Laufend(string Symbol, string Name, string Was, string Balken, long Seit);
 
-    public const int MaxWerte = 1000, MaxLaeufe = 20;
+    public const int MaxWerte = 1000, MaxLaeufe = 20, MaxRunden = 200;
+    private static int MaxInstanzen => Math.Max(1, BoersenTief.MarathonPlaetze.Length);
+    /// <summary>Bei wenigen Aktien mehr Versuche je Durchlauf, sonst stünden die meisten Instanzen still.</summary>
+    private static int Versuche(int instanzen, int aktien) => Math.Clamp(instanzen / aktien, 3, 16);
     /// <summary>Erst ab diesem Vorsprung (Prozentpunkte) löst ein Versuch die beste Einstellung ab.</summary>
     private const double Vorsprung = 0.5;
     /// <summary>Alle Kombinationen der KI-Schalter außer „beides aus“. Reihum, die mit dem Kursbild zuerst.</summary>
@@ -155,22 +161,24 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         {
             if (!_bereit) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
             FreiPruefen(nutzer);
-            var instanzen = (int)Math.Clamp(Z(d, "instanzen", 20), 1, 20);
+            var instanzen = (int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen);
             var neu = new Lauf
             {
                 Nutzer = nutzer, Titel = titel, Beginn = Math.Max(Jetzt, _laeufe.Select(x => x.Beginn + 1).DefaultIfEmpty().Max()), Takt = takt, Tage = tage, Jahre = takt.EndsWith('h') ? 1.5 : 5,
                 Bis = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds(), Runden = (int)Math.Clamp(Z(d, "runden", 5), 1, 100), Instanzen = instanzen,
-                // Bei wenigen Aktien mehr Versuche zugleich, sonst stünden die meisten Instanzen still.
-                JeRunde = Math.Clamp(instanzen / werte.Count, 3, 16), Seed = Random.Shared.Next(1, 100_000), Aktiv = true, MitKi = d["ki"] is not JsonValue ki || !ki.TryGetValue<bool>(out var an) || an,
+                JeRunde = Versuche(instanzen, werte.Count), Seed = Random.Shared.Next(1, 100_000), Aktiv = true, Stunden = Math.Clamp(Z(d, "stunden", 0), 0, 168), MitKi = d["ki"] is not JsonValue ki || !ki.TryGetValue<bool>(out var an) || an,
             };
             foreach (var (s, n) in werte)
                 neu.Werte.Add(new Wert { Symbol = s, Name = n, Offen = [new() { Seed = neu.Seed }, new() { Tief = true, Seed = neu.Seed }] });
+            neu.Schluss = SchlussVon(neu);
             _laeufe.Add(neu);
             foreach (var x in _laeufe.Where(x => x.Nutzer == nutzer && !x.Aktiv).OrderByDescending(x => x.Beginn).Skip(MaxLaeufe - 1).ToArray()) Entfernen(x);
             Los(neu);
             return new { ok = true, beginn = neu.Beginn };
         }
     }
+
+    private static long SchlussVon(Lauf l) => l.Stunden > 0 ? Jetzt + (long)(l.Stunden * 3600) : 0;
 
     private void FreiPruefen(string nutzer)
     {
@@ -197,12 +205,20 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         {
             var l = Meiner(nutzer, (long)Z(d, "beginn", 0)) ?? throw new BoersenFehler("Diesen Massentest gibt es nicht mehr");
             FreiPruefen(nutzer);
-            if (l.Werte.All(x => x.Vorbei))
+            // In der Pause änderbar: Durchläufe, Leistung und KI. Takt und Zeitspanne nicht, sonst stünden in einer Liste Zahlen von verschiedenen Tagen.
+            var vorbei = l.Werte.All(x => x.Vorbei);
+            var runden = d["runden"] is not null ? (int)Math.Clamp(Z(d, "runden", l.Runden), 1, MaxRunden) : vorbei ? Math.Min(MaxRunden, l.Runden + (int)Math.Clamp(Z(d, "mehr", 5), 1, 50)) : l.Runden;
+            if (vorbei && !l.Werte.Any(x => x.Beste is not null && x.Runde < runden)) throw new BoersenFehler("Diese Durchläufe sind schon fertig. Stell mehr ein.");
+            l.Runden = runden;
+            if (d["instanzen"] is not null) (l.Instanzen, l.JeRunde) = ((int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen), Versuche((int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen), l.Werte.Count));
+            if (d["ki"] is JsonValue ki && ki.TryGetValue<bool>(out var an))
             {
-                l.Runden = Math.Min(200, l.Runden + (int)Math.Clamp(Z(d, "mehr", 5), 1, 50));
-                foreach (var w in l.Werte.Where(x => x is { Fertig: true, Beste: not null })) { w.Fertig = false; NaechsteRunde(l, w); }
-                if (l.Werte.All(x => x.Fertig)) throw new BoersenFehler("Hier gibt es nichts mehr zu verbessern");
+                l.MitKi = an;
+                if (!an) foreach (var w in l.Werte) { w.Ki.Offen.Clear(); (w.Ki.PruefenNoetig, w.Ki.Nachholen) = (false, false); }
             }
+            foreach (var w in l.Werte.Where(x => x is { Fertig: true, Beste: not null } && x.Runde < l.Runden)) { w.Fertig = false; NaechsteRunde(l, w); }
+            l.Stunden = Math.Clamp(Z(d, "stunden", l.Stunden), 0, 168);
+            l.Schluss = SchlussVon(l);
             l.Aktiv = true;
             Los(l);
         }
@@ -230,7 +246,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             var meine = _laeufe.Where(x => x.Nutzer == nutzer).OrderByDescending(x => x.Beginn).ToArray();
             var l = meine.FirstOrDefault(x => x.Beginn == beginn) ?? meine.FirstOrDefault(x => x == _aktiv) ?? meine.FirstOrDefault();
             // Je Aktie: zwei Trainings und eine Prüfung, dann je Durchlauf die Versuche und höchstens eine Prüfung
-            double Schritte(Wert w) => w.Fertig ? 1 : (w.Runde + (w.Runde == 0 ? 2 - w.Offen.Count : l!.JeRunde - w.Offen.Count) / (w.Runde == 0 ? 2.0 : l!.JeRunde) * 0.95) / (l!.Runden + 1);
+            double Schritte(Wert w) => w.Fertig ? 1 : (w.Runde + (w.Runde == 0 ? 2 - w.Offen.Count : Math.Max(0, l!.JeRunde - w.Offen.Count)) / (w.Runde == 0 ? 2.0 : l!.JeRunde) * 0.95) / (l!.Runden + 1);
             return new
             {
                 jetzt = Jetzt, fremd = _aktiv is not null && _aktiv.Nutzer != nutzer, laeuft = _aktiv is { } a && a.Nutzer == nutzer ? a.Beginn : 0,
@@ -240,7 +256,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
                 lauf = l is null ? null : new
                 {
                     l.Beginn, l.Ende, l.Titel, l.Takt, taktName = BoersenTakt.Lesen(l.Takt).Name, l.Jahre, l.Tage, l.Runden, l.JeRunde, l.Instanzen, l.Aktiv, l.Bis, l.Rechenzeit,
-                    fertig = l.Werte.All(x => x.Vorbei), l.MitKi, prozent = l.Werte.Count == 0 ? 0 : Math.Min(l.Werte.All(x => x.Vorbei) ? 100 : 99, 100 * l.Werte.Average(Schritte)),
+                    fertig = l.Werte.All(x => x.Vorbei), l.MitKi, l.Stunden, l.Schluss, prozent = l.Werte.Count == 0 ? 0 : Math.Min(l.Werte.All(x => x.Vorbei) ? 100 : 99, 100 * l.Werte.Average(Schritte)),
                     durchlauf = l.Werte.Where(x => !x.Fertig).Select(x => x.Runde).DefaultIfEmpty(l.Runden).Min(),
                     werte = l.Werte.Select(w => new
                     {
@@ -328,6 +344,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             lock (_schloss)
             {
                 if (l.Werte.All(x => x.Vorbei)) return;
+                if (l.Schluss > 0 && Jetzt >= l.Schluss) return;   // Zeit um: Angefangenes wird fertig, danach steht der Lauf wie in der Pause
                 // Der kleinste Durchlauf zuerst: Alle bekommen ihr Kauf- und Tiefentraining, bevor die erste verbessert wird.
                 w = l.Werte.Where(x => x.Frei).MinBy(x => x.Runde);
                 // Die KI kommt nach allen normalen Rechnungen ihres Durchlaufs und vor dem nächsten.

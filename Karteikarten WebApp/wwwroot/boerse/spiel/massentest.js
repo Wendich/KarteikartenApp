@@ -11,12 +11,15 @@
   const TAKTE = [['2h', '2 Stunden'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage']];
   const TAGE = [['30', 'Letzte 30 Tage'], ['91', 'Letzte 3 Monate'], ['182', 'Letzte 6 Monate'], ['365', 'Letztes Jahr'], ['730', 'Letzte 2 Jahre']];
   const tageName = t => TAGE.find(x => +x[0] === +t)?.[1] || `Letzte ${t} Tage`;
+  const LEISTUNG = [['40', 'Voll: 40 Rechnungen zugleich'], ['20', 'Halb: 20'], ['8', 'Wenig: 8']], KI = [['1', 'Rechnen nach jedem 2. Durchlauf mit'], ['0', 'Ohne KI']];
+  const ZEIT = [['0', 'Bis alle Durchläufe fertig sind'], ['1', 'Höchstens 1 Stunde'], ['3', 'Höchstens 3 Stunden'], ['8', 'Höchstens 8 Stunden'], ['24', 'Höchstens 1 Tag'], ['72', 'Höchstens 3 Tage']];
   const EIGENE = 'auswahl', GEZEIGT = 200;
-  const wahl = { liste: EIGENE, werte: [], takt: '2h', tage: '30', runden: '5', instanzen: '20', ki: '1' };
+  const wahl = { liste: EIGENE, werte: [], takt: '2h', tage: '30', runden: '5', instanzen: '40', ki: '1', stunden: '0' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-massentest') || '{}')); } catch { /* Vorgaben */ }
+  if (!LEISTUNG.some(x => x[0] === wahl.instanzen) || !wahl.v2) Object.assign(wahl, { instanzen: '40', v2: 1 });   // „Voll“ war bis zum Abend des 27.12.2026 20
   if (!Array.isArray(wahl.werte)) wahl.werte = [];
   const merken = () => { try { localStorage.setItem('bh-massentest', JSON.stringify(wahl)); } catch { /* voll */ } };
-  let st = null, indizes = [], offen = false, holt = false, uhr = null, gezeigt = 0, filter = 'alle', art = 'alle', suche = '', alle = false, neuAuf = false, suchNr = 0, suchUhr = null;
+  let st = null, indizes = [], offen = false, holt = false, uhr = null, gezeigt = 0, filter = 'alle', art = 'alle', suche = '', alle = false, neuAuf = false, suchNr = 0, suchUhr = null, neuWerte = null;
   window.eigeneIndizes.beiAenderung(() => { indizes = []; if (offen) holen(); });
 
   /* ───────── Das Echo beim Einschalten ───────── */
@@ -49,8 +52,9 @@
         ${feld('tage', 'Auf welcher Zeitspanne prüfen', tageErlaubt())}
         ${feld('takt', 'Takt', TAKTE)}
         ${feld('runden', 'Wie oft verbessern', [['1', '1 Durchlauf'], ['3', '3 Durchläufe'], ['5', '5 Durchläufe'], ['10', '10 Durchläufe'], ['25', '25 Durchläufe'], ['100', '100 Durchläufe']])}
-        ${feld('instanzen', 'Leistung', [['20', 'Voll: 20 Rechnungen zugleich'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}
-        ${feld('ki', 'KI-Schätzungen', [['1', 'Rechnen nach jedem 2. Durchlauf mit'], ['0', 'Ohne KI']])}</div>
+        ${feld('stunden', 'Wie lange rechnen', ZEIT)}
+        ${feld('instanzen', 'Leistung', LEISTUNG)}
+        ${feld('ki', 'KI-Schätzungen', KI)}</div>
       ${wahl.liste === EIGENE ? `<div class="mt-werte">${wahl.werte.map(([s, name]) => `<span class="mt-wert">${esc(name || s)} <button type="button" data-mt-weg="${esc(s)}" aria-label="${esc(name || s)} entfernen">×</button></span>`).join('') || '<span class="muted">Noch keine Aktie gewählt. Suche oben eine oder nimm links einen Index.</span>'}</div>` : ''}
       <div class="btns" style="justify-content:center">${window.eigeneIndizes.knopf()}</div>
       <p class="muted mt-text">${n ? `${nf(0).format(n)} ${n === 1 ? 'Aktie' : 'Aktien'}: ` : ''}Erst Kauf- und Tiefentraining, dann wird jede Aktie weiter verbessert. Nach jedem Durchlauf folgt eine Prüfung auf „${esc(tageName(wahl.tage))}“.
@@ -71,19 +75,30 @@
   }
 
   /* ───────── Kopf ───────── */
+  /// In der Pause änderbar. Takt und Zeitspanne nicht: Sonst stünden Zahlen von verschiedenen Tagen in einer Liste.
+  function pausenFelder(l) {
+    if (neuWerte?.beginn !== l.beginn) neuWerte = { beginn: l.beginn, runden: String(l.fertig ? Math.min(200, l.runden + 5) : l.runden), instanzen: String(l.instanzen), stunden: String(l.stunden || 0), ki: l.mitKi ? '1' : '0' };
+    const f = (id, titel, werte) => `<label class="field"><span>${titel}</span><select data-mt-neu="${id}">${werte.map(([w, t]) => `<option value="${w}"${neuWerte[id] === w ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+    const runden = [...new Set([+neuWerte.runden, l.runden, l.runden + 5, 3, 5, 10, 25, 50, 100, 200])].filter(x => x <= 200 && (l.fertig ? x > l.runden : x >= Math.max(1, l.durchlauf))).sort((a, b) => a - b);
+    const leistung = LEISTUNG.some(x => x[0] === neuWerte.instanzen) ? LEISTUNG : [[neuWerte.instanzen, `${neuWerte.instanzen} Rechnungen zugleich`], ...LEISTUNG];
+    return `<div class="ma-felder">${f('runden', 'Durchläufe insgesamt', runden.map(x => [String(x), `${x} ${x === 1 ? 'Durchlauf' : 'Durchläufe'}`]))}${f('stunden', 'Wie lange rechnen', ZEIT)}${f('instanzen', 'Leistung', leistung)}${f('ki', 'KI-Schätzungen', KI)}</div>
+      <p class="muted mt-text">Das kannst du jetzt ändern, es gilt ab „Weiter“. Für einen anderen Takt, eine andere Zeitspanne oder andere Aktien nimm „Neuer Massentest“, deine Auswahl steht dort schon drin.</p>`;
+  }
   function kopf() {
     const l = st.lauf, an = l?.aktiv;
     if (!l || neuAuf) return `<div class="ma-ring" style="--p:0"><button type="button" class="ma-los mt-los" id="mtStart"${st.fremd || st.laeuft ? ' disabled' : ''}>START</button></div>
       ${st.fremd ? '<p class="muted mt-text">Gerade läuft der Massentest eines anderen Spielers.</p>' : ''}${st.laeuft ? '<p class="muted mt-text">Es läuft schon ein Massentest. Halte ihn an, bevor du einen neuen startest.</p>' : ''}${formular()}
       ${l ? '<div class="btns" style="justify-content:center"><button type="button" class="btn ghost small" id="mtZurueck">Zurück zum Ergebnis</button></div>' : ''}`;
     const vorbei = an ? st.jetzt - l.beginn : 0, rest = an && l.prozent > 3 ? vorbei * (100 - l.prozent) / l.prozent : 0;
-    return `<div class="ma-ring${an ? ' an mt-puls' : ''}" style="--p:${l.prozent}"><div class="ma-mitte"><span class="muted">${an ? l.durchlauf === 0 ? 'Erstes Training' : `Durchlauf ${l.durchlauf} von ${l.runden}` : l.fertig ? 'Fertig' : 'Angehalten'}</span><b>${nf(0).format(l.prozent)} %</b>
+    return `<div class="ma-ring${an ? ' an mt-puls' : ''}" style="--p:${l.prozent}"><div class="ma-mitte"><span class="muted">${an ? l.durchlauf === 0 ? 'Erstes Training' : `Durchlauf ${l.durchlauf} von ${l.runden}` : l.fertig ? 'Fertig' : l.schluss && l.ende >= l.schluss ? 'Zeit abgelaufen' : 'Angehalten'}</span><b>${nf(0).format(l.prozent)} %</b>
         ${rest ? `<span>noch etwa ${dauer(rest)}</span>` : ''}</div></div>
       <p class="muted mt-text"><b>${esc(l.titel)}</b> · Takt ${esc(l.taktName)} · geprüft: ${esc(tageName(l.tage).toLowerCase())} · ${l.jeRunde} Versuche je Aktie und Durchlauf</p>
+      ${an && l.schluss ? `<p class="muted mt-text">Hört spätestens um ${new Date(l.schluss * 1000).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr auf.</p>` : ''}
       ${an && st.warten > 0 ? '<p class="muted mt-text">Der Kursdienst bremst, es geht gleich weiter.</p>' : ''}
       ${an && st.laufend?.length ? `<div class="ma-laufend">${st.laufend.map(x => `<div>${kursLink(x.symbol, x.name)}<span class="muted">${esc(x.was)}</span><div class="ma-balken"><i style="width:${Math.max(2, x.stand?.prozent || 0)}%"></i></div></div>`).join('')}</div>` : ''}
+      ${an ? '' : pausenFelder(l)}
       <div class="btns" style="justify-content:center">${an ? '<button type="button" class="btn" id="mtHalt">Anhalten</button>'
-        : `<button type="button" class="btn primary" id="mtWeiter"${st.laeuft || st.fremd ? ' disabled' : ''}>${l.fertig ? '5 Durchläufe mehr' : 'Weiter'}</button><button type="button" class="btn" id="mtNeu">Neuer Massentest</button>`}
+        : `<button type="button" class="btn primary" id="mtWeiter"${st.laeuft || st.fremd ? ' disabled' : ''}>${l.fertig ? 'Weiter verbessern' : 'Weiter'}</button><button type="button" class="btn" id="mtNeu">Neuer Massentest</button>`}
         ${an ? '' : '<button type="button" class="btn ghost" id="mtLoeschen">Löschen</button>'}</div>
       ${an ? '<p class="muted mt-text"><small>Läuft auf dem Server weiter, auch wenn du die Seite schließt.</small></p>' : ''}`;
   }
@@ -167,13 +182,18 @@
       if (!zahlAktien()) { toast('Noch keine Aktie gewählt', 'Suche eine Aktie oder nimm einen Index.', 'err'); return; }
       echo(b, 'START');
       tun(b, async () => {
-        const r = await api.post('/api/massentest/starten', { ...(wahl.liste === EIGENE ? { werte: wahl.werte } : { liste: wahl.liste }), takt: wahl.takt, tage: +wahl.tage, runden: +wahl.runden, instanzen: +wahl.instanzen, ki: wahl.ki !== '0' });
+        const r = await api.post('/api/massentest/starten', { ...(wahl.liste === EIGENE ? { werte: wahl.werte } : { liste: wahl.liste }), takt: wahl.takt, tage: +wahl.tage, runden: +wahl.runden, instanzen: +wahl.instanzen, stunden: +wahl.stunden, ki: wahl.ki !== '0' });
         gezeigt = r.beginn; neuAuf = alle = false; suche = ''; filter = art = 'alle';
       });
     });
     klick('mtHalt', b => tun(b, () => api.post('/api/massentest/anhalten', {})));
-    klick('mtWeiter', b => { echo(b, 'WEITER'); tun(b, () => api.post('/api/massentest/weiter', { beginn: st.lauf.beginn, mehr: 5 })); });
-    klick('mtNeu', () => { neuAuf = true; zeichnen(); });
+    klick('mtWeiter', b => { echo(b, 'WEITER'); tun(b, () => api.post('/api/massentest/weiter', { beginn: st.lauf.beginn, runden: +neuWerte.runden, instanzen: +neuWerte.instanzen, stunden: +neuWerte.stunden, ki: neuWerte.ki !== '0' }).then(() => { neuWerte = null; })); });
+    klick('mtNeu', () => {
+      const l = st.lauf, index = indizes.find(i => i.name === l.titel);
+      Object.assign(wahl, { takt: l.takt, tage: String(l.tage), instanzen: String(l.instanzen), stunden: String(l.stunden || 0), ki: l.mitKi ? '1' : '0' }, index ? { liste: index.id } : { liste: EIGENE, werte: l.werte.map(w => [w.symbol, w.name]) });
+      neuAuf = true; merken(); zeichnen();
+    });
+    alles('[data-mt-neu]', s => { s.onchange = () => { neuWerte[s.dataset.mtNeu] = s.value; s.blur(); }; });
     klick('mtZurueck', () => { neuAuf = false; zeichnen(); });
     klick('mtLoeschen', b => tun(b, async () => { if (await fragen('Diesen Massentest mit allen Ergebnissen löschen?')) { await api.post('/api/massentest/loeschen', { beginn: st.lauf.beginn }); gezeigt = 0; } }));
   }
