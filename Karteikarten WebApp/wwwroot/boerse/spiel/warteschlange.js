@@ -88,7 +88,7 @@ window.warteschlange = o => {
       if (p == null || !f || e.stand !== 'laeuft') return;
       prozent.set(e.id, p);
       f.innerHTML = `<b>rechnet … ${nf(0).format(p)} %</b>`;
-    }, 1000);
+    }, 3000);
     try {
       const r = await o.rechnen(e);
       const k = o.kurz(r);

@@ -312,7 +312,7 @@ public sealed partial class BoersenSpiel
         object QVorschlag()
         {
             var liste = takt.Tagesliste ? TrainingKandidatenTag : TrainingKandidatenStunde;
-            var grund = BoersenQAgent.Grundlagen(kerzen);
+            var grund = BoersenQAgent.Grundlagen(kerzen, messBis: grenze);
             var werte = new (string Name, int Lernfenster, int Episoden, TrainingLauf Lauf)[liste.Length];
             Parallel.For(0, liste.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
             {

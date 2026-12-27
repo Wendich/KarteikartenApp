@@ -210,6 +210,10 @@ builder.Services.AddHsts(options =>
     options.IncludeSubDomains = true;
 });
 
+// Beim Neustart wartete der Dienst bis zu 30 Sekunden auf laufende Trainings, die er danach doch abbrach. So lange
+// war die Seite nicht erreichbar. Fünf Sekunden reichen, um gewöhnliche Anfragen und Speichervorgänge zu beenden.
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
+
 // Begrenzung gegen Passwort-Raten und Missbrauch (pro Client-IP).
 builder.Services.AddRateLimiter(options =>
 {
@@ -235,9 +239,10 @@ builder.Services.AddRateLimiter(options =>
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Börsenspiel: Die Seite fragt alle 10 s Stand und Kurs ab, dazu Suche und Charts.
+    // Dazu kommt je laufender Rechnung ein Fortschrittsbalken; bei 150 sperrte sich die Seite damit selbst aus.
     options.AddPolicy("boerse", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.User.Identity?.Name ?? kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 150, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("demo", kontext => RateLimitPartition.GetFixedWindowLimiter(
         kontext.Connection.RemoteIpAddress?.ToString() ?? "unbekannt",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));

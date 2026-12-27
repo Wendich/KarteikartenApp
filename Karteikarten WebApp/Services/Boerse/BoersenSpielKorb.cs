@@ -104,7 +104,7 @@ public sealed partial class BoersenSpiel
         public BoersenGrundlage Raster(int p, double weite) =>
             Math.Abs(weite - 1) < 0.001 ? Papiere[p].Grund
                 : _raster.GetOrAdd((p, (long)Math.Round(weite * 1000)),
-                    _ => BoersenQAgent.Grundlagen(Papiere[p].Kerzen, weite));
+                    _ => BoersenQAgent.Grundlagen(Papiere[p].Kerzen, weite, messBis: Grenze));
 
         /// <summary>
         /// Die Tabellen auf dem Lernteil – gelernt mit dem Gebührenanteil, der zu
@@ -209,7 +209,7 @@ public sealed partial class BoersenSpiel
             Zahl(d["stufen"], "Stufenzahl", pflicht: false) ?? TrainingStufen, 1, 8);
         var teilEinsatz = Math.Max(1, Math.Round(gesamt / symbole.Length / stufenZahl, 2));
         var papiere = symbole.Select((sym, p) => new KorbRoh(sym, roh[p].Meta.Name, roh[p].Meta.Type ?? "",
-            reihen[p], BoersenQAgent.Grundlagen(reihen[p]),
+            reihen[p], BoersenQAgent.Grundlagen(reihen[p], messBis: grenze),
             BoersenKursAnalyse.Rechnen(reihen[p], beginn, grenze, takt, Gebuehr(s, teilEinsatz) / teilEinsatz,
                 teilEinsatz, s.Settings.FeeFixed, s.Settings.FeePct))).ToArray();
 

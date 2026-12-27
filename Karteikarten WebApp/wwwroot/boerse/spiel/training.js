@@ -106,7 +106,8 @@
     // Sofort einmal fragen, nicht erst nach einer Sekunde: Die erste Sekunde war bisher garantiert
     // leer, und genau sie sieht man am Anfang am deutlichsten.
     tick();
-    balkenUhr = setInterval(tick, 1000);
+    // Nicht öfter: Mit einer Abfrage je Sekunde und Rechnung sperrte der Server die ganze Seite („Zu viele Anfragen“).
+    balkenUhr = setInterval(tick, 3000);
   }
   function balkenAus() { clearInterval(balkenUhr); balkenUhr = null; }
 

@@ -37,7 +37,16 @@ async function antwortLesen(r) {
   return j;
 }
 const api = {
-  async get(p) { return antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); },
+  // Lesen darf man gefahrlos wiederholen: Ein Neustart des Servers dauert nur Sekunden.
+  async get(p) {
+    for (const pause of p.includes('/fortschritt') ? [0] : [1500, 4000, 0]) {
+      try { return await antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); }
+      catch (e) {
+        if (!pause || !(e.unterbrochen || e instanceof TypeError)) throw e;
+        await new Promise(f => setTimeout(f, pause));
+      }
+    }
+  },
   async post(p, b) {
     // „lauf“ hält die Fortschrittsbalken mehrerer Tiefentrainings auseinander (Services/Boerse/BoersenTief.cs).
     if (TIEF && p.startsWith('/api/agent/')) b = { lauf: 'einzel', ...b, tief: true };
@@ -129,10 +138,19 @@ let histDays = 0;
 const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
 let seenTx = null;
 
+let ladeUhr = 0;
 async function refresh() {
   try {
     S = await api.get('/api/state');
-  } catch (e) { console.error(e); return; }
+  } catch (e) {
+    console.error(e);
+    // Beim ersten Laden stünde sonst zehn Sekunden lang eine leere Seite ohne jede Erklärung da.
+    if (!S && !ladeUhr) {
+      if (!TIEF) toast('Das Laden hat nicht geklappt', `${e.message} Neuer Versuch in 5 Sekunden.`, 'err');
+      ladeUhr = setTimeout(() => { ladeUhr = 0; refresh(); }, 5000);
+    }
+    return;
+  }
   if (!S.initialized) { if (!TIEF) showNewGame(true); return; }
   if (!TIEF) checkFills();
   renderHeader();

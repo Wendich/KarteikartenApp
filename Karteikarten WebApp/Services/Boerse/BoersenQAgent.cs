@@ -237,7 +237,10 @@ public static class BoersenQAgent
     /// zweimal aus 80 Kerzen neu gebildet – bei 100 Durchgängen also hundertmal dasselbe.
     /// </summary>
     /// <param name="feinWunsch">Die 200 Kursbilder des Tiefentrainings; ohne Angabe entscheidet, ob gerade eines läuft.</param>
-    public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1, bool? feinWunsch = null)
+    /// <param name="messBis">Bis zu diesem Takt wird gemessen, wie bewegt das Papier üblicherweise ist. Ein Training gibt hier das
+    /// Ende des Lernteils an: Bis zum 27.12.2026 floss der Prüfteil mit ein, der Lerner sah also ein Stück Zukunft.</param>
+    public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1, bool? feinWunsch = null,
+        int messBis = int.MaxValue)
     {
         var fein = feinWunsch ?? BoersenTief.An;
         var klassen = new int[k.Count];
@@ -258,7 +261,7 @@ public static class BoersenQAgent
         // eigenen üblichen Bewegung. Damit sind die Klassen ungefähr gleich voll – und nur ein
         // Merkmal, dessen Klassen alle vorkommen, trägt überhaupt Auskunft.
         var fest = !(weite > 0);
-        var gueltig = merkmale.Where(m => m.Length > 0).ToArray();
+        var gueltig = merkmale.Take(messBis).Where(m => m.Length > 0).ToArray();
         var schwankung = 0.0;
         if (gueltig.Length >= 20)
         {

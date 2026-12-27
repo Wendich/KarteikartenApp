@@ -204,7 +204,7 @@ public sealed partial class BoersenSpiel
         var uhr = Stopwatch.StartNew();
         var kerne = MischLast.Kerne;
         var takteLern = grenze - beginn;
-        var grund = BoersenQAgent.Grundlagen(kerzen);
+        var grund = BoersenQAgent.Grundlagen(kerzen, messBis: grenze);
         var nutzungen = QNutzungen();
 
         // Aufwand eines Lernpfades ≈ Lernvorgänge × Durchgänge × Fenster (Lernschritte) plus die

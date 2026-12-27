@@ -171,6 +171,7 @@ public sealed partial class BoersenSpiel
             neuAlle = (int)Math.Ceiling((kerzen.Count - beginn) / 500.0);
         BoersenLernModell? modell = null;
         BoersenQModell? qModell = null;
+        BoersenGrundlage? qGrund = null;
         var qZuletztGelernt = int.MinValue;
         // Rechenzeit im Griff behalten: höchstens 60 Lerndurchgänge je Probelauf. Einmal wird voll
         // gelernt, danach nur noch nachgelernt (das Modell wird mitgeschoben, nicht neu gebaut).
@@ -295,7 +296,8 @@ public sealed partial class BoersenSpiel
                 if (qModell is null || i - qZuletztGelernt >= qNeuAlle)
                 {
                     var neuQ = BoersenQAgent.Lernen(kerzen, i, qEin, qGebuehr, k.Ts,
-                        weiter: qModell, episodenUeberschreiben: qModell is null ? null : Math.Max(5, qEin.Episoden / 8));
+                        weiter: qModell, episodenUeberschreiben: qModell is null ? null : Math.Max(5, qEin.Episoden / 8),
+                        grund: qGrund ??= BoersenQAgent.Grundlagen(kerzen, 1, qEin.Fein, i));
                     qZuletztGelernt = i;
                     if (neuQ is not null) { qModell = neuQ; qDurchgaenge++; }
                 }

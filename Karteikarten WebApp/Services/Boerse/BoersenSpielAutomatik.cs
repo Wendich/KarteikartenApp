@@ -192,7 +192,7 @@ public partial class BoersenSpiel
         var kandidatenListe = TrainingListe(takt);
         var (kerzen, meta, beginn, grenze, hinweis) =
             await TrainingKurseAsync(s, sym, jahre, takt, kandidatenListe.Max(k => k.Lernfenster));
-        var grund = BoersenQAgent.Grundlagen(kerzen);
+        var grund = BoersenQAgent.Grundlagen(kerzen, messBis: grenze);
         var analyse = BoersenKursAnalyse.Rechnen(kerzen, beginn, grenze, takt,
             Gebuehr(s, einsatz) / Math.Max(1, einsatz), einsatz, s.Settings.FeeFixed, s.Settings.FeePct);
 

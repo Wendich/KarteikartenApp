@@ -157,7 +157,7 @@ public sealed partial class BoersenSpiel
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
-        grund ??= BoersenQAgent.Grundlagen(kerzen);
+        grund ??= BoersenQAgent.Grundlagen(kerzen, messBis: von);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
             BoersenQAgent.NeuAlle(q.NeuAlle, bis - von, maxLernen));
         var geld = start;
@@ -835,7 +835,7 @@ public sealed partial class BoersenSpiel
         /// </summary>
         public BoersenGrundlage Raster(double weite) =>
             Math.Abs(weite - 1) < 0.001 ? Grund
-                : _raster.GetOrAdd((long)Math.Round(weite * 1000), _ => BoersenQAgent.Grundlagen(Kerzen, weite));
+                : _raster.GetOrAdd((long)Math.Round(weite * 1000), _ => BoersenQAgent.Grundlagen(Kerzen, weite, messBis: Grenze));
 
         /// <summary>
         /// Die Gewohnheitstabellen für ein Gedächtnis – gelernt mit dem Gebührenanteil, der zu
@@ -912,7 +912,7 @@ public sealed partial class BoersenSpiel
             S = s, Sym = sym, Nutzer = nutzer, Start = start, StartGanz = startGanz, Grundstock = grundstock, Einsatz = einsatz, Takt = takt,
             Kerzen = kerzen, Meta = meta, Beginn = beginn, Grenze = grenze, Hinweis = hinweis,
             // Die Lagen hängen nur an den Kursen – einmal für alle Läufe ausrechnen.
-            Grund = BoersenQAgent.Grundlagen(kerzen),
+            Grund = BoersenQAgent.Grundlagen(kerzen, messBis: grenze),
             // Was die Kurse selbst sagen (BoersenKursAnalyse.cs) – nur auf dem Lernteil: Sähe die
             // Analyse den Prüfteil mit, wäre dessen Zahl nichts mehr wert.
             Analyse = BoersenKursAnalyse.Rechnen(kerzen, beginn, grenze, takt,
