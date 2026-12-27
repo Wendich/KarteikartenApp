@@ -269,7 +269,7 @@
   const TAKT_UEBERNEHMBAR = '1d';
 
   const CHARAKTER = [
-    ['auto', 'Selbst suchen', 'Probiert alle acht Einstellungen durch und nimmt die beste. Empfohlen.'],
+    ['auto', 'Selbst suchen', 'Lässt alle Gedächtnisse antreten, vom kurzen bis zum langen, und nimmt das beste. Empfohlen.'],
     ['vorsichtig', 'Vorsichtig', 'Langes Gedächtnis, handelt seltener – im Test die kleinsten Einbrüche.'],
     ['ausgewogen', 'Ausgewogen', 'Mittleres Gedächtnis – im Test der beste mittlere Ertrag.'],
     ['mutig', 'Mutig', 'Kurzes Gedächtnis, reagiert schnell – große Ausschläge nach oben wie unten.'],
@@ -338,7 +338,7 @@
             zählt deshalb wie immer nur der Prüfteil.</small></details>` : ''}
       <p class="muted" style="margin:0 0 14px">Du gibst Wertpapier, Geld und eine Verlustgrenze an. Das Programm
         <b>misst zuerst den Kursverlauf dieses Papiers aus</b> und leitet daraus eigene Einstellungen ab; die treten
-        gegen acht feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
+        gegen feste an. Alle laufen auf alten Kursen, die beste gewinnt – und wird danach auf einem
         <b>Abschnitt geprüft, den die Auswahl nicht gesehen hat</b>. Nur diese zweite Zahl ist ehrlich: Die erste sagt
         nur, wie gut sich eine Einstellung die Vergangenheit merken konnte.</p>
       ${kann('korbtraining') ? `<p class="muted" style="margin:0 0 14px"><b>Mehrere Wertpapiere auf einmal:</b>
