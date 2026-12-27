@@ -1167,6 +1167,8 @@ deployen, dann mergen.
   Den nächsten Herausforderer schlägt `BoersenMeister.Vorschlagen` vor (rechnet alle Duelle zusammen, ändert 1 bis 5 Schrauben, meidet Ähnliches). `/live/pruefen` rechnet den Meister auf einer
   gewünschten Zeitspanne; „Auf Zeitspanne prüfen“ (`autosaetze.js`, `A.live`) ruft das neben der eigenen Satzsuche auf. Deren Pläne messen den Rückgang seit 27.12.2026 am 52-Wochen-Hoch.
 - **Kauffreude:** `KaufFreuden` (kurz, für Raster und Kreuzungen) und `KaufFreudenFein` (60 / tief 400 Werte an 5 / 10 Einstellungen) stehen in `BoersenSpielKorb.cs`. Marathon und Live benutzen Kauf- und Tiefentraining, Änderungen dort wirken also überall.
+- **Kaufsätze neben dem Q-Lerner** (`BoersenKaufSatz.cs`): 10 im Kauf-, 25 im Tiefentraining, `d["kaufSaetze"]=false` schaltet sie aus. Training, Korb und echter Agent
+  (`BoersenAgent.KaufSatz`, bei Fonds je Papier) fragen `Anwenden`. Im Training stehen sie als Vielfache der üblichen Bewegung, bei Fonds und Agent mit fertiger Prozentzahl (negative Stärke).
   (Liste `Schrauben`), beide rechnen dieselbe Aktie mit demselben Seed (Auftrag `duell` in `BoersenTief`). Vorkampf 20 Aktien, Endkampf 60/100/150
   andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf
   jeder zweiten Instanz an derselben Arena mit. Der Grundstock ist keine Stellschraube: Er zöge jedes Ergebnis zum Halten hin.

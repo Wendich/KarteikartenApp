@@ -383,6 +383,9 @@ public sealed class BoersenAgent
     /// <summary>Im Sturm auch aussteigen, statt nur nicht einzusteigen.</summary>
     public bool SturmRaus { get; set; }
 
+    /// <summary>Kaufsatz neben dem Q-Lerner, mit fertiger Prozentzahl (BoersenKaufSatz); leer = keiner.</summary>
+    public string KaufSatz { get; set; } = "";
+
     /// <summary>
     /// Zeitpunkt des letzten Kaufs als Unix-Sekunde – Bezugspunkt für <see cref="MindestHalten"/>.
     /// Als Zeit gespeichert und nicht als Taktnummer, weil der Agent keine fortlaufende Taktnummer
@@ -609,6 +612,8 @@ public sealed class BoersenFondsPapier
 
     /// <summary>Der Weitblick dieses Papiers – 0 heißt: die alte feste Abzinsung 0,95.</summary>
     public int Weitblick { get; set; }
+    /// <summary>Kaufsatz neben dem Lerner, mit fertiger Prozentzahl (BoersenKaufSatz); leer = keiner.</summary>
+    public string KaufSatz { get; set; } = "";
     /// <summary>true: im Tiefentraining entstanden, also mit 200 Kursbildern gelernt.</summary>
     public bool Fein { get; set; }
     public int NeuAlle { get; set; }

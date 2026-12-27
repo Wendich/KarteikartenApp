@@ -59,6 +59,10 @@ public sealed partial class BoersenSpiel
         public required int Grenze { get; init; }
         public required List<string> Hinweise { get; init; }
 
+        private readonly ConcurrentDictionary<string, BoersenKaufSatzSpeicher> _saetze = new();
+        /// <summary>Wann ein Kaufsatz bei diesem Papier zutrifft; gemessen nur vor dem Prüfteil.</summary>
+        public BoersenKaufSatzSpeicher Saetze(BoersenKorbLauf.KorbPapier p) => _saetze.GetOrAdd(p.Symbol, _ => new(p.Kerzen, Grenze));
+
         /// <summary>
         /// Auf wie viele Stufen der Einsatz verteilt wird – die Zahl aus dem Formular, nicht mehr
         /// die feste Vier. Hier stand bis zum 25.12.2026 <c>TrainingStufen</c>, während die
@@ -440,7 +444,8 @@ public sealed partial class BoersenSpiel
             - f.MindestHalten / 100.0
             // Die Sturmwarnung sagt voraus, dass auf Unruhe Verlust folgt. Das stimmt oft, aber
             // nicht immer – in einer Erholung kostet sie den ganzen Aufschwung.
-            + (f.SturmFaktor > 0 ? 0.3 : 0);
+            + (f.SturmFaktor > 0 ? 0.3 : 0)
+            + (f.KaufSatz.Length > 0 ? 0.3 : 0);
 
         static double KorbQuote((KorbFein F, BoersenKorbLauf.KorbLauf L) x) => TrainingStellung.Quote(x.L.Kaeufe + x.L.Verkaeufe, x.L.Takte);
         static bool Reiss((KorbFein F, BoersenKorbLauf.KorbLauf L) x) =>
@@ -522,6 +527,8 @@ public sealed partial class BoersenSpiel
         // ── Haltedauer, Sturmwarnung, Pause und Kauffreude zusammen, um den jetzigen Sieger ──
         // Bis hier änderte jeder Versuch nur eine davon, also konnten nie zwei gemeinsam gewinnen.
         var kreuz = new List<KorbFein>();
+        var satzZahl = 0;
+        var saetze = voll && e.KaufSaetze ? BoersenKaufSatz.Alle : [];
         if (voll)
         {
             var mitte = Sieger(e.Nah(ergebnisse, KorbQuote)).Item1;
@@ -540,6 +547,16 @@ public sealed partial class BoersenSpiel
                 freudenPlan.RemoveAll(zweite.ContainsKey);
                 Laufen(freudenPlan);
                 kreuz.AddRange(freudenPlan);
+            }
+            // Kaufsätze neben dem Lerner, an mehreren verschiedenen Einstellungen
+            if (saetze.Length > 0)
+            {
+                var satzPlan = (from z in ergebnisse.OrderBy(x => e.Fern(KorbQuote(x))).ThenByDescending(x => Streng(x)).Select(x => x.Item1).DistinctBy(x => x with { KaufFreude = 0, AusFeinsuche = false }).Take(FreudenStellen)
+                                from sa in saetze from kf in e.FreudeFest ? [z.KaufFreude] : new[] { z.KaufFreude, 0, 15, 50 }.Distinct()
+                                select z with { KaufSatz = sa, KaufFreude = kf, AusFeinsuche = true }).ToList();
+                satzPlan.RemoveAll(zweite.ContainsKey);
+                Laufen(satzPlan);
+                satzZahl = satzPlan.Count;
             }
         }
         var scharf = 0;
@@ -604,10 +621,11 @@ public sealed partial class BoersenSpiel
             T Eins<T>(IReadOnlyList<T> liste) => liste[wuerfel.Next(liste.Count)];
 
             var fenster = papiere.Select(x => GedaechtnisSpanne(x.Analyse, g.Takt, e.Charakter)).ToArray();
-            var schrauben = BoersenVersuch.Gedaechtnis > 0 ? 14 : 13;
+            int[] schrauben = [.. Enumerable.Range(0, 13), .. BoersenVersuch.Gedaechtnis > 0 ? new[] { 13 } : [], .. saetze.Length > 0 ? new[] { 14 } : []];
+            string[] satzWahl = ["", "", .. saetze];
             KorbFein Mischen(KorbFein f)
             {
-                foreach (var was in Enumerable.Range(0, schrauben).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in schrauben.OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     f = was switch
                     {
                         0 => f with { Verlust = Math.Round(Math.Clamp(f.Verlust * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) },
@@ -625,6 +643,7 @@ public sealed partial class BoersenSpiel
                         // Immer nur bei einem Papier: Jedes hat sein eigenes Gedächtnis.
                         13 => wuerfel.Next(papiere.Length) is var nr
                             ? f.MitGedaechtnis(nr, GedaechtnisMischen(KorbFein.GedaechtnisVon(f.Gedaechtnis, nr, papiere[nr].Q), fenster[nr], wuerfel)) : f,
+                        14 => f with { KaufSatz = Eins(satzWahl) },
                         _ => f with { VerkaufAnteil = Eins(verkaufAnteile) },
                     };
                 return f;
@@ -686,6 +705,7 @@ public sealed partial class BoersenSpiel
             Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", mitVerkauf - mitKurs);
             Zaehlen("Kauffreude, Haltedauer und Sturmwarnung einzeln", feinPlan.Count - mitVerkauf);
             Zaehlen(BoersenTief.An || e.QuoteAktiv ? "Haltedauer × Sturmwarnung × Pause × Kauffreude" : "Haltedauer × Sturmwarnung × Pause", kreuz.Count);
+            Zaehlen($"{saetze.Length} Kaufsätze × Kauffreude an {FreudenStellen} verschiedenen Einstellungen", satzZahl);
             Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
         }
 
@@ -849,7 +869,8 @@ public sealed partial class BoersenSpiel
             fein?.BremsBezug ?? "einstand", fein?.Profil ?? e.Grundprofil,
             fein?.GewinnPct ?? 0, fein?.GewinnAnteil ?? 100, fein?.MindestHalten ?? 0,
             fein?.SturmFaktor ?? 0, fein?.SturmRaus ?? false,
-            mitGrundstock ? g.Start - g.LernerStart : 0);
+            mitGrundstock ? g.Start - g.LernerStart : 0,
+            fein is { KaufSatz.Length: > 0 } ks ? [.. papiere.Select(p => g.Saetze(p).Fuer(ks.KaufSatz)!)] : null, BoersenKaufSatz.Nur(fein?.KaufSatz ?? ""));
 
     /// <summary>
     /// Was über die Wahl der Gedächtnisse und der Umschichtung hinaus gesucht wird: Notbremse,
@@ -864,7 +885,9 @@ public sealed partial class BoersenSpiel
         double SturmFaktor = 0, bool SturmRaus = false, string SturmName = "keine",
         int? Pause = null,
         // Nachgeschärfte Gedächtnisse einzelner Papiere, „Nummer:Lernfenster/Durchgänge/Weitblick“ mit ; dazwischen; leer = keine
-        string Gedaechtnis = "")
+        string Gedaechtnis = "",
+        // Kaufsatz neben dem Lerner (BoersenKaufSatz), für alle Papiere derselbe, die Prozentzahl je Papier; leer = keiner
+        string KaufSatz = "")
     {
         /// <summary>Das Gedächtnis des Papiers <paramref name="p"/>: das nachgeschärfte, sonst <paramref name="sonst"/>.</summary>
         public static BoersenQLernen GedaechtnisVon(string text, int p, BoersenQLernen sonst)
@@ -1158,6 +1181,11 @@ public sealed partial class BoersenSpiel
                 ueblich = Math.Round(g.Papiere.Max(x => x.Analyse.SchwankungTakt), 2),
                 jePapier = true,
             },
+            kaufSatz = fein.KaufSatz.Length == 0 ? null : new
+            {
+                satz = BoersenKaufSatz.Text(fein.KaufSatz, papiere[0].Kerzen, grenze), nur = BoersenKaufSatz.Nur(fein.KaufSatz),
+                jePapier = papiere.Select(p => new { symbol = p.Symbol, satz = BoersenKaufSatz.Text(fein.KaufSatz, p.Kerzen, grenze) }),
+            },
             // ── Die Mindesthaltedauer ──
             halten = new
             {
@@ -1245,7 +1273,7 @@ public sealed partial class BoersenSpiel
                 einstellung = new
                 {
                     name = x.EinstellungName, lernfenster = x.Q.Lernfenster, episoden = x.Q.Episoden,
-                    neuAlle = x.Q.NeuAlle, abgeleitet = x.Abgeleitet, pause = x.Pause,
+                    neuAlle = x.Q.NeuAlle, abgeleitet = x.Abgeleitet, pause = x.Pause, kaufSatz = BoersenKaufSatz.Fest(fein.KaufSatz, x.Kerzen, grenze),
                     // Jedes Papier darf seinen eigenen Weitblick haben – sie sind verschieden
                     // unruhig, und was für das eine zu weit vorausgeplant ist, ist für das
                     // andere zu kurz gedacht.

@@ -392,7 +392,7 @@
       <h4 class="probe-h3">Der Plan</h4>
       <div class="probe-karten">
         ${karte('Schlechtestes Drittel', proz(v.schlechtestesDrittel),
-          'jedes Drittel des Lernteils einzeln', klasse(v.schlechtestesDrittel))}
+          v.schlechtesterAbstand == null ? 'jedes Drittel des Lernteils einzeln' : `gegen Halten mindestens ${proz(v.schlechtesterAbstand)} in jedem Drittel`, klasse(v.schlechtestesDrittel))}
         ${karte('Gewinnziel', p1(v.ziel) + ' %', v.verlust > 0 ? `Verlustgrenze ${p1(v.verlust)} %` : 'keine Verlustgrenze')}
         ${karte('Nachkauf ab', p1(v.nachkauf) + ' % tiefer',
           v.aufHoch ? 'gemessen am 52-Wochen-Hoch' : v.aufLetztenKauf ? 'gemessen am letzten Kauf' : 'gemessen am Bezugskurs')}

@@ -59,6 +59,7 @@ public sealed partial class BoersenSpiel
                 Weitblick = Ganz(x["weitblick"], 0, 200),
                 Fein = x["fein"] is JsonValue fv && fv.TryGetValue<bool>(out var fein) && fein,
                 NeuAlle = Ganz(x["neuAlle"], 1, 250),
+                KaufSatz = BoersenKaufSatz.Pruefen(Text(x, "kaufSatz")),
                 Beitrag = Begrenzt(x["beitrag"], -1e12, 1e12),
                 HaltAnteil = Begrenzt(x["haltAnteil"], 0, 100),
                 Schwankung = Begrenzt(x["schwankung"], 0, 100000),
@@ -430,6 +431,7 @@ public sealed partial class BoersenSpiel
                     SturmFaktor = f.SturmFaktor,
                     SturmRaus = f.SturmRaus,
                     KaufFreude = f.KaufFreude,
+                    KaufSatz = p.KaufSatz,
                     Amount = jeStufe,
                     MaxSteps = stufen,
                     VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),
@@ -458,6 +460,7 @@ public sealed partial class BoersenSpiel
                     + (a.PauseTage > 0 ? $", Pause {a.PauseTage} Börsentage nach dem Ausstieg" : "")
                     + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
                 if (satz.Length > 0) AgentNotiz(a, "info", "Notbremse: " + satz);
+                if (a.KaufSatz.Length > 0) AgentNotiz(a, "info", (BoersenKaufSatz.Nur(a.KaufSatz) ? "Kaufsatz als Bedingung: " : "Kaufsatz neben dem Lerner: ") + BoersenKaufSatz.Text(a.KaufSatz, [], 0));
                 if (a.KaufAb > 0 || a.KaufBis > 0)
                     AgentNotiz(a, "info", "Kaufspanne: Gekauft wird nur "
                         + (a.KaufAb > 0 && a.KaufBis > 0

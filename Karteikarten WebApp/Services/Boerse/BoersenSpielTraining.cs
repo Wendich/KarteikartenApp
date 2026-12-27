@@ -155,7 +155,9 @@ public sealed partial class BoersenSpiel
         // verlauf: der Wert nach jedem Takt, damit sich der Rückschlag samt Grundstock ausrechnen lässt.
         List<(int Takt, double Wert)>? verlauf = null,
         // anteile: welcher Teil des Werts nach jedem Takt im Markt steht, für den Zufalls-Gegenspieler.
-        double[]? anteile = null)
+        double[]? anteile = null,
+        // satzTrifft: der Kaufsatz neben dem Lerner, je Takt; satzNur: als Bedingung statt als zusätzlicher Grund (BoersenKaufSatz).
+        bool[]? satzTrifft = null, bool satzNur = false)
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
@@ -274,6 +276,7 @@ public sealed partial class BoersenSpiel
                         modell, grund, i, haelt, gewinn, kaufFreude);
                     if (unbekannt) unbekannteLagen++;
                     aktion = BoersenVersuch.Aktion(grund, i, aktion);
+                    if (satzTrifft is not null) aktion = BoersenKaufSatz.Anwenden(aktion, satzTrifft[i], satzNur);
                     var willKaufen = aktion == 1;
                     // Im Sturm wird nicht eingestiegen – das ist der ganze Zweck der Warnung.
                     if (willKaufen && sturm) sturmKaeufe++;
@@ -538,7 +541,9 @@ public sealed partial class BoersenSpiel
         // Startwert des Nachschärfens; Runden > 0 (aus einem Seed wie „4711-839“) rechnet genau so viele
         int Seed = 1, int Runden = 0,
         // So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt
-        int Nach = NachRunden)
+        int Nach = NachRunden,
+        // Der Kaufsatz dieses Durchlaufs, leer = nur der Lerner; KaufSaetze: ob Kaufsätze gesucht werden
+        string KaufSatz = "", bool KaufSaetze = true)
     {
         /// <summary>Die Kauffreuden, die antreten: alle, oder nur die fest eingestellte.</summary>
         public double[] Freuden(double[] alle) => FreudeFest ? [KaufFreude] : alle;
@@ -675,7 +680,7 @@ public sealed partial class BoersenSpiel
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite", "haltenAb" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite", "haltenAb", "kaufSaetze" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -720,7 +725,8 @@ public sealed partial class BoersenSpiel
             true, stufen, rasterWeite, d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") ?? "" : "", fest, qVon, qBis,
             d["stufenZahlFest"] is JsonValue sf && sf.TryGetValue<bool>(out var zf) && zf,
             KursLesen(d), d["verkaufSuchen"] is JsonValue vs && vs.TryGetValue<bool>(out var vf) && vf, SeedLesen(d).Seed, SeedLesen(d).Runden,
-            (int)Math.Clamp(Zahl(d["runden"], "Runden", pflicht: false) ?? BoersenTief.Wahl(NachRunden, NachRundenTief), 1, 10_000));
+            (int)Math.Clamp(Zahl(d["runden"], "Runden", pflicht: false) ?? BoersenTief.Wahl(NachRunden, NachRundenTief), 1, 10_000),
+            KaufSaetze: !(d["kaufSaetze"] is JsonValue ks && ks.TryGetValue<bool>(out var kaufSaetze) && !kaufSaetze));
     }
 
     /// <summary>
@@ -864,6 +870,10 @@ public sealed partial class BoersenSpiel
         public (string Name, double Gewicht, double Klein, double Gross, int N)[] Gewichte { get; set; } = [];
 
         public required BoersenKursAnalyse.Ergebnis Analyse { get; init; }
+
+        private BoersenKaufSatzSpeicher? _saetze;
+        /// <summary>Wann ein Kaufsatz zutrifft. Seine Prozentzahl stammt nur aus dem Vorlauf und dem Lernteil.</summary>
+        public BoersenKaufSatzSpeicher Saetze => _saetze ??= new(Kerzen, Grenze);
 
         private readonly ConcurrentDictionary<(int, int, int, long, long), Lazy<(int Ab, BoersenQModell Modell)[]>> _tabellen = new();
 
@@ -1276,7 +1286,9 @@ public sealed partial class BoersenSpiel
         /// <summary>Alle drei Drittel einzeln, damit die Streuung sichtbar wird.</summary>
         double[]? Drittel = null,
         /// <summary>Vorsprung vor dem Halten, streng: der kleinere aus ganzem Lernteil und mittlerem Drittel.</summary>
-        double Vorsprung = 0);
+        double Vorsprung = 0,
+        /// <summary>Kaufsatz neben dem Lerner (BoersenKaufSatz); leer = keiner.</summary>
+        string KaufSatz = "");
 
     /// <summary>
     /// Schritt 2c: über den besten Bremszeilen jedes Stufenprofil in jeder Höhe. Danach eine
@@ -1431,7 +1443,9 @@ public sealed partial class BoersenSpiel
         // aus den Kursen: Dann wüsste er gar nicht, was eine Krise ist, und der Prüfteil prüfte
         // nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären.
         var umfeld = new List<StufenZeile>();
-        var freudenZahl = 0;
+        int freudenZahl = 0, satzZahl = 0;
+        // Die inneren Proben der Automatik lassen sie weg: Das Abschlusstraining sucht sie ohnehin.
+        var saetze = e.KaufSaetze && e.Voll ? BoersenKaufSatz.Alle : [];
         var breit = BoersenTief.An || e.QuoteAktiv;
         {
             if (BoersenTief.An) BoersenFortschritt.Schritt(g.Nutzer, "Pause, Sturmwarnung, Haltedauer und Kauffreude in jeder Kombination");
@@ -1471,6 +1485,23 @@ public sealed partial class BoersenSpiel
                 umfeld.AddRange(freudig);
                 freudenZahl = freudig.Length;
             }
+            // Kaufsätze neben dem Lerner, an mehreren verschiedenen Einstellungen und mit mehreren Kauffreuden
+            if (saetze.Length > 0)
+            {
+                var stellen = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Where(z => !Reiss(z)).OrderBy(z => e.Fern(QuoteVon(z))).ThenByDescending(z => Streng(z, g))
+                    .DistinctBy(z => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick, z.Bremse.Bezug, z.Bremse.Prozent, z.Profil, z.Weite, z.Stufen, z.Halten, z.Pause, z.SturmFaktor, z.Mitnahme))
+                    .Take(FreudenStellen).ToArray();
+                var plan = (from z in stellen from sa in saetze from kf in e.FreudeFest ? [z.KaufFreude] : new[] { z.KaufFreude, 0, 15, 50 }.Distinct() select (z, sa, kf)).ToArray();
+                var mitSatz = new StufenZeile[plan.Length];
+                Parallel.For(0, plan.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+                {
+                    var (z, sa, kf) = plan[i];
+                    mitSatz[i] = StufenLaeufe(g, e with { KaufFreude = kf, KaufSatz = sa }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz, z.Faktor,
+                        z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], z.Halten, (z.SturmFaktor, z.SturmRaus, z.SturmName))[0];
+                });
+                umfeld.AddRange(mitSatz);
+                satzZahl = mitSatz.Length;
+            }
             if (BoersenTief.An) BoersenFortschritt.Schritt(g.Nutzer, "Nachschärfen");
         }
         // Die Kauffreude steht nicht mehr hier: Sie läuft jetzt im Grobraster kreuz und quer mit
@@ -1501,7 +1532,7 @@ public sealed partial class BoersenSpiel
         {
             static object Schluessel(StufenZeile z) => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick,
                 (z.Bremse.Bezug, z.Bremse.Prozent, z.VerkaufAnteil, z.Profil, z.Weite, z.Stufen),
-                (z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Pause, z.KaufFreude, z.Halten, z.SturmFaktor, z.SturmRaus));
+                (z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Pause, z.KaufFreude, z.Halten, z.SturmFaktor, z.SturmRaus), z.KaufSatz);
             StufenZeile[] bisher = [.. grob, .. fein, .. mitKreuz, .. umfeld];
             var bekannt = bisher.Select(Schluessel).ToHashSet();
             var passend = e.Nah(bisher, QuoteVon);
@@ -1558,11 +1589,13 @@ public sealed partial class BoersenSpiel
             T Eins<T>(T[] liste) => liste[wuerfel.Next(liste.Length)];
 
             var fenster = GedaechtnisSpanne(g.Analyse, g.Takt, e.Charakter);
-            var schrauben = BoersenVersuch.Gedaechtnis > 0 ? 14 : 13;
+            // Die Nummern sind fest, was nicht mitspielt, fehlt in der Liste.
+            int[] schrauben = [.. Enumerable.Range(0, 13), .. BoersenVersuch.Gedaechtnis > 0 ? new[] { 13 } : [], .. saetze.Length > 0 ? new[] { 14 } : []];
+            string[] satzWahl = ["", "", .. saetze];
             // Mehrere Stellschrauben auf einmal verstellen, zwei bis vier, jedes Mal andere.
             StufenZeile Mischen(StufenZeile z)
             {
-                foreach (var was in Enumerable.Range(0, schrauben).OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
+                foreach (var was in schrauben.OrderBy(_ => wuerfel.Next()).Take(wuerfel.Next(2, 5)).ToArray())
                     z = was switch
                     {
                         0 => z with { Bremse = z.Bremse with { Prozent = Math.Round(Math.Clamp(z.Bremse.Prozent * (0.4 + 1.6 * wuerfel.NextDouble()), 1, 90), 1) } },
@@ -1579,6 +1612,7 @@ public sealed partial class BoersenSpiel
                         11 => BoersenStufen.MitKurs(z.Profil, Eins(kurse)) is var pk ? z with { Profil = pk.Id, ProfilName = pk.Name } : z,
                         12 => z with { Profil = BoersenStufen.MitVerkauf(z.Profil, Eins(verkaeufe)).Id },
                         13 => GedaechtnisMischen(z.Q, fenster, wuerfel) is var q ? z with { Q = q, Gedaechtnis = GedaechtnisName(q) } : z,
+                        14 => z with { KaufSatz = Eins(satzWahl) },
                         _ => z with { VerkaufAnteil = Eins(anteile) },
                     };
                 return z;
@@ -1617,7 +1651,7 @@ public sealed partial class BoersenSpiel
                 Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
                 {
                     var z = plan[i].Z;
-                    neu[i] = StufenLaeufe(g, e with { KaufFreude = z.KaufFreude }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz,
+                    neu[i] = StufenLaeufe(g, e with { KaufFreude = z.KaufFreude, KaufSatz = z.KaufSatz }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz,
                         z.Faktor, z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], z.Halten, (z.SturmFaktor, z.SturmRaus, z.SturmName))[0];
                 });
                 for (var i = 0; i < neu.Length; i++) { gruppen[plan[i].Start].Add(neu[i]); versuche[plan[i].Start]++; }
@@ -1647,7 +1681,8 @@ public sealed partial class BoersenSpiel
         Zaehlen("Betrag nach Kurs × Stufenzahl × Verteilung", fein.Length - ohneKurs);
         Zaehlen("Gewinnmitnahme × Kauffreude", mitKreuz.Count - verkauf.Length);
         Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", verkauf.Length);
-        Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count - freudenZahl);
+        Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count - freudenZahl - satzZahl);
+        Zaehlen($"{saetze.Length} Kaufsätze × Kauffreude an {FreudenStellen} verschiedenen Einstellungen", satzZahl);
         Zaehlen($"Feine Kauffreude an {FreudenStellen} verschiedenen Einstellungen", freudenZahl);
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
 
@@ -1693,7 +1728,7 @@ public sealed partial class BoersenSpiel
                 z.Stufen, z.Bremse.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, z.VerkaufAnteil,
                 g.Raster(z.Weite), z.Pause, g.Analyse.DipTakte, z.KaufFreude,
                 g.Tabellen(z.Q, z.Einsatz, z.Weite), z.Bremse.Bezug, z.Profil,
-                z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Halten, z.SturmFaktor, z.SturmRaus);
+                z.Mitnahme.Prozent, z.Mitnahme.Anteil, z.Halten, z.SturmFaktor, z.SturmRaus, satzTrifft: g.Saetze.Fuer(z.KaufSatz), satzNur: BoersenKaufSatz.Nur(z.KaufSatz));
             pruef[i] = st > 0 ? (lauf.Endwert / st - 1) * 100 : 0;
         });
 
@@ -1755,7 +1790,9 @@ public sealed partial class BoersenSpiel
         - z.Halten / 100.0
         // Und die Sturmwarnung erst recht. Sie sagt voraus, dass auf Unruhe Verlust folgt – das
         // stimmt oft, aber nicht immer, und in einer Erholung kostet sie den ganzen Aufschwung.
-        + (z.SturmFaktor > 0 ? 0.3 : 0);
+        + (z.SturmFaktor > 0 ? 0.3 : 0)
+        // Ein Kaufsatz ist eine Regel mehr und muss sich genauso beweisen.
+        + (z.KaufSatz.Length > 0 ? 0.3 : 0);
 
     /// <summary>Ertrag in Prozent – die einzige Zahl, mit der sich verschiedene Einsatzhöhen vergleichen lassen.</summary>
     private static double Ertrag(StufenZeile z, TrainingGrundlage g)
@@ -1813,6 +1850,7 @@ public sealed partial class BoersenSpiel
         (double Faktor, bool Raus, string Name) sturm = default)
     {
         var zeilen = new StufenZeile[plan.Count];
+        var (satz, nur) = (g.Saetze.Fuer(e.KaufSatz), BoersenKaufSatz.Nur(e.KaufSatz));
         Parallel.For(0, plan.Count, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
         {
             var (b, id, name, einsatz, faktor, br, fein, weite, stufenZahl, mn) = plan[i];
@@ -1821,7 +1859,7 @@ public sealed partial class BoersenSpiel
             var lauf = TrainingSpielen(g.S, g.Kerzen, g.Beginn, g.Grenze, b.Q, start, einsatz,
                 stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                 pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
+                mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus, satzTrifft: satz, satzNur: nur);
             // ── Die Gegenprobe auf Dritteln ──
             // Statt noch mehr Einstellungen durchzuprobieren, wird jede einzelne härter geprüft:
             // Derselbe Lauf noch einmal über jedes der drei Drittel des Lernteils, gewertet wird
@@ -1840,7 +1878,7 @@ public sealed partial class BoersenSpiel
                 var d = TrainingSpielen(g.S, g.Kerzen, von, bis, b.Q, start, einsatz,
                     stufenZahl, br.Prozent, g.Meta.Type ?? "", g.Takt.MaxLernen, b.VerkaufAnteil, raster,
                     pause, g.Analyse.DipTakte, e.KaufFreude, g.Tabellen(b.Q, einsatz, weite), br.Bezug, id,
-                    mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus);
+                    mn.Prozent, mn.Anteil, halten, sturm.Faktor, sturm.Raus, satzTrifft: satz, satzNur: nur);
                 drittel[t] = start > 0 ? (d.Endwert / start - 1) * 100 : 0;
                 vor[t] = start > 0 ? (d.Endwert - d.Halten) / start * 100 : 0;
             }
@@ -1848,7 +1886,7 @@ public sealed partial class BoersenSpiel
                 weite, stufenZahl, mn, pause, e.KaufFreude, halten,
                 sturm.Faktor, sturm.Raus, sturm.Name ?? "keine",
                 BoersenWahl.Mittlerer(drittel[0], drittel[1], drittel[2]), drittel,
-                BoersenWahl.Streng(start > 0 ? (lauf.Endwert - lauf.Halten) / start * 100 : 0, vor[0], vor[1], vor[2]));
+                BoersenWahl.Streng(start > 0 ? (lauf.Endwert - lauf.Halten) / start * 100 : 0, vor[0], vor[1], vor[2]), e.KaufSatz);
         });
         return zeilen;
     }
@@ -1994,6 +2032,20 @@ public sealed partial class BoersenSpiel
             ertrag = start > 0 ? Math.Round((x.Max(y => y.Endwert) / start - 1) * 100, 1) : 0,
         }).OrderByDescending(x => x.ertrag).Take(8)];
 
+    /// <summary>Der gefundene Kaufsatz und die besten Kaufsätze im Lernteil, nach der strengen Zahl.</summary>
+    private static object? KaufSatzZeigen(string gewaehlt, string fest, Func<string, string> text, (string Satz, double Streng)[] zeilen)
+    {
+        if (!zeilen.Any(x => x.Satz.Length > 0)) return null;
+        return new
+        {
+            id = fest, satz = gewaehlt.Length > 0 ? text(gewaehlt) : "", nur = BoersenKaufSatz.Nur(gewaehlt), getestet = zeilen.Where(x => x.Satz.Length > 0).Select(x => x.Satz).Distinct().Count(),
+            vergleich = zeilen.GroupBy(x => x.Satz).Select(x => new
+            {
+                satz = x.Key.Length > 0 ? text(x.Key) : "", nur = BoersenKaufSatz.Nur(x.Key), gewaehlt = x.Key == gewaehlt, einstellungen = x.Count(), streng = Math.Round(x.Max(y => y.Streng), 1),
+            }).OrderByDescending(x => x.streng).ToArray(),
+        };
+    }
+
     private static object? QuoteZiel(TrainingStellung e, double lern) => !e.QuoteAktiv ? null
         : new { von = e.QuoteVon, bis = e.QuoteBis, lern = Math.Round(lern, 1), erreicht = e.Fern(lern) <= 0 };
 
@@ -2050,6 +2102,8 @@ public sealed partial class BoersenSpiel
         // Prüflauf – sonst prüfte er einen anderen Agenten als den gefundenen.
         stufen = stufenSieger?.Stufen ?? e.Stufen;
         var mitnahme = stufenSieger?.Mitnahme ?? default;
+        var kaufSatz = stufenSieger?.KaufSatz ?? "";
+        var (satzAn, satzNur) = (g.Saetze.Fuer(kaufSatz), BoersenKaufSatz.Nur(kaufSatz));
         // Auch Pause und Kauffreude kommen jetzt aus der Suche, nicht mehr aus der Eingabe allein.
         if (stufenSieger is { } ss)
         {
@@ -2079,7 +2133,7 @@ public sealed partial class BoersenSpiel
             // Haltedauer und Sturmwarnung gehören in den Prüflauf, sonst prüfte er eine andere
             // Regel als die gewählte – und genau das macht einen Prüfteil wertlos.
             pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
-            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile);
+            sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile, satzTrifft: satzAn, satzNur: satzNur);
 
         // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
         var zufall = ZufallsVergleich(kerzen, grenze, kerzen.Count, start, pruefAnteile, pruefSpannen, pruef.Gebuehren, pruef.Endwert);
@@ -2093,7 +2147,7 @@ public sealed partial class BoersenSpiel
                 var l = TrainingSpielen(s, kerzen, grenze, kerzen.Count, gewaehlt, start, einsatz,
                     stufen, verlust, meta.Type ?? "", takt.MaxLernen, verkaufAnteil, grund, pause,
                     analyse.DipTakte, kaufFreude, pruefModelle, bremse.Bezug, profil, mitnahme.Prozent,
-                    mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, null, geb);
+                    mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, null, geb, satzTrifft: satzAn, satzNur: satzNur);
                 return (start > 0 ? (l.Endwert / start - 1) * 100 : 0,
                         start > 0 ? (l.Halten / start - 1) * 100 : 0);
             },
@@ -2104,7 +2158,7 @@ public sealed partial class BoersenSpiel
         TrainingLauf HaelfteSpielen(int von, int bis) => TrainingSpielen(s, kerzen, von, bis,
             gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "", takt.MaxLernen,
             verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, null, bremse.Bezug, profil,
-            mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus);
+            mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, satzTrifft: satzAn, satzNur: satzNur);
         var suchPruef = HaelfteSpielen(grenze, g.PruefMitte);
         var schlussPruef = HaelfteSpielen(g.PruefMitte, kerzen.Count);
         double Pct(TrainingLauf l) => start > 0 ? (l.Endwert / start - 1) * 100 : 0;
@@ -2155,7 +2209,7 @@ public sealed partial class BoersenSpiel
         if (mitKern)
             TrainingSpielen(s, kerzen, beginn, grenze, gewaehlt, start, einsatz, stufen, verlust, meta.Type ?? "",
                 takt.MaxLernen, verkaufAnteil, grund, pause, analyse.DipTakte, kaufFreude, g.Tabellen(gewaehlt, einsatz, rasterWeite),
-                bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, verlauf: lernVerlauf);
+                bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten, sturm.Faktor, sturm.Raus, verlauf: lernVerlauf, satzTrifft: satzAn, satzNur: satzNur);
         var lernGanz = mitKern ? MitGrundstock(beste.Lauf, lernVerlauf, beginn, grenze)
             : (beste.Lauf.Endwert, beste.Lauf.Halten, beste.Lauf.Rueckschlag, 0, 0);
         var pruefGanz = mitKern ? MitGrundstock(pruef, pruefVerlauf, grenze, kerzen.Count)
@@ -2250,6 +2304,7 @@ public sealed partial class BoersenSpiel
             pause,
             pauseTage = Math.Round(pause * takt.KalenderSek / 86400, 1),
             satz,
+            kaufSatz = KaufSatzZeigen(kaufSatz, BoersenKaufSatz.Fest(kaufSatz, kerzen, grenze), id => BoersenKaufSatz.Text(id, kerzen, grenze), [.. stufenZeilen.Select(z => (z.KaufSatz, Streng(z, g)))]),
             // Die gewählte Einstellung – genau diese Zahlen übernimmt der Agent
             gewaehlt = new
             {
@@ -2411,7 +2466,7 @@ public sealed partial class BoersenSpiel
                 // einem einzelnen glücklichen Stück kommt.
                 drittel = z.Drittel,
                 pause = z.Pause,
-                kaufFreude = z.KaufFreude,
+                kaufFreude = z.KaufFreude, kaufSatz = z.KaufSatz.Length > 0 ? BoersenKaufSatz.Text(z.KaufSatz, kerzen, grenze) : null,
                 lagen = z.Lauf.Lagen,
                 rueckschlag = z.Lauf.Rueckschlag,
                 kaeufe = z.Lauf.Kaeufe,

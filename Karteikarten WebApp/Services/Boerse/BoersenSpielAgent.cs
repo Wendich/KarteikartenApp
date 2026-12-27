@@ -382,6 +382,7 @@ public sealed partial class BoersenSpiel
         // Sturm, über 5 praktisch keiner.
         var sturmWunsch = Zahl(d["sturmFaktor"], "Sturmwarnung", pflicht: false, positiv: false) is double sf
             ? (sf <= 0 ? 0 : Math.Clamp(sf, 1.2, 5.0)) : (double?)null;
+        var kaufSatzWunsch = BoersenKaufSatz.Pruefen(Text(d, "kaufSatz"));
         var sturmRausWunsch = d["sturmRaus"] is JsonValue sr
             && (sr.TryGetValue<bool>(out var srb) ? srb
                 : sr.TryGetValue<string>(out var srs) && srs is "true" or "1" or "ja");
@@ -442,6 +443,7 @@ public sealed partial class BoersenSpiel
                     MindestHalten = haltenWunsch ?? 0,
                     SturmFaktor = sturmWunsch ?? 0,
                     SturmRaus = sturmRausWunsch,
+                    KaufSatz = kaufSatzWunsch,
                 };
                 s.Agents.Add(agent);
                 AgentNotiz(agent, "info", $"Angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt"
@@ -1085,6 +1087,14 @@ public sealed partial class BoersenSpiel
                 a.KursAbstand = BoersenStufen.Abstand(qKerzen, qIndex);
                 qEnt = BoersenQAgent.Entscheiden(qModell, qKerzen, qIndex, haelt, gewinn,
                     kaufFreude: a.KaufFreude);
+                // Der Kaufsatz neben dem Lerner, dieselbe Regel wie im Training. Dort gibt es je Takt höchstens einen Kauf, hier läuft
+                // der Motor alle 20 Sekunden: Ohne die Sperre kaufte der Satz alle Stufen in einer Minute.
+                if (a.KaufSatz.Length > 0 && qEnt is { } mitSatz)
+                {
+                    var neu = BoersenKaufSatz.Anwenden(mitSatz.Aktion, BoersenKaufSatz.Trifft(a.KaufSatz, qKerzen, 0)[qIndex], BoersenKaufSatz.Nur(a.KaufSatz));
+                    if (neu == 1 && mitSatz.Aktion != 1 && a.LetzterKaufZeit > 0 && zeit - a.LetzterKaufZeit < takt.KalenderSek) neu = mitSatz.Aktion;
+                    if (neu != mitSatz.Aktion) qEnt = mitSatz with { Aktion = neu, Text = mitSatz.Text + (neu == 1 ? " + Kaufsatz trifft zu" : " + Kaufsatz trifft nicht zu") };
+                }
                 // ── Sturmwarnung ──
                 // Gemessen am Papier selbst: an der üblichen Bewegung, die im Modell
                 // steht (demselben Wert, aus dem auch die Lageeinteilung kommt).

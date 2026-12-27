@@ -304,7 +304,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 60, 400], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 'wie eingestellt', 'wie eingestellt']];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 60, 400], ['Kaufsätze', 10, 25], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 'wie eingestellt', 'wie eingestellt']];
 
   /// Wie lange nachgeschärft wird, in Runden: Nur so ergibt derselbe Seed immer dasselbe.
   const RUNDEN = [[40, 'Kurz – 40 Runden'], [800, 'Mittel – 800 Runden'], [3000, 'Lang – 3.000 Runden'], [6000, 'Sehr lang – 6.000 Runden']].filter(x => TIEF || x[0] <= 3000);   // Das Kauftraining rechnet im Programm der Website, dort fehlt der Speicher
@@ -1472,6 +1472,7 @@
       ${sturmBlock(r)}
       ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
+      ${kaufSatzBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
 
@@ -2236,6 +2237,25 @@
     </div>`;
   }
 
+  /// Der Kaufsatz neben dem Lerner (BoersenKaufSatz im Server); ältere Ergebnisse haben keinen.
+  function kaufSatzBlock(r) {
+    const k = r.kaufSatz;
+    if (!k) return '';
+    const liste = k.vergleich || [];
+    return `<div class="probe-kopf" style="margin-top:12px">
+      <b>Kaufsatz: ${k.satz ? esc(k.jePapier ? 'gefunden' : k.satz) : 'keiner'}</b>
+      <p class="muted" style="margin:8px 0 0">${k.satz
+        ? 'Trifft der Satz zu und der Lerner will nur abwarten, wird trotzdem eine Stufe gekauft. Will er verkaufen, gilt das. Pause, Sturmwarnung und Notbremse gehen vor.'
+        : `${nf(0).format(k.getestet || 0)} Kaufsätze wurden neben dem Lerner probiert, keiner war deutlich besser als der Lerner allein.`}</p>
+      ${k.jePapier ? `<ul class="mix-gemeinsam">${k.jePapier.map(x => `<li><b>${esc(x.symbol)}</b>: ${esc(x.satz)}</li>`).join('')}</ul>` : ''}
+      ${liste.length ? `<details class="lernbox" style="margin-top:8px"><summary>Alle ${nf(0).format(k.getestet)} Kaufsätze im Vergleich</summary>
+        <div class="table-wrap"><table class="tbl"><tr><th>Kaufsatz</th><th class="r">Einstellungen</th><th class="r">Beste im Lernteil, streng</th></tr>
+        ${liste.map(x => `<tr${x.gewaehlt ? ' class="gewaehlt"' : ''}><td style="white-space:normal">${x.gewaehlt ? '★ ' : ''}${x.satz ? esc(x.satz) : 'ohne Kaufsatz, nur der Lerner'}</td>
+          <td class="r">${nf(0).format(x.einstellungen)}</td><td class="r ${klasse(x.streng)}">${proz(x.streng)}</td></tr>`).join('')}</table></div>
+        <small class="hint">Bei Gleichstand gewinnt der Lerner ohne Kaufsatz: Eine Regel mehr muss sich beweisen.</small></details>` : ''}
+    </div>`;
+  }
+
   function mitnahmeBlock(r) {
     const m = r.mitnahme;
     if (!m) return '';
@@ -2315,6 +2335,7 @@
               z.mitnahme && z.mitnahme !== 'keine' ? ' · ' + esc(z.mitnahme) : ''}${
               z.pause ? ' · Pause ' + nf(0).format(z.pause) : ''}${
               z.kaufFreude > 0 ? ' · Kauffreude ' + nf(0).format(z.kaufFreude) : ''}${
+              z.kaufSatz ? ' · ' + esc(z.kaufSatz) : ''}${
               z.halten > 0 ? ' · hält ' + nf(0).format(z.halten) + ' Takte' : ''}${
               z.sturm && z.sturm !== 'keine' ? ' · Sturmwarnung' : ''}</div></td>
           <td>${esc(z.bremse)}</td>
@@ -2418,6 +2439,7 @@
       ${sturmBlock(r)}
       ${haltenBlock(r)}
       ${mitnahmeBlock(r)}
+      ${kaufSatzBlock(r)}
       ${stufenBlock(r)}
       ${rasterBlock(r)}
       ${fruehBlock(r)}
@@ -2527,6 +2549,7 @@
         // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
         // also mit einer anderen Regel als der, die geprüft wurde.
         kauffreude: r.kaufFreude ?? 0,
+        kaufSatz: r.kaufSatz?.id || '',
         q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
@@ -2567,7 +2590,7 @@
           neuAlle: x.einstellung.neuAlle,
           beitrag: x.beitrag, haltAnteil: x.haltAnteil,
           schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
-          pause: x.einstellung.pause || 0,
+          pause: x.einstellung.pause || 0, kaufSatz: x.einstellung.kaufSatz || '',
         }))
         : [{
           symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
@@ -2575,7 +2598,7 @@
           lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein,
           beitrag: 0, haltAnteil: 0,
           schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
-          pause: r.pause || 0,
+          pause: r.pause || 0, kaufSatz: r.kaufSatz?.id || '',
         }];
       // Im Korb ist „einsatz“ die Summe für alle, im Einzel-Training schon der Betrag je Stufe.
       const jeStufe = korb

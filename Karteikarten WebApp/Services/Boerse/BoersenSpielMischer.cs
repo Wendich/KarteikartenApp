@@ -204,7 +204,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Nur das Nötigste je Plan – bei Hunderttausenden Plänen zählt jedes Byte.</summary>
-    private readonly record struct MischPunkt(long Nummer, double Endwert, double Schlechtestes, float Rueckschlag, int Kaeufe);
+    private readonly record struct MischPunkt(long Nummer, double Endwert, double Schlechtestes, float Rueckschlag, int Kaeufe, double Abstand);
 
     /// <summary>
     /// Spielt einen vollständigen Plan auf dem Abschnitt <paramref name="von"/>..<paramref name="bis"/>
@@ -386,15 +386,17 @@ public sealed partial class BoersenSpiel
         {
             var plan = gewaehltesRaster.Plan(i);
             var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch);
-            var schlechtestes = double.MaxValue;
+            double schlechtestes = double.MaxValue, abstand = double.MaxValue;
             foreach (var (v, b) in stuecke)
             {
                 if (b - v < 5) continue;
                 var teil = MischSpielen(s, kerzen, v, b, plan, start, einsatz, typ, hoch: hoch);
                 schlechtestes = Math.Min(schlechtestes, teil.Endwert);
+                abstand = Math.Min(abstand, teil.Endwert - start * kerzen[b - 1].Close / kerzen[v].Close);
             }
             punkte[i] = new MischPunkt(i, ganz.Endwert,
-                schlechtestes == double.MaxValue ? ganz.Endwert : schlechtestes, (float)ganz.Rueckschlag, ganz.Kaeufe);
+                schlechtestes == double.MaxValue ? ganz.Endwert : schlechtestes, (float)ganz.Rueckschlag, ganz.Kaeufe,
+                abstand == double.MaxValue ? ganz.Endwert : abstand);
         });
 
         // ── Die drei Vorlagen aussuchen ──
@@ -408,8 +410,10 @@ public sealed partial class BoersenSpiel
         foreach (var x in punkte)
         {
             if (x.Endwert > beste.Endwert) beste = x;
-            if (x.Schlechtestes > zuverlaessig.Schlechtestes
-                || (x.Schlechtestes == zuverlaessig.Schlechtestes && x.Endwert > zuverlaessig.Endwert))
+            // Gemessen am Halten im selben Drittel. Bis zum 27.12.2026 zählte der bloße Ertrag, und dann gewann, wer kaum Geld einsetzte:
+            // Mit 500 von 4.200 Euro im Markt kann ein Drittel nie schlecht aussehen. Im Prüfteil +2,1 ±1,6 und an 24 anderen Aktien +1,5 ±1,6 Punkte.
+            if (x.Abstand > zuverlaessig.Abstand
+                || (x.Abstand == zuverlaessig.Abstand && x.Endwert > zuverlaessig.Endwert))
                 zuverlaessig = x;
         }
         // Ruhigste unter den guten: höchstens ein Viertel weniger Gewinn, aber kleinster Rückschlag.
@@ -460,7 +464,7 @@ public sealed partial class BoersenSpiel
                 // Wie viel Geld höchstens gleichzeitig im Markt war – Pläne mit vielen Stufen
                 // verdienen mehr, weil sie mehr einsetzen. Das gehört nebeneinander.
                 maxImMarkt = Math.Max(lern.MaxImMarkt, pruef.MaxImMarkt),
-                schlechtestesDrittel = prozent(pk.Schlechtestes),
+                schlechtestesDrittel = prozent(pk.Schlechtestes), schlechtesterAbstand = start > 0 ? pk.Abstand / start * 100 : 0,
                 pruefErtrag = prozent(pruef.Endwert), pruefRueckschlag = pruef.Rueckschlag,
                 pruefHandel = pruef.Kaeufe + pruef.Verkaeufe, pruefNotbremsen = pruef.Notbremsen,
                 pruefSchnell = pruef.Schnell,
@@ -492,7 +496,7 @@ public sealed partial class BoersenSpiel
             kerne,
             dauerMs = (int)uhr.ElapsedMilliseconds,
             start,
-            empfohlen = Vorlage(zuverlaessig, "In jedem Drittel des Lernteils am besten – die Vorlage, der ich am ehesten traue."),
+            empfohlen = Vorlage(zuverlaessig, "Auch in ihrem schwächsten Drittel des Lernteils am dichtesten am bloßen Halten oder darüber. Diese Auswahl hielt im Prüfteil am ehesten. Dass eine andere Vorlage dort trotzdem besser abschneidet, kommt vor: Der Prüfteil darf nicht mitwählen, sonst wäre er keine Prüfung mehr."),
             besteErtrag = Vorlage(beste, "Größter Ertrag im Lernteil. Genau diese Vorlage ist am ehesten auf die Vergangenheit zugeschnitten."),
             ruhigste = Vorlage(ruhig, "Fast so viel Ertrag, aber der kleinste Rückschlag zwischendurch."),
             gleich = new

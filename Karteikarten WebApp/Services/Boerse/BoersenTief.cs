@@ -255,7 +255,7 @@ internal static class BoersenTief
             {
                 ["symbol"] = K(r["symbol"]), ["name"] = K(r["name"]), ["einstellung"] = K(g["name"]), ["abgeleitet"] = K(r["abgeleitetGewonnen"]) ?? false,
                 ["lernfenster"] = K(g["lernfenster"]), ["episoden"] = K(g["episoden"]), ["neuAlle"] = K(g["neuAlle"]), ["weitblick"] = K(g["weitblick"]) ?? 0, ["fein"] = K(g["fein"]) ?? false,
-                ["schwankung"] = K(r["analyse"]?["schwankungJahr"]) ?? 0.0, ["verlustVorschlag"] = K(r["analyse"]?["verlust"]) ?? 0.0, ["pause"] = K(r["pause"]) ?? 0,
+                ["schwankung"] = K(r["analyse"]?["schwankungJahr"]) ?? 0.0, ["verlustVorschlag"] = K(r["analyse"]?["verlust"]) ?? 0.0, ["pause"] = K(r["pause"]) ?? 0, ["kaufSatz"] = K(r["kaufSatz"]?["id"]) ?? "",
             }),
         };
     }

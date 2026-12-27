@@ -39,6 +39,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         // Beide steuern, wie lange das Geld im Markt ist. Die Haltedauer half in der Messung vom 26.12.2026 als einziger Suchschritt für sich allein.
         ("halten", "Mindestens halten", [("0", "wird gesucht"), ("20", "20 Tage"), ("60", "60 Tage"), ("120", "120 Tage")]),
         ("freude", "Kauffreude", [("suche", "wird gesucht"), ("0", "aus"), ("30", "mittel (30)"), ("100", "hoch (100)")]),
+        ("saetze", "Kaufsätze", [("ja", "werden probiert"), ("nein", "aus")]),
     ];
 
     public static Dictionary<string, string> Ausgang => Schrauben.ToDictionary(x => x.Id, x => x.Werte[0].Wert);
@@ -62,6 +63,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         if (!automatik) (d["charakter"], d["verlust"], d["verkaufAnteil"], d["pause"], d["kauffreude"]) = (W("suche"), 15.0, 100.0, -1.0, 0.0);
         if (Z("halten") > 0) d["haltenAb"] = Z("halten");
         if (W("freude") != "suche") (d["kauffreude"], d["freudeFest"]) = (Z("freude"), true);
+        if (W("saetze") == "nein") d["kaufSaetze"] = false;
         return (d, W("art") == "tief", automatik);
     }
 

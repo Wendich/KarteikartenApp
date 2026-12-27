@@ -126,7 +126,9 @@ public static class BoersenKorbLauf
         KorbStrategie strat, double start, double gesamt, int stufen, double verlustPct, double verkaufAnteil,
         bool kurve, double kaufFreude = 0, string bremsBezug = "einstand", string stufenProfil = "gleich",
         double gewinnPct = 0, double gewinnAnteil = 100, int mindestHalten = 0,
-        double sturmFaktor = 0, bool sturmRaus = false, double grundstock = 0)
+        double sturmFaktor = 0, bool sturmRaus = false, double grundstock = 0,
+        // Der Kaufsatz neben dem Lerner, je Papier und Takt (BoersenKaufSatz)
+        bool[][]? satzTrifft = null, bool satzNur = false)
     {
         var n = papiere.Length;
         var frei = start;                       // Geld in der gemeinsamen Kasse
@@ -408,6 +410,7 @@ public static class BoersenKorbLauf
                 var gewinn = haelt && einstand > 0
                     ? (papiere[p].Kerzen[i].Close - einstand) / einstand * 100 : 0;
                 will[p] = BoersenVersuch.Aktion(papiere[p].Grund, i, BoersenQAgent.Handlung(m, papiere[p].Grund, i, haelt, gewinn, kaufFreude));
+                if (satzTrifft is not null) will[p] = BoersenKaufSatz.Anwenden(will[p], satzTrifft[p][i], satzNur);
             }
 
             // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
