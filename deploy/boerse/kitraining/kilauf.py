@@ -8,7 +8,7 @@ Gestartet von Services/Boerse/KiTraining.cs über „systemd-run --user“ als e
 So überlebt das Training einen Neustart der Website. Die beiden Sperren des Modellwechsels bleiben die ganze Zeit gehalten:
 Dadurch wechselt niemand das Modell, und Chats bekommen sofort eine klare Absage statt zu hängen.
 """
-import json, os, signal, subprocess, sys, time
+import fcntl, json, os, signal, subprocess, sys, time
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
@@ -18,6 +18,9 @@ from modellwechsel import Refused, admission_lock, intake_lock  # noqa: E402
 
 ORDNER = Path(os.environ.get("BLUEPRINTHUB_KITRAINING", Path.home() / ".local/share/blueprinthub/kitraining"))
 ABBILD = os.environ.get("BLUEPRINTHUB_KITRAINING_IMAGE", "mixa3607/pytorch-gfx906:v2.14.1-rocm-7.14")
+KRYPTO = os.environ.get("KI_ART") == "krypto"   # die zweite KI hat ihren eigenen Ordner; Marke und „halt“ bleiben hier
+KORDNER = Path(os.environ.get("BLUEPRINTHUB_KIKRYPTO", Path.home() / ".local/share/blueprinthub/kikrypto"))
+STAND = KORDNER / "stand" if KRYPTO else ORDNER
 LLAMA, NAME = os.environ.get("BLUEPRINTHUB_LLAMA_CONTAINER", "llama"), "blueprinthub-kitraining"
 MARKE, HALT, FEHLER = ORDNER / "grafikkarte.json", ORDNER / "halt", ORDNER / "fehler.json"
 
@@ -103,19 +106,46 @@ def main():
         HALT.unlink(missing_ok=True)
 
 
+def krypto_sperre():
+    """Die nächtliche Schätzung schreibt in denselben Stand. Rechnet sie gerade, bricht sie ab; das Training schätzt am Anfang selbst neu."""
+    sperre, frist = open(KORDNER / "sperre", "w"), time.time() + 60
+    while True:
+        docker("rm", "-f", "blueprinthub-kikrypto")
+        try:
+            fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return sperre
+        except BlockingIOError:
+            if time.time() > frist:
+                raise RuntimeError("Die Krypto-KI schätzt gerade neu, bitte später noch einmal")
+            time.sleep(1)
+
+
 def trainieren():
+    sperre = krypto_sperre() if KRYPTO else None
+    (STAND / "halt").unlink(missing_ok=True) if KRYPTO else None
+    try:
+        rechnen()
+    finally:
+        if sperre:
+            docker("rm", "-f", NAME)
+            (STAND / "halt").unlink(missing_ok=True)
+            sperre.close()
+
+
+def rechnen():
     gruppen = [x for g in ("render", "video") if (n := subprocess.run(["getent", "group", g], capture_output=True, text=True).stdout.split(":"))[2:] for x in ("--group-add", n[2])]
-    (ORDNER / "zwischen").mkdir(exist_ok=True)
+    (STAND / "zwischen").mkdir(exist_ok=True)
     protokoll = open(ORDNER / "protokoll.txt", "w")
     p = subprocess.Popen(["docker", "run", "--rm", "--name", NAME, "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/stand/zwischen", "-e", "PYTHONDONTWRITEBYTECODE=1",
                           "--network", "none", "--device", "/dev/kfd", "--device", "/dev/dri", *gruppen, "--security-opt", "seccomp=unconfined", "--ipc=host", "--cpus", "4",
-                          "-v", f"{HIER}:/k:ro", "-v", f"{ORDNER}:/stand", *(x for n in ("KI_SEKUNDEN", "KI_GEDULD") if n in os.environ for x in ("-e", n)),
+                          "-v", f"{HIER}:/k:ro", "-v", f"{STAND}:/stand", *(("-v", f"{KORDNER}/kurse:/stand/kurse:ro", "-e", "KI_ART=krypto") if KRYPTO else ()), *(x for n in ("KI_SEKUNDEN", "KI_GEDULD") if n in os.environ for x in ("-e", n)),
                           "--entrypoint", "python3", ABBILD, "/k/trainieren.py"], stdout=protokoll, stderr=subprocess.STDOUT)
     seit = None
     while p.poll() is None:
         time.sleep(1)
         if HALT.exists():
             seit = seit or time.time()
+            (STAND / "halt").touch()
             if time.time() - seit > 60:   # Es sichert sonst in wenigen Sekunden; die letzte Sicherung ist höchstens eine Minute alt
                 docker("stop", "-t", "10", NAME)
     if p.returncode != 0 and not HALT.exists():

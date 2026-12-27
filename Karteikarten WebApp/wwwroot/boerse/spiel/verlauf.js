@@ -143,10 +143,11 @@ window.laufVerlauf = (() => {
   const papier = x => ({ s: x.symbol, n: x.name || x.symbol, ...(x.f ? { f: x.f } : {}) }), fonds = z => z.some(x => x.f);
   function offenerLauf(typ) {
     const k = koepfe.get(auf[typ]?.id);
-    if (!k || !reiter[typ].offen) return '';
+    const text = k?.offen || reiter[typ].offen;   // ein Massentest bringt seinen Text selbst mit (k.offen)
+    if (!k || !text) return '';
     const z = sortiert(auf[typ].zeilen, ordnung(typ).offen);
     return `<div class="lv-offen"><div class="panel-head"><h3>Geladen: ${esc(k.titel)}, ${dt(k.ts)}</h3><button type="button" class="btn ghost small" data-lv-zu>Schließen</button></div>
-      ${z.length ? `<p class="muted">${esc(reiter[typ].offen)}</p><div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste(`alt-${typ}`, NAME[typ], z.map(papier), fonds(z))}</div>${window.papierWahl.leiste(`alt-${typ}`, NAME[typ], fonds(z))}<div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
+      ${z.length ? `<p class="muted">${esc(text)}</p><div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste(`alt-${typ}`, NAME[typ], z.map(papier), fonds(z))}</div>${window.papierWahl.leiste(`alt-${typ}`, NAME[typ], fonds(z))}<div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
         ${z.slice(0, ZEILEN).map(x => `<tr><td>${window.papierWahl.kasten(`alt-${typ}`, papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span></td><td class="muted">${esc(x.info || '')}</td>${zahlen(x)}<td class="r">${x.handel >= 0 ? nf(0).format(x.handel) : '–'}</td></tr>`).join('')}</table></div>
         ${z.length > ZEILEN ? `<small class="hint">Gezeigt werden die ersten ${ZEILEN} von ${nf(0).format(z.length)} in dieser Reihenfolge.</small>` : ''}` : '<p class="muted">Dieser Lauf hat keine Ergebnisse, oder sie wurden auf dem Server geleert.</p>'}</div>`;
   }
@@ -162,6 +163,17 @@ window.laufVerlauf = (() => {
           <td class="r"><button type="button" class="btn small" data-lv-laden="${esc(k.id)}">Laden</button>${kann('eigeneindizes') && (k.fertig || k.zahl) ? ` <button type="button" class="btn ghost small" data-lv-index="${esc(k.id)}" title="Alle Aktien dieses Laufs, beste zuerst. Vor dem Speichern kannst du welche entfernen.">Als Index</button>` : ''} <button type="button" class="btn ghost small" data-lv-weg="${esc(k.id)}">Löschen</button></td></tr>`).join('')}</table></div>
       <div class="btns links" style="margin-top:10px">${alle.length > KURZ ? `<button type="button" class="btn ghost small" data-lv-alle>${alleZeigen[typ] ? 'Weniger zeigen' : `Alle ${nf(0).format(alle.length)} zeigen`}</button>` : ''}
         <button type="button" class="btn ghost small" data-lv-leer>Verlauf leeren</button></div>${offenerLauf(typ)}</div>`;
+  }
+  /// Ein Massentest im Verlauf von „Auf Zeitspanne prüfen“: wird bei jedem neuen Ergebnis ersetzt, Gelöschtes kommt nicht zurück.
+  async function nachtragen(kopf, zeilen) {
+    if (!bereit || holt.has(kopf.id) || geloescht().includes(kopf.id)) return;
+    const da = koepfe.get(kopf.id), g = zeilen.filter(z => zahl(z.ertrag) && zahl(z.halten)), summe = Math.round(100 * g.reduce((a, z) => a + z.ertrag, 0));
+    if (!g.length || (da && da.summe === summe && da.zahl === g.length && da.fertig === kopf.fertig)) return;
+    holt.add(kopf.id);
+    try {
+      await speichern({ ...kopf, summe }, zeilen);
+      if (auf[kopf.typ]?.id === kopf.id) { auf[kopf.typ].zeilen = zeilen; neuZeichnen(); }
+    } finally { holt.delete(kopf.id); }
   }
   const html = typ => `<div data-lv="${typ}">${innen(typ)}</div>`;
   const neuZeichnen = () => document.querySelectorAll('[data-lv]').forEach(e => { e.innerHTML = innen(e.dataset.lv); });
@@ -186,5 +198,5 @@ window.laufVerlauf = (() => {
   einlesen();
   /// Für den Assistenten: die Ergebniszeilen eines Laufs und die neuesten Einträge samt Zeilen
   const letzte = async (typ, n) => Promise.all(von(typ).slice(0, n).map(async kopf => ({ kopf, zeilen: (await tun('readonly', (_, ds) => ds.get(kopf.id)))?.zeilen || [] })));
-  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, lauf, html, laufende, umschalter, letzte, zeilen: (typ, k) => reiter[typ].zeilen(k) };
+  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, nachtragen, lauf, html, laufende, umschalter, letzte, zeilen: (typ, k) => reiter[typ].zeilen(k) };
 })();

@@ -90,7 +90,8 @@ internal static class BoersenTief
     public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon", Action<JsonNode>? teil = null)
     {
         BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
-        platz = PlatzNehmen(platz);
+        try { platz = await PlatzNehmenAsync(platz, art, ende); }
+        catch { BoersenFortschritt.Fertig(balken); throw; }
         try
         {
             var auftrag = new JsonObject
@@ -101,7 +102,7 @@ internal static class BoersenTief
             return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
                 platz >= 0 ? MarathonPlaetze[platz] : null, teil);
         }
-        finally { PlatzFrei(platz); BoersenFortschritt.Fertig(balken); }
+        finally { PlatzFrei(platz, art); BoersenFortschritt.Fertig(balken); }
     }
 
     /// <summary>Kerne je Rechnung im Marathon und Kerne von CPU 1, die der Website bleiben.</summary>
@@ -116,24 +117,45 @@ internal static class BoersenTief
     /// </summary>
     public static readonly string[] MarathonPlaetze = PlaetzeBauen();
 
-    private static readonly int[] Belegt = new int[MarathonPlaetze.Length];
+    private static readonly bool[] Belegt = new bool[MarathonPlaetze.Length];
+    private static readonly Dictionary<string, int> Rechnet = [];
+    private static readonly LinkedList<(int Wunsch, string Wer, TaskCompletionSource<int> Platz)> Schlange = [];
+    /// <summary>Marathon, Massentest und Live (mit allem, was zu ihm gehört) teilen sich die Plätze.</summary>
+    private static string Wer(string art) => art is "marathon" or "massentest" ? art : "live";
 
     /// <summary>
-    /// Marathon und Live können zugleich laufen und wünschen sich dieselben Plätze. Ist der gewünschte besetzt, gibt es den nächsten freien; sind alle
-    /// besetzt, den mit den wenigsten Rechnungen. Dort teilt Linux die Kerne gerecht auf.
+    /// Marathon, Massentest und Live können zugleich laufen und wünschen sich dieselben Plätze. Ist der gewünschte besetzt, gibt es den nächsten freien.
+    /// Sind alle besetzt, wird gewartet, und ein frei werdender Platz geht an den, der gerade am wenigsten rechnet. So bekommt bei zweien jeder die
+    /// Hälfte und bei dreien ein Drittel, ohne dass sich zwei Rechnungen vier Kerne teilen. Rechnet nur einer, hat er alles.
     /// </summary>
-    private static int PlatzNehmen(int wunsch)
+    private static async Task<int> PlatzNehmenAsync(int wunsch, string art, CancellationToken ende)
     {
         if (wunsch < 0 || wunsch >= Belegt.Length) return -1;
-        lock (Belegt)
-        {
-            var platz = Enumerable.Range(0, Belegt.Length).OrderBy(i => Belegt[i]).ThenBy(i => Math.Abs(i - wunsch)).First();
-            Belegt[platz]++;
-            return platz;
-        }
+        var ich = (Wunsch: wunsch, Wer: Wer(art), Platz: new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously));
+        lock (Belegt) { Schlange.AddLast(ich); Verteilen(); }
+        using var weg = ende.Register(() => { lock (Belegt) if (Schlange.Remove(ich)) ich.Platz.TrySetCanceled(ende); });
+        return await ich.Platz.Task;
     }
 
-    private static void PlatzFrei(int platz) { if (platz >= 0) lock (Belegt) Belegt[platz]--; }
+    private static void PlatzFrei(int platz, string art)
+    {
+        if (platz < 0) return;
+        lock (Belegt) { Belegt[platz] = false; Rechnet[Wer(art)]--; Verteilen(); }
+    }
+
+    /// <summary>Nur unter lock (Belegt).</summary>
+    private static void Verteilen()
+    {
+        while (Schlange.Count > 0 && Belegt.Contains(false))
+        {
+            var x = Schlange.MinBy(x => Rechnet.GetValueOrDefault(x.Wer));   // bei Gleichstand, wer länger wartet
+            var platz = Enumerable.Range(0, Belegt.Length).Where(i => !Belegt[i]).MinBy(i => Math.Abs(i - x.Wunsch));
+            Schlange.Remove(x);
+            Belegt[platz] = true;
+            Rechnet[x.Wer] = Rechnet.GetValueOrDefault(x.Wer) + 1;
+            x.Platz.SetResult(platz);
+        }
+    }
 
     private static string[] PlaetzeBauen()
     {
@@ -204,6 +226,7 @@ internal static class BoersenTief
         "duell" => DuellAsync(s, nutzer, d),
         "nachrechnen" => NachrechnenAsync(s, nutzer, d),
         "meisterfonds" => MeisterFondsAsync(s, nutzer, d),
+        "massentest" => MassentestAsync(s, nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 
@@ -276,6 +299,19 @@ internal static class BoersenTief
         d.Remove("bisTs");
         var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
         return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"], grundstock = roh["training"]!["grundstock"] is not null };
+    }
+
+    /// <summary>Ein Versuch oder eine Prüfung im Massentest (BoersenMassentest). „bisTs“ ist der letzte Kurstag, „pruefTage“ die Länge des Prüfteils statt eines Drittels.</summary>
+    private static async Task<object> MassentestAsync(BoersenSpiel s, string nutzer, JsonObject d)
+    {
+        BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
+        BoersenSpiel.MessPruefTage = d["pruefTage"]?.GetValue<int>() ?? 0;
+        var voll = d["voll"]?.GetValue<bool>() == true;
+        foreach (var x in new[] { "bisTs", "pruefTage", "voll" }) d.Remove(x);
+        var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
+        var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
+        var t = roh["training"]!;
+        return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
     }
 
     /// <summary>Eine Aktie mit dem Meister aus dem Live-Modus, fertig für einen Fonds.</summary>

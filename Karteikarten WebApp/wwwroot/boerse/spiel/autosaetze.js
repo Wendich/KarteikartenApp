@@ -605,6 +605,7 @@
   /// Einen Eintrag aus dem Verlauf zurückholen: Formular und Ergebnis, ohne neu zu rechnen
   window.laufVerlauf.anmelden('pruef', {
     laden(k, { daten }) {
+      if (k.offen) return true;   // ein Massentest: Seine Ergebnisse stehen als Tabelle unter dem Verlauf, das Formular bleibt
       if (A.laeuft) { toast('Hier läuft noch eine Prüfung', 'Bitte warte, bis sie fertig ist, oder halte sie an.', 'err'); return false; }
       const e = k.einst;
       Object.assign(A, { ...e, papiere: e.papiere.slice(), ergebnisse: daten.ergebnisse, mitMeister: daten.mitMeister, ergebnis: null });

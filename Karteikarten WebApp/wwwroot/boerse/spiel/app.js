@@ -224,7 +224,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', marathon: 'Marathon', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', marathon: 'Marathon', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -262,6 +262,7 @@ function renderView() {
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Agenten unter „Eigene Fonds“ (agent.js)
   if (window.marathonAnzeigen) window.marathonAnzeigen(view); // Reiter Marathon (marathon.js)
+  if (window.massentestAnzeigen) window.massentestAnzeigen(view); // Reiter Massentest (massentest.js)
   if (window.liveAnzeigen) window.liveAnzeigen(view); // Reiter Live (live.js)
   if (window.kiAnzeigen) window.kiAnzeigen(view); // Reiter Live KI Training (kitraining.js)
   if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Reiter Tiefentraining (tief.js)
@@ -362,10 +363,21 @@ const FONDS_OFFEN = new Set((() => {
   try { return JSON.parse(localStorage.getItem('boerse-fonds-offen') || '[]'); } catch { return []; }
 })());
 
+/* Dieselbe Münze gibt es beim Kursdienst in Euro und in Dollar (SOL-EUR, SOL-USD). Gekauft und verkauft wird je Kürzel, denn Agenten und Orders
+   hängen daran. Im Depot steht darüber eine Summenzeile. */
+const muenze = p => /^(.+)-(EUR|USD)$/.exec(p.symbol)?.[1] || null;
+const muenzName = p => p.name.replace(/ (EUR|USD)$/, '');
+function depotGruppen() {
+  const g = new Map();
+  for (const p of S.positions) { const k = muenze(p) || p.symbol; g.set(k, [...(g.get(k) || []), p]); }
+  return [...g.values()].sort((a, b) => b.reduce((s, p) => s + p.value, 0) - a.reduce((s, p) => s + p.value, 0));
+}
+
 function fondsBestandZeilen() {
   const laufen = (S?.fonds || []).filter(f => f.laeuft);
   if (!laufen.length) return '';
-  const kurs = sym => (S?.positions || []).find(p => p.symbol === sym)?.quote?.price ?? null;
+  // In der Spielwährung: heldCost ist es auch. Mit dem Dollarkurs stünde bei Papieren in Dollar ein falscher Gewinn.
+  const kurs = sym => (S?.positions || []).find(p => p.symbol === sym)?.quote?.priceBase ?? null;
   const gesamt = S?.positionsValue || 0;
 
   return laufen.map(f => {
@@ -379,7 +391,7 @@ function fondsBestandZeilen() {
       je.set(a.symbol, v);
     }
     const stuecke = [...je.entries()];
-    const wert = stuecke.reduce((su, [sym, v]) => su + (kurs(sym) != null ? v.qty * kurs(sym) : 0), 0);
+    const wert = stuecke.reduce((su, [sym, v]) => su + (kurs(sym) != null ? v.qty * kurs(sym) : v.cost), 0);
     const einstand = stuecke.reduce((su, [, v]) => su + v.cost, 0);
     const gv = wert - einstand;
     const offen = FONDS_OFFEN.has(f.id);
@@ -403,14 +415,14 @@ function fondsBestandZeilen() {
     const unten = stuecke.length
       ? stuecke.map(([sym, v]) => {
         const k = kurs(sym);
-        const w = k != null ? v.qty * k : 0;
+        const w = k != null ? v.qty * k : v.cost;
         const g = w - v.cost;
         return `<tr class="click fonds-unter" data-sym="${esc(sym)}">
           <td style="padding-left:28px"><div class="name">${esc(v.name || sym)}</div>
             <div class="sub">${esc(sym)} · gehört zu ${esc(f.name)}</div></td>
           <td class="r">${qf(v.qty)}</td>
           <td class="r">${money(v.qty > 0 ? v.cost / v.qty : 0)}</td>
-          <td class="r">${k == null ? '–' : px(k)}</td>
+          <td class="r">${k == null ? '–' : px(k, base())}</td>
           <td class="r">${money(w)}</td>
           <td class="muted">–</td>
           <td class="r ${cls(g)}">${signed(g)}</td>
@@ -438,12 +450,13 @@ function renderOverview() {
   if (histDays) { const from = S.now - histDays * 86400; h = h.filter(p => p[0] >= from); }
   lineChart($('#histChart'), h, { fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(base()), color: S.pnl >= 0 ? 'var(--green)' : 'var(--red)', empty: 'Der Verlauf wird alle 5 Minuten aufgezeichnet' });
 
-  $('#posInfo').textContent = S.positions.length ? `${S.positions.length} Position${S.positions.length > 1 ? 'en' : ''}` : '';
+  const gruppen = depotGruppen();
+  $('#posInfo').textContent = gruppen.length ? `${gruppen.length} Position${gruppen.length > 1 ? 'en' : ''}` : '';
 
-  const rows = S.positions.map(p => {
+  const zeile = (p, teil) => {
     const q = p.quote || {};
-    return `<tr class="click" data-sym="${esc(p.symbol)}">
-      <td><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.symbol)} · ${esc(q.exchange || '')}</div></td>
+    return `<tr class="click${teil ? ' fonds-unter' : ''}" data-sym="${esc(p.symbol)}">
+      <td${teil ? ' style="padding-left:28px"' : ''}><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.symbol)} · ${esc(q.exchange || '')}</div></td>
       <td class="r">${qf(p.qty)}</td>
       <td class="r">${money(p.avg)}</td>
       <td class="r">${px(q.price, q.currency)}<div class="sub ${cls(q.changePct)}">${pct(q.changePct)}</div></td>
@@ -452,6 +465,14 @@ function renderOverview() {
       <td class="r ${cls(p.pnl)}">${signed(p.pnl)}<div class="sub ${cls(p.pnl)}">${pct(p.pnlPct)}</div></td>
       <td><div class="acts"><button class="btn small buy" data-act="buy">Kaufen</button><button class="btn small sell" data-act="sell">Verkaufen</button></div></td>
     </tr>`;
+  };
+  const rows = gruppen.map(g => {
+    if (g.length === 1) return zeile(g[0]);
+    const su = f => g.reduce((s, p) => s + p[f], 0), qty = su('qty'), cost = su('cost'), wert = su('value'), gv = wert - cost, anteil = su('weight');
+    return `<tr class="fonds-zeile"><td><div class="name">${esc(muenzName(g[0]))} zusammen</div><div class="sub">${g.map(p => esc(p.symbol)).join(' + ')}</div></td>
+      <td class="r"><b>${qf(qty)}</b></td><td class="r">${money(cost / qty)}</td><td class="r">${px(wert / qty, base())}</td><td class="r"><b>${money(wert)}</b></td>
+      <td><span class="weight"><i style="width:${Math.min(100, anteil).toFixed(1)}%"></i></span>${nf(1, 1).format(anteil)} %</td>
+      <td class="r ${cls(gv)}">${signed(gv)}<div class="sub ${cls(gv)}">${pct(cost ? gv / cost * 100 : 0)}</div></td><td></td></tr>${g.map(p => zeile(p, true)).join('')}`;
   }).join('');
   $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>`
     + fondsBestandZeilen()

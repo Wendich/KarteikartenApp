@@ -1169,6 +1169,10 @@ deployen, dann mergen.
 - **Rechenlänge** (Können `runden`, Feld `#trRunden`): Runden nach dem ersten Schlagen des Haltens. Vorgabe Kauf 40
   (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
+- **Massentest** (`BoersenMassentest.cs`, `massentest.js`, Können `massentest`, Routen `/massentest/*`, 27.12.2026): Durchlauf 0 = Kauf- und Tiefentraining je Aktie, danach je Durchlauf
+  3 bis 16 Versuche rund um die beste Einstellung, dann eine Prüfung. Nach jedem zweiten und nach dem letzten rechnet die KI mit (`KiTeil`, `BoersenKi`), mit eigener Wertung.
+  Marathon, Massentest und Live teilen sich die 20 Plätze gerecht (`BoersenTief.PlatzNehmenAsync`): Wer am wenigsten rechnet, bekommt den nächsten freien. Trainings enden `Tage` vor `Lauf.Bis`, die Prüfung nimmt genau diese Tage (`MessPruefTage`): Das Verbessern darf sie nie sehen.
+  Je Lauf eine Datei in `~/.local/share/blueprinthub/massentest`. Jeder Lauf steht auch im Verlauf von „Auf Zeitspanne prüfen“ (`laufVerlauf.nachtragen`, Kennung `mt-…`).
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
   einem Neustart weiter. Eine Arena je Nutzer, Takt, Aktienliste und Zeitspanne (`ZeitLesen`: leer, „3“ Jahre oder „von_bis“; `/live/alsfonds` rechnet eine Aktie mit dem Meister als Fonds) (jeder Index ab 25 Aktien hat
   einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Verlauf (letzte 1000 Vergleiche je Arena) sortiert der Server: `/live/stand?ordnung=&wer=&positiv=`; Übergabe an „Auf Zeitspanne prüfen“ mit genauem Endtag. Ein Herausforderer ändert 1–2 Stellschrauben
@@ -1214,6 +1218,8 @@ deployen, dann mergen.
   Eingaben sind in `EXTRA` (trainieren.py) schaltbar, an sind vix, volumen und termine; ändert sich die Auswahl, fängt das Lernen neu an und der alte Stand wird als
   `stand.pt.alt-…` aufgehoben. Kurse liegen als `.v6` (Tag, Eröffnung, Hoch, Tief, Schluss, Umsatz). Der Tag wird mit plus 3 Stunden
   gebildet, sonst sähe die KI bei Währungen in die Zukunft. `eingaben_messen.py` misst, ob eine Eingabe hilft.
+- **Was trainiert wird** (27.12.2026): `POST /ki/starten` verlangt `art` = `aktien` oder `krypto`; `kilauf.py` bekommt sie als `KI_ART` und nimmt bei Krypto den Ordner `kikrypto/stand`. Die Sperre
+  `kikrypto/sperre` trennt Training und nächtliche Schätzung.
 - **Krypto-KI** (`KiKrypto.cs`, Können `kikrypto`, 27.12.2026): zweite KI für Münzen. `KiTraining.Schaetzung(symbol, kerzen)` nimmt bei `…-EUR`/`…-USD` von selbst sie, sonst die Aktien-KI;
   wer irgendwo eine Schätzung braucht, ruft nur das auf. Mit Kerzen wird am Preis geprüft, ob es dieselbe Münze ist. Alles in `~/.local/share/blueprinthub/kikrypto` (`kurse` = Vier-Stunden-Kerzen
   von Binance, `stand` = Meister und Schätzungen). Jede Nacht nach 0:10 Uhr Weltzeit startet der Dienst `blueprinthub-kikrypto` `deploy/boerse/kitraining/krypto_taeglich.sh`: Kurse holen,

@@ -201,7 +201,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         return await spiel.FondsAsync(nutzer, fonds);
     }
 
-    private static JsonObject Frage(string symbol, string takt, double jahre, double quote, double grundstock, int seed) => new()
+    internal static JsonObject Frage(string symbol, string takt, double jahre, double quote, double grundstock, int seed) => new()
     {
         ["symbol"] = symbol, ["takt"] = takt, ["takte"] = false, ["jahre"] = jahre, ["start"] = 10000.0, ["einsatz"] = 10000.0, ["stufen"] = 4.0,
         ["rasterWeite"] = 1.0, ["verkaufSuchen"] = true, ["kursStufen"] = "auto", ["quoteVon"] = 0.0, ["quoteBis"] = quote,

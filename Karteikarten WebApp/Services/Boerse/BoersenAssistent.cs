@@ -104,7 +104,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
             {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","aktien"],"properties":{"typ":{"const":"fonds"},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","live"]}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["overview","trade","orders","watch","tx","plans","training","tief","marathon","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}
         """;
     private const string AktienSchema = """{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["name","symbol"],"properties":{"name":{"type":"string"},"symbol":{"type":"string"}}}}""";

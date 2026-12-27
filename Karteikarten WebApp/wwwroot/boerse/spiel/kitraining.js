@@ -7,13 +7,15 @@
   const proz2 = x => `${x > 0 ? '+' : ''}${nf(2, 2).format(x || 0)} %`;
   const dauer = s => (s >= 3600 ? `${Math.floor(s / 3600)} Std ${Math.floor(s / 60) % 60} Min` : `${Math.floor(s / 60)} Min`);
   const tag = d => new Date(d * 864e5).toLocaleDateString('de-DE', { timeZone: 'UTC' });
-  // Zwei KIs auf einer Seite: Aktien (5 und 20 Tage) und Krypto (1 Tag und 1 Woche, KiKrypto.cs). Die Krypto-KI ist fertig trainiert und schätzt täglich neu.
+  // Zwei KIs auf einer Seite: Aktien (5 und 20 Tage) und Krypto (1 Tag und 1 Woche, KiKrypto.cs). Auf der Grafikkarte lernt immer nur eine (st.art), beim Start muss man wählen.
   let art = localStorage.getItem('bh-ki-art') === 'krypto' ? 'krypto' : 'aktien';
   const krypto = () => art === 'krypto' && kann('kikrypto'), was = () => (krypto() ? 'Münzen' : 'Aktien'), kurz = () => (krypto() ? 'Nächster Tag' : 'Nächste 5 Tage'), lang = () => (krypto() ? 'Nächste Woche' : 'Nächste 20 Tage');
   const umschalter = () => (kann('kikrypto') ? `<div class="seg" role="group" aria-label="Welche KI">${[['aktien', 'Aktien'], ['krypto', 'Krypto']].map(([i, n]) => `<button type="button" data-ki-art="${i}" class="${(krypto() ? 'krypto' : 'aktien') === i ? 'on' : ''}" aria-pressed="${(krypto() ? 'krypto' : 'aktien') === i}">${n}</button>`).join('')}</div>` : '');
   let st = null, pro = null, proTs = -1, offen = false, holt = false, uhr = null, suche = '', ordnung = 'ruhig', wartet = false;
 
+  const meine = () => (krypto() ? 'krypto' : 'aktien'), dran = () => st.art === meine(), NAME = { aktien: 'Aktien', krypto: 'Krypto' };
   const zustand = () => {
+    if (!dran() && (st.aktiv || st.karte)) return [`Gerade ist die ${st.art === 'krypto' ? 'Krypto' : 'Aktien'}-KI dran`, 'Auf die Grafikkarte passt nur eine. Alles Gelernte dieser hier ist gespeichert.'];
     if (st.musik) return ['Kurze Unterbrechung', 'Die Karte erzeugt gerade Musik. Danach lernt die KI von selbst weiter.'];
     if (st.zuHolen && !st.kurse) return ['Kurse werden geholt', `${nf(0).format(st.geholt)} von ${nf(0).format(st.zuHolen)} Aktien. Das ist nur beim ersten Mal nötig, so lange bleibt das Sprachmodell da.`];
     if (st.karte === 'rueckgabe') return ['Das Sprachmodell kommt zurück', 'Es braucht etwa eine halbe Minute zum Laden.'];
@@ -23,13 +25,23 @@
     return ['Wird vorbereitet', 'Das Sprachmodell wird entladen und die Kurse werden aufbereitet. Das dauert etwa eine Minute.'];
   };
 
+  /// Ohne Antwort auf „Was soll trainiert werden?“ startet nichts. Läuft schon eine, wechselt der zweite Knopf zur anderen.
+  function knoepfe() {
+    if (!st.darf) return '<div class="btns"><span class="muted">Starten und pausieren kann es nur der Betreiber.</span></div>';
+    const andere = st.art === 'krypto' ? 'aktien' : 'krypto';
+    if (st.aktiv) return `<div class="btns"><button type="button" class="btn primary" id="kiPause">Pausieren</button>${kann('kikrypto') ? `<button type="button" class="btn" data-ki-start="${andere}">Zu ${NAME[andere]} wechseln</button>` : ''}</div>`;
+    return `<p style="margin:14px 0 6px"><b>Was soll trainiert werden?</b></p><div class="btns">${(kann('kikrypto') ? ['aktien', 'krypto'] : ['aktien']).map(a => `<button type="button" class="btn primary" data-ki-start="${a}"${st.karte ? ' disabled' : ''}>${NAME[a]} trainieren</button>`).join('')}</div>`;
+  }
+  const kartenHinweis = '<small class="hint">Auf der Karte ist entweder das Sprachmodell oder dieses Training. Solange es läuft, gehen Assistent, Chat und KI-Karteikarten nicht.</small>';
+
   function kopfKrypto() {
-    const a = st.anzeige;
-    return `<div class="panel"><div class="panel-head"><h2>Krypto-KI</h2>${umschalter()}</div>
+    const a = st.anzeige, [was, text] = zustand();
+    return `<div class="panel"><div class="panel-head"><h2>Live KI Training: Krypto</h2>${umschalter()}</div>
       <p class="muted" style="margin-top:0">Sie hat aus Vier-Stunden-Kursen von ${nf(0).format(a?.aktien || 0)} Kryptowährungen seit 2017 gelernt, wie stark ein Kurs am nächsten Tag und in der nächsten Woche schwankt.
         <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
-      <div class="ki-stand" role="status"><b>Fertig trainiert</b><span class="muted">${st.geschaetzt ? `Zuletzt neu geschätzt: ${new Date(st.geschaetzt * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}. Das passiert jede Nacht von selbst.` : 'Die ersten Schätzungen werden gerade gerechnet.'}</span></div>
-      <small class="hint">Bei jeder Kryptowährung nimmt das Spiel automatisch diese KI: in „Auf Zeitspanne prüfen“, im Marathon mit KI und im KI-Marathon unten.</small></div>`;
+      <div class="ki-stand" role="status"><b>${esc(was)}</b>${text ? `<span class="muted">${esc(text)}</span>` : ''}<span class="muted">${st.geschaetzt ? `Zuletzt neu geschätzt: ${new Date(st.geschaetzt * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}. Das passiert jede Nacht von selbst.` : 'Die ersten Schätzungen werden gerade gerechnet.'}</span></div>
+      <small class="hint">Bei jeder Kryptowährung nimmt das Spiel automatisch diese KI: in „Auf Zeitspanne prüfen“, im Marathon mit KI und im KI-Marathon unten.</small>
+      ${st.fehler ? `<p class="neg" style="font-weight:600">${esc(st.fehler)}</p>` : ''}${knoepfe()}${kartenHinweis}</div>${dran() ? karten(a, st.aktiv && was === 'Lernt') : ''}`;
   }
 
   function kopf() {
@@ -41,20 +53,20 @@
         <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
       ${st.fehler ? `<p class="neg" style="font-weight:600">${esc(st.fehler)}</p>` : ''}
       <div class="ki-stand" role="status"><b>${esc(was)}</b>${text ? `<span class="muted">${esc(text)}</span>` : ''}</div>
-      <div class="btns">${st.darf ? (st.aktiv ? '<button type="button" class="btn primary" id="kiPause">Pausieren</button>'
-        : `<button type="button" class="btn primary" id="kiStart"${st.karte ? ' disabled' : ''}>${a ? 'Fortsetzen' : 'Training starten'}</button>`)
-        : '<span class="muted">Starten und pausieren kann es nur der Betreiber.</span>'}</div>
-      <small class="hint">Auf der Karte ist entweder das Sprachmodell oder dieses Training. Solange es läuft, gehen Chat und KI-Karteikarten nicht.</small></div>
-      ${a ? `<div class="cards ma-karten">
+      ${knoepfe()}${kartenHinweis}</div>${karten(a, lernt)}`;
+  }
+
+  function karten(a, lernt) {
+    return `${a ? `<div class="cards ma-karten">
         <div class="card"><div class="l">Gelernt</div><div class="v">${dauer(a.sekunden)}</div><div class="s muted">${nf(0).format(a.beispiele / 1e6)} Mio. Beispiele</div></div>
         <div class="card"><div class="l">Tempo</div><div class="v">${lernt ? nf(0).format(a.tempo) : '–'}</div><div class="s muted">Beispiele je Sekunde</div></div>
-        <div class="card"><div class="l">Aktien</div><div class="v">${nf(0).format(a.aktien)}</div><div class="s muted">davon ${nf(0).format(a.fremde)} nur zum Prüfen</div></div>
+        <div class="card"><div class="l">${was()}</div><div class="v">${nf(0).format(a.aktien)}</div><div class="s muted">davon ${nf(0).format(a.fremde)} nur zum Prüfen</div></div>
         <div class="card"><div class="l">Herausforderer</div><div class="v">Nr. ${nf(0).format(a.nr)}</div><div class="s muted">${a.meister ? `Meister in Fassung ${nf(0).format(a.meister.nr)}` : 'der erste, noch kein Meister'}</div></div></div>` : ''}`;
   }
 
   function herausforderer() {
     const a = st.anzeige, l = a?.lauf;
-    if (!l || krypto()) return '';
+    if (!l || krypto() && !(dran() && st.aktiv)) return '';
     const k = l.kurve, m = a.meister?.pruef.note, best = l.beste?.note;
     let bild = '';
     if (k.length > 1) {
@@ -136,16 +148,18 @@
       st = pro = null; proTs = -1; $('#kiSchaetzung').hidden = true;
       zeichnen(); $('#kiUnten').innerHTML = ''; holen();
     });
-    for (const [id, weg] of [['kiStart', 'starten'], ['kiPause', 'pausieren']]) {
-      const b = $('#' + id);
-      if (!b) continue;
+    for (const b of $$('#kiOben [data-ki-start], #kiPause')) {
+      const neu = b.dataset.kiStart;
       if (wartet) b.disabled = true;
       b.onclick = async () => {
         wartet = true; b.disabled = true;
-        try { st = await api.post('/api/ki/' + weg, {}); } catch (e) { toast('Live KI Training', e.message, 'err'); }
-        wartet = false; zeichnen();
+        try {
+          st = await api.post(neu ? '/api/ki/starten' : '/api/ki/pausieren', neu ? { art: neu } : {});
+          if (st.art !== meine()) { if (neu) { art = neu; localStorage.setItem('bh-ki-art', art); proTs = -1; $('#kiSchaetzung').hidden = true; } else st = null; }
+        } catch (e) { toast('Live KI Training', e.message, 'err'); }
+        wartet = false; zeichnen(); holen();
       };
-      if (fokus === id) b.focus();
+      if (fokus && fokus === b.id) b.focus();
     }
   }
 

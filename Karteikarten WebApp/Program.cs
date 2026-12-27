@@ -64,6 +64,8 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.KiKrypto>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.KiKrypto>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarathon>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMarathon>());
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMassentest>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMassentest>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>());
@@ -1748,6 +1750,14 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseLang(c, async n => await m.DiagrammAsync(n, await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/marathon/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Leeren(n))));
+    // ── Massentest: Kauf- und Tiefentraining, verbessern, nach jedem Durchlauf prüfen (BoersenMassentest.cs) ──
+    boerse.MapGet("/massentest/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, long.TryParse(c.Request.Query["beginn"], out var b) ? b : 0))));
+    boerse.MapPost("/massentest/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
+    boerse.MapPost("/massentest/anhalten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Anhalten(n))));
+    boerse.MapPost("/massentest/weiter", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, async n => m.Weiter(n, await BoerseDaten(c))));
+    boerse.MapPost("/massentest/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, async n => m.Loeschen(n, await BoerseDaten(c))));
+    boerse.MapPost("/massentest/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseLang(c, async n => await m.NachrechnenAsync(n, await BoerseDaten(c), false, c.RequestAborted)));
+    boerse.MapPost("/massentest/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseLang(c, async n => await m.NachrechnenAsync(n, await BoerseDaten(c), true, c.RequestAborted)));
     // ── Live: Meister gegen Herausforderer, bis zum Abbrechen (BoersenMeister.cs) ──
     boerse.MapGet("/live/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["liste"], c.Request.Query["ordnung"], c.Request.Query["wer"], c.Request.Query["positiv"] == "1", c.Request.Query["zeit"], c.Request.Query["alle"] == "1", c.Request.Query["einmal"] == "1", long.TryParse(c.Request.Query["lauf"], out var b) ? b : 0))));
     boerse.MapPost("/live/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
@@ -1761,9 +1771,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/live/strang", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.StrangAbbrechen(n, await BoerseDaten(c))));
     boerse.MapPost("/live/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Leeren(n, await BoerseDaten(c))));
     // ── Live KI Training auf der Grafikkarte, entweder das oder das Sprachmodell (KiTraining.cs) ──
-    boerse.MapGet("/ki/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, Karteikarten_WebApp.Services.Boerse.KiKrypto kk) => BoerseAusfuehren(c, n => Task.FromResult<object?>(c.Request.Query["art"] == "krypto" ? kk.Stand() : k.Stand(n))));
+    boerse.MapGet("/ki/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(c.Request.Query["art"] == "krypto" ? k.Stand(n, true) : k.Stand(n))));
     boerse.MapGet("/ki/prognosen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, Karteikarten_WebApp.Services.Boerse.KiKrypto kk) => BoerseAusfuehren(c, _ => Task.FromResult(c.Request.Query["art"] == "krypto" ? kk.Prognosen() : k.Prognosen())));
-    boerse.MapPost("/ki/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, true))));
+    boerse.MapPost("/ki/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, System.Text.Json.Nodes.JsonObject d) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, true, d["art"]?.ToString()))));
     boerse.MapPost("/ki/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, false))));
     boerse.MapPost("/ki/marathon", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/ki/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonBildAsync(n, await BoerseDaten(c))));

@@ -153,6 +153,18 @@ public static class BoersenKnoepfe
         bester von … Versuchen | Klappt die übrigen Versuche dieser Aktie auf.
         Alle als CSV speichern | Speichert alle Ergebnisse als Tabelle.
         Leeren | Löscht die Ergebnisse des Marathons.
+        # Massentest (massentest)
+        START {Massentest} | Jede gewählte Aktie bekommt ein Kauf- und ein Tiefentraining, wird dann Durchlauf für Durchlauf verbessert und nach jedem Durchlauf geprüft. Rechnet auf dem Server, auch ohne offenen Browser.
+        Was testen | Einzelne Aktien oder ein ganzer Index, auch eigene Indizes.
+        Aktie dazunehmen | Sucht eine Aktie und nimmt sie in die Auswahl.
+        Auf welcher Zeitspanne prüfen | 30 Tage bis 2 Jahre, in Stunden-Takten höchstens 6 Monate. Das Verbessern benutzt diese Tage nie.
+        Wie oft verbessern | 1 bis 100 Durchläufe.
+        Leistung | 20, 10 oder 4 Rechnungen zugleich. Laufen Live oder Marathon mit, bekommt jeder den gleichen Anteil.
+        KI-Schätzungen | Rechnet nach jedem zweiten Durchlauf und am Ende auch mit der Aktien- oder Krypto-KI und zeigt sie in einer eigenen Spalte.
+        Anhalten / Weiter {Massentest} | Hält an und macht später an derselben Stelle weiter.
+        5 Durchläufe mehr | Verbessert einen fertigen Massentest weiter.
+        Besser als Halten / Schlechter | Filtert die Liste. Oben steht immer die größte Differenz aus Wertsteigerung minus Halten.
+        Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.
         # Live (live)
         Live starten | Sucht ohne Ende die beste Einstellung, bis du beendest.
         Aktien {Live} | Eine Liste ab 25 Aktien, oder darunter eine einzelne Aktie suchen.
@@ -192,8 +204,9 @@ public static class BoersenKnoepfe
         # Verlauf löschen in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
         # Live KI Training (kitraining)
-        Aktien / Krypto | Schaltet zwischen den zwei KIs um. Die Krypto-KI ist fertig trainiert und schätzt jede Nacht von selbst neu.
-        Training starten / Fortsetzen | Lässt die Grafikkarte die KI trainieren. So lange gehen Chat, Assistent und KI-Karteikarten nicht. Darf nur der Betreiber.
+        Aktien / Krypto | Schaltet zwischen den zwei KIs um. Beide schätzen jeden Tag neu.
+        Aktien trainieren / Krypto trainieren | Antwort auf „Was soll trainiert werden?“, ohne sie startet nichts. Lässt die Grafikkarte diese KI lernen. So lange gehen Chat, Assistent und KI-Karteikarten nicht. Darf nur der Betreiber.
+        Zu Krypto wechseln / Zu Aktien wechseln | Sichert die eine KI und lässt die andere weiterlernen.
         Pausieren | Hält das Training an, danach kommt das Sprachmodell zurück.
         Bisherige Herausforderer | Klappt frühere Versuche auf.
         Handeln lassen | Die KI handelt mit einer Regel auf alten Kursen: Weniger bei Unruhe, Bei Sturm raus, Gleiches Risiko, Unruhe und Trend, oder nur Trend ohne KI. Verglichen wird mit Halten. Geht mit Aktienlisten und Krypto-Listen.

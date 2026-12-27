@@ -9,7 +9,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// Die zweite KI: schätzt die Schwankung von Kryptowährungen. Überall, wo das Spiel nach der Schätzung für ein Wertpapier fragt
 /// (<see cref="KiTraining.Schaetzung"/>), bekommt eine Münze automatisch diese hier und eine Aktie die Aktien-KI.
 /// <para>Gelernt hat sie auf einem Mietrechner aus Vier-Stunden-Kursen von 584 Münzen (Binance). Einmal am Tag holt deploy/boerse/kitraining/krypto_taeglich.sh
-/// frische Kurse, dann schätzt der fertige Meister neu. Das läuft auf dem Prozessor als eigener Dienst; Grafikkarte und Sprachmodell bleiben unberührt.</para>
+/// frische Kurse, dann schätzt der Meister neu. Das läuft auf dem Prozessor als eigener Dienst; Grafikkarte und Sprachmodell bleiben unberührt.
+/// Weiterlernen kann sie auf der Grafikkarte über „Live KI Training“ (<see cref="KiTraining.Schalten"/> mit „krypto“); solange schätzt das Training selbst neu.</para>
 /// </summary>
 public sealed class KiKrypto(ILogger<KiKrypto> logger) : BackgroundService
 {
@@ -93,7 +94,7 @@ public sealed class KiKrypto(ILogger<KiKrypto> logger) : BackgroundService
         return aus;
     }
 
-    public object Stand() => new { art = "krypto", jetzt = BoersenKurse.Jetzt(), geschaetzt = Lesen("schaetzung.json")?["ts"]?.GetValue<double>() ?? 0, anzeige = Lesen("anzeige.json") };
+    internal static bool Bereit => File.Exists(Datei("stand.pt")) && File.Exists(Path.Combine(Ordner, "kurse", "kurse.json"));
 
     public object? Prognosen() => Lesen("prognosen.json");
 

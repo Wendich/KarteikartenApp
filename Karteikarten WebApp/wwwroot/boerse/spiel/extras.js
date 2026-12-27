@@ -26,7 +26,7 @@
       if (!(p.value > 0)) continue;
       if (modus === 'art') add(ART[p.quote?.type] || 'Sonstige', p.value);
       else if (modus === 'region') add(land(p), p.value);
-      else add(p.name, p.value);
+      else add(muenze(p) ? muenzName(p) : p.name, p.value);   // SOL-EUR und SOL-USD sind ein Stück vom Kuchen
     }
     let liste = [...g].sort((a, b) => b[1] - a[1]);
     if (liste.length > 10) {

@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "marathon", "marathonpause", "live", "marathonfonds", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "kimix", "eigeneindizes", "papierwahl", "zweiterlauf", "assistent", "livestrang", "kikrypto", "halbeplaetze", "bremsesofort"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "marathon", "marathonpause", "live", "marathonfonds", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "kimix", "eigeneindizes", "papierwahl", "zweiterlauf", "assistent", "livestrang", "kikrypto", "halbeplaetze", "bremsesofort", "massentest"];
 
     private sealed class Eintrag
     {
@@ -1288,7 +1288,8 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             fees = s.Transactions.Sum(t => t.Fee), dayChange = tagAenderung,
             positions = positionen.OrderByDescending(x => x.Wert).Select(x => new
             {
-                symbol = x.P.Symbol, name = x.P.Name, currency = x.P.Currency, qty = x.P.Qty, cost = x.P.Cost, opened = x.P.Opened,
+                // Hat ein Fonds zuerst gekauft, heißt die Position sonst „Fonds 25: Zcash“, auch wenn später andere dazukaufen.
+                symbol = x.P.Symbol, name = System.Text.RegularExpressions.Regex.Replace(x.P.Name, @"^Fonds \d+: ", ""), currency = x.P.Currency, qty = x.P.Qty, cost = x.P.Cost, opened = x.P.Opened,
                 avg = x.P.Cost / x.P.Qty, value = x.Wert, pnl = x.Wert - x.P.Cost,
                 pnlPct = x.P.Cost != 0 ? (x.Wert - x.P.Cost) / x.P.Cost * 100 : 0, quote = x.Q,
                 weight = gesamt != 0 ? x.Wert / gesamt * 100 : 0,

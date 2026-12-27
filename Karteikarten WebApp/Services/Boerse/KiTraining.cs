@@ -24,9 +24,11 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     private static string Datei(string name) => Path.Combine(Ordner, name);
     private static string KursOrdner => Datei("kurse");
 
-    private sealed record Wunsch(bool Aktiv, double Seit);
+    private sealed record Wunsch(bool Aktiv, double Seit, string Art = "aktien");
 
     private volatile bool _aktiv;
+    /// <summary>Was gerade lernt oder zuletzt gelernt hat: „aktien“ oder „krypto“. Auf die Karte passt nur eines.</summary>
+    private volatile string _art = "aktien";
     private int _gaeste, _geholt, _zuHolen;
     private double _naechsterKursversuch;
     private Task? _holt;
@@ -60,12 +62,15 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     /// <summary>Starten und Pausieren nimmt allen das Sprachmodell weg, das dürfen nur die Konten des Betreibers.</summary>
     private static bool Darf(string nutzer) => Musik.MusikAuftraege.KontoOhneTagesgrenze(nutzer);
 
-    public object Stand(string nutzer) => new
+    /// <summary><paramref name="krypto"/>: Zahlen der Krypto-KI statt der Aktien-KI. Wer die Karte hat, steht in „art“.</summary>
+    public object Stand(string nutzer, bool krypto = false) => new
     {
+        art = _art,
         jetzt = BoersenKurse.Jetzt(), darf = Darf(nutzer), aktiv = _aktiv, karte = Karte(), musik = _gaeste > 0, fehler = _fehler,
         geholt = _geholt, zuHolen = _holt is { IsCompleted: false } ? _zuHolen : 0,
         kurse = Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0,
-        anzeige = Lesen("anzeige.json"),
+        geschaetzt = krypto ? KiKrypto.Lesen("schaetzung.json")?["ts"]?.GetValue<double>() ?? 0 : 0,
+        anzeige = krypto ? KiKrypto.Lesen("anzeige.json") : Lesen("anzeige.json"),
     };
 
     /// <summary>Tag, Lage und Schwankung im Jahr, hintereinander, für jeden Tag seit Mitte 2023; null, wenn die KI die Aktie nicht kennt.</summary>
@@ -84,15 +89,20 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
 
     public object? Prognosen() => Lesen("prognosen.json");
 
-    public object Schalten(string nutzer, bool an)
+    public object Schalten(string nutzer, bool an, string? art = null)
     {
         if (!Darf(nutzer)) throw new BoersenFehler("Das Training belegt die Grafikkarte für alle. Starten und pausieren kann es nur der Betreiber.");
+        if (an && art is not ("aktien" or "krypto")) throw new BoersenFehler("Wähle zuerst, was trainiert werden soll: Aktien oder Krypto");
+        if (an && art == "krypto" && !KiKrypto.Bereit) throw new BoersenFehler("Für die Krypto-KI liegen noch keine Kurse bereit");
+        var wechsel = an && art != _art;
         _fehler = null;
+        if (an) _art = art!;
         _aktiv = an;
         _naechsterKursversuch = 0;
-        Schreiben("wunsch.json", new Wunsch(an, BoersenKurse.Jetzt()));
-        if (!an && Karte() is not null) File.WriteAllText(Datei("halt"), "");
-        return Stand(nutzer);
+        Schreiben("wunsch.json", new Wunsch(an, BoersenKurse.Jetzt(), _art));
+        // Beim Wechsel sichert die eine KI, danach startet SchrittAsync die andere.
+        if ((!an || wechsel) && Karte() is not null) File.WriteAllText(Datei("halt"), "");
+        return Stand(nutzer, _art == "krypto");
     }
 
     /// <summary>Für die Musik: Training anhalten und warten, bis die Karte abgegeben ist. Nach dem Dispose läuft es weiter.</summary>
@@ -123,7 +133,7 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     protected override async Task ExecuteAsync(CancellationToken ende)
     {
         await Task.Yield();
-        try { _aktiv = JsonSerializer.Deserialize<Wunsch>(await File.ReadAllTextAsync(Datei("wunsch.json"), ende))?.Aktiv ?? false; }
+        try { if (JsonSerializer.Deserialize<Wunsch>(await File.ReadAllTextAsync(Datei("wunsch.json"), ende)) is { } w) (_aktiv, _art) = (w.Aktiv, w.Art == "krypto" ? "krypto" : "aktien"); }
         catch (Exception ex) when (ex is IOException or JsonException) { /* noch nie gestartet */ }
         try
         {
@@ -138,7 +148,7 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
                     logger.LogWarning(ex, "Live KI Training");
                     _fehler = "Das Training ließ sich nicht starten: " + ex.Message;
                     _aktiv = false;
-                    Schreiben("wunsch.json", new Wunsch(false, BoersenKurse.Jetzt()));
+                    Schreiben("wunsch.json", new Wunsch(false, BoersenKurse.Jetzt(), _art));
                 }
                 await Task.Delay(2000, ende);
             }
@@ -155,20 +165,21 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
             _fehler = f["text"]?.GetValue<string>() ?? "Das Training ist abgebrochen.";
             File.Delete(Datei("fehler.json"));
             _aktiv = false;
-            Schreiben("wunsch.json", new Wunsch(false, BoersenKurse.Jetzt()));
+            Schreiben("wunsch.json", new Wunsch(false, BoersenKurse.Jetzt(), _art));
             return;
         }
+        var art = _art;
         // Einmal am Tag frische Kurse. Das laufende Training nimmt sie sich beim nächsten Herausforderer.
         // Vor dem 27.12.2026 lagen die Kurse ohne Umsatz in .f64. „fassung“ steht erst da, wenn alle neuen geholt sind.
         var neu = Lesen("kurse/kurse.json")?["fassung"]?.GetValue<int>() == 6;
         var alter = neu ? BoersenKurse.Jetzt() - (Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0) : double.MaxValue;
-        if (alter > 24 * 3600 && _holt is not { IsCompleted: false } && BoersenKurse.Jetzt() >= _naechsterKursversuch)
+        if (art == "aktien" && alter > 24 * 3600 && _holt is not { IsCompleted: false } && BoersenKurse.Jetzt() >= _naechsterKursversuch)
         {
             _naechsterKursversuch = BoersenKurse.Jetzt() + 3600;
             _holt = KurseHolenAsync(ende);
         }
         if (karte is not null || Volatile.Read(ref _gaeste) > 0) return;
-        if (!neu)
+        if (art == "aktien" && !neu)   // die Münzkurse holt krypto_taeglich.sh
         {
             if (_holt is { IsCompleted: true }) throw new InvalidOperationException("Der Kursdienst liefert gerade nichts. Bitte später noch einmal.");
             return;   // beim ersten Mal auf die Kurse warten, so lange bleibt das Sprachmodell da
@@ -179,13 +190,13 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
             if (Volatile.Read(ref _gaeste) > 0 || !_aktiv) return;
             File.Delete(Datei("halt"));
             await AusfuehrenAsync("systemd-run", ["--user", "--collect", $"--unit={Dienst}", "--property=KillMode=mixed", "--property=TimeoutStopSec=90",
-                $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}", "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "python3", Skript()], ende);
+                $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}", $"--setenv=BLUEPRINTHUB_KIKRYPTO={KiKrypto.Ordner}", $"--setenv=KI_ART={art}", "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "python3", Skript()], ende);
             for (var i = 0; i < 20 && Karte() is null && !File.Exists(Datei("fehler.json")); i++) await Task.Delay(500, ende);
             if (Karte() is null && !File.Exists(Datei("fehler.json"))) throw new InvalidOperationException("Der Trainingsdienst meldet sich nicht.");
         }
         finally { _startet = false; }
         // Wer genau beim Starten auf Pause gedrückt hat, soll sie auch bekommen.
-        if (!_aktiv) await File.WriteAllTextAsync(Datei("halt"), "", ende);
+        if (!_aktiv || _art != art) await File.WriteAllTextAsync(Datei("halt"), "", ende);
     }
 
     internal static string Skript()
