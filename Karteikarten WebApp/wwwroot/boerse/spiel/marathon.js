@@ -11,6 +11,8 @@
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
   const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3', duelle: '1' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
+  // Bis zum 27.12.2026 hieß „Voll“ hier „2-2“ (wenige große Rechnungen). Gemerkt lief das unbemerkt mit 4 statt 20 Instanzen weiter.
+  if (!['8-12', '4-6', '20-0', '0-20'].includes(wahl.staerke)) wahl.staerke = '8-12';
 
   function tacho() {
     const l = st.lauf, an = l?.aktiv, rest = an ? (l.pausiert ? l.rest : l.ende - st.jetzt) : 0;

@@ -264,6 +264,7 @@ internal static class BoersenTief
     private static async Task<object> DuellAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
         if (d["zurueck"]!.GetValue<int>() is > 0 and var tage) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-tage);
+        BoersenSpiel.MessPruefTage = d["pruefTage"]?.GetValue<int>() ?? 0;
         async Task<BoersenSpiel.ReihenZeile> Rechnen(string wer)
         {
             var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());

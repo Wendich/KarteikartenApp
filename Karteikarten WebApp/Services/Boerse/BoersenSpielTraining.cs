@@ -414,11 +414,19 @@ public sealed partial class BoersenSpiel
 
         // Zwei Drittel lernen, ein Drittel prüfen
         var grenze = beginn + handelbar * 2 / 3;
+        if (MessPruefTage > 0)
+        {
+            var ab = (MessEnde ?? DateTimeOffset.UtcNow).AddDays(-MessPruefTage).ToUnixTimeSeconds();
+            grenze = kerzen.FindIndex(k => k.Ts >= ab);
+            if (grenze < beginn + 40 || kerzen.Count - grenze < 4) throw new BoersenFehler("In diesem Abschnitt gibt es zu wenige Kurse");
+        }
         return (kerzen, meta, beginn, grenze, hinweis);
     }
 
     /// <summary>Nur für den Prüfstand (benchmarks/10-pruefstand): tut so, als wäre es dieser Tag. Sonst immer null.</summary>
     internal static DateTimeOffset? MessEnde;
+    /// <summary>Nur im eigenen Programm eines Live-Duells an einer einzelnen Aktie: Der Prüfteil sind genau die letzten so vielen Tage statt eines Drittels.</summary>
+    internal static int MessPruefTage;
 
     /// <summary>
     /// Dieselben Kurse, noch <b>ungebündelt</b>: Der Korb muss die Reihen mehrerer Papiere erst

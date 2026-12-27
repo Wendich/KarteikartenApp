@@ -26,7 +26,10 @@
   const monateGrenzen = () => [{ '1wk': 36, '2d': 12 }[wahl.takt] || 6, wahl.takt.endsWith('h') ? 19 : 120];
   const MONATE = [6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48, 60, 72, 84, 96, 108, 120];
   const zeitVorgaben = () => {
-    if (istAktie()) return Array.from({ length: 27 }, (_, i) => String(7 + i / 2)).filter(z => z !== '8');   // 8 Jahre sind die Vorgabe
+    if (istAktie()) {   // 8 Jahre sind die Vorgabe
+      const ab = !kann('livekurz') ? 7 : wahl.takt === '2d' ? 1 : 0.5;
+      return Array.from({ length: (20 - ab) * 2 + 1 }, (_, i) => String(ab + i / 2)).filter(z => z !== '8');
+    }
     const [ab, bis] = monateGrenzen();
     return MONATE.filter(m => m >= ab && m <= bis).map(monateId);
   };
@@ -35,8 +38,13 @@
     // Dazu alles, was schon einen Meister hat, und die gerade gewählte Spanne
     const mehr = [...new Set([...(st.zeiten || []), wahl.zeit])].filter(z => z && z !== 'genau' && z !== 'monate' && !vor.includes(z));
     return [['', istAktie() ? 'Letzte 8 Jahre (16 Halbjahre)' : 'Passend zum Takt'],
-      ...vor.map(z => [z, zeitName(z) + (istAktie() ? ` (${z * 2} Halbjahre)` : '')]), ...mehr.map(z => [z, zeitName(z)]),
+      ...vor.map(z => [z, zeitName(z) + (istAktie() && z >= 7 ? ` (${z * 2} Halbjahre)` : '')]), ...mehr.map(z => [z, zeitName(z)]),
       ...(istAktie() ? [] : [['monate', 'Eigene Zahl an Monaten …']]), ['genau', 'Genau von … bis …']];
+  };
+  /// Länge der Prüfabschnitte bei einer einzelnen Aktie, 0 = Halbjahre (BoersenMeister.AbschnittTage)
+  const abschnitt = () => {
+    const [von, bis] = zeitId().split('_'), jahre = bis ? ((Date.parse(bis) - Date.parse(von)) / 864e5 + 1) / 365 : +von;
+    return istAktie() && jahre > 0 && jahre < (bis ? 7.525 : 7) ? Math.floor(jahre * 365 / 16) : 0;
   };
   /// Passt die Spanne nicht mehr zu Aktien oder Takt, gilt wieder die Vorgabe.
   const zeitAnpassen = () => {
@@ -91,7 +99,7 @@
       ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
         ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
         Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
-        ${istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien ihre letzten 16 Halbjahre an. Das neueste bleibt nur zur Kontrolle.' : ''}</p>
+        ${istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
       <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`])])}
         ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
         ${feld('takt', 'Takt', istAktie() ? [['1d', '1 Tag'], ['2d', '2 Tage']] : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
@@ -99,7 +107,7 @@
         ${kann('livezeit') && wahl.zeit === 'genau' ? `<label class="field"><span>Von</span><input type="date" data-li-tag="von" value="${esc(wahl.von)}"></label><label class="field"><span>Bis</span><input type="date" data-li-tag="bis" value="${esc(wahl.bis)}"></label>` : ''}
         ${kann('livezeit') && wahl.zeit === 'monate' ? `<label class="field"><span>Monate (${monateGrenzen().join(' bis ')})</span><input type="number" step="1" min="${monateGrenzen()[0]}" max="${monateGrenzen()[1]}" data-li-tag="monate" value="${esc(wahl.monate)}"></label>` : ''}
         ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}</div>
-      ${kann('livezeit') ? `<p class="muted">${istAktie() ? 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor. Nötig sind mindestens 14 Halbjahre.'
+      ${kann('livezeit') ? `<p class="muted">${istAktie() ? (abschnitt() ? `Diese Zeitspanne wird in rund 16 Abschnitte von je ${abschnitt()} Tagen geteilt, jeder wird einzeln geprüft. Gelernt wird jeweils im Jahr davor. Die neuesten ${abschnitt()} Tage bleiben zur Kontrolle.${abschnitt() < 60 ? ' <b>In so kurzen Abschnitten wird selten gehandelt.</b> Ein klarer Sieger ist dann unwahrscheinlich, verlässlicher sind 5 Jahre und mehr.' : ''}` : 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor.')
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
         Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}
@@ -124,12 +132,12 @@
         <div class="card"><div class="l">Besser als Halten</div><div class="v">${m.zahl ? `${nf(0).format(m.besser)} %` : '–'}</div></div>
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
         <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
-      ${k ? `<p><b>Kontrolle im neuesten Halbjahr</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
+      ${k ? `<p><b>Kontrolle ${a.abschnittTage ? `in den neuesten ${a.abschnittTage} Tagen` : 'im neuesten Halbjahr'}</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
       ${d ? `<h3>Herausforderer Nr. ${nf(0).format(d.nr)} · ${d.endkampf ? 'Endkampf' : 'Vorkampf'}</h3>
         ${strang(d.gegner, 'Herausforderer')}
         <p>${d.paare} von ${d.ziel} Rechnungen · Vorsprung <b class="${klasse(d.vorsprung)}">${d.paare ? proz(d.vorsprung) : '–'}</b>${d.fehler ? ` <span class="muted">± ${nf(1, 1).format(2 * d.fehler)}</span>` : ''}</p>
         <div class="ma-balken" title="Fortschritt"><i style="width:${100 * d.paare / d.ziel}%"></i></div>
-        <small class="muted">${d.endkampf ? `Auf dem Weg zum Titel: ${nf(0).format(weg)} %. Entschieden wird nach ${(d.staende || [60, 100, 150]).join(', ').replace(/, (\d+)$/, ' oder $1')} Rechnungen.` : `Nach ${d.vorkampf || st.vorkampf} ${a.aktie ? 'Halbjahren' : 'Aktien'} geht es bei einem Vorsprung in den Endkampf mit anderen ${a.aktie ? 'Halbjahren' : 'Aktien'}.`}</small>` : ''}</div>`;
+        <small class="muted">${d.endkampf ? `Auf dem Weg zum Titel: ${nf(0).format(weg)} %. Entschieden wird nach ${(d.staende || [60, 100, 150]).join(', ').replace(/, (\d+)$/, ' oder $1')} Rechnungen.` : `Nach ${d.vorkampf || st.vorkampf} ${a.aktie ? 'Abschnitten' : 'Aktien'} geht es bei einem Vorsprung in den Endkampf mit anderen ${a.aktie ? 'Abschnitten' : 'Aktien'}.`}</small>` : ''}</div>`;
   }
 
   /// Alles, was gerechnet wurde, über alle gezeigten Takte: entschiedene Duelle oder jeder einzelne Vergleich.
@@ -156,7 +164,7 @@
     if (!a) return null;
     const p = new Map();
     for (const q of z) if (q.a.takt === a.takt && q.a.liste === a.liste && q.a.zeit === a.zeit && p.size < PAKET) { const w = papier(q.a, q.x); if (!p.has(w.symbol)) p.set(w.symbol, w); }
-    return { a, papiere: [...p.values()], zeit: a.zeit && !a.aktie ? zeitspanne(a, z[0].x) : { jahre: a.aktie ? 5 : a.jahre || z[0].x.jahre || 1.5 } };
+    return { a, papiere: [...p.values()], zeit: a.zeit && !a.aktie ? zeitspanne(a, z[0].x) : { jahre: a.aktie ? (+a.zeit > 0 && +a.zeit < 5 ? +a.zeit : 5) : a.jahre || z[0].x.jahre || 1.5 } };
   }
   let gezeigt = [];
   const fondsId = (a, symbol) => [symbol, a.takt, a.liste, a.zeit || ''].join('|');

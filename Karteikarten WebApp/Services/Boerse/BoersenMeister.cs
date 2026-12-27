@@ -16,7 +16,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 ///
 /// <para><b>Eine einzelne Aktie</b> (Liste „aktie:SAP.DE“) hat nur einen Kursverlauf. Statt vieler Aktien treten dort ihre letzten 16 Halbjahre
 /// an, jedes mit eigenem Lernteil davor und ohne Überschneidung der Prüfteile. Das neueste Halbjahr bleibt außen vor und dient nur
-/// als Kontrolle: Wer endlos auf demselben Abschnitt sucht, findet sonst nur dessen Zufälle.</para>
+/// als Kontrolle: Wer endlos auf demselben Abschnitt sucht, findet sonst nur dessen Zufälle. Unter 7 Jahren werden die Abschnitte kürzer
+/// (<see cref="AbschnittTage"/>), gelernt wird trotzdem immer im ganzen Jahr davor.</para>
 ///
 /// <para>Gerechnet wird im Reiter „Live“ (bis zum Abbrechen, <see cref="ExecuteAsync"/>) oder nebenher im Marathon (<see cref="DuelleAsync"/>).
 /// Beide spielen an derselben Arena je Nutzer, Aktienliste und Takt weiter; jeder Index hat also seinen eigenen Meister. Oberfläche: wwwroot/boerse/spiel/live.js.</para>
@@ -130,9 +131,10 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     {
         if (!liste.StartsWith(Aktie)) return spiel.IndexLesen(liste);
         var sym = BoersenKurse.SymbolPruefen(liste[Aktie.Length..]);
-        var versatz = HalbjahrVersatz(zeit);
-        var zahl = zeit.Von is { } von ? Math.Min(40, ((DateTime.UtcNow.Date - von).Days - versatz - HalbjahrTage) / HalbjahrTage) : zeit.Jahre > 0 ? (int)(zeit.Jahre * 2) : Halbjahre;
-        return (sym, [.. Enumerable.Range(1, Math.Max(0, zahl)).Select(i => ($"{sym}@{i * HalbjahrTage}", "Halbjahr bis " + DateTime.UtcNow.AddDays(-versatz - i * HalbjahrTage).ToString("MMM yyyy", Deutsch)))]);
+        var (versatz, tage) = (AbschnittVersatz(zeit), AbschnittTage(zeit));
+        var zahl = zeit.Von is { } von ? Math.Min(40, ((DateTime.UtcNow.Date - von).Days - versatz - tage) / tage) : tage < HalbjahrTage || zeit.Jahre <= 0 ? Halbjahre : (int)(zeit.Jahre * 2);
+        return (sym, [.. Enumerable.Range(1, Math.Max(0, zahl)).Select(i => ($"{sym}@{i * tage}", tage == HalbjahrTage
+            ? "Halbjahr bis " + DateTime.UtcNow.AddDays(-versatz - i * tage).ToString("MMM yyyy", Deutsch) : $"{tage} Tage bis {DateTime.UtcNow.AddDays(-versatz - i * tage).ToString("dd.MM.yyyy", Deutsch)}"))]);
     }
     private static readonly System.Globalization.CultureInfo Deutsch = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
@@ -158,15 +160,22 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         throw new BoersenFehler("Diese Zeitspanne ist nicht lesbar");
     }
 
-    /// <summary>Das neueste Halbjahr bleibt immer frei für die Kontrolle, auch wenn die Zeitspanne bis heute reicht.</summary>
-    private static int HalbjahrVersatz(Zeit z) => Math.Max(0, z.Zurueck - HalbjahrTage);
+    /// <summary>
+    /// So lang ist ein Prüfabschnitt einer einzelnen Aktie: ein Halbjahr, und wo davon keine 14 hineinpassen, ein Sechzehntel der Zeitspanne.
+    /// Weniger Abschnitte gingen nicht, dann könnte kein Endkampf entschieden werden; überlappende wären nicht unabhängig.
+    /// </summary>
+    private static int AbschnittTage(Zeit z) => z.Jahre <= 0 || z.Jahre * 2 >= (z.Von is null ? MindestHalbjahre : MindestHalbjahre + 1.05) ? HalbjahrTage : Math.Max(1, (int)(z.Jahre * 365 / Halbjahre));
+
+    /// <summary>Der neueste Abschnitt bleibt immer frei für die Kontrolle, auch wenn die Zeitspanne bis heute reicht.</summary>
+    private static int AbschnittVersatz(Zeit z) => Math.Max(0, z.Zurueck - AbschnittTage(z));
 
     /// <summary>Zu kurze Spannen haben zu wenige Kerzen: Dann fiele jede Aktie aus, und die Suche liefe ins Leere.</summary>
     private static void ZeitPruefen(string liste, string takte, Zeit z, int werte)
     {
         if (liste.StartsWith(Aktie))
         {
-            if (werte < MindestHalbjahre) throw new BoersenFehler($"Bei einer einzelnen Aktie braucht es mindestens {MindestHalbjahre} Halbjahre, also gut 7 Jahre. Das neueste halbe Jahr zählt nicht mit, es dient der Kontrolle.");
+            if (z.Id.Length > 0 && z.Jahre < (takte == "2d" ? 0.99 : 0.49)) throw new BoersenFehler(takte == "2d" ? "Im Takt „2 Tage“ muss die Zeitspanne mindestens 1 Jahr lang sein" : "Die Zeitspanne muss mindestens ein halbes Jahr lang sein");
+            if (werte < MindestHalbjahre) throw new BoersenFehler("In diese Zeitspanne passen zu wenige Prüfabschnitte. Nimm eine etwas längere.");
             return;
         }
         if (z.Id.Length == 0) return;
@@ -186,14 +195,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     private static string ZeitText(string liste, string takt, Zeit z)
     {
         if (z.Von is { } v && z.Bis is { } b) return $"{v.ToString("dd.MM.yyyy", Deutsch)} bis {b.ToString("dd.MM.yyyy", Deutsch)}";
-        if (liste.StartsWith(Aktie)) return $"letzte {Dauer(z.Jahre > 0 ? z.Jahre : Halbjahre / 2.0)}";
+        if (liste.StartsWith(Aktie)) return z.Jahre == 1 ? "letztes Jahr" : $"letzte {Dauer(z.Jahre > 0 ? z.Jahre : Halbjahre / 2.0)}";
         var jahre = ArtenFuer(liste, takt, z).Select(x => x.Jahre).FirstOrDefault();
         return z.Jahre == 1 ? "letztes Jahr" : z.Jahre > 0 ? $"letzte {Dauer(jahre)}" : $"je {Dauer(jahre)}{(takt.EndsWith('h') ? "" : ", Ende heute bis vor 3 Jahren")}";
     }
 
     /// <summary>Takte und Zeitraum. Bei einer Aktie 1,5 Jahre: Der Prüfteil ist das letzte Drittel, also genau ein Halbjahr.</summary>
     private static (string Takt, double Jahre)[] ArtenFuer(string liste, string takte, Zeit zeit) => !liste.StartsWith(Aktie) ? BoersenMarathon.Arten(takte, zeit.Jahre)
-        : takte == "wechsel" ? [("1d", 1.5)] : AktieTakte.Contains(takte) ? [(takte, 1.5)] : [];
+        : takte == "wechsel" ? [("1d", AktieJahre(zeit))] : AktieTakte.Contains(takte) ? [(takte, AktieJahre(zeit))] : [];
+    private static double AktieJahre(Zeit z) => AbschnittTage(z) is var t && t < HalbjahrTage ? 1 + t / 365.0 : 1.5;
 
     private static int VorkampfLaenge(Arena a) => Math.Clamp(a.Groesse / 3, 6, Vorkampf);
     /// <summary>
@@ -455,7 +465,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         // Vorkampf und Endkampf brauchen verschiedene Aktien, sonst prüft sich der Sieger an sich selbst.
         if (!aktie && werte.Count < Mindestens) throw new BoersenFehler($"Für den Live-Modus braucht die Liste mindestens {Mindestens} Aktien");
         if (ArtenFuer(liste, takt, zeit).Length == 0) throw new BoersenFehler(aktie
-            ? "Bei einer einzelnen Aktie gehen nur 1 Tag und 2 Tage: Stundenkurse reichen nur zwei Jahre zurück, das sind zu wenige Halbjahre zum Prüfen"
+            ? "Bei einer einzelnen Aktie gehen nur 1 Tag und 2 Tage: Stundenkurse reichen nur zwei Jahre zurück, das ist zu wenig zum Lernen und Prüfen"
             : "Diesen Takt gibt es im Live-Modus nicht");
         ZeitPruefen(liste, takt, zeit, werte.Count);
         lock (_schloss)
@@ -604,7 +614,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         }).ToArray(),
                         letzte = Geordnet(a).Take(alle ? int.MaxValue : 100).ToArray(), letzteZahl = a.Letzte.Count, letztePositiv = a.Letzte.Count(x => Wert(x) > 0), jahre = ArtenFuer(a.Liste, a.Takt, ZeitLesen(a.Zeit)).Select(x => x.Jahre).FirstOrDefault(),
                         verlauf = Duelle(a).Take(40).Select(x => new { x.Ts, x.Nr, x.Endkampf, x.Paare, x.Vorsprung, x.Fehler, x.Sieg, gegner = Zeigen(x.Gegner, x.Meister) }).ToArray(),
-                        aktie = a.Liste.StartsWith(Aktie), kontrolle = a.Kontrolle.Count == 0 ? null : new
+                        aktie = a.Liste.StartsWith(Aktie), abschnittTage = a.Liste.StartsWith(Aktie) && AbschnittTage(ZeitLesen(a.Zeit)) is var kurz && kurz < HalbjahrTage ? kurz : 0, kontrolle = a.Kontrolle.Count == 0 ? null : new
                         {
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
                         },
@@ -691,7 +701,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 }
                 (nr, meister, gegner) = (a.Nr, a.Meister, a.Gegner!);
                 if (aktie && !bremst && !_ohneKontrolle.Contains(ArenaId(nutzer, takt, liste, zeit.Id)) && a.Kontrolle.Count + _laufend.Values.Count(x => x.Liste == liste && x.Zeit == zeit.Id && x.Takt == takt && x.Nutzer == nutzer && x.Symbol.EndsWith("@0")) < Kontrollen)
-                    (kontrolle, symbol, name, gegner) = (true, liste[Aktie.Length..] + "@0", "Kontrolle, neuestes Halbjahr", Ausgang);
+                    (kontrolle, symbol, name, gegner) = (true, liste[Aktie.Length..] + "@0", "Kontrolle, " + (AbschnittTage(zeit) is var tage && tage < HalbjahrTage ? $"neueste {tage} Tage" : "neuestes Halbjahr"), Ausgang);
                 else if (symbol.Length > 0) a.Gesehen.Add(symbol);
                 var id = ArenaId(nutzer, takt, liste, zeit.Id);
                 if (!_duelle.TryGetValue(id, out var quelle)) _duelle[id] = quelle = new();
@@ -702,7 +712,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             // Ist das Duell vorher entschieden, wird der Rest abgebrochen statt umsonst fertig gerechnet.
             // Die Kontrolle gehört zum Meister, nicht zum Duell.
             using var beides = CancellationTokenSource.CreateLinkedTokenSource(ende, kontrolle ? CancellationToken.None : duell);
-            if (aktie) zurueck = kontrolle ? 0 : HalbjahrVersatz(zeit) + int.Parse(symbol[(symbol.IndexOf('@') + 1)..]);
+            if (aktie) zurueck = kontrolle ? 0 : AbschnittVersatz(zeit) + int.Parse(symbol[(symbol.IndexOf('@') + 1)..]);
             try
             {
                 static JsonObject Obj(Dictionary<string, string> s) => new(s.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Value)));
@@ -711,6 +721,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                     ["symbol"] = symbol.Split('@')[0], ["takt"] = takt, ["jahre"] = jahre, ["seed"] = Random.Shared.Next(1, 900_000), ["zurueck"] = zurueck,
                     ["meister"] = Obj(meister), ["gegner"] = Obj(gegner),
                 };
+                if (aktie && AbschnittTage(zeit) is var kurz && kurz < HalbjahrTage) d["pruefTage"] = kurz;
                 var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), d, Path.Combine(_ordner, "kurse"), true, platz, "duell|" + spur, beides.Token, "duell");
                 if (!kontrolle) _da[(symbol, takt, zurueck, zeit.Id)] = name;
                 var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck, (int)r["handelMeister"]!, (int)r["handelGegner"]!);
@@ -748,7 +759,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                     a.Fehlt.Add(symbol);
                     if (aktie && werte.Count - a.Fehlt.Count < MindestHalbjahre && Alles.Lauf is { Aktiv: true } l && l.Liste == liste && l.Nutzer == nutzer)
                     {
-                        (l.Aktiv, l.Ende, l.Hinweis) = (false, Jetzt, $"{l.ListenName} hat zu wenig Kursgeschichte: Nötig sind mindestens {MindestHalbjahre} Halbjahre mit genug Vorlauf, also rund 9 Jahre an der Börse. Nimm eine ältere Aktie, einen späteren Anfang oder einen Index.");
+                        (l.Aktiv, l.Ende, l.Hinweis) = (false, Jetzt, $"{l.ListenName} hat zu wenig Kursgeschichte: Nötig sind mindestens {MindestHalbjahre} {(AbschnittTage(zeit) < HalbjahrTage ? "Prüfabschnitte" : "Halbjahre")} mit gut einem Jahr zum Lernen davor. Nimm eine kürzere Zeitspanne, einen späteren Anfang oder eine ältere Aktie.");
                         a.Fehlt.Clear();
                         a.Gesehen.Clear();
                         _ = Task.Run(() => { lock (_schloss) _stopp?.Cancel(); }, CancellationToken.None);

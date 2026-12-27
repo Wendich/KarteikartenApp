@@ -155,6 +155,10 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     private static double Z(JsonObject d, string feld, double sonst) => d[feld] is JsonValue w && w.TryGetValue<double>(out var x) && double.IsFinite(x) ? x : sonst;
     private static string T(JsonObject d, string feld, string sonst) => d[feld] is JsonValue w && w.TryGetValue<string>(out var x) ? x : sonst;
 
+    /// <summary>Unter 10 sind es noch große Rechnungen von früher, etwa „2 + 2“ aus dem Gedächtnis eines Browsers: Daraus werden gleich viele Kerne in kleinen.</summary>
+    private static (int Kauf, int Tief) Kleine(int kauf, int tief) => kauf + tief is 0 or >= 10 ? (kauf, tief)
+        : (Math.Min(20, kauf * (tief == 0 ? 10 : 4)), Math.Min(20, tief * (kauf == 0 ? 10 : 6))) is var (k, t) && k + t <= 20 ? (k, t) : (8, 12);
+
     /// <summary>Trägt die Auswahl der Seite ein. Was fehlt, bleibt, wie es ist.</summary>
     private void Einstellen(Lauf l, JsonObject d)
     {
@@ -162,6 +166,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var (name, werte) = spiel.IndexLesen(liste);
         if (werte.Count == 0) throw new BoersenFehler($"{name} enthält keine Wertpapiere");
         var (kauf, tief) = ((int)Math.Clamp(Z(d, "kauf", l.Kauf), 0, 20), (int)Math.Clamp(Z(d, "tief", l.Tief), 0, 20));
+        (kauf, tief) = Kleine(kauf, tief);
         if (kauf + tief > 20) throw new BoersenFehler("Höchstens 20 Rechnungen gleichzeitig");
         if (kauf + tief == 0) throw new BoersenFehler("Wähle Kauftraining, Tiefentraining oder beides");
         var takt = T(d, "takt", l.Takt);
@@ -342,8 +347,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         try { if (Directory.Exists(KursOrdner)) foreach (var x in Directory.EnumerateFiles(KursOrdner)) if (File.GetLastWriteTimeUtc(x) < DateTime.UtcNow.AddDays(-2)) File.Delete(x); }
         catch (IOException) { /* beim nächsten Start */ }
         // Ein Lauf von früher zählt noch bis zu 2 große Rechnungen je CPU: auf die kleinen umstellen.
-        if (_lauf is { Klein: false } alt)
-            (alt.Klein, alt.Kauf, alt.Tief) = (true, alt.Tief == 0 ? alt.Kauf * 10 : alt.Kauf * 4, alt.Kauf == 0 ? alt.Tief * 10 : alt.Tief * 6);
+        if (_lauf is { } alt) { (alt.Kauf, alt.Tief) = Kleine(alt.Kauf, alt.Tief); alt.Klein = true; }
         // Nach einem Neustart erst die Seite hochkommen lassen, dann weiterrechnen.
         if (_lauf is { Aktiv: true, Pausiert: false }) { await Task.Delay(8000, ende); Wecken(); }
         while (!ende.IsCancellationRequested)
