@@ -32,7 +32,11 @@ public sealed class BoersenQModell
     public double[,] Q { get; init; } = new double[0, 0];
     /// <summary>Wie oft jede Lage beim Lernen vorkam – ungesehene Lagen sind nichts wert.</summary>
     public int[] Besuche { get; init; } = [];
+    /// <summary>Ist gemeinsames Wissen beigemischt: die ungemischte eigene Tabelle. Nur mit ihr wird weitergelernt.</summary>
+    public BoersenQModell? Eigen { get; init; }
     public int Episoden { get; init; }
+    /// <summary>Alle Durchgänge samt denen, auf denen weitergelernt wurde. <see cref="Besuche"/> geteilt dadurch sind die echten Fälle einer Lage.</summary>
+    public int Gesamt { get; init; }
     public int Schritte { get; init; }
     public int Lagen { get; init; }
     public double Gelernt { get; init; }
@@ -96,9 +100,10 @@ public sealed class BoersenQModell
 /// gelernt wurde, bedeutet etwas anderes. Ihre Zeile 137 ist dann nicht dieselbe Marktlage, und
 /// wer sie trotzdem befragt, bekommt eine Antwort auf eine Frage, die er nicht gestellt hat.
 /// </summary>
+/// <param name="Wissen">Ob das gemeinsame Wissen aus vielen Aktien dazugemischt wird (<see cref="BoersenGrundwissen"/>).</param>
 public readonly record struct BoersenGrenzen(
     double Trend1, double Trend2, double Vola1, double Vola2, double Gewinn,
-    double Weite, double Schwankung, bool Fest, bool Fein = false)
+    double Weite, double Schwankung, bool Fest, bool Fein = false, bool Wissen = false)
 {
     /// <summary>Das alte Raster mit festen Prozentzahlen – nur noch bei zu wenig Verlauf.</summary>
     public static readonly BoersenGrenzen Festes = new(1, 3, 1, 2.5, 3, 0, 0, true);
@@ -279,7 +284,7 @@ public static class BoersenQAgent
     /// <param name="messBis">Bis zu diesem Takt wird gemessen, wie bewegt das Papier üblicherweise ist. Ein Training gibt hier das
     /// Ende des Lernteils an: Bis zum 27.12.2026 floss der Prüfteil mit ein, der Lerner sah also ein Stück Zukunft.</param>
     public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1, bool? feinWunsch = null,
-        int messBis = int.MaxValue)
+        int messBis = int.MaxValue, bool? wissenWunsch = null)
     {
         var fein = feinWunsch ?? (BoersenTief.An || BoersenVersuch.Raster == 5);
         if (BoersenVersuch.Raster == 6) weite = 1;
@@ -328,7 +333,7 @@ public static class BoersenQAgent
         // Haltedauer von etwa 20 Takten zurücklegt.
         var gewinnGrenze = fest ? 3 : schwankung * Math.Sqrt(20) * 0.4 * weite;
         var grenzen = new BoersenGrenzen(trend1, trend2, vola1, vola2, gewinnGrenze,
-            fest ? 0 : weite, schwankung, fest, fein);
+            fest ? 0 : weite, schwankung, fest, fein, wissenWunsch ?? BoersenGrundwissen.An);
 
         for (var i = 0; i < k.Count; i++)
         {
@@ -497,7 +502,7 @@ public static class BoersenQAgent
         if (neuGelernt < 1 && weiter is null) return null;
         return new BoersenQModell
         {
-            Q = q, Besuche = besuche, Episoden = episoden, Schritte = schritte,
+            Q = q, Besuche = besuche, Episoden = episoden, Gesamt = (weiter?.Gesamt ?? 0) + episoden, Schritte = schritte,
             Lagen = besuche.Count(b => b > 0), Gelernt = zeit,
             // Die Einteilung reist mit der Tabelle – sonst weiß beim Befragen niemand mehr,
             // welche Marktlage Zeile 137 bedeutet.
@@ -532,7 +537,8 @@ public static class BoersenQAgent
         BoersenQLernen q, double gebuehrAnteil, int neuAlle, (int Ab, BoersenQModell Modell)[]? bisher = null)
     {
         var aus = new List<(int Ab, BoersenQModell Modell)>(bisher ?? []);
-        var modell = aus.Count > 0 ? aus[^1].Modell : null;
+        var wissen = BoersenGrundwissen.Fuer(k, grund, von, q, gebuehrAnteil);
+        var modell = aus.Count > 0 ? aus[^1].Modell.Eigen ?? aus[^1].Modell : null;
         var zuletzt = aus.Count > 0 ? aus[^1].Ab : 0;
         for (var i = von; i < bis; i++)
         {
@@ -542,7 +548,7 @@ public static class BoersenQAgent
             var neu = Lernen(k, i, q, gebuehrAnteil, k[i].Ts, weiter: modell,
                 episodenUeberschreiben: modell is null ? null : Math.Max(5, q.Episoden / 8), grund: grund);
             zuletzt = i;
-            if (neu is not null) { modell = neu; aus.Add((i, neu)); }
+            if (neu is not null) { modell = neu; aus.Add((i, BoersenGrundwissen.Mischen(neu, wissen))); }
         }
         return [.. aus];
     }

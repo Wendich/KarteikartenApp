@@ -42,7 +42,12 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         ("halten", "Mindestens halten", [("0", "wird gesucht"), ("20", "20 Tage"), ("60", "60 Tage"), ("120", "120 Tage")]),
         ("freude", "Kauffreude", [("suche", "wird gesucht"), ("0", "aus"), ("30", "mittel (30)"), ("100", "hoch (100)")]),
         ("saetze", "Kaufsätze", [("ja", "werden probiert"), ("nein", "aus")]),
+        ("wissen", "Gelernt aus", [("nein", "nur dieser Aktie"), ("ja", "dieser und vielen anderen Aktien")]),
     ];
+
+    /// <summary>Diese Werte tritt keiner mehr an (27.12.2026): Die feinen Raster lagen in 371 Vergleichen im Schnitt 1,0 und 2,8 Punkte zurück.
+    /// In <see cref="Schrauben"/> stehen sie weiter, weil alte Duelle sie enthalten.</summary>
+    private static bool Ausgemustert(string id, string wert) => id == "raster" && (wert is "0.35" or "0.6");
 
     public static Dictionary<string, string> Ausgang => Schrauben.ToDictionary(x => x.Id, x => x.Werte[0].Wert);
     private static string Kennung(Dictionary<string, string> s) => string.Join('|', Schrauben.Select(x => s.GetValueOrDefault(x.Id, x.Werte[0].Wert)));
@@ -78,6 +83,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         if (Z("halten") > 0) d["haltenAb"] = Z("halten");
         if (W("freude") != "suche") (d["kauffreude"], d["freudeFest"]) = (Z("freude"), true);
         if (W("saetze") == "nein") d["kaufSaetze"] = false;
+        if (W("wissen") == "ja") d["wissen"] = true;
         return (d, W("art") == "tief", automatik);
     }
 
@@ -90,14 +96,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         double? Z(string f) => d[f] is JsonValue v && v.TryGetValue<double>(out var x) && double.IsFinite(x) ? x : null;
         bool J(string f) => d[f] is JsonValue v && v.TryGetValue<bool>(out var x) && x;
         var s = Ausgang;
-        // Verglichen wird im Verhältnis: 0,5 liegt näher an 0,6 als an 0,35, und 60 näher an 40 als an 120.
+        // Verglichen wird im Verhältnis: 60 liegt näher an 40 als an 120. Ein feines Raster wird zu 1, feinere treten nicht mehr an.
         void Nah(string id, double? wert)
         {
             if (wert is not > 0) return;
-            s[id] = Schrauben.First(x => x.Id == id).Werte.Select(w => w.Wert).Where(w => double.Parse(w, System.Globalization.CultureInfo.InvariantCulture) > 0)
+            s[id] = Schrauben.First(x => x.Id == id).Werte.Select(w => w.Wert).Where(w => !Ausgemustert(id, w) && double.Parse(w, System.Globalization.CultureInfo.InvariantCulture) > 0)
                 .MinBy(w => Math.Abs(Math.Log(double.Parse(w, System.Globalization.CultureInfo.InvariantCulture) / wert.Value)))!;
         }
         if (J("tief")) s["art"] = "tief";
+        if (J("wissen")) s["wissen"] = "ja";
         var charakter = d["charakter"] is JsonValue c && c.TryGetValue<string>(out var ch) ? ch : "";
         if (!J("auto")) s["suche"] = Schrauben.First(x => x.Id == "suche").Werte.Any(w => w.Wert == charakter) ? charakter : "auto";
         Nah("raster", Z("raster"));
@@ -145,6 +152,10 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         public Dictionary<string, string>? Gegner { get; set; }
         /// <summary>Übernommene Ergebnisse, die noch als Herausforderer drankommen.</summary>
         public List<Dictionary<string, string>> Wartend { get; set; } = [];
+        /// <summary>Die Nummer des letzten Duells mit dem Bündel (<see cref="Buendeln"/>); 0 = noch keines.</summary>
+        public int BuendelNr { get; set; }
+        /// <summary>Alle Duelle dieses Nutzers, auch die der anderen Listen. Setzt <see cref="ArenaHolen"/>.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public Func<IEnumerable<Duell>>? Alle { get; set; }
         public int Nr { get; set; }
         public bool Endkampf { get; set; }
         public List<Paar> Paare { get; set; } = [];
@@ -304,14 +315,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     /// <summary>
     /// Was jeder Wert wert ist, aus allen Duellen gemeinsam geschätzt (Bayes-Regression: der Vorsprung ist die Summe der Unterschiede an den
     /// geänderten Schrauben), und daraus einmal gewürfelt. So sagt ein Duell mit fünf Änderungen über alle fünf etwas.
+    /// Ohne <paramref name="wuerfel"/> kommt die Schätzung selbst heraus.
     /// </summary>
-    private static double[] Wuerfeln(Arena a, Random wuerfel)
+    private static double[] Schaetzen(IEnumerable<Duell> duelle, Random? wuerfel)
     {
-        double Normal() => Math.Sqrt(-2 * Math.Log(1 - wuerfel.NextDouble())) * Math.Cos(2 * Math.PI * wuerfel.NextDouble());
+        double Normal() => wuerfel is null ? 0 : Math.Sqrt(-2 * Math.Log(1 - wuerfel.NextDouble())) * Math.Cos(2 * Math.PI * wuerfel.NextDouble());
         var n = AlleWerte.Length;
         var (m, b) = (new double[n, n], new double[n]);
         for (var i = 0; i < n; i++) m[i, i] = 1 / 4.0;   // vorab: Ein Wert bringt selten mehr als ±4 Punkte
-        foreach (var d in a.Verlauf)
+        foreach (var d in duelle)
         {
             var sicher = 1 / (Math.Max(0.25, d.Fehler * d.Fehler) + 1);   // +1: Schrauben wirken nicht genau unabhängig voneinander
             var x = Schrauben.Where(s => d.Gegner[s.Id] != d.Meister[s.Id]).SelectMany(s => new[] { (I: Platz(s.Id, d.Gegner), V: 1.0), (I: Platz(s.Id, d.Meister), V: -1.0) }).Where(p => p.I >= 0).ToArray();
@@ -334,6 +346,26 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     }
 
     /// <summary>
+    /// Das Bündel: ein Herausforderer, der von jeder Schraube den Wert trägt, der über alle Listen hinweg am besten abschnitt. Einzeln sind diese
+    /// Vorteile mit 1 bis 2 Punkten zu klein, um ein Duell zu gewinnen, zusammen vielleicht nicht. null, solange zu wenig Duelle da sind,
+    /// das Bündel dem Meister gleicht oder hier schon dran war. Es kommt höchstens in jedem fünften Duell, sonst bliebe kein Platz zum Suchen.
+    /// </summary>
+    public static Dictionary<string, string>? Buendeln(Arena a, IReadOnlyCollection<Duell> duelle)
+    {
+        if (duelle.Count < 20 || a.BuendelNr > 0 && a.Nr + 1 - a.BuendelNr < 5) return null;
+        var wert = Schaetzen(duelle, null);
+        var neu = new Dictionary<string, string>(a.Meister);
+        foreach (var s in Schrauben)
+        {
+            // Nur Werte, die sich schon in mehreren Duellen gezeigt haben. Der des Meisters bleibt, wenn keiner klar davor liegt.
+            var bester = s.Werte.Select(w => w.Wert).Where(w => !Ausgemustert(s.Id, w) && duelle.Count(d => (d.Gegner[s.Id] == w) != (d.Meister[s.Id] == w)) >= 5)
+                .Select(w => (Wert: w, Punkte: wert[Array.IndexOf(AlleWerte, (s.Id, w))])).OrderByDescending(x => x.Punkte).FirstOrDefault();
+            if (bester.Wert is not null && bester.Punkte > Math.Max(0, wert[Platz(s.Id, a.Meister)]) + 0.1) neu[s.Id] = bester.Wert;
+        }
+        return Kennung(neu) == Kennung(a.Meister) || a.Verlauf.Any(x => Kennung(x.Gegner) == Kennung(neu)) ? null : neu;
+    }
+
+    /// <summary>
     /// Der nächste Herausforderer. Aus dem Wissen über jeden Wert wird gewürfelt (Thompson-Auswahl), dann gewinnt unter 300 Vorschlägen der mit
     /// der besten Summe aus Aussicht und Abstand zu allem, was schon dran war.
     ///
@@ -344,7 +376,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     {
         // Ab und zu fordert die Ausgangseinstellung zurück: So fliegt ein Meister auf, der seinen Titel doch dem Glück verdankt.
         if (Kennung(a.Meister) != Kennung(Ausgang) && wuerfel.NextDouble() < 0.1) return Ausgang;
-        var wert = Wuerfeln(a, wuerfel);
+        var wert = Schaetzen(a.Verlauf, wuerfel);
         var zuletzt = a.Verlauf.Where(x => !x.Sieg).TakeLast(60).Select(x => x.Gegner).ToArray();
         Dictionary<string, string> bester = new(a.Meister);
         var hoechste = double.NegativeInfinity;
@@ -353,7 +385,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             var neu = new Dictionary<string, string>(a.Meister);
             foreach (var s in Schrauben.OrderBy(_ => wuerfel.Next()).Take(1 + wuerfel.Next(5)))
             {
-                var andere = s.Werte.Where(w => w.Wert != a.Meister[s.Id]).ToArray();
+                var andere = s.Werte.Where(w => w.Wert != a.Meister[s.Id] && !Ausgemustert(s.Id, w.Wert)).ToArray();
                 neu[s.Id] = andere[wuerfel.Next(andere.Length)].Wert;
             }
             var neuheit = zuletzt.Length == 0 ? 3 : Math.Min(3, zuletzt.Min(x => Entfernung(x, neu)));
@@ -409,8 +441,10 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     private static void NeuesDuell(Arena a, Random wuerfel)
     {
         a.Wartend.RemoveAll(x => Kennung(x) == Kennung(a.Meister));
-        var gegner = a.Wartend.Count > 0 ? a.Wartend[0] : Vorschlagen(a, wuerfel);
-        if (a.Wartend.Count > 0) a.Wartend.RemoveAt(0);
+        Dictionary<string, string> gegner;
+        if (a.Wartend.Count > 0) { gegner = a.Wartend[0]; a.Wartend.RemoveAt(0); }
+        else if (Buendeln(a, [.. a.Alle?.Invoke() ?? a.Verlauf]) is { } buendel) (gegner, a.BuendelNr) = (buendel, a.Nr + 1);
+        else gegner = Vorschlagen(a, wuerfel);
         (a.Gegner, a.Endkampf, a.Runde, a.Nr) = (gegner, false, 0, a.Nr + 1);
         a.Vorher.Clear();
         a.Fehlt.Clear();
@@ -480,7 +514,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             _ablage ??= new();
             // Ältere Stränge kennen neue Schrauben noch nicht: Dort galt der Ausgangswert.
             foreach (var a in _ablage.Arenen.Values)
-                foreach (var strang in a.Verlauf.SelectMany(x => new[] { x.Gegner, x.Meister }).Append(a.Meister).Append(a.Gegner ?? []))
+                foreach (var strang in a.Verlauf.SelectMany(x => new[] { x.Gegner, x.Meister }).Concat(a.Wartend).Append(a.Meister).Append(a.Gegner ?? []))
                     if (strang.Count > 0) foreach (var x in Schrauben) strang.TryAdd(x.Id, x.Werte[0].Wert);
             // Bis zum 27.12.2026 gab es nur einen Meister je Takt. Er gehört zu der Liste, mit der er gefunden wurde.
             foreach (var k in _ablage.Arenen.Keys.Where(x => !x.EndsWith(ArenaId("", _ablage.Arenen[x].Takt, _ablage.Arenen[x].Liste, _ablage.Arenen[x].Zeit))).ToArray())
@@ -489,6 +523,14 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 if (_ablage.Lauf is { } l) (a.Liste, a.ListenName) = (l.Liste, l.ListenName.Length > 0 ? l.ListenName : a.ListenName);
                 _ablage.Arenen.Remove(k);
                 _ablage.Arenen[$"{k}|{a.Liste}"] = a;
+            }
+            // Ein Duell mit einem ausgemusterten Wert endet ohne Ergebnis, sobald die Liste wieder dran ist; ein wartender bekommt den Ausgangswert.
+            foreach (var a in _ablage.Arenen.Values)
+            {
+                foreach (var x in a.Wartend) foreach (var s in Schrauben) if (Ausgemustert(s.Id, x[s.Id])) x[s.Id] = s.Werte[0].Wert;
+                if (a.Gegner?.Any(x => Ausgemustert(x.Key, x.Value)) == true) a.Gegner = null;
+                // Auch der Meister selbst, sonst erbt ihn jeder Herausforderer und das laufende Duell fiele bei jedem Neustart weg
+                foreach (var s in Schrauben) if (Ausgemustert(s.Id, a.Meister[s.Id])) a.Meister[s.Id] = s.Werte[0].Wert;
             }
             return _ablage;
         }
@@ -518,6 +560,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         }
         // Bei einer Aktie steht hier nur das Kürzel; ihr Name kam beim Starten mit.
         (a.ListenName, a.Groesse) = (!liste.StartsWith(Aktie) ? name : Alles.Lauf is { } l && l.Liste == liste ? l.ListenName : Alles.Namen.GetValueOrDefault(name, name), groesse);
+        a.Alle ??= () => Alles.Arenen.Where(x => x.Key.StartsWith(nutzer + "|", StringComparison.Ordinal)).SelectMany(x => x.Value.Verlauf);
         if (a.Gegner is null) NeuesDuell(a, Random.Shared);
         return a;
     }
@@ -557,7 +600,13 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             {
                 var a = ArenaHolen(nutzer, takt, teil, zeit.Id, aktie ? teil[Aktie.Length..] : name, werte.Count);
                 var neue = ergebnisse.Where(e => Fuer(e, teil)).Select(AusErgebnis).Where(x => Kennung(x) != Kennung(a.Meister)).ToArray();
-                if (neue.Length > 0) { a.Wartend = [.. neue.Concat(a.Wartend).DistinctBy(Kennung)]; NeuesDuell(a, Random.Shared); }
+                if (neue.Length > 0)
+                {
+                    // Ein Bündel, das noch nichts gerechnet hat, darf nach den Ergebnissen gleich wieder antreten
+                    if (a.BuendelNr == a.Nr && a.Runde == 0 && a.Vorher.Count == 0 && a.Paare.Count == 0) a.BuendelNr = 0;
+                    a.Wartend = [.. neue.Concat(a.Wartend).DistinctBy(Kennung)];
+                    NeuesDuell(a, Random.Shared);
+                }
             }
             Sichern();
         }
@@ -698,7 +747,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         },
                         duell = a.Gegner is null ? null : new
                         {
-                            a.Nr, a.Endkampf, paare = a.Paare.Count, grenze = GrenzeFuer(Math.Max(MindestTeile, a.Paare.Select(x => x.Symbol).Distinct().Count())), ziel = Ziel(a), staende = Staende(a), vorkampf = VorkampfLaenge(a),
+                            a.Nr, a.Endkampf, buendel = a.BuendelNr == a.Nr, paare = a.Paare.Count, grenze = GrenzeFuer(Math.Max(MindestTeile, a.Paare.Select(x => x.Symbol).Distinct().Count())), ziel = Ziel(a), staende = Staende(a), vorkampf = VorkampfLaenge(a),
                             vorsprung, fehler, gegner = Zeigen(a.Gegner, a.Meister),
                         },
                         laufend = rechnet.Where(x => x.Liste == a.Liste && x.Takt == a.Takt && x.Zeit == a.Zeit).OrderBy(x => x.Seit).Select(x =>

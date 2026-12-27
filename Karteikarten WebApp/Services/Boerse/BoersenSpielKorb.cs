@@ -933,6 +933,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     public async Task<object> KorbTrainingAsync(string nutzer, JsonObject d)
     {
+        BoersenGrundwissen.Lesen(d);
         EigeneStufen(d);
         var stellung = StellungLesen(d);
         BoersenFortschritt.Starten(nutzer, 3, "Korb", "Kurse holen", schaerft: true);
@@ -1088,7 +1089,7 @@ public sealed partial class BoersenSpiel
         {
             symbole,
             takt = takt.Schluessel, taktName = takt.Name, taktTag = takt.Schluessel == "1d", taktFein = takt.Fein,
-            waehrung = s.Settings.Currency,
+            waehrung = s.Settings.Currency, wissen = BoersenGrundwissen.An,
             von = achse[beginn], grenze = achse[Math.Min(grenze, achse.Length - 1)], bis = achse[^1],
             takteLernen = grenze - beginn, taktePruefen = achse.Length - grenze,
             grundstock = g.Grundstock <= 0 ? null : new

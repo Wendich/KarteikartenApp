@@ -638,7 +638,7 @@
           mode: 'ask',
           active: true,
           art: 'q',
-          q: { lernfenster: q.lernfenster, episoden: q.episoden, neuAlle: q.neuAlle || 20, weitblick: q.weitblick || 0, fein: !!q.fein },
+          q: { lernfenster: q.lernfenster, episoden: q.episoden, neuAlle: q.neuAlle || 20, weitblick: q.weitblick || 0, fein: !!q.fein, wissen: !!q.wissen },
         });
         gemacht++;
       } catch (e) {

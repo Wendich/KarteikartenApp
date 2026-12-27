@@ -159,6 +159,8 @@ public sealed class BoersenQLernen
     public int Weitblick { get; set; }
     /// <summary>true: lernt mit den 200 Kursbildern des Tiefentrainings statt mit 45.</summary>
     public bool Fein { get; set; }
+    /// <summary>true: mischt das gemeinsame Wissen aus vielen Aktien dazu (BoersenGrundwissen).</summary>
+    public bool Wissen { get; set; }
 
     // Nur zum Nachlesen in der Oberfläche
     public double? Gelernt { get; set; }
@@ -616,6 +618,8 @@ public sealed class BoersenFondsPapier
     public string KaufSatz { get; set; } = "";
     /// <summary>true: im Tiefentraining entstanden, also mit 200 Kursbildern gelernt.</summary>
     public bool Fein { get; set; }
+    /// <summary>true: mischt das gemeinsame Wissen aus vielen Aktien dazu (BoersenGrundwissen).</summary>
+    public bool Wissen { get; set; }
     public int NeuAlle { get; set; }
     /// <summary>Was dieses Papier im Prüfteil eingebracht oder gekostet hat.</summary>
     public double Beitrag { get; set; }

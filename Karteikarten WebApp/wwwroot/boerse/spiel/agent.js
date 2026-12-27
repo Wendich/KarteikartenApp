@@ -652,7 +652,7 @@
 
   function qBlock(id, q = {}) {
     const v = { ...QVORGABE, ...(q || {}) };
-    return `<div class="lernbox" id="${id}Box">
+    return `<div class="lernbox" id="${id}Box" data-fein="${v.fein ? 1 : ''}" data-wissen="${v.wissen ? 1 : ''}">
       <label class="field"><span>Fertige Einstellung (für Solana durchgerechnet)</span>
         <select id="${id}Profil">
           <option value="">eigene Werte</option>
@@ -710,6 +710,8 @@
     episoden: parseNum($('#' + id + 'Episoden').value),
     neuAlle: parseNum($('#' + id + 'NeuAlle').value),
     weitblick: parseNum($('#' + id + 'Weitblick').value) || 0,
+    // Kein Feld im Formular, kommt aber mit der Vorlage und gehört zum Agenten
+    fein: !!$('#' + id + 'Box').dataset.fein, wissen: !!$('#' + id + 'Box').dataset.wissen,
   });
 
 

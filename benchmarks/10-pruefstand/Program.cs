@@ -1,6 +1,6 @@
 // Ein Fall des Prüfstands: dieselben Papiere und derselbe Zeitraum, nacheinander mit jeder Variante.
 // Aufruf: pruefstand <Papiere, mit / getrennt> <Takt> <Jahre> <Ende JJJJ-MM-TT> <tief 0|1> <Seed> <Variante> [<Variante> …]
-// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage, runden=400 für genau so viele Runden, auto=1 für die Automatik.
+// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage, runden=400 für genau so viele Runden, wissen=1 für das gemeinsame Wissen, auto=1 für die Automatik.
 // Ausgabe: je Variante eine JSON-Zeile. Es wird nichts gespeichert und kein Spielstand angefasst.
 using System.Collections;
 using System.Globalization;
@@ -46,7 +46,7 @@ foreach (var variante in args[6..])
     foreach (var x in rest)
     {
         var (feld, wert) = (x.Split('=')[0], x.Split('=')[1]);
-        if (feld == "runden") d["seed"] = $"{seed}-{wert}"; else if (feld.Contains('.')) Setzen(feld, wert); else d[feld] = double.Parse(wert);
+        if (feld == "runden") d["seed"] = $"{seed}-{wert}"; else if (feld == "wissen") d[feld] = wert == "1"; else if (feld.Contains('.')) Setzen(feld, wert); else d[feld] = double.Parse(wert);
     }
     var aus = new JsonObject { ["fall"] = args[0], ["takt"] = takt, ["ende"] = args[3], ["tief"] = tief, ["seed"] = seed, ["variante"] = name };
     try

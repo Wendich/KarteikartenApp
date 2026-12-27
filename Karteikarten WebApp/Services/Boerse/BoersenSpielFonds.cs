@@ -58,6 +58,7 @@ public sealed partial class BoersenSpiel
                 Episoden = Ganz(x["episoden"], 1, 1000),
                 Weitblick = Ganz(x["weitblick"], 0, 200),
                 Fein = x["fein"] is JsonValue fv && fv.TryGetValue<bool>(out var fein) && fein,
+                Wissen = Wahr(x, "wissen") ?? false,
                 NeuAlle = Ganz(x["neuAlle"], 1, 250),
                 KaufSatz = BoersenKaufSatz.Pruefen(Text(x, "kaufSatz")),
                 Beitrag = Begrenzt(x["beitrag"], -1e12, 1e12),
@@ -451,7 +452,7 @@ public sealed partial class BoersenSpiel
                         NeuAlle = Math.Clamp(p.NeuAlle <= 0 ? 20 : p.NeuAlle, 1, 250),
                         // 0 bleibt 0: Das heißt „die alte feste Abzinsung“, nicht „ungültig“.
                         Weitblick = p.Weitblick > 0 ? Math.Clamp(p.Weitblick, 3, 200) : 0,
-                        Fein = p.Fein,
+                        Fein = p.Fein, Wissen = p.Wissen,
                     },
                 };
                 AgentNotiz(a, "info", $"Aus {f.Name} angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt: "

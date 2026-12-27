@@ -1188,6 +1188,12 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **Live, Bündel** (27.12.2026): `BoersenMeister.Buendeln` stellt höchstens in jedem fünften Duell einen Herausforderer auf, der von jeder Schraube den
+  Wert mit den besten Ergebnissen aus allen Duellen trägt. `Ausgemustert` = Werte, die nicht mehr antreten (Raster 0,35 und 0,6); sie bleiben in `Schrauben`, weil alte Duelle sie enthalten.
+- **Gemeinsames Wissen** (`BoersenGrundwissen.cs`, Können `wissen`, Feld `#trWissen`, Schraube `wissen` in Live, aus): eine Q-Tabelle aus 240 Aktien, nur mit Kursen
+  vor dem Quartal, in dem der Lerner beginnt. Je Marktlage gemischt mit der eigenen Tabelle (`Mischen`). Gilt ab 4 Stunden je Takt. Die Tabellen liegen in
+  `kitraining/grundwissen` (darf gelöscht werden, wird neu gelernt); wer am Lernen etwas ändert, erhöht `Fassung`.
+- **Durchschnitt über mehrere Seeds**: `seedSchnitt` in training.js, über dem Verlauf, sobald dieselbe Rechnung mit zwei Seeds vorliegt.
 - **Live KI Training** (Reiter `kitraining`, 27.12.2026): `Services/Boerse/KiTraining.cs` steuert, `deploy/boerse/kitraining/kilauf.py` tauscht
   Sprachmodell gegen Training (nie beides), `trainieren.py` rechnet im Abbild `mixa3607/pytorch-gfx906` auf der Radeon VII. Kleine Transformer,
   bei null trainiert, 1.210 Aktien seit 2005 (USA, Europa); der Meister ist der Durchschnitt aus höchstens 8 Netzen. Schätzt Schwankung und
@@ -1200,6 +1206,8 @@ deployen, dann mergen.
   gebildet, sonst sähe die KI bei Währungen in die Zukunft. `eingaben_messen.py` misst, ob eine Eingabe hilft.
 - **Live KI Training auf einem Mietrechner**: `deploy/boerse/kitraining/vast.sh` (verbinden, hin, start, test, stand, halt, her). Ein Stand von
   dort geht immer erst durch `stand_pruefen.py` und wird nur mit `weights_only=True` geladen. Nie auf beiden Rechnern zugleich weiterlernen.
+  `vast.sh hin kurse` schickt nur Kurse und Programm zum Messen. `lernen_messen.py` misst ein Lernverfahren, `lernen_runde.py` viele auf allen Karten.
+  Sieger aus 42: nur die letzten 16 Tage sehen (`kurz`) und zwei Beispiele überblenden (`misch`), siehe `aufbau` in trainieren.py.
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
   geschrieben von `tagesschaetzungen` in trainieren.py). Dieselbe Regel wie der Geldtest: einmal je Woche, umschichten ab 10 Punkten.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.

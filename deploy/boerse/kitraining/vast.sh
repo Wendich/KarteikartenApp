@@ -3,6 +3,7 @@
 #   vast.sh schluessel                        Eigenen SSH-Schlüssel nur für Mietrechner anlegen und zeigen
 #   vast.sh verbinden "ssh -p PORT root@IP"   Adresse merken (Zeile aus „Connect“ bei Vast.ai) und prüfen
 #   vast.sh hin                               Kurse, Programm und gelernten Stand hinschicken
+#   vast.sh hin kurse                         Nur Kurse und Programm, für Tests. Das Training hier darf weiterlaufen
 #   vast.sh start                             Training auf der ersten Karte starten
 #   vast.sh test ["ohne,vix,alle"]            Eingaben einzeln messen, auf der zweiten Karte
 #   vast.sh stand                             Wie weit ist es?
@@ -54,12 +55,13 @@ verbinden)
   fern "$PY; mkdir -p $F/stand/kurse $F/k; \$p -c 'import torch; n=torch.cuda.device_count(); print(\"Verbunden.\", n, \"Karte(n):\", \", \".join(torch.cuda.get_device_name(i) for i in range(n)) or \"keine\")'; command -v rsync >/dev/null || (apt-get update -qq && apt-get install -y -qq rsync) >/dev/null" || nein "Keine Verbindung. Läuft die Instanz, und steht dein öffentlicher SSH-Schlüssel im Vast.ai-Konto?"
   echo "$PORT $WER" > "$V/adresse" ;;
 hin)
-  adresse; hier_steht
+  adresse; [ "${2:-}" = kurse ] || hier_steht
   ls "$O"/kurse/*.v6 >/dev/null 2>&1 || nein "Hier liegen noch keine Kurse mit Umsatz. Das Training einmal kurz hier starten, dann holt es sie."
   fern "$LAEUFT" && nein "Drüben läuft das Training schon. Erst: vast.sh halt"
   fern "mkdir -p $F/stand/kurse $F/k" || nein "Der Rechner ist nicht erreichbar. Läuft die Instanz noch?"
   kopie --delete --exclude __pycache__ --include '*.py' --exclude '*' "$HIER/" "$WER:$F/k/"
   kopie --delete --include '*.v6' --include kurse.json --exclude '*' "$O/kurse/" "$WER:$F/stand/kurse/"
+  [ "${2:-}" = kurse ] && { rm -f "$V/geschickt"; echo "Kurse und Programm sind da, der gelernte Stand blieb hier."; exit 0; }
   if [ -f "$O/stand.pt" ]; then
     # Ein Stand drüben, den es hier nicht gibt, wird nicht überschrieben
     da=$(fern "[ -f $F/stand/stand.pt ] && sha256sum $F/stand/stand.pt | cut -d' ' -f1 || echo keiner")
@@ -70,6 +72,7 @@ hin)
 start)
   adresse
   fern "$LAEUFT" && nein "Drüben läuft das Training schon."
+  [ -f "$O/stand.pt" ] && [ ! -f "$V/geschickt" ] && nein "Drüben fehlt dein gelernter Stand, es finge bei null an. Erst: vast.sh hin"
   fern "$PY; cd $F && rm -f stand/halt && { CUDA_VISIBLE_DEVICES=0 KI_STAND=$F/stand KI_KURSE=$F/stand/kurse ${KI_SEKUNDEN:+KI_SEKUNDEN=$KI_SEKUNDEN} PYTHONDONTWRITEBYTECODE=1 nohup setsid \$p k/trainieren.py > training.txt 2>&1 < /dev/null & echo \$! > pid; }; sleep 5; $LAEUFT || { tail -5 training.txt; exit 1; }"
   echo "Gestartet. Es läuft weiter, auch wenn du hier zumachst." ;;
 test)
@@ -103,5 +106,5 @@ her)
   cp "$N/stand.pt" "$O/stand.pt.neu"; mv "$O/stand.pt.neu" "$O/stand.pt"
   summe "$O/stand.pt" > "$V/geschickt"; summe "$N/fremd.pt" > "$V/geholt"
   echo "Eingesetzt. Beim nächsten Start auf der Seite schätzt der Meister alle Aktien neu." ;;
-*) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
 esac

@@ -692,7 +692,7 @@ public sealed partial class BoersenSpiel
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite", "haltenAb", "kaufSaetze" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite", "haltenAb", "kaufSaetze", "wissen" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -1996,6 +1996,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     public async Task<object> TrainingAsync(string nutzer, JsonObject d)
     {
+        BoersenGrundwissen.Lesen(d);
         EigeneStufen(d);
         var stellung = StellungLesen(d);
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem
@@ -2324,7 +2325,7 @@ public sealed partial class BoersenSpiel
             {
                 name = beste.Name, lernfenster = beste.Lernfenster, episoden = beste.Episoden, neuAlle = 20,
                 weitblick = beste.Weitblick > 0 ? beste.Weitblick : BoersenQAgent.WeitblickFest,
-                fein = grund.Grenzen.Fein,
+                fein = grund.Grenzen.Fein, wissen = grund.Grenzen.Wissen,
             },
             // ── Wie streng ausgewählt wurde ──
             // Diese Zahlen beantworten die Frage, warum der Prüfteil oft schlechter ausfällt als

@@ -488,6 +488,10 @@
             <small class="muted">Wie fein der Lerner den Markt einteilt. 1 heißt: die Grenzen
               liegen dort, wo dieses Papier sie selbst hinlegt. Kleiner heißt feiner, größer
               gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
+          ${kann('wissen') ? `<label class="field"><span>Gemeinsames Wissen</span>
+            <select id="trWissen"><option value="nein" selected>aus, lernt nur aus dieser Aktie</option><option value="ja">an, lernt auch aus vielen anderen</option></select>
+            <small class="muted">Mischt dazu, was der Lerner aus 240 anderen Aktien weiß. Das zählt vor allem in Marktlagen, die deine Aktie selten hatte.
+              In drei früheren Messungen lag es 1 bis 3 Punkte vorn, sicher ist der Vorteil aber nicht. Gilt ab 4 Stunden je Takt.</small></label>` : ''}
         </div>
         ${kann('runden') ? `<label class="field"><span>Wie lange soll gerechnet werden?</span>
           <select id="trRunden">${RUNDEN.map(([z, t]) => `<option value="${z}"${z === RUNDEN_VOR ? ' selected' : ''}>${t}${z === RUNDEN_VOR ? ' (Vorgabe)' : ''}</option>`).join('')}</select>
@@ -689,10 +693,11 @@
   const kaufFreude = () => Math.max(0, Math.min(100, +String($('#trKaufFreude')?.value ?? 0).replace('f', '') || 0));
   /// Kauffreude und Handelsquote für die Anfrage. „auto“ probiert alle Kauffreuden aus, sonst gilt die gewählte fest.
   function handelFelder() {
-    if (!$('#trQuote')) return { kauffreude: kaufFreude() };
+    const wissen = $('#trWissen')?.value === 'ja' ? { wissen: true } : {};
+    if (!$('#trQuote')) return { kauffreude: kaufFreude(), ...wissen };
     const w = $('#trQuote').value, q = QUOTEN.find(x => x[0] === w) || QUOTEN[0];
     const zahl = id => Math.max(0, parseNum($(id).value) || 0);
-    return { kauffreude: kaufFreude(), freudeFest: $('#trKaufFreude').value !== 'auto',
+    return { ...wissen, kauffreude: kaufFreude(), freudeFest: $('#trKaufFreude').value !== 'auto',
       quoteVon: w === 'eigen' ? zahl('#trQuoteVon') : q[2], quoteBis: w === 'eigen' ? zahl('#trQuoteBis') : q[3] };
   }
   function quoteZeigen() {
@@ -743,7 +748,7 @@
           start: geld.start,
           stufenprofil: geld.stufenBetraege ? 'eigen:' + geld.stufenBetraege.join(';') + (+geld.kursStufen ? '~kurs' + geld.kursStufen : '') : '',
           mode: 'ask',
-          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein } : undefined,
+          q: r ? { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein, wissen: !!r.gewaehlt.wissen } : undefined,
           takt: T.takt === 'eigen' ? taktEigen() : T.takt,
           von: r ? vDatum(r.von) : new Date(Date.now() - T.jahre * 365.25 * 86400000).toISOString().slice(0, 10),
           bis: r ? vDatum(r.bis) : heute,
@@ -2632,7 +2637,7 @@
         // also mit einer anderen Regel als der, die geprüft wurde.
         kauffreude: r.kaufFreude ?? 0,
         kaufSatz: r.kaufSatz?.id || '',
-        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein },
+        q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein, wissen: !!r.gewaehlt.wissen },
       });
       toast('Agent angelegt', `${r.name || r.symbol} – er macht ab jetzt Vorschläge`, 'ok');
       await refresh();
@@ -2668,7 +2673,7 @@
           symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
           abgeleitet: !!x.einstellung.abgeleitet,
           lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
-          weitblick: x.einstellung.weitblick || 0, fein: TIEF,
+          weitblick: x.einstellung.weitblick || 0, fein: TIEF, wissen: !!r.wissen,
           neuAlle: x.einstellung.neuAlle,
           beitrag: x.beitrag, haltAnteil: x.haltAnteil,
           schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
@@ -2677,7 +2682,7 @@
         : [{
           symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
           abgeleitet: !!r.abgeleitetGewonnen,
-          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein,
+          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein, wissen: !!r.gewaehlt.wissen,
           beitrag: 0, haltAnteil: 0,
           schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
           pause: r.pause || 0, kaufSatz: r.kaufSatz?.id || '',
@@ -2786,7 +2791,7 @@
       kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, kursFest: !!r.kursFest, kursStaerke: r.kursStaerke || 0, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
       pauseArt: form.pauseArt, pauseEigen: form.pauseEigen, seed: r.auswahl?.seed || '',
       einstellung: r.gewaehlt?.name || '',
-      raster: r.raster?.weite || 0, haltenTakte: r.halten?.takte ?? null,   // für „In Live verbessern“
+      raster: r.raster?.weite || 0, haltenTakte: r.halten?.takte ?? null, wissen: !!(r.gewaehlt?.wissen || r.wissen),   // für „In Live verbessern“
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
       pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
     });
@@ -2800,7 +2805,7 @@
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
       <td>${kann('livemehrere') ? `<input type="checkbox" data-vwahl="${i}" aria-label="${esc(namen[0] || '')} auswählen"${vlWahl.has(e) ? ' checked' : ''} style="width:auto;margin:0 6px 0 0">` : ''}${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
-        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
+        e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.wissen ? ' · gemeinsames Wissen' : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
       <td title="${esc(namen.join(', '))}">${namen.length === 1 && e.papiere[0].symbol ? kursLink(e.papiere[0].symbol, namen[0]) : `<b>${esc(namen[0] || '–')}</b>`}${namen.length > 1
         ? `<br><span class="muted">+ ${esc(e.papiere.slice(1).map(x => x.symbol).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
@@ -2854,6 +2859,29 @@
     else if (vlKasten.nextElementSibling !== $('#trSchlange')) $('#trSchlange').before(vlKasten);
   }
 
+  /* Dieselbe Rechnung mit mehreren Seeds. Zwischen dem besten und dem schlechtesten Seed lagen in 148 gemessenen Fällen
+     im Mittel 25 Punkte, und der beste im Lernteil war danach nicht besser als irgendeiner. Ehrlich ist nur der Durchschnitt. */
+  function seedSchnitt() {
+    const g = new Map();
+    for (const e of verlauf) {
+      if (!e.seed) continue;
+      const k = JSON.stringify([e.papiere.map(x => x.symbol), e.takt, e.jahre, dt(e.bis, false), e.charakter, e.start, e.grundstock || 0, !!e.wissen, !!e.auto, e.pauseArt,
+        e.freudeFest ? e.kaufFreude : null, e.stufenFest ? e.stufenZahl : null, e.kursFest ? e.kursStaerke : null, e.quoteZiel || null]);
+      if (!g.has(k)) g.set(k, new Map());
+      g.get(k).set(e.seed, e);
+    }
+    const mittel = x => x.reduce((a, b) => a + b, 0) / x.length;
+    const zeilen = [...g.values()].filter(x => x.size > 1).slice(-5).reverse().map(x => {
+      const l = [...x.values()], e = l[0], w = l.map(y => y.pruef.ertrag), m = mittel(w), h = mittel(l.map(y => y.pruef.haltenErtrag));
+      return `<tr><td><b>${esc(e.papiere.map(y => y.name || y.symbol).join(', '))}</b><br><span class="muted">${esc(e.taktName || e.takt || '')} · ${nf(0).format(l.length)} Seeds${e.wissen ? ' · gemeinsames Wissen' : ''}</span></td>
+        <td class="r ${klasse(m)}" data-t="Durchschnitt"><b>${proz(m)}</b></td><td class="r" data-t="Von bis">${proz(Math.min(...w))} bis ${proz(Math.max(...w))}</td>
+        <td class="r ${klasse(h)}" data-t="Nur halten">${proz(h)}</td></tr>`;
+    });
+    return zeilen.length ? `<h3 style="margin:4px 0">Durchschnitt über mehrere Seeds</h3>
+      <p class="muted" style="margin:0 0 6px">Der Seed ist Zufall, sein bestes Ergebnis auch. Verlass dich auf den Durchschnitt, nicht auf den besten Lauf.</p>
+      <div class="table-wrap" style="margin-bottom:12px"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Durchschnitt</th><th class="r">Von bis</th><th class="r">Nur halten</th></tr>${zeilen.join('')}</table></div>` : '';
+  }
+
   function verlaufZeichnen() {
     verlaufEinordnen();
     const ziel = vlKasten;
@@ -2884,6 +2912,7 @@
         <button type="button" class="btn ghost small${vlNurPositive ? ' gewaehlt' : ''}"
           data-vp="1" title="Nur Läufe mit positivem Prüfteil">Nur positive</button>
       </div>
+      ${seedSchnitt()}
       <div id="trWahlLeiste" class="btns links" style="margin-bottom:8px"></div>
       <div class="table-wrap vl-liste"><table class="tbl vl">
         <tr class="vl-kopf"><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
@@ -2987,7 +3016,7 @@
     const jeTag = takt.endsWith('h') ? 8.5 / parseInt(takt, 10) : takt === '1wk' ? 0.2 : 1 / (parseInt(takt, 10) || 1);
     const runden = +String(e.seed || '').split('-')[1] || 0;
     return { takt, werte: {
-      tief: TIEF, auto: e.auto, charakter: e.charakter || 'auto', stufen: e.stufenZahl, kursStaerke: e.kursStaerke || 0, freude: e.kaufFreude || 0,
+      tief: TIEF, wissen: !!e.wissen, auto: e.auto, charakter: e.charakter || 'auto', stufen: e.stufenZahl, kursStaerke: e.kursStaerke || 0, freude: e.kaufFreude || 0,
       ...(e.raster ? { raster: e.raster } : {}), ...(e.haltenTakte != null ? { haltenTage: e.haltenTakte / jeTag } : {}),
       ...(runden ? { runden } : {}), quote: e.quoteZiel?.bis || 0,
     } };
@@ -3030,6 +3059,7 @@
     }
     if ($('#trKursStufen')) { if (e.kursFest) kursSetzen(e.kursStaerke || 0); else $('#trKursStufen').value = 'auto'; }
     if ($('#trGrundstock')) $('#trGrundstock').value = inNum(e.grundstock || 0);
+    if ($('#trWissen')) $('#trWissen').value = e.wissen ? 'ja' : 'nein';
     geldSetzen(e.start, e.stufenprofil);
     // Der Vorschlag „so viel im Markt“ geht nicht mehr in ein Einsatzfeld – es gibt keines
     // mehr. Er steht weiter im Analysetext.
