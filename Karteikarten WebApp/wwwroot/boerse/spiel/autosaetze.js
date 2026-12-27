@@ -28,7 +28,7 @@
     // Aus dem Live übernommen: { liste, takt, zeit, name }. Dann rechnet sein Meister jede Aktie mit.
     live: null,
     // Die trainierte KI aus „Live KI Training“ rechnet dieselbe Zeit mit
-    ki: localStorage.getItem('bh-zeitspanne-ki') !== '0',
+    ki: localStorage.getItem('bh-zeitspanne-ki') !== '0', sofort: false,
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
     vonDatum: '', bisDatum: '',
     // Takt eines übernommenen Fonds, den die feste Liste nicht hat (z. B. „4d“ oder „7h“) – bekommt
@@ -131,6 +131,8 @@
 
         ${kann('kipruefen') ? `<label class="as-ki"><input type="checkbox" id="asKi"${A.ki ? ' checked' : ''}> <span><b>Die trainierte KI mitprüfen</b><br>
           <small class="muted">Aus „Live KI Training“. Rechnet sie mit unruhigen Wochen, ist weniger Geld im Markt.</small></span></label>` : ''}
+        ${kann('bremsesofort') ? `<label class="as-ki"><input type="checkbox" id="asBremse"${A.sofort ? ' checked' : ''}> <span><b>Verlustgrenze sofort auslösen</b><br>
+              <small class="muted">Verkauft mitten im Takt, sobald der Tiefstkurs die Grenze berührt, statt erst zum Schlusskurs. In der Messung war das im Schnitt nicht besser.</small></span></label>` : ''}
         <div class="btns"><button class="btn big" id="asStart">Prüfen</button>
           <button type="button" class="btn ghost" id="asHalt" hidden>Anhalten</button></div>
       </form>
@@ -247,7 +249,7 @@
       `<button type="button" class="chip${w === A.takt ? ' on' : ''}" data-t="${esc(w)}">${esc(n)}</button>`).join('');
     $$('#asTakt .chip').forEach(b => b.onclick = () => { A.takt = b.dataset.t; waehlen(); });
     $('#asTaktInfo').textContent = /[hm]$/.test(A.takt)
-      ? (/h$|^60m$/.test(A.takt) ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, und'
+      ? (/h$|^60m$/.test(A.takt) ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse (bei vielen Kryptowährungen über sechs), und'
         : 'In Minuten-Takten gibt es nur knapp zwei Monate Kurse, und')
         + ' jeder Handel kostet Gebühr. Die gefundenen '
         + 'Sätze laufen im Spiel trotzdem auf Tageskursen – zum Ausprobieren gedacht.'
@@ -261,6 +263,7 @@
     if (!(geld >= 100)) { toast('Betrag fehlt', 'Mindestens 100', 'err'); return; }
     A.geld = geld;
     if ($('#asKi')) A.ki = $('#asKi').checked;
+    A.sofort = !!$('#asBremse')?.checked;
     const ki = A.ki && kann('kipruefen');
     try { localStorage.setItem('bh-zeitspanne-ki', A.ki ? '1' : '0'); } catch { /* voll */ }
     try { localStorage.setItem('bh-zeitspanne-geld', geld); } catch { /* voll */ }
@@ -271,7 +274,7 @@
       art: 'mix', jahre: A.jahre, takt: A.takt,
       vonDatum: eigenerZeitraum() ? A.vonDatum : null,
       bisDatum: eigenerZeitraum() ? A.bisDatum : null,
-      startgeld: geld, ki, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
+      startgeld: geld, ki, bremseSofort: A.sofort, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
     };
     // Der Meister kennt nur seinen eigenen Takt.
     const live = A.live && A.live.takt === A.takt ? A.live : null;

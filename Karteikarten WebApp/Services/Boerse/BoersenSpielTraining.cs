@@ -165,6 +165,7 @@ public sealed partial class BoersenSpiel
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
         grund ??= BoersenQAgent.Grundlagen(kerzen, messBis: von);
         var bremse = BoersenKi.Bremse;
+        var sofort = BoersenBremse.Sofort && verlustPct > 0;
         var ki = bremse == "aus" ? null : BoersenKi.Lage(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
             BoersenQAgent.NeuAlle(q.NeuAlle, bis - von, maxLernen));
@@ -218,6 +219,17 @@ public sealed partial class BoersenSpiel
 
             while (naechstes < modelle.Length && modelle[naechstes].Ab <= i) modell = modelle[naechstes++].Modell;
 
+            // Mitten im Takt, also vor allem, was erst der Schlusskurs entscheidet. Der Höchstkurs ist hier noch der bis zum vorigen Takt.
+            var gestoppt = false;
+            if (sofort && menge > Eps && BoersenBremse.Kurs(kerzen[i], (nachgezogen ? hoechst : kosten / menge) * (1 - verlustPct / 100)) is { } mitten)
+            {
+                kurs = mitten;
+                Verkaufen(100, "Notbremse");
+                notbremsen++;
+                kurs = kerzen[i].Close;
+                gestoppt = true;   // wie bei der gewöhnlichen Bremse: In diesem Takt entscheidet der Lerner nichts mehr
+            }
+
             // Der Höchstkurs wird geführt, solange etwas gehalten wird – und zwar bevor die Bremse
             // prüft, sonst löste eine nachgezogene Bremse im Takt des Einstiegs sofort aus.
             if (menge > Eps && kurs > hoechst) hoechst = kurs;
@@ -246,7 +258,7 @@ public sealed partial class BoersenSpiel
                 Verkaufen(100, "Notbremse");
                 notbremsen++;
             }
-            else if (modell is not null)
+            else if (modell is not null && !gestoppt)
             {
                 var haelt = menge > Eps;
                 // ── Sturmwarnung ──
@@ -450,6 +462,7 @@ public sealed partial class BoersenSpiel
         // Kurse holen: davor so viel Vorlauf, wie das größte Lernfenster braucht. Im Stundentakt
         // reicht der Kursdienst nur rund zwei Jahre zurück – dann wird der Zeitraum gekürzt statt
         // abgelehnt, und das steht als Hinweis im Ergebnis.
+        takt = BoersenKrypto.Takt(takt, sym);
         var bis = MessEnde ?? DateTimeOffset.UtcNow;
         var von = bis.AddDays(-jahre * 365);
         // Wunsch: so viel Vorlauf, dass das größte Lernfenster vom ersten Takt an voll ist.
@@ -483,7 +496,7 @@ public sealed partial class BoersenSpiel
         BoersenMeta meta;
         try
         {
-            (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym,
+            (kerzen, meta) = await BoersenKrypto.VerlaufAsync(sym,
                 holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }
@@ -2005,6 +2018,7 @@ public sealed partial class BoersenSpiel
     {
         BoersenGrundwissen.Lesen(d);
         BoersenKi.Lesen(d);
+        BoersenBremse.Lesen(d);
         EigeneStufen(d);
         var stellung = StellungLesen(d);
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem

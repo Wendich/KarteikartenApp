@@ -271,6 +271,7 @@ public partial class BoersenSpiel
     {
         BoersenGrundwissen.Lesen(d);
         BoersenKi.Lesen(d);
+        BoersenBremse.Lesen(d);
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.

@@ -226,6 +226,7 @@ public sealed partial class BoersenSpiel
         var stufe = 0;
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, schnell = 0;
         double spitze = start, rueckschlag = 0, maxImMarkt = 0;
+        var sofort = BoersenBremse.Sofort && p.Verlust > 0;
 
         for (var i = von; i < bis; i++)
         {
@@ -236,7 +237,8 @@ public sealed partial class BoersenSpiel
             {
                 var einstand = kosten / menge;
                 var grund = 0;                                        // 1 = Ziel, 2 = Verlust, 3 = schnell
-                if (kurs >= einstand * (1 + p.Ziel / 100)) grund = 1;
+                if (sofort && BoersenBremse.Kurs(kerzen[i], einstand * (1 - p.Verlust / 100)) is { } mitten) (grund, kurs) = (2, mitten);
+                else if (kurs >= einstand * (1 + p.Ziel / 100)) grund = 1;
                 else if (p.Verlust > 0 && kurs <= einstand * (1 - p.Verlust / 100)) grund = 2;
                 else if (p.SchnellTakte > 0 && i - p.SchnellTakte >= 0
                     && kerzen[i - p.SchnellTakte].Close > 0
@@ -295,6 +297,7 @@ public sealed partial class BoersenSpiel
             }
 
         Bewerten:
+            kurs = kerzen[i].Close;   // nach einem Verkauf mitten im Takt zählt der Rest zum Schlusskurs
             var wert = geld + menge * kurs;
             if (wert > spitze) spitze = wert;
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);

@@ -125,6 +125,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     public async Task<object> AntrainierenAsync(string nutzer, JsonObject d)
     {
+        BoersenBremse.Lesen(d);
         var (_, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
         var art = Text(d, "art") switch
@@ -149,7 +150,7 @@ public sealed partial class BoersenSpiel
         if (fest is { } summe) start = betrag = summe;
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.25, 10);
 
-        var takt = BoersenTakt.Lesen(Text(d, "takt"));
+        var takt = BoersenKrypto.Takt(BoersenTakt.Lesen(Text(d, "takt")), sym);
         var taktSchluessel = takt.Schluessel;
 
         // Vorlauf: für den Q-Lerner und den Lern-Agenten so viel, wie ihr größtes Fenster braucht
@@ -217,7 +218,7 @@ public sealed partial class BoersenSpiel
         BoersenMeta meta;
         try
         {
-            (kerzen, meta) = await BoersenKurse.VerlaufAsync(sym,
+            (kerzen, meta) = await BoersenKrypto.VerlaufAsync(sym,
                 holenAb.ToUnixTimeSeconds(), bis.ToUnixTimeSeconds(), takt.Intervall);
         }
         catch (ArgumentException ex) { throw new BoersenFehler(ex.Message); }

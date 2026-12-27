@@ -427,7 +427,9 @@
           <label class="field"><span>5. Verlustgrenze (Notbremse)</span>
             <div class="input-row"><input id="trVerlust" type="text" inputmode="decimal" value="15">
               <span class="unit">%</span></div>
-            <small class="hint">Fällt der Kurs so weit unter seinen Einstand, wird verkauft – egal was der Lerner meint.</small></label>
+            <small class="hint">Fällt der Kurs so weit unter seinen Einstand, wird verkauft – egal was der Lerner meint.</small>
+            ${kann('bremsesofort') ? `<span class="as-ki"><input type="checkbox" id="trBremseSofort"> <span><b>Verlustgrenze sofort auslösen</b><br>
+              <small class="muted">Verkauft mitten im Takt, sobald der Tiefstkurs die Grenze berührt, statt erst zum Schlusskurs. In der Messung war das im Schnitt nicht besser. Gilt nur bei einem einzelnen Wertpapier.</small></span></span>` : ''}</label>
           ${kann('verkaufsuche') ? `<div class="field"><span>6. Wie viel beim Verkaufen</span>
             <div class="probe-kopf" style="margin:0"><b>Wird ausprobiert.</b> Das Training testet ${TIEF ? 18 : 10} Anteile von ${TIEF ? 10 : 15} bis 100 % des Bestands,
               dazu jeweils, ob der Anteil vom aktuellen Kurs abhängen soll. Das beste Ergebnis gewinnt.</div>
@@ -948,7 +950,7 @@
       ? `Daraus wird: ${taktWort(taktEigen())}`
       : (TAKTE.find(x => x[0] === T.takt) || [])[2] || '';
     $('#trJahreInfo').textContent = /h$|^60m$/.test(T.takt) && T.jahre > 1.8
-      ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse – der Zeitraum wird dann von selbst gekürzt.'
+      ? 'In Stunden-Takten gibt es nur rund zwei Jahre Kurse, bei vielen Kryptowährungen über sechs – der Zeitraum wird dann von selbst gekürzt.'
       : 'Die ersten zwei Drittel sind der Lernteil, das letzte Drittel der Prüfteil.';
     $('#trCharakter').value = T.charakter;
     $('#trCharakterInfo').textContent = (CHARAKTER.find(c => c[0] === T.charakter) || [])[2] || '';
@@ -1243,6 +1245,7 @@
       ...(seedWert() ? { seed: seedWert() } : {}),
       ...(kann('runden') && $('#trRunden') ? { runden: parseInt($('#trRunden').value, 10) || RUNDEN_VOR } : {}),
       ...(grundstockGeht() ? { grundstock: grundstock() } : {}),
+      ...(!korb && $('#trBremseSofort')?.checked ? { bremseSofort: true } : {}),
     };
     if (auto) { if (!korb) body.takte = !!$('#trTakteSuchen')?.checked; }
     else Object.assign(body, { charakter: T.charakter, verlust: parseNum($('#trVerlust').value),

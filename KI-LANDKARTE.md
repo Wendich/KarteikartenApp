@@ -1218,6 +1218,11 @@ deployen, dann mergen.
   (die KI-Erwartung ersetzt die Schwankung im Kursbild) × Bremse (aus, klein, kein, raus ab 1,3facher Unruhe). Dazu die KI allein (`KiTeilnehmerAsync`) und die
   Auswahl „nur ruhige Aktien“, die ohne neue Rechnung aus `KiLage` kommt. Zeilen heißen `ki-0-klein` usw., Tabelle `KiTafel` in BoersenMarathon.cs. Gewertet wird nur,
   wenn der Prüfteil ab 2024 beginnt, und nur die neueste Fassung des Meisters. Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
+- **Sofortige Verlustgrenze** (`BoersenBremse.cs`, Können `bremsesofort`, Feld `bremseSofort`): Die Bremse greift mitten im Takt am Tiefstkurs statt erst zum Schlusskurs. Gilt im Kauf- und
+  Tiefentraining für ein einzelnes Wertpapier und in „Auf Zeitspanne prüfen“, nicht im Korb. Standard aus: 27.12.2026 an 24 Aktien und 24 Münzen, 1d und 4h, kein belegbarer Unterschied.
+- **Feine Krypto-Kurse von Binance** (`BoersenKrypto.cs`): Stundenkurse für 43 Münzen bis 2020 zurück (USDT-Paar mal Eurokurs derselben Stunde), dauerhaft in
+  `~/.local/share/blueprinthub/krypto-kurse`. Nur für Trainings und „Auf Zeitspanne prüfen“; fällt Binance aus, springt der gewöhnliche Kursdienst ein.
+- **Endlose Messreihe auf dem Mietrechner** (`lernen_dauernd.py`): sucht auf der zweiten Karte weiter nach besseren Lernverfahren. Verlauf in `lern/geschichte.txt`, Ende mit einer Datei `lern/halt`.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
   `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.

@@ -15,7 +15,7 @@ torch.set_num_threads(3)
 torch.set_float32_matmul_precision("high")
 
 G = t.G
-A = dict(breite=128, lagen=3, stueck=8, ausfall=.2, tempo=1e-4, bremse=.1, los=1024, schritte=2000, warm=500, spalten=0., rauschen=0., klein=0., jung=0., markt=1, marktrauschen=0., tagfest=0., kurz=0, misch=0., tageanteil=0., netze=3, geduld=700)
+A = dict(wurf=0, breite=128, lagen=3, stueck=8, ausfall=.2, tempo=1e-4, bremse=.1, los=1024, schritte=2000, warm=500, spalten=0., rauschen=0., klein=0., jung=0., markt=1, marktrauschen=0., tagfest=0., kurz=0, misch=0., tageanteil=0., netze=3, geduld=700)
 V = dict(heute={}, langsam=dict(tempo=2e-5, schritte=4000), schleich=dict(tempo=5e-6, schritte=6000), winzig=dict(breite=32, lagen=1), ausfall=dict(ausfall=.5),
          bremse=dict(bremse=2.), spalten=dict(spalten=.3), rauschen=dict(rauschen=.5), klein=dict(klein=3.), jung=dict(jung=5.), grosslos=dict(los=8192, schritte=1000),
          # Runde 2: Das Netz soll den Kalendertag nicht wiedererkennen
@@ -57,7 +57,7 @@ def paar(q, z):
 netze, spitze, beginn = [], [], time.time()
 alle_tage = torch.unique(tage[d.lern_g])
 for wurf in range(a["netze"]):
-    torch.manual_seed(wurf)
+    torch.manual_seed(a["wurf"] + wurf)   # „wurf=100“: dieselben Verfahren mit frischen Netzen nachmessen
     if a["tageanteil"]:   # jedes Netz sieht nur einen Teil der Tage (in Blöcken von 60), zusammen gleichen sie sich aus
         an = torch.rand(40000 // 60 + 1, device=G) < a["tageanteil"]
         meine = d.lern_g[an[tage[d.lern_g] // 60]]
