@@ -180,12 +180,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         }
     }
 
+    /// <summary>Ganze und halbe Jahre als Jahre, alles dazwischen als Monate: „1,3 Jahre“ für 15 Monate wäre falsch gerundet.</summary>
+    private static string Dauer(double jahre) => (int)Math.Round(jahre * 12) is var m && m >= 12 && m % 6 == 0 ? $"{(m / 12.0).ToString("0.#", Deutsch)} Jahre" : $"{m} Monate";
+
     private static string ZeitText(string liste, string takt, Zeit z)
     {
         if (z.Von is { } v && z.Bis is { } b) return $"{v.ToString("dd.MM.yyyy", Deutsch)} bis {b.ToString("dd.MM.yyyy", Deutsch)}";
-        if (liste.StartsWith(Aktie)) return $"letzte {(z.Jahre > 0 ? z.Jahre : Halbjahre / 2.0).ToString("0.#", Deutsch)} Jahre";
+        if (liste.StartsWith(Aktie)) return $"letzte {Dauer(z.Jahre > 0 ? z.Jahre : Halbjahre / 2.0)}";
         var jahre = ArtenFuer(liste, takt, z).Select(x => x.Jahre).FirstOrDefault();
-        return z.Jahre == 1 ? "letztes Jahr" : z.Jahre > 0 ? $"letzte {jahre.ToString("0.#", Deutsch)} Jahre" : $"je {jahre.ToString("0.#", Deutsch)} Jahre{(takt.EndsWith('h') ? "" : ", Ende heute bis vor 3 Jahren")}";
+        return z.Jahre == 1 ? "letztes Jahr" : z.Jahre > 0 ? $"letzte {Dauer(jahre)}" : $"je {Dauer(jahre)}{(takt.EndsWith('h') ? "" : ", Ende heute bis vor 3 Jahren")}";
     }
 
     /// <summary>Takte und Zeitraum. Bei einer Aktie 1,5 Jahre: Der Prüfteil ist das letzte Drittel, also genau ein Halbjahr.</summary>

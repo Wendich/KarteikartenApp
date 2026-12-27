@@ -7,20 +7,43 @@
   const klasse = x => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
   const dauer = s => { s = Math.max(0, Math.round(s)); return s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
   let st = null, uhr = null, offen = false, holt = false, indizes = [];
-  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', name: '', zeit: '', von: '', bis: '' };
+  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', name: '', zeit: '', von: '', bis: '', monate: '18' };
   const istAktie = () => wahl.liste.startsWith('aktie:');
   let suchNr = 0, suchUhr = null;
   const anlegen = new Set();   // Aktien, aus denen gerade ein Fonds wird
   const merken = () => { try { localStorage.setItem('bh-live', JSON.stringify(wahl)); } catch { /* voll */ } };
   /// Die gewählte Zeitspanne, wie der Server sie versteht: leer, „3“ (Jahre) oder „2019-01-01_2023-12-31“
-  const zeitId = () => (!kann('livezeit') ? '' : wahl.zeit !== 'genau' ? wahl.zeit : wahl.von && wahl.bis ? `${wahl.von}_${wahl.bis}` : '');
+  const zeitId = () => (!kann('livezeit') ? '' : wahl.zeit === 'monate' ? monateId(wahl.monate) : wahl.zeit !== 'genau' ? wahl.zeit : wahl.von && wahl.bis ? `${wahl.von}_${wahl.bis}` : '');
+  /// 18 Monate und „1,5 Jahre“ sind dieselbe Zeitspanne und teilen sich den Meister.
+  const monateId = m => String(+(m / 12).toFixed(4));
   const tagText = x => x.split('-').reverse().join('.');
+  const zeitName = z => {
+    if (z.includes('_')) return z.split('_').map(tagText).join(' bis ');
+    const m = Math.round(z * 12);
+    return m === 12 ? 'Letztes Jahr' : m % 6 || m < 12 ? `Letzte ${m} Monate` : `Letzte ${String(m / 12).replace('.', ',')} Jahre`;
+  };
+  /// Kürzeste und längste Spanne in Monaten, wie BoersenMeister.ZeitPruefen sie zulässt; Stundenkurse reichen 590 Tage zurück
+  const monateGrenzen = () => [{ '1wk': 36, '2d': 12 }[wahl.takt] || 6, wahl.takt.endsWith('h') ? 19 : 120];
+  const MONATE = [6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48, 60, 72, 84, 96, 108, 120];
+  const zeitVorgaben = () => {
+    if (istAktie()) return Array.from({ length: 27 }, (_, i) => String(7 + i / 2)).filter(z => z !== '8');   // 8 Jahre sind die Vorgabe
+    const [ab, bis] = monateGrenzen();
+    return MONATE.filter(m => m >= ab && m <= bis).map(monateId);
+  };
   const zeitWahl = () => {
-    const w = istAktie() ? [['', 'Letzte 8 Jahre (16 Halbjahre)'], ['12', 'Letzte 12 Jahre (24 Halbjahre)'], ['16', 'Letzte 16 Jahre (32 Halbjahre)']]
-      : [['', 'Passend zum Takt'], ['1', 'Letztes Jahr'], ['1.5', 'Letzte 1,5 Jahre'], ['2', 'Letzte 2 Jahre'], ['3', 'Letzte 3 Jahre'], ['5', 'Letzte 5 Jahre'], ['10', 'Letzte 10 Jahre']];
-    // Genaue Abschnitte, die schon einen Meister haben, und die gerade gewählte
-    for (const z of new Set([...(st.zeiten || []), wahl.zeit])) if (z.includes('_')) w.push([z, z.split('_').map(tagText).join(' bis ')]);
-    return [...w, ['genau', 'Genau von … bis …']];
+    const vor = zeitVorgaben();
+    // Dazu alles, was schon einen Meister hat, und die gerade gewählte Spanne
+    const mehr = [...new Set([...(st.zeiten || []), wahl.zeit])].filter(z => z && z !== 'genau' && z !== 'monate' && !vor.includes(z));
+    return [['', istAktie() ? 'Letzte 8 Jahre (16 Halbjahre)' : 'Passend zum Takt'],
+      ...vor.map(z => [z, zeitName(z) + (istAktie() ? ` (${z * 2} Halbjahre)` : '')]), ...mehr.map(z => [z, zeitName(z)]),
+      ...(istAktie() ? [] : [['monate', 'Eigene Zahl an Monaten …']]), ['genau', 'Genau von … bis …']];
+  };
+  /// Passt die Spanne nicht mehr zu Aktien oder Takt, gilt wieder die Vorgabe.
+  const zeitAnpassen = () => {
+    const [ab, bis] = monateGrenzen();
+    if (wahl.zeit === 'monate' && !istAktie()) wahl.monate = String(Math.min(bis, Math.max(ab, Math.round(+wahl.monate) || 18)));
+    else if (wahl.zeit !== 'genau' && !wahl.zeit.includes('_') && !zeitVorgaben().includes(wahl.zeit)
+      && (istAktie() || !(Math.round(wahl.zeit * 12) >= ab && Math.round(wahl.zeit * 12) <= bis))) wahl.zeit = '';
   };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-live') || '{}')); } catch { /* Vorgaben */ }
 
@@ -33,11 +56,10 @@
     if (istAktie() && !a.has(wahl.liste)) a.set(wahl.liste, wahl.name || wahl.liste.slice(6));
     return [...a].map(([id, n]) => [id, `Aktie: ${n}`]);
   };
-  const zeitWahlHat = z => (istAktie() ? ['', '12', '16'] : ['', '1', '1.5', '2', '3', '5', '10']).includes(z);
   function waehlen(liste, name) {
     Object.assign(wahl, { liste, name: name || '' });
     if (istAktie() && !['1d', '2d'].includes(wahl.takt)) wahl.takt = '1d';
-    if (wahl.zeit !== 'genau' && !wahl.zeit.includes('_') && !zeitWahlHat(wahl.zeit)) wahl.zeit = '';
+    zeitAnpassen();
     merken();
     document.activeElement?.blur?.();
     if (st) zeichnen();
@@ -75,6 +97,7 @@
         ${feld('takt', 'Takt', istAktie() ? [['1d', '1 Tag'], ['2d', '2 Tage']] : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
         ${kann('livezeit') ? feld('zeit', 'Zeitspanne', zeitWahl()) : ''}
         ${kann('livezeit') && wahl.zeit === 'genau' ? `<label class="field"><span>Von</span><input type="date" data-li-tag="von" value="${esc(wahl.von)}"></label><label class="field"><span>Bis</span><input type="date" data-li-tag="bis" value="${esc(wahl.bis)}"></label>` : ''}
+        ${kann('livezeit') && wahl.zeit === 'monate' ? `<label class="field"><span>Monate (${monateGrenzen().join(' bis ')})</span><input type="number" step="1" min="${monateGrenzen()[0]}" max="${monateGrenzen()[1]}" data-li-tag="monate" value="${esc(wahl.monate)}"></label>` : ''}
         ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}</div>
       ${kann('livezeit') ? `<p class="muted">${istAktie() ? 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor. Nötig sind mindestens 14 Halbjahre.'
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
@@ -133,7 +156,7 @@
     if (!a) return null;
     const p = new Map();
     for (const q of z) if (q.a.takt === a.takt && q.a.liste === a.liste && q.a.zeit === a.zeit && p.size < PAKET) { const w = papier(q.a, q.x); if (!p.has(w.symbol)) p.set(w.symbol, w); }
-    return { a, papiere: [...p.values()], zeit: a.zeit?.includes('_') && !a.aktie ? zeitspanne(a, z[0].x) : { jahre: a.aktie ? 5 : a.jahre || z[0].x.jahre || 1.5 } };
+    return { a, papiere: [...p.values()], zeit: a.zeit && !a.aktie ? zeitspanne(a, z[0].x) : { jahre: a.aktie ? 5 : a.jahre || z[0].x.jahre || 1.5 } };
   }
   let gezeigt = [];
   const fondsId = (a, symbol) => [symbol, a.takt, a.liste, a.zeit || ''].join('|');
@@ -213,10 +236,14 @@
     ziel().querySelectorAll('[data-li]').forEach(s => s.onchange = () => {
       wahl[s.dataset.li] = s.value;
       merken();
-      if (s.dataset.li === 'zeit') { s.blur(); zeichnen(); holen(); }
+      if (s.dataset.li === 'zeit' || s.dataset.li === 'takt') { if (s.dataset.li === 'takt' || wahl.zeit === 'monate') zeitAnpassen(); merken(); s.blur(); zeichnen(); holen(); }
       if (s.dataset.li === 'liste') { s.blur(); waehlen(s.value, (st.aktien || []).find(x => x.liste === s.value)?.listenName || (s.value === wahl.liste ? wahl.name : '')); }   // den Meister dieser Liste zeigen
     });
-    ziel().querySelectorAll('[data-li-tag]').forEach(x => x.onchange = () => { wahl[x.dataset.liTag] = x.value; merken(); });
+    ziel().querySelectorAll('[data-li-tag]').forEach(x => x.onchange = () => {
+      wahl[x.dataset.liTag] = x.value;
+      if (x.dataset.liTag === 'monate') { zeitAnpassen(); x.value = wahl.monate; holen(); }
+      merken();
+    });
     ziel().querySelectorAll('[data-li-fonds]').forEach(b => b.onclick = async () => {
       const d = JSON.parse(b.dataset.liFonds), id = [d.symbol, d.takt, d.liste, d.zeit].join('|');
       anlegen.add(id); b.disabled = true; b.textContent = 'Wird gerechnet …';
