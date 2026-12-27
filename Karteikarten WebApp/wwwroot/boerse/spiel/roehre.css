@@ -1,47 +1,51 @@
-/* Das Spiel im grünen Röhrenmonitor (html.roehre, gesetzt in index.html und js/roehrenmonitor.js; im Vollbild gilt nichts davon).
+/* Das Spiel im Röhrenmonitor mit Retro-Bild (html.roehre, gesetzt in index.html und js/roehrenmonitor.js; im Vollbild gilt nichts davon).
 
-   Die Farben macht der Filter #phosphor auf der Rahmenseite: Er kennt nur Helligkeit. Hier werden deshalb nur Farben geändert, die
-   nach der Umrechnung zu nah beieinanderlägen.
-
-   Die Bitmapschrift hat Zellen von 8 x 16 Punkten und ist nur bei 16 px (oder 32 px) scharf. Fett gibt es nicht, der Browser würde es
-   nachmalen und die Punkte verschmieren. Wichtiges wird stattdessen heller, wie „intense“ im Terminal. */
+   Den Bernsteinton macht der Filter #phosphor auf der Rahmenseite: Weiß und Grau werden zu Bernstein, Grün bleibt Grün und Rot bleibt Rot.
+   Die Farben hier sind die Werte vor dem Filter. Schrift wie in der Nachrichten-Röhre: IBM Plex Mono 500, kein Fettschnitt –
+   Wichtiges leuchtet heller. */
 @font-face {
-  font-family: 'PxPlus IBM VGA 8x16';
-  src: url('/fonts/pxplus-ibm-vga-8x16.ttf') format('truetype');
-  font-display: block;
+  font-family: 'Terminal Mono';
+  font-weight: 100 900;
+  src: url('/fonts/ibm-plex-mono-500-latin-ext.woff2') format('woff2');
+  font-display: swap;
 }
-html.roehre:not(.vollbild) { --green: #8dffb0; --muted: #a3b0be; --border: #3a4658; scrollbar-width: none; }
+@font-face {
+  font-family: 'Terminal Mono';
+  font-weight: 100 900;
+  src: url('/fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+html.roehre:not(.vollbild) {
+  --text: #dfe3e6; --muted: #a0a8b0; --border: #3a4350;
+  --accent: #e6a850; --green: #50ff90; --red: #ff5a4a; --yellow: #fff0a0;
+  scrollbar-width: none;
+}
 html.roehre:not(.vollbild)::-webkit-scrollbar { display: none; }
-html.roehre:not(.vollbild) ::selection { background: #7a8a7a; color: #000; }
-/* Auf leuchtenden Flächen steht dunkle Schrift, Weiß wäre dort nicht zu lesen. */
-html.roehre:not(.vollbild) :is(.btn:not(.ghost, .danger), .badge, .seg.side button.on) { color: #050a05; }
+html.roehre:not(.vollbild) ::selection { background: #d8d0c0; color: #000; }
+/* Auf leuchtenden Flächen steht dunkle Schrift, helle wäre dort nicht zu lesen. */
+html.roehre:not(.vollbild) :is(.btn:not(.ghost, .danger), .badge, .seg.side button.on) { color: #0a0806; }
 html.roehre:not(.vollbild) .btn.ghost:hover { background: var(--border); }
-/* Voller Block als Cursor, wo der Browser es kann */
-html.roehre:not(.vollbild) :is(input, textarea) { caret-shape: block; caret-color: #cfffcf; }
+html.roehre:not(.vollbild) :is(input, textarea) { caret-shape: block; caret-color: #fff; }
+/* Der offene Reiter leuchtet als Block, wie eine markierte Zeile im Terminal. */
+html.roehre:not(.vollbild) .tabs button.on { background: var(--accent); color: #0a0806; border-radius: 3px 3px 0 0; }
+html.roehre:not(.vollbild) .tabs button.on .badge { background: #0a0806; color: var(--accent); }
 
 @media (min-width: 900px) {
   html.roehre:not(.vollbild) :is(body, body *:not(svg, svg *)), html.roehre:not(.vollbild) .linie text {
-    font-family: 'PxPlus IBM VGA 8x16', monospace !important;
-    font-size: 16px !important;
-    font-weight: 400 !important;
+    font-family: 'Terminal Mono', ui-monospace, monospace !important;
+    font-weight: 500 !important;
     letter-spacing: 0 !important;
     font-synthesis: none;
     font-variant-ligatures: none;
-    -webkit-font-smoothing: none;
   }
-  html.roehre:not(.vollbild) .dk-wert { font-size: 32px !important; }
-  html.roehre:not(.vollbild) :is(h1, h2, h3, .dk-wert, .kpi .v, .summe dd) { color: #fff; }
+  html.roehre:not(.vollbild) :is(h1, h2, h3, .dk-wert, .kpi .v, .summe dd, .name, .dk-name) { color: #fff; }
   /* Die Schrift läuft breiter: In der Kopfzeile weicht, was der Monitor selbst schon hat (Name und Taste „Vollbild“). */
   html.roehre:not(.vollbild) :is(.brand span, #btnVollbild) { display: none; }
   html.roehre:not(.vollbild) .top { gap: 18px; }
   html.roehre:not(.vollbild) .kpis { gap: 22px; }
-  html.roehre:not(.vollbild) .tab-haupt button { padding: 14px 13px; line-height: 26px; }
+  html.roehre:not(.vollbild) .kpi { line-height: 1.2; }
+  html.roehre:not(.vollbild) .tab-haupt button { padding: 13px 12px; }
   html.roehre:not(.vollbild) .tab-unter button { padding: 8px 10px; }
-  html.roehre:not(.vollbild) .kachel { line-height: 18px; }
-  /* Kopfzeile und Gruppenreiter um die Hälfte größer (24 px, das Anderthalbfache der Zellenhöhe) */
-  html.roehre:not(.vollbild) :is(.tab-haupt button, .kpi .l, .kpi .v, .kpi .v small) { font-size: 24px !important; }
-  html.roehre:not(.vollbild) .kpi { line-height: 28px; }
-}
-@media (min-width: 1250px) {
-  html.roehre:not(.vollbild) .top-actions .btn { font-size: 24px !important; }
+  html.roehre:not(.vollbild) .tbl :is(th, td) { padding-left: 8px; padding-right: 8px; }
 }

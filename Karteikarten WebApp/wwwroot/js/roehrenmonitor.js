@@ -1,7 +1,7 @@
 'use strict';
 /* Röhrenmonitor um das Börsenspiel (Pages/Boerse/Index.cshtml, css/roehrenmonitor.css).
 
-   Grün, Zeilen und Helligkeit merkt sich der Browser. Ausgeschaltet bleibt der Monitor nur bis zum nächsten Öffnen der Seite.
+   Retro, Zeilen und Helligkeit merkt sich der Browser. Ausgeschaltet bleibt der Monitor nur bis zum nächsten Öffnen der Seite.
    Wölbung, Bildzeilen, Vignette und Röhrenkante rechnet ein Shader in einen durchsichtigen schwarzen Schleier über dem Spiel.
    Das Spiel darunter wird nicht verbogen: Der Browser rechnet Klicks nicht mit um, am Rand träfe man sonst bis zu 35 Punkte daneben. */
 (() => {
@@ -13,7 +13,7 @@
 
   const DUNKELSTE = 4;                       // Stufen zu je 14 %, das Bild bleibt also immer lesbar
   let dunkel = Math.min(DUNKELSTE, Math.max(0, Math.round(+lesen('dunkel', 0)) || 0));
-  let zeilen = lesen('zeilen', '1') === '1', gruen = lesen('gruen', '1') === '1', an = true;
+  let zeilen = lesen('zeilen', '1') === '1', retro = lesen('retro', '1') === '1', an = true;
 
   /* ───────── Schleier ───────── */
   const WERTE = { woelbung: 4.0, zeilenTiefe: 0.28, zeilenAbstand: 3.0, vignette: 0.30, kante: 400.0 };
@@ -94,21 +94,21 @@
     if (!d?.documentElement) return;
     const alle = [d, d.querySelector('#v-tief iframe')?.contentDocument].filter(Boolean);
     for (const x of alle) {
-      if (x.documentElement.classList.contains('roehre') === gruen) continue;
-      x.documentElement.classList.toggle('roehre', gruen);
+      if (x.documentElement.classList.contains('roehre') === retro) continue;
+      x.documentElement.classList.toggle('roehre', retro);
       x.defaultView?.dispatchEvent(new Event('resize'));             // Kurven passen ihre Achsen an
     }
   }
   function zeigen() {
     roehre.style.setProperty('--abdunkeln', String(dunkel * 0.14));
     roehre.classList.toggle('zeilen', zeilen);
-    roehre.classList.toggle('gruen', gruen);
+    roehre.classList.toggle('retro', retro);
     roehre.classList.toggle('aus', !an);
-    taste('gruen').setAttribute('aria-pressed', String(gruen));
+    taste('retro').setAttribute('aria-pressed', String(retro));
     taste('zeilen').setAttribute('aria-pressed', String(zeilen));
     taste('netz').setAttribute('aria-pressed', String(an));
     taste('hell').setAttribute('aria-label', `Helligkeit ${100 - dunkel * 14} %`);
-    for (const n of ['gruen', 'zeilen', 'hell', 'vollbild']) taste(n).disabled = !an;
+    for (const n of ['retro', 'zeilen', 'hell', 'vollbild']) taste(n).disabled = !an;
   }
   function schalten() {
     an = !an;
@@ -116,7 +116,7 @@
     zeigen();
   }
 
-  taste('gruen').onclick = () => { gruen = !gruen; merken('gruen', gruen ? 1 : 0); zeigen(); spielFaerben(); };
+  taste('retro').onclick = () => { retro = !retro; merken('retro', retro ? 1 : 0); zeigen(); spielFaerben(); };
   taste('zeilen').onclick = () => { zeilen = !zeilen; merken('zeilen', zeilen ? 1 : 0); zeigen(); schleierMalen(); };
   taste('hell').onclick = () => { dunkel = (dunkel + 1) % (DUNKELSTE + 1); merken('dunkel', dunkel); zeigen(); };
   taste('netz').onclick = schalten;

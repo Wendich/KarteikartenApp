@@ -4,15 +4,10 @@
 <link rel="stylesheet" href="~/css/roehrenmonitor.css" asp-append-version="true" />
 @* Das Spiel steckt in einem alten Röhrenmonitor, der auf dem karierten Seitengrund steht. Die Tasten bedient js/roehrenmonitor.js. *@
 <div class="container-fluid px-1 px-md-3 my-2">
-    @* Schritte 2, 3 und 8 des Röhrenbilds: Farbe wird zu Leuchtdichte in Grün, dazu Phosphorblüte und Helligkeitsausgleich. *@
+    @* Bernsteinröhre: Weiß und Grau werden zu Bernstein, Grün und Rot behalten ihren Ton (Gewinn und Verlust). Dazu die Phosphorblüte. *@
     <svg width="0" height="0" class="position-absolute" aria-hidden="true" focusable="false">
         <filter id="phosphor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-            <feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0" />
-            <feComponentTransfer result="bild">
-                <feFuncR type="table" tableValues="0 .03 .08 .13 .19 .5" />
-                <feFuncG type="table" tableValues=".059 .24 .55 .8 .97 1" />
-                <feFuncB type="table" tableValues="0 .03 .08 .13 .19 .5" />
-            </feComponentTransfer>
+            <feColorMatrix type="matrix" values="1.25 0 .1 0 0  0 .7 0 0 0  0 0 .16 0 0  0 0 0 1 0" result="bild" />
             <feGaussianBlur stdDeviation="1.1" result="schein" />
             <feComposite in="bild" in2="schein" operator="arithmetic" k1="0" k2="1" k3=".3" k4="0" />
         </filter>
@@ -31,7 +26,7 @@
             <div class="roehre-leiste">
                 <span class="roehre-schild" aria-hidden="true">BlueprintHub</span>
                 <div class="roehre-tasten" role="group" aria-label="Tasten des Monitors">
-                    <button type="button" data-taste="gruen" aria-pressed="true" title="Grüner Bildschirm mit alter Computerschrift. Aus: normale Farben und Schrift.">Grün</button>
+                    <button type="button" data-taste="retro" aria-pressed="true" title="Bernsteinfarbener Bildschirm mit Terminalschrift. Aus: normale Farben und Schrift.">Retro</button>
                     <button type="button" data-taste="zeilen" aria-pressed="true" title="Feine Bildzeilen wie bei einer Bildröhre">Zeilen</button>
                     <button type="button" data-taste="hell" title="Helligkeit: jeder Druck eine Stufe dunkler, danach wieder ganz hell">Hell</button>
                     <button type="button" data-taste="vollbild" title="Das Spiel ohne Monitor auf dem ganzen Bildschirm">Vollbild</button>

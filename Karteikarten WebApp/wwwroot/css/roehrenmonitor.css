@@ -208,9 +208,9 @@
 /* Die Karos des Seitengrunds (site.css) sind sonst nur zu ahnen. Hinter dem Monitor sollen sie zu sehen sein. */
 html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
 
-/* Grünphosphor: Alles wird zu Grün in verschiedener Helligkeit. Im Vollbild gelten die normalen Farben. */
-.roehre.gruen .roehre-schirm { background: #000f00; }
-.roehre.gruen .boerse-rahmen { background: #000f00; filter: url(#phosphor); }
+/* Bernsteinröhre (Filter #phosphor in Index.cshtml). Im Vollbild gelten die normalen Farben. */
+.roehre.retro .roehre-schirm { background: #140c04; }
+.roehre.retro .boerse-rahmen { background: #140c04; filter: url(#phosphor); }
 .roehre .boerse-rahmen:fullscreen,
 .roehre .boerse-rahmen[style*="fixed"] { filter: none; }
 
@@ -322,7 +322,7 @@ html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
 
 /* Flimmern der Röhre: höchstens 1,5 % */
 @media (prefers-reduced-motion: no-preference) {
-    .roehre.gruen:not(.aus) .roehre-glas::after {
+    .roehre.retro:not(.aus) .roehre-glas::after {
         content: "";
         position: absolute;
         inset: 0;
