@@ -69,7 +69,7 @@ window.bhTakt = (() => {
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.
         ${kann('kimix') && wahl.kimix === '1' ? `Mit KI wird jede Aktie achtmal gerechnet, immer mit demselben Seed: mit und ohne KI-Schätzung als Wissen, dazu vier Arten, bei Unruhe zu bremsen.
           Es treten nur Aktien und Kryptowährungen an, die die KI kennt. Der Prüfteil sollte nach Januar 2024 beginnen, davor kannte sie die Kurse schon.`
-          : 'Jede Aktie bekommt drei Versuche: normales, feines und sehr feines Raster, jeder sucht in einem anderen Gebiet.'}</p>`;
+          : 'Jede Aktie bekommt drei Versuche: normales Raster, feines Raster und noch einmal das normale mit anderem Seed.'}</p>`;
 
   const dazuFormular = () => `<div class="zl-form"><h3>Zweiten Marathon dazunehmen</h3>
       <p class="muted">Er rechnet neben dem laufenden. Bei voller Stärke bekommt jeder die Hälfte der Rechenleistung, der laufende wird also etwa halb so schnell. Angefangene Aktien rechnet er vorher noch fertig.</p>
@@ -165,11 +165,11 @@ window.bhTakt = (() => {
   function rasterTafel() {
     const r = st.raster || [];
     if (!r.length) return '';
-    return `<div class="panel"><div class="panel-head"><h2>Hilft ein feineres Raster?</h2><span class="muted">${nf(0).format(r[0].zahl)} Aktien, jede mit allen drei Rastern</span></div>
-      <div class="table-wrap"><table class="tbl"><tr><th>Versuch</th><th class="r">Abstand zum Halten</th><th class="r">Besser als Halten</th><th class="r">Gegen das normale Raster</th></tr>
-        ${r.map((x, i) => `<tr><td><b>${['Normales Raster', 'Feines Raster', 'Sehr feines Raster'][i]}</b> <span class="muted">${nf(0, 2).format(x.weite)}</span></td><td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td>
-          <td class="r">${nf(0).format(x.besser)} %</td><td class="r ${i ? klasse(x.plus) : ''}">${i ? `${proz(x.plus)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span>` : '–'}</td></tr>`).join('')}</table></div>
-      <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±.</small></div>`;
+    return `<div class="panel"><div class="panel-head"><h2>Hilft ein feineres Raster?</h2><span class="muted">Immer dieselbe Aktie gegen ihren ersten Versuch</span></div>
+      <div class="table-wrap"><table class="tbl"><tr><th>Versuch</th><th class="r">Aktien</th><th class="r">Abstand zum Halten</th><th class="r">Erster Versuch</th><th class="r">Gegen den ersten</th></tr>
+        ${r.map(x => `<tr><td><b>${esc(x.name)}</b> <span class="muted">${nf(0, 2).format(x.weite)}</span></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td>
+          <td class="r ${klasse(x.normal)}">${proz(x.normal)}</td><td class="r ${klasse(x.plus)}">${proz(x.plus)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span></td></tr>`).join('')}</table></div>
+      <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±. „Anderer Seed“ zeigt, wie viel allein der Zufall ausmacht.</small></div>`;
   }
 
   const TAKT = Object.fromEntries(window.bhTakt.namen.map(([id, n]) => [n, id]));

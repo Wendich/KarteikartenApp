@@ -238,15 +238,15 @@ internal static class BoersenTief
 
     // ───────────────────────────── Im Rechenprogramm ─────────────────────────────
 
-    /// <summary>Die drei Versuche je Aktie im Marathon: normales, feines und sehr feines Raster.</summary>
-    private static readonly double[] Weiten = [1, 0.6, 0.35];
-
     /// <summary>
-    /// Eine Aktie im Marathon: immer drei Versuche, jeder mit einem feineren Raster und einem anderen Suchgebiet.
+    /// Eine Aktie im Marathon: immer drei Versuche, jeder in einem anderen Suchgebiet: normales Raster, feines (0,6) und noch einmal das normale („wieder“).
     ///
     /// <para>Bis zum 27.12.2026 waren das zwei getrennte Wege: mehrere Seeds, und feinere Raster nur nach einem Minus. An 135 Aktien lagen
     /// die feineren Raster vorn (+5,7 ±6,4 Punkte gegen einen anderen Seed), mehrere Seeds halfen beim Aussuchen nicht (−0,3 ±1,5). Alle
     /// Aktien bekommen alle drei: Nur schlechte nachzurechnen wäre kein fairer Vergleich, die werden beim zweiten Mal schon durch Zufall besser.</para>
+    ///
+    /// <para>Bis zum Abend des 27.12.2026 war der dritte Versuch ein sehr feines Raster (0,35). An 154 Aktien war es 4,8 Punkte (±3,7) schlechter als das
+    /// normale. Der andere Seed zeigt zugleich, wie viel vom Unterschied der Raster bloß Zufall ist.</para>
     ///
     /// <para>Jeder fertige Versuch geht sofort hinaus. Was nach einer Pause schon da ist, steht in „fertig“ und wird übersprungen.</para>
     ///
@@ -285,15 +285,16 @@ internal static class BoersenTief
                 foreach (var bremse in BoersenKi.Bremsen)
                 {
                     d["ki"] = new JsonObject { ["wissen"] = wissen, ["bremse"] = bremse };
-                    await Rechnen(BoersenKi.Name(wissen, bremse), Weiten[0], seed, kurz);
+                    await Rechnen(BoersenKi.Name(wissen, bremse), 1, seed, kurz);
                 }
             return new { zahl };
         }
-        await Rechnen("normal", Weiten[0], seed, kurz);
-        // Acht Suchgebiete (SeedGebiet), je Bit: weite Notbremse, grobes Raster, viele Stufen. Die feinen Versuche wechseln Notbremse und Stufen
-        // und bleiben bei feinem Raster. 10.000 ist durch acht teilbar, ändert also nur den Zufall.
+        await Rechnen("normal", 1, seed, kurz);
+        // Acht Suchgebiete (SeedGebiet), je Bit: weite Notbremse, grobes Raster, viele Stufen. Der feine Versuch wechselt ein Gebiet
+        // und bleibt bei feinem Raster, „wieder“ wechselt Notbremse und Stufen. 10.000 ist durch acht teilbar, ändert also nur den Zufall.
         var gebiet = (seed - 1) % 8;
-        for (var i = 1; i < Weiten.Length; i++) await Rechnen("fein", Weiten[i], seed - gebiet + 10_000 * i + ((gebiet ^ (i == 1 ? 1 : 5)) & 5), kurz);
+        await Rechnen("fein", 0.6, seed - gebiet + 10_000 + ((gebiet ^ 1) & 5), kurz);
+        await Rechnen("wieder", 1, seed - gebiet + 20_000 + (gebiet ^ 5), kurz);
         if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
         return new { zahl };
     }

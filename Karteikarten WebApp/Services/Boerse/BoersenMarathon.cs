@@ -384,9 +384,22 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 besser = 100.0 * plus.Count(y => y > 0.05) / z.Length, schlechter = 100.0 * plus.Count(y => y < -0.05) / z.Length,
             };
         }
-        // Seit dem 27.12.2026 bekommt jede Aktie alle drei Raster. Ältere feine Läufe gab es nur nach einem Minus, die wären hier geschönt.
+        // Seit dem 27.12.2026 bekommt jede Aktie alle Versuche. Ältere feine Läufe gab es nur nach einem Minus, die wären hier geschönt.
         static bool Neu(List<Zeile> block, Zeile y) => y.Versuch == "fein" && y.Seed != block[0].Seed;
-        var raster = bloecke.Select(x => x.Where(y => y.Fehler is null && (y.Versuch == "normal" || Neu(x, y))).OrderByDescending(y => y.Weite).ToArray()).Where(x => x.Length == 3).ToArray();
+        // Jede Art gegen den ersten Versuch derselben Aktie. „wieder“ ist die Kontrolle: Was ein anderer Seed schafft, ist kein Verdienst des Rasters.
+        object? Gegen(string name, double weite, Func<List<Zeile>, Zeile, bool> passt)
+        {
+            var paare = bloecke.Where(x => x[0].Fehler is null && x[0].Versuch == "normal").Select(x => (Erster: x[0], Art: x.FirstOrDefault(y => y.Fehler is null && passt(x, y)))).Where(x => x.Art is not null).ToArray();
+            if (paare.Length < 2) return null;
+            var plus = BoersenMeister.Messen([.. paare.Select(x => Abstand(x.Art!) - Abstand(x.Erster))]);
+            return new { name, weite, zahl = paare.Length, unterschied = paare.Average(x => Abstand(x.Art!)), normal = paare.Average(x => Abstand(x.Erster)), plus = plus.Mittel, fehler = plus.Fehler };
+        }
+        var raster = new[]
+        {
+            Gegen("Normales Raster, anderer Seed", 1, (_, y) => y.Versuch == "wieder"),
+            Gegen("Feines Raster", 0.6, (x, y) => Neu(x, y) && y.Weite == 0.6),
+            Gegen("Sehr feines Raster, bis 27.12.2026", 0.35, (x, y) => Neu(x, y) && y.Weite == 0.35),
+        }.Where(x => x is not null).ToArray();
         // Mehrfachprüfung: Was bringt es, den besten Versuch zu nehmen? Nach dem Lernteil gewählt ist ehrlich, nach dem Prüfteil nur im Nachhinein möglich.
         var mehrfach = bloecke.Select(x => x.Where(y => y.Fehler is null && (y.Versuch is "normal" or "wieder" || Neu(x, y))).ToArray()).Where(x => x.Length > 1).ToArray();
         var langZeilen = ganz.Where(x => x.Versuch == "lang").ToArray();
@@ -411,11 +424,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 lernteil = mehrfach.Average(x => Abstand(x.MaxBy(y => y.Lern)!)), bester = mehrfach.Average(x => x.Max(Abstand)),
                 schnitt = mehrfach.Average(x => x.Average(Abstand)),
             },
-            raster = raster.Length == 0 ? [] : Enumerable.Range(0, 3).Select(i =>
-            {
-                var plus = BoersenMeister.Messen([.. raster.Select(x => Abstand(x[i]) - Abstand(x[0]))]);
-                return new { weite = raster[0][i].Weite, zahl = raster.Length, unterschied = raster.Average(x => Abstand(x[i])), besser = 100.0 * raster.Count(x => Abstand(x[i]) > 0) / raster.Length, plus = plus.Mittel, fehler = plus.Fehler };
-            }).ToArray(),
+            raster,
             ki = KiTafel(bloecke),
             gruppen = new[]
             {

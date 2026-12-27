@@ -1197,8 +1197,8 @@ deployen, dann mergen.
   Grundstock, Nachversuche und CPUs. „Pause“ (Können `marathonpause`) bricht die laufenden Programme ab, merkt sich Restzeit und angefangene
   Aktien (`OffenKauf`/`OffenTief`); „Fortsetzen“ nimmt geänderte Einstellungen an. Rechenlänge „beides“ (Vorgabe) rechnet jede Aktie kurz (40 Runden)
   und mit demselben Seed lang (Kauf 800, Tief 3000 wie von Hand; Zeilen `lang`). Die Seite zeigt eine Zeile je Aktie, weitere Versuche aufklappbar:
-  Jede Aktie bekommt immer drei Versuche (`Weiten` in BoersenTief.cs): Raster 1 (`normal`), 0,6 und 0,35 (`fein`), jeder in einem anderen
-  Suchgebiet. Das ersetzt seit dem 27.12.2026 „Versuche je Aktie“ (`wieder`) und die Nachversuche nur nach einem Minus (`kontrolle`). Jeder
+  Jede Aktie bekommt immer drei Versuche (`MarathonAsync` in BoersenTief.cs): Raster 1 (`normal`), 0,6 (`fein`) und wieder 1 mit anderem Seed (`wieder`, bis zum
+  27.12.2026 stattdessen 0,35: −4,8 ±3,7 Punkte), jeder in einem anderen Suchgebiet. Das ersetzt die Nachversuche nur nach einem Minus (`kontrolle`). Jeder
   fertige Versuch wird sofort gespeichert (`T `-Zeile), `Halbe` merkt sie sich über Pause und Neustart. Vorn steht im Verlauf der beste
   Versuch nach dem Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
