@@ -428,6 +428,8 @@ public static partial class BoersenKurse
         var m = r.TryGetProperty("meta", out var mm) ? mm : default;
         var meta = MetaLesen(sym, m);
         var kerzen = KerzenLesen(r, meta.Div);
+        // Bei Stundenkursen liefert der Dienst bis heute, auch wenn ein früheres Ende verlangt ist.
+        kerzen.RemoveAll(k => k.Ts > bis);
         VerlaufCache[schluessel] = (jetzt, kerzen, meta);
         if (VerlaufCache.Count > 60) VerlaufCache.Clear();
         return (kerzen, meta);

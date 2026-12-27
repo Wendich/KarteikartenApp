@@ -291,6 +291,14 @@ public sealed partial class BoersenSpiel
     private static double[] KaufFreuden => BoersenTief.Wahl<double[]>([0, 4, 8, 12, 15, 22, 30, 40, 50, 65, 80, 100],
         [0, 2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 35, 40, 45, 50, 60, 70, 80, 100]);
 
+    // Fünfmal so viele Werte im Kauftraining, zwanzigmal so viele im Tiefentraining (Wunsch vom 27.12.2026). Unten dichter: Dort
+    // ändert ein kleiner Schritt am meisten. Die groben Raster behalten die kurze Leiter, sonst wüchse jede Kreuzung mit.
+    private static readonly double[] FreudenFeinKauf = Leiter(60), FreudenFeinTief = Leiter(400);
+    private static double[] Leiter(int n) => [.. Enumerable.Range(0, n).Select(i => Math.Round(100 * Math.Pow(i / (n - 1.0), 1.3), 2))];
+    private static double[] KaufFreudenFein => BoersenTief.Wahl(FreudenFeinKauf, FreudenFeinTief);
+    /// <summary>An so vielen verschiedenen Einstellungen läuft die feine Leiter ganz durch.</summary>
+    private static int FreudenStellen => BoersenTief.Wahl(5, 10);
+
     /// <summary>
     /// Welche Mindesthaltedauern durchprobiert werden – in Takten, aber gedacht in Zeit:
     /// nichts, etwa ein Tag, etwa drei Tage, etwa zwei Wochen. Eine feste Zahl wie „10 Takte“
@@ -524,6 +532,15 @@ public sealed partial class BoersenSpiel
                                SturmName = sw.Name, Pause = pa, KaufFreude = kf, AusFeinsuche = true });
             kreuz.RemoveAll(zweite.ContainsKey);
             Laufen(kreuz);
+            // Die feine Kauffreude an den besten Einstellungen, die sich in etwas anderem als der Kauffreude unterscheiden
+            if (!e.FreudeFest)
+            {
+                var freudenPlan = (from z in ergebnisse.OrderBy(x => e.Fern(KorbQuote(x))).ThenByDescending(x => Streng(x)).Select(x => x.Item1).DistinctBy(x => x with { KaufFreude = 0, AusFeinsuche = false }).Take(FreudenStellen)
+                                   from kf in KaufFreudenFein select z with { KaufFreude = kf, AusFeinsuche = true }).ToList();
+                freudenPlan.RemoveAll(zweite.ContainsKey);
+                Laufen(freudenPlan);
+                kreuz.AddRange(freudenPlan);
+            }
         }
         var scharf = 0;
 
@@ -575,7 +592,7 @@ public sealed partial class BoersenSpiel
             (KorbFein, BoersenKorbLauf.KorbLauf) Bester(List<(KorbFein, BoersenKorbLauf.KorbLauf)> gruppe) => Sieger(e.Nah(gruppe, KorbQuote) is var nah
                 && zeit.ImPlus && nah.Where(x => Plus(x)).ToArray() is { Length: > 0 } plus ? plus : nah);
 
-            var freuden = e.Freuden(KaufFreuden);
+            var freuden = e.Freuden(KaufFreudenFein);
             var zahlen = e.Zahlen(StufenZahlen);
             double[] verkaeufe = [0, .. e.Verkaufsstaerken];
             double[] kurse = [e.Kurs ?? 0, .. e.Kursstaerken];

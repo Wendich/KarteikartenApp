@@ -124,7 +124,8 @@
     const bis = Math.floor(x.ts / TAG) * TAG - tage * TAG - TAG / 2;
     return { jahre, von: bis - Math.round(jahre * 365) * TAG, bis };
   }
-  const pruefen = (a, papiere, zeit) => window.zeitspannePruefen({ papiere, ...zeit, takt: a.takt, taktName: a.taktName, woher: 'aus dem Live' });
+  const pruefen = (a, papiere, zeit) => window.zeitspannePruefen({ papiere, ...zeit, takt: a.takt, taktName: a.taktName, woher: 'aus dem Live', live: { liste: a.liste, takt: a.takt, zeit: a.zeit || '', name: `${a.listenName}, ${a.taktName}` } });
+  const handel = n => (n >= 0 ? `<br><small class="muted">${n ? `${nf(0).format(n)} Handel` : 'kein Handel'}</small>` : '');
   const papier = (a, x) => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name });
   /// Die obersten Aktien der gezeigten Reihenfolge als Paket. Ein Paket hat nur einen Takt und einen Zeitraum.
   function paket(z) {
@@ -166,7 +167,7 @@
           <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td></td></tr>`;
         }).join('')}
         ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${x.nr || '–'}</td>
-          <td class="r ${klasse(x.meister)}">${proz(x.meister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
+          <td class="r ${klasse(x.meister)}">${proz(x.meister)}${handel(x.handelMeister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}${handel(x.handelGegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
           <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td>
           <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button>${a.aktie ? '' : fondsKnopf(a, papier(a, x))}</td></tr>`).join('')}</table></div>`;
     };
@@ -192,7 +193,7 @@
         <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-li-positiv>Nur positive</button></div>
       ${duell ? '' : `<div class="btns" style="margin-bottom:8px"><span class="muted">Es zählt das Ergebnis vom</span>${w('meister', 'Meister')}${w('gegner', 'Herausforderer')}</div>`}
       ${pk ? `<div class="btns" style="margin-bottom:8px"><button type="button" class="btn ghost" id="liPaket">${pk.papiere.length === 1 ? esc(pk.papiere[0].name) : `Die obersten ${pk.papiere.length} Aktien`} auf Zeitspanne prüfen</button>${pk.a.aktie ? fondsKnopf(pk.a, pk.papiere[0]) : ''}${kann('livezeit') ? ' <button type="button" class="btn ghost" id="liCsv">Alle als CSV speichern</button>' : ''}</div>
-      <small class="hint">Übertragen werden Aktie, Takt und Zeitraum, nicht die Einstellung des Meisters. Die Prüfung sucht eigene Kauf- und Verkaufsregeln.</small>` : ''}
+      <small class="hint">${kann('livepruefen') ? 'Übertragen werden Aktie, Takt, Zeitraum und die Einstellung des Meisters. Daneben sucht die Prüfung eigene Sätze für einen Agenten.' : 'Übertragen werden Aktie, Takt und Zeitraum.'}</small>` : ''}
       ${tabelle}
       ${!duell && zahl > 100 && gezeigt.length === 100 ? '<small class="hint">Gezeigt werden die ersten 100 dieser Reihenfolge.</small>' : ''}</div>`;
   }
@@ -231,8 +232,8 @@
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     tun('liCsv', async () => {
       const s = await api.get(`/api/live/stand?${frage()}&alle=1`), k = v => String(v ?? '').replace('.', ',');
-      const text = [['Gerechnet', 'Kürzel', 'Name', 'Takt', 'Zeitspanne', 'Duell', 'Meister %', 'Herausforderer %', 'Nur halten %', 'Jahre', 'Endet Tage zurück'],
-        ...s.arenen.flatMap(a => a.letzte.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol.split('@')[0], x.name, a.taktName, a.zeitText, x.nr || '', k(x.meister), k(x.gegner), k(x.halten), k(x.jahre || a.jahre), x.zurueck >= 0 ? x.zurueck : '']))]
+      const text = [['Gerechnet', 'Kürzel', 'Name', 'Takt', 'Zeitspanne', 'Duell', 'Meister %', 'Herausforderer %', 'Nur halten %', 'Handel Meister', 'Handel Herausforderer', 'Jahre', 'Endet Tage zurück'],
+        ...s.arenen.flatMap(a => a.letzte.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol.split('@')[0], x.name, a.taktName, a.zeitText, x.nr || '', k(x.meister), k(x.gegner), k(x.halten), x.handelMeister >= 0 ? x.handelMeister : '', x.handelGegner >= 0 ? x.handelGegner : '', k(x.jahre || a.jahre), x.zurueck >= 0 ? x.zurueck : '']))]
         .map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(';')).join('\r\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = 'live.csv'; a.click(); URL.revokeObjectURL(a.href);

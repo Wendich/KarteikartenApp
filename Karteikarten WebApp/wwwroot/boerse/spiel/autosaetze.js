@@ -25,6 +25,8 @@
 (() => {
   const PAKET_MAX = 20;
   const A = { papiere: [], ergebnisse: [], halt: false, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
+    // Aus dem Live übernommen: { liste, takt, zeit, name }. Dann rechnet sein Meister jede Aktie mit.
+    live: null,
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
     vonDatum: '', bisDatum: '',
     // Takt eines übernommenen Fonds, den die feste Liste nicht hat (z. B. „4d“ oder „7h“) – bekommt
@@ -72,7 +74,7 @@
         <span class="muted">Eine Aktie oder ein ganzes Paket</span></div>
       <p style="margin:0 0 10px">Aktien kommen aus der Suche oder mit dem Knopf <b>„Auf Zeitspanne prüfen“</b> aus jedem Verlauf hierher.
         Für jede sucht das Programm in den ersten zwei Dritteln der Zeitspanne den besten Handelsplan und prüft ihn am letzten Drittel.
-        Das ist eine eigene Suche: Die Einstellungen aus dem Training werden nicht übernommen, nur Aktien, Takt und Zeitspanne.</p>
+        Das ist eine eigene Suche: Aus einem Training kommen nur Aktien, Takt und Zeitspanne. Aus dem <b>Live</b> kommt der Meister mit und wird auf derselben Zeitspanne geprüft.</p>
       <details style="margin:0 0 14px"><summary class="muted">Was wird dabei ausprobiert?</summary>
       <p class="muted" style="margin:0 0 14px">Der Agent handelt nach Sätzen, die du schreibst. Hier schreibt
         sie das Programm: Es spielt <b>vollständige Pläne</b> auf alten Kursen durch – Gewinnziel,
@@ -89,6 +91,7 @@
           </div>
           <small class="hint">Deine <b>eigenen Fonds</b> findest du hier ebenfalls – nach Name, Fondsnummer
             oder einem ihrer Wertpapiere. Sie bringen Takt und genauen Zeitraum des Fonds mit. Bis zu ${PAKET_MAX} Aktien sind möglich.</small></label>
+        <div id="asLive"></div>
         <div id="asGewaehlt" class="chips links" style="margin:-6px 0 14px"></div>
 
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
@@ -234,6 +237,10 @@
             + 'aus. Der Endtag zählt ganz mit. In feinen Takten reicht der Kursdienst nur rund zwei Jahre '
             + 'zurück; liegt dein „von“ davor, wird gekürzt und das steht im Ergebnis.';
     }
+    if ($('#asLive')) {
+      $('#asLive').innerHTML = A.live ? `<p style="margin:0 0 10px">Mitgeprüft wird der <b>Meister aus dem Live: ${esc(A.live.name)}</b> <button type="button" class="btn ghost small" id="asLiveWeg">Ohne ihn</button></p>` : '';
+      if ($('#asLiveWeg')) $('#asLiveWeg').onclick = () => { A.live = null; waehlen(); };
+    }
     // Jedes Mal neu gezeichnet, weil der Takt eines übernommenen Fonds dazukommen kann.
     $('#asTakt').innerHTML = takte().map(([w, n]) =>
       `<button type="button" class="chip${w === A.takt ? ' on' : ''}" data-t="${esc(w)}">${esc(n)}</button>`).join('');
@@ -260,6 +267,10 @@
       bisDatum: eigenerZeitraum() ? A.bisDatum : null,
       amount: einsatz, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
     };
+    // Der Meister kennt nur seinen eigenen Takt.
+    const live = A.live && A.live.takt === A.takt ? A.live : null;
+    if (A.live && !live) toast('Ohne Meister', 'Er gilt nur für seinen Takt. Geprüft wird nur die eigene Suche.', 'err');
+    A.mitMeister = !!live;
     A.laeuft = true; A.halt = false; A.ergebnisse = [];
     $('#asStart').disabled = true;
     $('#asHalt').hidden = !paket; $('#asHalt').disabled = false;
@@ -271,13 +282,16 @@
         A.gerade = p;
         if (paket) paketZeigen(papiere, p);
         try {
-          const r = await api.post('/api/agent/antrainieren', { ...auftrag, symbol: p.symbol });
-          A.ergebnisse.push({ ...p, r });
-          if (!paket) { A.ergebnis = r; zeigen(r); }
-        } catch (e) {
-          A.ergebnisse.push({ ...p, fehler: e.message });
-          if (!paket) $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
-        }
+          // Beides zugleich: die eigene Plansuche und, wenn die Aktie aus dem Live kommt, sein Meister
+          const [r, m] = await Promise.allSettled([api.post('/api/agent/antrainieren', { ...auftrag, symbol: p.symbol }),
+            live ? api.post('/api/live/pruefen', { symbol: p.symbol, liste: live.liste, takt: live.takt, zeit: live.zeit, spanne: auftrag.vonDatum ? `${auftrag.vonDatum}_${auftrag.bisDatum}` : String(auftrag.jahre) }) : null]);
+          const e = { ...p, r: r.value, fehler: r.reason?.message, m: m.value || undefined, mFehler: m.reason?.message };
+          A.ergebnisse.push(e);
+          if (!paket) {
+            if (e.r) { A.ergebnis = e.r; zeigen(e.r); } else $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.fehler)}</p></div>`;
+            if (live) $('#asPaket').innerHTML = meisterZeigen(e);
+          }
+        } catch (e) { A.ergebnisse.push({ ...p, fehler: e.message }); }
       }
       if (paket) paketZeigen(papiere, null);
     } finally {
@@ -287,36 +301,51 @@
     }
   }
 
+  const ohneHandel = 'Kein Handel: In diesem Abschnitt traf nie eine Kaufregel zu. Das Geld blieb liegen, deshalb 0 %.';
+  /// Was der Meister aus dem Live auf dieser Zeitspanne geschafft hat
+  function meisterZeigen(x) {
+    if (!x.m) return `<div class="panel"><h2>Meister aus dem Live</h2><p class="neg">${esc(x.mFehler || 'Kein Ergebnis')}</p></div>`;
+    const m = x.m;
+    return `<div class="panel"><div class="panel-head"><h2>${esc(m.meister)}</h2><span class="muted">${esc(x.name || x.symbol)} · ${new Date(m.von * 1000).toLocaleDateString('de-DE')} bis ${new Date(m.bis * 1000).toLocaleDateString('de-DE')} · einmal gerechnet, Seed ${nf(0).format(m.seed)}</span></div>
+      <div class="probe-karten">${karte('Prüfteil – zählt', proz(m.pruef), `Rückschlag ${p1(m.rueckschlag)} %`, klasse(m.pruef))}
+        ${karte('Nur halten', proz(m.halten), 'im selben Abschnitt', klasse(m.halten))}${karte('Unterschied', proz(m.pruef - m.halten), 'Meister gegen Halten', klasse(m.pruef - m.halten))}
+        ${karte('Handel', nf(0).format(m.handel), `Gebühren ${p1(m.gebuehren)} %`)}</div>
+      ${m.handel ? '' : `<p class="muted">${ohneHandel}</p>`}
+      <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen.</small></div>`;
+  }
+
   // Sortieren wie im Verlauf von Kauftraining und Live
   const ord = { nach: 'neu', positiv: false };
   try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-zeitspanne-ordnung') || '{}')); } catch { /* Vorgaben */ }
 
   /* Das Paket: eine Zeile je Aktie und der Durchschnitt. Gezählt wird nur der Prüfteil des empfohlenen Plans. */
   function paketZeigen(papiere, gerade) {
-    const gut = A.ergebnisse.filter(x => x.r?.ergebnis?.empfohlen);
-    const plan = x => x.r.ergebnis.empfohlen.pruefErtrag, halten = x => x.r.haltenPruef;
+    // Kommt das Paket aus dem Live, zählt der Meister; die eigene Suche steht in einer Spalte daneben.
+    const mm = A.mitMeister, e = x => x.r?.ergebnis?.empfohlen, hat = x => !!(mm ? x.m : e(x));
+    const gut = A.ergebnisse.filter(hat);
+    const plan = x => (mm ? x.m.pruef : e(x).pruefErtrag), halten = x => (mm ? x.m.halten : x.r.haltenPruef), handel = x => (mm ? x.m.handel : e(x).pruefHandel);
     const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
     // Ohne Plan gibt es keine Zahl: Solche Zeilen stehen beim Sortieren unten. Der Durchschnitt zählt immer alle Aktien.
-    const hat = x => !!x.r?.ergebnis?.empfohlen, rang = x => (!hat(x) ? -Infinity : ord.nach === 'pruef' ? plan(x) : plan(x) - halten(x));
+    const rang = x => (!hat(x) ? -Infinity : ord.nach === 'pruef' ? plan(x) : plan(x) - halten(x));
     const zeilen = A.ergebnisse.map((x, i) => ({ x, i })).reverse().filter(({ x }) => !ord.positiv || (hat(x) && plan(x) > 0));
     if (ord.nach !== 'neu') zeilen.sort((a, b) => (rang(a.x) === rang(b.x) ? 0 : rang(b.x) > rang(a.x) ? 1 : -1));
     const versteckt = A.ergebnisse.length - zeilen.length;
     const knopf = (id, t, titel) => `<button type="button" class="btn ghost small${ord.nach === id ? ' gewaehlt' : ''}" data-as-ord="${id}" title="${titel}">${t}</button>`;
     $('#asPaket').innerHTML = `<div class="panel">
-      <div class="panel-head"><h2>Ergebnis des Pakets</h2><span class="muted">${gerade
+      <div class="panel-head"><h2>Ergebnis des Pakets${mm ? ' mit dem Meister aus dem Live' : ''}</h2><span class="muted">${gerade
         ? `rechnet ${esc(gerade.name || gerade.symbol)} · ${A.ergebnisse.length} von ${papiere.length} fertig`
         : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}${versteckt ? ` · ${versteckt} ausgeblendet` : ''}</span></div>
       <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
         <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button></div>
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
-          <th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
+          <th class="r">Unterschied</th><th class="r">Handel</th>${mm ? '<th class="r">Eigene Suche</th>' : ''}<th></th></tr>
         ${zeilen.map(({ x, i }) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
-          ${x.r?.ergebnis?.empfohlen ? `${zelle(plan(x))}${zelle(halten(x))}${zelle(plan(x) - halten(x))}<td class="r">${nf(0).format(x.r.ergebnis.empfohlen.pruefHandel)}</td>
-            <td class="r"><button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button></td>`
-            : `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
+          ${hat(x) ? `${zelle(plan(x))}${zelle(halten(x))}${zelle(plan(x) - halten(x))}<td class="r"${handel(x) ? '' : ` title="${ohneHandel}"`}>${handel(x) ? nf(0).format(handel(x)) : 'keiner'}</td>
+            ${mm ? (e(x) ? zelle(e(x).pruefErtrag) : '<td class="r">–</td>') : ''}<td class="r">${e(x) ? `<button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button>` : ''}</td>`
+            : `<td colspan="${mm ? 6 : 5}" class="muted" style="white-space:normal">${esc((mm && x.mFehler) || x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
         ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Durchschnitt aller ${gut.length}</b></td>${zelle(mittel(plan))}${zelle(mittel(halten))}${zelle(mittel(plan) - mittel(halten))}
-          <td colspan="2" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
+          <td colspan="${mm ? 3 : 2}" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
       <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-zeitspanne-ordnung', JSON.stringify(ord)); } catch { /* voll */ } paketZeigen(papiere, A.laeuft ? A.gerade : null); };
     $$('#asPaket [data-as-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.asOrd }));
@@ -339,12 +368,13 @@
           'jedes Drittel des Lernteils einzeln', klasse(v.schlechtestesDrittel))}
         ${karte('Gewinnziel', p1(v.ziel) + ' %', v.verlust > 0 ? `Verlustgrenze ${p1(v.verlust)} %` : 'keine Verlustgrenze')}
         ${karte('Nachkauf ab', p1(v.nachkauf) + ' % tiefer',
-          v.aufLetztenKauf ? 'gemessen am letzten Kauf' : 'gemessen am Bezugskurs')}
+          v.aufHoch ? 'gemessen am 52-Wochen-Hoch' : v.aufLetztenKauf ? 'gemessen am letzten Kauf' : 'gemessen am Bezugskurs')}
         ${karte('Stufen', nf(0).format(v.stufen), `höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
         ${karte('Verkauf', nf(0).format(v.verkaufAnteil) + ' %',
           v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
         ${v.schnell ? karte('Schnellverkauf', esc(v.schnell), 'nach einem raschen Anstieg') : ''}
       </div>
+      ${v.pruefHandel ? '' : `<p class="muted" style="margin:8px 0 0">${ohneHandel}</p>`}
       ${v.saetze?.length
         ? `<div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>`
         : '<p class="muted" style="margin:8px 0 0">Keine Sätze – dieser Plan handelt gar nicht.</p>'}
@@ -395,7 +425,7 @@
           <td class="r">${p1(x.ziel)} %</td>
           <td class="r">${x.verlust > 0 ? p1(x.verlust) + ' %' : '–'}</td>
           <td class="r">${p1(x.nachkauf)} %${x.anteil > 0 ? `<br><span class="muted">${nf(0).format(x.anteil)} % des Bestands</span>` : ''}</td>
-          <td class="muted">${x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
+          <td class="muted">${x.aufHoch ? '52-Wochen-Hoch' : x.aufLetztenKauf ? 'letzter Kauf' : 'Bezugskurs'}</td>
           <td class="r">${nf(0).format(x.stufen)}</td>
           <td class="r">${nf(0).format(x.verkaufAnteil)} %</td>
           <td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td>
@@ -451,13 +481,14 @@
      Steht der Takt des Fonds nicht in der festen Liste (z. B. „4d“ oder „7h“ aus der Automatik),
      bekommt er einen eigenen Knopf. Nur ein unlesbarer Takt wird abgelehnt, und das wird gesagt. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
      dem Nutzer, und die Suche kostet Rechenzeit. */
-  window.zeitspannePruefen = ({ papiere = [], jahre, takt, taktName, von, bis, woher } = {}) => {
+  window.zeitspannePruefen = ({ papiere = [], jahre, takt, taktName, von, bis, woher, live } = {}) => {
     if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auf Zeitspanne prüfen“ fehlt auf diesem Server.', 'err'); return; }
     if (A.laeuft) { toast('Hier läuft noch eine Prüfung', 'Bitte warte, bis sie fertig ist, oder halte sie an.', 'err'); return; }
     const neu = papiere.filter(x => x?.symbol).slice(0, PAKET_MAX).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
     if (!neu.length) { toast('Kein Wertpapier', 'Hier ist keines gespeichert.', 'err'); return; }
     aufbauen();
     A.papiere = neu;
+    A.live = live && kann('livepruefen') ? live : null;
 
     const anmerkungen = [];
     if (papiere.length > PAKET_MAX) anmerkungen.push(`nur die ersten ${PAKET_MAX} Aktien`);

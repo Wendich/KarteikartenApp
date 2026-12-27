@@ -91,7 +91,7 @@ public sealed partial class BoersenSpiel
     private readonly record struct MischPlan(
         double Ziel, double Verlust, double Nachkauf, bool AufLetztenKauf, double NachkaufAnteil,
         double SchnellProzent, double SchnellSek, string SchnellText, int SchnellTakte,
-        int Stufen, double VerkaufAnteil, double Schwelle = 0);
+        int Stufen, double VerkaufAnteil, double Schwelle = 0, bool AufHoch = false);
 
     /// <summary>Ergebnis eines Plans auf einem Abschnitt.</summary>
     /// <param name="MaxImMarkt">Wie viel Geld höchstens gleichzeitig im Markt war – das eigentliche Risiko.</param>
@@ -124,7 +124,7 @@ public sealed partial class BoersenSpiel
         public required double SekJeTakt { get; init; }
 
         public long Anzahl => (long)Ziel.Length * Verlust.Length * Nachkauf.Length * NachkaufAnteil.Length
-            * VerkaufAnteil.Length * Stufen.Length * Schnell.Length * 2;
+            * VerkaufAnteil.Length * Stufen.Length * Schnell.Length;
 
         /// <summary>Den Plan mit der laufenden Nummer <paramref name="i"/> zusammensetzen.</summary>
         public MischPlan Plan(long i)
@@ -136,9 +136,10 @@ public sealed partial class BoersenSpiel
             var verkauf = VerkaufAnteil[i % VerkaufAnteil.Length]; i /= VerkaufAnteil.Length;
             var stufen = Stufen[i % Stufen.Length]; i /= Stufen.Length;
             var (sp, ss, st) = Schnell[i % Schnell.Length]; i /= Schnell.Length;
-            var aufKauf = i % 2 == 0;
-            return new MischPlan(ziel, verlust, nachkauf, aufKauf, anteil, sp, ss, st,
-                sp > 0 ? Math.Max(1, (int)Math.Round(ss / Math.Max(1, SekJeTakt))) : 0, stufen, verkauf);
+            // Gemessen wird immer am 52-Wochen-Hoch. Bis zum 27.12.2026 galten Bezugskurs oder letzter Kauf: Die stehen still, und stieg der
+            // Kurs von Anfang an, kaufte der Plan nie. In 27 von 108 Fällen gab es keinen einzigen Handel, jetzt in keinem, bei gleichem Ertrag.
+            return new MischPlan(ziel, verlust, nachkauf, false, anteil, sp, ss, st,
+                sp > 0 ? Math.Max(1, (int)Math.Round(ss / Math.Max(1, SekJeTakt))) : 0, stufen, verkauf, AufHoch: true);
         }
     }
 
@@ -203,7 +204,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Nur das Nötigste je Plan – bei Hunderttausenden Plänen zählt jedes Byte.</summary>
-    private readonly record struct MischPunkt(long Nummer, double Endwert, double Schlechtestes, float Rueckschlag);
+    private readonly record struct MischPunkt(long Nummer, double Endwert, double Schlechtestes, float Rueckschlag, int Kaeufe);
 
     /// <summary>
     /// Spielt einen vollständigen Plan auf dem Abschnitt <paramref name="von"/>..<paramref name="bis"/>
@@ -215,7 +216,7 @@ public sealed partial class BoersenSpiel
     /// einem Kursrückgang, sondern sobald die Zuversicht <c>p.Schwelle</c> erreicht.
     /// </param>
     private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null)
+        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null)
     {
         var geld = start;
         double menge = 0, kosten = 0;
@@ -266,7 +267,7 @@ public sealed partial class BoersenSpiel
 
             if (stufe < p.Stufen)
             {
-                var messlatte = p.AufLetztenKauf ? letzterKauf ?? bezug : bezug;
+                var messlatte = p.AufHoch && hoch is not null ? hoch[i] : p.AufLetztenKauf ? letzterKauf ?? bezug : bezug;
                 var kaufen = signal is not null
                     ? signal[i] >= p.Schwelle
                     : messlatte > 0 && kurs <= messlatte * (1 - p.Nachkauf / 100);
@@ -316,7 +317,7 @@ public sealed partial class BoersenSpiel
             aus.Add($"Kaufen, wenn die Zuversicht über {Fmt(p.Schwelle)} Prozent liegt");
             return [.. aus];
         }
-        var woran = p.AufLetztenKauf ? "dem letzten Kauf" : "dem Bezugskurs";
+        var woran = p.AufHoch ? "dem 52-Wochen-Hoch" : p.AufLetztenKauf ? "dem letzten Kauf" : "dem Bezugskurs";
         aus.Add(p.NachkaufAnteil > 0
             ? $"Nachkaufen von {Fmt(p.NachkaufAnteil)} Prozent des Bestands, wenn der Kurs {Fmt(p.Nachkauf)} Prozent unter {woran} liegt"
             : $"Kaufen, wenn der Kurs {Fmt(p.Nachkauf)} Prozent unter {woran} liegt");
@@ -371,25 +372,37 @@ public sealed partial class BoersenSpiel
             (beginn + 2 * drittel, grenze),
         };
 
+        // Das 52-Wochen-Hoch je Takt, nur aus Kursen bis dahin. Beim Start gibt es Vorlauf; reicht er kein Jahr zurück, gilt, was da ist.
+        var hoch = new double[kerzen.Count];
+        for (int i = 0, ab = 0; i < kerzen.Count; i++)
+        {
+            while (kerzen[i].Ts - kerzen[ab].Ts > 365 * 86400) ab++;
+            for (var j = ab; j <= i; j++) if (kerzen[j].High > hoch[i]) hoch[i] = kerzen[j].High;
+            if (hoch[i] <= 0) hoch[i] = kerzen[i].Close;
+        }
+
         var punkte = new MischPunkt[anzahl];
         Parallel.For(0, anzahl, new ParallelOptions { MaxDegreeOfParallelism = kerne }, i =>
         {
             var plan = gewaehltesRaster.Plan(i);
-            var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ);
+            var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch);
             var schlechtestes = double.MaxValue;
             foreach (var (v, b) in stuecke)
             {
                 if (b - v < 5) continue;
-                var teil = MischSpielen(s, kerzen, v, b, plan, start, einsatz, typ);
+                var teil = MischSpielen(s, kerzen, v, b, plan, start, einsatz, typ, hoch: hoch);
                 schlechtestes = Math.Min(schlechtestes, teil.Endwert);
             }
             punkte[i] = new MischPunkt(i, ganz.Endwert,
-                schlechtestes == double.MaxValue ? ganz.Endwert : schlechtestes, (float)ganz.Rueckschlag);
+                schlechtestes == double.MaxValue ? ganz.Endwert : schlechtestes, (float)ganz.Rueckschlag, ganz.Kaeufe);
         });
 
         // ── Die drei Vorlagen aussuchen ──
         // Bei Millionen Plänen wird nicht sortiert, sondern durchgezählt: Sortieren würde die
         // Liste ein zweites Mal in den Speicher legen.
+        // Ein Plan, der im Lernteil kaum kauft, ist nicht erprobt. Er gewänne aber mit seinen 0 Prozent, sobald alle anderen in
+        // einem Drittel im Minus liegen (bei Rheinmetall stand so ein Plan neben +1.554 Prozent). Nur wenn keiner kauft, bleiben alle.
+        if (Array.FindAll(punkte, x => x.Kaeufe >= 2) is { Length: > 0 } erprobt) punkte = erprobt;
         var beste = punkte[0];
         var zuverlaessig = punkte[0];
         foreach (var x in punkte)
@@ -427,8 +440,8 @@ public sealed partial class BoersenSpiel
         object Vorlage(MischPunkt pk, string warum)
         {
             var plan = gewaehltesRaster.Plan(pk.Nummer);
-            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ);
-            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ);
+            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch);
+            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ, hoch: hoch);
             return new
             {
                 warum,
@@ -439,7 +452,7 @@ public sealed partial class BoersenSpiel
                 verlust = plan.Verlust,
                 nachkauf = plan.Nachkauf,
                 nachkaufAnteil = plan.NachkaufAnteil,
-                aufLetztenKauf = plan.AufLetztenKauf,
+                aufLetztenKauf = plan.AufLetztenKauf, aufHoch = plan.AufHoch,
                 schnell = plan.SchnellProzent > 0
                     ? $"+{Fmt(plan.SchnellProzent)} % in {plan.SchnellText}" : null,
                 lernErtrag = prozent(lern.Endwert), lernRueckschlag = lern.Rueckschlag,
@@ -490,7 +503,6 @@ public sealed partial class BoersenSpiel
             },
             gemeinsam = new[]
             {
-                Mehrheit(p => p.AufLetztenKauf, "Nachkauf misst am letzten Kauf", "Nachkauf misst am Bezugskurs"),
                 Mehrheit(p => p.NachkaufAnteil > 0, "Nachkauf als Anteil des Bestands", "Nachkauf mit festem Einsatz je Stufe"),
                 Mehrheit(p => p.Verlust > 0, "Verlustgrenze eingeschaltet", "Keine Verlustgrenze"),
                 Mehrheit(p => p.SchnellProzent > 0, "Schnellverkauf nach schnellem Anstieg", "Kein Schnellverkauf"),
@@ -506,7 +518,7 @@ public sealed partial class BoersenSpiel
                 return new
                 {
                     ziel = p.Ziel, verlust = p.Verlust, nachkauf = p.Nachkauf,
-                    anteil = p.NachkaufAnteil, aufLetztenKauf = p.AufLetztenKauf,
+                    anteil = p.NachkaufAnteil, aufLetztenKauf = p.AufLetztenKauf, aufHoch = p.AufHoch,
                     schnell = p.SchnellProzent, stufen = p.Stufen, verkaufAnteil = p.VerkaufAnteil,
                     ertrag = prozent(x.Endwert), rueckschlag = (double)x.Rueckschlag,
                     schlechtestesDrittel = prozent(x.Schlechtestes),

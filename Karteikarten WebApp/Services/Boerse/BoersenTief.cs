@@ -223,6 +223,7 @@ internal static class BoersenTief
     /// <summary>Eine Aktie mit dem Meister aus dem Live-Modus, fertig für einen Fonds.</summary>
     private static async Task<object> MeisterFondsAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
+        if ((d["zurueck"]?.GetValue<int>() ?? 0) is > 0 and var tage) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-tage);
         var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d["meister"]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
         An = tief;
         object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
@@ -273,7 +274,7 @@ internal static class BoersenTief
         var m = await Rechnen("meister");
         await Console.Out.WriteLineAsync("Z " + JsonSerializer.Serialize(new { meister = m.Pruef, halten = m.Halten }));
         var g = await Rechnen("gegner");
-        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten };
+        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten, handelMeister = m.Handel, handelGegner = g.Handel };
     }
 
     /// <summary>Liest einen Auftrag von der Eingabe, rechnet ihn und schreibt Fortschritt und Ergebnis hinaus.</summary>

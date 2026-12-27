@@ -304,7 +304,7 @@
   /// Wie viele Werte je Stellschraube antreten: links Kauftraining, rechts Tiefentraining (BoersenTief.Wahl im Server)
   const MEHR = [['Kursbilder', 45, 200], ['Feste Gedächtnisse (Lernfenster × Durchgänge)', 12, 24], ['Weitblick', 'bis 2', 'bis 4'],
     ['Abstände der Notbremse', 'bis 7', 'bis 14'], ['Verkaufsanteil', 5, 9], ['Rasterweite (beim Korb 7 und 9)', 13, 17], ['Beste Notbremsen, die ins große Raster kommen', 9, 18],
-    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 12, 20], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 'wie eingestellt', 'wie eingestellt']];
+    ['Gewinnmitnahme', 18, 50], ['Kauffreude', 60, 400], ['Mindesthaltedauer', 'bis 13', 'bis 22'], ['Pause', 3, 6], ['Stufenzahl', 8, 8], ['Notbremsen je Stufenzahl und Verteilung', 3, 7], ['Betrag nach Kurs (Stärken)', 7, 13], ['Nachschärfen: Ausgangspunkte', 10, 10], ['Nachschärfen: Runden, sobald das Halten geschlagen ist', 'wie eingestellt', 'wie eingestellt']];
 
   /// Wie lange nachgeschärft wird, in Runden: Nur so ergibt derselbe Seed immer dasselbe.
   const RUNDEN = [[40, 'Kurz – 40 Runden'], [800, 'Mittel – 800 Runden'], [3000, 'Lang – 3.000 Runden'], [6000, 'Sehr lang – 6.000 Runden']].filter(x => TIEF || x[0] <= 3000);   // Das Kauftraining rechnet im Programm der Website, dort fehlt der Speicher
@@ -2875,7 +2875,9 @@
     if (e.verkaufAnteil > 0) $('#trVerkaufAnteil').value = inNum(e.verkaufAnteil);
     if ($('#trQuote')) {
       const w = e.freudeFest ? 'f' + (e.kaufFreude ?? 0) : 'auto', z = e.quoteZiel;
-      if ([...$('#trKaufFreude').options].some(o => o.value === w)) $('#trKaufFreude').value = w;
+      // Gefundene Werte liegen seit dem 27.12.2026 auch zwischen den Stufen der Liste.
+      if (![...$('#trKaufFreude').options].some(o => o.value === w)) $('#trKaufFreude').add(new Option(`${nf(0, 2).format(e.kaufFreude)} (gefunden)`, w));
+      $('#trKaufFreude').value = w;
       $('#trQuote').value = !z ? 'egal' : (QUOTEN.find(x => x[0] !== 'egal' && x[2] === z.von && x[3] === z.bis && x[0] !== 'eigen') || ['eigen'])[0];
       if (z) { $('#trQuoteVon').value = inNum(z.von); $('#trQuoteBis').value = inNum(z.bis); }
       quoteZeigen();

@@ -1738,6 +1738,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/live/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
     boerse.MapPost("/live/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) =>
         BoerseLang(c, async n => await m.AlsFondsAsync(n, await BoerseDaten(c), c.RequestAborted)));
+    boerse.MapPost("/live/pruefen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) =>
+        BoerseLang(c, async n => await m.PruefenAsync(n, await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/live/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stoppen(n))));
     boerse.MapPost("/live/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Leeren(n, await BoerseDaten(c))));
     // ── Massenabfertigung: ein ganzer Index durch die Automatik (BoersenSpielReihe.cs) ──

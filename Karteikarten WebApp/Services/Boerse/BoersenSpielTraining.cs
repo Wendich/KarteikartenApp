@@ -436,7 +436,9 @@ public sealed partial class BoersenSpiel
         // in den ersten Wochen eben mit, statt den ganzen Zeitraum zusammenzustreichen.
         var wunschVorlauf = (BoersenQAgent.Vorlauf + maxLernfenster + 1) * takt.KalenderSek;
         var mindestVorlauf = (BoersenQAgent.Vorlauf + 120) * takt.KalenderSek;
-        var frueheste = bis.AddDays(-takt.MaxTageZurueck);
+        // Der Kursdienst zählt von heute zurück, nicht vom Ende der Zeitspanne. Bei einem Ende vor wenigen Tagen reicht seine Reserve;
+        // dort bleibt der Beginn gleich, damit ein nachgerechnetes Ergebnis dieselben Kurse bekommt.
+        var frueheste = (bis < DateTimeOffset.UtcNow.AddDays(-20) ? new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero) : bis).AddDays(-takt.MaxTageZurueck);
         string? hinweis = null;
         var holenAb = von.AddSeconds(-wunschVorlauf);
         if (holenAb < frueheste)
@@ -673,7 +675,7 @@ public sealed partial class BoersenSpiel
     /// <summary>Gibt Kauffreude und Handelsquote an das Abschlusstraining der Automatik weiter.</summary>
     private static void FreudeUndQuoteWeiter(JsonObject von, JsonObject nach)
     {
-        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite" })
+        foreach (var feld in new[] { "freudeFest", "quoteVon", "quoteBis", "stufenZahlFest", "kursStufen", "verkaufSuchen", "seed", "grundstock", "runden", "rasterWeite", "haltenAb" })
             if (von[feld] is { } w) nach[feld] = w.DeepClone();
     }
 
@@ -853,6 +855,8 @@ public sealed partial class BoersenSpiel
         public (bool Erreicht, int Ab, int Runden) Plus { get; set; }
         /// <summary>Die Haltedauer aus dem ersten Suchschritt.</summary>
         public int Halten { get; set; }
+        /// <summary>Kürzer als so viele Tage wird keine Haltedauer probiert (Live-Modus); 0 = alle.</summary>
+        public double HaltenAb { get; set; }
         public System.Diagnostics.Stopwatch Uhr { get; } = System.Diagnostics.Stopwatch.StartNew();
 
         /// <summary>Die Gewichtsrechnung – siehe <c>Gewichte</c>. Liegt hier, weil die Auswertung in einer
@@ -1427,6 +1431,7 @@ public sealed partial class BoersenSpiel
         // aus den Kursen: Dann wüsste er gar nicht, was eine Krise ist, und der Prüfteil prüfte
         // nichts mehr, weil auch aus ihm die schweren Stellen verschwunden wären.
         var umfeld = new List<StufenZeile>();
+        var freudenZahl = 0;
         var breit = BoersenTief.An || e.QuoteAktiv;
         {
             if (BoersenTief.An) BoersenFortschritt.Schritt(g.Nutzer, "Pause, Sturmwarnung, Haltedauer und Kauffreude in jeder Kombination");
@@ -1449,6 +1454,23 @@ public sealed partial class BoersenSpiel
                     z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], hl, sw);
             });
             umfeld.AddRange(teile.SelectMany(x => x));
+            // Die feine Kauffreude an mehreren Stellen: an den besten Einstellungen, die sich in etwas anderem als der Kauffreude unterscheiden
+            if (!e.FreudeFest)
+            {
+                var stellen = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Where(z => !Reiss(z)).OrderBy(z => e.Fern(QuoteVon(z))).ThenByDescending(z => Streng(z, g))
+                    .DistinctBy(z => (z.Q.Lernfenster, z.Q.Episoden, z.Q.Weitblick, z.Bremse.Bezug, z.Bremse.Prozent, z.Profil, z.Weite, z.Stufen, z.Halten, z.Pause, z.SturmFaktor, z.Mitnahme))
+                    .Take(FreudenStellen).ToArray();
+                var plan = (from z in stellen from kf in KaufFreudenFein where Math.Abs(kf - z.KaufFreude) > 0.005 select (z, kf)).ToArray();
+                var freudig = new StufenZeile[plan.Length];
+                Parallel.For(0, plan.Length, new ParallelOptions { MaxDegreeOfParallelism = MischLast.Kerne }, i =>
+                {
+                    var (z, kf) = plan[i];
+                    freudig[i] = StufenLaeufe(g, e with { KaufFreude = kf }, z.Pause, [(Zu(z), z.Profil, z.ProfilName, z.Einsatz, z.Faktor,
+                        z.Bremse, true, z.Weite, z.Stufen, z.Mitnahme)], z.Halten, (z.SturmFaktor, z.SturmRaus, z.SturmName))[0];
+                });
+                umfeld.AddRange(freudig);
+                freudenZahl = freudig.Length;
+            }
             if (BoersenTief.An) BoersenFortschritt.Schritt(g.Nutzer, "Nachschärfen");
         }
         // Die Kauffreude steht nicht mehr hier: Sie läuft jetzt im Grobraster kreuz und quer mit
@@ -1522,7 +1544,7 @@ public sealed partial class BoersenSpiel
             StufenZeile Bester(List<StufenZeile> gruppe) => Sieger(e.Nah(gruppe, QuoteVon) is var nah && zeit.ImPlus
                 && nah.Where(Plus).ToArray() is { Length: > 0 } plus ? plus : nah);
 
-            var freuden = e.Freuden(KaufFreuden);
+            var freuden = e.Freuden(KaufFreudenFein);
             var zahlen = e.Zahlen(StufenZahlen);
             double[] verkaeufe = [0, .. e.Verkaufsstaerken];
             double[] kurse = [e.Kurs ?? 0, .. e.Kursstaerken];
@@ -1625,7 +1647,8 @@ public sealed partial class BoersenSpiel
         Zaehlen("Betrag nach Kurs × Stufenzahl × Verteilung", fein.Length - ohneKurs);
         Zaehlen("Gewinnmitnahme × Kauffreude", mitKreuz.Count - verkauf.Length);
         Zaehlen("Verkaufsanteil × Abhängigkeit vom Kurs", verkauf.Length);
-        Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count);
+        Zaehlen(breit ? "Pause × Sturmwarnung × Haltedauer × Kauffreude, an den drei Besten" : "Pause × Sturmwarnung × Haltedauer", umfeld.Count - freudenZahl);
+        Zaehlen($"Feine Kauffreude an {FreudenStellen} verschiedenen Einstellungen", freudenZahl);
         Zaehlen($"Nachschärfen von {g.Startpunkte.Count} Ausgangspunkten", scharf);
 
         var alle = grob.Concat(fein).Concat(mitKreuz).Concat(umfeld).Concat(nach).ToArray();
@@ -1777,9 +1800,11 @@ public sealed partial class BoersenSpiel
         // Sieben Stufen statt vier: 3,5 % Rasterverlust statt 13 % (benchmarks/04-raster.py).
         // In Tagen gedacht, in Takte umgerechnet – ein halber Tag bis drei Wochen.
         // Lange Zeiten gehören dazu, höchstens der halbe Lernteil: Dort lag im Prüfteil fast der ganze Gewinn dieses Schritts.
-        return [0, .. BoersenTief.Wahl<double[]>([0.5, 1, 2, 3.5, 7, 14, 21, 30, 42, 63, 90, 126],
+        int[] plan = [0, .. BoersenTief.Wahl<double[]>([0.5, 1, 2, 3.5, 7, 14, 21, 30, 42, 63, 90, 126],
                 [0.25, 0.5, 1, 1.5, 2, 3, 3.5, 5, 7, 10, 14, 21, 28, 35, 42, 52, 63, 77, 90, 108, 126])
             .Select(t => (int)Math.Round(jeTag * t)).Where(x => x > 0 && x <= Math.Min(2000, (g.Grenze - g.Beginn) / 2)).Distinct()];
+        int[] lange = [.. plan.Where(x => x >= g.HaltenAb * jeTag)];
+        return lange.Length > 0 ? lange : [plan[^1]];
     }
 
     private StufenZeile[] StufenLaeufe(TrainingGrundlage g, TrainingStellung e, int pause,
@@ -1927,6 +1952,7 @@ public sealed partial class BoersenSpiel
         // als hinge er.
         BoersenFortschritt.Starten(nutzer, BoersenTief.Wahl(4, 6), BoersenTief.Wahl("Kauftraining", "Tiefentraining"), "Kurse holen und ausmessen", schaerft: true);
         var g = await TrainingLadenAsync(nutzer, d);
+        g.HaltenAb = Math.Clamp(Zahl(d["haltenAb"], "Haltedauer", pflicht: false, positiv: false) ?? 0, 0, 126);
         BoersenFortschritt.Schritt(nutzer, "Kurse geholt und ausgemessen");
         TrainingLernen(g, stellung.Charakter);
         HaltenZuerst(g, stellung);
