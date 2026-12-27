@@ -151,3 +151,10 @@ KI als Sturmwarnung (Schwankungs-KI bestimmt den Einstieg), 168 Fälle, 2 Jahre,
     dann auch aussteigen                       −3,7 ±1,6
     einfache Schwankung statt KI, kleiner      −2,4 ±1,4
   → Nicht eingebaut. Etwas weniger Rückschlag, aber auch weniger Ertrag.
+
+KI-Schalter in den Trainern, 27.12.2026, Tagestakt, 3 Jahre, 40 Runden, je 2 Seeds, Abstand zu ohne KI (Einzelwerte auf ±50 gekappt):
+    Kauftraining, 39 Aktien, alle 7 Kombinationen   −0,5 bis −3,8   keine besser
+    Tiefentraining, 36 Aktien: nicht kaufen          +4,8 ±3,7       Wissen + kleiner kaufen +3,7 ±3,2
+    Tiefentraining, 40 neue Aktien: nicht kaufen     +1,6 ±3,5       Wissen + kleiner kaufen +2,5 ±3,6
+    Ertrag an den neuen Aktien: ohne KI +1,4, nicht kaufen +3,3, Wissen + kleiner +4,2, Halten +6,3
+  → Nicht bestätigt, Vorgabe bleibt „ohne KI“. Kleinerer Rückschlag als Halten (rund 21 statt 28 %), aber weniger Ertrag.
