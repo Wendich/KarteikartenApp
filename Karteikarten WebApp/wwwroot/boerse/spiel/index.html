@@ -7,6 +7,14 @@
 <title>Börsenspiel</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="roehre.css">
+<script>
+  // Im grünen Röhrenmonitor (Pages/Boerse/Index.cshtml) gleich mit der alten Schrift beginnen. Der Rahmen des Tiefentrainings richtet sich nach der Hauptseite.
+  try {
+    const r = window.frameElement, oben = parent.document.documentElement;
+    if (r && (r.id === 'boerse-rahmen' ? localStorage.getItem('roehre-gruen') !== '0' : oben.classList.contains('roehre'))) document.documentElement.classList.add('roehre');
+  } catch { /* fremde Seite oder kein Speicher */ }
+</script>
 </head>
 <body>
 <header class="top">

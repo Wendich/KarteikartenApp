@@ -1,0 +1,41 @@
+/* Das Spiel im grünen Röhrenmonitor (html.roehre, gesetzt in index.html und js/roehrenmonitor.js; im Vollbild gilt nichts davon).
+
+   Die Farben macht der Filter #phosphor auf der Rahmenseite: Er kennt nur Helligkeit. Hier werden deshalb nur Farben geändert, die
+   nach der Umrechnung zu nah beieinanderlägen.
+
+   Die Bitmapschrift hat Zellen von 8 x 16 Punkten und ist nur bei 16 px (oder 32 px) scharf. Fett gibt es nicht, der Browser würde es
+   nachmalen und die Punkte verschmieren. Wichtiges wird stattdessen heller, wie „intense“ im Terminal. */
+@font-face {
+  font-family: 'PxPlus IBM VGA 8x16';
+  src: url('/fonts/pxplus-ibm-vga-8x16.ttf') format('truetype');
+  font-display: block;
+}
+html.roehre:not(.vollbild) { --green: #8dffb0; --muted: #a3b0be; --border: #3a4658; scrollbar-width: none; }
+html.roehre:not(.vollbild)::-webkit-scrollbar { display: none; }
+html.roehre:not(.vollbild) ::selection { background: #7a8a7a; color: #000; }
+/* Auf leuchtenden Flächen steht dunkle Schrift, Weiß wäre dort nicht zu lesen. */
+html.roehre:not(.vollbild) :is(.btn:not(.ghost, .danger), .badge, .seg.side button.on) { color: #050a05; }
+html.roehre:not(.vollbild) .btn.ghost:hover { background: var(--border); }
+/* Voller Block als Cursor, wo der Browser es kann */
+html.roehre:not(.vollbild) :is(input, textarea) { caret-shape: block; caret-color: #cfffcf; }
+
+@media (min-width: 900px) {
+  html.roehre:not(.vollbild) :is(body, body *:not(svg, svg *)), html.roehre:not(.vollbild) .linie text {
+    font-family: 'PxPlus IBM VGA 8x16', monospace !important;
+    font-size: 16px !important;
+    font-weight: 400 !important;
+    letter-spacing: 0 !important;
+    font-synthesis: none;
+    font-variant-ligatures: none;
+    -webkit-font-smoothing: none;
+  }
+  html.roehre:not(.vollbild) .dk-wert { font-size: 32px !important; }
+  html.roehre:not(.vollbild) :is(h1, h2, h3, .dk-wert, .kpi .v, .summe dd) { color: #fff; }
+  /* Die Schrift läuft breiter: In der Kopfzeile weicht, was der Monitor selbst schon hat (Name und Taste „Vollbild“). */
+  html.roehre:not(.vollbild) :is(.brand span, #btnVollbild) { display: none; }
+  html.roehre:not(.vollbild) .top { gap: 18px; }
+  html.roehre:not(.vollbild) .kpis { gap: 22px; }
+  html.roehre:not(.vollbild) .tab-haupt button { padding: 9px 11px; }
+  html.roehre:not(.vollbild) .tab-unter button { padding: 8px 10px; }
+  html.roehre:not(.vollbild) .kachel { line-height: 18px; }
+}

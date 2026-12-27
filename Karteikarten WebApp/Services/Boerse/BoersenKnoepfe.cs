@@ -29,7 +29,8 @@ public static class BoersenKnoepfe
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
-        Dunkler, Heller {Monitor} | Helligkeit des Bildes, der Browser merkt sie sich.
+        Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
+        Grün {Monitor} | Grüner Bildschirm mit alter Computerschrift. Ausgeschaltet gelten die normalen Farben, dann sind Gewinne grün und Verluste rot.
         Vollbild {Monitor} | Zeigt das Spiel ohne Monitor auf dem ganzen Bildschirm.
         Ein/Aus {Monitor} | Schaltet nur den Bildschirm ab. Das Spiel und alle Rechnungen laufen weiter.
         # Einstellungen (einstellungen)

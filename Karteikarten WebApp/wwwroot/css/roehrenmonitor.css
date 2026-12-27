@@ -52,9 +52,15 @@
 }
 
 /* Glas: Randschatten der gewölbten Röhre und ein schwacher Lichtschein. Klicks gehen hindurch. */
-.roehre-glas, .roehre-glas::before, .roehre-aus {
+.roehre-schleier, .roehre-glas, .roehre-glas::before, .roehre-aus {
     position: absolute;
     inset: 0;
+}
+
+.roehre-schleier {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 .roehre-glas {
@@ -65,7 +71,8 @@
     box-shadow: inset 0 0 38px rgba(0, 0, 0, .5);
 }
 
-.roehre.zeilen .roehre-glas::before {
+/* Ersatz, wenn der Browser kein WebGL hat (js/roehrenmonitor.js) */
+.roehre.zeilen.ohne-gl .roehre-glas::before {
     content: "";
     background: repeating-linear-gradient(rgba(0, 0, 0, .13) 0 1px, transparent 1px 3px);
 }
@@ -200,3 +207,135 @@
 
 /* Die Karos des Seitengrunds (site.css) sind sonst nur zu ahnen. Hinter dem Monitor sollen sie zu sehen sein. */
 html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
+
+/* Grünphosphor: Alles wird zu Grün in verschiedener Helligkeit. Im Vollbild gelten die normalen Farben. */
+.roehre.gruen .roehre-schirm { background: #000f00; }
+.roehre.gruen .boerse-rahmen { background: #000f00; filter: url(#phosphor); }
+.roehre .boerse-rahmen:fullscreen,
+.roehre .boerse-rahmen[style*="fixed"] { filter: none; }
+
+/* ───────── Breite Bildschirme: der Monitor aus dem Bild ─────────
+   images/roehrenmonitor.webp ist 1196 x 666 groß, freigestellt, mit durchsichtigem Schirm. --s (js) ist die Größe eines
+   Bildpunkts. Gestreckt wird nur das Stück zwischen 121 px von oben und 195 px von unten, damit Ecken, Schlitze und
+   Tasten ihre Form behalten. Alle Zahlen unten sind Bildpunkte aus dieser Datei. */
+.roehre.bild { height: max(100vh - 90px, var(--s) * 220 + 560px); }
+.roehre.bild { height: max(100dvh - 90px, var(--s) * 220 + 560px); }
+.roehre.bild::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 1px solid transparent;
+    border-image: url(../images/roehrenmonitor.webp) 121 0 195 0 fill / calc(var(--s) * 121) 0 calc(var(--s) * 195) 0 stretch;
+    filter: drop-shadow(0 14px 14px rgba(0, 0, 0, .45));
+}
+
+.roehre.bild .roehre-ruecken, .roehre.bild .roehre-fuss, .roehre.bild .roehre-netz i { display: none; }
+.roehre.bild .roehre-gehaeuse, .roehre.bild .roehre-blende, .roehre.bild .roehre-leiste {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+/* Der Schirm liegt unter dem Bild und reicht ein Stück unter die Blende. Seine runde Form kommt vom Bild. */
+.roehre.bild .roehre-schirm {
+    position: absolute;
+    left: calc(var(--s) * 60);
+    right: calc(var(--s) * 61);
+    top: calc(var(--s) * 69);
+    bottom: calc(var(--s) * 145);
+    border-radius: 0;
+}
+
+/* Die gewölbte Kante schneidet an den Ecken gut 3 % ab. So weit rückt das Spiel nach innen und bleibt ganz zu sehen. */
+.roehre.bild .boerse-rahmen {
+    position: absolute;
+    left: 2.9%;
+    top: 2.9%;
+    width: 94.2%;
+    height: 94.2%;
+    min-height: 0;
+}
+
+.roehre.bild .roehre-schild {
+    position: absolute;
+    z-index: 1;
+    left: calc(var(--s) * 81);
+    bottom: calc(var(--s) * 80);
+    width: calc(var(--s) * 122);
+    height: calc(var(--s) * 24);
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-size: calc(var(--s) * 13);
+}
+
+.roehre.bild .roehre-tasten {
+    position: absolute;
+    z-index: 1;
+    left: calc(var(--s) * 792);
+    bottom: calc(var(--s) * 77);
+    width: calc(var(--s) * 283);
+    height: calc(var(--s) * 28);
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+}
+
+.roehre.bild .roehre-tasten button {
+    position: static;
+    width: calc(var(--s) * 48);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--s) * 4);
+    background: none;
+    box-shadow: none;
+    font-size: clamp(9.5px, var(--s) * 10, 15px);
+    line-height: 1;
+    white-space: nowrap;
+}
+.roehre.bild .roehre-tasten button:hover:not(:disabled) { background: rgba(255, 250, 230, .3); }
+.roehre.bild .roehre-tasten button:active:not(:disabled),
+.roehre.bild .roehre-tasten button[aria-pressed="true"] {
+    background: rgba(74, 64, 36, .2);
+    box-shadow: inset 0 2px 4px rgba(50, 42, 20, .55);
+}
+
+/* Die Leuchte brennt im Bild immer; ausgeschaltet deckt sie dieser Punkt ab. */
+.roehre-lampe { display: none; }
+.roehre.bild.aus .roehre-lampe {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    left: calc(var(--s) * 1101.5);
+    bottom: calc(var(--s) * 86);
+    width: calc(var(--s) * 11);
+    height: calc(var(--s) * 11);
+    border-radius: 50%;
+    background: #3d4a2c;
+}
+
+/* Flimmern der Röhre: höchstens 1,5 % */
+@media (prefers-reduced-motion: no-preference) {
+    .roehre.gruen:not(.aus) .roehre-glas::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: #000;
+        opacity: 0;
+        animation: roehre-flimmern 1.1s steps(1) infinite;
+    }
+}
+@keyframes roehre-flimmern {
+    0%, 100% { opacity: .004; }
+    14% { opacity: .013; }
+    31% { opacity: .002; }
+    47% { opacity: .015; }
+    62% { opacity: .006; }
+    81% { opacity: .011; }
+}

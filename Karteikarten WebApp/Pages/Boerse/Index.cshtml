@@ -4,12 +4,26 @@
 <link rel="stylesheet" href="~/css/roehrenmonitor.css" asp-append-version="true" />
 @* Das Spiel steckt in einem alten Röhrenmonitor, der auf dem karierten Seitengrund steht. Die Tasten bedient js/roehrenmonitor.js. *@
 <div class="container-fluid px-1 px-md-3 my-2">
+    @* Schritte 2, 3 und 8 des Röhrenbilds: Farbe wird zu Leuchtdichte in Grün, dazu Phosphorblüte und Helligkeitsausgleich. *@
+    <svg width="0" height="0" class="position-absolute" aria-hidden="true" focusable="false">
+        <filter id="phosphor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values=".2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  .2126 .7152 .0722 0 0  0 0 0 1 0" />
+            <feComponentTransfer result="bild">
+                <feFuncR type="table" tableValues="0 .03 .08 .13 .19 .5" />
+                <feFuncG type="table" tableValues=".059 .24 .55 .8 .97 1" />
+                <feFuncB type="table" tableValues="0 .03 .08 .13 .19 .5" />
+            </feComponentTransfer>
+            <feGaussianBlur stdDeviation="1.1" result="schein" />
+            <feComposite in="bild" in2="schein" operator="arithmetic" k1="0" k2="1" k3=".3" k4="0" />
+        </filter>
+    </svg>
     <div class="roehre" id="roehre">
         <div class="roehre-ruecken" aria-hidden="true"></div>
         <div class="roehre-gehaeuse">
             <div class="roehre-blende">
                 <div class="roehre-schirm">
                     <iframe id="boerse-rahmen" class="boerse-rahmen" src="~/boerse/spiel/index.html" title="Börsenspiel" allow="fullscreen" allowfullscreen></iframe>
+                    <canvas class="roehre-schleier" id="roehre-schleier" aria-hidden="true"></canvas>
                     <div class="roehre-glas" aria-hidden="true"></div>
                     <div class="roehre-aus" id="roehre-aus" aria-hidden="true"><i></i></div>
                 </div>
@@ -17,18 +31,17 @@
             <div class="roehre-leiste">
                 <span class="roehre-schild" aria-hidden="true">BlueprintHub</span>
                 <div class="roehre-tasten" role="group" aria-label="Tasten des Monitors">
+                    <button type="button" data-taste="gruen" aria-pressed="true" title="Grüner Bildschirm mit alter Computerschrift. Aus: normale Farben und Schrift.">Grün</button>
                     <button type="button" data-taste="zeilen" aria-pressed="true" title="Feine Bildzeilen wie bei einer Bildröhre">Zeilen</button>
-                    <button type="button" data-taste="dunkler" title="Bild dunkler">Dunkler</button>
-                    <button type="button" data-taste="heller" title="Bild heller">Heller</button>
+                    <button type="button" data-taste="hell" title="Helligkeit: jeder Druck eine Stufe dunkler, danach wieder ganz hell">Hell</button>
                     <button type="button" data-taste="vollbild" title="Das Spiel ohne Monitor auf dem ganzen Bildschirm">Vollbild</button>
                     <button type="button" data-taste="netz" class="roehre-netz" aria-pressed="true" title="Monitor aus- und einschalten. Das Spiel läuft weiter."><i aria-hidden="true"></i>Ein/Aus</button>
                 </div>
+                <span class="roehre-lampe" aria-hidden="true"></span>
             </div>
         </div>
         <div class="roehre-fuss" aria-hidden="true"></div>
     </div>
+    <script src="~/js/roehrenmonitor.js" asp-append-version="true"></script>
     <p class="text-muted small mt-2 mb-0">Spielgeld, echte Kurse von Yahoo Finance (teils ca. 15 Minuten verzögert). Keine Anlageberatung.</p>
 </div>
-@section Scripts {
-    <script src="~/js/roehrenmonitor.js" asp-append-version="true"></script>
-}

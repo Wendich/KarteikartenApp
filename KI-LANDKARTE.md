@@ -823,7 +823,9 @@ deployen, dann mergen.
 - Speicher: Tabelle `BoersenDepots` (UserId, Daten = JSON, Geaendert); Konto löschen entfernt sie (`VergessenAsync` + DELETE).
 - Schnittstelle `/boerse/api/*` in `Program.cs` (Ratenbegrenzung „boerse“, POST nur als JSON). Test: `Tests/boerse.browser.cjs`
 - `index.html` des Spiels wird über `BoersenSeite.cs` mit `?v=<hash>` an js/css ausgeliefert (Cloudflare-Zwischenspeicher).
-- Röhrenmonitor um das Spiel: `Pages/Boerse/Index.cshtml`, `wwwroot/css/roehrenmonitor.css`, `wwwroot/js/roehrenmonitor.js` (Tasten Zeilen, Dunkler, Heller, Vollbild, Ein/Aus).
+- Röhrenmonitor um das Spiel: `Pages/Boerse/Index.cshtml`, `wwwroot/css/roehrenmonitor.css`, `wwwroot/js/roehrenmonitor.js` (Tasten Grün, Zeilen, Hell, Vollbild, Ein/Aus).
+  Ab 1000 px Breite der freigestellte Monitor `wwwroot/images/roehrenmonitor.webp`, darunter die gezeichnete Fassung. Grün = SVG-Filter `#phosphor` + `boerse/spiel/roehre.css`
+  (Schrift PxPlus IBM VGA 8x16, CC BY-SA 4.0, fest 16 px); Wölbung, Zeilen und Vignette zeichnet ein WebGL-Schleier. Der Inhalt selbst wird **nicht** verbogen, sonst träfen Klicks daneben.
 - Reiter „Depot“: `wwwroot/boerse/spiel/depot.js` (`renderOverview`; wird **vor** `app.js` geladen, seit 27.12.2026): Gesamtwert mit Kurve je Zeitraum, Rechnung
   „So setzt es sich zusammen“, Depot-Karte (Kacheln, Fläche = Wert), Positionen (sortieren, filtern, Fonds als Marke), Fonds. Merkt sich die Auswahl in localStorage `boerse-depot-*`.
 - Reiterleiste: Gruppen `data-gruppe` oben, ihre Reiter in `[data-teil]` darunter (`index.html`, `app.js` → `reiterZeigen`). Ein neuer Reiter gehört in eine Gruppe.

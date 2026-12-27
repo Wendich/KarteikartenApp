@@ -293,6 +293,8 @@ function lineChart(el, pts, opt = {}) {
   el.innerHTML = '';
   if (!pts || pts.length < 2) { el.innerHTML = `<div class="nodata">${opt.empty || 'Noch keine Daten'}</div>`; return; }
   const W = el.clientWidth || 600, H = el.clientHeight || 260;
+  // Im Röhrenmonitor (roehre.css) ist auch die Achse in der 16er Bitmapschrift.
+  const wurzel = document.documentElement.classList, fs = wurzel.contains('roehre') && !wurzel.contains('vollbild') && window.innerWidth >= 900 ? 16 : 11;
   const padL = 8, padT = 12, padB = 24;
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   let lo = Math.min(...ys), hi = Math.max(...ys);
@@ -303,7 +305,7 @@ function lineChart(el, pts, opt = {}) {
   const span = (hi - lo) || span0; lo -= span * 0.06; hi += span * 0.06;
   const yd = Math.max(0, Math.min(4, Math.ceil(-Math.log10((hi - lo) / 4)) + 1));
   const fy = v => opt.fmtY ? opt.fmtY(v, yd) : nf(yd, yd).format(v);
-  const padR = Math.max(58, Math.max(fy(lo).length, fy(hi).length) * 6.6 + 14);
+  const padR = Math.max(58, Math.max(fy(lo).length, fy(hi).length) * fs * 0.6 + 14);
   const x0 = xs[0], x1 = xs[xs.length - 1];
   // gleichmäßige Abstände nach Index (vermeidet Lücken über Nacht/Wochenende)
   const X = i => padL + (i / (pts.length - 1)) * (W - padL - padR);
@@ -319,7 +321,7 @@ function lineChart(el, pts, opt = {}) {
   for (let i = 0; i <= 4; i++) {
     const v = lo + (hi - lo) * i / 4, y = Y(v);
     grid += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="1"/>`;
-    grid += `<text x="${W - padR + 6}" y="${y + 4}" fill="var(--muted)" font-size="11">${fy(v)}</text>`;
+    grid += `<text x="${W - padR + 6}" y="${y + 4}" fill="var(--muted)" font-size="${fs}">${fy(v)}</text>`;
   }
   const span_s = x1 - x0;
   const fmtX = t => {
@@ -333,15 +335,15 @@ function lineChart(el, pts, opt = {}) {
     const idx = Math.round(i * (pts.length - 1) / 4);
     if (seen.has(idx) || (pts.length < 5 && i > 0 && i < 4)) continue; seen.add(idx);
     const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle';
-    grid += `<text x="${X(idx)}" y="${H - 6}" fill="var(--muted)" font-size="11" text-anchor="${anchor}">${fmtX(xs[idx])}</text>`;
+    grid += `<text x="${X(idx)}" y="${H - 6}" fill="var(--muted)" font-size="${fs}" text-anchor="${anchor}">${fmtX(xs[idx])}</text>`;
   }
   let lv = '';
   for (const l of levels) {
     const y = Y(l.value);
     lv += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="${l.color}" stroke-dasharray="${l.dash || '6 4'}" stroke-width="1.3"/>`;
-    if (l.label !== 'Vortag') lv += `<rect x="${W - padR + 2}" y="${y - 9}" width="${padR - 4}" height="18" rx="4" fill="${l.color}"/><text x="${W - padR + 6}" y="${y + 4}" fill="#0d1117" font-size="11" font-weight="700">${nf(2, pdig(l.value)).format(l.value)}</text>`;
+    if (l.label !== 'Vortag') lv += `<rect x="${W - padR + 2}" y="${y - 9}" width="${padR - 4}" height="18" rx="4" fill="${l.color}"/><text x="${W - padR + 6}" y="${y + 4}" fill="#0d1117" font-size="${fs}" font-weight="700">${nf(2, pdig(l.value)).format(l.value)}</text>`;
   }
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+  el.innerHTML = `<svg class="linie" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     ${grid}<path d="${area}" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>${lv}
     <line class="cx" y1="${padT}" y2="${H - padB}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>

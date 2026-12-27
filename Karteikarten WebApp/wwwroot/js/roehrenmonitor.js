@@ -1,6 +1,9 @@
 'use strict';
-/* Tasten des Röhrenmonitors um das Börsenspiel (Pages/Boerse/Index.cshtml, css/roehrenmonitor.css).
-   Helligkeit und Zeilen merkt sich der Browser. Ausgeschaltet bleibt der Monitor nur bis zum nächsten Öffnen der Seite. */
+/* Röhrenmonitor um das Börsenspiel (Pages/Boerse/Index.cshtml, css/roehrenmonitor.css).
+
+   Grün, Zeilen und Helligkeit merkt sich der Browser. Ausgeschaltet bleibt der Monitor nur bis zum nächsten Öffnen der Seite.
+   Wölbung, Bildzeilen, Vignette und Röhrenkante rechnet ein Shader in einen durchsichtigen schwarzen Schleier über dem Spiel.
+   Das Spiel darunter wird nicht verbogen: Der Browser rechnet Klicks nicht mit um, am Rand träfe man sonst bis zu 35 Punkte daneben. */
 (() => {
   const roehre = document.getElementById('roehre'), rahmen = document.getElementById('boerse-rahmen');
   if (!roehre || !rahmen) return;
@@ -10,31 +13,118 @@
 
   const DUNKELSTE = 4;                       // Stufen zu je 14 %, das Bild bleibt also immer lesbar
   let dunkel = Math.min(DUNKELSTE, Math.max(0, Math.round(+lesen('dunkel', 0)) || 0));
-  let zeilen = lesen('zeilen', '1') === '1', an = true;
+  let zeilen = lesen('zeilen', '1') === '1', gruen = lesen('gruen', '1') === '1', an = true;
 
+  /* ───────── Schleier ───────── */
+  const WERTE = { woelbung: 4.0, zeilenTiefe: 0.28, zeilenAbstand: 3.0, vignette: 0.30, kante: 400.0 };
+  const leinwand = document.getElementById('roehre-schleier');
+  const schleier = (() => {
+    const gl = leinwand.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!gl) return null;
+    const VS = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2(p.x, -p.y) * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
+    const FS = `precision highp float;
+      varying vec2 uv;
+      uniform vec2 groesse;
+      uniform float woelbung, tiefe, abstand, vignette, kante;
+      void main() {
+        vec2 q = uv * 2.0 - 1.0;
+        vec2 off = abs(q.yx) / woelbung;
+        q += q * off * off;
+        q = q * 0.5 + 0.5;
+        float zeile = 1.0 - tiefe * (0.5 + 0.5 * sin(q.y * groesse.y * 6.2831853 / abstand));
+        vec2 v = q * (1.0 - q.yx);
+        // Nie unter 45 %: In den Ecken stehen Knöpfe, ungebremst blieben dort nur 7 % Helligkeit.
+        float rand = mix(0.45, 1.0, pow(clamp(v.x * v.y * 15.0, 0.0, 1.0), vignette));
+        vec2 k = clamp(min(q, 1.0 - q) * kante, 0.0, 1.0);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - zeile * rand * k.x * k.y);
+      }`;
+    let ort = null;
+    function bauen() {
+      const pr = gl.createProgram();
+      for (const [art, text] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+        const s = gl.createShader(art); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(pr, s);
+      }
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const p = gl.getAttribLocation(pr, 'p');
+      gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+      ort = Object.fromEntries(['groesse', 'woelbung', 'tiefe', 'abstand', 'vignette', 'kante'].map(n => [n, gl.getUniformLocation(pr, n)]));
+      return true;
+    }
+    if (!bauen()) return null;
+    leinwand.addEventListener('webglcontextlost', e => e.preventDefault());
+    leinwand.addEventListener('webglcontextrestored', () => { if (bauen()) schleierMalen(); });
+    return { gl, get ort() { return ort; } };
+  })();
+  // Gemalt wird nur bei neuer Größe oder Taste, nicht laufend: Das Bild steht, also braucht es keine Rechenzeit.
+  function schleierMalen() {
+    if (!schleier) return;
+    const { gl, ort } = schleier, dichte = window.devicePixelRatio || 1;
+    const B = Math.round(leinwand.clientWidth * dichte), H = Math.round(leinwand.clientHeight * dichte);
+    if (!B || !H || gl.isContextLost()) return;
+    if (leinwand.width !== B) leinwand.width = B;
+    if (leinwand.height !== H) leinwand.height = H;
+    gl.viewport(0, 0, B, H);
+    gl.uniform2f(ort.groesse, B, H);
+    // In der schmalen Fassung reicht das Spiel bis in die Ecken, dort bleibt der Schirm flach.
+    gl.uniform1f(ort.woelbung, roehre.classList.contains('bild') ? WERTE.woelbung : 1000);
+    gl.uniform1f(ort.tiefe, zeilen ? WERTE.zeilenTiefe : 0);
+    gl.uniform1f(ort.abstand, WERTE.zeilenAbstand * Math.max(1, Math.round(dichte)));
+    gl.uniform1f(ort.vignette, WERTE.vignette);
+    gl.uniform1f(ort.kante, WERTE.kante);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  roehre.classList.toggle('ohne-gl', !schleier);
+
+  /* ───────── Größe ───────── */
+  function messen() {
+    const b = roehre.clientWidth;
+    roehre.style.setProperty('--s', (b / 1196).toFixed(4) + 'px');   // 1196 = Breite von images/roehrenmonitor.webp
+    roehre.classList.toggle('bild', b >= 1000);                      // darunter wären die Tasten im Bild zu klein
+    schleierMalen();
+  }
+
+  /* ───────── Tasten ───────── */
+  function spielFaerben() {
+    let d = null;
+    try { d = rahmen.contentDocument; } catch { /* fremde Seite */ }
+    if (!d?.documentElement) return;
+    const alle = [d, d.querySelector('#v-tief iframe')?.contentDocument].filter(Boolean);
+    for (const x of alle) {
+      if (x.documentElement.classList.contains('roehre') === gruen) continue;
+      x.documentElement.classList.toggle('roehre', gruen);
+      x.defaultView?.dispatchEvent(new Event('resize'));             // Kurven passen ihre Achsen an
+    }
+  }
   function zeigen() {
     roehre.style.setProperty('--abdunkeln', String(dunkel * 0.14));
     roehre.classList.toggle('zeilen', zeilen);
+    roehre.classList.toggle('gruen', gruen);
     roehre.classList.toggle('aus', !an);
+    taste('gruen').setAttribute('aria-pressed', String(gruen));
     taste('zeilen').setAttribute('aria-pressed', String(zeilen));
     taste('netz').setAttribute('aria-pressed', String(an));
-    for (const n of ['zeilen', 'vollbild']) taste(n).disabled = !an;
-    taste('dunkler').disabled = !an || dunkel === DUNKELSTE;
-    taste('heller').disabled = !an || dunkel === 0;
+    taste('hell').setAttribute('aria-label', `Helligkeit ${100 - dunkel * 14} %`);
+    for (const n of ['gruen', 'zeilen', 'hell', 'vollbild']) taste(n).disabled = !an;
   }
   function schalten() {
     an = !an;
     roehre.classList.toggle('an', an);       // Einblenden nur nach dem Einschalten, nicht beim Laden der Seite
     zeigen();
   }
-  const heller = d => { dunkel = Math.min(DUNKELSTE, Math.max(0, dunkel + d)); merken('dunkel', dunkel); zeigen(); };
 
-  taste('zeilen').onclick = () => { zeilen = !zeilen; merken('zeilen', zeilen ? 1 : 0); zeigen(); };
-  taste('dunkler').onclick = () => heller(1);
-  taste('heller').onclick = () => heller(-1);
+  taste('gruen').onclick = () => { gruen = !gruen; merken('gruen', gruen ? 1 : 0); zeigen(); spielFaerben(); };
+  taste('zeilen').onclick = () => { zeilen = !zeilen; merken('zeilen', zeilen ? 1 : 0); zeigen(); schleierMalen(); };
+  taste('hell').onclick = () => { dunkel = (dunkel + 1) % (DUNKELSTE + 1); merken('dunkel', dunkel); zeigen(); };
   taste('netz').onclick = schalten;
   document.getElementById('roehre-aus').onclick = schalten;
   // Den eigenen Knopf des Spiels drücken: Der kennt auch den Ersatz für Browser ohne Vollbild.
   taste('vollbild').onclick = () => rahmen.contentDocument?.getElementById('btnVollbild')?.click();
+  rahmen.addEventListener('load', spielFaerben);
   zeigen();
+  messen();
+  new ResizeObserver(messen).observe(roehre);
 })();
