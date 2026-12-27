@@ -133,6 +133,7 @@ const eingeben = (text, vorgabe = '') => rueckfrage(text, String(vorgabe ?? ''))
 /* ───────── Zustand ───────── */
 let S = null;
 let view = TIEF ? 'training' : localStorage.getItem('boerse-view') || 'overview';
+if (view === 'agent') view = 'fonds';
 if (view === 'trainer2') view = 'tief';   // so hieß der Reiter bis zum 26.12.2026
 let histDays = 0;
 const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
@@ -202,6 +203,7 @@ function pnlErklaerung() {
 function setView(v) {
   // Im Rahmen gibt es nur das Training; alles andere öffnet die Hauptseite – mit frischem Stand.
   if (TIEF && v !== 'training') { window.parent.refresh(); window.parent.setView(v); return; }
+  if (v === 'agent') v = 'fonds';   // den Reiter „KI-Agent“ gibt es seit dem 27.12.2026 nicht mehr
   const wechsel = v !== view;
   if (wechsel) scrollPos[view] = window.scrollY;
   view = v; if (!TIEF) localStorage.setItem('boerse-view', v);
@@ -222,7 +224,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', marathon: 'Marathon', agent: 'KI-Agent', rank: 'Rangliste',
+const VIEW_NAME = { overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', marathon: 'Marathon', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -258,12 +260,12 @@ function renderView() {
   else if (view === 'watch') renderWatch();
   else if (view === 'tx') renderTx();
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
-  if (window.agentAnzeigen) window.agentAnzeigen(view);     // Reiter KI-Agent (agent.js)
+  if (window.agentAnzeigen) window.agentAnzeigen(view);     // Agenten unter „Eigene Fonds“ (agent.js)
   if (window.marathonAnzeigen) window.marathonAnzeigen(view); // Reiter Marathon (marathon.js)
   if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Reiter Tiefentraining (tief.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauftraining (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
-  if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter Auto-Sätze (autosaetze.js)
+  if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter „Auf Zeitspanne prüfen“ (autosaetze.js)
 }
 
 /* ───────── Chart (SVG) ───────── */

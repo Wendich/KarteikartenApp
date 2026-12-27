@@ -142,25 +142,33 @@ internal static class BoersenTief
     ///
     /// <para>Zu jedem feineren Raster läuft eine Kontrolle mit normalem Raster und anderem Seed. Ohne sie wäre der Versuch
     /// wertlos: Nachgerechnet werden nur schlechte Ergebnisse, und die sehen beim zweiten Mal schon durch Zufall besser aus.</para>
+    ///
+    /// <para>„beides“ rechnet dazu jede Aktie einmal kurz und einmal lang, mit demselben Seed.</para>
     /// </summary>
     private static async Task<object> MarathonAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
         var aus = new List<object>();
         var seed = int.Parse(d["seed"]!.GetValue<string>());
-        async Task<double> Rechnen(string versuch, double weite, int samen)
+        var laenge = (string)d["laenge"]!;
+        // „Lang“ ist, was die beiden Trainings früher bzw. von Hand rechnen: 800 Runden beim Kaufen, 3000 in der Tiefe.
+        double lang = Wahl(800, 3000), kurz = laenge == "lang" ? lang : 40;
+        async Task<double> Rechnen(string versuch, double weite, int samen, double runden)
         {
             var x = (JsonObject)d.DeepClone();
-            (x["rasterWeite"], x["seed"]) = (weite, samen.ToString());
+            (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
             var uhr = Stopwatch.StartNew();
             var z = BoersenSpiel.ZeileLesen(await s.TrainingAutomatikAsync(nutzer, x), (string)d["symbol"]!, "", 0);
             aus.Add(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) } });
             return z.Unterschied;
         }
-        if (await Rechnen("normal", 1, seed) > 0) return aus;
+        var erster = await Rechnen("normal", 1, seed, kurz);
+        // Bei jeder Aktie, nicht nur nach einem Minus: Sonst wäre es kein fairer Vergleich mit dem kurzen Lauf.
+        if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
+        if (erster > 0 || !d["nachversuche"]!.GetValue<bool>()) return aus;
         for (var i = 0; i < FeinereWeiten.Length; i++)
         {
-            await Rechnen("fein", FeinereWeiten[i], seed);
-            await Rechnen("kontrolle", 1, seed + 1000 * (i + 1));
+            await Rechnen("fein", FeinereWeiten[i], seed, kurz);
+            await Rechnen("kontrolle", 1, seed + 1000 * (i + 1), kurz);
         }
         return aus;
     }

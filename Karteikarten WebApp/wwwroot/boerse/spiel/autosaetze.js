@@ -1,5 +1,7 @@
 'use strict';
-/* Börsenspiel – Reiter „Auto-Sätze“: Sätze für den KI-Agenten erzeugen lassen.
+/* Börsenspiel – Reiter „Auf Zeitspanne prüfen“ (früher „Auto-Sätze“): eine Aktie oder ein ganzes Paket über eine
+   Zeitspanne durchspielen und dabei Sätze für den KI-Agenten erzeugen lassen. Jeder Verlauf (Kauf- und Tiefentraining,
+   Index-Reihe, Marathon, eigene Fonds) übergibt per Knopf an window.zeitspannePruefen. Ein Paket läuft Aktie für Aktie.
 
    Du sagst Wertpapier, Zeitraum, Takt und wie viel Geld eine Stufe bekommt. Der Server
    (Services/Boerse/BoersenSpielMischer.cs, Betriebsart „mix“) probiert daraufhin *vollständige
@@ -19,9 +21,10 @@
    gesehen hat.
 
    Nutzt die Hilfen aus app.js ($, $$, esc, api, money, parseNum, toast, refresh, setView, base,
-   cs, nf, dt, S) und window.probelaufFuellen aus agent.js. */
+   cs, nf, dt, S). */
 (() => {
-  const A = { symbol: null, name: null, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
+  const PAKET_MAX = 20;
+  const A = { papiere: [], ergebnisse: [], halt: false, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
     vonDatum: '', bisDatum: '',
     // Takt eines übernommenen Fonds, den die feste Liste nicht hat (z. B. „4d“ oder „7h“) – bekommt
@@ -31,8 +34,8 @@
   const alsDatum = ts => !(ts > 0) ? '' : new Date(ts * 1000).toISOString().slice(0, 10);
   const eigenerZeitraum = () => !!(A.vonDatum && A.bisDatum);
 
-  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [2, 'Letzte 2 Jahre'],
-    [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
+  const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'], [2, 'Letzte 2 Jahre'],
+    [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre'], [10, 'Letzte 10 Jahre']];
   // Sechs Takte waren es bis zum 25.12.2026; es fehlten die, die das Kauftraining längst
   // kennt. Die halben Stunden (30m, 90m, …) stehen bewusst NICHT hier: Sie entstehen aus
   // 15-Minuten-Kerzen, und die gibt es nur für die letzten knapp zwei Monate – für einen Satz,
@@ -65,26 +68,28 @@
     ziel.dataset.fertig = '1';
     ziel.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>Auto-Sätze</h2>
-        <span class="muted">Sätze für den KI-Agenten suchen lassen – <b>abgeschritten, nicht geraten</b></span></div>
+      <div class="panel-head"><h2>Auf Zeitspanne prüfen</h2>
+        <span class="muted">Eine Aktie oder ein ganzes Paket</span></div>
+      <p style="margin:0 0 10px">Aktien kommen aus der Suche oder mit dem Knopf <b>„Auf Zeitspanne prüfen“</b> aus jedem Verlauf hierher.
+        Für jede sucht das Programm in den ersten zwei Dritteln der Zeitspanne den besten Handelsplan und prüft ihn am letzten Drittel.
+        Das ist eine eigene Suche: Die Einstellungen aus dem Training werden nicht übernommen, nur Aktien, Takt und Zeitspanne.</p>
+      <details style="margin:0 0 14px"><summary class="muted">Was wird dabei ausprobiert?</summary>
       <p class="muted" style="margin:0 0 14px">Der Agent handelt nach Sätzen, die du schreibst. Hier schreibt
         sie das Programm: Es spielt <b>vollständige Pläne</b> auf alten Kursen durch – Gewinnziel,
         Verlustgrenze, Nachkauf-Abstand, woran der Nachkauf gemessen wird, fester Nachkauf oder Anteil des
         Bestands, Schnellverkauf nach einem Anstieg, Stufenzahl und Verkaufsanteil, alles kreuzweise
         miteinander. Die Werte werden dabei in <b>festen Schrittweiten</b> abgeschritten; wie eng, bestimmst
-        du unten. Heraus kommen drei fertige Vorlagen mit ausgeschriebenen Sätzen.</p>
+        du unten. Heraus kommen drei fertige Vorlagen mit ausgeschriebenen Sätzen.</p></details>
 
       <form id="asForm" autocomplete="off" onsubmit="return false">
-        <label class="field"><span>1. Wertpapier</span>
+        <label class="field"><span>1. Wertpapiere</span>
           <div class="search-box">
             <input id="asSuche" type="search" placeholder="Wertpapier oder eigener Fonds – Name, Kürzel, ISIN oder Fondsnummer" autocomplete="off">
             <div class="search-results" id="asTreffer"></div>
           </div>
           <small class="hint">Deine <b>eigenen Fonds</b> findest du hier ebenfalls – nach Name, Fondsnummer
-            oder einem ihrer Wertpapiere. Weil Auto-Sätze die Kurse <i>eines</i> Papiers lesen, klappt ein
-            Fonds zu seinen Wertpapieren auf; welches du davon wählst, bringt Takt und genauen Zeitraum des
-            Fonds mit.</small>
-          <small class="hint" id="asGewaehlt">Noch nichts gewählt</small></label>
+            oder einem ihrer Wertpapiere. Sie bringen Takt und genauen Zeitraum des Fonds mit. Bis zu ${PAKET_MAX} Aktien sind möglich.</small></label>
+        <div id="asGewaehlt" class="chips links" style="margin:-6px 0 14px"></div>
 
         <label class="field"><span>2. Welcher Zeitraum soll durchgespielt werden?</span>
           <div class="chips links" id="asJahre">${JAHRE.map(([j, n]) =>
@@ -122,9 +127,11 @@
               gewähltes feineres wird nur genommen, solange es nicht ausufert.</small></label>
         </div>
 
-        <div class="btns"><button class="btn big" id="asStart">Sätze erzeugen</button></div>
+        <div class="btns"><button class="btn big" id="asStart">Prüfen</button>
+          <button type="button" class="btn ghost" id="asHalt" hidden>Anhalten</button></div>
       </form>
     </div>
+    <div id="asPaket"></div>
     <div id="asErgebnis"></div>`;
 
     waehlen();
@@ -135,16 +142,15 @@
       const q = e.target.value.trim();
       if (!q) { $('#asTreffer').innerHTML = ''; return; }
       // Die eigenen Fonds stecken schon im geladenen Spielstand – sofort da, ohne Anfrage.
-      // Anders als im Kauftraining wird hier ein EINZELNES Wertpapier gebraucht: Auto-Sätze
-      // lesen die Kurse eines Papiers und schlagen Sätze dafür vor. Ein Fonds mit mehreren
-      // Papieren klappt deshalb zu seinen Papieren auf, statt sich als Ganzes wählen zu lassen –
-      // und jedes davon bringt den Takt und den genauen Zeitraum des Fonds mit.
+      // Ein Fonds steht als Ganzes da und darunter mit jedem seiner Papiere.
       const eigene = (window.fondsTreffer ? window.fondsTreffer(q) : []).flatMap(f =>
-        (f.papiere || []).map(pp => `<div class="sr" data-s="${esc(pp.symbol)}" data-n="${esc(pp.name || pp.symbol)}"
+        ((f.papiere || []).length > 1 ? [`<div class="sr" data-s="*" data-fonds="${esc(f.id)}"><div><div class="n">${esc(f.name)}</div>
+            <div class="muted">alle ${f.papiere.length} Wertpapiere · Takt ${esc(f.taktName || f.takt)}</div></div>
+            <div class="m">Eigener Fonds<br>als Paket</div></div>`] : []).concat((f.papiere || []).map(pp => `<div class="sr" data-s="${esc(pp.symbol)}" data-n="${esc(pp.name || pp.symbol)}"
             data-fonds="${esc(f.id)}"><div>
             <div class="n">${esc(pp.name || pp.symbol)}</div>
             <div class="muted">aus „${esc(f.name)}“ · Takt ${esc(f.taktName || f.takt)}</div></div>
-            <div class="m">Eigener Fonds<br>mit Zeitraum</div></div>`)).join('');
+            <div class="m">Eigener Fonds<br>mit Zeitraum</div></div>`))).join('');
       if (eigene) $('#asTreffer').innerHTML = eigene;
       const verdrahten = () => {
         $$('#asTreffer .sr[data-s]').forEach(el => el.onclick = () => {
@@ -153,15 +159,16 @@
           const f = el.dataset.fonds ? (S?.fonds || []).find(x => String(x.id) === el.dataset.fonds) : null;
           $('#asTreffer').innerHTML = ''; $('#asSuche').value = '';
           if (f) {
-            // Derselbe Weg wie der Knopf „Zu den Auto-Sätzen“ im Fonds – ein Eingang, eine Regel.
-            window.autoSaetzeFuellen({
-              symbol: el.dataset.s, name: el.dataset.n,
+            // Derselbe Weg wie der Knopf im Fonds – ein Eingang, eine Regel.
+            window.zeitspannePruefen({
+              papiere: el.dataset.s === '*' ? f.papiere : [{ symbol: el.dataset.s, name: el.dataset.n }],
               jahre: A.jahre, takt: f.takt, taktName: f.taktName, von: f.von, bis: f.bis,
               woher: `aus deinem Fonds „${f.name}“`,
             });
             return;
           }
-          A.symbol = el.dataset.s; A.name = el.dataset.n;
+          if (A.papiere.length >= PAKET_MAX) { toast('Das Paket ist voll', `Höchstens ${PAKET_MAX} Aktien`, 'err'); return; }
+          if (!A.papiere.some(x => x.symbol === el.dataset.s)) A.papiere.push({ symbol: el.dataset.s, name: el.dataset.n });
           waehlen();
         });
       };
@@ -196,12 +203,19 @@
     };
     $('#asRaster').onchange = () => { A.raster = $('#asRaster').value; };
     $('#asStart').onclick = starten;
+    $('#asHalt').onclick = () => { A.halt = true; $('#asHalt').disabled = true; };
   }
 
   function waehlen() {
-    $('#asGewaehlt').textContent = A.symbol
-      ? `Gewählt: ${A.name} (${A.symbol})`
-      : 'Noch nichts gewählt – oben suchen';
+    $('#asGewaehlt').innerHTML = A.papiere.length
+      ? A.papiere.map((x, i) => `<button type="button" class="chip on" data-as-weg="${i}" title="Entfernen">${esc(x.name || x.symbol)} ✕</button>`).join('')
+        + (A.papiere.length > 1 ? '<button type="button" class="chip" data-as-weg="alle">Alle entfernen</button>' : '')
+      : '<small class="hint">Noch nichts gewählt</small>';
+    $$('#asGewaehlt [data-as-weg]').forEach(b => b.onclick = () => {
+      if (b.dataset.asWeg === 'alle') A.papiere = []; else A.papiere.splice(+b.dataset.asWeg, 1);
+      waehlen();
+    });
+    if (!A.laeuft) $('#asStart').textContent = A.papiere.length > 1 ? `${A.papiere.length} Aktien prüfen` : 'Prüfen';
     $$('#asJahre .chip').forEach(b =>
       b.classList.toggle('on', !eigenerZeitraum() && +b.dataset.j === A.jahre));
     if ($('#asZeitraumInfo')) {
@@ -234,31 +248,64 @@
 
   async function starten() {
     if (A.laeuft) return;
-    if (!A.symbol) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
+    if (!A.papiere.length) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
     const einsatz = parseNum($('#asEinsatz').value);
     if (!(einsatz >= 1)) { toast('Einsatz je Stufe fehlt', 'Mindestens 1', 'err'); return; }
-    A.laeuft = true;
+    const papiere = A.papiere.slice();
+    const paket = papiere.length > 1;
+    // Einmal festhalten: Wer während eines langen Pakets am Formular dreht, soll keine gemischten Ergebnisse bekommen.
+    const auftrag = {
+      art: 'mix', jahre: A.jahre, takt: A.takt,
+      vonDatum: eigenerZeitraum() ? A.vonDatum : null,
+      bisDatum: eigenerZeitraum() ? A.bisDatum : null,
+      amount: einsatz, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
+    };
+    A.laeuft = true; A.halt = false; A.ergebnisse = [];
     $('#asStart').disabled = true;
-    $('#asErgebnis').innerHTML = `<div class="panel"><p class="muted">Es werden zehntausende bis Millionen
-      vollständige Pläne durchgespielt, jeder einmal über den ganzen Lernteil und einmal über jedes seiner
-      drei Drittel. Auf 16 Kernen dauert das ein bis sechs Sekunden.</p></div>`;
+    $('#asHalt').hidden = !paket; $('#asHalt').disabled = false;
+    $('#asPaket').innerHTML = '';
+    $('#asErgebnis').innerHTML = paket ? '' : `<div class="panel"><p class="muted">Rechnet … Das dauert meist ein bis sechs Sekunden.</p></div>`;
     try {
-      const r = await api.post('/api/agent/antrainieren', {
-        symbol: A.symbol, art: 'mix',
-        jahre: A.jahre, takt: A.takt,
-        vonDatum: eigenerZeitraum() ? A.vonDatum : null,
-        bisDatum: eigenerZeitraum() ? A.bisDatum : null,
-        amount: einsatz, maxSteps: 4, verkaufAnteil: 100,
-        raster: A.raster || null,
-      });
-      A.ergebnis = r;
-      zeigen(r);
-    } catch (e) {
-      $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+      for (const p of papiere) {
+        if (A.halt) break;
+        if (paket) paketZeigen(papiere, p);
+        try {
+          const r = await api.post('/api/agent/antrainieren', { ...auftrag, symbol: p.symbol });
+          A.ergebnisse.push({ ...p, r });
+          if (!paket) { A.ergebnis = r; zeigen(r); }
+        } catch (e) {
+          A.ergebnisse.push({ ...p, fehler: e.message });
+          if (!paket) $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.message)}</p></div>`;
+        }
+      }
+      if (paket) paketZeigen(papiere, null);
     } finally {
       A.laeuft = false;
-      $('#asStart').disabled = false;
+      $('#asStart').disabled = false; $('#asHalt').hidden = true;
+      waehlen();
     }
+  }
+
+  /* Das Paket: eine Zeile je Aktie und der Durchschnitt. Gezählt wird nur der Prüfteil des empfohlenen Plans. */
+  function paketZeigen(papiere, gerade) {
+    const gut = A.ergebnisse.filter(x => x.r?.ergebnis?.empfohlen);
+    const plan = x => x.r.ergebnis.empfohlen.pruefErtrag, halten = x => x.r.haltenPruef;
+    const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
+    const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
+    $('#asPaket').innerHTML = `<div class="panel">
+      <div class="panel-head"><h2>Ergebnis des Pakets</h2><span class="muted">${gerade
+        ? `rechnet ${esc(gerade.name || gerade.symbol)} · ${A.ergebnisse.length} von ${papiere.length} fertig`
+        : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}</span></div>
+      <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
+          <th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
+        ${A.ergebnisse.map((x, i) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
+          ${x.r?.ergebnis?.empfohlen ? `${zelle(plan(x))}${zelle(halten(x))}${zelle(plan(x) - halten(x))}<td class="r">${nf(0).format(x.r.ergebnis.empfohlen.pruefHandel)}</td>
+            <td class="r"><button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button></td>`
+            : `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
+        ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Durchschnitt</b></td>${zelle(mittel(plan))}${zelle(mittel(halten))}${zelle(mittel(plan) - mittel(halten))}
+          <td colspan="2" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
+      <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
+    $$('#asPaket [data-as-einzel]').forEach(b => b.onclick = () => { A.ergebnis = A.ergebnisse[+b.dataset.asEinzel].r; zeigen(A.ergebnis); });
   }
 
   /* Eine Vorlage: die Zahlen, die fertigen Sätze und die zwei Knöpfe darunter. */
@@ -287,7 +334,6 @@
         : '<p class="muted" style="margin:8px 0 0">Keine Sätze – dieser Plan handelt gar nicht.</p>'}
       <div class="btns links">
         <button type="button" class="btn small" data-as-agent="${id}">Als Agenten anlegen</button>
-        <button type="button" class="btn small ghost" data-as-probe="${id}">Im Probelauf nachrechnen</button>
       </div>`;
   }
 
@@ -347,7 +393,6 @@
     </div>`;
 
     $$('#asErgebnis [data-as-agent]').forEach(b => b.onclick = () => anlegen(b.dataset.asAgent));
-    $$('#asErgebnis [data-as-probe]').forEach(b => b.onclick = () => probelauf(b.dataset.asProbe));
     $('#asErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -379,25 +424,9 @@
     } catch (e) { toast('Fehler', e.message, 'err'); }
   }
 
-  /* Dieselben Werte in den Probelauf des Reiters „KI-Agent“ geben – dort steht das Formular schon. */
-  function probelauf(id) {
-    const r = A.ergebnis;
-    const v = holen(id);
-    if (!r || !v) return;
-    if (!window.probelaufFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
-    window.probelaufFuellen({
-      symbol: r.symbol, name: r.name,
-      saetze: v.saetze,
-      amount: r.einsatz, maxSteps: v.stufen, verkaufAnteil: v.verkaufAnteil, start: r.start,
-      von: r.grenze, bis: r.bis, takt: r.takt,
-      art: 'saetze',
-    });
-    toast('Werte in den Probelauf übernommen', 'Nur der Prüfteil – unten auf „Probelauf starten“ drücken', 'ok');
-  }
+  /* Von außen füllen – aus jedem Verlauf und aus dem Reiter „Eigene Fonds“. Nimmt eine Aktie oder ein Paket.
 
-  /* Von außen füllen – heute aus dem Reiter „Eigene Fonds“ (fonds.js → zuAutoSaetzen).
-
-     Übernommen werden Wertpapier, Zeitraum und Takt. Bringt der Fonds seine zwei Zeitstempel mit
+     Übernommen werden Wertpapiere, Zeitraum und Takt. Bringt der Fonds seine zwei Zeitstempel mit
      (von/bis), wird der Zeitraum **genau** übernommen – das ist der Sinn der Übung: Nur auf
      denselben Kursen sind die Ergebnisse vergleichbar. Vorher gab es hier nur die festen Stufen,
      und ein Training vom Februar bis Dezember wurde auf „letztes Jahr“ gerundet, also auf einen
@@ -406,13 +435,16 @@
      Steht der Takt des Fonds nicht in der festen Liste (z. B. „4d“ oder „7h“ aus der Automatik),
      bekommt er einen eigenen Knopf. Nur ein unlesbarer Takt wird abgelehnt, und das wird gesagt. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
      dem Nutzer, und die Suche kostet Rechenzeit. */
-  window.autoSaetzeFuellen = ({ symbol, name, jahre, takt, taktName, von, bis, woher } = {}) => {
-    if (!symbol) return;
+  window.zeitspannePruefen = ({ papiere = [], jahre, takt, taktName, von, bis, woher } = {}) => {
+    if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auf Zeitspanne prüfen“ fehlt auf diesem Server.', 'err'); return; }
+    if (A.laeuft) { toast('Hier läuft noch eine Prüfung', 'Bitte warte, bis sie fertig ist, oder halte sie an.', 'err'); return; }
+    const neu = papiere.filter(x => x?.symbol).slice(0, PAKET_MAX).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
+    if (!neu.length) { toast('Kein Wertpapier', 'Hier ist keines gespeichert.', 'err'); return; }
     aufbauen();
-    A.symbol = symbol;
-    A.name = name || symbol;
+    A.papiere = neu;
 
     const anmerkungen = [];
+    if (papiere.length > PAKET_MAX) anmerkungen.push(`nur die ersten ${PAKET_MAX} Aktien`);
     A.vonDatum = '';
     A.bisDatum = '';
     if (von > 0 && bis > von) {
@@ -437,12 +469,11 @@
     if ($('#asVon')) $('#asVon').value = A.vonDatum;
     if ($('#asBis')) $('#asBis').value = A.bisDatum;
     waehlen();
-    $('#asErgebnis').innerHTML = '';
+    $('#asErgebnis').innerHTML = ''; $('#asPaket').innerHTML = '';
     const el = $('#v-autosaetze');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast('Aus dem Fonds übernommen', woher
-      ? `${woher} · ${A.name}${anmerkungen.length ? ' – ' + anmerkungen.join('; ') : ''}`
-      : A.name, 'ok');
+    const was = neu.length > 1 ? `${neu.length} Aktien` : neu[0].name;
+    toast('Übernommen', `${was}${woher ? ` ${woher}` : ''}${anmerkungen.length ? ' – ' + anmerkungen.join('; ') : ''}. Unten auf „Prüfen“ drücken.`, 'ok');
   };
 
   window.autoSaetzeAnzeigen = v => {

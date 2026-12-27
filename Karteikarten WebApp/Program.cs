@@ -1716,11 +1716,15 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         }));
     // ── Marathon: stundenlang Aktie um Aktie auf beiden CPUs (BoersenMarathon.cs) ──
     boerse.MapGet("/marathon/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["ordnung"]))));
+        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["ordnung"], c.Request.Query["bereich"]))));
     boerse.MapGet("/marathon/alle", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Alle(n))));
     boerse.MapPost("/marathon/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
+    boerse.MapPost("/marathon/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
+        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Pausieren(n))));
+    boerse.MapPost("/marathon/fortsetzen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
+        BoerseAusfuehren(c, async n => m.Fortsetzen(n, await BoerseDaten(c))));
     boerse.MapPost("/marathon/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stoppen(n))));
     boerse.MapPost("/marathon/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>

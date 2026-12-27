@@ -857,7 +857,11 @@ deployen, dann mergen.
   ‚Kaufen ab Zuversicht‘ eine Zahl ein“) – sonst meldete der Server nur „Schreibe dem Agenten
   mindestens einen Satz“, und wer einen Lern-Agenten baut, sucht dann ein Satzfeld, das er gar nicht
   braucht.
-- Reiter **„KI-Agent“** (`wwwroot/boerse/spiel/agent.js`, Server `Services/Boerse/BoersenSpielAgent.cs`,
+- **Reiter „KI-Agent“ entfernt (27.12.2026, Wunsch des Nutzers).** Vorschläge, „Laufende Agenten“ und Tagebuch stehen unten im Reiter
+  „Eigene Fonds“ (`#agentPanel`, `agent.js`), denn Fonds handeln über Agenten. Übersicht, Anleitung, Hilfe, Probelauf-Formular und „+ Neuer Agent“
+  sind weg, ebenso `window.probelaufFuellen`; `setView('agent')` führt zu „Eigene Fonds“. Server und Route `/agent/probelauf` sind unverändert.
+  Was unten noch von diesem Reiter steht, beschreibt den Server oder den alten Stand.
+- Früherer Reiter **„KI-Agent“** (`wwwroot/boerse/spiel/agent.js`, Server `Services/Boerse/BoersenSpielAgent.cs`,
   Satzübersetzer `Services/Boerse/BoersenAgentSatz.cs`, Probelauf `Services/Boerse/BoersenSpielProbelauf.cs`,
   alle `partial class BoersenSpiel`): handelt EIN Wertpapier nach **Sätzen, die der Nutzer schreibt** –
   kein Sprachmodell, sondern ein fester Wortschatz, der jeden Satz in eine `BoersenAgentRegel` übersetzt
@@ -1061,6 +1065,10 @@ deployen, dann mergen.
   `BoersenAgentSatz.Lesen` gegengeprüft** (25 Sätze, Zeitraum-Wortlaut ausgeschrieben: „den letzten
   24 Stunden“ statt „dem letzten Tag“). Gemessen: 2,9 Mio Pläne auf 190 Kernen in 0,7 s (2 Jahre
   Tagestakt) bis 4,0 s (2 Jahre Stundentakt).
+- **„Auto-Sätze“ heißt seit 27.12.2026 „Auf Zeitspanne prüfen“** (Datei, Reiter-Kennung und Können weiter `autosaetze`). Nimmt bis zu 20 Aktien:
+  Ein Paket läuft Aktie für Aktie durch dieselbe Route und zeigt eine Tabelle mit Durchschnitt. Knöpfe in den Verläufen von Kauf- und Tiefentraining,
+  Reihe, Marathon und auf der Fondskarte rufen `window.zeitspannePruefen({ papiere, takt, von, bis, jahre })` (früher `autoSaetzeFuellen`).
+  Übernommen werden Aktien, Takt und Zeitraum, nicht die gefundene Trainingseinstellung.
 - **Reiter „Auto-Sätze“** (`wwwroot/boerse/spiel/autosaetze.js`, Reiter `autosaetze`, seit
   25.12.2026): der Satz-Mischer als **eigener Reiter**. Vorher steckte er als Knopf im
   Antrainieren-Kasten *innerhalb* des Agenten-Dialogs – man musste erst einen Agenten anlegen, um
@@ -1157,7 +1165,11 @@ deployen, dann mergen.
   Automatik, bis zu 2 Kauf- (CPU 1) und 2 Tiefentrainings (CPU 2) zugleich, jede in einem eigenen Programm
   (`BoersenTief.ImProgramm`, Auftrag `marathon`, mit `kauf` ohne Tief). Läuft ohne Browser und macht nach einem Neustart weiter.
   Daten in `~/.local/share/blueprinthub/marathon` (`stand.json`, je Nutzer eine `.jsonl`, `kurse/` = Kurse des Tages). Bremst der
-  Kursdienst, rechnet er vorhandene Kurse mit neuem Seed. Liegt das Training nicht vor dem Halten, folgen feinere Raster (0,6 und
+  Kursdienst, rechnet er vorhandene Kurse mit neuem Seed. Einstellbar sind Dauer, Liste, Takt, Zeitspanne, Rechenlänge, Handelsquote,
+  Grundstock, Nachversuche und CPUs. „Pause“ (Können `marathonpause`) bricht die laufenden Programme ab, merkt sich Restzeit und angefangene
+  Aktien (`OffenKauf`/`OffenTief`); „Fortsetzen“ nimmt geänderte Einstellungen an. Rechenlänge „beides“ (Vorgabe) rechnet jede Aktie kurz (40 Runden)
+  und mit demselben Seed lang (Kauf 800, Tief 3000 wie von Hand; Zeilen `lang`). Die Seite zeigt eine Zeile je Aktie, weitere Versuche aufklappbar:
+  Einzeln aufgelistet sahen die fünf Zeilen nach einem Minus wie gute und schlechte „Phasen“ aus. Liegt das Training nicht vor dem Halten, folgen feinere Raster (0,6 und
   0,35) und je eine Kontrolle mit anderem Seed; beide stehen getrennt von der Gesamtzahl.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten

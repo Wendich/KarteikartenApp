@@ -73,7 +73,7 @@
   };
 
   function aufbauen() {
-    const el = $('#v-fonds');
+    const el = $('#fondsInhalt');
     if (!el) return;
     if (!kann('fonds')) {
       el.innerHTML = `<div class="panel"><p class="muted">Dieser Reiter ist erst nach der nächsten
@@ -157,7 +157,7 @@
     alle('kaufen', id => fondsKaufen(id));
     alle('stop', id => fondsStoppen(id));
     alle('mitlauf', id => mitlaufAuswerten(id));
-    alle('agentenzeigen', () => setView('agent'));
+    alle('agentenzeigen', () => $('#agentPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
     alle('ansehen', id => window.fondsOeffnen && window.fondsOeffnen(id));
   }
 
@@ -371,7 +371,7 @@
             'offen und abgerechnet zusammen', klasse(st.gv))}
         </div>
         ${st.vorschlaege ? `<p class="muted" style="margin:10px 0 0"><b>${st.vorschlaege} Vorschläge warten</b>
-          im Reiter „KI-Agenten“ auf deine Bestätigung.</p>` : ''}
+          unten auf dieser Seite auf deine Bestätigung.</p>` : ''}
         ${spanneZeile(st.ag, f.waehrung)}
         <div class="btns" style="margin-top:12px">
           <button class="btn ghost" data-fo-stop="${esc(f.id)}">Fonds anhalten</button>
@@ -502,7 +502,7 @@
     // hat – echter Gewinn oder Rückrechnung. Ohne das stünden beide wortlos untereinander.
     const w = foSortierung === 'wert' ? wertsteigerung(f) : null;
     // Das Löschkreuz steht OBEN in der Karte, nicht nur unten in der Knopfzeile. Dort war es zwar
-    // immer schon, aber hinter dem ganzen Kaufbogen und hinter bis zu sechs „Auto-Sätze“-Knöpfen –
+    // immer schon, aber hinter dem ganzen Kaufbogen und hinter vielen Knöpfen –
     // bei einem Korb aus sechs Papieren musste man dafür an der halben Seite vorbeiscrollen.
     const laeuftJetzt = !!f.laeuft || (f.agentIds || []).length > 0;
     return `<div class="panel" id="fonds-${esc(f.id)}">
@@ -586,9 +586,8 @@
               >Im Tagestakt neu rechnen</button>`
           : ''}
         <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Kauftraining laden</button>
-        ${papiere.map(q => `<button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="${esc(q.symbol)}"
-          title="Zeitraum und Takt dieses Fonds in den Reiter Auto-Sätze übernehmen">Auto-Sätze${
-            papiere.length > 1 ? ': ' + esc(q.name || q.symbol) : ''}</button>`).join('')}
+        <button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="*"
+          title="Wertpapiere, Zeitraum und Takt dieses Fonds übernehmen">Auf Zeitspanne prüfen</button>
         ${kann('fondsbearbeiten') ? `<button class="btn ghost" data-fo-aendern="${esc(f.id)}"
           >Bearbeiten</button>` : ''}
         <button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button>
@@ -650,8 +649,8 @@
     await refresh();
     if (fehler.length) toast(gemacht ? 'Teilweise angelegt' : 'Nicht angelegt', fehler.join(' · '), 'err');
     else toast('Angelegt', `${gemacht} Agent${gemacht === 1 ? '' : 'en'} aus ${f.name} – sie machen Vorschläge`, 'ok');
-    if (gemacht) setView('agent');
-    else aufbauen();
+    aufbauen();
+    if (gemacht) $('#agentPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /* In einem Klick kaufbar machen: im Tagestakt neu rechnen, aufheben, Kaufbogen öffnen.
@@ -673,37 +672,14 @@
     window.trainingFuellen(f, tagestakt);
   }
 
-  /* Einen Fonds in den Reiter „Auto-Sätze“ übernehmen.
-
-     Ein Fonds hält fest, *wie viel* und *wann* gekauft wird – das Kaufverhalten des Q-Lerners.
-     Die Auto-Sätze suchen etwas anderes: ausgeschriebene Sätze, nach denen ein Agent handelt.
-     Übernommen wird deshalb nur, was beiden gemeinsam ist und was man sonst von Hand abtippen
-     müsste: das Wertpapier, der Zeitraum und der Takt, auf denen der Fonds trainiert wurde. So
-     wird auf denselben Kursen gesucht, und die Ergebnisse sind vergleichbar.
-
-     Beim Korb gibt es je Wertpapier einen Knopf: Die Auto-Sätze gelten immer für genau ein Papier,
-     denn ein Satz nennt eine Schwelle, und die hat jedes Papier für sich. */
+  /* Einen Fonds oder eines seiner Papiere in den Reiter „Auf Zeitspanne prüfen“ übernehmen (autosaetze.js).
+     Nur Wertpapiere, genauer Zeitraum und Takt: Auf denselben Kursen sind die Ergebnisse vergleichbar. */
   function zuAutoSaetzen(id, symbol) {
     const f = alle().find(x => x.id === id);
-    if (!f) return;
-    if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auto-Sätze“ fehlt auf diesem Server.', 'err'); return; }
-    if (!window.autoSaetzeFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
-    const papier = (f.papiere || []).find(q => q.symbol === symbol) || (f.papiere || [])[0];
-    if (!papier) { toast('Kein Wertpapier', 'Dieser Fonds hat keines gespeichert.', 'err'); return; }
-    // Der Zeitraum steht im Fonds als Anfang und Ende in Sekunden – die Auto-Sätze rechnen in
-    // Jahren und kennen nur feste Stufen. Genommen wird die nächstgelegene, nie mehr als gemessen.
+    if (!f || !window.zeitspannePruefen) return;
     const jahre = f.von > 0 && f.bis > f.von ? (f.bis - f.von) / (365.25 * 24 * 3600) : 0;
-    window.autoSaetzeFuellen({
-      symbol: papier.symbol,
-      name: papier.name || papier.symbol,
-      jahre,
-      // Die zwei Zeitstempel des Fonds: Damit übernehmen die Auto-Sätze den Zeitraum genau, statt
-      // ihn auf eine feste Stufe zu runden, die bis heute reicht. Nur auf denselben Kursen sind
-      // die Ergebnisse überhaupt vergleichbar – darum geht es bei dieser Übernahme.
-      von: f.von, bis: f.bis,
-      takt: f.takt, taktName: f.taktName,
-      woher: `${f.name}${(f.papiere || []).length > 1 ? ` · ${papier.name || papier.symbol}` : ''}`,
-    });
+    window.zeitspannePruefen({ papiere: (f.papiere || []).filter(q => symbol === '*' || q.symbol === symbol), jahre, von: f.von, bis: f.bis,
+      takt: f.takt, taktName: f.taktName, woher: `aus deinem Fonds „${f.name}“` });
   }
 
   /// Von außen (Depot, Suchleiste): den Reiter öffnen und zu diesem Fonds springen.
@@ -759,7 +735,7 @@
               <p class="muted" style="margin:4px 0 0">${nf(2).format(f.verlust || 0)} % –
               <b>im Betrieb hier nicht änderbar.</b> Bei einem laufenden Agenten ist die Notbremse
               keine Zahl, sondern eine eigene Regel, die ihre Treffer mitzählt und im Reiter
-              „KI-Agent“ von Hand geändert worden sein kann. Sie von hier aus zu überschreiben
+              „Laufende Agenten“ von Hand geändert worden sein kann. Sie von hier aus zu überschreiben
               würfe beides weg. Ändere sie beim Agenten selbst.</p></div>`
           : `<label class="field"><span>Verlustgrenze (0 = aus)</span>
               <input id="foVl-${esc(f.id)}" type="number" min="0" max="90" step="0.5" value="${z(f.verlust, 0)}">

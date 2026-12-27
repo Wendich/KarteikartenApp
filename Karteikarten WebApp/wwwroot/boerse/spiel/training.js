@@ -1558,7 +1558,6 @@
         ${kann('fonds') && kann('fondskaufen') && r.takt === TAKT_UEBERNEHMBAR
           ? '<button class="btn" id="trKorbFondsAgenten">Aufheben und Agenten anlegen</button>' : ''}
         ${window.vorlagen?.moeglich() ? '<button class="btn ghost" id="trKorbVorlage">Als Vorlage speichern</button>' : ''}
-        <button class="btn ghost" id="trKorbAgenten">Zum Reiter „KI-Agent“</button>
       </div>
       <small class="hint">„Als Fonds aufheben“ legt das Ergebnis durchnummeriert im Reiter <b>Fonds</b> ab –
         mit allen Zahlen, zum Vergleichen. <b>„Aufheben und Agenten anlegen“</b> tut dasselbe und bringt dich
@@ -1585,7 +1584,6 @@
         { notiz: `Korb aus ${r.papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“: `
             + `Prüfteil ${proz(r.pruefung.ertrag)}, nur halten ${proz(r.pruefung.haltenErtrag)}` });
     }
-    if ($('#trKorbAgenten')) $('#trKorbAgenten').onclick = () => setView('agent');
   }
 
   const karte = (titel, wert, unten, cls = '') =>
@@ -2461,19 +2459,7 @@
         und das Training rechnet den <b>Korb</b>: beide Lerner zusammen, dazu die Frage, wie zwischen ihnen
         umgeschichtet wird.</p>` : ''}
 
-      <h3 class="probe-h3">Die gefundenen Werte nachrechnen</h3>
-      <p class="muted" style="margin:-6px 0 10px">Das Training rechnet schnell und deshalb mit einer schlanken
-        Nachbildung. Der <b>Probelauf</b> im Reiter „KI-Agent“ nimmt dieselben Werte und lässt den
-        <b>richtigen Agenten</b> darüberlaufen – mit jedem einzelnen Handel. Dort kannst du den Zeitraum auch
-        verschieben und aus dem Ergebnis heraus den Agenten anlegen.</p>
-      <div class="btns">
-        <button class="btn" id="trProbePruef">Prüfteil im Probelauf nachrechnen</button>
-        <button class="btn ghost" id="trProbeAlles">Ganzen Zeitraum nachrechnen</button>
-      </div>
-      <small class="hint"><b>Nimm den Prüfteil</b> – diesen Abschnitt hat die Auswahl nie gesehen. Weichen die
-        Zahlen vom Prüfteil oben ab, gilt die aus dem Probelauf: Sie stammt aus der genaueren Rechnung.</small>
-
-      ${r.grundstock ? `<p class="muted" style="margin:12px 0 0"><b>Der Grundstock geht nicht mit in Agent, Fonds und Probelauf.</b> Sie bekommen
+      ${r.grundstock ? `<p class="muted" style="margin:12px 0 0"><b>Der Grundstock geht nicht mit in Agent und Fonds.</b> Sie bekommen
         nur das Geld des Lerners (${money(r.grundstock.lerner, r.waehrung)}). Den Grundstock kaufst du selbst: ${money(r.grundstock.geld, r.waehrung)}, danach liegen lassen.</p>` : ''}
       <div class="btns" style="margin-top:14px">
         <button class="btn ghost" id="trNochmal">Noch einmal rechnen</button>
@@ -2487,7 +2473,7 @@
       </div>
       <small class="hint">${r.taktTag
         ? 'Übernehmen legt einen Agenten an, der <b>nur Vorschläge macht</b> – handeln darf er erst, '
-          + 'wenn du das im Reiter „KI-Agent“ umstellst. Den Umweg über einen Fonds brauchst du nur, wenn '
+          + 'wenn du das unter „Eigene Fonds“ bei „Laufende Agenten“ umstellst. Den Umweg über einen Fonds brauchst du nur, wenn '
           + 'du eine <b>Kaufspanne</b> setzen willst – zwei Kurse, zwischen denen überhaupt gekauft werden '
           + 'darf; die gibt es nur dort.'
         : `Übernehmen geht nur aus dem Tagestakt: Der Agent im laufenden Spiel lernt immer auf Tageskerzen. `
@@ -2500,34 +2486,12 @@
     if ($('#trFonds')) $('#trFonds').onclick = () => fondsAufheben(false);
     if ($('#trFondsAgenten')) $('#trFondsAgenten').onclick = () => fondsAufheben(false, true);
     if ($('#trVorlage')) $('#trVorlage').onclick = () => window.vorlagen.speichern('tr');
-    $('#trProbePruef').onclick = () => probelauf(true);
-    $('#trProbeAlles').onclick = () => probelauf(false);
     if ($('#trUebernehmen')) $('#trUebernehmen').onclick = uebernehmen;
     if ($('#trTagesTakt')) $('#trTagesTakt').onclick = () => {
       T.takt = TAKT_UEBERNEHMBAR;
       waehlen();
       starten();
     };
-  }
-
-  /* Dieselben Werte in den Probelauf des Reiters „KI-Agent“ geben. Dort steht das Formular schon –
-     ein zweites hier wäre dieselbe Sache ein zweites Mal, mit allen Gelegenheiten, auseinanderzulaufen.
-     Die Felder füllt agent.js über window.probelaufFuellen und wechselt selbst den Reiter. */
-  function probelauf(nurPruefteil) {
-    const r = T.ergebnis;
-    if (!r) return;
-    if (!window.probelaufFuellen) { toast('Noch nicht bereit', 'Bitte die Seite einmal neu laden.', 'err'); return; }
-    window.probelaufFuellen({
-      symbol: r.symbol, name: r.name,
-      saetze: [r.satz],                       // die Notbremse – im Q-Betrieb der einzige wirksame Satz
-      amount: r.einsatz, maxSteps: r.stufen, verkaufAnteil: r.verkaufAnteil, start: r.grundstock?.lerner ?? r.start,
-      von: nurPruefteil ? r.grenze : r.von, bis: r.bis, takt: r.takt,
-      art: 'q',
-      kauffreude: r.kaufFreude ?? 0,
-      q: { lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein },
-    });
-    toast('Werte in den Probelauf übernommen',
-      (nurPruefteil ? 'Nur der Prüfteil' : 'Der ganze Zeitraum') + ' – unten auf „Probelauf starten“ drücken', 'ok');
   }
 
   async function uebernehmen() {
@@ -2742,6 +2706,7 @@
       <td class="r ${klasse(unterschied)}" data-t="Unterschied"><b>${proz(unterschied)}</b><br>
         <span class="muted">Prozentpunkte</span></td>
       <td class="r"><button type="button" class="btn ghost small" data-vl="${i}">Werte laden</button>
+        <button type="button" class="btn ghost small" data-vz="${i}" title="${e.papiere.length > 1 ? 'Alle Aktien dieser Zeile' : 'Diese Aktie'} mit Takt und Zeitraum übernehmen">Auf Zeitspanne prüfen</button>
         <button type="button" class="btn ghost small" data-vw="${i}" title="Diese Zeile löschen">✕</button></td>
     </tr>`;
   }
@@ -2833,6 +2798,10 @@
     const vlPos = $('#trVerlauf [data-vp]');
     if (vlPos) vlPos.onclick = () => { vlNurPositive = !vlNurPositive; verlaufZeichnen(); };
     $$('#trVerlauf [data-vl]').forEach(b => b.onclick = () => verlaufLaden(verlauf[+b.dataset.vl]));
+    $$('#trVerlauf [data-vz]').forEach(b => b.onclick = () => {
+      const e = verlauf[+b.dataset.vz];
+      (TIEF ? window.parent : window).zeitspannePruefen({ papiere: e.papiere, jahre: e.jahre, takt: e.takt, taktName: e.taktName, von: e.von, bis: e.bis, woher: 'aus dem Verlauf' });
+    });
     $$('#trVerlauf [data-vw]').forEach(b => b.onclick = () => {
       verlauf.splice(+b.dataset.vw, 1);
       verlaufSichern();

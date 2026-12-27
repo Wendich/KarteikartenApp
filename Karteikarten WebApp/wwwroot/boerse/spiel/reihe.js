@@ -271,7 +271,9 @@
           <td class="muted">${esc(x.einstellung || '–')}${
             x.taktName ? `<br>${esc(x.taktName)}` : ''}</td>
           <td class="r"><button type="button" class="btn ghost small" data-re-laden="${esc(x.symbol)}"
-            title="Dieses Wertpapier oben ins Formular setzen">Übernehmen</button></td>
+            title="Dieses Wertpapier oben ins Formular setzen">Übernehmen</button>
+            <button type="button" class="btn ghost small" data-re-pruef="${esc(x.symbol)}" data-n="${esc(x.name || x.symbol)}"
+              data-t="${esc(x.takt || '')}" data-tn="${esc(x.taktName || '')}">Auf Zeitspanne prüfen</button></td>
         </tr>`).join('')}
       </table>
       ${kaputt.length ? `<p class="muted" style="margin:8px 0 0;font-size:.9em">
@@ -353,6 +355,8 @@
     const pos = $('#trReihe [data-re-pos]');
     if (pos) pos.onclick = () => { nurPositive = !nurPositive; zeichnen(); };
 
+    $$('#trReihe [data-re-pruef]').forEach(b => b.onclick = () => window.zeitspannePruefen({
+      papiere: [{ symbol: b.dataset.rePruef, name: b.dataset.n }], takt: b.dataset.t, taktName: b.dataset.tn, woher: 'aus der Reihe' }));
     $$('#trReihe [data-re-laden]').forEach(b => b.onclick = () => {
       // Das Papier oben ins Formular setzen, damit man es einzeln nachrechnen kann.
       if (typeof window.trPapierSetzen === 'function') {
