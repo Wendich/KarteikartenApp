@@ -3,6 +3,7 @@
   --accent: #4f8cff; --green: #22c55e; --red: #f05252; --yellow: #f5b942; --violet: #a78bfa;
   --green-bg: rgba(34,197,94,.12); --red-bg: rgba(240,82,82,.12);
   --radius: 12px;
+  --kopf: 79px;   /* Höhe der Kopfzeile; darunter kleben die Reiter */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; }
@@ -20,16 +21,16 @@ select { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
 code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 
 /* Kopfzeile */
-.top { display: flex; align-items: center; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 20; }
+.top { display: flex; align-items: center; gap: 24px; height: var(--kopf); padding: 0 24px; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 20; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; white-space: nowrap; }
-.brand img { width: 28px; height: 28px; }
+.brand img { width: 36px; height: 36px; }
 .kpis { display: flex; gap: 28px; flex: 1; overflow-x: auto; }
 .kpi { display: flex; flex-direction: column; white-space: nowrap; }
 .kpi .l { font-size: 12px; color: var(--muted); }
 .kpi .v { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .kpi .v small { font-size: 12px; font-weight: 500; margin-left: 4px; }
 
-.tabs { padding: 4px 24px 0; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 61px; z-index: 19; }
+.tabs { padding: 4px 24px 0; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: var(--kopf); z-index: 19; }
 .tabs button { background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 550; }
 .tabs button:hover { color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
@@ -140,7 +141,7 @@ html.vollbild main { max-width: none; }
 .mkt.open::before { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .holding { margin-top: 6px; font-size: 12.5px; }
 
-.ticket { position: sticky; top: 156px; }
+.ticket { position: sticky; top: calc(var(--kopf) + 109px); }
 .field { display: block; margin-bottom: 14px; }
 .field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
 .field select, .field input, .attach select, .attach input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); outline: none; }
@@ -617,7 +618,14 @@ body.asi-zieht iframe { pointer-events: none; }
 .asi-ein textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 40vh; font: inherit; }
 
 /* Reiter in zwei Zeilen (index.html, app.js → reiterZeigen) */
-.tab-haupt button { padding: 9px 14px; font-size: 15px; font-weight: 650; }
+.tab-haupt button { padding: 13px 18px; font-size: 19px; font-weight: 650; }
+.top-actions .btn { padding: 11px 14px; }
+@media (min-width: 1400px) {
+  .brand { font-size: 22px; }
+  .kpi .l { font-size: 14px; }
+  .kpi .v { font-size: 20px; }
+  .kpi .v small { font-size: 15px; }
+}
 .tab-haupt button.on[data-gruppe] { border-bottom-color: transparent; }
 .tab-haupt button.on > #openCountGruppe { display: none; }
 .tab-unter { border-top: 1px solid var(--border); }
@@ -688,12 +696,13 @@ tr.click:hover .dk-name { color: var(--accent); }
 
 /* Schmale Bildschirme: Kopfzeile bricht um und rollt weg, Tabellen im Depot zeigen nur noch Name, Wert und Gewinn. */
 @media (max-width: 760px) {
-  .top { position: static; flex-wrap: wrap; gap: 10px 14px; padding: 10px 14px; }
+  .top { position: static; height: auto; flex-wrap: wrap; gap: 10px 14px; padding: 10px 14px; }
   .top .brand { flex: 1; }
   .top .kpis { order: 3; flex: 1 0 100%; gap: 20px; }
   .top-actions .btn { padding: 6px 9px; font-size: 12.5px; }
   .tabs { top: 0; padding: 2px 8px 0; }
-  .tab-haupt button, .tab-unter button { padding: 8px 9px; font-size: 13.5px; }
+  .tab-haupt button { padding: 11px 9px; font-size: 16px; }
+  .tab-unter button { padding: 8px 9px; font-size: 13.5px; }
   main { padding: 12px 10px 50px; }
   .panel { padding: 14px 12px; }
   #v-overview .breit { display: none; }

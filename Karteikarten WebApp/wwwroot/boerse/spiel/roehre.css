@@ -35,7 +35,7 @@ html.roehre:not(.vollbild) :is(input, textarea) { caret-shape: block; caret-colo
   html.roehre:not(.vollbild) :is(.brand span, #btnVollbild) { display: none; }
   html.roehre:not(.vollbild) .top { gap: 18px; }
   html.roehre:not(.vollbild) .kpis { gap: 22px; }
-  html.roehre:not(.vollbild) .tab-haupt button { padding: 9px 11px; }
+  html.roehre:not(.vollbild) .tab-haupt button { padding: 15px 14px; }
   html.roehre:not(.vollbild) .tab-unter button { padding: 8px 10px; }
   html.roehre:not(.vollbild) .kachel { line-height: 18px; }
 }
