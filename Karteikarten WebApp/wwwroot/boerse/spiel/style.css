@@ -551,7 +551,15 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .zl-form h3 { margin: 0 0 6px; }
 
 /* Assistent (assistent.js): Chat am rechten Rand */
-.asi { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.35); z-index: 90; }
+.asi { position: fixed; right: 0; top: 0; bottom: 0; width: var(--asi-breite, 33.33vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.35); z-index: 90; }
+/* Das Spiel rückt zur Seite, statt verdeckt zu werden. Auf schmalen Bildschirmen füllt der Chat alles. */
+body.asi-offen { padding-right: var(--asi-breite, 33.33vw); }
+.asi-griff { position: absolute; left: -6px; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; z-index: 1; }
+.asi-griff::after { content: ''; position: absolute; left: 4px; top: calc(50% - 28px); width: 4px; height: 56px; border-radius: 4px; background: var(--muted); }
+.asi-griff:hover::after, .asi-griff:focus-visible::after { background: var(--accent); }
+body.asi-zieht { user-select: none; cursor: col-resize; }
+body.asi-zieht iframe { pointer-events: none; }
+@media (max-width: 900px) { .asi { width: 100vw; } body.asi-offen { padding-right: 0; } .asi-griff { display: none; } }
 .asi-kopf { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .asi-kopf b { flex: 1; }
 .asi-verlauf { flex: 1; min-height: 120px; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }

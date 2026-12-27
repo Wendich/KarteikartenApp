@@ -361,12 +361,32 @@
     $('#asiSenden').disabled = denkt > 0;
     f.scrollTop = f.scrollHeight;
   }
+  /* Breite in Prozent des Fensters, von Haus aus ein Drittel. Gezogen wird am linken Rand, mit der Tastatur per Pfeiltasten. */
+  const BREITE = 'bh-assistent-breite', DRITTEL = 100 / 3;
+  let breite = DRITTEL;
+  function breiteSetzen(p, fertig) {
+    breite = Math.min(70, Math.max(20, Number.isFinite(p) ? p : DRITTEL));
+    document.documentElement.style.setProperty('--asi-breite', `max(300px, ${breite.toFixed(2)}vw)`);
+    $('.asi-griff').setAttribute('aria-valuenow', Math.round(breite));
+    if (fertig) { schreiben(BREITE, breite); window.dispatchEvent(new Event('resize')); }   // Kursbilder passen sich an
+  }
+  function griff() {
+    const g = $('.asi-griff');
+    breiteSetzen(lesen(BREITE, DRITTEL));
+    g.onpointerdown = e => { if (e.button) return; e.preventDefault(); g.focus(); g.setPointerCapture(e.pointerId); document.body.classList.add('asi-zieht'); };
+    g.onpointermove = e => { if (g.hasPointerCapture(e.pointerId)) breiteSetzen((window.innerWidth - e.clientX) / window.innerWidth * 100); };
+    g.onlostpointercapture = () => { document.body.classList.remove('asi-zieht'); breiteSetzen(breite, true); };
+    g.ondblclick = () => breiteSetzen(DRITTEL, true);
+    g.onkeydown = e => { const d = { ArrowLeft: 3, ArrowRight: -3 }[e.key]; if (d) { e.preventDefault(); breiteSetzen(breite + d, true); } };
+  }
   function bauen() {
     if ($('#asi')) return;
     document.body.insertAdjacentHTML('beforeend', `<aside id="asi" class="asi hidden" aria-label="Assistent">
+      <div class="asi-griff" role="separator" aria-orientation="vertical" aria-label="Breite des Assistenten" aria-valuemin="20" aria-valuemax="70" tabindex="0" title="Ziehen: breiter oder schmaler. Doppelklick: wieder ein Drittel"></div>
       <div class="asi-kopf"><b>Assistent</b><button type="button" class="btn ghost small" data-asi-leer>Neues Gespräch</button><button type="button" class="btn ghost small" data-asi-zu aria-label="Assistent schließen">✕</button></div>
       <div id="asiVerlauf" class="asi-verlauf" aria-live="polite"></div><div id="asiLauf"></div>
       <div class="asi-ein"><textarea id="asiText" rows="2" maxlength="4000" placeholder="Frage oder Auftrag" aria-label="Frage oder Auftrag"></textarea><button type="button" class="btn" id="asiSenden">Senden</button></div></aside>`);
+    griff();
     $('#asiSenden').onclick = senden;
     $('#asiText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); senden(); } else if (e.key === 'Escape') { e.stopPropagation(); zeigen(false); } };
     $('#asi').addEventListener('click', async e => {
@@ -385,6 +405,8 @@
     bauen();
     offen = an;
     $('#asi').classList.toggle('hidden', !an);
+    document.body.classList.toggle('asi-offen', an);
+    window.dispatchEvent(new Event('resize'));
     zeichnen();
     if (an) $('#asiText').focus(); else $('#btnAssistent').focus();
   }
