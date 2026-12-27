@@ -682,6 +682,13 @@ $$('#quickPicks .chip').forEach(c => c.onclick = () => openSymbol(c.dataset.s));
 /* ───────── Handeln ───────── */
 // Bruchstücke: laut Einstellung – Kryptowährungen immer (wie beim Server, BoersenSpiel.OrderAsync).
 const bruch = () => !!S?.settings?.fractional || T.quote?.type === 'CRYPTOCURRENCY';
+/* Ein Name, der zur Kursseite der Aktie führt. Im Rahmen des Tiefentrainings öffnet sie die Hauptseite. */
+const kursLink = (sym, name) => `<button type="button" class="kurs-link" data-kurs="${esc(sym)}" title="Kursseite öffnen">${esc(name || sym)}</button>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-kurs]');
+  if (b) (TIEF ? window.parent : window).openSymbol(b.dataset.kurs);
+});
+
 async function openSymbol(sym, side, merken = true) {
   if (merken) {
     if (view !== 'trade') NAV.push({ view, scroll: window.scrollY });

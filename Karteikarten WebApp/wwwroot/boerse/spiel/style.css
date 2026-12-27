@@ -461,6 +461,11 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .tbl tr.fonds-zeile .name { font-weight: 600; }
 .tbl tr.fonds-unter > td { background: color-mix(in srgb, var(--accent) 3%, transparent); font-size: .95em; }
 
+/* Name, der zur Kursseite führt (kursLink in app.js) */
+.kurs-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+.kurs-link:hover, .kurs-link:focus-visible { color: var(--accent); }
+
 /* Marathon (marathon.js) */
 .ma-ring { --p: 0; width: 230px; height: 230px; margin: 14px auto 20px; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(closest-side, var(--panel) 91%, transparent 92%), conic-gradient(var(--accent) calc(var(--p) * 1%), var(--border) 0); }

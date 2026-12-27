@@ -2695,7 +2695,7 @@
     return `<tr>
       <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
         e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
-      <td title="${esc(namen.join(', '))}"><b>${esc(namen[0] || '–')}</b>${namen.length > 1
+      <td title="${esc(namen.join(', '))}">${namen.length === 1 && e.papiere[0].symbol ? kursLink(e.papiere[0].symbol, namen[0]) : `<b>${esc(namen[0] || '–')}</b>`}${namen.length > 1
         ? `<br><span class="muted">+ ${esc(e.papiere.slice(1).map(x => x.symbol).join(', '))}</span>`
         : `<br><span class="muted">${esc(e.papiere[0]?.symbol || '')}</span>`}</td>
       <td class="muted">${esc(e.taktName || e.takt || '')}<br>${dt(e.von, false)}–${dt(e.bis, false)}</td>

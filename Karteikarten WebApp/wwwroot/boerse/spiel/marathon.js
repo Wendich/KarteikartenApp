@@ -101,9 +101,9 @@
   }
 
   const TAKT = { '4 Stunden': '4h', '12 Stunden': '12h', '1 Tag': '1d', '2 Tage': '2d', '1 Woche': '1wk' };
-  const ART = { lang: ' · lang', kontrolle: ' · Kontrolle' };
+  const ART = { normal: '', lang: ' · lang', kontrolle: ' · Kontrolle' };
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : dt(z.ts)}</td>
-      <td>${unter ? '<span class="muted">↳ weiterer Versuch</span>' : `<b>${esc(z.name || z.symbol)}</b><br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
+      <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
       ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
       <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r">${nf(0).format(z.handel)}</td>`}
@@ -114,10 +114,11 @@
     const k = (id, t) => `<button type="button" class="btn ghost small${ordnung === id ? ' gewaehlt' : ''}" data-ma-ord="${id}">${t}</button>`;
     return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server und muss nicht geleert werden</span></div>
       <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}</div>
+      <p class="muted" style="margin:0 0 8px">Gezeigt wird der beste Versuch je Aktie. Die Auswertung oben zählt immer den ersten: Wer hinterher den besten heraussucht, zählt Glück mit.</p>
       <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
         ${st.zeilen.map(({ erste: z, weitere }) => {
           const id = `${z.symbol}|${z.tief}|${z.ts}`, zu = !auf_.has(id);
-          return zeile(z, weitere.length ? `<button type="button" class="btn ghost small" data-ma-auf="${esc(id)}" aria-expanded="${!zu}">${zu ? '▸' : '▾'} ${weitere.length} weitere${weitere.length === 1 ? 'r Versuch' : ' Versuche'}</button>` : '')
+          return zeile(z, weitere.length ? `<button type="button" class="btn ghost small" data-ma-auf="${esc(id)}" aria-expanded="${!zu}">${zu ? '▸' : '▾'} bester von ${weitere.length + 1} Versuchen</button>` : '')
             + (zu ? '' : weitere.map(x => zeile(x, '', true)).join(''));
         }).join('')}</table></div>
       ${st.zahl > st.zeilen.length ? `<small class="hint">Gezeigt werden 100 von ${nf(0).format(st.zahl)} Aktien. In der CSV-Datei stehen alle.</small>` : ''}

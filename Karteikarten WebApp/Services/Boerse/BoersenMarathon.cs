@@ -216,8 +216,12 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
             if (x.Versuch != "normal" && letzter.TryGetValue(wer, out var block)) block.Add(x);
             else bloecke.Add(letzter[wer] = [x]);
         }
-        var zeigen = (ordnung == "unterschied" ? bloecke.Where(x => x[0].Fehler is null).OrderByDescending(x => x[0].Pruef - x[0].Halten) : bloecke.AsEnumerable().Reverse()).Take(100)
-            .Select(x => new { erste = x[0], weitere = x.Skip(1) });
+        // Im Verlauf steht der beste Versuch vorn (Wunsch des Nutzers). Die Auswertung bleibt beim ersten: Der beste ist im Prüfteil
+        // ausgesucht und wäre als Durchschnitt geschönt.
+        static double Abstand(Zeile x) => x.Pruef - x.Halten;
+        var mitBestem = bloecke.Select(x => (Beste: x.MaxBy(Abstand)!, Alle: x));
+        var zeigen = (ordnung == "unterschied" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Abstand(x.Beste)) : mitBestem.Reverse()).Take(100)
+            .Select(x => new { erste = x.Beste, weitere = x.Alle.Where(y => !ReferenceEquals(y, x.Beste)) });
         object? Lang(string name, IEnumerable<Zeile> x)
         {
             var z = x.ToArray();

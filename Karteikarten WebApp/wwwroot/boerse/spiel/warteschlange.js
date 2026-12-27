@@ -39,7 +39,7 @@ window.warteschlange = o => {
       <div class="panel-head"><h2>Warteschlange</h2><span class="muted">${wartend()} ${wartend() === 1 ? 'wartet' : 'warten'} · ${
         liste.filter(e => e.stand === 'fertig').length} fertig${an ? serverWeg ? ' · wartet auf den Server' : '' : ' · angehalten'}</span></div>
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th>Einstellung</th><th>Stand</th><th></th></tr>
-        ${liste.map(e => `<tr><td><b>${esc(e.name)}</b></td><td class="muted" style="white-space:normal">${esc(e.text)}</td>
+        ${liste.map(e => `<tr><td>${!e.anfrage.korb && e.anfrage.body?.symbol ? kursLink(e.anfrage.body.symbol, e.name) : `<b>${esc(e.name)}</b>`}</td><td class="muted" style="white-space:normal">${esc(e.text)}</td>
           <td data-stand="${esc(e.id)}" style="white-space:normal">${STAND[e.stand](e)}</td>
           <td class="r">${voll.has(e.id) ? `<button type="button" class="btn ghost small" data-zeig="${esc(e.id)}">Ansehen</button> ` : ''}${e.stand === 'fehler' ? `<button type="button" class="btn ghost small" data-neu="${esc(e.id)}">Nochmal</button> ` : ''}${
             e.stand === 'laeuft' ? '' : `<button type="button" class="btn ghost small" data-weg="${esc(e.id)}" aria-label="${esc(e.name)} aus der Warteschlange nehmen">✕</button>`}</td></tr>`).join('')}
