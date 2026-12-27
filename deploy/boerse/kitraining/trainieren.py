@@ -264,12 +264,15 @@ class Netz(nn.Module):
     def __init__(s, F, H, a):
         super().__init__()
         s.p, h = a["stueck"], a["breite"]
+        s.sieht = min(FENSTER, a.get("kurz", 0) * s.p) or FENSTER   # nur so viele der letzten Tage, der Rest ist ausgeblendet
         s.ein, s.lage, s.neben = nn.Linear(F * s.p, h), nn.Parameter(torch.randn(1, FENSTER // s.p, h) * .02), nn.Linear(H, h)
         s.bl = nn.ModuleList(nn.TransformerEncoderLayer(h, 8, h * 3, a["ausfall"], "gelu", batch_first=True, norm_first=True) for _ in range(a["lagen"]))
         s.norm, s.aus = nn.LayerNorm(h), nn.Linear(h, 12)
         nn.init.zeros_(s.aus.weight); nn.init.zeros_(s.aus.bias)
 
     def forward(s, x, h):
+        if s.sieht < FENSTER:
+            x = torch.cat([torch.zeros_like(x[:, :-s.sieht]), x[:, -s.sieht:]], 1)
         z = s.ein(x.reshape(len(x), FENSTER // s.p, -1)) + s.lage + s.neben(h)[:, None]
         for b in s.bl:
             z = b(z)
@@ -303,9 +306,21 @@ def pinball(q, z):
     return torch.maximum(QT * u, (QT - 1) * u).mean((0, 2))
 
 
-def verlust(netz, d, i):
-    v, q = vorhersage(netz, d, i)
-    return (((v - d.Y[i, :2]) ** 2).mean(0) / d.streu).sum() + 4 * pinball(q, d.ziel[i].clamp(-12, 12)).sum()
+def verlust(netz, d, i, misch=0.):
+    """misch > 0 (Mixup): je zwei Beispiele werden überblendet. Einen Tag, den es nie gab, kann die KI nicht wiedererkennen, also merkt sie sich
+    keine einzelnen Tage mehr. Das war ihr Hauptfehler (lernen_messen.py, Runde 1 bis 3)."""
+    y, z = d.Y[i, :2], d.ziel[i].clamp(-12, 12)
+    if not misch:
+        v, q = vorhersage(netz, d, i)
+        return (((v - y) ** 2).mean(0) / d.streu).sum() + 4 * pinball(q, z).sum()
+    la, p = torch.distributions.Beta(misch, misch).sample((len(i), 1)).to(G), torch.randperm(len(i), device=G)
+    m = lambda t: la * t + (1 - la) * t[p]
+    x = d.X[i[:, None] + RUECK]
+    dv, dq = netz(la[:, :, None] * x + (1 - la[:, :, None]) * x[p], m(d.H[i]))
+    v, q = m(d.basis[i]) + dv, (d.q0 + dq) * dv.exp()[:, :, None]
+    # Das Band soll beide Ausgänge treffen, jeden nach seinem Anteil. Ein gemittelter Ausgang wäre einer, den es so nie gibt.
+    fehler = lambda t: torch.maximum(QT * (t[:, :, None] - q), (QT - 1) * (t[:, :, None] - q)).mean(2)
+    return (((v - m(y)) ** 2).mean(0) / d.streu).sum() + 4 * (la * fehler(z) + (1 - la) * fehler(z[p])).mean(0).sum()
 
 
 @torch.no_grad()
@@ -423,12 +438,16 @@ def kursstempel():
 
 
 def aufbau(nr):
-    """Der erste ist der bewährte Mittelweg, danach wird gewürfelt."""
+    """Der erste ist der Sieger aus 42 gemessenen Verfahren (27.12.2026), danach wird um ihn herum gewürfelt.
+
+    Ohne „kurz“ und „misch“ merkt sich ein Netz einzelne Börsentage statt Regeln: Nach 250 Schritten wurde es nur noch schlechter.
+    kurz = so viele Stücke zu je stueck Tagen sieht es, misch = zwei Beispiele werden beim Lernen überblendet."""
     if nr == 1:
-        return dict(breite=128, lagen=3, stueck=8, ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
+        return dict(breite=128, lagen=3, stueck=8, kurz=2, misch=1., ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
     w = random.Random(nr * 7919)
-    return dict(breite=w.choice([96, 128, 192, 256]), lagen=w.choice([2, 3, 4, 6]), stueck=w.choice([4, 8, 16]), ausfall=w.choice([.1, .2, .3, .4]),
-                tempo=w.choice([3e-5, 6e-5, 1e-4, 2e-4]), bremse=w.choice([.01, .05, .2]), los=w.choice([512, 1024, 2048]), wurf=nr)
+    stueck, kurz = w.choice([(8, 2), (8, 2), (4, 4), (4, 6), (8, 3)])
+    return dict(breite=w.choice([96, 128, 192]), lagen=w.choice([2, 3, 4]), stueck=stueck, kurz=kurz, misch=w.choice([.5, 1., 1., 2.]), ausfall=w.choice([.1, .2, .3]),
+                tempo=w.choice([6e-5, 1e-4, 1.5e-4]), bremse=w.choice([.01, .05, .2]), los=w.choice([512, 1024, 2048]), wurf=nr)
 
 
 class Lauf:
@@ -470,8 +489,9 @@ class Lauf:
     def neu(s):
         s.st["nr"] += 1
         nr, m, a, vor = s.st["nr"], s.st["meister"], aufbau(s.st["nr"]), None
-        if m and nr % 3 == 0:   # weiterlernen statt neu anfangen, mit jedem Mal kleineren Schritten
-            vor = random.Random(nr).choice(m["mitglieder"])
+        gut = [x for x in m["mitglieder"] if x["aufbau"].get("misch")] if m else []   # Netze nach dem alten Verfahren werden beim Weiterlernen nur schlechter
+        if gut and nr % 3 == 0:   # weiterlernen statt neu anfangen, mit jedem Mal kleineren Schritten
+            vor = random.Random(nr).choice(gut)
             tiefe = vor.get("tiefe", 0) + 1
             a = {**vor["aufbau"], "wurf": nr, "tempo": vor["aufbau"]["tempo"] * .5, "ausfall": min(.4, vor["aufbau"]["ausfall"] + .05)}
         s.st["lauf"] = dict(aufbau=a, von=vor and vor["nr"], tiefe=vor and tiefe or 0, schritt=0, beste=None, gewichte=None, ohne=0, kurve=[], beginn=time.time())
@@ -551,7 +571,7 @@ class Lauf:
             for g in s.opt.param_groups:   # anwärmen, dann langsam kleiner
                 g["lr"] = a["tempo"] * min(1, (l["schritt"] + 1) / 500) * .5 ** (l["schritt"] / 12000)
             i = s.d.lern_g[torch.randint(len(s.d.lern_g), (a["los"],), device=G)]
-            w = verlust(s.netz, s.d, i)
+            w = verlust(s.netz, s.d, i, a.get("misch", 0.))
             s.opt.zero_grad(set_to_none=True)
             w.backward()
             norm = nn.utils.clip_grad_norm_(s.netz.parameters(), 1.0)
@@ -593,7 +613,7 @@ class Lauf:
         return "halt"
 
 
-MESSEN, GEDULD = 250, int(os.environ.get("KI_GEDULD", "12"))
+MESSEN, GEDULD = 100, int(os.environ.get("KI_GEDULD", "12"))
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, anhalten)
