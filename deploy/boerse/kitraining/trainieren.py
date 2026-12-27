@@ -397,7 +397,7 @@ def handeln(netz, d):
         if len(i) < 100:
             continue
         r = k["r"][i + 1]
-        ueblich = np.array([np.median(k["v20"][max(0, t - 250):t + 1]) for t in i])
+        ueblich = np.array([np.median(k["v20"][max(0, t - 250 * JE_TAG):t + 1:JE_TAG]) for t in i])
         # Beide sollen im Mittel gleich viel im Markt haben können: gemessen am selben „üblich“, der Versatz der KI kommt aus den Lernjahren
         for n, x in (("ki", v - VERSATZ[0]), ("regel", k["v20"][i])):
             erg[n].append(lauf(r, np.clip(np.exp(ueblich - x), .1, 1)))
@@ -426,9 +426,12 @@ def tagesschaetzungen(netz, d, kennung):
         if soll_halten():
             return False
         i, v, _ = alle_schaetzen(netz, d, k, tag(2023, 7))
+        if KRYPTO and len(i):   # die letzte Kerze jedes Tages genügt
+            j = k["d"][i] % 6 == 5
+            i, v = i[j], v[j]
         if not len(i):
             continue
-        ueb = np.array([np.median(k["v20"][max(0, t - 250):t + 1]) for t in i])
+        ueb = np.array([np.median(k["v20"][max(0, t - 250 * JE_TAG):t + 1:JE_TAG]) for t in i])
         np.stack([k["d"][i], np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(JAHR) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
         os.replace(f"{ziel}/{k['symbol']}.neu", f"{ziel}/{k['symbol']}.f64")
     schreiben("schaetzung.json", kennung)
@@ -444,7 +447,7 @@ def prognosen(netz, d, namen):
         if not len(i):
             continue
         jahr = lambda x: round(100 * float(np.exp(x)) * math.sqrt(JAHR), 1)
-        ueb = float(np.median(k["v20"][-250:]))
+        ueb = float(np.median(k["v20"][-250 * JE_TAG:]))
         aus.append(dict(s=k["symbol"], n=namen.get(k["symbol"], k["symbol"]), k=round(float(k["c"][-1]), 4), d=int(k["d"][-1]), w5=jahr(v[0, 0]), w20=jahr(v[0, 1]),
                         zuletzt=jahr(k["v20"][-1]), ueblich=jahr(ueb), lage=round(float(np.exp(v[0, 1] - VERSATZ[0] - ueb)), 3),
                         b5=[round(100 * (math.exp(x) - 1), 2) for x in q[0, 0]], b20=[round(100 * (math.exp(x) - 1), 2) for x in q[0, 1]], fremd=k["fremd"]))
@@ -463,6 +466,13 @@ def aufbau(nr):
 
     Ohne „kurz“ und „misch“ merkt sich ein Netz einzelne Börsentage statt Regeln: Nach 250 Schritten wurde es nur noch schlechter.
     kurz = so viele Stücke zu je stueck Tagen sieht es, misch = zwei Beispiele werden beim Lernen überblendet."""
+    if KRYPTO:   # Sieger aus 14 Verfahren auf 549 Münzen (27.12.2026): eine einzige Lage genügt
+        if nr == 1:
+            return dict(breite=128, lagen=1, stueck=8, kurz=4, misch=1., ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
+        w = random.Random(nr * 7919)
+        stueck, kurz = w.choice([(8, 4), (8, 4), (8, 2), (8, 8), (4, 4)])
+        return dict(breite=w.choice([64, 128, 128, 192]), lagen=w.choice([1, 1, 2]), stueck=stueck, kurz=kurz, misch=w.choice([.5, 1., 1., 2.]), ausfall=w.choice([.15, .2, .35]),
+                    tempo=w.choice([7e-5, 1e-4, 2e-4]), bremse=w.choice([.01, .05, .2]), los=w.choice([1024, 2048]), wurf=nr)
     if nr == 1:
         return dict(breite=192, lagen=2, stueck=8, kurz=2, misch=1., ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
     w = random.Random(nr * 7919)
