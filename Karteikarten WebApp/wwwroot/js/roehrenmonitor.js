@@ -2,8 +2,9 @@
 /* Röhrenmonitor um das Börsenspiel (Pages/Boerse/Index.cshtml, css/roehrenmonitor.css).
 
    Retro, Zeilen und Helligkeit merkt sich der Browser. Ausgeschaltet bleibt der Monitor nur bis zum nächsten Öffnen der Seite.
-   Wölbung, Bildzeilen, Vignette und Röhrenkante rechnet ein Shader in einen durchsichtigen schwarzen Schleier über dem Spiel.
-   Das Spiel darunter wird nicht verbogen: Der Browser rechnet Klicks nicht mit um, am Rand träfe man sonst bis zu 35 Punkte daneben. */
+   Gewölbt wird zweimal nach derselben Rechnung: das Spiel selbst mit einem SVG-Filter (#woelbung) und der Schleier aus Bildzeilen,
+   Vignette und Röhrenkante mit einem Shader. Klicks rechnet der Browser beim Filter nicht mit um. Weil die Wölbung dem Monitorbild
+   folgt und klein ist, sind das in den Ecken rund 10 Punkte, in der Mitte nichts. Stärker wölben hieße danebenklicken. */
 (() => {
   const roehre = document.getElementById('roehre'), rahmen = document.getElementById('boerse-rahmen');
   if (!roehre || !rahmen) return;
@@ -16,7 +17,8 @@
   let zeilen = lesen('zeilen', '1') === '1', retro = lesen('retro', '1') === '1', an = true;
 
   /* ───────── Schleier ───────── */
-  const WERTE = { woelbung: 4.0, zeilenTiefe: 0.28, zeilenAbstand: 3.0, vignette: 0.30, kante: 400.0 };
+  const BOGEN = { x: 8, y: 9 };             // So weit wölben sich die Kanten der Schirmöffnung in images/roehrenmonitor.webp (Bildpunkte)
+  const WERTE = { zeilenTiefe: 0.28, zeilenAbstand: 3.0, vignette: 0.30, kante: 400.0 };
   const leinwand = document.getElementById('roehre-schleier');
   const schleier = (() => {
     const gl = leinwand.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
@@ -25,16 +27,16 @@
     const FS = `precision highp float;
       varying vec2 uv;
       uniform vec2 groesse;
-      uniform float woelbung, tiefe, abstand, vignette, kante;
+      uniform vec2 bogen;
+      uniform float tiefe, abstand, vignette, kante;
       void main() {
         vec2 q = uv * 2.0 - 1.0;
-        vec2 off = abs(q.yx) / woelbung;
-        q += q * off * off;
+        q += q * q.yx * q.yx * bogen;
         q = q * 0.5 + 0.5;
         float zeile = 1.0 - tiefe * (0.5 + 0.5 * sin(q.y * groesse.y * 6.2831853 / abstand));
         vec2 v = q * (1.0 - q.yx);
-        // Nie unter 45 %: In den Ecken stehen Knöpfe, ungebremst blieben dort nur 7 % Helligkeit.
-        float rand = mix(0.45, 1.0, pow(clamp(v.x * v.y * 15.0, 0.0, 1.0), vignette));
+        // Nie unter 60 %: In den Ecken stehen Knöpfe, ungebremst blieben dort nur 7 % Helligkeit.
+        float rand = mix(0.6, 1.0, pow(clamp(v.x * v.y * 15.0, 0.0, 1.0), vignette));
         vec2 k = clamp(min(q, 1.0 - q) * kante, 0.0, 1.0);
         gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - zeile * rand * k.x * k.y);
       }`;
@@ -51,7 +53,7 @@
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const p = gl.getAttribLocation(pr, 'p');
       gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-      ort = Object.fromEntries(['groesse', 'woelbung', 'tiefe', 'abstand', 'vignette', 'kante'].map(n => [n, gl.getUniformLocation(pr, n)]));
+      ort = Object.fromEntries(['groesse', 'bogen', 'tiefe', 'abstand', 'vignette', 'kante'].map(n => [n, gl.getUniformLocation(pr, n)]));
       return true;
     }
     if (!bauen()) return null;
@@ -70,7 +72,8 @@
     gl.viewport(0, 0, B, H);
     gl.uniform2f(ort.groesse, B, H);
     // In der schmalen Fassung reicht das Spiel bis in die Ecken, dort bleibt der Schirm flach.
-    gl.uniform1f(ort.woelbung, roehre.classList.contains('bild') ? WERTE.woelbung : 1000);
+    const flach = !roehre.classList.contains('bild');
+    gl.uniform2f(ort.bogen, flach ? 0 : 2 * BOGEN.x * punkt / leinwand.clientWidth, flach ? 0 : 2 * BOGEN.y * punkt / leinwand.clientHeight);
     gl.uniform1f(ort.tiefe, zeilen ? WERTE.zeilenTiefe : 0);
     gl.uniform1f(ort.abstand, WERTE.zeilenAbstand * Math.max(1, Math.round(dichte)));
     gl.uniform1f(ort.vignette, WERTE.vignette);
@@ -79,12 +82,37 @@
   }
   roehre.classList.toggle('ohne-gl', !schleier);
 
+  /* ───────── Wölbung des Spiels ─────────
+     Karte für feDisplacementMap: Rot = Verschiebung nach rechts, Grün = nach unten, 128 = keine. Wie beim Shader wächst sie mit dem Quadrat
+     des Abstands zur Mitte. Die Form ist immer gleich, bei anderer Größe ändern sich nur Maße und Stärke. */
+  const karte = document.getElementById('woelbung-karte'), weite = document.getElementById('woelbung-weite');
+  function karteMalen() {
+    const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+    const k = c.getContext('2d'), bild = k.createImageData(N, N), gross = Math.max(BOGEN.x, BOGEN.y);
+    for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
+      const u = (x + 0.5) / N * 2 - 1, v = (y + 0.5) / N * 2 - 1;
+      bild.data[o] = Math.round(127.5 + 127.5 * u * v * v * BOGEN.x / gross);
+      bild.data[o + 1] = Math.round(127.5 + 127.5 * v * u * u * BOGEN.y / gross);
+      bild.data[o + 2] = 128; bild.data[o + 3] = 255;
+    }
+    k.putImageData(bild, 0, 0);
+    karte.setAttribute('href', c.toDataURL());
+  }
+  function woelben() {
+    if (!karte || !roehre.classList.contains('bild')) return;
+    if (!karte.hasAttribute('href')) karteMalen();
+    karte.setAttribute('width', rahmen.offsetWidth); karte.setAttribute('height', rahmen.offsetHeight);
+    weite.setAttribute('scale', (2 * Math.max(BOGEN.x, BOGEN.y) * punkt).toFixed(2));
+  }
+
   /* ───────── Größe ───────── */
+  let punkt = 1;                             // Größe eines Bildpunkts aus images/roehrenmonitor.webp auf dem Bildschirm
   function messen() {
     const b = roehre.clientWidth;
-    roehre.style.setProperty('--s', (b / 1196).toFixed(4) + 'px');   // 1196 = Breite von images/roehrenmonitor.webp
+    punkt = b / 1196;                                                // 1196 = Breite des Bildes
+    roehre.style.setProperty('--s', punkt.toFixed(4) + 'px');
     roehre.classList.toggle('bild', b >= 1000);                      // darunter wären die Tasten im Bild zu klein
-    schleierMalen();
+    schleierMalen(); woelben();
   }
 
   /* ───────── Tasten ───────── */

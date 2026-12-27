@@ -6,8 +6,13 @@
 <div class="container-fluid px-1 px-md-3 my-2">
     @* Bernsteinröhre: Weiß und Grau werden zu Bernstein, Grün und Rot behalten ihren Ton (Gewinn und Verlust). Dazu die Phosphorblüte. *@
     <svg width="0" height="0" class="position-absolute" aria-hidden="true" focusable="false">
+        @* Wölbung des Inhalts: Die Karte, wohin sich jeder Punkt verschiebt, malt js/roehrenmonitor.js passend zur Schirmöffnung im Bild. *@
+        <filter id="woelbung" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feImage id="woelbung-karte" x="0" y="0" preserveAspectRatio="none" result="karte" />
+            <feDisplacementMap id="woelbung-weite" in="SourceGraphic" in2="karte" scale="0" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
         <filter id="phosphor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-            <feColorMatrix type="matrix" values="1.25 0 .1 0 0  0 .7 0 0 0  0 0 .16 0 0  0 0 0 1 0" result="bild" />
+            <feColorMatrix type="matrix" values="1.45 0 .12 0 0  0 .84 0 0 0  0 0 .24 0 0  0 0 0 1 0" result="bild" />
             <feGaussianBlur stdDeviation="1.1" result="schein" />
             <feComposite in="bild" in2="schein" operator="arithmetic" k1="0" k2="1" k3=".3" k4="0" />
         </filter>

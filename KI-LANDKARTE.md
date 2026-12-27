@@ -825,7 +825,8 @@ deployen, dann mergen.
 - `index.html` des Spiels wird über `BoersenSeite.cs` mit `?v=<hash>` an js/css ausgeliefert (Cloudflare-Zwischenspeicher).
 - Röhrenmonitor um das Spiel: `Pages/Boerse/Index.cshtml`, `wwwroot/css/roehrenmonitor.css`, `wwwroot/js/roehrenmonitor.js` (Tasten Retro, Zeilen, Hell, Vollbild, Ein/Aus).
   Ab 1000 px Breite der freigestellte Monitor `wwwroot/images/roehrenmonitor.webp`, darunter die gezeichnete Fassung. Retro (Standard) = SVG-Filter `#phosphor` + `boerse/spiel/roehre.css`
-  (Bernstein, IBM Plex Mono 500; Grünphosphor mit VGA-Pixelschrift am 28.12.2026 auf Wunsch abgelöst); Wölbung, Zeilen und Vignette zeichnet ein WebGL-Schleier. Der Inhalt selbst wird **nicht** verbogen, sonst träfen Klicks daneben.
+  (Bernstein, IBM Plex Mono 500; Grünphosphor mit VGA-Pixelschrift am 28.12.2026 auf Wunsch abgelöst); Zeilen und Vignette zeichnet ein WebGL-Schleier. Den Inhalt wölbt der SVG-Filter `#woelbung`
+  passend zur Öffnung im Bild (`BOGEN`, ausgemessen: 8 und 9 Bildpunkte). Nicht stärker wölben: Klicks rechnet der Browser nicht mit um, jetzt sind es in den Ecken rund 10 Punkte.
 - Reiter „Depot“: `wwwroot/boerse/spiel/depot.js` (`renderOverview`; wird **vor** `app.js` geladen, seit 27.12.2026): Gesamtwert mit Kurve je Zeitraum, Rechnung
   „So setzt es sich zusammen“, Depot-Karte (Kacheln, Fläche = Wert), Positionen (sortieren, filtern, Fonds als Marke), Fonds. Merkt sich die Auswahl in localStorage `boerse-depot-*`.
 - Reiterleiste: Gruppen `data-gruppe` oben, ihre Reiter in `[data-teil]` darunter (`index.html`, `app.js` → `reiterZeigen`). Ein neuer Reiter gehört in eine Gruppe.

@@ -39,7 +39,7 @@ html.roehre:not(.vollbild) .tabs button.on .badge { background: #0a0806; color: 
     font-synthesis: none;
     font-variant-ligatures: none;
   }
-  html.roehre:not(.vollbild) :is(h1, h2, h3, .dk-wert, .kpi .v, .summe dd, .name, .dk-name) { color: #fff; }
+  html.roehre:not(.vollbild) :is(h1, h2, h3, .dk-wert, .kpi .v, .summe dd, .name, .dk-name) { color: #ffe2bc; }
   /* Die Schrift läuft breiter: In der Kopfzeile weicht, was der Monitor selbst schon hat (Name und Taste „Vollbild“). */
   html.roehre:not(.vollbild) :is(.brand span, #btnVollbild) { display: none; }
   html.roehre:not(.vollbild) .top { gap: 18px; }
@@ -48,4 +48,12 @@ html.roehre:not(.vollbild) .tabs button.on .badge { background: #0a0806; color: 
   html.roehre:not(.vollbild) .tab-haupt button { padding: 13px 12px; }
   html.roehre:not(.vollbild) .tab-unter button { padding: 8px 10px; }
   html.roehre:not(.vollbild) .tbl :is(th, td) { padding-left: 8px; padding-right: 8px; }
+}
+/* So groß, wie es neben Logo und Knöpfen gerade passt; ab 1250 px gelten die großen Maße aus style.css. */
+@media (min-width: 1080px) and (max-width: 1249px) {
+  html.roehre:not(.vollbild) .kpi .v { font-size: 21px; }
+  html.roehre:not(.vollbild) .kpi .l { font-size: 16px; }
+  html.roehre:not(.vollbild) .kpi .v small { font-size: 16px; }
+  html.roehre:not(.vollbild) .top { gap: 14px; padding: 0 18px; }
+  html.roehre:not(.vollbild) .kpis { gap: 18px; }
 }

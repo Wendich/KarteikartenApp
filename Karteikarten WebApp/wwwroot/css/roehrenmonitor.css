@@ -212,7 +212,7 @@ html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
 .roehre.retro .roehre-schirm { background: #140c04; }
 .roehre.retro .boerse-rahmen { background: #140c04; filter: url(#phosphor); }
 .roehre .boerse-rahmen:fullscreen,
-.roehre .boerse-rahmen[style*="fixed"] { filter: none; }
+.roehre .boerse-rahmen[style*="fixed"] { filter: none !important; }
 
 /* ───────── Breite Bildschirme: der Monitor aus dem Bild ─────────
    images/roehrenmonitor.webp ist 1196 x 666 groß, freigestellt, mit durchsichtigem Schirm. --s (js) ist die Größe eines
@@ -249,15 +249,17 @@ html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
     border-radius: 0;
 }
 
-/* Die gewölbte Kante schneidet an den Ecken gut 3 % ab. So weit rückt das Spiel nach innen und bleibt ganz zu sehen. */
+/* Das Spiel ist so gewölbt wie die Öffnung im Bild (Filter #woelbung), seine Ecken rücken dabei von selbst nach innen. */
 .roehre.bild .boerse-rahmen {
     position: absolute;
-    left: 2.9%;
-    top: 2.9%;
-    width: 94.2%;
-    height: 94.2%;
+    left: .7%;
+    top: 1%;
+    width: 98.6%;
+    height: 98%;
     min-height: 0;
+    filter: url(#woelbung);
 }
+.roehre.bild.retro .boerse-rahmen { filter: url(#woelbung) url(#phosphor); }
 
 .roehre.bild .roehre-schild {
     position: absolute;
