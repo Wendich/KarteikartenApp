@@ -2589,8 +2589,8 @@ Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit
 * **Als Fonds speichern und mitlaufen lassen** (`BoersenSpielMitlauf.cs`, Fähigkeit `mitlauf`):
   `/agent/reihe/alsfonds` legt einen Fonds der Art `gemeinsam` an, mit Tabelle, Klassengrenzen je
   Papier und Startzeit. `/agent/fonds/mitlauf` (POST startet, GET Stand) rechnet nach, was er seitdem
-  auf abgeschlossenen neuen Kerzen getan hätte. Keine Agenten, kein Spielgeld: 40 Papiere passen nicht
-  in 30 Agenten. Der Zufallstest läuft erst nach 90 Tagen und nur über diese 90 Tage. Kaufen und
+  auf abgeschlossenen neuen Kerzen getan hätte. Keine Agenten, kein Spielgeld (höchstens 100 Agenten je Konto,
+  `MaxAgenten`; ihre Kurse holt der Motor gesammelt). Der Zufallstest läuft erst nach 90 Tagen und nur über diese 90 Tage. Kaufen und
   Bearbeiten weist der Server ab. Nur Takt `60m` und `1d`. Die Tabelle geht nicht an die Oberfläche
   (`ZustandAsync` leert sie in der Kopie).
 

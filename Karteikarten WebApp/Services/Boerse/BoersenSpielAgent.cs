@@ -66,9 +66,9 @@ public sealed partial class BoersenSpiel
 
     // Seit mehrere Agenten dasselbe Papier haben dürfen, wird die Grenze schneller erreicht: Ein
     // Korb aus fünf Papieren zweimal gekauft sind schon zehn. Das Lernen kostet je Agent rund eine
-    // halbe Sekunde pro Stunde, dreißig sind also keine Last – aber eine Grenze muss es geben,
-    // sonst legt ein Fehlklick in einer Schleife beliebig viele an.
-    private const int MaxAgenten = 30;
+    // halbe Sekunde pro Stunde, und die Kurse kommen gesammelt (20 je Anfrage). Hundert sind also keine
+    // Last – aber eine Grenze muss es geben, sonst legt ein Fehlklick in einer Schleife beliebig viele an.
+    private const int MaxAgenten = 100;
     private const int MaxAgentLog = 40;
     /// <summary>So lange gilt ein Vorschlag, danach ist der Kurs ein anderer.</summary>
     private const double VorschlagGueltig = 30 * 60;
@@ -191,7 +191,7 @@ public sealed partial class BoersenSpiel
             if (modell is null) return (null, kerzen, "Zu wenige Lernschritte möglich");
             modell = BoersenGrundwissen.Mischen(modell, BoersenGrundwissen.Fuer(kerzen, grund, kerzen.Count - 1, e, gebuehrAnteil));
             QModelle[schluessel] = modell;
-            if (QModelle.Count > 200) QModelle.Clear();
+            if (QModelle.Count > 1000) QModelle.Clear();
         }
         return (modell, kerzen, null);
     }
@@ -937,6 +937,14 @@ public sealed partial class BoersenSpiel
                         a.RasterWeite > 0 ? a.RasterWeite : 1, a.Art == "risiko"));
             }
         if (offen.Count == 0) return;
+
+        // Alle Kurse in Sammelabfragen vorab holen, sonst fragte jeder Agent einzeln. Die Stammdaten zuerst: Sie sagen, ob ein Kurs in Pence kommt.
+        var bekannt = new List<string>();
+        foreach (var sym in offen.Select(x => x.Symbol).Distinct())
+            try { await BoersenKurse.MetaAsync(sym); bekannt.Add(sym); }
+            catch (KursdienstPause) { throw; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Börsenspiel: Stammdaten für {Symbol} nicht verfügbar.", sym); }
+        await BoersenKurse.PreiseAsync(bekannt);
 
         foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite, risiko) in offen)
         {

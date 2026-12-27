@@ -6,8 +6,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 // Den gemeinsamen Lerner als Fonds aufheben und auf neuen Kursen mitlaufen lassen.
 //
 // ───── Warum hier keine Agenten entstehen ─────
-// Ein Index hat 40 Papiere, das Spiel erlaubt 30 Agenten, und der Motor fragt für jeden alle
-// 20 Sekunden Kurse ab. Der Mitlauf braucht das nicht: Tabelle, Klassengrenzen und Startzeit stehen
+// Ein Index hat 40 Papiere, das Spiel erlaubt 100 Agenten, und der Motor prüft jeden alle
+// 20 Sekunden. Der Mitlauf braucht das nicht: Tabelle, Klassengrenzen und Startzeit stehen
 // seit dem Speichern fest. Was der Lerner seitdem getan hätte, lässt sich deshalb jederzeit
 // nachrechnen und kommt immer gleich heraus. Das Geld im Spiel bleibt unberührt.
 //
