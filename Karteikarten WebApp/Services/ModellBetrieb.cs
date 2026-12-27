@@ -113,6 +113,12 @@ public static class ModellBetrieb
 
     private static async Task StatusPruefenAsync(CancellationToken abbruch)
     {
+        // Entweder Sprachmodell oder Live KI Training: sofort sagen, woran es liegt, statt auf die Karte zu warten.
+        if (Boerse.KiTraining.Karte() is not null)
+        {
+            throw new ModellwechselException("Die Grafikkarte rechnet gerade für das Live KI Training. "
+                + "Das Sprachmodell ist wieder da, sobald das Training pausiert wird.");
+        }
         string text;
         try
         {

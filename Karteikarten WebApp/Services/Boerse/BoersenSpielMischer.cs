@@ -144,7 +144,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Die drei Raster – vom feinsten zum gröbsten. Genommen wird das feinste, das in die Zeit passt.</summary>
-    private static MischRaster[] MischRaster_Bauen(bool feinerTakt, double sekJeTakt)
+    private static MischRaster[] MischRaster_Bauen(bool feinerTakt, double sekJeTakt, bool fest = false)
     {
         // Der Schnellverkauf misst in Kalenderzeit, weil der fertige Satz das auch tut
         // („in den letzten 3 Tagen“). Im Stundentakt sind kurze Zeiträume sinnvoll, im Tagestakt lange.
@@ -166,7 +166,7 @@ public sealed partial class BoersenSpiel
                 Ziel = [3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 25],
                 Verlust = [0, 6, 8, 10, 11, 12, 14, 16, 20, 25, 30, 40],
                 Nachkauf = [0.75, 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 7, 10],
-                NachkaufAnteil = [0, 33, 50, 100],
+                NachkaufAnteil = fest ? [0] : [0, 33, 50, 100],
                 Stufen = [1, 2, 3, 4, 5, 6, 8],
                 VerkaufAnteil = [100, 99, 90, 75, 50],
             },
@@ -176,7 +176,7 @@ public sealed partial class BoersenSpiel
                 Ziel = [3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25],
                 Verlust = [0, 8, 10, 12, 14, 16, 20, 25, 30, 40],
                 Nachkauf = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10],
-                NachkaufAnteil = [0, 50, 100],
+                NachkaufAnteil = fest ? [0] : [0, 50, 100],
                 Stufen = [1, 2, 3, 4, 6, 8],
                 VerkaufAnteil = [100, 99, 75, 50],
             },
@@ -186,7 +186,7 @@ public sealed partial class BoersenSpiel
                 Ziel = [3, 5, 6, 8, 10, 12, 16, 20, 25],
                 Verlust = [0, 10, 12, 16, 20, 30],
                 Nachkauf = [1.5, 2, 3, 4, 5, 7],
-                NachkaufAnteil = [0, 100],
+                NachkaufAnteil = fest ? [0] : [0, 100],
                 Stufen = [1, 3, 4, 6],
                 VerkaufAnteil = [100, 99, 75],
             },
@@ -196,7 +196,7 @@ public sealed partial class BoersenSpiel
                 Ziel = [4, 6, 10, 15, 25],
                 Verlust = [0, 12, 20, 30],
                 Nachkauf = [2, 3, 5, 10],
-                NachkaufAnteil = [0, 100],
+                NachkaufAnteil = fest ? [0] : [0, 100],
                 Stufen = [1, 3, 6],
                 VerkaufAnteil = [100, 75],
             },
@@ -215,8 +215,9 @@ public sealed partial class BoersenSpiel
     /// Die Zuversicht des Lern-Agenten je Takt (Lern-Mischer). Ist sie da, kauft der Plan nicht nach
     /// einem Kursrückgang, sondern sobald die Zuversicht <c>p.Schwelle</c> erreicht.
     /// </param>
+    /// <param name="rest">Reicht das Geld nach einem Verlust nicht mehr für eine ganze Stufe, wird mit dem Rest gekauft (ab einer halben Stufe).</param>
     private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null, BoersenHandelsBuch? buch = null)
+        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null, BoersenHandelsBuch? buch = null, bool rest = false)
     {
         var geld = start;
         double menge = 0, kosten = 0;
@@ -276,7 +277,7 @@ public sealed partial class BoersenSpiel
                 {
                     // Anteil am Bestand nur, wenn schon etwas da ist – sonst käme die erste Stufe nie.
                     var betrag = p.NachkaufAnteil > 0 && menge > Eps
-                        ? menge * kurs * p.NachkaufAnteil / 100.0 : einsatz;
+                        ? menge * kurs * p.NachkaufAnteil / 100.0 : rest && geld < einsatz && geld >= einsatz / 2 ? geld : einsatz;
                     var stueck = AgentStueck(s, betrag, kurs, typ);
                     var brutto = stueck * kurs;
                     var gebuehr = Gebuehr(s, brutto);
@@ -335,8 +336,9 @@ public sealed partial class BoersenSpiel
     /// selbstgewählte. Gröber als die selbstgewählte geht immer; feiner nur bis zum Achtfachen des
     /// Budgets, sonst wartet er Minuten statt Sekunden.
     /// </param>
+    /// <param name="fest">Jeder Plan hat denselben Gesamtbetrag <paramref name="start"/> und teilt ihn auf seine Stufen auf; der Einsatz je Stufe gilt dann nicht.</param>
     private object MischVorschlag(BoersenStand s, List<Kerze> kerzen, int beginn, int grenze,
-        double start, double einsatz, string typ, BoersenTakt.Info takt, string? rasterWunsch = null)
+        double start, double einsatz, string typ, BoersenTakt.Info takt, string? rasterWunsch = null, bool fest = false)
     {
         var uhr = Stopwatch.StartNew();
         var kerne = MischLast.Kerne;
@@ -351,7 +353,8 @@ public sealed partial class BoersenSpiel
         // Das feinste Raster nehmen, dessen Rechenaufwand in ein paar Sekunden passt. Maß ist
         // „Pläne × Takte“; jeder Plan wird zweimal gerechnet (ganzer Lernteil und drei Drittel).
         var budget = (long)kerne * MischLast.SaetzeJeKern;
-        var raster = MischRaster_Bauen(takt.Fein, sekJeTakt);
+        var raster = MischRaster_Bauen(takt.Fein, sekJeTakt, fest);
+        double JeStufe(in MischPlan p) => fest ? start / p.Stufen : einsatz;
         var gewaehltesRaster = raster[^1];
         foreach (var r in raster)
             if (r.Anzahl * takteLern * 2 <= budget) { gewaehltesRaster = r; break; }
@@ -387,12 +390,12 @@ public sealed partial class BoersenSpiel
         Parallel.For(0, anzahl, new ParallelOptions { MaxDegreeOfParallelism = kerne }, i =>
         {
             var plan = gewaehltesRaster.Plan(i);
-            var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch);
+            var ganz = MischSpielen(s, kerzen, beginn, grenze, plan, start, JeStufe(plan), typ, hoch: hoch, rest: fest);
             double schlechtestes = double.MaxValue, abstand = double.MaxValue;
             foreach (var (v, b) in stuecke)
             {
                 if (b - v < 5) continue;
-                var teil = MischSpielen(s, kerzen, v, b, plan, start, einsatz, typ, hoch: hoch);
+                var teil = MischSpielen(s, kerzen, v, b, plan, start, JeStufe(plan), typ, hoch: hoch, rest: fest);
                 schlechtestes = Math.Min(schlechtestes, teil.Endwert);
                 abstand = Math.Min(abstand, teil.Endwert - start * kerzen[b - 1].Close / kerzen[v].Close);
             }
@@ -447,14 +450,14 @@ public sealed partial class BoersenSpiel
         {
             var plan = gewaehltesRaster.Plan(pk.Nummer);
             var buch = new BoersenHandelsBuch();
-            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, einsatz, typ, hoch: hoch, buch: buch);
-            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, einsatz, typ, hoch: hoch, buch: buch);
+            var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, JeStufe(plan), typ, hoch: hoch, buch: buch, rest: fest);
+            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, JeStufe(plan), typ, hoch: hoch, buch: buch, rest: fest);
             return new
             {
                 diagramm = buch.Zeigen([("", "", kerzen)], beginn, grenze),
                 warum,
                 saetze = MischSaetze(plan),
-                stufen = plan.Stufen,
+                stufen = plan.Stufen, einsatz = Math.Round(JeStufe(plan), 2),
                 verkaufAnteil = plan.VerkaufAnteil,
                 ziel = plan.Ziel,
                 verlust = plan.Verlust,
@@ -511,14 +514,14 @@ public sealed partial class BoersenSpiel
             },
             gemeinsam = new[]
             {
-                Mehrheit(p => p.NachkaufAnteil > 0, "Nachkauf als Anteil des Bestands", "Nachkauf mit festem Einsatz je Stufe"),
+                fest ? "" : Mehrheit(p => p.NachkaufAnteil > 0, "Nachkauf als Anteil des Bestands", "Nachkauf mit festem Einsatz je Stufe"),
                 Mehrheit(p => p.Verlust > 0, "Verlustgrenze eingeschaltet", "Keine Verlustgrenze"),
                 Mehrheit(p => p.SchnellProzent > 0, "Schnellverkauf nach schnellem Anstieg", "Kein Schnellverkauf"),
                 Mehrheit(p => p.VerkaufAnteil >= 100, "Verkauft wird immer alles", "Es bleibt ein Rest liegen"),
                 $"Gewinnziel meist um {Fmt(Mitte(p => p.Ziel))} Prozent",
                 $"Nachkauf-Abstand meist um {Fmt(Mitte(p => p.Nachkauf))} Prozent",
                 $"Stufen meist {Fmt(Mitte(p => p.Stufen))}",
-            },
+            }.Where(x => x.Length > 0),
             // Die zwölf besten zum Gegenlesen – liegen sie dicht beieinander, ist die Zahl Zufall.
             tabelle = spitzen.Take(12).Select(x =>
             {

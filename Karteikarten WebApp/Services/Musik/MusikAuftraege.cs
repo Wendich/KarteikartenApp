@@ -97,8 +97,11 @@ public sealed partial class MusikAuftraege : IDisposable
     private readonly SemaphoreSlim _einerNachDemAnderen = new(1, 1);
     private readonly ILogger<MusikAuftraege> _protokoll;
 
-    public MusikAuftraege(IConfiguration einstellungen, ILogger<MusikAuftraege> protokoll)
+    private readonly Boerse.KiTraining _training;
+
+    public MusikAuftraege(IConfiguration einstellungen, ILogger<MusikAuftraege> protokoll, Boerse.KiTraining training)
     {
+        _training = training;
         _protokoll = protokoll;
         var heim = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var basis = Path.Combine(heim, ".local", "share", "blueprinthub");
@@ -401,7 +404,7 @@ public sealed partial class MusikAuftraege : IDisposable
             return;
         }
 
-        IDisposable? sperre = null;
+        IDisposable? sperre = null, platz = null;
         try
         {
             // Die Sperre des Modellwechsels: solange wir sie halten, wechselt die Website das
@@ -409,6 +412,8 @@ public sealed partial class MusikAuftraege : IDisposable
             auftrag.Status = Stand.Laeuft;
             auftrag.Begonnen = DateTime.UtcNow;
             auftrag.Schritt = "Grafikkarte wird übernommen …";
+            // Rechnet gerade das Live KI Training, sichert es und macht Platz. Danach geht es dort von selbst weiter.
+            platz = await _training.PlatzMachenAsync(auftrag.Abbruch.Token);
             sperre = await ModellBetrieb.FreigabeAsync(auftrag.Abbruch.Token);
             await RechnenAsync(auftrag);
         }
@@ -428,6 +433,7 @@ public sealed partial class MusikAuftraege : IDisposable
         finally
         {
             sperre?.Dispose();
+            platz?.Dispose();
             _einerNachDemAnderen.Release();
         }
     }

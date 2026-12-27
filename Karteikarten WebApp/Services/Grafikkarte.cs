@@ -6,7 +6,7 @@ namespace Karteikarten_WebApp.Services;
 /// „Was macht die Grafikkarte gerade?“ – eine Auskunft für alle KI-Reiter.
 ///
 /// Der Server hat genau eine Radeon VII mit 16 GB. Darauf passt entweder das Sprachmodell
-/// (LibreChat, KI-Karteikarten, Notiz-KI) oder die Musikerzeugung – nie beides. Die
+/// (LibreChat, KI-Karteikarten, Notiz-KI), die Musikerzeugung oder das Live KI Training – nie zwei davon. Die
 /// Spurtrennung rechnet dagegen nur auf dem Prozessor und steht niemandem im Weg.
 /// Damit sich niemand wundert, warum ein Chat gerade wartet, zeigt jeder KI-Reiter ein
 /// Band mit dem aktuellen Grund.
@@ -72,14 +72,24 @@ public sealed class Grafikkarte(IConfiguration einstellungen, Musik.MusikAuftrae
                 text + " Chats und KI-Karteikarten müssen so lange warten.", prozent, trennung);
         }
 
-        // 2. Ein Modellwechsel läuft.
+        // 2. Das Live KI Training hat die Karte (Services/Boerse/KiTraining.cs).
+        if (Boerse.KiTraining.Karte() is { } ki)
+            return ki is "training"
+                ? Neu("musik", "📈", "Live KI Training läuft",
+                    "Eine KI lernt aus Aktienkursen. Das Sprachmodell ist so lange entladen; Chats und KI-Karteikarten gehen wieder, "
+                    + "sobald das Training im Börsenspiel pausiert wird.", -1, trennung)
+                : Neu("uebergabe", "📈", "Die Karte wird übergeben", ki == "rueckgabe"
+                    ? "Das Live KI Training macht Pause, das Sprachmodell wird wieder geladen."
+                    : "Das Sprachmodell wird für das Live KI Training entladen.", -1, trennung);
+
+        // 3. Ein Modellwechsel läuft.
         var wechsel = Lesen(_wechselStand);
         var phase = wechsel?["phase"]?.GetValue<string>();
         if (wechsel is not null && phase is not ("bereit" or "erfolgreich"))
             return Neu("wechsel", "🔄", "Das Sprachmodell wird gewechselt",
                 "Ein anderes Sprachmodell wird geladen. Das dauert ein paar Minuten.", -1, trennung);
 
-        // 3. Ein Sprachmodell ist geladen – der Normalfall.
+        // 4. Ein Sprachmodell ist geladen – der Normalfall.
         var kurz = wechsel?["aktiv"]?.GetValue<string>();
         if (kurz is not null)
             return Neu("sprachmodell", "🧠", "Sprachmodell geladen",
@@ -114,7 +124,7 @@ public sealed class Grafikkarte(IConfiguration einstellungen, Musik.MusikAuftrae
         var anteil = (int)Math.Round(belegt * 100.0 / gesamt);
         var wer = zustand switch
         {
-            "musik" => " – davon hat die Musikerzeugung das meiste",
+            "musik" when Boerse.KiTraining.Karte() is null => " – davon hat die Musikerzeugung das meiste",
             "uebergabe" => " – die Karte wird gerade geräumt",
             "sprachmodell" => " – davon hält das Sprachmodell das meiste",
             _ => ""

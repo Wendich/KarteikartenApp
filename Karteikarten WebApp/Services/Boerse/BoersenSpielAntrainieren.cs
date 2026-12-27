@@ -142,6 +142,11 @@ public sealed partial class BoersenSpiel
         // antreten, wird dort mit dem Startguthaben für die größte Stufenzahl gerechnet.
         var mischStufen = art switch { "mix" => 8, "qmix" or "lernmix" => 6, _ => stufen };
         var start = Math.Max(betrag * mischStufen * 1.05, 100);
+        // „Auf Zeitspanne prüfen“: Der Gesamtbetrag steht fest, und jeder Plan teilt ihn gleichmäßig auf seine Stufen auf. Bis zum 27.12.2026 stand nur der
+        // Betrag je Stufe fest; wie viel wirklich investiert wurde, hing dann an der gesuchten Stufenzahl und am Nachkauf in Prozent des Bestands.
+        var fest = art == "mix" ? Zahl(d["startgeld"], "Betrag", pflicht: false) : null;
+        if (fest is < 100 or > 1e9) throw new BoersenFehler("Der Betrag muss zwischen 100 und 1.000.000.000 liegen");
+        if (fest is { } summe) start = betrag = summe;
         var jahre = Math.Clamp(Zahl(d["jahre"], "Zeitraum", pflicht: false) ?? 2, 0.25, 10);
 
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
@@ -240,7 +245,7 @@ public sealed partial class BoersenSpiel
             "q" => QVorschlag(),
             "lernen" => LernVorschlag(),
             "mix" => MischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt,
-                Text(d, "raster")),
+                Text(d, "raster"), fest is not null),
             "qmix" => QMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             "lernmix" => LernMischVorschlag(s, kerzen, beginn, grenze, start, betrag, meta.Type ?? "", takt),
             _ => SatzVorschlag(),

@@ -609,14 +609,14 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     {
         string T(string f) => d[f] is JsonValue w && w.TryGetValue<string>(out var x) ? x : "";
         var zeit = ZeitLesen(T("spanne"));
-        var (r, name, titel, seed) = await RechnenAsync(nutzer, d, BoersenKurse.SymbolPruefen(T("symbol")), zeit.Jahre, zeit.Zurueck, ende);
+        var (r, name, titel, seed) = await RechnenAsync(nutzer, d, BoersenKurse.SymbolPruefen(T("symbol")), zeit.Jahre, zeit.Zurueck, ende, true);
         var p = r["fonds"]!["pruefung"]!;
         return new { von = (double)r["fonds"]!["von"]!, bis = (double)r["fonds"]!["bis"]!, meister = titel > 0 ? $"Meister von {name}" : $"Ausgangseinstellung von {name}", seed, pruef = (double)p["ertrag"]!, halten = (double)p["haltenErtrag"]!, handel = (int)p["kaeufe"]! + (int)p["verkaeufe"]!,
             rueckschlag = (double)p["rueckschlag"]!, gebuehren = (double)p["gebuehrenAnteil"]!, diagramm = r["diagramm"], grundstock = r["grundstock"] };
     }
 
     /// <summary>Eine Aktie einmal mit dem jetzigen Meister der genannten Arena; jahre 0 = die Länge der Arena.</summary>
-    private async Task<(JsonNode R, string Name, int Titel, int Seed)> RechnenAsync(string nutzer, JsonObject d, string symbol, double jahre, int zurueck, CancellationToken ende)
+    private async Task<(JsonNode R, string Name, int Titel, int Seed)> RechnenAsync(string nutzer, JsonObject d, string symbol, double jahre, int zurueck, CancellationToken ende, bool pruefen = false)
     {
         string T(string f) => d[f] is JsonValue w && w.TryGetValue<string>(out var x) ? x : "";
         Dictionary<string, string> meister; string takt, name; int titel;
@@ -626,10 +626,12 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             (meister, takt, name, titel) = (new(a.Meister), a.Takt, a.ListenName, a.Titel);
             if (jahre <= 0) jahre = Math.Min(10, ArtenFuer(a.Liste, a.Takt, ZeitLesen(a.Zeit)).Select(x => x.Jahre).First());
         }
-        var seed = Random.Shared.Next(1, 900_000);
+        // Beim Prüfen soll dieselbe Eingabe immer dieselbe Zahl ergeben: Der Start hängt dann nur an Aktie und Takt.
+        var seed = pruefen ? 1 + (int)(symbol.Concat(takt).Aggregate(17u, (h, z) => h * 31 + z) % 899_999) : Random.Shared.Next(1, 900_000);
+        var geld = pruefen && d["startgeld"] is JsonValue g && g.TryGetValue<double>(out var b) && b is >= 100 and <= 1e9 ? b : 10000;
         var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), new()
         {
-            ["symbol"] = symbol, ["takt"] = takt, ["jahre"] = jahre, ["seed"] = seed, ["zurueck"] = zurueck, ["meister"] = new JsonObject(meister.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Value))),
+            ["symbol"] = symbol, ["takt"] = takt, ["jahre"] = jahre, ["seed"] = seed, ["zurueck"] = zurueck, ["startgeld"] = geld, ["meister"] = new JsonObject(meister.Select(x => KeyValuePair.Create(x.Key, (JsonNode?)x.Value))),
         }, Path.Combine(_ordner, "kurse"), true, -1, "live|einzeln|" + nutzer, ende, "meisterfonds");
         return (r, name, titel, seed);
     }

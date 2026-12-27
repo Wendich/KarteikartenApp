@@ -29,6 +29,7 @@
   <button data-view="tief" hidden>Tiefentraining</button>
   <button data-view="marathon" hidden>Marathon</button>
   <button data-view="live" hidden>Live</button>
+  <button data-view="kitraining" hidden>Live KI Training</button>
   <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
        Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
        wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
@@ -324,6 +325,9 @@
   <!-- LIVE: Meister gegen Herausforderer (live.js) -->
   <section class="view" id="v-live"></section>
 
+  <!-- LIVE KI TRAINING auf der Grafikkarte (kitraining.js) -->
+  <section class="view" id="v-kitraining"></section>
+
   <!-- TOPS & FLOPS -->
   <section class="view" id="v-tops">
     <div class="panel">
@@ -355,6 +359,7 @@
 <script src="reihe.js"></script>
 <script src="marathon.js"></script>
 <script src="live.js"></script>
+<script src="kitraining.js"></script>
 <script src="autosaetze.js"></script>
 <script src="firma.js"></script>
 <script src="vollbild.js"></script>

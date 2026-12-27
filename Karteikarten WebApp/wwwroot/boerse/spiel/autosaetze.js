@@ -3,9 +3,9 @@
    Zeitspanne durchspielen und dabei Sätze für den KI-Agenten erzeugen lassen. Jeder Verlauf (Kauf- und Tiefentraining,
    Index-Reihe, Marathon, eigene Fonds) übergibt per Knopf an window.zeitspannePruefen. Ein Paket läuft Aktie für Aktie.
 
-   Du sagst Wertpapier, Zeitraum, Takt und wie viel Geld eine Stufe bekommt. Der Server
+   Du sagst Wertpapier, Zeitraum, Takt und wie viel Geld insgesamt da ist. Jeder Plan bekommt genau diesen Betrag. Der Server
    (Services/Boerse/BoersenSpielMischer.cs, Betriebsart „mix“) probiert daraufhin *vollständige
-   Pläne* durch – Gewinnziel, Verlustgrenze, Nachkauf-Abstand, Messlatte, Nachkauf-Einsatz,
+   Pläne* durch – Gewinnziel, Verlustgrenze, Nachkauf-Abstand, Messlatte,
    Schnellverkauf, Stufenzahl und Verkaufsanteil, alles kreuzweise. Nicht geraten, sondern in
    festen Schrittweiten abgeschritten: vier Raster von „grob“ (ein paar tausend Pläne) bis
    „sehr fein“ (knapp drei Millionen). Am Ende stehen drei fertige Vorlagen mit ausgeschriebenen
@@ -24,7 +24,7 @@
    cs, nf, dt, S). */
 (() => {
   const PAKET_MAX = 20;
-  const A = { papiere: [], ergebnisse: [], halt: false, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
+  const A = { geld: +localStorage.getItem('bh-zeitspanne-geld') || 10000, papiere: [], ergebnisse: [], halt: false, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
     // Aus dem Live übernommen: { liste, takt, zeit, name }. Dann rechnet sein Meister jede Aktie mit.
     live: null,
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
@@ -51,10 +51,10 @@
   const taktGueltig = t => /^\d{1,4}([.,]\d{1,3})?(m|h|d)$/.test(t);
   const RASTER = [
     ['', 'automatisch – das feinste, das in ein paar Sekunden durchläuft'],
-    ['grob', 'grob – ein paar tausend Pläne, sofort fertig'],
-    ['mittel', 'mittel – rund 47.000 Pläne'],
-    ['fein', 'fein – rund 726.000 Pläne'],
-    ['sehr fein', 'sehr fein – knapp 3 Millionen Pläne, dauert am längsten'],
+    ['grob', 'grob – sofort fertig'],
+    ['mittel', 'mittel'],
+    ['fein', 'fein'],
+    ['sehr fein', 'sehr fein – dauert am längsten'],
   ];
 
   const p1 = x => nf(1, 1).format(x ?? 0);
@@ -78,8 +78,7 @@
       <details style="margin:0 0 14px"><summary class="muted">Was wird dabei ausprobiert?</summary>
       <p class="muted" style="margin:0 0 14px">Der Agent handelt nach Sätzen, die du schreibst. Hier schreibt
         sie das Programm: Es spielt <b>vollständige Pläne</b> auf alten Kursen durch – Gewinnziel,
-        Verlustgrenze, Nachkauf-Abstand, woran der Nachkauf gemessen wird, fester Nachkauf oder Anteil des
-        Bestands, Schnellverkauf nach einem Anstieg, Stufenzahl und Verkaufsanteil, alles kreuzweise
+        Verlustgrenze, Nachkauf-Abstand, Schnellverkauf nach einem Anstieg, Stufenzahl und Verkaufsanteil, alles kreuzweise
         miteinander. Die Werte werden dabei in <b>festen Schrittweiten</b> abgeschritten; wie eng, bestimmst
         du unten. Heraus kommen drei fertige Vorlagen mit ausgeschriebenen Sätzen.</p></details>
 
@@ -113,13 +112,11 @@
           <small class="hint" id="asTaktInfo"></small></label>
 
         <div class="row2">
-          <label class="field"><span>4. Einsatz je Stufe</span>
-            <div class="input-row"><input id="asEinsatz" type="text" inputmode="decimal" value="500">
-              <span class="unit">${esc(cs(base()))}</span></div>
-            <small class="hint">Die Stufenzahl sucht das Programm selbst (1 bis 8). Damit alle Pläne mit
-              demselben Geld antreten, wird mit einem Startguthaben für acht Stufen gerechnet – bei 500
-              also rund 4.200. <b>Zu kleine Stufen sind der häufigste Grund, warum nichts gefunden wird:</b>
-              Eine feste Gebühr wiegt bei 100 schwerer als bei 1.000.</small></label>
+          <label class="field"><span>4. Wie viel Geld insgesamt?</span>
+            <div class="input-row"><input id="asGeld" type="text" inputmode="decimal" value="${esc(String(A.geld).replace('.', ','))}">
+              <span class="unit">${esc(cs(base()))} je Aktie</span></div>
+            <small class="hint">Diesen Betrag bekommt jeder Plan, das Halten und der Meister aus dem Live. Dazu kommt nur Gewinn, der wieder eingesetzt wird.
+              Das Programm sucht nur noch, auf wie viele gleich große Käufe (1 bis 8) er verteilt wird.</small></label>
 
           <label class="field"><span>5. Wie eng sollen die Schritte sein?</span>
             <select id="asRaster">${RASTER.map(([w, n]) =>
@@ -256,8 +253,10 @@
   async function starten() {
     if (A.laeuft) return;
     if (!A.papiere.length) { toast('Bitte ein Wertpapier wählen', '', 'err'); return; }
-    const einsatz = parseNum($('#asEinsatz').value);
-    if (!(einsatz >= 1)) { toast('Einsatz je Stufe fehlt', 'Mindestens 1', 'err'); return; }
+    const geld = parseNum($('#asGeld').value);
+    if (!(geld >= 100)) { toast('Betrag fehlt', 'Mindestens 100', 'err'); return; }
+    A.geld = geld;
+    try { localStorage.setItem('bh-zeitspanne-geld', geld); } catch { /* voll */ }
     const papiere = A.papiere.slice();
     const paket = papiere.length > 1;
     // Einmal festhalten: Wer während eines langen Pakets am Formular dreht, soll keine gemischten Ergebnisse bekommen.
@@ -265,7 +264,7 @@
       art: 'mix', jahre: A.jahre, takt: A.takt,
       vonDatum: eigenerZeitraum() ? A.vonDatum : null,
       bisDatum: eigenerZeitraum() ? A.bisDatum : null,
-      amount: einsatz, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
+      startgeld: geld, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
     };
     // Der Meister kennt nur seinen eigenen Takt.
     const live = A.live && A.live.takt === A.takt ? A.live : null;
@@ -284,8 +283,8 @@
         try {
           // Beides zugleich: die eigene Plansuche und, wenn die Aktie aus dem Live kommt, sein Meister
           const [r, m] = await Promise.allSettled([api.post('/api/agent/antrainieren', { ...auftrag, symbol: p.symbol }),
-            live ? api.post('/api/live/pruefen', { symbol: p.symbol, liste: live.liste, takt: live.takt, zeit: live.zeit, spanne: auftrag.vonDatum ? `${auftrag.vonDatum}_${auftrag.bisDatum}` : String(auftrag.jahre) }) : null]);
-          const e = { ...p, r: r.value, fehler: r.reason?.message, m: m.value || undefined, mFehler: m.reason?.message };
+            live ? api.post('/api/live/pruefen', { symbol: p.symbol, liste: live.liste, takt: live.takt, zeit: live.zeit, startgeld: geld, spanne: auftrag.vonDatum ? `${auftrag.vonDatum}_${auftrag.bisDatum}` : String(auftrag.jahre) }) : null]);
+          const e = { ...p, r: r.value, fehler: r.reason?.message, m: m.value || undefined, mFehler: m.reason?.message, geld };
           A.ergebnisse.push(e);
           if (!paket) {
             if (e.r) { A.ergebnis = e.r; zeigen(e.r); } else $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(e.fehler)}</p></div>`;
@@ -302,7 +301,6 @@
   }
 
   const ohneHandel = 'Kein Handel: In diesem Abschnitt traf nie eine Kaufregel zu. Das Geld blieb liegen, deshalb 0 %.';
-  const MEISTER_START = 10000; // damit rechnet BoersenMeister.Anfrage
   const wurde = (start, prozent) => start * (1 + prozent / 100);
   const plusGeld = (x, w) => (x >= 0.005 ? '+' : '') + money(x, w);
   /// Dieselben drei Karten wie im Kauf- und Tiefentraining: Endbetrag mit Gewinn, nur halten, Unterschied
@@ -318,12 +316,12 @@
     const m = x.m;
     return `<div class="panel"><div class="panel-head"><h2>${esc(m.meister)}</h2><span class="muted">${esc(x.name || x.symbol)} · ${new Date(m.von * 1000).toLocaleDateString('de-DE')} bis ${new Date(m.bis * 1000).toLocaleDateString('de-DE')} · einmal gerechnet, Seed ${nf(0).format(m.seed)}</span></div>
       <h4 class="probe-h3">Prüfteil – diese Zahl zählt</h4>
-      <div class="probe-karten">${geldKarten(MEISTER_START, m.pruef, m.halten, base())}
+      <div class="probe-karten">${geldKarten(x.geld, m.pruef, m.halten, base())}
         ${karte('Größter Rückschlag', `${p1(m.rueckschlag)} %`, 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(m.handel), `Gebühren ${p1(m.gebuehren)} %`)}</div>
       ${m.handel ? '' : `<p class="muted">${ohneHandel}</p>`}
       ${window.handelsbild.platz(m.diagramm, 'asBild-meister')}
-      <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen.</small></div>`;
+      <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen. Beim Wiederholen bleibt sie gleich.</small></div>`;
   }
 
   // Sortieren wie im Verlauf von Kauftraining und Live
@@ -338,7 +336,7 @@
     const plan = x => (mm ? x.m.pruef : e(x).pruefErtrag), halten = x => (mm ? x.m.halten : x.r.haltenPruef), handel = x => (mm ? x.m.handel : e(x).pruefHandel);
     const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
-    const w = (!mm && gut[0]?.r.waehrung) || base(), start = x => (mm ? MEISTER_START : x.r.ergebnis.start);
+    const w = (!mm && gut[0]?.r.waehrung) || base(), start = x => (mm ? x.geld : x.r.ergebnis.start);
     const ende = x => wurde(start(x), plan(x)), endeHalten = x => wurde(start(x), halten(x)), summe = f => gut.reduce((a, x) => a + f(x), 0);
     // Betrag oben, Prozent darunter
     const geld = (betrag, prozent) => `<td class="r ${klasse(prozent)}"><b>${betrag}</b><br><small>${proz(prozent)}</small></td>`;
@@ -398,7 +396,7 @@
         ${karte('Gewinnziel', p1(v.ziel) + ' %', v.verlust > 0 ? `Verlustgrenze ${p1(v.verlust)} %` : 'keine Verlustgrenze')}
         ${karte('Nachkauf ab', p1(v.nachkauf) + ' % tiefer',
           v.aufHoch ? 'gemessen am 52-Wochen-Hoch' : v.aufLetztenKauf ? 'gemessen am letzten Kauf' : 'gemessen am Bezugskurs')}
-        ${karte('Stufen', nf(0).format(v.stufen), `höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
+        ${karte('Käufe bis alles investiert ist', nf(0).format(v.stufen), `je ${money(v.einsatz ?? r.einsatz, w)}, höchstens ${money(v.maxImMarkt, w)} gleichzeitig im Markt`)}
         ${karte('Verkauf', nf(0).format(v.verkaufAnteil) + ' %',
           v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
         ${v.schnell ? karte('Schnellverkauf', esc(v.schnell), 'nach einem raschen Anstieg') : ''}
@@ -421,8 +419,7 @@
 
       <p class="muted" style="margin:0 0 12px"><b>${nf(0).format(e.gerechnet)} vollständige Pläne</b> im Raster
         „${esc(e.raster)}“ auf ${nf(0).format(e.kerne)} Kernen durchgespielt, in
-        ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Startguthaben ${money(e.start, r.waehrung)},
-        Einsatz ${money(r.einsatz, r.waehrung)} je Stufe. Lernteil ${nf(0).format(r.takteLernen)} Takte,
+        ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Jeder mit ${money(e.start, r.waehrung)}. Lernteil ${nf(0).format(r.takteLernen)} Takte,
         Prüfteil ${nf(0).format(r.taktePruefen)} Takte. „Nur halten“ hätte ${proz(r.haltenLern)} im Lernteil
         und ${proz(r.haltenPruef)} im Prüfteil gebracht.${A.raster && e.raster !== A.raster
           ? ` <b>Hinweis:</b> Gerechnet wurde im Raster „${esc(e.raster)}“ statt im gewünschten
@@ -486,7 +483,7 @@
       await api.post('/api/agent', {
         symbol: r.symbol,
         saetze: v.saetze,
-        amount: r.einsatz,
+        amount: v.einsatz ?? r.einsatz,
         maxSteps: v.stufen,
         verkaufAnteil: v.verkaufAnteil,
         art: 'saetze',
@@ -508,7 +505,7 @@
      ganz anderen Abschnitt, der bis heute reichte. Fehlen die Zeitstempel, bleibt es beim Runden.
 
      Steht der Takt des Fonds nicht in der festen Liste (z. B. „4d“ oder „7h“ aus der Automatik),
-     bekommt er einen eigenen Knopf. Nur ein unlesbarer Takt wird abgelehnt, und das wird gesagt. Gestartet wird nicht von selbst: Der Einsatz je Stufe gehört
+     bekommt er einen eigenen Knopf. Nur ein unlesbarer Takt wird abgelehnt, und das wird gesagt. Gestartet wird nicht von selbst: Der Betrag gehört
      dem Nutzer, und die Suche kostet Rechenzeit. */
   window.zeitspannePruefen = ({ papiere = [], jahre, takt, taktName, von, bis, woher, live } = {}) => {
     if (!kann('autosaetze')) { toast('Noch nicht da', 'Der Reiter „Auf Zeitspanne prüfen“ fehlt auf diesem Server.', 'err'); return; }

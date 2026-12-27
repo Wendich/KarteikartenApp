@@ -248,6 +248,7 @@ internal static class BoersenTief
     {
         if ((d["zurueck"]?.GetValue<int>() ?? 0) is > 0 and var tage) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-tage);
         var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d["meister"]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
+        if (d["startgeld"]?.GetValue<double>() is { } geld) (x["start"], x["einsatz"]) = (geld, geld);
         An = tief;
         object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
         var t = JsonSerializer.SerializeToNode(roh, JsonSerializerOptions.Web)!["training"]!;

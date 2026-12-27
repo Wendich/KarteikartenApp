@@ -1188,6 +1188,15 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **Live KI Training** (Reiter `kitraining`, 27.12.2026): `Services/Boerse/KiTraining.cs` steuert, `deploy/boerse/kitraining/kilauf.py` tauscht
+  Sprachmodell gegen Training (nie beides), `trainieren.py` rechnet im Abbild `mixa3607/pytorch-gfx906` auf der Radeon VII. Kleine Transformer,
+  bei null trainiert, 1.210 Aktien seit 2005 (USA, Europa); der Meister ist der Durchschnitt aus höchstens 8 Netzen. Schätzt Schwankung und
+  Bereich für 5 und 20 Tage, **nicht die Richtung**; Agenten und Trainings nutzen das nicht. Lernen bis 2021, Auswahl 2022/23, Test ab 2024
+  und an 15 % nie gesehenen Aktien. Läuft als eigener Dienst `blueprinthub-kitraining` (systemd-run) und überlebt deshalb einen Deploy.
+  Alles in `~/.local/share/blueprinthub/kitraining` (stand.pt jede Minute, `halt` = sichern und aufhören, `wunsch.json` = soll laufen).
+  Musik bekommt die Karte über `PlatzMachenAsync` und gibt sie danach zurück. Starten und Pausieren dürfen nur die Betreiberkonten.
+- **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
+  (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.
 - **Auswertung aufklappbar**: `klappbar` in training.js macht nach dem Zeichnen aus jedem `.probe-kopf` (fette Überschrift zuerst) und jeder
   `.probe-h3` ein `<details>` und merkt sich offene Blöcke (localStorage `bh-training-klapp`). Neue Blöcke genauso aufbauen, dann klappen sie mit.
 - **Kursdiagramm mit Verkaufslinien** (Können `handelsbild`): `BoersenHandelsBuch.cs` schreibt beim Sieger jeden Kauf und Verkauf mit
