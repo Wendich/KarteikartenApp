@@ -44,7 +44,7 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NullReferenceException) { return null; }
     }
 
-    private static JsonNode? Lesen(string name)
+    internal static JsonNode? Lesen(string name)
     {
         try { return File.Exists(Datei(name)) ? JsonNode.Parse(File.ReadAllText(Datei(name))) : null; }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }

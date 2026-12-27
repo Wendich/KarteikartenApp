@@ -1210,6 +1210,9 @@ deployen, dann mergen.
   Sieger aus 42: nur die letzten 16 Tage sehen (`kurz`) und zwei Beispiele überblenden (`misch`), siehe `aufbau` in trainieren.py.
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
   geschrieben von `tagesschaetzungen` in trainieren.py). Dieselbe Regel wie der Geldtest: einmal je Woche, umschichten ab 10 Punkten.
+- **KI-Marathon** (`KiMarathon.cs`, `kimarathon.js`, Können `kimarathon`, Routen `/ki/marathon` und `/ki/marathon/diagramm`): Spielgeld auf alten Tageskursen ab 2024, je Aktie
+  für sich, aus denselben abgelegten Schätzungen. Fünf Regeln (`KiRegeln`), Vergleich mit Halten und mit Halten bei gleich viel Geld im Markt.
+  Ergebnis 27.12.2026 mit Meister 7, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
 - **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
   (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.

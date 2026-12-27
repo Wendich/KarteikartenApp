@@ -1754,6 +1754,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapGet("/ki/prognosen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, _ => Task.FromResult(k.Prognosen())));
     boerse.MapPost("/ki/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, true))));
     boerse.MapPost("/ki/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, false))));
+    boerse.MapPost("/ki/marathon", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/ki/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonBildAsync(n, await BoerseDaten(c))));
     // ── Massenabfertigung: ein ganzer Index durch die Automatik (BoersenSpielReihe.cs) ──
     // Starten kehrt sofort zurück, gerechnet wird im Hintergrund; die Oberfläche holt den Stand.
     boerse.MapGet("/agent/reihe/indizes", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

@@ -490,8 +490,8 @@
               gröber. Auch das ein Startwert – gesucht wird um ihn herum.</small></label>
           ${kann('wissen') ? `<label class="field"><span>Gemeinsames Wissen</span>
             <select id="trWissen"><option value="nein" selected>aus, lernt nur aus dieser Aktie</option><option value="ja">an, lernt auch aus vielen anderen</option></select>
-            <small class="muted">Mischt dazu, was der Lerner aus 240 anderen Aktien weiß. Das zählt vor allem in Marktlagen, die deine Aktie selten hatte.
-              In drei früheren Messungen lag es 1 bis 3 Punkte vorn, sicher ist der Vorteil aber nicht. Gilt ab 4 Stunden je Takt.</small></label>` : ''}
+            <small class="muted">Mischt dazu, was der Lerner aus 240 anderen Aktien weiß. In der letzten Messung an 40 Aktien brachte das keinen
+              Vorteil (−1,7 ± 1,6 Punkte). Zum Ausprobieren, gilt ab 4 Stunden je Takt.</small></label>` : ''}
         </div>
         ${kann('runden') ? `<label class="field"><span>Wie lange soll gerechnet werden?</span>
           <select id="trRunden">${RUNDEN.map(([z, t]) => `<option value="${z}"${z === RUNDEN_VOR ? ' selected' : ''}>${t}${z === RUNDEN_VOR ? ' (Vorgabe)' : ''}</option>`).join('')}</select>

@@ -103,7 +103,8 @@
     ziel().innerHTML = `<div id="kiOben"></div><div class="panel" id="kiSchaetzung" hidden><div class="panel-head"><h2>Schätzung je Aktie</h2></div>
       <div class="row2"><label class="field"><span>Aktie suchen</span><input id="kiSuche" type="search" autocomplete="off" placeholder="Name oder Kürzel"></label>
         <label class="field"><span>Reihenfolge</span><select id="kiOrdnung"><option value="ruhig">Ruhigste zuerst</option><option value="unruhig">Unruhigste zuerst</option><option value="name">Nach Name</option></select></label></div>
-      <div id="kiListe"></div></div><div id="kiUnten"></div>`;
+      <div id="kiListe"></div></div><div id="kiMarathon"></div><div id="kiUnten"></div>`;
+    if (kann('kimarathon')) window.kiMarathon?.($('#kiMarathon'));
     $('#kiSuche').oninput = e => { suche = e.target.value; $('#kiListe').innerHTML = liste(); };
     $('#kiOrdnung').onchange = e => { ordnung = e.target.value; $('#kiListe').innerHTML = liste(); };
   }

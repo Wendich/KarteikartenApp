@@ -113,7 +113,9 @@ Gemeinsames Wissen (BoersenGrundwissen, eine Tabelle aus 240 Aktien):
     mischen, Gewicht 200                       +1,9 ±2,5   36 Aktien
       dieselbe an 40 neuen Aktien              +2,7 ±2,0
       dieselbe im 4-Stunden-Takt               +0,9 ±0,65  100 Aktien, je 3 Zeiträume
-  → Immer dieselbe Richtung, aber nicht gesichert. Schalter in beiden Trainern, Stellschraube in Live.
+    Danach die Gewichtung beim Weiterlernen berichtigt (das Eigene zählte bis zum Achtfachen):
+    mischen, Gewicht 200, berichtigt         −1,7 ±1,6   40 Aktien
+  → Kein Vorteil nachgewiesen. Schalter in beiden Trainern, Stellschraube in Live.
 
 Notbremse im Kurssturz. Nach ihren Verkäufen steigt der Kurs in 20 Takten um 2,9 ±0,8 %
 (47 Aktien, 4 Stunden), sie verkauft also oft am Tiefpunkt. Trotzdem hilft Warten nicht:

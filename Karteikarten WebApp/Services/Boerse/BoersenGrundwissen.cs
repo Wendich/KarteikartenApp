@@ -13,9 +13,9 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <para>Die Kurse sind die Tageskurse, die KiTraining.cs jeden Tag holt. Fehlen sie, lernt jede Aktie wie bisher für sich. Belohnt wird in der
 /// üblichen Bewegung der jeweiligen Aktie; deshalb passt die Tabelle auf jede andere, sobald man sie mit deren Bewegung malnimmt.</para>
 ///
-/// <para><b>Was es bringt</b> (27.12.2026, Abstand zu denselben Rechnungen ohne): Tagestakt +1,9 ±2,5 Punkte an 36 Aktien, +2,7 ±2,0 an 40 neuen,
-/// 4 Stunden +0,9 ±0,65 an 100 Aktien. Immer dieselbe Richtung, aber klein und nicht sicher. Deshalb ein Schalter, der aus ist. Damit nur
-/// anzufangen und dann allein weiterzulernen war schlechter (−2,7 ±1,8): Das Weiterlernen überschreibt es.</para>
+/// <para><b>Was es bringt</b> (27.12.2026, Tagestakt, 40 Aktien, 4 Zeiträume): −1,7 ±1,6 Punkte gegen dieselben Rechnungen ohne, also nichts. Vor der
+/// Korrektur der Gewichtung beim Weiterlernen waren es +1,9 ±2,5 und +2,7 ±2,0. Deshalb ein Schalter, der aus ist. Damit nur anzufangen und dann
+/// allein weiterzulernen war auch schlechter (−2,7 ±1,8): Das Weiterlernen überschreibt es.</para>
 /// </summary>
 internal static class BoersenGrundwissen
 {
