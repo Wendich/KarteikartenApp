@@ -72,7 +72,7 @@ internal static class BoersenTief
     }
 
     /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm auf den Kernen seines Platzes.</summary>
-    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon")
+    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon", Action<JsonNode>? teil = null)
     {
         BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
         try
@@ -83,7 +83,7 @@ internal static class BoersenTief
                 ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
             };
             return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
-                platz >= 0 && platz < MarathonPlaetze.Length ? MarathonPlaetze[platz] : null);
+                platz >= 0 && platz < MarathonPlaetze.Length ? MarathonPlaetze[platz] : null, teil);
         }
         finally { BoersenFortschritt.Fertig(balken); }
     }
@@ -114,7 +114,7 @@ internal static class BoersenTief
         catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { return []; }
     }
 
-    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende, string? kerne = null)
+    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende, string? kerne = null, Action<JsonNode>? teil = null)
     {
         var selbst = Environment.ProcessPath ?? "dotnet";
         var info = new ProcessStartInfo { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
@@ -136,11 +136,12 @@ internal static class BoersenTief
         {
             await p.StandardInput.WriteLineAsync(auftrag.ToJsonString().AsMemory(), ende);
             JsonNode? ergebnis = null;
-            // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, E = Ergebnis, X = Fehlermeldung für den Nutzer
+            // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, T = ein fertiger Versuch des Marathons, E = Ergebnis, X = Fehlermeldung für den Nutzer
             while (await p.StandardOutput.ReadLineAsync(ende) is string zeile)
             {
                 if (zeile.StartsWith("F ")) BoersenFortschritt.Uebernehmen(balken, JsonNode.Parse(zeile[2..]));
                 else if (zeile.StartsWith("Z ")) Zwischen[balken] = JsonNode.Parse(zeile[2..])!;
+                else if (zeile.StartsWith("T ")) teil?.Invoke(JsonNode.Parse(zeile[2..])!);
                 else if (zeile.StartsWith("E ")) ergebnis = JsonNode.Parse(zeile[2..]);
                 else if (zeile.StartsWith("X ")) throw new BoersenFehler(zeile[2..]);
             }
@@ -179,36 +180,43 @@ internal static class BoersenTief
     /// <para>Zu jedem feineren Raster läuft eine Kontrolle mit normalem Raster und anderem Seed. Ohne sie wäre der Versuch
     /// wertlos: Nachgerechnet werden nur schlechte Ergebnisse, und die sehen beim zweiten Mal schon durch Zufall besser aus.</para>
     ///
+    /// <para>Jeder fertige Versuch geht sofort hinaus. Was nach einer Pause schon da ist, steht in „fertig“ und wird übersprungen.</para>
+    ///
     /// <para>„beides“ rechnet dazu jede Aktie einmal kurz und einmal lang, mit demselben Seed.</para>
     /// </summary>
     private static async Task<object> MarathonAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
-        var aus = new List<object>();
+        var zahl = 0;
+        var fertig = d["fertig"] as JsonArray ?? [];
+        d.Remove("fertig");
         var seed = int.Parse(d["seed"]!.GetValue<string>());
         var laenge = (string)d["laenge"]!;
         // „Lang“ ist, was die beiden Trainings früher bzw. von Hand rechnen: 800 Runden beim Kaufen, 3000 in der Tiefe.
         double lang = Wahl(800, 3000), kurz = laenge == "lang" ? lang : 40;
         async Task<double> Rechnen(string versuch, double weite, int samen, double runden)
         {
+            if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == versuch && (int)y["seed"]! == samen && Math.Abs((double)y["weite"]! - weite) < 1e-6) is { } da) return (double)da["unterschied"]!;
             var x = (JsonObject)d.DeepClone();
             (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
             var uhr = Stopwatch.StartNew();
             var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
             var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
-            aus.Add(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!) });
+            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!) }, JsonSerializerOptions.Web));
+            zahl++;
             return z.Unterschied;
         }
         var erster = await Rechnen("normal", 1, seed, kurz);
-        for (var i = 1; i < (d["versuche"]?.GetValue<int>() ?? 1); i++) await Rechnen("wieder", 1, seed + 10_000 * i, kurz);
+        // 10.003 statt 10.000: Es gibt acht Suchgebiete (SeedGebiet), und 10.000 ist durch acht teilbar. Bis zum 27.12.2026 suchten alle Versuche im selben.
+        for (var i = 1; i < (d["versuche"]?.GetValue<int>() ?? 1); i++) await Rechnen("wieder", 1, seed + 10_003 * i, kurz);
         // Bei jeder Aktie, nicht nur nach einem Minus: Sonst wäre es kein fairer Vergleich mit dem kurzen Lauf.
         if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
-        if (erster > 0 || !d["nachversuche"]!.GetValue<bool>()) return aus;
+        if (erster > 0 || !d["nachversuche"]!.GetValue<bool>()) return new { zahl };
         for (var i = 0; i < FeinereWeiten.Length; i++)
         {
             await Rechnen("fein", FeinereWeiten[i], seed, kurz);
             await Rechnen("kontrolle", 1, seed + 1000 * (i + 1), kurz);
         }
-        return aus;
+        return new { zahl };
     }
 
     /// <summary>Ein älteres Marathon-Ergebnis noch einmal, mit demselben Seed und demselben Ende – für „Als Fonds anlegen“.</summary>

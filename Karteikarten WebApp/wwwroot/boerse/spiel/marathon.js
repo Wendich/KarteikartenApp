@@ -49,7 +49,7 @@
       <div class="btns" style="justify-content:center"><button type="button" class="btn primary" id="maWeiter">Fortsetzen</button>
         <button type="button" class="btn ghost" id="maStopp">Abbrechen</button></div>`;
     if (l?.aktiv) return `<div class="cards ma-karten">
-        <div class="card"><div class="l">Aktien fertig</div><div class="v">${nf(0).format(st.fertig)}</div></div>
+        <div class="card"><div class="l">Aktien mit Ergebnis</div><div class="v">${nf(0).format(st.fertig)}</div></div>
         <div class="card"><div class="l">Trainings gerechnet</div><div class="v">${nf(0).format(st.laeufe)}</div></div>
         <div class="card"><div class="l">Auslastung des Servers</div><div class="v">${nf(0).format(st.last)} %</div></div>
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
@@ -128,7 +128,9 @@
       <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}">Live verbessern</button>` : ''}${kann('marathonfonds') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}</td></tr>`;
 
   function verlauf() {
-    if (!st.zeilen.length) return '';
+    if (!st.zeilen.length) return st.lauf?.aktiv && !st.lauf.pausiert ? `<div class="panel"><div class="panel-head"><h2>Verlauf</h2></div>
+      <p class="muted">Noch kein Ergebnis aus diesem Marathon. Eine Aktie erscheint, sobald ihr erster Versuch fertig ist.${st.lauf.laenge === 'lang' || st.lauf.takt === '4h'
+        ? ' Langes Rechnen im 4-Stunden-Takt braucht dafür einige Minuten, im Tiefentraining auch mehr als zehn.' : ''}${st.gesamt ? ' Frühere Ergebnisse stehen unter „Alle bisherigen“.' : ''}</p></div>` : '';
     const k = (id, t) => `<button type="button" class="btn ghost small${ordnung === id ? ' gewaehlt' : ''}" data-ma-ord="${id}">${t}</button>`;
     return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server und muss nicht geleert werden</span></div>
       <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}</div>
