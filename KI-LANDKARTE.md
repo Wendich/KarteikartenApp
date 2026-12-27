@@ -1163,7 +1163,7 @@ deployen, dann mergen.
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
   einem Neustart weiter. Eine Arena je Nutzer, Takt und Aktienliste (jeder Index ab 25 Aktien hat
-  einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Ein Herausforderer ändert 1–2 Stellschrauben
+  einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Verlauf (letzte 1000 Vergleiche je Arena) sortiert der Server: `/live/stand?ordnung=&wer=&positiv=`; Übergabe an „Auf Zeitspanne prüfen“ mit genauem Endtag. Ein Herausforderer ändert 1–2 Stellschrauben
   (Liste `Schrauben`), beide rechnen dieselbe Aktie mit demselben Seed (Auftrag `duell` in `BoersenTief`). Vorkampf 20 Aktien, Endkampf 60/100/150
   andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf
   jeder zweiten Instanz an derselben Arena mit. Der Grundstock ist keine Stellschraube: Er zöge jedes Ergebnis zum Halten hin.

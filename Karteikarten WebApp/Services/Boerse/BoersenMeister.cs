@@ -64,7 +64,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
 
     /// <summary>Was über einen Wert bekannt ist: geschätzter Vorsprung gegenüber dem Meister und wie sicher (Kehrwert der Varianz).</summary>
     public sealed class Schaetzung { public double Mittel { get; set; } public double Sicher { get; set; } = 1 / 4.0; public int Duelle { get; set; } }
-    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0);
+    /// <param name="Zurueck">So viele Tage vor dem Rechentag endeten die Kurse; -1 = nicht festgehalten (vor dem 27.12.2026).</param>
+    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0, double Jahre = 0, int Zurueck = -1);
     public sealed record Duell(long Ts, int Nr, Dictionary<string, string> Gegner, Dictionary<string, string> Meister, bool Endkampf, int Paare, double Vorsprung, double Fehler, bool Sieg);
 
     /// <summary>Ein Meister mit seinem laufenden Duell, je Nutzer, Aktienliste und Takt.</summary>
@@ -186,7 +187,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     {
         a.Gesamt++;
         a.Letzte.Add(p);
-        if (a.Letzte.Count > 200) a.Letzte.RemoveAt(0);
+        if (a.Letzte.Count > 1000) a.Letzte.RemoveAt(0);
         var abstand = Kappen(p.Meister - p.Halten);
         a.MeisterZahl++; a.MeisterSumme += abstand; a.MeisterQuadrat += abstand * abstand;
         if (p.Meister > p.Halten) a.MeisterBesser++;
@@ -404,8 +405,21 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     })];
 
     /// <param name="liste">Welche Liste die Seite gerade ausgewählt hat. Läuft etwas, gilt dessen Liste.</param>
-    public object Stand(string nutzer, string? liste = null)
+    /// <param name="ordnung">Wie der Verlauf geordnet ist: neu, pruef (Wertsteigerung) oder unterschied (Abstand zum Halten).</param>
+    /// <param name="wer">Wessen Ergebnis dabei zählt: meister oder gegner.</param>
+    public object Stand(string nutzer, string? liste = null, string? ordnung = null, string? wer = null, bool positiv = false)
     {
+        double Wert(Paar p) => wer == "gegner" ? p.Gegner : p.Meister;
+        IEnumerable<Paar> Geordnet(Arena a)
+        {
+            var z = a.Letzte.AsEnumerable().Reverse().Where(x => !positiv || Wert(x) > 0);
+            return ordnung == "pruef" ? z.OrderByDescending(Wert) : ordnung == "unterschied" ? z.OrderByDescending(x => Wert(x) - x.Halten) : z;
+        }
+        IEnumerable<Duell> Duelle(Arena a)
+        {
+            var z = a.Verlauf.AsEnumerable().Reverse().Where(x => !positiv || x.Vorsprung > 0);
+            return ordnung is "pruef" or "unterschied" ? z.OrderByDescending(x => x.Vorsprung) : z;
+        }
         lock (_schloss)
         {
             var lauf = Alles.Lauf;
@@ -447,8 +461,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                             var zwischen = BoersenTief.Zwischen.GetValueOrDefault(x.Balken);
                             return new { x.Symbol, x.Name, x.Seit, x.Endkampf, stand = BoersenFortschritt.Lesen(x.Balken), meister = (double?)zwischen?["meister"], halten = (double?)zwischen?["halten"] };
                         }).ToArray(),
-                        letzte = a.Letzte.AsEnumerable().Reverse().Take(100).ToArray(),
-                        verlauf = a.Verlauf.AsEnumerable().Reverse().Take(40).Select(x => new { x.Ts, x.Nr, x.Endkampf, x.Paare, x.Vorsprung, x.Fehler, x.Sieg, gegner = Zeigen(x.Gegner, x.Meister) }).ToArray(),
+                        letzte = Geordnet(a).Take(100).ToArray(), letzteZahl = a.Letzte.Count, letztePositiv = a.Letzte.Count(x => Wert(x) > 0), jahre = ArtenFuer(a.Liste, a.Takt).Select(x => x.Jahre).FirstOrDefault(),
+                        verlauf = Duelle(a).Take(40).Select(x => new { x.Ts, x.Nr, x.Endkampf, x.Paare, x.Vorsprung, x.Fehler, x.Sieg, gegner = Zeigen(x.Gegner, x.Meister) }).ToArray(),
                         aktie = a.Liste.StartsWith(Aktie), kontrolle = a.Kontrolle.Count == 0 ? null : new
                         {
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
@@ -557,7 +571,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 };
                 var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), d, Path.Combine(_ordner, "kurse"), true, platz, "duell|" + spur, beides.Token, "duell");
                 if (!kontrolle) _da[(symbol, takt, zurueck)] = name;
-                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr);
+                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck);
                 if (kontrolle) lock (_schloss)
                 {
                     var a = ArenaHolen(nutzer, takt, liste, listenName, werte.Count);

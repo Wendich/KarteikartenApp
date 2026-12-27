@@ -91,6 +91,29 @@
 
   /// Alles, was gerechnet wurde, über alle gezeigten Takte: entschiedene Duelle oder jeder einzelne Vergleich.
   let ansicht = 'vergleiche';
+  // Wie im Kauftraining. Geordnet wird auf dem Server über alles Gespeicherte; hier nur noch über die Takte hinweg.
+  const ord = { nach: 'neu', wer: 'meister', positiv: false };
+  try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-live-ordnung') || '{}')); } catch { /* Vorgaben */ }
+  const wert = x => (ord.wer === 'gegner' ? x.gegner : x.meister);
+  const TAG = 86400, PAKET = 20;
+  /// Was „Auf Zeitspanne prüfen“ bekommt: dieselben Kurse wie im Live, also auch deren Endtag. Ältere Zeilen kennen ihn nicht.
+  function zeitspanne(a, x) {
+    const tage = x.symbol.includes('@') ? +x.symbol.split('@')[1] : x.zurueck, jahre = x.jahre || a.jahre || 1.5;
+    if (!(tage >= 0)) return { jahre };
+    const bis = Math.floor(x.ts / TAG) * TAG - tage * TAG - TAG / 2;
+    return { jahre, von: bis - Math.round(jahre * 365) * TAG, bis };
+  }
+  const pruefen = (a, papiere, zeit) => window.zeitspannePruefen({ papiere, ...zeit, takt: a.takt, taktName: a.taktName, woher: 'aus dem Live' });
+  const papier = (a, x) => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name });
+  /// Die obersten Aktien der gezeigten Reihenfolge als Paket. Ein Paket hat nur einen Takt und einen Zeitraum.
+  function paket(z) {
+    const a = z[0]?.a;
+    if (!a) return null;
+    const p = new Map();
+    for (const q of z) if (q.a.takt === a.takt && q.a.liste === a.liste && p.size < PAKET) { const w = papier(q.a, q.x); if (!p.has(w.symbol)) p.set(w.symbol, w); }
+    return { a, papiere: [...p.values()], zeit: { jahre: a.aktie ? 5 : a.jahre || z[0].x.jahre || 1.5 } };
+  }
+  let gezeigt = [];
   function zusammen() {
     const l = st.lauf, s = l?.stand;
     if (!s) return '';
@@ -104,35 +127,51 @@
   function verlauf() {
     if (!st.arenen.length) return '';
     const mehrere = st.arenen.length > 1, takt = a => (mehrere ? `<br><span class="muted">${esc(a.taktName)}</span>` : '');
-    const alle = was => st.arenen.flatMap(a => a[was].map(x => ({ a, x }))).sort((p, q) => q.x.ts - p.x.ts).slice(0, 100);
+    const rang = was => (ord.nach === 'neu' ? q => q.x.ts : was === 'verlauf' ? q => q.x.vorsprung : ord.nach === 'pruef' ? q => wert(q.x) : q => wert(q.x) - q.x.halten);
+    const alle = was => st.arenen.flatMap(a => a[was].map(x => ({ a, x }))).filter(q => !ord.positiv || (was === 'verlauf' ? q.x.vorsprung : wert(q.x)) > 0)
+      .sort((p, q) => rang(was)(q) - rang(was)(p)).slice(0, 100);
     const k = (id, t) => `<button type="button" class="btn ghost small${ansicht === id ? ' gewaehlt' : ''}" data-li-ansicht="${id}">${t}</button>`;
     const vergleiche = () => {
-      const z = alle('letzte');
+      const z = gezeigt = alle('letzte');
       const l = st.arenen.flatMap(a => a.laufend.map(x => ({ a, x })));
-      return !z.length && !l.length ? '<p class="muted">Noch nichts gerechnet.</p>'
-        : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th>Stand</th></tr>
+      return !z.length && !l.length ? `<p class="muted">${ord.positiv ? 'Keine Zeile ist im Plus.' : 'Noch nichts gerechnet.'}</p>`
+        : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th>Stand</th><th></th></tr>
         ${l.map(({ a, x }) => {
           const halb = x.meister != null, p = Math.max(0, Math.min(100, x.stand?.prozent || 0));
           return `<tr class="fonds-unter"><td class="muted">seit ${dauer(st.jetzt - x.seit)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${a.duell?.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${halb ? proz(x.meister) : `${nf(0).format(p)} %<br><small class="muted">rechnet</small>`}</td><td class="r">${halb ? `${nf(0).format(p)} %<br><small class="muted">rechnet</small>` : '<span class="muted">wartet</span>'}</td>
-          <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td></tr>`;
+          <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td></td></tr>`;
         }).join('')}
-        ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${x.nr || '–'}</td>
-          <td class="r ${klasse(x.meister)}">${proz(x.meister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
-          <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td></tr>`).join('')}</table></div>`;
+        ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${x.nr || '–'}</td>
+          <td class="r ${klasse(x.meister)}">${proz(x.meister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
+          <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td>
+          <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button></td></tr>`).join('')}</table></div>`;
     };
     const duelle = () => {
       const z = alle('verlauf');
-      return !z.length ? '<p class="muted">Noch kein Duell entschieden. Das erste steht hier, sobald der Vorkampf vorbei ist.</p>'
+      return !z.length ? `<p class="muted">${ord.positiv && st.arenen.some(a => a.duelle) ? 'Kein Herausforderer lag vorn.' : 'Noch kein Duell entschieden. Das erste steht hier, sobald der Vorkampf vorbei ist.'}</p>`
         : `<div class="table-wrap"><table class="tbl"><tr><th>Entschieden</th><th class="r">Duell</th><th>Was der Herausforderer anders machte</th><th class="r">Vergleiche</th><th class="r">Vorsprung</th><th>Ergebnis</th></tr>
         ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td class="r">${x.nr}</td><td style="white-space:normal">${aenderung(x.gegner)}</td><td class="r">${x.paare}</td>
           <td class="r ${klasse(x.vorsprung)}">${proz(x.vorsprung)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span></td>
           <td>${x.sieg ? '<b class="pos">neuer Meister</b>' : x.endkampf ? 'im Endkampf verloren' : 'im Vorkampf verloren'}</td></tr>`).join('')}</table></div>`;
     };
-    return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server, neueste zuerst</span></div>
+    const s = (id, t, titel) => `<button type="button" class="btn ghost small${ord.nach === id || (ansicht === 'duelle' && id !== 'neu' && ord.nach !== 'neu') ? ' gewaehlt' : ''}" data-li-ord="${id}" title="${titel}">${t}</button>`;
+    const w = (id, t) => `<button type="button" class="btn ghost small${ord.wer === id ? ' gewaehlt' : ''}" data-li-wer="${id}">${t}</button>`;
+    const duell = ansicht === 'duelle', tabelle = duell ? duelle() : vergleiche(), pk = duell ? null : paket(gezeigt);
+    const zahl = duell ? 0 : st.arenen.reduce((n, a) => n + (a.letzteZahl ?? a.letzte.length), 0), positive = st.arenen.reduce((n, a) => n + (a.letztePositiv ?? 0), 0);
+    const nach = { neu: 'neueste zuerst', pruef: 'größte Wertsteigerung zuerst', unterschied: 'größter Abstand zum Halten zuerst' };
+    return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">${duell ? (ord.nach === 'neu' ? 'neueste zuerst' : 'größter Vorsprung zuerst')
+        : `${nf(0).format(zahl)} Vergleiche gespeichert · ${nach[ord.nach]}${ord.positiv && zahl > positive ? ` · ${nf(0).format(zahl - positive)} ausgeblendet` : ''}`}</span></div>
       ${zusammen()}
       <div class="btns" style="margin-bottom:8px">${k('vergleiche', 'Einzelne Vergleiche')}${k('duelle', `Entschiedene Duelle (${nf(0).format(st.arenen.reduce((s, a) => s + a.duelle, 0))})`)}</div>
-      ${ansicht === 'duelle' ? duelle() : vergleiche()}</div>`;
+      <div class="btns" style="margin-bottom:8px">${s('neu', 'Neueste zuerst', 'Zuletzt gerechnet zuerst')}${duell ? s('unterschied', 'Vorsprung ↓', 'Größter Vorsprung des Herausforderers zuerst')
+        : s('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst') + s('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
+        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-li-positiv>Nur positive</button></div>
+      ${duell ? '' : `<div class="btns" style="margin-bottom:8px"><span class="muted">Es zählt das Ergebnis vom</span>${w('meister', 'Meister')}${w('gegner', 'Herausforderer')}</div>`}
+      ${pk ? `<div class="btns" style="margin-bottom:8px"><button type="button" class="btn ghost" id="liPaket">${pk.papiere.length === 1 ? esc(pk.papiere[0].name) : `Die obersten ${pk.papiere.length} Aktien`} auf Zeitspanne prüfen</button></div>
+      <small class="hint">Übertragen werden Aktie, Takt und Zeitraum, nicht die Einstellung des Meisters. Die Prüfung sucht eigene Kauf- und Verkaufsregeln.</small>` : ''}
+      ${tabelle}
+      ${!duell && zahl > 100 && gezeigt.length === 100 ? '<small class="hint">Gezeigt werden die ersten 100 dieser Reihenfolge.</small>' : ''}</div>`;
   }
 
   function zeichnen() {
@@ -140,6 +179,13 @@
     ziel().innerHTML = `${kopf()}${st.arenen.map(arena).join('')}${verlauf()}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
       ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
     ziel().querySelectorAll('[data-li-ansicht]').forEach(b => b.onclick = () => { ansicht = b.dataset.liAnsicht; zeichnen(); });
+    const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-live-ordnung', JSON.stringify(ord)); } catch { /* voll */ } zeichnen(); holen(); };
+    ziel().querySelectorAll('[data-li-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.liOrd }));
+    ziel().querySelectorAll('[data-li-wer]').forEach(b => b.onclick = () => ordnen({ wer: b.dataset.liWer }));
+    ziel().querySelectorAll('[data-li-positiv]').forEach(b => b.onclick = () => ordnen({ positiv: !ord.positiv }));
+    const zeilen = gezeigt;
+    ziel().querySelectorAll('[data-li-pruef]').forEach(b => b.onclick = () => { const { a, x } = zeilen[+b.dataset.liPruef]; pruefen(a, [papier(a, x)], zeitspanne(a, x)); });
+    if ($('#liPaket')) $('#liPaket').onclick = () => { const p = paket(zeilen); if (p) pruefen(p.a, p.papiere, p.zeit); };
     ziel().querySelectorAll('[data-li]').forEach(s => s.onchange = () => {
       wahl[s.dataset.li] = s.value;
       try { localStorage.setItem('bh-live', JSON.stringify(wahl)); } catch { /* voll */ }
@@ -157,7 +203,7 @@
     holt = true;
     try {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
-      st = await api.get(`/api/live/stand?liste=${encodeURIComponent(wahl.liste)}`);
+      st = await api.get(`/api/live/stand?liste=${encodeURIComponent(wahl.liste)}&ordnung=${ord.nach}&wer=${ord.wer}${ord.positiv ? '&positiv=1' : ''}`);
       if (offen && !ziel().contains(document.activeElement?.closest('select, input'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
     finally { holt = false; }
