@@ -1228,6 +1228,8 @@ deployen, dann mergen.
   1,5 Stunden gibt es so weit zurück nur bei Krypto von Binance; Aktien nehmen 2 Stunden.
 - **Verlauf ganzer Läufe** (`wwwroot/boerse/spiel/verlauf.js`): Tabelle in „Auf Zeitspanne prüfen“, Marathon und Live, sortierbar per Klick auf die Überschrift, „Laden“ holt Ergebnis und
   Einstellungen zurück. Liegt in IndexedDB (`bh-verlauf`) des Browsers, höchstens 100 Prüfungen und je 50 Läufe. Marathon und Live werden bei jeder Standabfrage nachgetragen.
+- **Zwei Läufe zugleich** (Können `zweiterlauf`): Marathon (`_zweiter`, `stand2.json`) und Live (`Ablage.Zweiter`) nehmen mit `dazu: 1` je einen zweiten Lauf desselben Spielers dazu. `BoersenMeister.Anteil` teilt
+  die 20 Plätze, `Dran` sagt je Spur, ob sie rechnen darf. Endet einer, rückt der andere nach (`Aufruecken`) und bekommt alles. Läufe werden über `beginn` angesprochen, Marathon-Zeilen tragen ihn in `Lauf`.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
   `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.

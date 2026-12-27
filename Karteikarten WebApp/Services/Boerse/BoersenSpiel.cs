@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nie entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "marathon", "marathonpause", "live", "marathonfonds", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "kimix", "eigeneindizes", "halbeplaetze", "bremsesofort"];
+    public static readonly string[] Koennen = ["vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "reihe", "gemeinsam", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "marathon", "marathonpause", "live", "marathonfonds", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "kimix", "eigeneindizes", "zweiterlauf", "halbeplaetze", "bremsesofort"];
 
     private sealed class Eintrag
     {

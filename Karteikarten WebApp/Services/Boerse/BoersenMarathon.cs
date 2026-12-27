@@ -28,7 +28,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // „lang“ rechnet dieselbe Aktie mit demselben Seed noch einmal, nur mit viel mehr Runden
         string Versuch = "normal", double Weite = 1, double Erster = 0,
         // Nur bei „KI in allen Kombinationen“: was die KI allein gemacht hätte, ihre Erwartung vor dem Prüfteil und die Fassung ihres Meisters
-        double? KiErtrag = null, double? KiLage = null, string? KiFassung = null);
+        double? KiErtrag = null, double? KiLage = null, string? KiFassung = null,
+        // Beginn des Marathons, aus dem die Zeile stammt. 0 = von vor dem 27.12.2026, da lief immer nur einer
+        long Lauf = 0);
 
     /// <summary>Ein fertiger Versuch einer Aktie, die noch weitere vor sich hat.</summary>
     public sealed record Halb(string Versuch, double Weite, int Seed, double Unterschied);
@@ -69,7 +71,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         public List<int> OffenKauf { get; set; } = [];
         public List<int> OffenTief { get; set; } = [];
     }
-    private sealed record Laufend(string Symbol, string Name, bool Tief, string TaktName, string Balken, long Seit);
+    private sealed record Laufend(string Symbol, string Name, bool Tief, string TaktName, string Balken, long Seit, long Lauf);
 
     /// <summary>Die wählbaren Takte und der Zeitraum, der zu ihnen passt. „wechsel“ nimmt 12 Stunden und 1 Tag abwechselnd.</summary>
     private static readonly (string Takt, double Jahre)[] Takte  =
@@ -92,15 +94,18 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     private readonly ConcurrentDictionary<string, List<Zeile>> _zeilen = new();
     private readonly ConcurrentDictionary<string, Laufend> _laufend = new();
     private Lauf? _lauf;
-    private CancellationTokenSource? _stopp;
+    /// <summary>Ein dazugenommener Marathon desselben Spielers. Rechnen beide, teilen sie sich die Plätze (Dran).</summary>
+    private Lauf? _zweiter;
+    private readonly Dictionary<Lauf, CancellationTokenSource> _stopps = [];
     private DateTimeOffset _warteBis;
     /// <summary>Aktie und Takt, deren Kurse schon auf der Platte liegen: Die rechnet er weiter, solange der Kursdienst bremst.</summary>
-    private readonly ConcurrentDictionary<(string Symbol, string Takt), (string Name, double Jahre)> _da = new();
+    private readonly ConcurrentDictionary<(string Symbol, string Takt), (string Name, double Jahre, string Liste)> _da = new();
     private double _last;
 
     private static long Jetzt => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private string KursOrdner => Path.Combine(_ordner, "kurse");
     private string StandDatei => Path.Combine(_ordner, "stand.json");
+    private string ZweiteDatei => Path.Combine(_ordner, "stand2.json");
     private string ZeilenDatei(string nutzer) => Path.Combine(_ordner,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(nutzer)))[..16].ToLowerInvariant() + ".jsonl");
 
@@ -114,9 +119,12 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     private (Zeile Z, Lauf? Lauf) Finden(string nutzer, JsonObject d)
     {
         lock (_schloss)
-            return (Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Ts == (long)Z(d, "ts", 0) && x.Symbol == T(d, "symbol", "") && x.Tief == Z(d, "tief", 0) > 0
+        {
+            var z = Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Ts == (long)Z(d, "ts", 0) && x.Symbol == T(d, "symbol", "") && x.Tief == Z(d, "tief", 0) > 0
                 && x.Versuch == T(d, "versuch", "") && Math.Abs(x.Weite - Z(d, "weite", 1)) < 1e-6 && x.Seed == (int)Z(d, "seed", 0))
-                ?? throw new BoersenFehler("Dieses Ergebnis gibt es nicht mehr"), _lauf?.Nutzer == nutzer ? _lauf : null);
+                ?? throw new BoersenFehler("Dieses Ergebnis gibt es nicht mehr");
+            return (z, Meiner(nutzer, z.Lauf));
+        }
     }
 
     /// <summary>Rechnet ein Ergebnis mit demselben Seed und demselben Ende noch einmal.</summary>
@@ -197,12 +205,14 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     {
         lock (_schloss)
         {
-            if (_lauf is { Aktiv: true }) throw new BoersenFehler(_lauf.Nutzer != nutzer ? "Gerade läuft schon ein Marathon eines anderen Spielers"
+            var dazu = Z(d, "dazu", 0) > 0 && _lauf?.Nutzer == nutzer;
+            if (dazu && _zweiter is { Aktiv: true }) throw new BoersenFehler("Es laufen schon zwei Marathons. Brich erst einen ab.");
+            if (!dazu && _lauf is { Aktiv: true }) throw new BoersenFehler(_lauf.Nutzer != nutzer ? "Gerade läuft schon ein Marathon eines anderen Spielers"
                 : _lauf.Pausiert ? "Der Marathon ist pausiert. Setze ihn fort oder brich ihn ab." : "Der Marathon läuft schon");
-            var neu = new Lauf { Nutzer = nutzer, Beginn = Jetzt, Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 8, Tief = 12, Klein = true, Grundstock = 50 };
+            var neu = new Lauf { Nutzer = nutzer, Beginn = Math.Max(Jetzt, Math.Max(_lauf?.Beginn ?? 0, _zweiter?.Beginn ?? 0) + 1), Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 8, Tief = 12, Klein = true, Grundstock = 50 };
             Einstellen(neu, d);
             neu.Ende = Jetzt + (long)(Math.Clamp(Z(d, "stunden", 5), 0.25, 24) * 3600);
-            _lauf = neu;
+            if (_lauf is { Aktiv: true }) _zweiter = neu; else (_lauf, _zweiter) = (neu, null);
             Sichern();
         }
         Wecken();
@@ -257,14 +267,14 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     private void Wecken() { if (_start.CurrentCount == 0) try { _start.Release(); } catch (SemaphoreFullException) { /* schon geweckt */ } }
 
     /// <summary>Hält sofort an. Die Restzeit bleibt stehen, angefangene Aktien kommen beim Fortsetzen zuerst dran.</summary>
-    public object Pausieren(string nutzer)
+    public object Pausieren(string nutzer, JsonObject d)
     {
         lock (_schloss)
         {
-            if (_lauf is not { Aktiv: true, Pausiert: false } l || l.Nutzer != nutzer) return new { ok = true };
+            if (Meiner(nutzer, (long)Z(d, "lauf", 0)) is not { Aktiv: true, Pausiert: false } l) return new { ok = true };
             (l.Pausiert, l.Rest) = (true, Math.Max(60, l.Ende - Jetzt));
             Sichern();
-            _stopp?.Cancel();
+            _stopps.GetValueOrDefault(l)?.Cancel();
         }
         return new { ok = true };
     }
@@ -274,7 +284,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     {
         lock (_schloss)
         {
-            if (_lauf is not { Aktiv: true, Pausiert: true } l || l.Nutzer != nutzer) throw new BoersenFehler("Es ist kein Marathon pausiert");
+            if (Meiner(nutzer, (long)Z(d, "lauf", 0)) is not { Aktiv: true, Pausiert: true } l) throw new BoersenFehler("Es ist kein Marathon pausiert");
             Einstellen(l, d);
             (l.Pausiert, l.Ende) = (false, Jetzt + l.Rest);
             Sichern();
@@ -283,14 +293,15 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         return new { ok = true };
     }
 
-    public object Stoppen(string nutzer)
+    public object Stoppen(string nutzer, JsonObject d)
     {
         lock (_schloss)
         {
-            if (_lauf is not { Aktiv: true } || _lauf.Nutzer != nutzer) return new { ok = true };
-            (_lauf.Aktiv, _lauf.Pausiert, _lauf.Ende) = (false, false, Jetzt);
+            if (Meiner(nutzer, (long)Z(d, "lauf", 0)) is not { Aktiv: true } l) return new { ok = true };
+            (l.Aktiv, l.Pausiert, l.Ende) = (false, false, Jetzt);
+            Aufruecken();
             Sichern();
-            _stopp?.Cancel();
+            _stopps.GetValueOrDefault(l)?.Cancel();
         }
         return new { ok = true };
     }
@@ -299,7 +310,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     {
         lock (_schloss)
         {
-            if (_lauf is { Aktiv: true } && _lauf.Nutzer == nutzer) throw new BoersenFehler("Der Marathon ist noch nicht zu Ende. Brich ihn erst ab.");
+            if (new[] { _lauf, _zweiter }.Any(x => x is { Aktiv: true } && x.Nutzer == nutzer)) throw new BoersenFehler("Der Marathon ist noch nicht zu Ende. Brich ihn erst ab.");
             Zeilen(nutzer).Clear();
             File.Delete(ZeilenDatei(nutzer));
             File.Delete(FondsDatei(nutzer));
@@ -311,16 +322,15 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     /// <summary>Alle Ergebnisse, für die Datei zum Herunterladen.</summary>
     public object Alle(string nutzer) { lock (_schloss) return new { zeilen = Zeilen(nutzer).ToArray() }; }
 
-    public object Stand(string nutzer, string? ordnung, string? bereich)
+    public object Stand(string nutzer, string? ordnung, string? bereich, long beginn = 0)
     {
-        Zeile[] alle; Lauf? lauf;
-        lock (_schloss) (alle, lauf) = ([.. Zeilen(nutzer)], _lauf);
-        var meiner = lauf?.Nutzer == nutzer ? lauf : null;
+        Zeile[] alle; Lauf? lauf, meiner; Lauf[] beide;
+        lock (_schloss) (alle, lauf, meiner, beide) = ([.. Zeilen(nutzer)], _lauf, Meiner(nutzer, beginn), [.. new[] { _lauf, _zweiter }.OfType<Lauf>().Where(x => x.Nutzer == nutzer)]);
         var gesamt = alle.Length;
-        if (bereich == "lauf" && meiner is not null) alle = [.. alle.Where(x => x.Ts >= meiner.Beginn)];
+        if (bereich == "lauf" && meiner is not null) alle = [.. alle.Where(x => Gehoert(x, meiner))];
         var ganz = alle.Where(x => x.Fehler is null).ToArray();
         var gut = ganz.Where(x => x.Versuch == "normal").ToArray();
-        var aktuell = meiner is null ? [] : gut.Where(x => x.Ts >= meiner.Beginn).ToArray();
+        var aktuell = meiner is null ? [] : gut.Where(x => Gehoert(x, meiner)).ToArray();
         // Tempo der letzten Viertelstunde; am Anfang der Zeit seit dem Start
         var spanne = meiner is null ? 0 : Math.Min(900, Math.Max(1, Jetzt - meiner.Beginn));
         var tempo = meiner is { Aktiv: true, Pausiert: false } ? aktuell.Count(x => x.Ts >= Jetzt - spanne) * 3600.0 / spanne : 0;
@@ -339,10 +349,10 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Eine Aktie, ein Eintrag: Nach einem Minus kommen bis zu fünf Versuche derselben Aktie auf einmal. Einzeln aufgelistet
         // sah das aus, als gäbe es abwechselnd gute und schlechte Phasen.
         var bloecke = new List<List<Zeile>>();
-        var letzter = new Dictionary<(string, bool, string, double), List<Zeile>>();
+        var letzter = new Dictionary<(string, bool, string, double, long), List<Zeile>>();
         foreach (var x in alle)
         {
-            var wer = (x.Symbol, x.Tief, x.TaktName, x.Jahre);
+            var wer = (x.Symbol, x.Tief, x.TaktName, x.Jahre, x.Lauf);
             if (x.Versuch != "normal" && letzter.TryGetValue(wer, out var block)) block.Add(x);
             else bloecke.Add(letzter[wer] = [x]);
         }
@@ -373,13 +383,15 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         return new
         {
             jetzt = Jetzt, mindestens = BoersenMeister.Mindestens,
-            fremd = lauf is { Aktiv: true } && meiner is null,
+            fremd = lauf is { Aktiv: true } && lauf.Nutzer != nutzer,
+            // Beide Marathons dieses Spielers, der erste zuerst. „lauf“ ist der, den die Seite gerade zeigt.
+            beide = beide.Select(x => new { x.Aktiv, x.Beginn, x.Ende, x.ListenName, x.Kauf, x.Tief, x.Grundstock, x.Pausiert, x.Liste, x.Takt, x.Jahre, x.Laenge, x.Quote, x.Duelle, x.KiMix }).ToArray(),
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
                 meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Duelle, meiner.KiMix,
                 arten = Arten(meiner).Select(x => new { takt = BoersenTakt.Lesen(x.Takt).Name, x.Jahre }) },
-            tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
+            tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => Gehoert(x, meiner)),
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
-            laufend = meiner is null ? [] : _laufend.Values.OrderBy(x => x.Tief).ThenBy(x => x.Balken)
+            laufend = meiner is null ? [] : _laufend.Values.Where(x => x.Lauf == meiner.Beginn).OrderBy(x => x.Tief).ThenBy(x => x.Balken)
                 .Select(x => new { x.Symbol, x.Name, x.Tief, x.TaktName, x.Seit, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray<object>(),
             gesamt, zahl = bloecke.Count, fehler = alle.Length - ganz.Length,
             lang = new[] { Lang("Kauftraining", langZeilen.Where(x => !x.Tief)), Lang("Tiefentraining", langZeilen.Where(x => x.Tief)) }.Where(x => x is not null),
@@ -450,6 +462,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         try
         {
             if (File.Exists(StandDatei)) _lauf = JsonSerializer.Deserialize<Lauf>(await File.ReadAllTextAsync(StandDatei, ende));
+            if (File.Exists(ZweiteDatei)) _zweiter = JsonSerializer.Deserialize<Lauf>(await File.ReadAllTextAsync(ZweiteDatei, ende));
         }
         catch (Exception ex) when (ex is JsonException or IOException) { logger.LogWarning(ex, "Marathon: gespeicherter Stand unlesbar"); }
         _ = LastMessenAsync(ende);
@@ -458,53 +471,94 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Ein Lauf von früher zählt noch bis zu 2 große Rechnungen je CPU: auf die kleinen umstellen.
         if (_lauf is { } alt) { (alt.Kauf, alt.Tief) = Kleine(alt.Kauf, alt.Tief); alt.Klein = true; }
         // Nach einem Neustart erst die Seite hochkommen lassen, dann weiterrechnen.
-        if (_lauf is { Aktiv: true, Pausiert: false }) { await Task.Delay(8000, ende); Wecken(); }
-        while (!ende.IsCancellationRequested)
+        if (Rechnet(_lauf) || Rechnet(_zweiter)) { await Task.Delay(8000, ende); Wecken(); }
+        var arbeiten = new List<Task>();
+        try
         {
-            await _start.WaitAsync(ende);
-            using var stopp = CancellationTokenSource.CreateLinkedTokenSource(ende);
-            Lauf lauf;
-            lock (_schloss)
+            while (!ende.IsCancellationRequested)
             {
-                if (_lauf is not { Aktiv: true, Pausiert: false } l) continue;
-                (lauf, _stopp) = (l, stopp);
+                await _start.WaitAsync(ende);
+                arbeiten.RemoveAll(x => x.IsCompleted);
+                lock (_schloss)
+                    foreach (var l in new[] { _lauf, _zweiter })
+                        if (Rechnet(l) && !_stopps.ContainsKey(l!))
+                        {
+                            var stopp = _stopps[l!] = CancellationTokenSource.CreateLinkedTokenSource(ende);
+                            arbeiten.Add(Task.Run(() => LaufenAsync(l!, stopp), CancellationToken.None));
+                        }
             }
-            try
-            {
-                var (_, werte) = spiel.IndexLesen(lauf.Liste);
-                if (lauf.KiMix) werte = Kennt(werte);
-                if (werte.Count == 0) throw new BoersenFehler("Die Schätzungen der KI fehlen");
-                var wuerfel = new Random(lauf.Seed);
-                for (var i = werte.Count - 1; i > 0; i--) { var j = wuerfel.Next(i + 1); (werte[i], werte[j]) = (werte[j], werte[i]); }
-                // Kauf füllt die Plätze von vorn (CPU 1), Tief von hinten (CPU 2, dort bleibt der Speicher). So treffen sie sich nie.
-                await Task.WhenAll(Enumerable.Range(0, lauf.Kauf).Select(n => SpurAsync(lauf, werte, false, n, n, stopp.Token))
-                    .Concat(Enumerable.Range(0, lauf.Tief).Select(n => SpurAsync(lauf, werte, true, n, BoersenTief.MarathonPlaetze.Length - 1 - n, stopp.Token))));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Marathon abgebrochen"); }
-            lock (_schloss)
-            {
-                _stopp = null;
-                // Beim Herunterfahren und bei „Pause“ bleibt er „aktiv“ stehen und macht später weiter; „Abbrechen“ hat das schon eingetragen.
-                if (!stopp.IsCancellationRequested) lauf.Aktiv = false;
-                Sichern();
-            }
+        }
+        // Beim Herunterfahren merkt sich jede Spur noch ihre angefangene Aktie.
+        finally { await Task.WhenAll(arbeiten); }
+    }
+
+    private async Task LaufenAsync(Lauf lauf, CancellationTokenSource stopp)
+    {
+        try
+        {
+            var (_, werte) = spiel.IndexLesen(lauf.Liste);
+            if (lauf.KiMix) werte = Kennt(werte);
+            if (werte.Count == 0) throw new BoersenFehler("Die Schätzungen der KI fehlen");
+            var wuerfel = new Random(lauf.Seed);
+            for (var i = werte.Count - 1; i > 0; i--) { var j = wuerfel.Next(i + 1); (werte[i], werte[j]) = (werte[j], werte[i]); }
+            // Kauf füllt die Plätze von vorn (CPU 1), Tief von hinten (CPU 2, dort bleibt der Speicher). So treffen sie sich nie.
+            // Rechnet ein zweiter Marathon mit, weicht BoersenTief.PlatzNehmen auf den freiesten Platz daneben aus.
+            await Task.WhenAll(Enumerable.Range(0, lauf.Kauf).Select(n => SpurAsync(lauf, werte, false, n, n, stopp.Token))
+                .Concat(Enumerable.Range(0, lauf.Tief).Select(n => SpurAsync(lauf, werte, true, n, BoersenTief.MarathonPlaetze.Length - 1 - n, stopp.Token))));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Marathon abgebrochen"); }
+        catch (OperationCanceledException) { /* Pause, Abbruch oder Neustart */ }
+        lock (_schloss)
+        {
+            _stopps.Remove(lauf);
+            // Beim Herunterfahren und bei „Pause“ bleibt er „aktiv“ stehen und macht später weiter; „Abbrechen“ hat das schon eingetragen.
+            if (!stopp.IsCancellationRequested) lauf.Aktiv = false;
+            Aufruecken();
+            Sichern();
+            if (Rechnet(lauf)) Wecken();   // schon wieder fortgesetzt, während die Pause noch lief
+        }
+    }
+
+    private static bool Rechnet(Lauf? l) => l is { Aktiv: true, Pausiert: false };
+    /// <summary>Endet der erste von zwei Marathons, rückt der zweite nach. Der beendete bleibt dahinter sichtbar. Nur unter _schloss.</summary>
+    private void Aufruecken() { if (_lauf is not { Aktiv: true } && _zweiter is { Aktiv: true }) (_lauf, _zweiter) = (_zweiter, _lauf); }
+    /// <summary>Der gemeinte Marathon dieses Spielers (nach Beginn), sonst sein erster. Nur unter _schloss.</summary>
+    private Lauf? Meiner(string nutzer, long beginn)
+    {
+        var meine = new[] { _lauf, _zweiter }.Where(x => x?.Nutzer == nutzer).ToArray();
+        return meine.FirstOrDefault(x => x!.Beginn == beginn) ?? meine.FirstOrDefault();
+    }
+    private static bool Gehoert(Zeile x, Lauf l) => x.Lauf == 0 ? x.Ts >= l.Beginn : x.Lauf == l.Beginn;
+
+    /// <summary>Darf diese Spur gerade rechnen? Zu zweit teilen sich die Marathons die Plätze, Kauf und Tief behalten dabei ihr Verhältnis.</summary>
+    private bool Dran(Lauf lauf, bool tief, int nummer)
+    {
+        lock (_schloss)
+        {
+            var anderer = ReferenceEquals(lauf, _lauf) ? _zweiter : _lauf;
+            var (alle, frei) = (lauf.Kauf + lauf.Tief, BoersenMeister.Anteil(lauf.Kauf + lauf.Tief, Rechnet(anderer) ? anderer!.Kauf + anderer.Tief : 0));
+            var kauf = lauf.Tief == 0 ? frei : lauf.Kauf == 0 ? 0 : Math.Clamp((int)Math.Round((double)lauf.Kauf * frei / alle), 1, Math.Max(1, frei - 1));
+            return nummer < (tief ? frei - kauf : kauf);
         }
     }
 
     /// <summary>Eine Spur: rechnet eine Aktie nach der anderen, bis die Zeit um ist.</summary>
     private async Task SpurAsync(Lauf lauf, List<(string Symbol, string Name)> werte, bool tief, int nummer, int platz, CancellationToken ende)
     {
-        var balken = $"marathon|{(tief ? "tief" : "kauf")}|{nummer}";
+        var balken = $"marathon|{lauf.Beginn}|{(tief ? "tief" : "kauf")}|{nummer}";
         try
         {
             await Task.Delay(nummer * 1000 + (tief ? 500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
-            if (lauf.Duelle && nummer % 2 == 1)
-            {
-                await meister.DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, lauf.Jahre > 0 ? lauf.Jahre.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", platz, lauf.Ende, ende);
-                return;
-            }
             while (Jetzt < lauf.Ende)
             {
+                // Rechnet ein zweiter mit, setzt die Hälfte der Spuren aus, jeweils nach ihrer angefangenen Aktie.
+                if (!Dran(lauf, tief, nummer)) { await Task.Delay(2000, ende); continue; }
+                if (lauf.Duelle && nummer % 2 == 1)
+                {
+                    await meister.DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, lauf.Jahre > 0 ? lauf.Jahre.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", platz, lauf.Ende, ende, () => Dran(lauf, tief, nummer));
+                    await Task.Delay(1000, ende);
+                    continue;
+                }
                 int nr;
                 var offen = tief ? lauf.OffenTief : lauf.OffenKauf;
                 lock (_schloss)
@@ -543,7 +597,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             {
                 // Solange der Kursdienst bremst: Aktien, deren Kurse schon da sind, mit neuem Seed.
                 var arten = Arten(lauf);
-                var bekannt = _da.Where(x => arten.Contains((x.Key.Takt, x.Value.Jahre))).ToArray();
+                var bekannt = _da.Where(x => x.Value.Liste == lauf.Liste && arten.Contains((x.Key.Takt, x.Value.Jahre))).ToArray();
                 if (bekannt.Length == 0) { await Task.Delay(1000, ende); continue; }
                 var b = bekannt[Random.Shared.Next(bekannt.Length)];
                 (symbol, name, takt, jahre, seed) = (b.Key.Symbol, b.Value.Name, b.Key.Takt, b.Value.Jahre, Random.Shared.Next(100, 900));
@@ -552,7 +606,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 (d["symbol"], d["takt"], d["jahre"], d["seed"]) = (symbol, takt, jahre, seed.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             var beginn = DateTimeOffset.UtcNow;
-            _laufend[balken] = new Laufend(symbol, name, tief, taktName, balken, Jetzt);
+            _laufend[balken] = new Laufend(symbol, name, tief, taktName, balken, Jetzt, lauf.Beginn);
             try
             {
                 if (eigene) lock (_schloss) d["fertig"] = JsonSerializer.SerializeToNode(fertig, JsonSerializerOptions.Web); else d.Remove("fertig");
@@ -563,13 +617,13 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                     erster ??= z.Unterschied;
                     var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
                         (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value,
-                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung);
+                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung, lauf.Beginn);
                     Merken(lauf.Nutzer, neu, r["fonds"]);
                     BildSichern(lauf.Nutzer, neu, r["diagramm"]);
                     if (eigene) lock (_schloss) { fertig.Add(new(neu.Versuch, neu.Weite, neu.Seed, z.Unterschied)); Sichern(); }
                 });
                 lock (_schloss) { lauf.Halbe.Remove(halb); Sichern(); }
-                _da[(symbol, takt)] = (name, jahre);
+                _da[(symbol, takt)] = (name, jahre, lauf.Liste);
                 return;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -577,7 +631,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 // Bremst der Kursdienst, warten alle Spuren kurz: Weiterfragen verlängerte nur die Sperre.
                 if (ex.Message.Contains("Kursdienst bremst") && versuch < 5) { _warteBis = DateTimeOffset.UtcNow.AddSeconds(60); continue; }
                 Merken(lauf.Nutzer, new Zeile(Jetzt, symbol, name, tief, taktName, jahre, 0, 0, 0, 0, 0, -1, (DateTimeOffset.UtcNow - beginn).TotalSeconds, seed,
-                    ex is BoersenFehler ? ex.Message : "Die Rechnung ist fehlgeschlagen"));
+                    ex is BoersenFehler ? ex.Message : "Die Rechnung ist fehlgeschlagen", Lauf: lauf.Beginn));
                 lock (_schloss) { lauf.Halbe.Remove(halb); Sichern(); }
                 if (ex is not BoersenFehler) logger.LogWarning(ex, "Marathon: {Symbol} fehlgeschlagen", symbol);
                 await Task.Delay(1000, ende);
@@ -619,6 +673,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             Directory.CreateDirectory(_ordner);
             File.WriteAllText(StandDatei + ".neu", JsonSerializer.Serialize(_lauf));
             File.Move(StandDatei + ".neu", StandDatei, overwrite: true);
+            if (_zweiter is null) { File.Delete(ZweiteDatei); return; }
+            File.WriteAllText(ZweiteDatei + ".neu", JsonSerializer.Serialize(_zweiter));
+            File.Move(ZweiteDatei + ".neu", ZweiteDatei, overwrite: true);
         }
         catch (IOException ex) { logger.LogWarning(ex, "Marathon: Stand nicht gespeichert"); }
     }

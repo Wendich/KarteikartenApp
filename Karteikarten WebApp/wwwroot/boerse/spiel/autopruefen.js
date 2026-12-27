@@ -47,8 +47,8 @@ window.autoPruefen = (() => {
       aendern(w => { w.an[apAn] = wert; });
       // Was schon vorher zu Ende war, wird nicht nachträglich abgefertigt. Ein Lauf, der gerade rechnet, dagegen schon.
       if (wert && STAND[apAn]) try {
-        const l = await STAND[apAn]();
-        if (l && !l.aktiv) aendern(w => { w.erledigt[apAn] = l.beginn; });
+        const fertig = (await STAND[apAn]()).filter(l => l && !l.aktiv).map(l => l.beginn);
+        if (fertig.length) erledigen(apAn, fertig);
       } catch { aendern(w => { w.an[apAn] = false; }); toast('Gerade nicht möglich', 'Der Server antwortet nicht. Bitte gleich noch einmal anhaken.', 'err'); }
     }
     felderNeu();
@@ -56,15 +56,18 @@ window.autoPruefen = (() => {
   document.addEventListener('click', e => { if (e.target.closest?.('[data-ap-zeigen]')) { e.preventDefault(); haupt().setView('autosaetze'); haupt().scrollTo(0, 0); } });
 
   /* ───────── Ein Lauf ist zu Ende ───────── */
+  /// Beginn der Läufe, die schon abgefertigt sind. Marathon und Live können zwei zugleich haben.
+  const erledigt = typ => [].concat(wahl().erledigt[typ] ?? []), erledigen = (typ, neu) => aendern(w => { w.erledigt[typ] = [...new Set([...[].concat(w.erledigt[typ] ?? []), ...neu])].slice(-20); });
+  /// Alle Läufe dieses Reiters, auch der letzte beendete
   const STAND = {
-    marathon: async () => (await api.get('/api/marathon/stand?bereich=lauf')).lauf,
-    live: async () => (await api.get('/api/live/stand')).lauf,
-    reihe: async () => { const s = await api.get('/api/agent/reihe/stand'); return s?.da ? { ...s } : null; },
+    marathon: async () => { const s = await api.get('/api/marathon/stand?bereich=lauf'); return s.beide || [s.lauf]; },
+    live: async () => { const s = await api.get('/api/live/stand'); return s.beide || [s.lauf]; },
+    reihe: async () => { const s = await api.get('/api/agent/reihe/stand'); return s?.da ? [{ ...s }] : []; },
   };
   /// Alle Ergebnisse dieses Laufs: { symbol, name, diff }
   const ZEILEN = {
-    marathon: async l => (await api.get('/api/marathon/alle')).zeilen.filter(x => x.ts >= l.beginn && !x.fehler && !String(x.versuch).startsWith('ki-')).map(x => ({ symbol: x.symbol, name: x.name, diff: x.pruef - x.halten })),
-    live: async l => (await api.get(`/api/live/stand?liste=${encodeURIComponent(l.liste)}&zeit=${encodeURIComponent(l.zeit || '')}&alle=1`)).arenen
+    marathon: async l => (await api.get('/api/marathon/alle')).zeilen.filter(x => (x.lauf ? x.lauf === l.beginn : x.ts >= l.beginn) && !x.fehler && !String(x.versuch).startsWith('ki-')).map(x => ({ symbol: x.symbol, name: x.name, diff: x.pruef - x.halten })),
+    live: async l => (await api.get(`/api/live/stand?liste=${encodeURIComponent(l.liste)}&zeit=${encodeURIComponent(l.zeit || '')}&alle=1&lauf=${l.beginn}`)).arenen
       .flatMap(a => a.letzte.filter(x => x.ts >= l.beginn).map(x => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name, diff: x.meister - x.halten }))),
     reihe: async l => l.zeilen.filter(x => !x.fehler).map(x => ({ symbol: x.symbol, name: x.name, diff: x.unterschied })),
   };
@@ -95,13 +98,12 @@ window.autoPruefen = (() => {
     const an = Object.keys(STAND).filter(t => wahl().an[t]);
     if (!an.length) return;
     await allein('bh-autopruefen-ende', async () => {
-      for (const typ of an) try {
-        const l = await STAND[typ]();
-        if (!l || l.aktiv || !l.beginn || wahl().erledigt[typ] === l.beginn || !wahl().an[typ]) continue;
+      for (const typ of an) try { for (const l of await STAND[typ]()) {
+        if (!l || l.aktiv || !l.beginn || erledigt(typ).includes(l.beginn) || !wahl().an[typ]) continue;
         const z = await ZEILEN[typ](l);
-        aendern(w => { w.erledigt[typ] = l.beginn; });
+        erledigen(typ, [l.beginn]);
         dazu(typ, l.listenName || l.indexName || '', z);
-      } catch { /* Neustart des Servers: beim nächsten Mal */ }
+      } } catch { /* Neustart des Servers: beim nächsten Mal */ }
     });
   }
 

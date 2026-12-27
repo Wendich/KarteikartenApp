@@ -12,7 +12,9 @@
   const aktienZahl = () => (istAktie() ? wahl.liste.slice(6).split(',').length : 0);
   const ergebnis = () => (kann('liveergebnis') && wahl.ergebnis?.liste === wahl.liste ? wahl.ergebnis : null);
   const istAktie = () => wahl.liste.startsWith('aktie:');
-  let suchNr = 0, suchUhr = null;
+  let suchNr = 0, suchUhr = null, welcher = 0, wunsch = false, dazu = false;   // welcher von zwei Läufen zu sehen ist, und ob das Formular für einen zweiten offen steht
+  /// Läuft genau einer, kann eine übernommene Auswahl daneben starten.
+  const dazuOeffnen = () => { wunsch = true; dazu = kann('zweiterlauf') && window.laufVerlauf.laufende(st).length === 1; return dazu; };
   const anlegen = new Set();   // Aktien, aus denen gerade ein Fonds wird
   const merken = () => { try { localStorage.setItem('bh-live', JSON.stringify(wahl)); } catch { /* voll */ } };
   /// Die gewählte Zeitspanne, wie der Server sie versteht: leer, „3“ (Jahre) oder „2019-01-01_2023-12-31“
@@ -109,21 +111,8 @@
     }, 250);
   }
 
-  function kopf() {
-    const l = st.lauf;
-    if (l?.aktiv) return `<div class="panel"><div class="panel-head"><h2><i class="li-punkt"></i>Live</h2>
-        <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.instanzen} Instanzen</span></div>
-      ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
-      ${l.hinweis ? `<p class="muted">${esc(l.hinweis)}</p>` : ''}
-      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button>${window.autoPruefen.feld('live')}</div></div>`;
-    const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
-    const nebenbei = st.arenen.some(a => a.laufend.length);
-    return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
-      ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
-        ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
-        Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
-        ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
-      <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`]), ...kleine().map(i => ['klein:' + i.id, `${i.name} – ${i.anzahl}, jede für sich`])])}
+  const ergebnisHinweis = () => ergebnis() ? `<p>${aktienZahl() > 1 ? 'Als erste Herausforderer treten an, jedes Ergebnis bei seiner Aktie' : [].concat(ergebnis().werte).length > 1 ? 'Als erste Herausforderer treten nacheinander an' : 'Als erster Herausforderer tritt an'}: <b>${esc(ergebnis().woher)}</b>. Wer den Meister klar schlägt, wird neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : '';
+  const formular = () => `<div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`]), ...kleine().map(i => ['klein:' + i.id, `${i.name} – ${i.anzahl}, jede für sich`])])}
         ${window.eigeneIndizes.knopf()}
         ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
         ${feld('takt', 'Takt', istAktie() ? window.bhTakt.liste().filter(x => aktieBis(x[0])) : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ...window.bhTakt.liste()])}
@@ -135,11 +124,32 @@
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
         ${istAktie() && kann('liverahmen') ? 'Jeder Abschnitt braucht genug Kurse zum Handeln: 1 oder 2 Stunden gehen für ein halbes bis anderthalb Jahre, 3 und 4 Stunden für ein Jahr, 1 Tag ab zwei Jahren.' : ''}
-        Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}
+        Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}`;
+  const dazuFormular = () => `<div class="zl-form"><h3>Zweites Live dazunehmen</h3>
+      <p class="muted">Es rechnet neben dem laufenden. Bei voller Stärke bekommt jedes die Hälfte der Rechenleistung, das laufende wird also etwa halb so schnell. Angefangene Vergleiche rechnet es vorher noch fertig.</p>
+      ${formular()}${ergebnisHinweis()}<div class="btns"><button type="button" class="btn primary" id="liDazu">Dazu starten</button></div></div>`;
+  const LI_NAME = l => `${l.listenName}, ${window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || 'Takt im Wechsel'}`;
+
+  function kopf() {
+    const l = st.lauf;
+    if (l?.aktiv) return `<div class="panel"><div class="panel-head"><h2><i class="li-punkt"></i>Live</h2>
+        <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.instanzen} Instanzen</span></div>
+      ${window.laufVerlauf.umschalter(st, LI_NAME, dazu)}${dazu ? dazuFormular() : ''}
+      ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
+      ${l.hinweis ? `<p class="muted">${esc(l.hinweis)}</p>` : ''}
+      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button>${window.autoPruefen.feld('live')}</div></div>`;
+    const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
+    const nebenbei = st.arenen.some(a => a.laufend.length);
+    return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
+      ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
+        ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
+        Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
+        ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
+      ${formular()}
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>${window.autoPruefen.feld('live')}
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
-      ${ergebnis() ? `<p>${aktienZahl() > 1 ? 'Als erste Herausforderer treten an, jedes Ergebnis bei seiner Aktie' : [].concat(ergebnis().werte).length > 1 ? 'Als erste Herausforderer treten nacheinander an' : 'Als erster Herausforderer tritt an'}: <b>${esc(ergebnis().woher)}</b>. Wer den Meister klar schlägt, wird neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : ''}
+      ${ergebnisHinweis()}
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
   }
 
@@ -285,6 +295,8 @@
     ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${window.laufVerlauf.html('live')}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
       ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
     ziel().querySelectorAll('[data-li-auf]').forEach(b => b.onclick = () => { const id = arenaId(st.arenen[+b.dataset.liAuf]); if (!offeneAktien.delete(id)) offeneAktien.add(id); zeichnen(); });
+    ziel().querySelectorAll('[data-zl]').forEach(b => b.onclick = () => { welcher = +b.dataset.zl; dazu = false; holen(); });
+    ziel().querySelectorAll('[data-zl-dazu]').forEach(b => b.onclick = () => { dazu = !dazu; zeichnen(); });
     ziel().querySelectorAll('[data-li-ansicht]').forEach(b => b.onclick = () => { ansicht = b.dataset.liAnsicht; zeichnen(); });
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-live-ordnung', JSON.stringify(ord)); } catch { /* voll */ } zeichnen(); holen(); };
     ziel().querySelectorAll('[data-li-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.liOrd }));
@@ -325,7 +337,7 @@
     if ($('#liSuche')) $('#liSuche').oninput = e => suchen(e.target.value);
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     tun('liCsv', async () => {
-      const s = await api.get(`/api/live/stand?${frage().replace('&einmal=1', '')}&alle=1`), k = v => String(v ?? '').replace('.', ',');
+      const s = await api.get(`/api/live/stand?${frage().replace('&einmal=1', '')}&alle=1&lauf=${st.lauf?.beginn || 0}`), k = v => String(v ?? '').replace('.', ',');
       const text = [['Gerechnet', 'Kürzel', 'Name', 'Takt', 'Zeitspanne', 'Duell', 'Meister %', 'Herausforderer %', 'Nur halten %', 'Handel Meister', 'Handel Herausforderer', 'Jahre', 'Endet Tage zurück'],
         ...s.arenen.flatMap(a => a.letzte.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol.split('@')[0], x.name, a.taktName, a.zeitText, x.nr || '', k(x.meister), k(x.gegner), k(x.halten), x.handelMeister >= 0 ? x.handelMeister : '', x.handelGegner >= 0 ? x.handelGegner : '', k(x.jahre || a.jahre), x.zurueck >= 0 ? x.zurueck : '']))]
         .map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -338,9 +350,17 @@
       window.liveWie(l);
       toast('Übernommen', `${l.listenName}: Aktien, Takt, Zeitspanne und Instanzen. Handel und Raster sucht der Live-Modus selbst.`, 'ok');
     });
-    tun('liStart', async () => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, ...(ergebnis() ? { ergebnisse: [].concat(ergebnis().werte) } : {}), ...(istAktie() && wahl.namen ? { namen: wahl.namen } : {}) }); wahl.ergebnis = null; merken(); });
+    const starten = async mehr => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { ...mehr, zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, ...(ergebnis() ? { ergebnisse: [].concat(ergebnis().werte) } : {}), ...(istAktie() && wahl.namen ? { namen: wahl.namen } : {}) }); wahl.ergebnis = null; merken(); };
+    tun('liStart', () => starten({}));
+    tun('liDazu', async () => {
+      await starten({ dazu: 1 });
+      dazu = false;
+      const s = await api.get('/api/live/stand');
+      welcher = Math.max(...window.laufVerlauf.laufende(s).map(l => l.beginn));
+      toast('Zweites Live gestartet', 'Beide teilen sich jetzt die Rechenleistung.', 'ok');
+    });
     if ($('#liOhne')) $('#liOhne').onclick = () => { wahl.ergebnis = null; merken(); zeichnen(); };
-    tun('liStopp', async () => { if (await fragen('Den Live-Modus abbrechen? Meister und Duelle bleiben erhalten.')) await api.post('/api/live/stoppen', {}); });
+    tun('liStopp', async () => { const l = st.lauf; if (await fragen(`Live „${l.listenName}“ abbrechen? Meister und Duelle bleiben erhalten.`)) await api.post('/api/live/stoppen', { lauf: l.beginn }); });
     tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste und Zeitspanne vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste, zeit: zeitId() }); });
   }
 
@@ -348,17 +368,17 @@
   window.laufVerlauf.anmelden('live', {
     offen: 'Jede Zeile ist ein Vergleich. Gezählt wird, was der Meister dabei erreicht hat.',
     async zeilen(k) {
-      const s = await api.get(`/api/live/stand?liste=${encodeURIComponent(k.einst.liste)}&zeit=${encodeURIComponent(k.einst.zeit)}&alle=1`);
+      const s = await api.get(`/api/live/stand?liste=${encodeURIComponent(k.einst.liste)}&zeit=${encodeURIComponent(k.einst.zeit)}&alle=1&lauf=${k.ts}`);
       return s.arenen.flatMap(a => a.letzte.filter(x => x.ts >= k.ts && x.ts <= (k.ende || Infinity))
         .map(x => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name, info: a.taktName, ertrag: x.meister, halten: x.halten, handel: x.handelMeister })));
     },
     laden(k, d) {
-      if (st?.lauf?.aktiv) { toast('Ergebnis geladen', 'Die Einstellungen bleiben, wie sie sind, weil Live gerade läuft.', 'ok'); return; }
+      if (st?.lauf?.aktiv && !dazuOeffnen()) { toast('Ergebnis geladen', 'Die Einstellungen bleiben, wie sie sind, weil Live gerade läuft.', 'ok'); return; }
       const { liste, name, takt, zeit, instanzen } = k.einst;
       Object.assign(wahl, { takt, zeit, instanzen, ergebnis: null });
       if (liste.startsWith('aktie:')) wahl.namen = Object.fromEntries(liste.slice(6).split(',').map(s => [s, d.zeilen.find(x => x.symbol === s)?.name || s]));
       waehlen(liste, name);
-      toast('Geladen', 'Ergebnis und Einstellungen sind wieder da.', 'ok');
+      toast('Geladen', dazu ? 'Live läuft gerade. Mit „Dazu starten“ oben rechnet diese Auswahl zusätzlich.' : 'Ergebnis und Einstellungen sind wieder da.', 'ok');
     },
   });
 
@@ -367,9 +387,11 @@
     holt = true;
     try {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
-      st = await api.get(`/api/live/stand?${frage()}`);
-      const l = st.lauf;
-      if (l) window.laufVerlauf.lauf('live', l, { titel: l.listenName || 'Live', takt: window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || '12 Stunden und 1 Tag im Wechsel', zeit: l.zeit ? zeitName(l.zeit) : l.liste.startsWith('aktie:') ? 'Letzte 8 Jahre' : 'Zeitspanne passend zum Takt',
+      st = await api.get(`/api/live/stand?${frage()}&lauf=${welcher}`);
+      if (wunsch) dazuOeffnen();   // beim Übernehmen war der Stand noch nicht oder nicht mehr aktuell
+      wunsch = false;
+      if (window.laufVerlauf.laufende(st).length !== 1) dazu = false;
+      for (const l of st.beide || (st.lauf ? [st.lauf] : [])) window.laufVerlauf.lauf('live', l, { titel: l.listenName || 'Live', takt: window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || '12 Stunden und 1 Tag im Wechsel', zeit: l.zeit ? zeitName(l.zeit) : l.liste.startsWith('aktie:') ? 'Letzte 8 Jahre' : 'Zeitspanne passend zum Takt',
         einst: { liste: l.liste, name: l.listenName || '', takt: l.takt, zeit: l.zeit || '', instanzen: String(l.instanzen) } });
       if (offen && !ziel().contains(document.activeElement?.closest('select, input'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
@@ -388,10 +410,12 @@
     if (takt) Object.assign(wahl, { takt, zeit: wunsch[1] });
     wahl.ergebnis = ergebnis ? { liste, werte: ergebnis, woher } : null;
     wahl.namen = namen;
+    dazuOeffnen();
     waehlen(liste, name.length > 80 ? `${kuerzel.length} Aktien` : name); setView('live'); window.scrollTo(0, 0);
+    if (dazu && !ergebnis) toast('Live läuft gerade', 'Mit „Dazu starten“ rechnet diese Auswahl zusätzlich, beide teilen sich die Leistung.', 'ok');
     if (!ergebnis) return;
     const anders = wahl.takt !== wunsch[0] || wahl.zeit !== wunsch[1];
-    toast('In Live übernommen', st?.lauf?.aktiv ? 'Live läuft gerade. Brich es ab und starte es dann mit dieser Auswahl.'
+    toast('In Live übernommen', dazu ? 'Live läuft gerade. Mit „Dazu starten“ rechnet diese Auswahl zusätzlich, beide teilen sich die Leistung.' : st?.lauf?.aktiv ? 'Live läuft gerade. Brich es ab und starte es dann mit dieser Auswahl.'
       : anders ? `Takt oder Zeitspanne gab es für einzelne Aktien nicht, eingestellt ist jetzt: ${window.bhTakt.namen.find(x => x[0] === wahl.takt)?.[1] || wahl.takt}, ${wahl.zeit ? zeitName(wahl.zeit) : 'letzte 8 Jahre'}.`
       : 'Prüf die Einstellungen und drück auf „Live starten“.', 'ok');
   };
@@ -401,6 +425,7 @@
     const n = l.kauf + l.tief;
     Object.assign(wahl, { takt: l.takt, zeit: spanne(l.jahre), instanzen: n >= 20 ? '20' : n >= 10 ? '10' : '4' });
     if (kleine().some(i => i.id === l.liste)) { kleineWaehlen(l.liste); return; }
+    if (!l.aktiv || !l.duelle) dazuOeffnen();   // „Live ansehen“ aus einem Marathon mit Duellen soll nur zeigen
     waehlen(l.liste, l.listenName); setView('live'); window.scrollTo(0, 0);
   };
 

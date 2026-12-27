@@ -79,6 +79,17 @@ window.laufVerlauf = (() => {
     finally { holt.delete(id); }
   }
 
+  /* ───────── Zwei Läufe zugleich (Können „zweiterlauf“): Umschalter und Knopf für Marathon und Live ───────── */
+  const laufende = st => (st?.beide || []).filter(l => l.aktiv);
+  /// text(l) beschreibt einen Lauf. Die Knöpfe tragen data-zl (Beginn des Laufs) oder data-zl-dazu und werden vom Reiter verdrahtet.
+  function umschalter(st, text, dazuOffen) {
+    const z = laufende(st);
+    if (!kann('zweiterlauf') || !z.length) return '';
+    return `<div class="btns zl">${z.length > 1 ? z.map(l => `<button type="button" class="btn ghost small${l.beginn === st.lauf?.beginn && !dazuOffen ? ' gewaehlt' : ''}" data-zl="${l.beginn}">${esc(text(l))}</button>`).join('')
+        : `<button type="button" class="btn ghost small${dazuOffen ? ' gewaehlt' : ''}" data-zl-dazu aria-expanded="${!!dazuOffen}">${dazuOffen ? 'Doch keinen dazunehmen' : '+ Zweiten Lauf dazunehmen'}</button>`}</div>
+      ${z.length > 1 ? '<p class="muted zl-text">Beide teilen sich die Rechenleistung. Endet einer, bekommt der andere wieder alles.</p>' : ''}`;
+  }
+
   /* ───────── Laden und löschen ───────── */
   async function laden(id) {
     const k = koepfe.get(id);
@@ -163,5 +174,5 @@ window.laufVerlauf = (() => {
   });
 
   einlesen();
-  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, lauf, html };
+  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, lauf, html, laufende, umschalter };
 })();
