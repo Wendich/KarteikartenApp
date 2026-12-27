@@ -1172,8 +1172,8 @@ public sealed partial class BoersenSpiel
     private const int NachStarts = 10;
 
     /// <summary>So viele Runden wird weitergeschärft, sobald eine Einstellung das Halten schlägt, wenn die Seite nichts
-    /// anderes sagt. 800 entspricht den früheren 2,5 Minuten (Wunsch vom 27.12.2026; dazwischen waren es nur 40).</summary>
-    private const int NachRunden = 800;
+    /// anderes sagt. 800 Runden waren im Prüfteil von 40 Aktien 4,3 Punkte schlechter als 40 (27.12.2026).</summary>
+    private const int NachRunden = 40;
     /// <summary>Dasselbe im Tiefentraining, rund zwei bis drei Minuten.</summary>
     private const int NachRundenTief = 3000;
 

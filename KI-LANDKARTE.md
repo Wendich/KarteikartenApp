@@ -1150,8 +1150,8 @@ deployen, dann mergen.
   Speicherbereinigung hält die Website nicht an. Höchstens zwei zugleich, weitere warten. `BoersenTief.Wahl(kauf, tief)`
   wählt überall die längere Werteliste. 200 statt 45 Kursbilder (`BoersenGrenzen.Fein`, 1600 statt 360 Lagen); `Fein` muss
   an jedem gespeicherten Modell mitwandern, sonst passt die Tabelle nicht zu den Kursbildern.
-- **Rechenlänge** (Können `runden`, Feld `#trRunden`): Runden nach dem ersten Schlagen des Haltens. Vorgabe Kauf 800
-  (rund 40 s), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
+- **Rechenlänge** (Können `runden`, Feld `#trRunden`): Runden nach dem ersten Schlagen des Haltens. Vorgabe Kauf 40
+  (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
   Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste

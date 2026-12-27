@@ -308,7 +308,7 @@
 
   /// Wie lange nachgeschärft wird, in Runden: Nur so ergibt derselbe Seed immer dasselbe.
   const RUNDEN = [[40, 'Kurz – 40 Runden'], [800, 'Mittel – 800 Runden'], [3000, 'Lang – 3.000 Runden'], [6000, 'Sehr lang – 6.000 Runden']].filter(x => TIEF || x[0] <= 3000);   // Das Kauftraining rechnet im Programm der Website, dort fehlt der Speicher
-  const RUNDEN_VOR = TIEF ? 3000 : 800;
+  const RUNDEN_VOR = TIEF ? 3000 : 40;
 
   const p1 = x => nf(1, 1).format(x);
   // Zwei Nachkommastellen – für die Rastergrenzen, die bei feinen Takten unter 1 Prozent liegen.
@@ -818,7 +818,7 @@
       // samt der Trefferliste von vorgestern, hilft niemandem.
       delete felder.trSuche;
       localStorage.setItem(STAND_SCHLUESSEL, JSON.stringify({
-        fassung: STAND_FASSUNG,
+        fassung: STAND_FASSUNG, rundenVor: RUNDEN_VOR,
         papiere: T.papiere, jahre: T.jahre, takt: T.takt, charakter: T.charakter, felder,
       }));
     } catch { /* Speicher voll oder gesperrt – dann eben nur für diese Sitzung */ }
@@ -847,6 +847,7 @@
     if (v.felder && typeof v.felder === 'object') {
       for (const [id, wert] of Object.entries(v.felder)) {
         if (!/^tr[A-Za-z]+$/.test(id) || (!neueFassung && id === 'trQuote')) continue;
+        if (id === 'trRunden' && v.rundenVor !== RUNDEN_VOR && !TIEF) continue;   // einmalig: die alte Vorgabe 800 nicht übernehmen
         const el = $('#' + id);
         if (!el) continue;
         if (el.type === 'checkbox') el.checked = !!wert;
