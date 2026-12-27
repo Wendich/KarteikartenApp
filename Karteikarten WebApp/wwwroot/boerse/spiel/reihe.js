@@ -301,6 +301,7 @@
         ${laeuft
           ? '<button type="button" class="btn" id="reStop">Reihe anhalten</button>'
           : '<button type="button" class="btn" id="reStart">Reihe starten</button>'}
+        ${window.autoPruefen.feld('reihe')}
         ${stand && stand.da && !laeuft && stand.zeilen.length
           ? `${stand.gemeinsam && kann('mitlauf') ? (stand.fondsName
               ? `<span class="muted">Gespeichert als <b>${esc(stand.fondsName)}</b></span>`

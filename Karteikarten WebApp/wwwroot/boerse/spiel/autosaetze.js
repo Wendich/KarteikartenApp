@@ -71,6 +71,7 @@
     if (!ziel || ziel.dataset.fertig) return;
     ziel.dataset.fertig = '1';
     ziel.innerHTML = `
+    <div id="asAuto"></div>
     <div class="panel">
       <div class="panel-head"><h2>Auf Zeitspanne prüfen</h2>
         <span class="muted">Eine Aktie oder ein ganzes Paket</span></div>
@@ -139,6 +140,7 @@
     </div>
     <div id="asPaket"></div>
     <div id="asErgebnis"></div>`;
+    window.autoPruefen.zeichnen();
 
     waehlen();
     let timer, suche = 0;

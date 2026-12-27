@@ -196,7 +196,7 @@ window.bhTakt = (() => {
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    ziel().innerHTML = `<div class="panel ma">${tacho()}${kopf()}</div>${auswertung()}${verlauf()}`;
+    ziel().innerHTML = `<div class="panel ma">${tacho()}${window.autoPruefen.feld('marathon')}${kopf()}</div>${auswertung()}${verlauf()}`;
     ziel().querySelectorAll('[data-ma]').forEach(s => s.onchange = () => {
       wahl[s.dataset.ma] = s.value;
       const neu = s.dataset.ma === 'takt' || s.dataset.ma === 'kimix' || s.dataset.ma === 'liste' || s.dataset.ma === 'duelle';

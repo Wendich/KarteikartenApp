@@ -1223,6 +1223,9 @@ deployen, dann mergen.
 - **Feine Krypto-Kurse von Binance** (`BoersenKrypto.cs`): Stundenkurse für 43 Münzen bis 2020 zurück (USDT-Paar mal Eurokurs derselben Stunde), dauerhaft in
   `~/.local/share/blueprinthub/krypto-kurse`. Nur für Trainings und „Auf Zeitspanne prüfen“; fällt Binance aus, springt der gewöhnliche Kursdienst ein.
 - **Endlose Messreihe auf dem Mietrechner** (`lernen_dauernd.py`): sucht auf der zweiten Karte weiter nach besseren Lernverfahren. Verlauf in `lern/geschichte.txt`, Ende mit einer Datei `lern/halt`.
+- **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Index-Reihe, Marathon, Live). Endet der Lauf, gehen seine Aktien von selbst
+  durch „Auf Zeitspanne prüfen“ (Vorgabe 1,5 Stunden, 1,5 Jahre, wählbar nach Differenz positiv/negativ). Läuft im Browser, Stand in localStorage, Ergebnis oben im Reiter „Auf Zeitspanne prüfen“.
+  1,5 Stunden gibt es so weit zurück nur bei Krypto von Binance; Aktien nehmen 2 Stunden.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
   `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.

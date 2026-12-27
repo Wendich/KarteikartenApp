@@ -527,6 +527,13 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 
 .as-ki { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; cursor: pointer; }
 .as-ki input { margin-top: 4px; }
+/* Haken „Danach automatisch auf Zeitspanne prüfen“ neben den Startknöpfen (autopruefen.js) */
+.ap { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; max-width: 640px; }
+.ma > .ap { align-items: center; text-align: center; margin: 0 auto 14px; }
+.ap-haken { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.ap-haken input { width: auto; margin: 0; }
+.ap-wahl { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.ap-wahl select { width: auto; }
 .eigen-index { width: 620px; }
 .eigen-index h2 { margin: 0 0 8px; }
 .eigen-index .field { margin-top: 12px; }

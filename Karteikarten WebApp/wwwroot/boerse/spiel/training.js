@@ -529,6 +529,7 @@
           ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
           ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
           <button class="btn big" id="trStart2">Training starten</button>
+          ${window.autoPruefen.feld(TIEF ? 'tief' : 'kauf')}
         </div>
         <div class="btns">
           <button type="button" class="btn ghost small" id="trReihen">+ Training in die Warteschlange</button>
@@ -2805,6 +2806,7 @@
     if (verlauf.length > VERLAUF_MAX) verlauf = verlauf.slice(-VERLAUF_MAX);
     verlaufSichern();
     verlaufZeichnen();
+    window.autoPruefen.sammeln(TIEF ? 'tief' : 'kauf', verlauf.at(-1).papiere, r.pruefung.ertrag - r.pruefung.haltenErtrag, () => T.laeuft);
   }
 
   function verlaufZeile(e, i) {

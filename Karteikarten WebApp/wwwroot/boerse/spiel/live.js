@@ -115,7 +115,7 @@
         <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.instanzen} Instanzen</span></div>
       ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
       ${l.hinweis ? `<p class="muted">${esc(l.hinweis)}</p>` : ''}
-      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button></div></div>`;
+      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button>${window.autoPruefen.feld('live')}</div></div>`;
     const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
     const nebenbei = st.arenen.some(a => a.laufend.length);
     return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
@@ -136,7 +136,7 @@
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
         ${istAktie() && kann('liverahmen') ? 'Jeder Abschnitt braucht genug Kurse zum Handeln: 1 oder 2 Stunden gehen für ein halbes bis anderthalb Jahre, 3 und 4 Stunden für ein Jahr, 1 Tag ab zwei Jahren.' : ''}
         Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}
-      <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
+      <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>${window.autoPruefen.feld('live')}
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
       ${ergebnis() ? `<p>${aktienZahl() > 1 ? 'Als erste Herausforderer treten an, jedes Ergebnis bei seiner Aktie' : [].concat(ergebnis().werte).length > 1 ? 'Als erste Herausforderer treten nacheinander an' : 'Als erster Herausforderer tritt an'}: <b>${esc(ergebnis().woher)}</b>. Wer den Meister klar schlägt, wird neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : ''}
