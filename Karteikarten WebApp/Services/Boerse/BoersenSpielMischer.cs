@@ -242,7 +242,9 @@ public sealed partial class BoersenSpiel
 
                 if (grund > 0)
                 {
-                    var teil = menge * p.VerkaufAnteil / 100.0;
+                    // Kleine Reste gehen mit raus, wie im Training: Sonst kostet jeder Mini-Verkauf die volle Gebühr. Bei Salzgitter waren
+                    // das 99 von 177 Handeln.
+                    var teil = menge * BoersenStufen.Anteil(menge, p.VerkaufAnteil, kurs, einsatz) / 100.0;
                     if (menge - teil <= Eps) teil = menge;
                     var brutto = teil * kurs;
                     geld += brutto - Gebuehr(s, brutto);

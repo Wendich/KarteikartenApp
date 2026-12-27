@@ -7,8 +7,9 @@
   const klasse = x => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
   const uhrzeit = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   let st = null, uhr = null, offen = false, holt = false, ordnung = 'neu', bereich = 'lauf', indizes = [];
+  const anlegen = new Set();   // Zeilen, aus denen gerade ein Fonds wird (ältere rechnet der Server dafür nach)
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
-  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3' };
+  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3', duelle: '1' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
 
   function tacho() {
@@ -34,6 +35,7 @@
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
         ${feld('nachversuche', 'Nach einem Minus', [['1', 'Feinere Raster versuchen'], ['0', 'Weiter zur nächsten Aktie']])}
+        ${kann('live') ? feld('duelle', 'Dazulernen', [['1', 'Meister gegen Herausforderer (halbe Kraft)'], ['0', 'Aus']]) : ''}
         ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)']])}</div>
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.</p>`;
@@ -51,8 +53,9 @@
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
       <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · ${l.versuche > 1 ? `${l.versuche} Versuche je Aktie` : '1 Versuch je Aktie'} · rechnet ${LAENGE[l.laenge] || ''}
         · Handel ${l.quote > 0 ? `bis ${nf(0).format(l.quote)} je 100 Takte` : 'ohne Grenze'} · Grundstock ${l.grundstock > 0 ? `${nf(0).format(l.grundstock)} %` : 'aus'}</p>
+      ${l.duelle ? `<p class="muted" style="text-align:center">Jede zweite Instanz rechnet Meister gegen Herausforderer. <button type="button" class="btn ghost small" id="maLive">Live ansehen</button></p>` : ''}
       ${st.warten > 0 ? `<p class="muted">Der Kursdienst bremst. Bis dahin rechnet der Marathon mit den Kursen, die schon da sind.</p>` : ''}
-      <div class="ma-laufend">${st.laufend.map(x => `<div><b>${esc(x.name || x.symbol)}</b>
+      <div class="ma-laufend">${st.laufend.map(x => `<div>${kursLink(x.symbol, x.name)}
         <span class="muted">${x.tief ? 'Tiefentraining' : 'Kauftraining'} · ${esc(x.taktName)}</span>
         <div class="ma-balken"><i style="width:${Math.max(2, x.stand?.prozent || 0)}%"></i></div>
         <small class="muted">${nf(0).format(x.stand?.prozent || 0)} % · ${esc(x.stand?.was || 'startet')}</small></div>`).join('')}</div>
@@ -120,7 +123,7 @@
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
       ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
       <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r">${nf(0).format(z.handel)}</td>`}
-      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>`}</td></tr>`;
+      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('marathonfonds') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}</td></tr>`;
 
   function verlauf() {
     if (!st.zeilen.length) return '';
@@ -149,19 +152,31 @@
     ziel().querySelectorAll('[data-ma-ord]').forEach(b => b.onclick = () => { ordnung = b.dataset.maOrd; holen(); });
     ziel().querySelectorAll('[data-ma-pruef]').forEach(b => b.onclick = () => window.zeitspannePruefen({
       papiere: [{ symbol: b.dataset.maPruef, name: b.dataset.n }], jahre: +b.dataset.j, takt: TAKT[b.dataset.t], taktName: b.dataset.t, woher: 'aus dem Marathon' }));
+    ziel().querySelectorAll('[data-ma-fonds]').forEach(b => b.onclick = async () => {
+      const z = JSON.parse(b.dataset.maFonds), id = `${z.symbol}|${z.ts}`;
+      anlegen.add(id); b.disabled = true; b.textContent = 'Wird angelegt …';
+      try {
+        const f = await api.post('/api/marathon/alsfonds', z);
+        await refresh();
+        toast(`${f.name} angelegt`, 'Er liegt im Reiter „Eigene Fonds“. Gekauft wurde noch nichts.', 'ok');
+      } catch (e) { toast('Nicht angelegt', e.message, 'err'); }
+      anlegen.delete(id);
+      if (offen) zeichnen();
+    });
     ziel().querySelectorAll('[data-ma-bereich]').forEach(b => b.onclick = () => { bereich = b.dataset.maBereich; holen(); });
     ziel().querySelectorAll('[data-ma-auf]').forEach(b => b.onclick = () => { auf_.delete(b.dataset.maAuf) || auf_.add(b.dataset.maAuf); zeichnen(); });
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     const auswahl = () => {
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
-      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, nachversuche: +wahl.nachversuche, versuche: +wahl.versuche };
+      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, nachversuche: +wahl.nachversuche, versuche: +wahl.versuche, duelle: +wahl.duelle };
     };
+    if ($('#maLive')) $('#maLive').onclick = () => setView('live');
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
     tun('maPause', async () => {
       await api.post('/api/marathon/pausieren', {});
       // Die Felder zeigen, womit er gerade lief, nicht eine alte Auswahl aus diesem Browser.
       const l = st.lauf;
-      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), nachversuche: l.nachversuche ? '1' : '0', versuche: String(l.versuche || 1), staerke: `${l.kauf}-${l.tief}` });
+      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), nachversuche: l.nachversuche ? '1' : '0', versuche: String(l.versuche || 1), duelle: l.duelle ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
     });
     tun('maWeiter', () => api.post('/api/marathon/fortsetzen', auswahl()));
     tun('maStopp', async () => { if (await fragen('Den Marathon abbrechen? Die Ergebnisse bleiben erhalten.')) await api.post('/api/marathon/stoppen', {}); });

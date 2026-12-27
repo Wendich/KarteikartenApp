@@ -480,3 +480,13 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .ma-balken { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 6px 0; }
 .ma-balken i { display: block; height: 100%; background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) { .ma-balken i { transition: width .5s ease; } }
+
+/* Live (live.js): der Rechenstrang als Kette von Schritten */
+.li-strang { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 6px 0 14px; }
+.li-strang > div { position: relative; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+.li-strang > div:not(:last-child)::after { content: "→"; position: absolute; right: -18px; top: 50%; transform: translateY(-50%); opacity: .6; }
+.li-strang small { display: block; opacity: .7; }
+.li-strang .neu { border-color: var(--accent); }
+.li-jetzt { display: flex; flex-wrap: wrap; gap: 6px; }
+.li-jetzt span[title] { background: var(--panel2); border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.li-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 8px; }

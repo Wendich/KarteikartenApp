@@ -19,7 +19,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <para>Kauf- und Tiefentraining gehen dieselbe gemischte Liste in derselben Reihenfolge durch, damit sich beide
 /// vergleichen lassen. Oberfläche: wwwroot/boerse/spiel/marathon.js.</para>
 /// </summary>
-public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenMarathon> logger) : BackgroundService
+public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, IConfiguration konfiguration, ILogger<BoersenMarathon> logger) : BackgroundService
 {
     public sealed record Zeile(long Ts, string Symbol, string Name, bool Tief, string TaktName, double Jahre, double Pruef, double Halten,
         double Lern, int Handel, double Gebuehr, double PWert, double Sekunden, int Seed, string? Fehler,
@@ -54,6 +54,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         public bool Nachversuche { get; set; } = true;
         /// <summary>So oft wird jede Aktie gerechnet, jedes Mal mit anderem Seed.</summary>
         public int Versuche { get; set; } = 1;
+        /// <summary>Jede zweite Instanz rechnet Duelle „Meister gegen Herausforderer“ (BoersenMeister).</summary>
+        public bool Duelle { get; set; }
         /// <summary>Angehalten mit dem Knopf „Pause“; Rest = Sekunden, die dann noch übrig waren.</summary>
         public bool Pausiert { get; set; }
         public long Rest { get; set; }
@@ -65,9 +67,10 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
 
     /// <summary>Die wählbaren Takte und der Zeitraum, der zu ihnen passt. „wechsel“ nimmt 12 Stunden und 1 Tag abwechselnd.</summary>
     private static readonly (string Takt, double Jahre)[] Takte = [("4h", 1.5), ("12h", 1.5), ("1d", 5), ("2d", 5), ("1wk", 10)];
-    private static (string Takt, double Jahre)[] Arten(Lauf l) => [.. Takte.Where(x => l.Takt == "wechsel" ? x.Takt is "12h" or "1d" : x.Takt == l.Takt)
+    private static (string Takt, double Jahre)[] Arten(Lauf l) => Arten(l.Takt, l.Jahre);
+    internal static (string Takt, double Jahre)[] Arten(string takt, double jahre) => [.. Takte.Where(x => takt == "wechsel" ? x.Takt is "12h" or "1d" : x.Takt == takt)
         // Stundenkurse reichen nur rund zwei Jahre zurück.
-        .Select(x => (x.Takt, l.Jahre <= 0 ? x.Jahre : x.Takt.EndsWith('h') ? Math.Min(l.Jahre, 1.9) : l.Jahre))];
+        .Select(x => (x.Takt, jahre <= 0 ? x.Jahre : x.Takt.EndsWith('h') ? Math.Min(jahre, 1.9) : jahre))];
     private const int ZeilenHoechstens = 20_000;
 
     private readonly string _ordner = konfiguration["Boerse:MarathonOrdner"] ?? Path.Combine(
@@ -89,7 +92,49 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
     private string ZeilenDatei(string nutzer) => Path.Combine(_ordner,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(nutzer)))[..16].ToLowerInvariant() + ".jsonl");
 
+    /// <summary>Die gefundenen Regeln je Zeile, für „Als Fonds anlegen“. Eigene Datei, damit die Zeilen klein bleiben.</summary>
+    private string FondsDatei(string nutzer) => Path.ChangeExtension(ZeilenDatei(nutzer), ".fonds");
+    private static string Kennung(Zeile z) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{z.Ts}|{z.Symbol}|{(z.Tief ? 1 : 0)}|{z.Versuch}|{z.Weite}|{z.Seed}");
+
     // ───────────────────────────── Für die Seite ─────────────────────────────
+
+    /// <summary>Legt ein Ergebnis als Fonds an. Fehlen seine Regeln (Zeilen von vor dem 27.12.2026), wird es mit demselben Seed nachgerechnet.</summary>
+    public async Task<object> AlsFondsAsync(string nutzer, JsonObject d, CancellationToken ende)
+    {
+        Zeile? z; Lauf? lauf;
+        lock (_schloss)
+        {
+            z = Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Ts == (long)Z(d, "ts", 0) && x.Symbol == T(d, "symbol", "") && x.Tief == Z(d, "tief", 0) > 0
+                && x.Versuch == T(d, "versuch", "") && Math.Abs(x.Weite - Z(d, "weite", 1)) < 1e-6 && x.Seed == (int)Z(d, "seed", 0));
+            lauf = _lauf?.Nutzer == nutzer ? _lauf : null;
+        }
+        if (z is null) throw new BoersenFehler("Dieses Ergebnis gibt es nicht mehr");
+        JsonObject? fonds = null;
+        if (File.Exists(FondsDatei(nutzer)))
+            foreach (var x in File.ReadLines(FondsDatei(nutzer)))
+                if (x.StartsWith(Kennung(z) + "\t")) try { fonds = JsonNode.Parse(x[(x.IndexOf('\t') + 1)..]) as JsonObject; } catch (JsonException) { /* halbe Zeile */ }
+        if (fonds is null)
+        {
+            var takt = Takte.First(x => BoersenTakt.Lesen(x.Takt).Name == z.TaktName).Takt;
+            double lang = z.Tief ? 3000 : 800;
+            var frage = Frage(z.Symbol, takt, z.Jahre, lauf?.Quote ?? 5, lauf?.Grundstock ?? 0, z.Seed);
+            (frage["rasterWeite"], frage["runden"], frage["bisTs"]) = (z.Weite, z.Versuch == "lang" || lauf?.Laenge == "lang" ? lang : 40, z.Ts);
+            var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), frage, KursOrdner, z.Tief, -1, "marathon|fonds|" + nutzer, ende, "nachrechnen");
+            // Kommt etwas anderes heraus, lief der alte Marathon mit anderen Einstellungen. Dann trüge der Fonds fremde Zahlen.
+            if (Math.Abs((double)r["pruef"]! - z.Pruef) > 0.5)
+                throw new BoersenFehler("Dieses ältere Ergebnis lässt sich nicht genau nachrechnen, seine Einstellungen wurden damals nicht gespeichert. Bei neuen Ergebnissen geht es.");
+            fonds = (JsonObject)r["fonds"]!.DeepClone();
+        }
+        fonds["notiz"] = $"Aus dem Marathon, {(z.Tief ? "Tiefentraining" : "Kauftraining")}, Seed {z.Seed}. Gab es mehrere Versuche, war es der beste davon, da kann Glück dabei sein.";
+        return await spiel.FondsAsync(nutzer, fonds);
+    }
+
+    private static JsonObject Frage(string symbol, string takt, double jahre, double quote, double grundstock, int seed) => new()
+    {
+        ["symbol"] = symbol, ["takt"] = takt, ["takte"] = false, ["jahre"] = jahre, ["start"] = 10000.0, ["einsatz"] = 10000.0, ["stufen"] = 4.0,
+        ["rasterWeite"] = 1.0, ["verkaufSuchen"] = true, ["kursStufen"] = "auto", ["quoteVon"] = 0.0, ["quoteBis"] = quote,
+        ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["grundstock"] = grundstock,
+    };
 
     public object Starten(string nutzer, JsonObject d)
     {
@@ -130,6 +175,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         l.Grundstock = Math.Clamp(Z(d, "grundstock", l.Grundstock), 0, 90);
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
         l.Versuche = (int)Math.Clamp(Z(d, "versuche", l.Versuche), 1, 10);
+        l.Duelle = Z(d, "duelle", l.Duelle ? 1 : 0) > 0;
+        if (l.Duelle && werte.Count < 80) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht eine Liste mit mindestens 80 Aktien");
+        if (l.Duelle && kauf + tief < 2) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht mindestens zwei Instanzen");
         l.Nachversuche = Z(d, "nachversuche", l.Nachversuche ? 1 : 0) > 0;
     }
 
@@ -181,6 +229,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
             if (_lauf is { Aktiv: true } && _lauf.Nutzer == nutzer) throw new BoersenFehler("Der Marathon ist noch nicht zu Ende. Brich ihn erst ab.");
             Zeilen(nutzer).Clear();
             File.Delete(ZeilenDatei(nutzer));
+            File.Delete(FondsDatei(nutzer));
         }
         return new { ok = true };
     }
@@ -249,7 +298,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
             jetzt = Jetzt,
             fremd = lauf is { Aktiv: true } && meiner is null,
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
-                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Nachversuche, meiner.Versuche,
+                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Nachversuche, meiner.Versuche, meiner.Duelle,
                 arten = Arten(meiner).Select(x => new { takt = BoersenTakt.Lesen(x.Takt).Name, x.Jahre }) },
             tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
@@ -334,6 +383,11 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         try
         {
             await Task.Delay(nummer * 1000 + (tief ? 500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
+            if (lauf.Duelle && nummer % 2 == 1)
+            {
+                await meister.DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, platz, lauf.Ende, ende);
+                return;
+            }
             while (Jetzt < lauf.Ende)
             {
                 int nr;
@@ -360,12 +414,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
     private async Task RechnenAsync(Lauf lauf, string symbol, string name, bool tief, string takt, double jahre, int seed, int platz, string balken, CancellationToken ende)
     {
         var taktName = BoersenTakt.Lesen(takt).Name;
-        var d = new JsonObject
-        {
-            ["symbol"] = symbol, ["takt"] = takt, ["takte"] = false, ["jahre"] = jahre, ["start"] = 10000.0, ["einsatz"] = 10000.0, ["stufen"] = 4.0,
-            ["rasterWeite"] = 1.0, ["verkaufSuchen"] = true, ["kursStufen"] = "auto", ["quoteVon"] = 0.0, ["quoteBis"] = lauf.Quote,
-            ["laenge"] = lauf.Laenge, ["nachversuche"] = lauf.Nachversuche, ["versuche"] = lauf.Versuche, ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["grundstock"] = lauf.Grundstock,
-        };
+        var d = Frage(symbol, takt, jahre, lauf.Quote, lauf.Grundstock, seed);
+        (d["laenge"], d["nachversuche"], d["versuche"]) = (lauf.Laenge, lauf.Nachversuche, lauf.Versuche);
         for (var versuch = 0; ; versuch++)
         {
             if (_warteBis > DateTimeOffset.UtcNow)
@@ -389,8 +439,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
                 {
                     var z = r!["zeile"].Deserialize<BoersenSpiel.ReihenZeile>(JsonSerializerOptions.Web)!;
                     erster ??= z.Unterschied;
-                    Merken(lauf.Nutzer, new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
-                        (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value));
+                    var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
+                        (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value);
+                    Merken(lauf.Nutzer, neu, r["fonds"]);
                 }
                 _da[(symbol, takt)] = (name, jahre);
                 return;
@@ -421,14 +472,15 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         return aus.Count > ZeilenHoechstens ? aus[^ZeilenHoechstens..] : aus;
     });
 
-    private void Merken(string nutzer, Zeile z)
+    private void Merken(string nutzer, Zeile z, JsonNode? fonds = null)
     {
         lock (_schloss)
         {
             var alle = Zeilen(nutzer);
             alle.Add(z);
             if (alle.Count > ZeilenHoechstens) alle.RemoveRange(0, alle.Count - ZeilenHoechstens);
-            try { Directory.CreateDirectory(_ordner); File.AppendAllText(ZeilenDatei(nutzer), JsonSerializer.Serialize(z) + "\n"); }
+            try { Directory.CreateDirectory(_ordner); File.AppendAllText(ZeilenDatei(nutzer), JsonSerializer.Serialize(z) + "\n");
+                if (fonds is not null) File.AppendAllText(FondsDatei(nutzer), Kennung(z) + "\t" + fonds.ToJsonString() + "\n"); }
             catch (IOException ex) { logger.LogWarning(ex, "Marathon: Ergebnis nicht gespeichert"); }
         }
     }

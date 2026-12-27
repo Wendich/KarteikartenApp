@@ -69,7 +69,7 @@ public sealed partial class BoersenSpiel
             if (menge > Eps && (kurs >= einstand * (1 + zielPct / 100) || kurs <= einstand * (1 - verlustPct / 100)))
             {
                 var notbremse = kurs <= einstand * (1 - verlustPct / 100);
-                var teil = menge * Math.Clamp(verkaufAnteil, 1, 100) / 100.0;
+                var teil = menge * BoersenStufen.Anteil(menge, verkaufAnteil, kurs, einsatz) / 100.0;
                 if (menge - teil <= Eps) teil = menge;
                 var brutto = teil * kurs;
                 geld += brutto - Gebuehr(s, brutto);

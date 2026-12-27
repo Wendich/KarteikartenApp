@@ -69,14 +69,14 @@ internal static class BoersenTief
     }
 
     /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm auf den Kernen seines Platzes.</summary>
-    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende)
+    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon")
     {
         BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
         try
         {
             var auftrag = new JsonObject
             {
-                ["art"] = "marathon", ["d"] = d.DeepClone(), ["kauf"] = !tief, ["kurse"] = kurse,
+                ["art"] = art, ["d"] = d.DeepClone(), ["kauf"] = !tief, ["kurse"] = kurse,
                 ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
             };
             return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
@@ -157,6 +157,8 @@ internal static class BoersenTief
         "korbtraining" => s.KorbTrainingAsync(nutzer, d),
         "korbautomatik" => s.KorbAutomatikAsync(nutzer, d),
         "marathon" => MarathonAsync(s, nutzer, d),
+        "duell" => DuellAsync(s, nutzer, d),
+        "nachrechnen" => NachrechnenAsync(s, nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 
@@ -185,8 +187,9 @@ internal static class BoersenTief
             var x = (JsonObject)d.DeepClone();
             (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
             var uhr = Stopwatch.StartNew();
-            var z = BoersenSpiel.ZeileLesen(await s.TrainingAutomatikAsync(nutzer, x), (string)d["symbol"]!, "", 0);
-            aus.Add(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) } });
+            var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
+            var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
+            aus.Add(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!) });
             return z.Unterschied;
         }
         var erster = await Rechnen("normal", 1, seed, kurz);
@@ -202,6 +205,60 @@ internal static class BoersenTief
         return aus;
     }
 
+    /// <summary>Ein älteres Marathon-Ergebnis noch einmal, mit demselben Seed und demselben Ende – für „Als Fonds anlegen“.</summary>
+    private static async Task<object> NachrechnenAsync(BoersenSpiel s, string nutzer, JsonObject d)
+    {
+        BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
+        d.Remove("bisTs");
+        var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
+        return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!) };
+    }
+
+    /// <summary>Was ein Fonds von einem Training wissen muss. Dieselben Felder trägt fondsAufheben in training.js zusammen, bitte beide
+    /// gleich halten. Der Grundstock bleibt draußen: Die Agenten eines Fonds handeln nur.</summary>
+    private static JsonObject FondsDaten(JsonNode r)
+    {
+        var (g, stock) = (r["gewaehlt"]!, r["grundstock"]);
+        JsonNode? K(JsonNode? x) => x?.DeepClone();
+        JsonNode? Zahlen(string teil)
+        {
+            var a = K(r[teil]);
+            if (stock is null || a is null || stock[teil] is not { } t) return a;
+            (a["endwert"], a["ertrag"], a["rueckschlag"]) = (K(t["lernerEnde"]), K(t["lernerErtrag"]), K(t["lernerRueckschlag"]));
+            a["halten"] = stock["lerner"]!.GetValue<double>() * (1 + a["haltenErtrag"]!.GetValue<double>() / 100);
+            return a;
+        }
+        return new()
+        {
+            ["art"] = "einzel", ["takt"] = K(r["takt"]), ["von"] = K(r["von"]), ["bis"] = K(r["bis"]), ["takteLernen"] = K(r["takteLernen"]), ["taktePruefen"] = K(r["taktePruefen"]),
+            ["start"] = K(stock?["lerner"] ?? r["start"]), ["einsatz"] = K(r["einsatz"]), ["stufen"] = K(r["stufen"]), ["verlust"] = K(r["verlust"]),
+            ["verkaufAnteil"] = K(r["verkaufAnteil"]), ["satz"] = K(r["satz"]), ["stufenprofil"] = K(r["stufenProfil"]) ?? "gleich", ["rasterWeite"] = K(r["raster"]?["weite"]) ?? 1.0,
+            ["satz2"] = K(r["mitnahme"]?["satz"]) ?? "", ["mindestHalten"] = K(r["halten"]?["takte"]) ?? 0.0, ["sturmFaktor"] = K(r["sturm"]?["faktor"]) ?? 0.0,
+            ["sturmRaus"] = K(r["sturm"]?["raus"]) ?? false, ["kauffreude"] = K(r["kaufFreude"]) ?? 0.0, ["lern"] = Zahlen("lern"), ["pruefung"] = Zahlen("pruefung"),
+            ["papiere"] = new JsonArray(new JsonObject
+            {
+                ["symbol"] = K(r["symbol"]), ["name"] = K(r["name"]), ["einstellung"] = K(g["name"]), ["abgeleitet"] = K(r["abgeleitetGewonnen"]) ?? false,
+                ["lernfenster"] = K(g["lernfenster"]), ["episoden"] = K(g["episoden"]), ["neuAlle"] = K(g["neuAlle"]), ["weitblick"] = K(g["weitblick"]) ?? 0, ["fein"] = K(g["fein"]) ?? false,
+                ["schwankung"] = K(r["analyse"]?["schwankungJahr"]) ?? 0.0, ["verlustVorschlag"] = K(r["analyse"]?["verlust"]) ?? 0.0, ["pause"] = K(r["pause"]) ?? 0,
+            }),
+        };
+    }
+
+    /// <summary>Meister und Herausforderer (BoersenMeister) an derselben Aktie, mit demselben Seed und demselben Endtag.</summary>
+    private static async Task<object> DuellAsync(BoersenSpiel s, string nutzer, JsonObject d)
+    {
+        if (d["zurueck"]!.GetValue<int>() is > 0 and var jahre) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-365 * jahre);
+        async Task<BoersenSpiel.ReihenZeile> Rechnen(string wer)
+        {
+            var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
+            An = tief;
+            object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
+            return BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
+        }
+        var (m, g) = (await Rechnen("meister"), await Rechnen("gegner"));
+        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten };
+    }
+
     /// <summary>Liest einen Auftrag von der Eingabe, rechnet ihn und schreibt Fortschritt und Ergebnis hinaus.</summary>
     public static async Task ArbeiterAsync()
     {
@@ -210,6 +267,9 @@ internal static class BoersenTief
         var auftrag = (JsonObject)JsonNode.Parse(await Console.In.ReadLineAsync() ?? "{}")!;
         An = !(auftrag["kauf"]?.GetValue<bool>() ?? false);   // der Marathon rechnet hier auch das gewöhnliche Kauftraining
         BoersenKurse.Ablage = auftrag["kurse"]?.GetValue<string>();
+        // Marathon und Live rechnen bis Mitternacht: Endete der Zeitraum „jetzt“, wäre er jede Sekunde ein anderer, und die
+        // abgelegten Kurse passten nie (bis zum 27.12.2026 wurde jede Aktie bei jeder Rechnung neu geholt).
+        if (BoersenKurse.Ablage is not null) BoersenSpiel.MessEnde = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
         // Schließt die Website die Leitung, ist niemand mehr da, der das Ergebnis haben will.
         _ = Task.Run(async () => { while (await Console.In.ReadLineAsync() is not null) { } Environment.Exit(1); });
         var spiel = BoersenSpiel.NurRechnen(Nutzer, auftrag["einstellungen"].Deserialize<BoersenEinstellungen>() ?? new());
