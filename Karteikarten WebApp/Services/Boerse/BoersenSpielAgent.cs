@@ -255,6 +255,15 @@ public sealed partial class BoersenSpiel
     /// </summary>
     private static double AgentEinsatz(BoersenAgent a, BoersenAgentRegel? r, double kurs)
     {
+        var einsatz = AgentWunsch(a, r, kurs);
+        if (a.TaktPause <= 0) return einsatz;
+        // Nie mehr als das, was vom Anteil dieser Aktie am Fonds übrig ist, Gewinne und Verluste eingerechnet
+        var frei = a.Amount * a.MaxSteps + a.Realized - a.HeldCost;
+        return frei >= einsatz ? einsatz : frei >= einsatz / 2 && frei >= 1 ? Math.Round(frei, 2) : 0;
+    }
+
+    private static double AgentWunsch(BoersenAgent a, BoersenAgentRegel? r, double kurs)
+    {
         if (a.Art == "risiko") return a.Amount;                  // von RisikoSchritt ausgerechnet
         if (r?.EinsatzAnteil is double anteil && a.HeldQty > Eps && kurs > 0)
         {
@@ -840,6 +849,7 @@ public sealed partial class BoersenSpiel
         a.Realized += runde;
         a.HeldQty -= menge;
         a.HeldCost -= einsatz;
+        a.LetzterVerkaufZeit = Uhr();
         if (a.HeldQty <= Eps) { a.HeldQty = 0; a.HeldCost = 0; a.HighSinceBuy = 0; }
         a.Sells++;
         // Bleibt nur noch ein Krümel übrig (unter einem Zwanzigstel), gilt die Runde als beendet:
@@ -1022,6 +1032,7 @@ public sealed partial class BoersenSpiel
                         ? rr.Anteil : Math.Clamp(a.VerkaufAnteil, 1, 100);
                     // Verkauft der Lerner selbst, darf der Anteil am Kurs hängen; ein Satz wie die Notbremse nicht.
                     if (schritt.Regel is null) anteil = BoersenStufen.VerkaufAnteil(a.Stufenprofil, anteil, a.KursAbstand);
+                    if (a.TaktPause > 0) anteil = BoersenStufen.Anteil(a.HeldQty, anteil, kurs, a.Amount);   // kleine Reste gehen mit raus, wie in der Prüfung
                     if (schritt.Regel is { } getroffen)
                     {
                         getroffen.Treffer++;
@@ -1164,7 +1175,12 @@ public sealed partial class BoersenSpiel
             }
         }
 
-        return AgentSchritt(s, a, kurs, q, kursVor, qEnt, pausiert);
+        var schritt = AgentSchritt(s, a, kurs, q, kursVor, qEnt, pausiert);
+        // Höchstens ein Schritt je Takt, wie in der Prüfung. Nur die Verlustgrenze wartet nach einem Kauf nicht, sie ist ein Schutz.
+        if (a.TaktPause > 0 && schritt is { } tun
+            && (zeit - a.LetzterVerkaufZeit < a.TaktPause || zeit - a.LetzterKaufZeit < a.TaktPause
+                && !(tun.Seite == "sell" && tun.Regel?.Mass == "einstand" && AgentEinstand(a) is double kostet && kurs < kostet))) return null;
+        return schritt;
     }
 
     /// <summary>

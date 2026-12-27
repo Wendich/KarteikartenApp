@@ -396,6 +396,13 @@ public sealed class BoersenAgent
     public double LetzterKaufZeit { get; set; }
 
     /// <summary>
+    /// Nur bei Satz-Agenten aus einem Fonds: So viele Sekunden liegen mindestens zwischen zwei Schritten, und sie setzen nie mehr ein, als
+    /// vom Anteil ihrer Aktie übrig ist. So rechnet auch die Prüfung (MischSpielen); der Motor läuft alle 20 Sekunden und zöge sonst alle Stufen auf einmal. 0 = aus.
+    /// </summary>
+    public double TaktPause { get; set; }
+    public double LetzterVerkaufZeit { get; set; }
+
+    /// <summary>
     /// Nur Auskunft: „sehr viel“, „viel“, „wie üblich“, „wenig“, „sehr wenig“ – gemessen daran,
     /// was eine gleich große Stufe kosten würde. Genau die Frage, die ein Mensch stellt, wenn er
     /// den Agenten ansieht: Setzt er gerade viel?
@@ -616,6 +623,8 @@ public sealed class BoersenFondsPapier
     public int Weitblick { get; set; }
     /// <summary>Kaufsatz neben dem Lerner, mit fertiger Prozentzahl (BoersenKaufSatz); leer = keiner.</summary>
     public string KaufSatz { get; set; } = "";
+    /// <summary>Fester Handelsplan aus „Auf Zeitspanne prüfen“ statt eines Lerners; leer = Lerner. Beim Kauf wird daraus ein Agent mit genau diesen Sätzen.</summary>
+    public List<string> Saetze { get; set; } = [];
     /// <summary>true: im Tiefentraining entstanden, also mit 200 Kursbildern gelernt.</summary>
     public bool Fein { get; set; }
     /// <summary>true: mischt das gemeinsame Wissen aus vielen Aktien dazu (BoersenGrundwissen).</summary>

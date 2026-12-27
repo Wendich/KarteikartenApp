@@ -47,6 +47,14 @@ public static partial class BoersenTakt
     /// <summary>Kalenderzeit einer Börsenstunde in Sekunden.</summary>
     public const double StundeSek = 12_350;
 
+    /// <summary>Wie lange ein Takt dauert, solange die Börse offen ist. KalenderSek zählt bei feinen Takten die Nächte mit; ab einem Tag passt sie
+    /// ohne das Wochenende.</summary>
+    public static double SekundenJeTakt(string schluessel)
+    {
+        var t = Lesen(schluessel);
+        return t.Intervall switch { "5m" => 300, "15m" => 900, "30m" => 1800, "60m" or "1h" => 3600, "90m" => 5400, _ => 0 } is > 0 and var s ? s * (double)t.Buendel : t.KalenderSek * 0.7;
+    }
+
     /// <summary>Die festen Takte des Kursdienstes.</summary>
     private static readonly Dictionary<string, Info> Feste = new()
     {

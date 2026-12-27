@@ -151,6 +151,23 @@ window.autoPruefen = (() => {
     try { r = await holen('90m'); } catch (e) { if (e.unterbrochen || e instanceof TypeError) throw e; }
     return r && !r.hinweis ? r : holen('2h');
   }
+  /// Der gefundene Plan als Fonds mit einer Aktie: feste Sätze statt eines Lerners. Zusammengesetzt wird in papierWahl.
+  const alsFonds = (r, v) => {
+    const zahlen = (ertrag, halten, rueckschlag, handel, kaeufe, notbremsen) => ({ ertrag, haltenErtrag: halten, endwert: r.start * (1 + ertrag / 100), halten: r.start * (1 + halten / 100), rueckschlag, kaeufe: kaeufe ?? handel, verkaeufe: handel - (kaeufe ?? handel), notbremsen });
+    return { art: 'einzel', takt: r.takt, von: r.von, bis: r.bis, takteLernen: r.takteLernen, taktePruefen: r.taktePruefen, start: r.start, einsatz: v.einsatz, stufen: v.stufen, verlust: v.verlust, verkaufAnteil: v.verkaufAnteil,
+      papiere: [{ symbol: r.symbol, name: r.name || r.symbol, einstellung: 'Fester Handelsplan', saetze: v.saetze }],
+      lern: zahlen(v.lernErtrag, r.haltenLern, v.lernRueckschlag, v.lernHandel, v.lernKaeufe, v.lernNotbremsen), pruefung: zahlen(v.pruefErtrag, r.haltenPruef, v.pruefRueckschlag, v.pruefHandel, v.pruefKaeufe, v.pruefNotbremsen) };
+  };
+  const neuester = () => laeufe()[0];
+  /// Holt zu einer Aktie dieses Laufs den Plan als Fonds. Ältere Läufe haben ihn nicht gespeichert, dann wird er mit heutigen Kursen neu gesucht.
+  const fondsVon = (l = neuester()) => async p => {
+    const x = l?.ergebnisse.find(y => y.symbol === p.s && !y.fehler);
+    if (!x) throw new Error('Nicht in dieser automatischen Prüfung');
+    if (x.fonds) return x.fonds;
+    const r = await eine(l, { symbol: p.s, name: p.n }), v = r.ergebnis?.empfohlen;
+    if (!v) throw new Error('Kein Plan gefunden');
+    return alsFonds(r, v);
+  };
   let rechnet = false;
   async function rechnen() {
     if (rechnet || TIEF) return;
@@ -164,7 +181,7 @@ window.autoPruefen = (() => {
           let e = null;
           if (p) try {
             const r = await eine(l, p), v = r.ergebnis?.empfohlen;
-            e = v ? { ...p, takt: r.takt, taktName: r.taktName, ertrag: v.pruefErtrag, halten: r.haltenPruef, handel: v.pruefHandel, tage: Math.round((r.bis - r.von) / 86400) } : { ...p, fehler: 'Kein Plan gefunden' };
+            e = v ? { ...p, takt: r.takt, taktName: r.taktName, ertrag: v.pruefErtrag, halten: r.haltenPruef, handel: v.pruefHandel, tage: Math.round((r.bis - r.von) / 86400), fonds: alsFonds(r, v) } : { ...p, fehler: 'Kein Plan gefunden' };
           } catch (f) {
             // Neustart des Servers: dieselbe Aktie noch einmal, höchstens fünf Minuten lang
             if ((f.unterbrochen || f instanceof TypeError) && ++pech < 60) { await schlaf(5); continue; }
@@ -206,6 +223,7 @@ window.autoPruefen = (() => {
       const wer = new Set(papiere.map(x => x.s)), x = gut.filter(y => wer.has(y.symbol)), wie = t => x.filter(y => y.takt === t).length, t = x.slice().sort((a, b) => wie(b.takt) - wie(a.takt))[0];
       window.zeitspannePruefen({ papiere: x.sort((a, b) => papiere.findIndex(p => p.s === a.symbol) - papiere.findIndex(p => p.s === b.symbol)), jahre: l.jahre, ...(l.jahre < 0.5 ? { von: Date.now() / 1000 - l.jahre * 365 * 86400, bis: Date.now() / 1000 } : {}), takt: t?.takt, taktName: t?.taktName, woher: 'aus der automatischen Prüfung' });
     };
+    const fonds = kann('satzfonds') && fondsVon(l);
     const oben = zeilen.filter(x => !x.fehler).map(papier), titel = 'Automatisch geprüft';
     const zahl = { alle: l.ergebnisse.length, positiv: gut.filter(x => d(x) > 0).length, negativ: gut.filter(x => d(x) < 0).length };
     const knopf = (id, t) => `<button type="button" class="btn ghost small${filter === id ? ' gewaehlt' : ''}" data-ap-filter="${id}">${t} (${zahl[id]})</button>`;
@@ -214,8 +232,8 @@ window.autoPruefen = (() => {
       ${alle.length > 1 ? `<p style="margin-top:0"><select data-ap-lauf aria-label="Welcher Lauf">${alle.map(x => `<option value="${esc(x.id)}"${x === l ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></p>` : `<p class="muted" style="margin-top:0">${esc(name(l))}</p>`}
       ${l.passend > l.papiere.length ? `<p class="muted">Von ${l.passend} passenden Aktien werden ${l.papiere.length} geprüft, die mit der größten Differenz.</p>` : ''}
       ${gut.length ? `<p>Im Schnitt <b class="${klasse(mittel(x => x.ertrag))}">${proz(mittel(x => x.ertrag))}</b>, nur halten ${proz(mittel(x => x.halten))}. Differenz <b class="${klasse(mittel(d))}">${proz(mittel(d))}</b>, besser als Halten: ${zahl.positiv} von ${gut.length}.</p>` : ''}
-      <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}${window.papierWahl.oberste('auto', titel, oben, false, insFormular)}</div>
-      ${oben.length ? window.papierWahl.leiste('auto', titel) : ''}
+      <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}${window.papierWahl.oberste('auto', titel, oben, fonds, insFormular)}</div>
+      ${oben.length ? window.papierWahl.leiste('auto', titel, fonds) : ''}
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Differenz im ${esc(NAME[l.typ] || 'Lauf')}</th><th class="r">Prüfung</th><th class="r">Nur halten</th><th class="r">Differenz</th><th class="r">Handel</th><th></th></tr>
         ${zeilen.map(x => `<tr><td>${x.fehler ? '' : window.papierWahl.kasten('auto', papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}${x.taktName ? ` · ${esc(x.taktName)}, ${nf(0).format(x.tage)} Tage` : ''}</span></td><td class="r ${klasse(x.diff)}">${proz(x.diff)}</td>
           ${x.fehler ? `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler)}</td>` : `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(d(x))}"><b>${proz(d(x))}</b></td>
@@ -239,5 +257,5 @@ window.autoPruefen = (() => {
     setInterval(nachsehen, 10000);
     setTimeout(nachsehen, 4000);
   }
-  return { feld, sammeln: (...a) => (TIEF ? window.parent.autoPruefen?.sammeln(...a) : sammeln(...a)), zeichnen };
+  return { feld, sammeln: (...a) => (TIEF ? window.parent.autoPruefen?.sammeln(...a) : sammeln(...a)), zeichnen, neuester, fondsVon };
 })();

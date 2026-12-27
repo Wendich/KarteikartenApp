@@ -472,13 +472,13 @@ public sealed partial class BoersenSpiel
                 schnell = plan.SchnellProzent > 0
                     ? $"+{Fmt(plan.SchnellProzent)} % in {plan.SchnellText}" : null,
                 lernErtrag = prozent(lern.Endwert), lernRueckschlag = lern.Rueckschlag,
-                lernHandel = lern.Kaeufe + lern.Verkaeufe, lernNotbremsen = lern.Notbremsen, lernSchnell = lern.Schnell,
+                lernHandel = lern.Kaeufe + lern.Verkaeufe, lernKaeufe = lern.Kaeufe, lernNotbremsen = lern.Notbremsen, lernSchnell = lern.Schnell,
                 // Wie viel Geld höchstens gleichzeitig im Markt war – Pläne mit vielen Stufen
                 // verdienen mehr, weil sie mehr einsetzen. Das gehört nebeneinander.
                 maxImMarkt = Math.Max(lern.MaxImMarkt, pruef.MaxImMarkt),
                 schlechtestesDrittel = prozent(pk.Schlechtestes), schlechtesterAbstand = start > 0 ? pk.Abstand / start * 100 : 0,
                 pruefErtrag = prozent(pruef.Endwert), pruefRueckschlag = pruef.Rueckschlag,
-                pruefHandel = pruef.Kaeufe + pruef.Verkaeufe, pruefNotbremsen = pruef.Notbremsen,
+                pruefHandel = pruef.Kaeufe + pruef.Verkaeufe, pruefKaeufe = pruef.Kaeufe, pruefNotbremsen = pruef.Notbremsen,
                 pruefSchnell = pruef.Schnell, pruefImMarkt = pruef.ImMarkt,
             };
         }

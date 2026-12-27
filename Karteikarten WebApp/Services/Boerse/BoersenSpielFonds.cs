@@ -105,6 +105,15 @@ public sealed partial class BoersenSpiel
         return new { id = fonds.Id, nummer = fonds.Nummer, name = fonds.Name };
     }
 
+    /// <summary>Die Sätze eines festen Handelsplans. Anders als die Zahlen eines Fonds müssen sie stimmen: Nach ihnen wird gehandelt.</summary>
+    private static List<string> SatzPlan(JsonNode? n)
+    {
+        var aus = (n as JsonArray ?? []).Select(x => x is JsonValue v && v.TryGetValue<string>(out var t) ? t.Trim() : "").Where(t => t.Length > 0).ToList();
+        if (aus.Count > 6 || aus.Any(t => t.Length > 200)) throw new BoersenFehler("Der Handelsplan ist zu lang");
+        if (aus.Count > 0) BoersenAgentSatz.LesenAlle(aus);
+        return aus;
+    }
+
     private static BoersenFonds FondsLesen(JsonObject d, string waehrung)
     {
         var art = Text(d, "art") == "korb" ? "korb" : "einzel";
@@ -130,6 +139,7 @@ public sealed partial class BoersenSpiel
                 Schwankung = Begrenzt(x["schwankung"], 0, 100000),
                 VerlustVorschlag = Begrenzt(x["verlustVorschlag"], 0, 100),
                 Pause = Ganz(x["pause"], 0, 500),
+                Saetze = SatzPlan(x["saetze"]),
             })
             .Where(x => x.Symbol.Length > 0)
             .DistinctBy(x => x.Symbol)
@@ -249,7 +259,7 @@ public sealed partial class BoersenSpiel
             if (Text(d, "name") is { Length: > 0 } nm) f.Name = Kurz(nm, 60) ?? f.Name;
             if (d.ContainsKey("notiz")) f.Notiz = Kurz(Text(d, "notiz"), 400);
             // Zusammengestellt: Jedes Papier hat seine eigenen Regeln, ein gemeinsamer Wert würde sie alle überschreiben.
-            if (f.Papiere.Any(p => p.Regeln is not null))
+            if (f.Papiere.Any(p => p.Regeln is not null || p.Saetze.Count > 0))
             {
                 auftrag = Vormerken(e);
                 antwort = new { ok = true, id = f.Id, name = f.Name, laeuft, agenten = agenten.Count, hinweis = "Name und Notiz geändert. Die Regeln gehören hier den einzelnen Papieren." };
@@ -432,7 +442,8 @@ public sealed partial class BoersenSpiel
         // Die Gewinnmitnahme, falls das Training eine gefunden hat – ein zweiter Satz neben der
         // Notbremse, nicht an ihrer Stelle.
         static string[] Saetze(BoersenFonds r) => r.Satz2.Length > 0 ? [Notbremse(r), r.Satz2] : [Notbremse(r)];
-        foreach (var p in vorlage.Papiere) BoersenAgentSatz.LesenAlle(Saetze(Regeln(p)), pflicht: false);
+        string[] Plan(BoersenFondsPapier p) => p.Saetze.Count > 0 ? [.. p.Saetze] : Saetze(Regeln(p));
+        foreach (var p in vorlage.Papiere) BoersenAgentSatz.LesenAlle(Plan(p), pflicht: false);
 
         // Kurse und Namen für alle Papiere holen (einpegeln), bevor irgendetwas angelegt wird.
         var vorbereitet = new List<(BoersenFondsPapier P, string Name, string Waehrung, double Bezug)>();
@@ -470,7 +481,8 @@ public sealed partial class BoersenSpiel
             foreach (var (p, name, waehrung, bezug) in vorbereitet)
             {
                 var r = Regeln(p);
-                var (stufen, jeStufe, satz) = (Stufen(r), JeStufe(r), Notbremse(r));
+                var fest = p.Saetze.Count > 0;                   // fester Plan statt Lerner
+                var (stufen, jeStufe, satz) = (Stufen(r), JeStufe(r), fest ? "" : Notbremse(r));
                 var a = new BoersenAgent
                 {
                     Id = NeueId(),
@@ -480,12 +492,13 @@ public sealed partial class BoersenSpiel
                     Created = jetzt,
                     RefPrice = bezug,
                     RefAt = jetzt,
-                    Art = "q",
+                    Art = fest ? "saetze" : "q",
+                    TaktPause = fest ? BoersenTakt.SekundenJeTakt(r.Takt) : 0,
                     // Der Agent denkt im Takt seines Fonds. Vorher lernte jeder Agent auf
                     // Tageskerzen, und ein Fonds aus einem feineren Takt war deshalb gar nicht
                     // kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte dort 2400 Börsentage
                     // geheißen – zehn Jahre statt vier Monaten.
-                    Takt = r.Takt,
+                    Takt = fest ? "" : r.Takt,
                     // Dasselbe Stufenprofil wie im Training: Sonst setzte der Agent gleichmäßig,
                     // obwohl die Zahl im Fonds mit einer ganz anderen Verteilung erzielt wurde.
                     Stufenprofil = r.Stufenprofil,
@@ -508,7 +521,7 @@ public sealed partial class BoersenSpiel
                     Mode = modus,
                     Active = true,
                     FondsId = f.Id,
-                    Regeln = BoersenAgentSatz.LesenAlle(Saetze(r), pflicht: false),
+                    Regeln = BoersenAgentSatz.LesenAlle(Plan(p), pflicht: false),
                     Q = new BoersenQLernen
                     {
                         Lernfenster = Math.Clamp(p.Lernfenster, 60, 4000),
@@ -520,10 +533,11 @@ public sealed partial class BoersenSpiel
                     },
                 };
                 AgentNotiz(a, "info", $"Aus {f.Name} angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt: "
-                    + $"{Fmt(jeStufe)} je Stufe, {stufen} Stufen, Lernfenster {a.Q.Lernfenster}, "
-                    + $"{a.Q.Episoden} Durchgänge"
+                    + $"{Fmt(jeStufe)} je Stufe, {stufen} Stufen, "
+                    + (fest ? $"fester Handelsplan, höchstens ein Schritt je Takt ({BoersenTakt.Lesen(r.Takt).Name})" : $"Lernfenster {a.Q.Lernfenster}, {a.Q.Episoden} Durchgänge")
                     + (a.PauseTage > 0 ? $", Pause {a.PauseTage} Börsentage nach dem Ausstieg" : "")
                     + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
+                if (fest) AgentNotiz(a, "info", "Sätze: " + string.Join(" / ", p.Saetze));
                 if (satz.Length > 0) AgentNotiz(a, "info", "Notbremse: " + satz);
                 if (a.KaufSatz.Length > 0) AgentNotiz(a, "info", (BoersenKaufSatz.Nur(a.KaufSatz) ? "Kaufsatz als Bedingung: " : "Kaufsatz neben dem Lerner: ") + BoersenKaufSatz.Text(a.KaufSatz, [], 0));
                 if (a.KaufAb > 0 || a.KaufBis > 0)

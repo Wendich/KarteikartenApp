@@ -172,6 +172,7 @@ public sealed partial class BoersenSpiel
                 var anteil = tun.Regel is { Side: "sell" } rr && rr.Anteil < 100
                     ? rr.Anteil : Math.Clamp(a.VerkaufAnteil, 1, 100);
                 if (tun.Regel is null) anteil = BoersenStufen.VerkaufAnteil(a.Stufenprofil, anteil, a.KursAbstand);
+                if (a.TaktPause > 0) anteil = BoersenStufen.Anteil(a.HeldQty, anteil, kurs, a.Amount);   // kleine Reste gehen mit raus, wie in der Prüfung
                 var (k0, v0) = (a.Buys, a.Sells);
                 AgentHandeln(s, a, tun.Seite, dran.Open * fx, KursZu(dran.Open), tun.Grund + " · nachgeholt",
                     AgentEinsatz(a, tun.Regel, kurs), anteil);

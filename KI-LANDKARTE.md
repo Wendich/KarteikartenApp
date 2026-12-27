@@ -1267,6 +1267,10 @@ deployen, dann mergen.
   einen gemeinsamen Meister 80 Werte; Listen bis 30 laufen dort als Gruppe, jeder Wert mit eigenem Meister.
 - **Plätze teilen**: Marathon und Live nehmen ihre Plätze über `BoersenTief.PlatzNehmen`: erst freie, sonst den mit den wenigsten Rechnungen.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
+- **Fonds aus „Automatisch geprüft“** (27.12.2026, Können `satzfonds`): Dort gibt es kein Q-Modell, der Fonds trägt je Aktie den festen Plan in `BoersenFondsPapier.Saetze`
+  (`autopruefen.js`, `fondsVon`; ältere Läufe suchen den Plan neu). Der Kauf legt daraus Satz-Agenten mit `BoersenAgent.TaktPause` an: ein Schritt je Takt, nie mehr als der Rest
+  des eigenen Anteils, kleine Reste gehen mit raus. So rechnet `MischSpielen`. Nachgespielt an 11 Papieren: ohne Schnellverkauf-Satz bei Aktien gleich, mit ihm weicht es ab
+  (die Prüfung zählt Kerzen, der Agent echte Stunden).
 - **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
   (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.
 - **Auswertung aufklappbar**: `klappbar` in training.js macht nach dem Zeichnen aus jedem `.probe-kopf` (fette Überschrift zuerst) und jeder

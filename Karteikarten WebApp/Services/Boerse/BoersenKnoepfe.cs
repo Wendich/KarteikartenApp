@@ -213,7 +213,7 @@ public static class BoersenKnoepfe
         Als Index {Verlauf} | In der Zeile eines früheren Laufs: macht aus allen seinen Aktien einen eigenen Index. Vor dem Speichern kannst du den Namen ändern und Aktien entfernen.
         # Aktien aus einem Verlauf übernehmen (training, tief, marathon, live, autosaetze)
         Die obersten … als Index anlegen | Neben „Abstand zum Halten ↓“: Zahl eintragen, dann öffnet sich ein neuer Index mit so vielen Aktien von oben. Jede Aktie kommt nur einmal hinein. Es gilt die gerade gezeigte Reihenfolge. Gibt es auch unter „Automatisch geprüft“.
-        Die obersten … als Fonds | Dasselbe als Fonds: Jede Aktie bringt ihre gefundenen Regeln mit, höchstens 20. Gekauft wird noch nichts. Nicht in „Auf Zeitspanne prüfen“.
+        Die obersten … als Fonds | Dasselbe als Fonds: Jede Aktie bringt ihre gefundenen Regeln mit, höchstens 20. Gekauft wird noch nichts. Unter „Automatisch geprüft“ nimmt der Fonds den gefundenen festen Handelsplan jeder Aktie mit. Im Formular von „Auf Zeitspanne prüfen“ gibt es den Knopf nicht. Beim Kauf bekommt jede Aktie einen eigenen Agenten mit gleichem Anteil am Geld, umgeschichtet wird nicht. Ein Index ist nur eine Liste und lässt sich nicht kaufen.
         Haken vor der Zeile | Wählt einzelne Aktien aus. Danach erscheinen „Als Index anlegen“, „Als Fonds“ und „Auswahl aufheben“.
         # Verlauf löschen in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.

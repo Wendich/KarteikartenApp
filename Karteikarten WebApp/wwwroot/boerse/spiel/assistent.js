@@ -387,6 +387,10 @@
           const z = await window.laufVerlauf.letzte('pruef', 3);
           return z.length ? { text: 'geholt', zeilen: z.flatMap(({ kopf, zeilen }) => zeilen.map(x => ({ ...x, aktie: x.name, info: `${kopf.takt}, ${kopf.zeit}` }))) } : { text: 'Es gibt noch keine Prüfungen im Verlauf' };
         }
+        if (s.was === 'autopruefung') {
+          const l = window.autoPruefen.neuester();
+          return l?.ergebnisse.length ? { text: 'geholt', zeilen: l.ergebnisse.map(x => ({ aktie: x.name, symbol: x.symbol, info: x.taktName, ertrag: x.ertrag, halten: x.halten, handel: x.handel, fehler: x.fehler })), notiz: l.fertig ? '' : `Der Lauf rechnet noch, ${l.ergebnisse.length} von ${l.papiere.length} fertig.` } : { text: 'Es gibt noch keine automatische Prüfung in diesem Browser' };
+        }
         if (s.was === 'depot') return S?.initialized ? { text: 'geholt', daten: { waehrung: base(), gesamtwert: p1(S.total), cash: p1(S.cash), eingezahlt: p1(S.netDeposits), gewinn_oder_verlust: p1(S.pnl), positionen: S.positions.slice(0, 30).map(p => ({ name: p.name, symbol: p.symbol, wert: p1(p.value), gewinn: p1(p.pnl) })) } } : { text: 'Es gibt noch kein Depot' };
         const a = lesen(PLAN + '-letzter', null);
         return a ? { text: 'geholt', daten: a } : { text: 'Es gab noch keinen Auftrag' };
@@ -404,9 +408,14 @@
       },
     },
     fonds: {
-      text: s => `Fonds aus dem letzten ${s.aus === 'massentest' ? 'Massentest' : 'Marathon'} anlegen, ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}`,
+      text: s => `Fonds aus ${s.aus === 'massentest' ? 'dem letzten Massentest' : s.aus === 'autopruefung' ? 'der automatischen Prüfung' : 'dem letzten Marathon'} anlegen, ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}`,
       async tun(s, h) {
         if (!kann('papierwahl')) throw new Error('Das geht erst nach dem nächsten Update des Servers.');
+        if (s.aus === 'autopruefung') {
+          if (!kann('satzfonds')) throw new Error('Das geht erst nach dem nächsten Update des Servers.');
+          const r = await window.papierWahl.fondsBauen(s.aktien.map(a => ({ s: a.symbol, n: a.name })), h.stand, window.autoPruefen.fondsVon());
+          return { text: `${r.name}: ${window.papierWahl.fondsText(r)}` };
+        }
         let rang;
         if (s.aus === 'massentest') { const l = (await api.get('/api/massentest/stand')).lauf; rang = l ? massenZeilen(l) : []; }
         else { const m = await letzterMarathon(); rang = m ? rangliste(m.versuche) : []; }

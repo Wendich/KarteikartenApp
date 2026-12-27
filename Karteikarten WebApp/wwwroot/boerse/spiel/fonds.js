@@ -394,8 +394,8 @@
     const vorschlag = Math.min(Math.round(imMarkt), Math.floor(geld));
     return `<div class="probe-kopf" style="margin-top:14px">
       <b>Diesen Fonds kaufen</b> – für jedes seiner ${papiere.length} Wertpapiere wird ein Agent mit
-      genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
-      ${papiere.some(q => q.pause > 0) ? 'und Pause nach dem Ausstieg ' : ''}je Papier.
+      ${festerPlan(f) ? 'genau seinem gefundenen Handelsplan angelegt. Jede Aktie handelt für sich mit ihrem Anteil am Geld, umgeschichtet wird nicht.' : `genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
+      ${papiere.some(q => q.pause > 0) ? 'und Pause nach dem Ausstieg ' : ''}je Papier.`}
       ${belegtHinweis}
       <div class="row2" style="margin-top:10px">
         <label class="field"><span>Wie viel Geld soll der Fonds bekommen?</span>
@@ -404,7 +404,7 @@
           <small class="hint">Wird auf ${papiere.length} Wertpapiere${papiere.some(q => q.regeln) ? ' gleich verteilt, dann auf die Stufen jeder Aktie' : ` und ${f.stufen} Stufen verteilt, also
             ${money(vorschlag / papiere.length / f.stufen, f.waehrung)} je Kauf`}. Verfügbar sind
             ${money(geld, f.waehrung)}. Er kauft nicht alles auf einmal – jeder Agent zieht seine Stufen,
-            wenn sein Lerner kaufen will.</small></label>
+            wenn sein ${festerPlan(f) ? 'Plan es sagt' : 'Lerner kaufen will'}.</small></label>
         <label class="field"><span>Wie sollen die Agenten handeln?</span>
           <select id="foModus-${esc(f.id)}">
             <option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option>
@@ -421,7 +421,7 @@
           <span class="unit">% unter dem heutigen Kurs, und nicht über</span>
           <input id="foBis-${esc(f.id)}" type="text" inputmode="decimal" value="0" style="max-width:4.5rem">
           <span class="unit">% darüber</span></div>
-        <small class="hint">Beides <b>0 heißt aus</b> – dann entscheidet allein der Lerner, wie bisher.
+        <small class="hint">Beides <b>0 heißt aus</b> – dann entscheidet allein der ${festerPlan(f) ? 'Handelsplan' : 'Lerner'}, wie bisher.
           Sonst wird beim Kauf der heutige Kurs jedes Papiers festgehalten und daraus je ein fester
           Kurs gerechnet; die zwei Kurse stehen danach im Tagebuch des Agenten, du kannst sie also
           nachlesen. Das untere Ende ist gegen das Greifen ins fallende Messer: Unter diesem Kurs ist
@@ -494,8 +494,10 @@
   }
 
   /// Aus mehreren Ergebnissen zusammengestellt: Jedes Papier hat eigene Regeln (q.regeln)
-  const gemischt = f => (f.papiere || []).some(q => q.regeln);
-  const regelText = q => (q.regeln ? `<br><span class="muted">Takt ${esc(q.regeln.taktName)}, ${q.regeln.stufen} Stufen, Notbremse ${p1(q.regeln.verlust)} %${q.regeln.verkaufAnteil < 100 ? `, Verkauf je ${p1(q.regeln.verkaufAnteil)} %` : ''}${q.regeln.pruefung ? `, Prüfteil ${proz(q.regeln.pruefung.ertrag)} (Halten ${proz(q.regeln.pruefung.haltenErtrag)})` : ''}</span>` : '');
+  const gemischt = f => (f.papiere || []).some(q => q.regeln || q.saetze?.length);
+  /// Feste Handelspläne aus „Auf Zeitspanne prüfen“ statt eines Lerners
+  const festerPlan = f => (f.papiere || []).length > 0 && f.papiere.every(q => q.saetze?.length);
+  const regelText = q => (q.regeln ? `<br><span class="muted">Takt ${esc(q.regeln.taktName)}, ${q.regeln.stufen} Stufen, ${q.regeln.verlust ? `Notbremse ${p1(q.regeln.verlust)} %` : 'keine Notbremse'}${q.regeln.verkaufAnteil < 100 ? `, Verkauf je ${p1(q.regeln.verkaufAnteil)} %` : ''}${q.regeln.pruefung ? `, Prüfteil ${proz(q.regeln.pruefung.ertrag)} (Halten ${proz(q.regeln.pruefung.haltenErtrag)})` : ''}</span>` : '');
   function karte(f) {
     if (f.gemeinsam) return karteGemeinsam(f);
     const pr = f.pruefung;
@@ -555,14 +557,14 @@
         gesucht, bis etwas passte.</p>` : ''}
 
       <div class="table-wrap" style="margin-top:12px"><table class="tbl">
-        <tr><th>Wertpapier</th><th>Einstellung des Lerners</th><th class="r">Beitrag</th>
+        <tr><th>Wertpapier</th><th>${festerPlan(f) ? 'Handelsplan' : 'Einstellung des Lerners'}</th><th class="r">Beitrag</th>
           <th class="r">im Depot</th><th class="r">gemessen</th></tr>
         ${papiere.map(q => `<tr>
           <td><b>${esc(q.name || q.symbol)}</b><br><span class="muted">${esc(q.symbol)}</span></td>
           <td>${q.abgeleitet ? '★ ' : ''}${esc(q.einstellung)}<br>
-            <span class="muted">Lernfenster ${nf(0).format(q.lernfenster)} Takte,
+            <span class="muted">${q.saetze?.length ? q.saetze.map(esc).join('<br>') : `Lernfenster ${nf(0).format(q.lernfenster)} Takte,
             ${nf(0).format(q.episoden)} Durchgänge${q.pause > 0
-              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}</span>${regelText(q)}</td>
+              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}`}</span>${regelText(q)}</td>
           <td class="r ${klasse(q.beitrag)}">${q.beitrag ? signed(q.beitrag, v => money(v, f.waehrung)) : '–'}</td>
           <td class="r">${q.haltAnteil ? p1(q.haltAnteil) + ' %' : '–'}</td>
           <td class="r">${q.schwankung ? nf(0).format(q.schwankung) + ' % Schwankung' : '–'}${q.verlustVorschlag
@@ -597,11 +599,11 @@
       </div>
       <div id="foAendern-${esc(f.id)}"></div>
       <small class="hint">Gekauft wird je Wertpapier ein Agent mit seiner eigenen Einstellung; zusammen
-        sind sie der Fonds.${f.takt === TAKT_AGENT ? '' : ` Jeder von ihnen denkt im Takt „${
+        sind sie der Fonds.${festerPlan(f) ? ' Wie in der Prüfung macht jeder höchstens einen Schritt je Takt.' : f.takt === TAKT_AGENT ? '' : ` Jeder von ihnen denkt im Takt „${
           esc(f.taktName || f.takt)}“ – genau dem, in dem hier gerechnet wurde. Ein Lernfenster von ${
           nf(0).format(papiere[0]?.lernfenster || 0)} Takten heißt dort dasselbe wie hier. Nachgeschaut wird
         trotzdem fortlaufend; der Takt sagt, wie grob der Lerner die Welt sieht, nicht wie oft er hinsieht.`}
-        ${f.takt !== TAKT_AGENT
+        ${f.takt !== TAKT_AGENT && !festerPlan(f)
           ? '<br>Der Kursdienst reicht in feinen Takten weniger weit zurück als im Tagestakt. Lernt ein '
             + 'Agent deshalb zu wenig, steht das bei ihm als Hinweis – dann hilft „Im Tagestakt neu rechnen“.'
           : ''}

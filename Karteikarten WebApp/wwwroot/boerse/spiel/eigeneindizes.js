@@ -125,9 +125,10 @@ window.papierWahl = (() => {
 
   const kasten = (b, e) => (geht() ? `<input type="checkbox" class="pw-haken" data-pw="${b}" data-pw-e="${esc(JSON.stringify(e))}" aria-label="${esc(e.n || e.s)} auswählen"${wahl(b).has(JSON.stringify(e)) ? ' checked' : ''}>` : '');
   /// Neben die Sortierknöpfe. reihe = alle gezeigten Zeilen in der gezeigten Reihenfolge. formular(Einträge) gibt es nur, wo „Ins Formular“ Sinn hat.
+  /// fonds: true, oder eine Funktion, die zu einem Eintrag die Fonds-Daten holt (statt f)
   function oberste(b, titel, reihe, fonds, formular) {
     const l = einmal(reihe);
-    reihen.set(b, { titel, l, formular });
+    reihen.set(b, { titel, l, formular, holen: typeof fonds === 'function' ? fonds : null });
     if (!geht() || !l.length) return '';
     return `<span class="pw-oberste">Die obersten <input type="number" inputmode="numeric" min="1" max="${l.length}" value="${Math.min(l.length, anzahl(b))}" data-pw-zahl="${b}" aria-label="Wie viele Aktien von oben">
       <button type="button" class="btn small" data-pw-oben="index" data-pw-b="${b}">als Index anlegen</button>${fonds && fondsGeht() ? `<button type="button" class="btn ghost small" data-pw-oben="fonds" data-pw-b="${b}">als Fonds</button>` : ''}${formular ? `<button type="button" class="btn ghost small" data-pw-oben="formular" data-pw-b="${b}">ins Formular</button>` : ''}</span>`;
@@ -143,13 +144,13 @@ window.papierWahl = (() => {
   const name = (titel, l) => `${titel}, ${l.length} ${l.length === 1 ? 'Aktie' : 'Aktien'}, ${new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`.slice(-60);
   const alsIndex = (l, titel) => { const x = einmal(l); window.eigeneIndizes.neu(name(titel, x), x.map(e => [e.s, e.n || e.s])); };
   /// Holt die Regeln der Ergebnisse und legt den Fonds an. Gibt { name, ohne, ersetzt } zurück.
-  async function fondsBauen(l, stand) {
-    const x = einmal(l), mit = x.filter(e => e.f), ohne = x.filter(e => !e.f).map(e => e.n || e.s), teile = [], ersetzt = [];
+  async function fondsBauen(l, stand, holen) {
+    const x = einmal(l), mit = x.filter(e => holen || e.f), ohne = x.filter(e => !holen && !e.f).map(e => e.n || e.s), teile = [], ersetzt = [];
     if (mit.length > MAX_FONDS) throw new Error(`Ein Fonds fasst höchstens ${MAX_FONDS} Aktien, gewählt sind ${mit.length}.`);
     for (const [i, e] of mit.entries()) {
       stand?.(`${i + 1} von ${mit.length}: ${e.n || e.s}`);
       try {
-        const r = e.f.daten ? { fonds: e.f.daten } : await api.post(e.f.weg, { ...e.f.d, nurRegeln: 1 });
+        const r = holen ? { fonds: await holen(e) } : e.f.daten ? { fonds: e.f.daten } : await api.post(e.f.weg, { ...e.f.d, nurRegeln: 1 });
         if (!r.fonds?.papiere) throw new Error('Keine Regeln');
         teile.push(r.fonds);
         if (r.ersetzt) ersetzt.push(e.n || e.s);
@@ -163,15 +164,15 @@ window.papierWahl = (() => {
   }
   const fondsText = r => [`${r.zahl} ${r.zahl === 1 ? 'Aktie' : 'Aktien'}, zu finden unter „Eigene Fonds“. Gekauft wurde noch nichts.`,
     r.ersetzt.length ? `Ohne KI übernommen, weil Agenten sie nicht haben: ${r.ersetzt.join(', ')}.` : '', r.ohne.length ? `Nicht dabei: ${r.ohne.join(', ')}.` : ''].filter(Boolean).join(' ');
-  async function alsFonds(l) {
+  async function alsFonds(l, holen) {
     if (baut) { toast('Einen Moment', 'Es wird schon ein Fonds zusammengestellt.', 'err'); return; }
     baut = true;
     toast('Fonds wird zusammengestellt', 'Fehlen Regeln, werden sie nachgerechnet. Das dauert je Aktie bis zu einer Minute.', 'ok');
-    try { const r = await fondsBauen(l); toast(`${r.name} angelegt`, fondsText(r), 'ok'); }
+    try { const r = await fondsBauen(l, null, holen); toast(`${r.name} angelegt`, fondsText(r), 'ok'); }
     catch (e) { toast('Nicht angelegt', e.message, 'err'); }
     finally { baut = false; }
   }
-  const tun = (was, l, titel, formular) => (was === 'index' ? alsIndex(l, titel) : was === 'formular' ? formular?.(einmal(l)) : alsFonds(l));
+  const tun = (was, l, titel, { formular, holen } = {}) => (was === 'index' ? alsIndex(l, titel) : was === 'formular' ? formular?.(einmal(l)) : alsFonds(l, holen));
   const leeren = b => wahl(b).clear();
 
   document.addEventListener('change', e => {
@@ -185,11 +186,11 @@ window.papierWahl = (() => {
     if (b.dataset.pwOben) {
       const r = reihen.get(b.dataset.pwB), n = Math.floor(+b.parentElement.querySelector('[data-pw-zahl]').value);
       if (!(n >= 1)) { toast('Wie viele?', 'Gib eine Zahl ab 1 ein.', 'err'); return; }
-      tun(b.dataset.pwOben, r.l.slice(0, n), `${r.titel}, oberste`, r.formular);
+      tun(b.dataset.pwOben, r.l.slice(0, n), `${r.titel}, oberste`, r);
       return;
     }
     const kopf = b.closest('[data-pw-leiste]'), id = kopf.dataset.pwLeiste;
-    if (b.dataset.pwTun !== 'weg') { tun(b.dataset.pwTun, [...wahl(id).values()], kopf.dataset.pwTitel, reihen.get(id)?.formular); return; }
+    if (b.dataset.pwTun !== 'weg') { tun(b.dataset.pwTun, [...wahl(id).values()], kopf.dataset.pwTitel, reihen.get(id)); return; }
     wahl(id).clear();
     document.querySelectorAll(`[data-pw="${id}"]`).forEach(x => { x.checked = false; });
     leisteNeu(id);
