@@ -9,7 +9,7 @@
   let st = null, uhr = null, offen = false, holt = false, ordnung = 'neu', bereich = 'lauf', indizes = [];
   const anlegen = new Set();   // Zeilen, aus denen gerade ein Fonds wird (ältere rechnet der Server dafür nach)
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
-  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3', duelle: '1' };
+  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', duelle: '1' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
   // Bis zum 27.12.2026 hieß „Voll“ hier „2-2“ (wenige große Rechnungen). Gemerkt lief das unbemerkt mit 4 statt 20 Instanzen weiter.
   if (!['8-12', '4-6', '20-0', '0-20'].includes(wahl.staerke)) wahl.staerke = '8-12';
@@ -32,19 +32,18 @@
         ${feld('liste', 'Aktien', [['alle', 'Alle Indizes gemischt'], ...indizes.map(i => [i.id, `${i.name} – ${i.anzahl}`])])}
         ${feld('takt', 'Takt', [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
         ${feld('jahre', 'Zeitspanne', [['0', 'Passend zum Takt'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre'], ['5', '5 Jahre'], ['10', '10 Jahre']])}
-        ${feld('versuche', 'Versuche je Aktie', [['1', '1 Versuch'], ['3', '3 Versuche'], ['5', '5 Versuche'], ['10', '10 Versuche']])}
         ${feld('laenge', 'Rechenlänge', [['beides', 'Kurz und lang vergleichen'], ['kurz', 'Nur kurz (viele Aktien)'], ['lang', 'Nur lang (wenige Aktien)']])}
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
-        ${feld('nachversuche', 'Nach einem Minus', [['1', 'Feinere Raster versuchen'], ['0', 'Weiter zur nächsten Aktie']])}
         ${kann('live') ? feld('duelle', 'Dazulernen', [['1', 'Meister gegen Herausforderer (halbe Kraft)'], ['0', 'Aus']]) : ''}
         ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)']])}</div>
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
-        „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.</p>`;
+        „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.
+        Jede Aktie bekommt drei Versuche: normales, feines und sehr feines Raster, jeder sucht in einem anderen Gebiet.</p>`;
 
   function kopf() {
     const l = st.lauf;
-    if (l?.pausiert) return `<p class="muted" style="text-align:center">Du kannst die Einstellungen ändern. Sie gelten ab dem Fortsetzen; angefangene Aktien rechnet der Marathon neu.</p>
+    if (l?.pausiert) return `<p class="muted" style="text-align:center">Du kannst die Einstellungen ändern. Sie gelten ab dem Fortsetzen; fertige Versuche bleiben erhalten.</p>
       ${felder(false)}
       <div class="btns" style="justify-content:center"><button type="button" class="btn primary" id="maWeiter">Fortsetzen</button>
         <button type="button" class="btn ghost" id="maStopp">Abbrechen</button></div>`;
@@ -53,7 +52,7 @@
         <div class="card"><div class="l">Trainings gerechnet</div><div class="v">${nf(0).format(st.laeufe)}</div></div>
         <div class="card"><div class="l">Auslastung des Servers</div><div class="v">${nf(0).format(st.last)} %</div></div>
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
-      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · ${l.versuche > 1 ? `${l.versuche} Versuche je Aktie` : '1 Versuch je Aktie'} · rechnet ${LAENGE[l.laenge] || ''}
+      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · 3 Versuche je Aktie · rechnet ${LAENGE[l.laenge] || ''}
         · Handel ${l.quote > 0 ? `bis ${nf(0).format(l.quote)} je 100 Takte` : 'ohne Grenze'} · Grundstock ${l.grundstock > 0 ? `${nf(0).format(l.grundstock)} %` : 'aus'}</p>
       ${l.duelle ? `<p class="muted" style="text-align:center">Jede zweite Instanz rechnet Meister gegen Herausforderer. <button type="button" class="btn ghost small" id="maLive">Live ansehen</button></p>` : ''}
       ${st.warten > 0 ? `<p class="muted">Der Kursdienst bremst. Bis dahin rechnet der Marathon mit den Kursen, die schon da sind.</p>` : ''}
@@ -79,7 +78,7 @@
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.training - x.halten)}"><b>${proz(x.training - x.halten)}</b></td>
           <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und Nachversuche stehen darunter getrennt.</small></div>${mehrfach()}${langesRechnen()}${nachversuche()}`;
+      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${mehrfach()}${langesRechnen()}${rasterTafel()}`;
   }
 
   function bereichWahl() {
@@ -109,13 +108,14 @@
       <small class="hint">Aussagekräftig wird das erst ab rund 100 Aktien.</small></div>`;
   }
 
-  function nachversuche() {
-    if (!st.nach.length) return '';
-    return `<div class="panel"><div class="panel-head"><h2>Hilft ein feineres Raster?</h2><span class="muted">Nur Aktien, bei denen der erste Versuch hinter dem Halten lag</span></div>
-      <div class="table-wrap"><table class="tbl"><tr><th>Nachversuch</th><th class="r">Läufe</th><th class="r">Erster Versuch</th><th class="r">Unterschied jetzt</th><th class="r">Jetzt im Plus</th></tr>
-        ${st.nach.map(x => `<tr><td><b>${x.versuch === 'fein' ? `Raster ${nf(0, 2).format(x.weite)}` : 'Kontrolle: Raster 1, anderer Seed'}</b></td><td class="r">${nf(0).format(x.zahl)}</td>
-          <td class="r ${klasse(x.erster)}">${proz(x.erster)}</td><td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td><td class="r">${nf(0).format(x.besser)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Ein feineres Raster hilft nur, wenn es besser abschneidet als die Kontrolle. Besser als der erste Versuch wird man schon durch neues Würfeln.</small></div>`;
+  function rasterTafel() {
+    const r = st.raster || [];
+    if (!r.length) return '';
+    return `<div class="panel"><div class="panel-head"><h2>Hilft ein feineres Raster?</h2><span class="muted">${nf(0).format(r[0].zahl)} Aktien, jede mit allen drei Rastern</span></div>
+      <div class="table-wrap"><table class="tbl"><tr><th>Versuch</th><th class="r">Abstand zum Halten</th><th class="r">Besser als Halten</th><th class="r">Gegen das normale Raster</th></tr>
+        ${r.map((x, i) => `<tr><td><b>${['Normales Raster', 'Feines Raster', 'Sehr feines Raster'][i]}</b> <span class="muted">${nf(0, 2).format(x.weite)}</span></td><td class="r ${klasse(x.unterschied)}"><b>${proz(x.unterschied)}</b></td>
+          <td class="r">${nf(0).format(x.besser)} %</td><td class="r ${i ? klasse(x.plus) : ''}">${i ? `${proz(x.plus)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span>` : '–'}</td></tr>`).join('')}</table></div>
+      <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±.</small></div>`;
   }
 
   const TAKT = { '4 Stunden': '4h', '12 Stunden': '12h', '1 Tag': '1d', '2 Tage': '2d', '1 Woche': '1wk' };
@@ -173,7 +173,7 @@
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     const auswahl = () => {
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
-      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, nachversuche: +wahl.nachversuche, versuche: +wahl.versuche, duelle: +wahl.duelle };
+      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: +wahl.duelle };
     };
     if ($('#maLive')) $('#maLive').onclick = () => setView('live');
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
@@ -181,7 +181,7 @@
       await api.post('/api/marathon/pausieren', {});
       // Die Felder zeigen, womit er gerade lief, nicht eine alte Auswahl aus diesem Browser.
       const l = st.lauf;
-      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), nachversuche: l.nachversuche ? '1' : '0', versuche: String(l.versuche || 1), duelle: l.duelle ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
+      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), duelle: l.duelle ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
     });
     tun('maWeiter', () => api.post('/api/marathon/fortsetzen', auswahl()));
     tun('maStopp', async () => { if (await fragen('Den Marathon abbrechen? Die Ergebnisse bleiben erhalten.')) await api.post('/api/marathon/stoppen', {}); });

@@ -23,7 +23,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
 {
     public sealed record Zeile(long Ts, string Symbol, string Name, bool Tief, string TaktName, double Jahre, double Pruef, double Halten,
         double Lern, int Handel, double Gebuehr, double PWert, double Sekunden, int Seed, string? Fehler,
-        // normal, fein (feineres Raster) oder kontrolle (normales Raster, anderer Seed); die letzten beiden nur, wenn „normal“ das Halten nicht schlug
+        // normal, fein (feineres Raster) oder lang. Bis zum 27.12.2026 auch wieder und kontrolle (normales Raster, anderer Seed); fein hatte da noch den Seed von „normal“
         // „wieder“ ist die Mehrfachprüfung: gleiche Einstellungen, anderer Seed, bei jeder Aktie
         // „lang“ rechnet dieselbe Aktie mit demselben Seed noch einmal, nur mit viel mehr Runden
         string Versuch = "normal", double Weite = 1, double Erster = 0);
@@ -54,9 +54,6 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         public double Jahre { get; set; }
         public string Laenge { get; set; } = "beides";
         public double Quote { get; set; } = 5;
-        public bool Nachversuche { get; set; } = true;
-        /// <summary>So oft wird jede Aktie gerechnet, jedes Mal mit anderem Seed.</summary>
-        public int Versuche { get; set; } = 1;
         /// <summary>Jede zweite Instanz rechnet Duelle „Meister gegen Herausforderer“ (BoersenMeister).</summary>
         public bool Duelle { get; set; }
         /// <summary>Angehalten mit dem Knopf „Pause“; Rest = Sekunden, die dann noch übrig waren.</summary>
@@ -187,11 +184,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
         // Halbe Aktien passen nur zu denselben Einstellungen.
         if (vorher != (l.Liste, l.Takt, l.Laenge, l.Jahre, l.Quote, l.Grundstock)) l.Halbe.Clear();
-        l.Versuche = (int)Math.Clamp(Z(d, "versuche", l.Versuche), 1, 10);
         l.Duelle = Z(d, "duelle", l.Duelle ? 1 : 0) > 0;
         if (l.Duelle && werte.Count < BoersenMeister.Mindestens) throw new BoersenFehler($"„Meister gegen Herausforderer“ braucht eine Liste mit mindestens {BoersenMeister.Mindestens} Aktien");
         if (l.Duelle && kauf + tief < 2) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht mindestens zwei Instanzen");
-        l.Nachversuche = Z(d, "nachversuche", l.Nachversuche ? 1 : 0) > 0;
     }
 
     private void Wecken() { if (_start.CurrentCount == 0) try { _start.Release(); } catch (SemaphoreFullException) { /* schon geweckt */ } }
@@ -303,22 +298,24 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 besser = 100.0 * plus.Count(y => y > 0.05) / z.Length, schlechter = 100.0 * plus.Count(y => y < -0.05) / z.Length,
             };
         }
+        // Seit dem 27.12.2026 bekommt jede Aktie alle drei Raster. Ältere feine Läufe gab es nur nach einem Minus, die wären hier geschönt.
+        static bool Neu(List<Zeile> block, Zeile y) => y.Versuch == "fein" && y.Seed != block[0].Seed;
+        var raster = bloecke.Select(x => x.Where(y => y.Fehler is null && (y.Versuch == "normal" || Neu(x, y))).OrderByDescending(y => y.Weite).ToArray()).Where(x => x.Length == 3).ToArray();
         // Mehrfachprüfung: Was bringt es, den besten Versuch zu nehmen? Nach dem Lernteil gewählt ist ehrlich, nach dem Prüfteil nur im Nachhinein möglich.
-        var mehrfach = bloecke.Select(x => x.Where(y => y.Fehler is null && y.Versuch is "normal" or "wieder").ToArray()).Where(x => x.Length > 1).ToArray();
+        var mehrfach = bloecke.Select(x => x.Where(y => y.Fehler is null && (y.Versuch is "normal" or "wieder" || Neu(x, y))).ToArray()).Where(x => x.Length > 1).ToArray();
         var langZeilen = ganz.Where(x => x.Versuch == "lang").ToArray();
         return new
         {
             jetzt = Jetzt,
             fremd = lauf is { Aktiv: true } && meiner is null,
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
-                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Nachversuche, meiner.Versuche, meiner.Duelle,
+                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Duelle,
                 arten = Arten(meiner).Select(x => new { takt = BoersenTakt.Lesen(x.Takt).Name, x.Jahre }) },
             tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
             laufend = meiner is null ? [] : _laufend.Values.OrderBy(x => x.Tief).ThenBy(x => x.Balken)
                 .Select(x => new { x.Symbol, x.Name, x.Tief, x.TaktName, x.Seit, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray<object>(),
             gesamt, zahl = bloecke.Count, fehler = alle.Length - ganz.Length,
-            // Feineres Raster gegen Kontrolle, beide an denselben Aktien, bei denen der erste Versuch hinter dem Halten lag
             lang = new[] { Lang("Kauftraining", langZeilen.Where(x => !x.Tief)), Lang("Tiefentraining", langZeilen.Where(x => x.Tief)) }.Where(x => x is not null),
             mehrfach = mehrfach.Length == 0 ? null : new
             {
@@ -326,11 +323,11 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 lernteil = mehrfach.Average(x => Abstand(x.MaxBy(y => y.Lern)!)), bester = mehrfach.Average(x => x.Max(Abstand)),
                 schnitt = mehrfach.Average(x => x.Average(Abstand)),
             },
-            nach = ganz.Where(x => x.Versuch is "fein" or "kontrolle").GroupBy(x => (x.Versuch, x.Weite)).OrderByDescending(x => x.Key.Weite).ThenBy(x => x.Key.Versuch, StringComparer.Ordinal).Select(x => new
+            raster = raster.Length == 0 ? [] : Enumerable.Range(0, 3).Select(i =>
             {
-                versuch = x.Key.Versuch, weite = x.Key.Weite, zahl = x.Count(), erster = x.Average(y => y.Erster),
-                unterschied = x.Average(y => y.Pruef - y.Halten), besser = 100.0 * x.Count(y => y.Pruef > y.Halten) / x.Count(),
-            }),
+                var plus = BoersenMeister.Messen([.. raster.Select(x => Abstand(x[i]) - Abstand(x[0]))]);
+                return new { weite = raster[0][i].Weite, zahl = raster.Length, unterschied = raster.Average(x => Abstand(x[i])), besser = 100.0 * raster.Count(x => Abstand(x[i]) > 0) / raster.Length, plus = plus.Mittel, fehler = plus.Fehler };
+            }).ToArray(),
             gruppen = new[]
             {
                 Gruppe("Alle", gut), Gruppe("Kauftraining", gut.Where(x => !x.Tief)), Gruppe("Tiefentraining", gut.Where(x => x.Tief)),
@@ -415,7 +412,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 var runde = nr / werte.Count;
                 var arten = Arten(lauf);
                 var (takt, jahre) = arten[(nr + runde) % arten.Length];
-                var seed = 1 + runde / arten.Length;
+                // Die Suchgebiete wechseln von Aktie zu Aktie, sonst hinge am Vergleich der Raster immer dasselbe Gebiet.
+                var seed = 1 + nr % 8 + 8 * (runde / arten.Length);
                 try { await RechnenAsync(lauf, symbol, name, tief, takt, jahre, seed, platz, balken, $"{(tief ? "tief" : "kauf")}|{nr}", ende); }
                 catch (OperationCanceledException) { lock (_schloss) { offen.Add(nr); Sichern(); } throw; }
             }
@@ -430,7 +428,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var eigene = true;
         var taktName = BoersenTakt.Lesen(takt).Name;
         var d = Frage(symbol, takt, jahre, lauf.Quote, lauf.Grundstock, seed);
-        (d["laenge"], d["nachversuche"], d["versuche"]) = (lauf.Laenge, lauf.Nachversuche, lauf.Versuche);
+        d["laenge"] = lauf.Laenge;
         for (var versuch = 0; ; versuch++)
         {
             if (_warteBis > DateTimeOffset.UtcNow)

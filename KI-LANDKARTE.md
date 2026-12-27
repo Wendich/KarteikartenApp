@@ -1181,10 +1181,10 @@ deployen, dann mergen.
   Grundstock, Nachversuche und CPUs. „Pause“ (Können `marathonpause`) bricht die laufenden Programme ab, merkt sich Restzeit und angefangene
   Aktien (`OffenKauf`/`OffenTief`); „Fortsetzen“ nimmt geänderte Einstellungen an. Rechenlänge „beides“ (Vorgabe) rechnet jede Aktie kurz (40 Runden)
   und mit demselben Seed lang (Kauf 800, Tief 3000 wie von Hand; Zeilen `lang`). Die Seite zeigt eine Zeile je Aktie, weitere Versuche aufklappbar:
-  „Versuche je Aktie“ (1 bis 10, Zeilen `wieder`) rechnet jede Aktie mit weiteren Seeds. Vorn steht im Verlauf der beste Versuch nach dem
-  Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten, eine eigene Tabelle zeigt, ob Auswählen nach dem Lernteil hilft.
-  Einzeln aufgelistet sahen die fünf Zeilen nach einem Minus wie gute und schlechte „Phasen“ aus. Liegt das Training nicht vor dem Halten, folgen feinere Raster (0,6 und
-  0,35) und je eine Kontrolle mit anderem Seed; beide stehen getrennt von der Gesamtzahl.
+  Jede Aktie bekommt immer drei Versuche (`Weiten` in BoersenTief.cs): Raster 1 (`normal`), 0,6 und 0,35 (`fein`), jeder in einem anderen
+  Suchgebiet. Das ersetzt seit dem 27.12.2026 „Versuche je Aktie“ (`wieder`) und die Nachversuche nur nach einem Minus (`kontrolle`). Jeder
+  fertige Versuch wird sofort gespeichert (`T `-Zeile), `Halbe` merkt sie sich über Pause und Neustart. Vorn steht im Verlauf der beste
+  Versuch nach dem Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
   Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste

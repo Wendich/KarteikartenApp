@@ -171,14 +171,15 @@ internal static class BoersenTief
 
     // ───────────────────────────── Im Rechenprogramm ─────────────────────────────
 
-    /// <summary>Feinere Raster als die übliche Weite 1, für Aktien, bei denen das Training das Halten nicht schlägt.</summary>
-    private static readonly double[] FeinereWeiten = [0.6, 0.35];
+    /// <summary>Die drei Versuche je Aktie im Marathon: normales, feines und sehr feines Raster.</summary>
+    private static readonly double[] Weiten = [1, 0.6, 0.35];
 
     /// <summary>
-    /// Eine Aktie im Marathon: die Automatik einmal, und liegt sie nicht vor dem Halten, noch einmal mit feineren Rastern.
+    /// Eine Aktie im Marathon: immer drei Versuche, jeder mit einem feineren Raster und einem anderen Suchgebiet.
     ///
-    /// <para>Zu jedem feineren Raster läuft eine Kontrolle mit normalem Raster und anderem Seed. Ohne sie wäre der Versuch
-    /// wertlos: Nachgerechnet werden nur schlechte Ergebnisse, und die sehen beim zweiten Mal schon durch Zufall besser aus.</para>
+    /// <para>Bis zum 27.12.2026 waren das zwei getrennte Wege: mehrere Seeds, und feinere Raster nur nach einem Minus. An 135 Aktien lagen
+    /// die feineren Raster vorn (+5,7 ±6,4 Punkte gegen einen anderen Seed), mehrere Seeds halfen beim Aussuchen nicht (−0,3 ±1,5). Alle
+    /// Aktien bekommen alle drei: Nur schlechte nachzurechnen wäre kein fairer Vergleich, die werden beim zweiten Mal schon durch Zufall besser.</para>
     ///
     /// <para>Jeder fertige Versuch geht sofort hinaus. Was nach einer Pause schon da ist, steht in „fertig“ und wird übersprungen.</para>
     ///
@@ -190,12 +191,14 @@ internal static class BoersenTief
         var fertig = d["fertig"] as JsonArray ?? [];
         d.Remove("fertig");
         var seed = int.Parse(d["seed"]!.GetValue<string>());
+        // Ein angefangener Durchgang behält seinen Seed.
+        if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == "normal") is { } anfang) seed = (int)anfang["seed"]!;
         var laenge = (string)d["laenge"]!;
         // „Lang“ ist, was die beiden Trainings früher bzw. von Hand rechnen: 800 Runden beim Kaufen, 3000 in der Tiefe.
         double lang = Wahl(800, 3000), kurz = laenge == "lang" ? lang : 40;
-        async Task<double> Rechnen(string versuch, double weite, int samen, double runden)
+        async Task Rechnen(string versuch, double weite, int samen, double runden)
         {
-            if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == versuch && (int)y["seed"]! == samen && Math.Abs((double)y["weite"]! - weite) < 1e-6) is { } da) return (double)da["unterschied"]!;
+            if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == versuch && (int)y["seed"]! == samen && Math.Abs((double)y["weite"]! - weite) < 1e-6) is not null) return;
             var x = (JsonObject)d.DeepClone();
             (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
             var uhr = Stopwatch.StartNew();
@@ -203,19 +206,13 @@ internal static class BoersenTief
             var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
             await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!) }, JsonSerializerOptions.Web));
             zahl++;
-            return z.Unterschied;
         }
-        var erster = await Rechnen("normal", 1, seed, kurz);
-        // 10.003 statt 10.000: Es gibt acht Suchgebiete (SeedGebiet), und 10.000 ist durch acht teilbar. Bis zum 27.12.2026 suchten alle Versuche im selben.
-        for (var i = 1; i < (d["versuche"]?.GetValue<int>() ?? 1); i++) await Rechnen("wieder", 1, seed + 10_003 * i, kurz);
-        // Bei jeder Aktie, nicht nur nach einem Minus: Sonst wäre es kein fairer Vergleich mit dem kurzen Lauf.
+        await Rechnen("normal", Weiten[0], seed, kurz);
+        // Acht Suchgebiete (SeedGebiet), je Bit: weite Notbremse, grobes Raster, viele Stufen. Die feinen Versuche wechseln Notbremse und Stufen
+        // und bleiben bei feinem Raster. 10.000 ist durch acht teilbar, ändert also nur den Zufall.
+        var gebiet = (seed - 1) % 8;
+        for (var i = 1; i < Weiten.Length; i++) await Rechnen("fein", Weiten[i], seed - gebiet + 10_000 * i + ((gebiet ^ (i == 1 ? 1 : 5)) & 5), kurz);
         if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
-        if (erster > 0 || !d["nachversuche"]!.GetValue<bool>()) return new { zahl };
-        for (var i = 0; i < FeinereWeiten.Length; i++)
-        {
-            await Rechnen("fein", FeinereWeiten[i], seed, kurz);
-            await Rechnen("kontrolle", 1, seed + 1000 * (i + 1), kurz);
-        }
         return new { zahl };
     }
 
