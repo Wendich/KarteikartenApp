@@ -1734,8 +1734,10 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/marathon/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Leeren(n))));
     // ── Live: Meister gegen Herausforderer, bis zum Abbrechen (BoersenMeister.cs) ──
-    boerse.MapGet("/live/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["liste"], c.Request.Query["ordnung"], c.Request.Query["wer"], c.Request.Query["positiv"] == "1"))));
+    boerse.MapGet("/live/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["liste"], c.Request.Query["ordnung"], c.Request.Query["wer"], c.Request.Query["positiv"] == "1", c.Request.Query["zeit"], c.Request.Query["alle"] == "1"))));
     boerse.MapPost("/live/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
+    boerse.MapPost("/live/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) =>
+        BoerseLang(c, async n => await m.AlsFondsAsync(n, await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/live/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stoppen(n))));
     boerse.MapPost("/live/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Leeren(n, await BoerseDaten(c))));
     // ── Massenabfertigung: ein ganzer Index durch die Automatik (BoersenSpielReihe.cs) ──

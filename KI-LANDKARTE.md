@@ -1162,7 +1162,7 @@ deployen, dann mergen.
   (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
-  einem Neustart weiter. Eine Arena je Nutzer, Takt und Aktienliste (jeder Index ab 25 Aktien hat
+  einem Neustart weiter. Eine Arena je Nutzer, Takt, Aktienliste und Zeitspanne (`ZeitLesen`: leer, „3“ Jahre oder „von_bis“; `/live/alsfonds` rechnet eine Aktie mit dem Meister als Fonds) (jeder Index ab 25 Aktien hat
   einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Verlauf (letzte 1000 Vergleiche je Arena) sortiert der Server: `/live/stand?ordnung=&wer=&positiv=`; Übergabe an „Auf Zeitspanne prüfen“ mit genauem Endtag. Ein Herausforderer ändert 1–2 Stellschrauben
   (Liste `Schrauben`), beide rechnen dieselbe Aktie mit demselben Seed (Auftrag `duell` in `BoersenTief`). Vorkampf 20 Aktien, Endkampf 60/100/150
   andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf

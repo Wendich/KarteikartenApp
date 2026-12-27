@@ -164,6 +164,7 @@ internal static class BoersenTief
         "marathon" => MarathonAsync(s, nutzer, d),
         "duell" => DuellAsync(s, nutzer, d),
         "nachrechnen" => NachrechnenAsync(s, nutzer, d),
+        "meisterfonds" => MeisterFondsAsync(s, nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 
@@ -217,6 +218,15 @@ internal static class BoersenTief
         d.Remove("bisTs");
         var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
         return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!) };
+    }
+
+    /// <summary>Eine Aktie mit dem Meister aus dem Live-Modus, fertig für einen Fonds.</summary>
+    private static async Task<object> MeisterFondsAsync(BoersenSpiel s, string nutzer, JsonObject d)
+    {
+        var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d["meister"]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
+        An = tief;
+        object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
+        return new { fonds = FondsDaten(JsonSerializer.SerializeToNode(roh, JsonSerializerOptions.Web)!["training"]!) };
     }
 
     /// <summary>Was ein Fonds von einem Training wissen muss. Dieselben Felder trägt fondsAufheben in training.js zusammen, bitte beide

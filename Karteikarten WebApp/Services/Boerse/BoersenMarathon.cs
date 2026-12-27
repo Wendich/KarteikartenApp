@@ -385,7 +385,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             await Task.Delay(nummer * 1000 + (tief ? 500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
             if (lauf.Duelle && nummer % 2 == 1)
             {
-                await meister.DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, platz, lauf.Ende, ende);
+                await meister.DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, lauf.Jahre > 0 ? lauf.Jahre.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", platz, lauf.Ende, ende);
                 return;
             }
             while (Jetzt < lauf.Ende)
