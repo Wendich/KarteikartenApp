@@ -30,6 +30,9 @@ public sealed class AiParameter
 
     /// <summary>Nur eigenes Modell: Die Antwort muss genau in dieses JSON-Schema passen, etwas anderes kann das Modell dann nicht schreiben.</summary>
     public JsonElement? JsonSchema { get; set; }
+
+    /// <summary>Nur OpenAI-artige und eigene Modelle: hört auf zu warten und bricht eine laufende Antwort ab.</summary>
+    public CancellationToken Abbruch { get; set; }
 }
 
 /// <summary>Antwort der KI inkl. Denkprozess und Token-Verbrauch.</summary>
@@ -324,7 +327,7 @@ public static class AiClient
         {
             await ModellBetrieb.AnfordernAsync(client, basis, apiKey, model);
         }
-        using var freigabe = lokal ? await ModellBetrieb.FreigabeAsync() : null;
+        using var freigabe = lokal ? await ModellBetrieb.FreigabeAsync(p.Abbruch) : null;
         if (lokal && !string.IsNullOrWhiteSpace(model)
             && !await ModellBetrieb.IstGeladenAsync(client, basis, apiKey, model))
         {
@@ -339,8 +342,8 @@ public static class AiClient
                 Encoding.UTF8, "application/json")
             : JsonContent.Create(body);
 
-        using var response = await client.SendAsync(request);
-        var antwortText = await response.Content.ReadAsStringAsync();
+        using var response = await client.SendAsync(request, p.Abbruch);
+        var antwortText = await response.Content.ReadAsStringAsync(p.Abbruch);
 
         if (!response.IsSuccessStatusCode)
             throw new Exception($"OpenAI-Fehler {(int)response.StatusCode}: {antwortText}");

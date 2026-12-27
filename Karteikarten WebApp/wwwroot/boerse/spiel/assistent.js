@@ -244,9 +244,11 @@
     const gut = z.filter(x => !x.fehler && Number.isFinite(x.ertrag) && Number.isFinite(x.halten)), mittel = f => p1(gut.reduce((a, x) => a + f(x), 0) / gut.length);
     const eine = x => ({ aktie: x.aktie, einstellung: x.info, ertrag: p1(x.ertrag), halten: p1(x.halten), unterschied: p1(x.ertrag - x.halten), handel: x.handel, ...(x.hinweis ? { hinweis: x.hinweis } : {}) });
     const reihe = gut.slice().sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten));
+    const e = mittel(x => x.ertrag), h = mittel(x => x.halten), z1 = x => `${nf(1, 1).format(Math.abs(x))} %`;
     return {
       ergebnisse: gut.length,
-      ...(gut.length ? { ertrag_schnitt: mittel(x => x.ertrag), halten_schnitt: mittel(x => x.halten), unterschied_schnitt: mittel(x => x.ertrag - x.halten), besser_als_halten: gut.filter(x => x.ertrag > x.halten).length, im_plus: gut.filter(x => x.ertrag > 0).length, im_minus: gut.filter(x => x.ertrag < 0).length } : {}),
+      ...(gut.length ? { urteil: `${e > 0 ? `Gewinn von im Schnitt ${z1(e)}` : e < 0 ? `Verlust von im Schnitt ${z1(e)}` : 'Im Schnitt weder Gewinn noch Verlust'}, ${e > h ? 'besser' : e < h ? 'schlechter' : 'genauso gut'} als nur halten (${h > 0 ? 'Gewinn' : 'Verlust'} ${z1(h)})` } : {}),
+      ...(gut.length ? { ertrag_schnitt: e, halten_schnitt: h, unterschied_schnitt: mittel(x => x.ertrag - x.halten), besser_als_halten: gut.filter(x => x.ertrag > x.halten).length, im_plus: gut.filter(x => x.ertrag > 0).length, im_minus: gut.filter(x => x.ertrag < 0).length } : {}),
       ...(gut.length <= wieviele ? { alle: reihe.map(eine) } : { beste: reihe.slice(0, 5).map(eine), schlechteste: reihe.slice(-3).map(eine) }),
       ...(z.some(x => x.fehler) ? { ohne_ergebnis: z.filter(x => x.fehler).slice(0, 10).map(x => ({ aktie: x.aktie, einstellung: x.info, grund: x.fehler })) } : {}),
     };

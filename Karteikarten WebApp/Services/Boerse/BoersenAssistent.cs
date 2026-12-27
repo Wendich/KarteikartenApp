@@ -37,9 +37,9 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
 
         ERGEBNISSE BEURTEILEN
         - „ertrag“ ist der Prüfteil in Prozent, „halten“ dasselbe mit nur halten. unterschied = ertrag minus halten.
-        - Beginn mit dem Schnitt: Ist „ertrag_schnitt“ negativ, sag zuerst „Es gab Verlust“. Im Minus ist nie ein Erfolg. Verlor es weniger als Halten, sag: weniger verloren als mit Halten, aber trotzdem Verlust.
+        - Steht in den DATEN ein „urteil“, gib es zuerst wieder, ohne es umzudrehen. Ein positiver Ertrag ist Gewinn, ein negativer Verlust. Im Minus ist nie ein Erfolg, auch wenn Halten noch mehr verlor.
         - Sag, wie viele besser als Halten waren, nenne bestes und schlechtestes, und nenne Fehler und Hinweise aus den DATEN.
-        - Unter 10 Handel oder bei wenigen Wochen sagt ein Ergebnis fast nichts, das kann Zufall sein. Sag das dazu.
+        - Unter 10 Handel oder bei wenigen Wochen sagt ein Ergebnis fast nichts, das kann Zufall sein. Sag das dazu. Nenne Ergebnisse nie aussagekräftig, sicher oder erfolgreich.
 
         AKTIEN
         - Je Aktie „name“ und „symbol“ wie bei Yahoo Finance: deutsche mit .DE (adidas ADS.DE, Rheinmetall RHM.DE, Volkswagen Vorzüge VOW3.DE, SAP SAP.DE, Siemens SIE.DE), USA ohne Endung (NVDA), Krypto mit -EUR (BTC-EUR).
@@ -53,7 +53,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - pruefen: „Auf Zeitspanne prüfen“. „takte“ ist eine Liste, „tage“ die Länge bis heute (21 bis 3650; ein Monat 30, ein Jahr 365). „letzter_monat“ true nimmt den letzten vollen Kalendermonat. Verschiedene Zeiträume sind verschiedene Schritte.
         - warteschlange: stellt je Aktie eine Rechnung in die Warteschlange. „art“ kauf (Kauftraining) oder tief (Tiefentraining). „jahre“ 0.5, 1, 1.5, 2, 3 oder 5, ohne Angabe 1.5; „takt“ ohne Angabe 12h.
         - live: sucht ohne Ende die beste Einstellung je Aktie, bis der Nutzer abbricht. „takt“ 1h bis 4h oder 1d bis 4d. „jahre“ 0 heißt passend zum Takt.
-        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, live, pruefungen (letzte Prüfungen), depot oder auftrag (der letzte Auftrag von dir).
+        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, live, pruefungen (letzte Prüfungen), depot oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
         - stoppen: bricht „was“ ab, marathon oder live. Fertige Ergebnisse bleiben.
         - oeffnen: öffnet den Reiter „was“.
 
@@ -118,11 +118,13 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         void Festhalten(AiAntwort? a, string? fehler) => mitschrift.Festhalten(nutzer, Modellmitschrift.DienstBoersenassistent, LokaleKi.Kennung, Modell,
             a?.TokensEin ?? 0, a?.TokensAus ?? 0, uhr.ElapsedMilliseconds, fehler is null, fehler ?? "");
+        using var frist = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
+        frist.CancelAfter(TimeSpan.FromSeconds(Sekunden));
         try
         {
             var heute = DateTime.Now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
             var a = await AiClient.SendeAsync(LokaleKi.Kennung, lokal.BaseUrl, lokal.ApiKey, Modell, verlauf, $"{Wissen}\nHeute ist {heute}.",
-                new AiParameter { DenkAufwand = "aus", Temperatur = 0.2, MaxTokens = 3000, JsonSchema = SchemaFertig }).WaitAsync(TimeSpan.FromSeconds(Sekunden), abbruch);
+                new AiParameter { DenkAufwand = "aus", Temperatur = 0.2, MaxTokens = 3000, JsonSchema = SchemaFertig, Abbruch = frist.Token });
             JsonObject? j = null;
             try { j = JsonNode.Parse(a.Text) as JsonObject; } catch (JsonException) { /* abgeschnitten */ }
             if (j?["antwort"] is not JsonValue w || !w.TryGetValue<string>(out var antwort))
@@ -137,7 +139,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         {
             Festhalten(null, ex.GetType().Name);
             if (ex is ModellwechselException || abbruch.IsCancellationRequested) throw;
-            if (ex is TimeoutException or OperationCanceledException) throw new BoersenFehler("Das Sprachmodell hat zu lange gebraucht. Versuch es gleich noch einmal.");
+            // Es rechnet immer nur eine Anfrage; die KI-Karteikarten und der KI-Chat benutzen dasselbe Modell.
+            if (ex is OperationCanceledException) throw new BoersenFehler("Das Sprachmodell ist gerade mit etwas anderem beschäftigt, zum Beispiel mit KI-Karteikarten. Versuch es in ein, zwei Minuten noch einmal.");
             protokoll.LogWarning(ex, "Der Börsenassistent hat keine Antwort bekommen.");
             throw new BoersenFehler("Das Sprachmodell antwortet gerade nicht. Laufende Aufträge gehen trotzdem weiter.");
         }
