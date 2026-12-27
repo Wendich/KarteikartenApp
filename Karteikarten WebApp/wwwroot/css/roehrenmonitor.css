@@ -208,11 +208,13 @@
 /* Die Karos des Seitengrunds (site.css) sind sonst nur zu ahnen. Hinter dem Monitor sollen sie zu sehen sein. */
 html body { --bh-riss-leise: rgba(238, 244, 248, .085); }
 
-/* Bernsteinröhre (Filter #phosphor in Index.cshtml). Im Vollbild gelten die normalen Farben. */
+/* Bernsteinröhre (Filter #phosphor in Index.cshtml). Sie gilt auch im Vollbild, dort ohne Wölbung: Es ist ja kein Monitor darum. */
 .roehre.retro .roehre-schirm { background: #140c04; }
 .roehre.retro .boerse-rahmen { background: #140c04; filter: url(#phosphor); }
 .roehre .boerse-rahmen:fullscreen,
 .roehre .boerse-rahmen[style*="fixed"] { filter: none !important; }
+.roehre.retro .boerse-rahmen:fullscreen,
+.roehre.retro .boerse-rahmen[style*="fixed"] { filter: url(#phosphor) !important; }
 
 /* ───────── Breite Bildschirme: der Monitor aus dem Bild ─────────
    images/roehrenmonitor.webp ist 1196 x 666 groß, freigestellt, mit durchsichtigem Schirm. --s (js) ist die Größe eines

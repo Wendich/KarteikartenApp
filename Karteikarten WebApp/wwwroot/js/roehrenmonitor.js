@@ -122,6 +122,7 @@
     if (!d?.documentElement) return;
     const alle = [d, d.querySelector('#v-tief iframe')?.contentDocument].filter(Boolean);
     for (const x of alle) {
+      x.documentElement.classList.toggle('zeilen', zeilen);          // nur fürs Vollbild (boerse/spiel/roehre.css)
       if (x.documentElement.classList.contains('roehre') === retro) continue;
       x.documentElement.classList.toggle('roehre', retro);
       x.defaultView?.dispatchEvent(new Event('resize'));             // Kurven passen ihre Achsen an
@@ -145,7 +146,7 @@
   }
 
   taste('retro').onclick = () => { retro = !retro; merken('retro', retro ? 1 : 0); zeigen(); spielFaerben(); };
-  taste('zeilen').onclick = () => { zeilen = !zeilen; merken('zeilen', zeilen ? 1 : 0); zeigen(); schleierMalen(); };
+  taste('zeilen').onclick = () => { zeilen = !zeilen; merken('zeilen', zeilen ? 1 : 0); zeigen(); schleierMalen(); spielFaerben(); };
   taste('hell').onclick = () => { dunkel = (dunkel + 1) % (DUNKELSTE + 1); merken('dunkel', dunkel); zeigen(); };
   taste('netz').onclick = schalten;
   document.getElementById('roehre-aus').onclick = schalten;

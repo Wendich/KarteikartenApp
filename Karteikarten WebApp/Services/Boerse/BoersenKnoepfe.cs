@@ -30,7 +30,7 @@ public static class BoersenKnoepfe
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
         Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
-        Retro {Monitor} | Bernsteinfarbener Bildschirm mit Terminalschrift, von Anfang an eingeschaltet. Gewinne bleiben grün, Verluste rot. Ausgeschaltet gelten normale Farben und Schrift.
+        Retro {Monitor} | Bernsteinfarbener Bildschirm mit Terminalschrift, von Anfang an eingeschaltet, auch im Vollbild. Gewinne bleiben grün, Verluste rot. Ausgeschaltet gelten normale Farben und Schrift.
         Vollbild {Monitor} | Zeigt das Spiel ohne Monitor auf dem ganzen Bildschirm.
         Ein/Aus {Monitor} | Schaltet nur den Bildschirm ab. Das Spiel und alle Rechnungen laufen weiter.
         # Einstellungen (einstellungen)

@@ -294,7 +294,7 @@ function lineChart(el, pts, opt = {}) {
   if (!pts || pts.length < 2) { el.innerHTML = `<div class="nodata">${opt.empty || 'Noch keine Daten'}</div>`; return; }
   const W = el.clientWidth || 600, H = el.clientHeight || 260;
   // Im Röhrenmonitor (roehre.css) ist auch die Achse in der breiteren Terminalschrift.
-  const wurzel = document.documentElement.classList, fs = wurzel.contains('roehre') && !wurzel.contains('vollbild') && window.innerWidth >= 900 ? 14 : 11;
+  const fs = document.documentElement.classList.contains('roehre') && window.innerWidth >= 900 ? 14 : 11;
   const padL = 8, padT = 12, padB = 24;
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   let lo = Math.min(...ys), hi = Math.max(...ys);
