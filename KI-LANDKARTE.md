@@ -1186,7 +1186,9 @@ deployen, dann mergen.
   fertige Versuch wird sofort gespeichert (`T `-Zeile), `Halbe` merkt sie sich über Pause und Neustart. Vorn steht im Verlauf der beste
   Versuch nach dem Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
-  beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+  beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
+  und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **„Zum Ende kommen“**: `BoersenTief.BeendenAsync` → `BoersenFortschritt.SollEnden`; die Suche hört nach der laufenden Runde auf, der Prüfteil wird normal gerechnet.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
   Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste

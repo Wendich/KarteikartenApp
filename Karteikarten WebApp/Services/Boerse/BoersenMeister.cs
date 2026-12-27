@@ -46,8 +46,17 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     public static Dictionary<string, string> Ausgang => Schrauben.ToDictionary(x => x.Id, x => x.Werte[0].Wert);
     private static string Kennung(Dictionary<string, string> s) => string.Join('|', Schrauben.Select(x => s.GetValueOrDefault(x.Id, x.Werte[0].Wert)));
 
+    /// <summary>So viele Handel soll ein Prüfteil mindestens haben. Bis zum 27.12.2026 gab es keine Untergrenze: Bei einer Aktie über 1,5 Jahre hatten 181 von
+    /// 228 Prüfungen höchstens zwei Handel. Einmal kaufen und liegen lassen ist aber fast dasselbe wie Halten, da lässt sich nichts vergleichen.</summary>
+    private const double MindestHandel = 4;
+    /// <summary>So viele Kurse braucht ein Prüfabschnitt einer einzelnen Aktie mindestens.</summary>
+    private const int MindestKurse = 30;
+    /// <summary>Ungefähr so viele Kurse liegen in diesen Kalendertagen (5 von 7 Tagen offen, je 8,5 Stunden).</summary>
+    private static double Kurse(string takt, double tage) => tage * 5 / 7 / (takt == "1wk" ? 5 : int.Parse(takt[..^1])) * (takt.EndsWith('h') ? 8.5 : 1);
+
     /// <summary>Der Strang als Anfrage an das Training.</summary>
-    internal static (JsonObject D, bool Tief, bool Automatik) Anfrage(JsonObject strang, string symbol, string takt, double jahre, int seed)
+    /// <param name="pruefTage">Länge des Prüfteils, wenn er kein Drittel ist.</param>
+    internal static (JsonObject D, bool Tief, bool Automatik) Anfrage(JsonObject strang, string symbol, string takt, double jahre, int seed, int pruefTage = 0)
     {
         string W(string id) => (string?)strang[id] ?? Ausgang[id];
         double Z(string id) => double.Parse(W(id), System.Globalization.CultureInfo.InvariantCulture);
@@ -59,6 +68,9 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             ["quoteVon"] = 0.0, ["quoteBis"] = Z("quote"), ["runden"] = Z("runden"), ["grundstock"] = 0.0,
             ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
+        // Die Spanne für die Handelsquote beginnt bei MindestHandel und wächst mit der Schraube „Handel“ nach oben, damit deren Werte auch bei wenigen Kursen verschieden bleiben.
+        var von = Math.Min(50, 100 * MindestHandel / Math.Max(1, Kurse(takt, pruefTage > 0 ? pruefTage : jahre * 365 / 3)));
+        (d["quoteVon"], d["quoteBis"]) = (von, Z("quote") > 0 ? Math.Max(Z("quote"), von * (1.5 + Z("quote") / 5)) : 0.0);
         d["kursStufen"] = W("betrag") == "auto" ? "auto" : 0.0;
         var automatik = W("suche") == "automatik";
         if (!automatik) (d["charakter"], d["verlust"], d["verkaufAnteil"], d["pause"], d["kauffreude"]) = (W("suche"), 15.0, 100.0, -1.0, 0.0);
@@ -126,9 +138,10 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     private const int Halbjahre = 16, HalbjahrTage = 183, Kontrollen = 6, MindestTeile = 8, MindestHalbjahre = 14, StundenTage = 590;   // 14 = 6 im Vorkampf + 8 im Endkampf
     /// <summary>
     /// So viele Jahre darf die Zeitspanne einer einzelnen Aktie höchstens haben, 0 = diesen Takt gibt es dort nicht. Vor jedem Prüfabschnitt
-    /// liegen der Vorlauf und möglichst ein Jahr zum Lernen, und Stundenkurse reichen nur rund 700 Tage zurück. Über 4 Tagen hätte das Lernjahr zu wenige Kerzen.
+    /// liegen der Vorlauf und möglichst ein Jahr zum Lernen, und Stundenkurse reichen nur rund 700 Tage zurück. Über 4 Stunden hätten die Abschnitte zu
+    /// wenige Kurse (<see cref="MindestKurse"/>), über 4 Tagen hätte das Lernjahr zu wenige Kerzen.
     /// </summary>
-    private static double AktieHoechstens(string takt) => !int.TryParse(takt[..^1], out var n) ? 0 : takt.EndsWith('h') ? n <= 6 ? 1 : n <= 12 ? 0.5 : 0 : takt.EndsWith('d') && n <= 4 ? 20 : 0;
+    private static double AktieHoechstens(string takt) => !int.TryParse(takt[..^1], out var n) ? 0 : takt.EndsWith('h') ? n <= 2 ? 1.5 : n <= 4 ? 1 : 0 : takt.EndsWith('d') && n <= 4 ? 20 : 0;
 
     /// <summary>Die Liste, wie sie antritt: die Aktien eines Index oder die Halbjahre einer Aktie („SAP.DE@183“ endet vor 183 Tagen).</summary>
     private (string Name, List<(string Symbol, string Name)> Werte) ListeLesen(string liste, Zeit zeit)
@@ -183,6 +196,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             if (z.Id.Length > 0 && z.Jahre < ab - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ muss die Zeitspanne mindestens {Dauer(ab)} lang sein");
             if (eigener.EndsWith('h') && (z.Von is { } anfang ? (DateTime.UtcNow.Date - anfang).Days / 365.0 : z.Jahre) > hoechstens + 0.01)
                 throw new BoersenFehler($"Bei einer einzelnen Aktie reichen die Kurse im Takt „{BoersenTakt.Lesen(eigener).Name}“ nur für die letzten {Dauer(hoechstens)}");
+            if (Kurse(eigener, AbschnittTage(z)) < MindestKurse)
+                throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ hätte ein Prüfabschnitt nur rund {Kurse(eigener, AbschnittTage(z)):0} Kurse, da wird kaum gehandelt. Nimm einen feineren Takt oder eine längere Zeitspanne.");
             if (werte < MindestHalbjahre) throw new BoersenFehler("In diese Zeitspanne passen zu wenige Prüfabschnitte. Nimm eine etwas längere.");
             return;
         }
@@ -466,14 +481,14 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         var (liste, takt) = (T("liste", "alle"), T("takt", "wechsel"));
         var instanzen = d["instanzen"] is JsonValue i && i.TryGetValue<double>(out var z) && double.IsFinite(z) ? (int)Math.Clamp(z, 1, 20) : 20;
         // Die Vorgabe für eine einzelne Aktie sind acht Jahre, so weit reichen Stundenkurse nicht.
-        var zeit = ZeitLesen(T("zeit", "") is { Length: > 0 } gewaehlt ? gewaehlt : liste.StartsWith(Aktie) && takt.EndsWith('h') ? "0.5" : "");
+        var zeit = ZeitLesen(T("zeit", "") is { Length: > 0 } gewaehlt ? gewaehlt : liste.StartsWith(Aktie) && takt.EndsWith('h') ? takt is "1h" or "2h" ? "0.5" : "1" : "");
         var (name, werte) = ListeLesen(liste, zeit);
         var aktie = liste.StartsWith(Aktie);
         if (aktie) (liste, name) = (Aktie + name, T("name", name) is { Length: > 0 and <= 80 } n ? n : name);
         // Vorkampf und Endkampf brauchen verschiedene Aktien, sonst prüft sich der Sieger an sich selbst.
         if (!aktie && werte.Count < Mindestens) throw new BoersenFehler($"Für den Live-Modus braucht die Liste mindestens {Mindestens} Aktien");
         if (ArtenFuer(liste, takt, zeit).Length == 0) throw new BoersenFehler(aktie
-            ? "Bei einer einzelnen Aktie gehen 1 bis 12 Stunden und 1 bis 4 Tage. Für längere Takte gibt es zu wenige Kurse zum Lernen"
+            ? "Bei einer einzelnen Aktie gehen 1 bis 4 Stunden und 1 bis 4 Tage. Sonst gibt es zu wenige Kurse zum Lernen und Prüfen"
             : "Diesen Takt gibt es im Live-Modus nicht");
         ZeitPruefen(liste, takt, zeit, werte.Count);
         lock (_schloss)

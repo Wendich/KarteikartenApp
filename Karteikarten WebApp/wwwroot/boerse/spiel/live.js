@@ -24,11 +24,13 @@
   /// Kürzeste und längste Spanne in Monaten, wie BoersenMeister.ZeitPruefen sie zulässt; Stundenkurse reichen 590 Tage zurück
   const monateGrenzen = () => [window.bhTakt.ab(wahl.takt), window.bhTakt.bis(wahl.takt)];
   /// Eine einzelne Aktie: längste Spanne in Jahren je Takt, 0 = geht nicht (BoersenMeister.AktieHoechstens)
-  const aktieBis = t => { const n = parseInt(t, 10); return t.endsWith('h') ? (!kann('taktfein') ? 0 : n <= 6 ? 1 : 0.5) : t.endsWith('d') && n <= (kann('taktfein') ? 4 : 2) ? 20 : 0; };
+  const aktieBis = t => { const n = parseInt(t, 10); return t.endsWith('h') ? (!kann('taktfein') ? 0 : kann('liverahmen') ? (n <= 2 ? 1.5 : n <= 4 ? 1 : 0) : n <= 6 ? 1 : 0.5) : t.endsWith('d') && n <= (kann('taktfein') ? 4 : 2) ? 20 : 0; };
+  /// Genug Kurse je Prüfabschnitt? Dieselbe Rechnung wie BoersenMeister.Kurse und MindestKurse
+  const genugKurse = (t, jahre) => !kann('liverahmen') || (jahre < 7 ? Math.floor(jahre * 365 / 16) : 183) * 5 / 7 / parseInt(t, 10) * (t.endsWith('h') ? 8.5 : 1) >= 30;
   const zeitVorgaben = () => {
     if (istAktie()) {   // 8 Jahre sind die Vorgabe
       const ab = !kann('livekurz') ? 7 : window.bhTakt.ab(wahl.takt) / 12;
-      return Array.from({ length: (aktieBis(wahl.takt) - ab) * 2 + 1 }, (_, i) => String(ab + i / 2)).filter(z => z !== '8');
+      return Array.from({ length: (aktieBis(wahl.takt) - ab) * 2 + 1 }, (_, i) => String(ab + i / 2)).filter(z => z !== '8' && genugKurse(wahl.takt, +z));
     }
     return window.bhTakt.spannen(wahl.takt);
   };
@@ -50,6 +52,7 @@
     if (istAktie()) {
       if (wahl.zeit === 'genau' || wahl.zeit.includes('_')) return;
       const vor = zeitVorgaben(), stunden = wahl.takt.endsWith('h');   // Stundenkurse reichen nicht für die Vorgabe von 8 Jahren
+      if (wahl.zeit && +wahl.zeit < +vor[0]) wahl.zeit = vor[0];
       if (!vor.includes(wahl.zeit)) wahl.zeit = stunden ? (+wahl.zeit > +vor.at(-1) ? vor.at(-1) : vor[0]) : '';
       return;
     }
@@ -115,6 +118,7 @@
       ${kann('livezeit') ? `<p class="muted">${istAktie() ? (abschnitt() ? `Diese Zeitspanne wird in rund 16 Abschnitte von je ${abschnitt()} Tagen geteilt, jeder wird einzeln geprüft. Gelernt wird jeweils im Jahr davor${wahl.takt.endsWith('h') ? ', soweit die Stundenkurse reichen' : ''}. Die neuesten ${abschnitt()} Tage bleiben zur Kontrolle.${abschnitt() < 60 ? ' <b>In so kurzen Abschnitten wird selten gehandelt.</b> Ein klarer Sieger ist dann unwahrscheinlich, verlässlicher sind 5 Jahre und mehr.' : ''}` : 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor.')
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
+        ${istAktie() && kann('liverahmen') ? 'Jeder Abschnitt braucht genug Kurse zum Handeln: 1 oder 2 Stunden gehen für ein halbes bis anderthalb Jahre, 3 und 4 Stunden für ein Jahr, 1 Tag ab zwei Jahren.' : ''}
         Jede Zeitspanne hat ihren eigenen Meister. Stundenkurse gibt es nur für die letzten rund 1,6 Jahre.</p>` : ''}
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>

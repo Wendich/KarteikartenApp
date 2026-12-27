@@ -290,7 +290,7 @@ internal static class BoersenTief
         BoersenSpiel.MessPruefTage = d["pruefTage"]?.GetValue<int>() ?? 0;
         async Task<BoersenSpiel.ReihenZeile> Rechnen(string wer)
         {
-            var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
+            var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>(), BoersenSpiel.MessPruefTage);
             An = tief;
             object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
             return BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
