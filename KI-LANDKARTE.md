@@ -1207,7 +1207,8 @@ deployen, dann mergen.
 - **Live KI Training auf einem Mietrechner**: `deploy/boerse/kitraining/vast.sh` (verbinden, hin, start, test, stand, halt, her). Ein Stand von
   dort geht immer erst durch `stand_pruefen.py` und wird nur mit `weights_only=True` geladen. Nie auf beiden Rechnern zugleich weiterlernen.
   `vast.sh hin kurse` schickt nur Kurse und Programm zum Messen. `lernen_messen.py` misst ein Lernverfahren, `lernen_runde.py` viele auf allen Karten.
-  Sieger aus 42: nur die letzten 16 Tage sehen (`kurz`) und zwei Beispiele überblenden (`misch`), siehe `aufbau` in trainieren.py.
+  Sieger aus 75: nur die letzten 16 Tage sehen (`kurz`), zwei Beispiele überblenden (`misch`), 2 Lagen zu 192, siehe `aufbau` in trainieren.py.
+  Drüben weiterlernen und zwischendurch abholen: `hin laufend`, `start`, dann beliebig oft `her` (hier muss dafür Pause sein).
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
   geschrieben von `tagesschaetzungen` in trainieren.py). Dieselbe Regel wie der Geldtest: einmal je Woche, umschichten ab 10 Punkten.
 - **KI-Marathon** (`KiMarathon.cs`, `kimarathon.js`, Können `kimarathon`, Routen `/ki/marathon` und `/ki/marathon/diagramm`): Spielgeld auf alten Tageskursen ab 2024, je Aktie

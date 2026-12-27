@@ -4,11 +4,13 @@
 #   vast.sh verbinden "ssh -p PORT root@IP"   Adresse merken (Zeile aus „Connect“ bei Vast.ai) und prüfen
 #   vast.sh hin                               Kurse, Programm und gelernten Stand hinschicken
 #   vast.sh hin kurse                         Nur Kurse und Programm, für Tests. Das Training hier darf weiterlaufen
+#   vast.sh hin laufend                       Wie „hin“, aber das Training hier darf weiterlaufen. Dann später: vast.sh her ersetzen
 #   vast.sh start                             Training auf der ersten Karte starten
 #   vast.sh test ["ohne,vix,alle"]            Eingaben einzeln messen, auf der zweiten Karte
 #   vast.sh stand                             Wie weit ist es?
 #   vast.sh halt                              Training drüben sichern und anhalten
-#   vast.sh her                               Stand holen, prüfen und hier einsetzen
+#   vast.sh her                               Stand holen, prüfen und hier einsetzen. Drüben darf es weiterlaufen
+#   vast.sh her ersetzen                      Auch dann, wenn hier inzwischen weitergelernt wurde (der alte Stand wird aufgehoben)
 set -euo pipefail
 HIER=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 O=${BLUEPRINTHUB_KITRAINING:-$HOME/.local/share/blueprinthub/kitraining}
@@ -55,7 +57,7 @@ verbinden)
   fern "$PY; mkdir -p $F/stand/kurse $F/k; \$p -c 'import torch; n=torch.cuda.device_count(); print(\"Verbunden.\", n, \"Karte(n):\", \", \".join(torch.cuda.get_device_name(i) for i in range(n)) or \"keine\")'; command -v rsync >/dev/null || (apt-get update -qq && apt-get install -y -qq rsync) >/dev/null" || nein "Keine Verbindung. Läuft die Instanz, und steht dein öffentlicher SSH-Schlüssel im Vast.ai-Konto?"
   echo "$PORT $WER" > "$V/adresse" ;;
 hin)
-  adresse; [ "${2:-}" = kurse ] || hier_steht
+  adresse; [[ "${2:-}" =~ ^(kurse|laufend)$ ]] || hier_steht
   ls "$O"/kurse/*.v6 >/dev/null 2>&1 || nein "Hier liegen noch keine Kurse mit Umsatz. Das Training einmal kurz hier starten, dann holt es sie."
   fern "$LAEUFT" && nein "Drüben läuft das Training schon. Erst: vast.sh halt"
   fern "mkdir -p $F/stand/kurse $F/k" || nein "Der Rechner ist nicht erreichbar. Läuft die Instanz noch?"
@@ -100,11 +102,11 @@ her)
   kopie "$WER:$F/stand/stand.pt" "$N/fremd.pt"
   docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 6g --user "$(id -u):$(id -g)" -e HOME=/tmp --tmpfs /tmp -v "$HIER/stand_pruefen.py:/p.py:ro" -v "$N:/n" --entrypoint python3 "$ABBILD" /p.py /n/fremd.pt /n/stand.pt || nein "Der Stand wurde nicht übernommen."
   liegt="Er liegt geprüft in $N/stand.pt."
-  if [ "$(summe "$O/stand.pt")" != "$(cat "$V/geschickt" 2>/dev/null)" ]; then nein "Hier wurde inzwischen selbst weitergelernt. Nichts überschrieben. $liegt"; fi
+  if [ "${2:-}" != ersetzen ] && [ "$(summe "$O/stand.pt")" != "$(cat "$V/geschickt" 2>/dev/null)" ]; then nein "Hier wurde inzwischen selbst weitergelernt. Nichts überschrieben. $liegt Trotzdem einsetzen: vast.sh her ersetzen"; fi
   hier_steht || nein "$liegt"
   if [ -f "$O/stand.pt" ]; then B="$V/vorher-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$B"; cp -p "$O/stand.pt" "$B/"; echo "Der alte Stand ist aufgehoben: $B"; fi
   cp "$N/stand.pt" "$O/stand.pt.neu"; mv "$O/stand.pt.neu" "$O/stand.pt"
   summe "$O/stand.pt" > "$V/geschickt"; summe "$N/fremd.pt" > "$V/geholt"
   echo "Eingesetzt. Beim nächsten Start auf der Seite schätzt der Meister alle Aktien neu." ;;
-*) sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
 esac

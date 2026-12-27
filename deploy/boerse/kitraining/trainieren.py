@@ -438,16 +438,16 @@ def kursstempel():
 
 
 def aufbau(nr):
-    """Der erste ist der Sieger aus 42 gemessenen Verfahren (27.12.2026), danach wird um ihn herum gewürfelt.
+    """Der erste ist der Sieger aus 75 gemessenen Verfahren (27.12.2026, zwei Runden, je zwei Zeiträume), danach wird um ihn herum gewürfelt.
 
     Ohne „kurz“ und „misch“ merkt sich ein Netz einzelne Börsentage statt Regeln: Nach 250 Schritten wurde es nur noch schlechter.
     kurz = so viele Stücke zu je stueck Tagen sieht es, misch = zwei Beispiele werden beim Lernen überblendet."""
     if nr == 1:
-        return dict(breite=128, lagen=3, stueck=8, kurz=2, misch=1., ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
+        return dict(breite=192, lagen=2, stueck=8, kurz=2, misch=1., ausfall=.2, tempo=1e-4, bremse=.1, los=1024, wurf=1)
     w = random.Random(nr * 7919)
-    stueck, kurz = w.choice([(8, 2), (8, 2), (4, 4), (4, 6), (8, 3)])
-    return dict(breite=w.choice([96, 128, 192]), lagen=w.choice([2, 3, 4]), stueck=stueck, kurz=kurz, misch=w.choice([.5, 1., 1., 2.]), ausfall=w.choice([.1, .2, .3]),
-                tempo=w.choice([6e-5, 1e-4, 1.5e-4]), bremse=w.choice([.01, .05, .2]), los=w.choice([512, 1024, 2048]), wurf=nr)
+    stueck, kurz = w.choice([(8, 2), (8, 2), (8, 2), (8, 3), (4, 4)])
+    return dict(breite=w.choice([64, 96, 128, 192]), lagen=w.choice([1, 2, 2, 3]), stueck=stueck, kurz=kurz, misch=w.choice([1., 1., 2., 4.]), ausfall=w.choice([.15, .2, .35]),
+                tempo=w.choice([7e-5, 1e-4, 2e-4]), bremse=w.choice([.01, .05, .2]), los=w.choice([512, 1024, 2048]), wurf=nr)
 
 
 class Lauf:

@@ -28,7 +28,9 @@ def arbeiten(karte):
             f.write(z[0] + "\n" if z else f"{name} {zeit}: {p.stderr[-600:]}\n")
 
 
-w = [threading.Thread(target=arbeiten, args=(k,)) for k in range(torch.cuda.device_count()) for _ in range(je)]
+# Eine Auswahl von außen gilt weiter, sonst rechnete eine Messung neben dem Training auf derselben Karte
+karten = [k for k in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if k] or range(torch.cuda.device_count())
+w = [threading.Thread(target=arbeiten, args=(k,)) for k in karten for _ in range(je)]
 [x.start() for x in w]
 [x.join() for x in w]
 if not w:
