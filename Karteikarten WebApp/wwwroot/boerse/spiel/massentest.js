@@ -33,12 +33,18 @@
 
   /* ───────── Auswahl ───────── */
   const feld = (id, titel, werte) => `<label class="field"><span>${titel}</span><select data-mt="${id}">${werte.map(([w, t]) => `<option value="${esc(w)}"${String(wahl[id]) === String(w) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  /// Eigene Indizes zuerst: Unter allen Aktien- und Krypto-Listen fand sie niemand.
+  function listenFeld() {
+    const o = ([w, t]) => `<option value="${esc(w)}"${wahl.liste === w ? ' selected' : ''}>${esc(t)}</option>`, zeile = i => o([i.id, `${i.name} – ${i.anzahl}`]);
+    const gruppe = (titel, z) => (z.length ? `<optgroup label="${titel}">${z.map(zeile).join('')}</optgroup>` : '');
+    return `<label class="field"><span>Was testen</span><select data-mt="liste">${o([EIGENE, 'Einzelne Aktien, unten suchen'])}${gruppe('Deine Indizes', indizes.filter(i => i.stufe === 5))}${gruppe('Aktien', indizes.filter(i => i.stufe < 4))}${gruppe('Krypto', indizes.filter(i => i.stufe === 4))}</select></label>`;
+  }
   const tageErlaubt = () => TAGE.filter(x => !wahl.takt.endsWith('h') || +x[0] <= 182);
   const zahlAktien = () => (wahl.liste === EIGENE ? wahl.werte.length : indizes.find(i => i.id === wahl.liste)?.anzahl || 0);
   function formular() {
     const n = zahlAktien();
     return `<div class="ma-felder">
-        ${feld('liste', 'Was testen', [[EIGENE, 'Einzelne Aktien, unten suchen'], ...indizes.map(i => [i.id, `${i.name} – ${i.anzahl}`])])}
+        ${listenFeld()}
         <label class="field" style="position:relative"><span>Aktie dazunehmen</span><input id="mtSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="mtTreffer" class="li-treffer"></div></label>
         ${feld('tage', 'Auf welcher Zeitspanne prüfen', tageErlaubt())}
         ${feld('takt', 'Takt', TAKTE)}
@@ -183,14 +189,15 @@
     if (holt && !immer) return;
     holt = true;
     try {
-      if (offen && !indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
+      const frisch = offen && !indizes.length;   // die Auswahl war bis eben leer: auch dann neu zeichnen, wenn sie gerade offen ist
+      if (frisch) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
       if (offen && wahl.liste !== EIGENE && !indizes.some(i => i.id === wahl.liste)) wahl.liste = EIGENE;   // gelöscht
       st = await api.get(`/api/massentest/stand?beginn=${gezeigt}`);
       if (st.lauf) inVerlauf(st.lauf);
       if (!offen) return;
       // Nicht neu zeichnen, während jemand tippt oder eine Auswahl offen hat; die Liste darunter geht weiter
       const f = ziel().contains(document.activeElement) && document.activeElement.closest('select, input');
-      if (!f) zeichnen(); else if (f.id === 'mtFilter') listeNeu();
+      if (!f || frisch && f.dataset.mt) zeichnen(); else if (f.id === 'mtFilter') listeNeu();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
     finally { holt = false; }
   }
