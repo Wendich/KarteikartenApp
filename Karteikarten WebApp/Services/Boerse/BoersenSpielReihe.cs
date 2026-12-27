@@ -85,6 +85,7 @@ public sealed partial class BoersenSpiel
     /// </summary>
     internal (string Name, List<(string Symbol, string Name)> Werte) IndexLesen(string id)
     {
+        if (WeitererIndex(id) is { } weiterer) return weiterer;
         using var raum = scopes.CreateScope();
         var umgebung = raum.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
         var pfad = Path.Combine(umgebung.WebRootPath, "boerse", "spiel", "indizes.json");
@@ -110,7 +111,7 @@ public sealed partial class BoersenSpiel
     }
 
     /// <summary>Welche Indizes es gibt – für die Auswahl in der Oberfläche.</summary>
-    public object ReihenIndizes()
+    public object ReihenIndizes(string nutzer)
     {
         using var raum = scopes.CreateScope();
         var umgebung = raum.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
@@ -123,7 +124,7 @@ public sealed partial class BoersenSpiel
             name = i.GetProperty("name").GetString(),
             stufe = i.GetProperty("stufe").GetInt32(),
             anzahl = i.GetProperty("werte").GetArrayLength(),
-        }).OrderBy(x => x.stufe).ThenBy(x => x.name).ToArray();
+        }).Concat(WeitereIndizes(nutzer).Select(i => new { id = (string?)i.Id, name = (string?)i.Name, stufe = i.Stufe, anzahl = i.Anzahl })).OrderBy(x => x.stufe).ThenBy(x => x.name).ToArray();
         return new { indizes = aus, stand = doc.RootElement.GetProperty("stand").GetString() };
     }
 

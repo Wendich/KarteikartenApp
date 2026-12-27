@@ -90,6 +90,7 @@ internal static class BoersenTief
     public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon", Action<JsonNode>? teil = null)
     {
         BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
+        platz = PlatzNehmen(platz);
         try
         {
             var auftrag = new JsonObject
@@ -98,9 +99,9 @@ internal static class BoersenTief
                 ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
             };
             return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
-                platz >= 0 && platz < MarathonPlaetze.Length ? MarathonPlaetze[platz] : null, teil);
+                platz >= 0 ? MarathonPlaetze[platz] : null, teil);
         }
-        finally { BoersenFortschritt.Fertig(balken); }
+        finally { PlatzFrei(platz); BoersenFortschritt.Fertig(balken); }
     }
 
     /// <summary>Kerne je Rechnung im Marathon und Kerne von CPU 1, die der Website bleiben.</summary>
@@ -114,6 +115,25 @@ internal static class BoersenTief
     /// Rechnung Strecken hat, die nur ein Kern abarbeiten kann.</para>
     /// </summary>
     public static readonly string[] MarathonPlaetze = PlaetzeBauen();
+
+    private static readonly int[] Belegt = new int[MarathonPlaetze.Length];
+
+    /// <summary>
+    /// Marathon und Live können zugleich laufen und wünschen sich dieselben Plätze. Ist der gewünschte besetzt, gibt es den nächsten freien; sind alle
+    /// besetzt, den mit den wenigsten Rechnungen. Dort teilt Linux die Kerne gerecht auf.
+    /// </summary>
+    private static int PlatzNehmen(int wunsch)
+    {
+        if (wunsch < 0 || wunsch >= Belegt.Length) return -1;
+        lock (Belegt)
+        {
+            var platz = Enumerable.Range(0, Belegt.Length).OrderBy(i => Belegt[i]).ThenBy(i => Math.Abs(i - wunsch)).First();
+            Belegt[platz]++;
+            return platz;
+        }
+    }
+
+    private static void PlatzFrei(int platz) { if (platz >= 0) lock (Belegt) Belegt[platz]--; }
 
     private static string[] PlaetzeBauen()
     {

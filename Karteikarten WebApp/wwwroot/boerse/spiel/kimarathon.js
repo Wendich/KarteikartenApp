@@ -74,7 +74,7 @@
     // Nur Listen, aus denen die KI gelernt hat (Listen in KiTraining.cs)
     try {
       const da = ['dax', 'mdax', 'tecdax', 'sdax', 'sp500', 'ndx', 'stoxx600'];
-      for (const i of (await api.get('/api/agent/reihe/indizes')).indizes.filter(x => da.includes(x.id))) $('#kmAktien').add(new Option(`${i.name} (${i.anzahl})`, i.id));
+      for (const i of (await api.get('/api/agent/reihe/indizes')).indizes.filter(x => da.includes(x.id) || x.id.startsWith('eigen-'))) $('#kmAktien').add(new Option(`${i.name} (${i.anzahl})`, i.id));
     } catch { /* dann bleibt „Alle“ */ }
   };
 })();

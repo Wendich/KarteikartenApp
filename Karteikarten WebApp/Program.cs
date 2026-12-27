@@ -1759,7 +1759,11 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // ── Massenabfertigung: ein ganzer Index durch die Automatik (BoersenSpielReihe.cs) ──
     // Starten kehrt sofort zurück, gerechnet wird im Hintergrund; die Oberfläche holt den Stand.
     boerse.MapGet("/agent/reihe/indizes", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, _ => Task.FromResult<object?>(s.ReihenIndizes())));
+        BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReihenIndizes(n))));
+    // Krypto-Päckchen und selbst zusammengestellte Indizes (BoersenIndizes.cs)
+    boerse.MapGet("/indizes/eigene", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, n => Task.FromResult<object?>(s.EigeneIndizes(n))));
+    boerse.MapPost("/indizes/speichern", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => s.IndexSpeichern(n, await BoerseDaten(c))));
+    boerse.MapPost("/indizes/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => s.IndexLoeschen(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/reihe/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => s.ReiheStarten(n, await BoerseDaten(c))));
     boerse.MapGet("/agent/reihe/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

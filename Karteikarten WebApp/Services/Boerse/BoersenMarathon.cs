@@ -372,7 +372,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var langZeilen = ganz.Where(x => x.Versuch == "lang").ToArray();
         return new
         {
-            jetzt = Jetzt,
+            jetzt = Jetzt, mindestens = BoersenMeister.Mindestens,
             fremd = lauf is { Aktiv: true } && meiner is null,
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
                 meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Duelle, meiner.KiMix,

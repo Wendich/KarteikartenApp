@@ -1,0 +1,447 @@
+{
+ "stand": "2026-12-27",
+ "indizes": [
+  {
+   "id": "krypto-1",
+   "name": "Krypto Platz 1 bis 10",
+   "stufe": 4,
+   "werte": [
+    [
+     "BTC-EUR",
+     "Bitcoin"
+    ],
+    [
+     "ETH-EUR",
+     "Ethereum"
+    ],
+    [
+     "BNB-EUR",
+     "BNB"
+    ],
+    [
+     "XRP-EUR",
+     "XRP"
+    ],
+    [
+     "SOL-EUR",
+     "Solana"
+    ],
+    [
+     "TRX-EUR",
+     "TRON"
+    ],
+    [
+     "ZEC-EUR",
+     "Zcash"
+    ],
+    [
+     "DOGE-EUR",
+     "Dogecoin"
+    ],
+    [
+     "XMR-EUR",
+     "Monero"
+    ],
+    [
+     "LINK-EUR",
+     "Chainlink"
+    ]
+   ]
+  },
+  {
+   "id": "krypto-2",
+   "name": "Krypto Platz 11 bis 20",
+   "stufe": 4,
+   "werte": [
+    [
+     "ADA-EUR",
+     "Cardano"
+    ],
+    [
+     "XLM-EUR",
+     "Stellar"
+    ],
+    [
+     "BCH-EUR",
+     "Bitcoin Cash"
+    ],
+    [
+     "LTC-EUR",
+     "Litecoin"
+    ],
+    [
+     "UNI7083-EUR",
+     "Uniswap"
+    ],
+    [
+     "AVAX-EUR",
+     "Avalanche"
+    ],
+    [
+     "HBAR-EUR",
+     "Hedera"
+    ],
+    [
+     "SHIB-EUR",
+     "Shiba Inu"
+    ],
+    [
+     "CRO-EUR",
+     "Cronos"
+    ],
+    [
+     "QNT-EUR",
+     "Quant"
+    ]
+   ]
+  },
+  {
+   "id": "krypto-3",
+   "name": "Krypto Platz 21 bis 30",
+   "stufe": 4,
+   "werte": [
+    [
+     "AAVE-EUR",
+     "Aave"
+    ],
+    [
+     "ALGO-EUR",
+     "Algorand"
+    ],
+    [
+     "DOT-EUR",
+     "Polkadot"
+    ],
+    [
+     "ICP-EUR",
+     "Internet Computer"
+    ],
+    [
+     "ETC-EUR",
+     "Ethereum Classic"
+    ],
+    [
+     "XDC-EUR",
+     "XDC Network"
+    ],
+    [
+     "CAKE-EUR",
+     "PancakeSwap"
+    ],
+    [
+     "BDX-EUR",
+     "Beldex"
+    ],
+    [
+     "ATOM-EUR",
+     "Cosmos Hub"
+    ],
+    [
+     "DASH-EUR",
+     "Dash"
+    ]
+   ]
+  },
+  {
+   "id": "krypto-4",
+   "name": "Krypto Platz 31 bis 40",
+   "stufe": 4,
+   "werte": [
+    [
+     "FIL-EUR",
+     "Filecoin"
+    ],
+    [
+     "VET-EUR",
+     "VeChain"
+    ],
+    [
+     "RAY-EUR",
+     "Raydium"
+    ],
+    [
+     "STX4847-EUR",
+     "Stacks"
+    ],
+    [
+     "BSV-EUR",
+     "Bitcoin SV"
+    ],
+    [
+     "CRV-EUR",
+     "Curve DAO"
+    ],
+    [
+     "XTZ-EUR",
+     "Tezos"
+    ],
+    [
+     "BEAM-EUR",
+     "Beam"
+    ],
+    [
+     "LUNC-EUR",
+     "Terra Luna Classic"
+    ],
+    [
+     "FET-EUR",
+     "Artificial Superintelligence Alliance"
+    ]
+   ]
+  },
+  {
+   "id": "krypto-5",
+   "name": "Krypto Platz 41 bis 50",
+   "stufe": 4,
+   "werte": [
+    [
+     "GNO-EUR",
+     "Gnosis"
+    ],
+    [
+     "RUNE-EUR",
+     "THORChain"
+    ],
+    [
+     "GRT6719-EUR",
+     "The Graph"
+    ],
+    [
+     "AR-EUR",
+     "Arweave"
+    ],
+    [
+     "DCR-EUR",
+     "Decred"
+    ],
+    [
+     "IOTA-EUR",
+     "IOTA"
+    ],
+    [
+     "THETA-EUR",
+     "Theta Network"
+    ],
+    [
+     "TWT-EUR",
+     "Trust Wallet"
+    ],
+    [
+     "BAT-EUR",
+     "Basic Attention"
+    ],
+    [
+     "QRL-EUR",
+     "Quantum Resistant Ledger"
+    ]
+   ]
+  },
+  {
+   "id": "krypto-alle",
+   "name": "Krypto, alle 50",
+   "stufe": 4,
+   "werte": [
+    [
+     "BTC-EUR",
+     "Bitcoin"
+    ],
+    [
+     "ETH-EUR",
+     "Ethereum"
+    ],
+    [
+     "BNB-EUR",
+     "BNB"
+    ],
+    [
+     "XRP-EUR",
+     "XRP"
+    ],
+    [
+     "SOL-EUR",
+     "Solana"
+    ],
+    [
+     "TRX-EUR",
+     "TRON"
+    ],
+    [
+     "ZEC-EUR",
+     "Zcash"
+    ],
+    [
+     "DOGE-EUR",
+     "Dogecoin"
+    ],
+    [
+     "XMR-EUR",
+     "Monero"
+    ],
+    [
+     "LINK-EUR",
+     "Chainlink"
+    ],
+    [
+     "ADA-EUR",
+     "Cardano"
+    ],
+    [
+     "XLM-EUR",
+     "Stellar"
+    ],
+    [
+     "BCH-EUR",
+     "Bitcoin Cash"
+    ],
+    [
+     "LTC-EUR",
+     "Litecoin"
+    ],
+    [
+     "UNI7083-EUR",
+     "Uniswap"
+    ],
+    [
+     "AVAX-EUR",
+     "Avalanche"
+    ],
+    [
+     "HBAR-EUR",
+     "Hedera"
+    ],
+    [
+     "SHIB-EUR",
+     "Shiba Inu"
+    ],
+    [
+     "CRO-EUR",
+     "Cronos"
+    ],
+    [
+     "QNT-EUR",
+     "Quant"
+    ],
+    [
+     "AAVE-EUR",
+     "Aave"
+    ],
+    [
+     "ALGO-EUR",
+     "Algorand"
+    ],
+    [
+     "DOT-EUR",
+     "Polkadot"
+    ],
+    [
+     "ICP-EUR",
+     "Internet Computer"
+    ],
+    [
+     "ETC-EUR",
+     "Ethereum Classic"
+    ],
+    [
+     "XDC-EUR",
+     "XDC Network"
+    ],
+    [
+     "CAKE-EUR",
+     "PancakeSwap"
+    ],
+    [
+     "BDX-EUR",
+     "Beldex"
+    ],
+    [
+     "ATOM-EUR",
+     "Cosmos Hub"
+    ],
+    [
+     "DASH-EUR",
+     "Dash"
+    ],
+    [
+     "FIL-EUR",
+     "Filecoin"
+    ],
+    [
+     "VET-EUR",
+     "VeChain"
+    ],
+    [
+     "RAY-EUR",
+     "Raydium"
+    ],
+    [
+     "STX4847-EUR",
+     "Stacks"
+    ],
+    [
+     "BSV-EUR",
+     "Bitcoin SV"
+    ],
+    [
+     "CRV-EUR",
+     "Curve DAO"
+    ],
+    [
+     "XTZ-EUR",
+     "Tezos"
+    ],
+    [
+     "BEAM-EUR",
+     "Beam"
+    ],
+    [
+     "LUNC-EUR",
+     "Terra Luna Classic"
+    ],
+    [
+     "FET-EUR",
+     "Artificial Superintelligence Alliance"
+    ],
+    [
+     "GNO-EUR",
+     "Gnosis"
+    ],
+    [
+     "RUNE-EUR",
+     "THORChain"
+    ],
+    [
+     "GRT6719-EUR",
+     "The Graph"
+    ],
+    [
+     "AR-EUR",
+     "Arweave"
+    ],
+    [
+     "DCR-EUR",
+     "Decred"
+    ],
+    [
+     "IOTA-EUR",
+     "IOTA"
+    ],
+    [
+     "THETA-EUR",
+     "Theta Network"
+    ],
+    [
+     "TWT-EUR",
+     "Trust Wallet"
+    ],
+    [
+     "BAT-EUR",
+     "Basic Attention"
+    ],
+    [
+     "QRL-EUR",
+     "Quantum Resistant Ledger"
+    ]
+   ]
+  }
+ ]
+}

@@ -44,7 +44,7 @@
 
   function auswahlBlock() {
     if (!indizes.length) return '<p class="muted">Die Liste der Indizes ließ sich nicht laden.</p>';
-    const gruppen = [[1, 'Die großen'], [2, 'Weitere'], [3, 'Noch mehr']];
+    const gruppen = [[1, 'Die großen'], [2, 'Weitere'], [3, 'Noch mehr'], [4, 'Krypto'], [5, 'Eigene']];
     return `<div class="row2">
       <label class="field"><span>Index</span>
         <select id="reIndex">
@@ -55,7 +55,7 @@
               `<option value="${esc(x.id)}" data-n="${x.anzahl}"${x.id === 'dax' ? ' selected' : ''}
                 >${esc(x.name)} – ${x.anzahl} Werte</option>`).join('')}</optgroup>`;
           }).join('')}
-        </select></label>
+        </select>${window.eigeneIndizes.knopf()}</label>
       <label class="field"><span>Höchstens so viele Wertpapiere</span>
         <input id="reMax" type="number" min="1" max="600" step="1" value="40">
         <small class="muted" id="reSchaetzung"></small></label>
@@ -480,4 +480,5 @@
 
   // Von training.js aufgerufen, sobald der Reiter gezeichnet ist.
   window.reiheAufbauen = aufbauen;
+  window.eigeneIndizes.beiAenderung(() => { indizes = []; if ($('#reIndex')) aufbauen(); });
 })();

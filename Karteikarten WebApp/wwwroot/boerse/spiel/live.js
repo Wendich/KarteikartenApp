@@ -69,6 +69,17 @@
   const feld = (id, titel, werte) => `<label class="field"><span>${titel}</span><select data-li="${id}">${werte.map(([w, t]) =>
     `<option value="${esc(w)}"${String(wahl[id]) === String(w) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 
+  /// Krypto und eigene Indizes mit höchstens 30 Werten: zu klein für einen gemeinsamen Meister, deshalb bekommt jeder Wert seinen eigenen.
+  const kleine = () => (kann('eigeneindizes') ? indizes.filter(i => i.stufe >= 4 && i.anzahl <= 30 && i.anzahl < (st?.mindestens || 80)) : []);
+  async function kleineWaehlen(id) {
+    try {
+      const d = await window.eigeneIndizes.holen(), i = [...d.krypto, ...d.eigene].find(x => x.id === id);
+      if (!i) throw new Error('Diesen Index gibt es nicht mehr');
+      window.liveAktien(i.werte.map(([symbol, name]) => ({ symbol, name })), null, 0, null, null, i.name);
+    } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); zeichnen(); }
+  }
+  window.eigeneIndizes.beiAenderung(() => { indizes = []; if (offen) holen(); });
+
   /// Die gewählte Aktie und alle, die schon einen Meister haben
   const aktienWahl = () => {
     const a = new Map((st.aktien || []).map(x => [x.liste, x.listenName]));
@@ -112,7 +123,8 @@
         ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
         Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
         ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
-      <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`])])}
+      <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`]), ...kleine().map(i => ['klein:' + i.id, `${i.name} – ${i.anzahl}, jede für sich`])])}
+        ${window.eigeneIndizes.knopf()}
         ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
         ${feld('takt', 'Takt', istAktie() ? window.bhTakt.liste().filter(x => aktieBis(x[0])) : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ...window.bhTakt.liste()])}
         ${kann('livezeit') ? feld('zeit', 'Zeitspanne', zeitWahl()) : ''}
@@ -288,6 +300,7 @@
     });
     if ($('#liPaket')) $('#liPaket').onclick = () => { const p = paket(zeilen); if (p) pruefen(p.a, p.papiere, p.zeit); };
     ziel().querySelectorAll('[data-li]').forEach(s => s.onchange = () => {
+      if (s.dataset.li === 'liste' && s.value.startsWith('klein:')) { s.blur(); kleineWaehlen(s.value.slice(6)); return; }
       wahl[s.dataset.li] = s.value;
       merken();
       if (s.dataset.li === 'zeit' || s.dataset.li === 'takt') { if (s.dataset.li === 'takt' || wahl.zeit === 'monate') zeitAnpassen(); merken(); s.blur(); zeichnen(); holen(); }
@@ -348,9 +361,9 @@
   /// Mit ergebnis (aus dem Verlauf der beiden Trainer) tritt dessen Einstellung beim nächsten Start als erster Herausforderer an.
   window.liveAktie = (symbol, name, takt, jahre, ergebnis, woher) => window.liveAktien([{ symbol, name }], takt, jahre, ergebnis ? [ergebnis] : null, woher);
   /// Mehrere Aktien in einem Lauf, jede mit eigenem Meister. Geordnet wie auf dem Server (BoersenMeister.Aktien), sonst fände die Seite die Gruppe nicht.
-  window.liveAktien = (papiere, takt, jahre, ergebnis, woher) => {
+  window.liveAktien = (papiere, takt, jahre, ergebnis, woher, titel) => {
     const namen = Object.fromEntries(papiere.map(x => [x.symbol, x.name || x.symbol])), kuerzel = Object.keys(namen).sort(), liste = 'aktie:' + kuerzel.join(',');
-    const name = kuerzel.length <= 3 ? kuerzel.map(s => namen[s]).join(', ') : `${namen[kuerzel[0]]}, ${namen[kuerzel[1]]} und ${kuerzel.length - 2} weitere`;
+    const name = titel || (kuerzel.length <= 3 ? kuerzel.map(s => namen[s]).join(', ') : `${namen[kuerzel[0]]}, ${namen[kuerzel[1]]} und ${kuerzel.length - 2} weitere`);
     const wunsch = [takt, +jahre === 8 ? '' : spanne(jahre)];   // 8 Jahre sind dort die Vorgabe
     if (takt) Object.assign(wahl, { takt, zeit: wunsch[1] });
     wahl.ergebnis = ergebnis ? { liste, werte: ergebnis, woher } : null;
@@ -363,9 +376,11 @@
       : 'Prüf die Einstellungen und drück auf „Live starten“.', 'ok');
   };
   /// Aktien, Takt, Zeitspanne und Stärke eines Marathons. Handel und Raster nicht: Die sucht der Live-Modus selbst.
-  window.liveWie = l => {
+  window.liveWie = async l => {
+    if (!indizes.length) try { indizes = (await api.get('/api/agent/reihe/indizes')).indizes || []; } catch { /* dann ohne */ }
     const n = l.kauf + l.tief;
     Object.assign(wahl, { takt: l.takt, zeit: spanne(l.jahre), instanzen: n >= 20 ? '20' : n >= 10 ? '10' : '4' });
+    if (kleine().some(i => i.id === l.liste)) { kleineWaehlen(l.liste); return; }
     waehlen(l.liste, l.listenName); setView('live'); window.scrollTo(0, 0);
   };
 

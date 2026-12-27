@@ -1218,6 +1218,12 @@ deployen, dann mergen.
   (die KI-Erwartung ersetzt die Schwankung im Kursbild) × Bremse (aus, klein, kein, raus ab 1,3facher Unruhe). Dazu die KI allein (`KiTeilnehmerAsync`) und die
   Auswahl „nur ruhige Aktien“, die ohne neue Rechnung aus `KiLage` kommt. Zeilen heißen `ki-0-klein` usw., Tabelle `KiTafel` in BoersenMarathon.cs. Gewertet wird nur,
   wenn der Prüfteil ab 2024 beginnt, und nur die neueste Fassung des Meisters. Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
+- **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
+  erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
+  `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.
+  Andere Aktien in einem eigenen Index ergeben eine neue Kennung, die alte bleibt lesbar (`Weg`), damit ein laufender Marathon nicht durcheinanderkommt. Live braucht für
+  einen gemeinsamen Meister 80 Werte; Listen bis 30 laufen dort als Gruppe, jeder Wert mit eigenem Meister.
+- **Plätze teilen**: Marathon und Live nehmen ihre Plätze über `BoersenTief.PlatzNehmen`: erst freie, sonst den mit den wenigsten Rechnungen.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
 - **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
   (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.

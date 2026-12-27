@@ -527,3 +527,11 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 
 .as-ki { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; cursor: pointer; }
 .as-ki input { margin-top: 4px; }
+.eigen-index { width: 620px; }
+.eigen-index h2 { margin: 0 0 8px; }
+.eigen-index .field { margin-top: 12px; }
+.ei-zeile { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ei-zeile > div { flex: 1; min-width: 0; }
+.ei-treffer, .ei-werte > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ei-werte { margin-top: 14px; }
+.ei-werte > div { max-height: 30vh; overflow: auto; }

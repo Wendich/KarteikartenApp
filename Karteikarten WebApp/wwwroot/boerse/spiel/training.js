@@ -540,7 +540,7 @@
           <label class="field"><span>Aus welcher Liste?</span>
             <select id="trZufallListe"><option value="dax">DAX 40</option></select></label>
         </div>
-        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button></div>
+        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button>${window.eigeneIndizes.knopf()}</div>
         <small class="hint">Jede gezogene Aktie bekommt ein eigenes Training mit den Einstellungen von oben. Deine Auswahl in Feld 1
           bleibt, wie sie ist.</small>
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
@@ -1294,7 +1294,10 @@
     if (!indexListen) {
       const r = await fetch('indizes.json', { credentials: 'same-origin' });
       if (!r.ok) throw new Error('Die Aktienlisten sind gerade nicht erreichbar');
-      indexListen = (await r.json()).indizes;
+      const gross = (await r.json()).indizes;
+      const dazu = await window.eigeneIndizes.holen().catch(() => ({ krypto: [], eigene: [] }));
+      // Krypto und eigene stehen zur Wahl, zählen aber nicht zu „Alle Listen zusammen“
+      indexListen = [...dazu.eigene, ...dazu.krypto].map(i => ({ ...i, extra: true })).concat(gross);
     }
     return indexListen;
   }
@@ -1309,6 +1312,7 @@
       wahl.value = gemerkt === 'alle' || alle.some(i => i.id === gemerkt) ? gemerkt : 'dax';
     } catch { /* bleibt beim DAX; der Knopf meldet den Fehler */ }
   }
+  window.eigeneIndizes.beiAenderung(() => { indexListen = null; if ($('#trZufallListe')) zufallListen(); });
   async function zufallAnstellen() {
     const knopf = $('#trZufall'), id = $('#trZufallListe').value;
     const zahl = Math.min(50, Math.max(1, Math.round(parseNum($('#trZufallZahl').value) || 1)));
@@ -1317,7 +1321,7 @@
     try {
       const alle = await indizesHolen();
       // Manche Aktie steht in mehreren Listen: je Kürzel nur einmal in den Topf.
-      const topf = [...new Map(alle.filter(i => id === 'alle' || i.id === id).flatMap(i => i.werte)).entries()];
+      const topf = [...new Map(alle.filter(i => id === 'alle' ? !i.extra : i.id === id).flatMap(i => i.werte)).entries()];
       for (let i = topf.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [topf[i], topf[j]] = [topf[j], topf[i]]; }
       const gezogen = topf.slice(0, zahl), vorher = T.papiere;
       let drin = 0;

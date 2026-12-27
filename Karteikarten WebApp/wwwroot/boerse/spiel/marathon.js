@@ -31,7 +31,7 @@ window.bhTakt = (() => {
   const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', duelle: '1', kimix: '0' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
   // Bis zum 27.12.2026 hieß „Voll“ hier „2-2“ (wenige große Rechnungen). Gemerkt lief das unbemerkt mit 4 statt 20 Instanzen weiter.
-  if (!['8-12', '4-6', '20-0', '0-20'].includes(wahl.staerke)) wahl.staerke = '8-12';
+  if (!['8-12', '4-6', '20-0', '0-20', '10-0', '0-10'].includes(wahl.staerke)) wahl.staerke = '8-12';
 
   function tacho() {
     const l = st.lauf, an = l?.aktiv, rest = an ? (l.pausiert ? l.rest : l.ende - st.jetzt) : 0;
@@ -45,6 +45,10 @@ window.bhTakt = (() => {
   const feld = (id, titel, werte) => `<label class="field"><span>${titel}</span><select data-ma="${id}">${werte.map(([w, t]) =>
     `<option value="${esc(w)}"${String(wahl[id]) === String(w) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 
+  /// Zu wenige Aktien für die Duelle
+  const kleineListe = () => { const i = indizes.find(x => x.id === wahl.liste); return !!i && !!st?.mindestens && i.anzahl < st.mindestens; };
+  window.eigeneIndizes.beiAenderung(() => { indizes = []; if (offen) holen(); });
+
   const LAENGE = { kurz: 'kurz', beides: 'kurz und lang', lang: 'lang' };
   const felder = mitDauer => `<div class="ma-felder">
         ${mitDauer ? feld('stunden', 'Dauer', [['1', '1 Stunde'], ['3', '3 Stunden'], ['5', '5 Stunden'], ['8', '8 Stunden'], ['12', '12 Stunden'], ['24', '24 Stunden']]) : ''}
@@ -56,7 +60,10 @@ window.bhTakt = (() => {
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
         ${kann('live') ? feld('duelle', 'Dazulernen', [['1', 'Meister gegen Herausforderer (halbe Kraft)'], ['0', 'Aus']]) : ''}
         ${kann('kimix') ? feld('kimix', 'KI', [['0', 'Aus'], ['1', 'In allen Kombinationen prüfen']]) : ''}
-        ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)']])}</div>
+        ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)'],
+          ...(kann('halbeplaetze') ? [['10-0', 'Nur Kauftraining, halb (10 zugleich)'], ['0-10', 'Nur Tiefentraining, halb (10 zugleich)']] : [])])}</div>
+      <div class="btns" style="justify-content:center">${window.eigeneIndizes.knopf()}</div>
+      ${kleineListe() && wahl.duelle === '1' ? `<p class="muted" style="text-align:center">„Meister gegen Herausforderer“ braucht mindestens ${st.mindestens} Aktien und bleibt bei dieser Liste aus.</p>` : ''}
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.
         ${kann('kimix') && wahl.kimix === '1' ? `Mit KI wird jede Aktie achtmal gerechnet, immer mit demselben Seed: mit und ohne KI-Schätzung als Wissen, dazu vier Arten, bei Unruhe zu bremsen.
@@ -192,7 +199,7 @@ window.bhTakt = (() => {
     ziel().innerHTML = `<div class="panel ma">${tacho()}${kopf()}</div>${auswertung()}${verlauf()}`;
     ziel().querySelectorAll('[data-ma]').forEach(s => s.onchange = () => {
       wahl[s.dataset.ma] = s.value;
-      const neu = s.dataset.ma === 'takt' || s.dataset.ma === 'kimix';
+      const neu = s.dataset.ma === 'takt' || s.dataset.ma === 'kimix' || s.dataset.ma === 'liste' || s.dataset.ma === 'duelle';
       if (neu && wahl.jahre !== '0' && !window.bhTakt.spannen(wahl.takt).includes(wahl.jahre)) wahl.jahre = '0';   // die Spanne passt nicht zum neuen Takt
       try { localStorage.setItem('bh-marathon', JSON.stringify(wahl)); } catch { /* voll */ }
       if (neu) { s.blur(); zeichnen(); }
@@ -219,7 +226,7 @@ window.bhTakt = (() => {
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     const auswahl = () => {
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
-      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: +wahl.duelle, kiMix: +wahl.kimix };
+      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: kleineListe() ? 0 : +wahl.duelle, kiMix: +wahl.kimix };
     };
     if ($('#maLive')) $('#maLive').onclick = () => window.liveWie(st.lauf);
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
@@ -247,6 +254,7 @@ window.bhTakt = (() => {
     holt = true;
     try {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
+      if (wahl.liste.startsWith('eigen-') && !indizes.some(i => i.id === wahl.liste)) wahl.liste = 'alle';   // gelöscht oder geändert
       st = await api.get(`/api/marathon/stand?ordnung=${ordnung}&bereich=${bereich}`);
       // Nicht neu zeichnen, während jemand eine Auswahlliste offen hat
       if (offen && !ziel().contains(document.activeElement?.closest('select'))) zeichnen();
