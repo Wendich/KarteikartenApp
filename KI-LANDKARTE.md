@@ -1162,9 +1162,10 @@ deployen, dann mergen.
   (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
-  einem Neustart weiter. Eine Arena je Nutzer und Takt, Stand in `marathon/meister.json`. Ein Herausforderer ändert 1–2 Stellschrauben
+  einem Neustart weiter. Eine Arena je Nutzer, Takt und Aktienliste (jeder Index ab 25 Aktien hat
+  einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Ein Herausforderer ändert 1–2 Stellschrauben
   (Liste `Schrauben`), beide rechnen dieselbe Aktie mit demselben Seed (Auftrag `duell` in `BoersenTief`). Vorkampf 20 Aktien, Endkampf 60/100/150
-  andere; Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf
+  andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf
   jeder zweiten Instanz an derselben Arena mit. Der Grundstock ist keine Stellschraube: Er zöge jedes Ergebnis zum Halten hin.
 - **Marathon** (`BoersenMarathon.cs`, `marathon.js`, Können `marathon`, Reiter „Marathon“): rechnet Stunden lang Aktie um Aktie in der
   Automatik, bis zu 20 kleine Rechnungen zugleich (voll: 8 Kauf auf CPU 1, 12 Tief auf CPU 2; je 4 Kerne, 16 Kerne von CPU 1 bleiben der

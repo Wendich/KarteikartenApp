@@ -121,6 +121,9 @@ public static partial class BoersenKurse
         }
         if (antwort.StatusCode == HttpStatusCode.NotFound)
             throw new ArgumentException("Wertpapier nicht gefunden");
+        // Etwa ein Zeitraum vor dem Börsengang. Das ist kein Ausfall, ein neuer Versuch hilft nicht.
+        if (antwort.StatusCode == HttpStatusCode.BadRequest)
+            throw new ArgumentException("Für diesen Zeitraum gibt es keine Kurse");
         if (!antwort.IsSuccessStatusCode)
             throw new InvalidOperationException("Kursdienst nicht erreichbar");
         _pauseStufe = 0;

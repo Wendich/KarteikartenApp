@@ -7,11 +7,41 @@
   const klasse = x => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
   const dauer = s => { s = Math.max(0, Math.round(s)); return s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
   let st = null, uhr = null, offen = false, holt = false, indizes = [];
-  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20' };
+  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', name: '' };
+  const istAktie = () => wahl.liste.startsWith('aktie:');
+  let suchNr = 0, suchUhr = null;
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-live') || '{}')); } catch { /* Vorgaben */ }
 
   const feld = (id, titel, werte) => `<label class="field"><span>${titel}</span><select data-li="${id}">${werte.map(([w, t]) =>
     `<option value="${esc(w)}"${String(wahl[id]) === String(w) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+
+  /// Die gewählte Aktie und alle, die schon einen Meister haben
+  const aktienWahl = () => {
+    const a = new Map((st.aktien || []).map(x => [x.liste, x.listenName]));
+    if (istAktie() && !a.has(wahl.liste)) a.set(wahl.liste, wahl.name || wahl.liste.slice(6));
+    return [...a].map(([id, n]) => [id, `Aktie: ${n}`]);
+  };
+  function waehlen(liste, name) {
+    Object.assign(wahl, { liste, name: name || '' });
+    if (istAktie() && !['1d', '2d'].includes(wahl.takt)) wahl.takt = '1d';
+    try { localStorage.setItem('bh-live', JSON.stringify(wahl)); } catch { /* voll */ }
+    document.activeElement?.blur?.();
+    if (st) zeichnen();
+    holen();
+  }
+  function suchen(q) {
+    clearTimeout(suchUhr);
+    const nr = ++suchNr, z = $('#liTreffer');
+    if (q.trim().length < 2) { z.innerHTML = ''; return; }
+    suchUhr = setTimeout(async () => {
+      try {
+        const r = await api.get('/api/search?q=' + encodeURIComponent(q.trim()));
+        if (nr !== suchNr || !$('#liTreffer')) return;
+        $('#liTreffer').innerHTML = (Array.isArray(r) ? r : r.items || r.results || []).slice(0, 8).map(x => `<button type="button" data-li-aktie="${esc(x.symbol)}" data-n="${esc(x.name || x.symbol)}">${esc(x.name || x.symbol)} <small class="muted">${esc(x.symbol)}</small></button>`).join('') || '<small class="muted">Nichts gefunden</small>';
+        $('#liTreffer').querySelectorAll('[data-li-aktie]').forEach(b => b.onclick = () => waehlen('aktie:' + b.dataset.liAktie, b.dataset.n));
+      } catch (e) { if (nr === suchNr && $('#liTreffer')) $('#liTreffer').innerHTML = `<small class="neg">${esc(e.message)}</small>`; }
+    }, 250);
+  }
 
   function kopf() {
     const l = st.lauf;
@@ -19,15 +49,19 @@
         <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)} · ${l.instanzen} Instanzen</span></div>
       ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
       <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button></div></div>`;
+    const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
     const nebenbei = st.arenen.some(a => a.laufend.length);
     return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
-      <p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
-        ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.</p>
-      <div class="ma-felder">${feld('liste', 'Aktien', [['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= 80).map(i => [i.id, `${i.name} – ${i.anzahl}`])])}
-        ${feld('takt', 'Takt', [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
+      ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
+        ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
+        Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
+        ${istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien ihre letzten 16 Halbjahre an. Das neueste bleibt nur zur Kontrolle.' : ''}</p>
+      <div class="ma-felder">${feld('liste', 'Aktien', [...aktienWahl(), ['alle', 'Alle Indizes gemischt'], ...indizes.filter(i => i.anzahl >= (st.mindestens || 80)).map(i => [i.id, `${i.name} – ${i.anzahl}${(st.listen || []).includes(i.id) ? ' ✓' : ''}`])])}
+        ${kann('liveindex') ? `<label class="field" style="position:relative"><span>Oder eine einzelne Aktie</span><input id="liSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="liTreffer" class="li-treffer"></div></label>` : ''}
+        ${feld('takt', 'Takt', istAktie() ? [['1d', '1 Tag'], ['2d', '2 Tage']] : [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
         ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}</div>
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
-        ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Von vorn beginnen</button>' : ''}</div>
+        ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
   }
 
@@ -36,43 +70,86 @@
 
   function arena(a) {
     const d = a.duell, m = a.abstand;
-    // Wie weit der Vorsprung auf dem Weg zum Titel ist: 100 % heißt, er ist dreimal so groß wie seine Unsicherheit.
-    const weg = d && d.endkampf && d.fehler > 0 ? Math.max(0, Math.min(100, 100 * d.vorsprung / (st.grenze * d.fehler))) : 0;
-    return `<div class="panel"><div class="panel-head"><h2>Bester Rechenstrang – ${esc(a.taktName)}</h2>
+    const k = a.kontrolle;
+    // Wie weit der Vorsprung auf dem Weg zum Titel ist: 100 % heißt, er ist groß genug gegenüber seiner Unsicherheit.
+    const weg = d && d.endkampf && d.fehler > 0 ? Math.max(0, Math.min(100, 100 * d.vorsprung / ((d.grenze || st.grenze) * d.fehler))) : 0;
+    return `<div class="panel"><div class="panel-head"><h2>Bester Rechenstrang – ${a.listenName ? `${esc(a.listenName)}, ` : ''}${esc(a.taktName)}</h2>
         <span class="muted">${a.titel ? `Meister seit ${dt(a.seit)} · ${nf(0).format(a.titel)}. Titelwechsel` : 'noch die Ausgangseinstellung'}</span></div>
       ${strang(a.meister, 'Meister')}
       <div class="cards ma-karten">
         <div class="card"><div class="l">Abstand zum Halten</div><div class="v ${klasse(m.mittel)}">${m.zahl ? proz(m.mittel) : '–'}</div><div class="s muted">${m.zahl > 1 ? `± ${nf(1, 1).format(2 * m.fehler)}, ` : ''}${nf(0).format(m.zahl)} Rechnungen</div></div>
         <div class="card"><div class="l">Besser als Halten</div><div class="v">${m.zahl ? `${nf(0).format(m.besser)} %` : '–'}</div></div>
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
-        <div class="card"><div class="l">Aktien gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
+        <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
+      ${k ? `<p><b>Kontrolle im neuesten Halbjahr</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
       ${d ? `<h3>Herausforderer Nr. ${nf(0).format(d.nr)} · ${d.endkampf ? 'Endkampf' : 'Vorkampf'}</h3>
         ${strang(d.gegner, 'Herausforderer')}
-        <p>${d.paare} von ${d.ziel} Aktien · Vorsprung <b class="${klasse(d.vorsprung)}">${d.paare ? proz(d.vorsprung) : '–'}</b>${d.fehler ? ` <span class="muted">± ${nf(1, 1).format(2 * d.fehler)}</span>` : ''}</p>
+        <p>${d.paare} von ${d.ziel} Rechnungen · Vorsprung <b class="${klasse(d.vorsprung)}">${d.paare ? proz(d.vorsprung) : '–'}</b>${d.fehler ? ` <span class="muted">± ${nf(1, 1).format(2 * d.fehler)}</span>` : ''}</p>
         <div class="ma-balken" title="Fortschritt"><i style="width:${100 * d.paare / d.ziel}%"></i></div>
-        <small class="muted">${d.endkampf ? `Auf dem Weg zum Titel: ${nf(0).format(weg)} %. Entschieden wird nach 60, 100 oder 150 Aktien.` : `Nach ${st.vorkampf} Aktien geht es bei einem Vorsprung in den Endkampf mit anderen Aktien.`}</small>` : ''}
-      ${a.laufend.length ? `<p class="li-jetzt"><span class="muted">Rechnet gerade:</span> ${a.laufend.map(x => `<span title="seit ${dauer(st.jetzt - x.seit)}">${esc(x.name || x.symbol)}</span>`).join('')}</p>` : ''}
-      ${a.letzte.length ? `<details data-li-auf="${esc(a.takt)}-l"><summary>Letzte Aktien</summary><div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th></tr>
-        ${a.letzte.map(x => `<tr><td>${kursLink(x.symbol, x.name)}</td><td class="r ${klasse(x.meister)}">${proz(x.meister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td></tr>`).join('')}</table></div></details>` : ''}
-      ${a.verlauf.length ? `<details data-li-auf="${esc(a.takt)}-v"><summary>Bisherige Duelle</summary><div class="table-wrap"><table class="tbl"><tr><th>Nr.</th><th>Was anders war</th><th class="r">Aktien</th><th class="r">Vorsprung</th><th>Ergebnis</th></tr>
-        ${a.verlauf.map(x => `<tr><td>${x.nr}</td><td style="white-space:normal">${aenderung(x.gegner)}</td><td class="r">${x.paare}</td><td class="r ${klasse(x.vorsprung)}">${proz(x.vorsprung)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span></td>
-          <td>${x.sieg ? '<b class="pos">neuer Meister</b>' : x.endkampf ? 'im Endkampf verloren' : 'im Vorkampf verloren'}</td></tr>`).join('')}</table></div></details>` : ''}</div>`;
+        <small class="muted">${d.endkampf ? `Auf dem Weg zum Titel: ${nf(0).format(weg)} %. Entschieden wird nach ${(d.staende || [60, 100, 150]).join(', ').replace(/, (\d+)$/, ' oder $1')} Rechnungen.` : `Nach ${d.vorkampf || st.vorkampf} ${a.aktie ? 'Halbjahren' : 'Aktien'} geht es bei einem Vorsprung in den Endkampf mit anderen ${a.aktie ? 'Halbjahren' : 'Aktien'}.`}</small>` : ''}</div>`;
+  }
+
+  /// Alles, was gerechnet wurde, über alle gezeigten Takte: entschiedene Duelle oder jeder einzelne Vergleich.
+  let ansicht = 'vergleiche';
+  function zusammen() {
+    const l = st.lauf, s = l?.stand;
+    if (!s) return '';
+    const karte = (t, x, u) => `<div class="card"><div class="l">${t}</div><div class="v ${klasse(x)}">${proz(x)}</div><div class="s muted">${u}</div></div>`;
+    return `<h3>${l.aktiv ? 'Live-Stand' : `Endstand${l.ende ? ` vom ${dt(l.ende)}` : ''}`} · ${esc(l.listenName)}</h3>
+      <div class="cards ma-karten"><div class="card"><div class="l">Vergleiche fertig</div><div class="v">${nf(0).format(s.zahl)}</div><div class="s muted">${nf(0).format(s.duelle)} Duelle, ${nf(0).format(s.titel)} neue Meister</div></div>
+        ${karte('Meister im Schnitt', s.meister, `${nf(0).format(100 * s.meisterBesser / s.zahl)} % besser als Halten`)}
+        ${karte('Herausforderer im Schnitt', s.gegner, `${nf(0).format(100 * s.gegnerBesser / s.zahl)} % besser als Halten`)}
+        ${karte('Nur halten', s.halten, 'dieselben Vergleiche')}</div>`;
+  }
+  function verlauf() {
+    if (!st.arenen.length) return '';
+    const mehrere = st.arenen.length > 1, takt = a => (mehrere ? `<br><span class="muted">${esc(a.taktName)}</span>` : '');
+    const alle = was => st.arenen.flatMap(a => a[was].map(x => ({ a, x }))).sort((p, q) => q.x.ts - p.x.ts).slice(0, 100);
+    const k = (id, t) => `<button type="button" class="btn ghost small${ansicht === id ? ' gewaehlt' : ''}" data-li-ansicht="${id}">${t}</button>`;
+    const vergleiche = () => {
+      const z = alle('letzte');
+      const l = st.arenen.flatMap(a => a.laufend.map(x => ({ a, x })));
+      return !z.length && !l.length ? '<p class="muted">Noch nichts gerechnet.</p>'
+        : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th>Stand</th></tr>
+        ${l.map(({ a, x }) => {
+          const halb = x.meister != null, p = Math.max(0, Math.min(100, x.stand?.prozent || 0));
+          return `<tr class="fonds-unter"><td class="muted">seit ${dauer(st.jetzt - x.seit)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${a.duell?.nr || '–'}</td>
+          <td class="r ${klasse(x.meister)}">${halb ? proz(x.meister) : `${nf(0).format(p)} %<br><small class="muted">rechnet</small>`}</td><td class="r">${halb ? `${nf(0).format(p)} %<br><small class="muted">rechnet</small>` : '<span class="muted">wartet</span>'}</td>
+          <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td></tr>`;
+        }).join('')}
+        ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${a.aktie ? esc(x.name) : `${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span>`}</td><td class="r">${x.nr || '–'}</td>
+          <td class="r ${klasse(x.meister)}">${proz(x.meister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td>
+          <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td></tr>`).join('')}</table></div>`;
+    };
+    const duelle = () => {
+      const z = alle('verlauf');
+      return !z.length ? '<p class="muted">Noch kein Duell entschieden. Das erste steht hier, sobald der Vorkampf vorbei ist.</p>'
+        : `<div class="table-wrap"><table class="tbl"><tr><th>Entschieden</th><th class="r">Duell</th><th>Was der Herausforderer anders machte</th><th class="r">Vergleiche</th><th class="r">Vorsprung</th><th>Ergebnis</th></tr>
+        ${z.map(({ a, x }) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td class="r">${x.nr}</td><td style="white-space:normal">${aenderung(x.gegner)}</td><td class="r">${x.paare}</td>
+          <td class="r ${klasse(x.vorsprung)}">${proz(x.vorsprung)} <span class="muted">± ${nf(1, 1).format(2 * x.fehler)}</span></td>
+          <td>${x.sieg ? '<b class="pos">neuer Meister</b>' : x.endkampf ? 'im Endkampf verloren' : 'im Vorkampf verloren'}</td></tr>`).join('')}</table></div>`;
+    };
+    return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server, neueste zuerst</span></div>
+      ${zusammen()}
+      <div class="btns" style="margin-bottom:8px">${k('vergleiche', 'Einzelne Vergleiche')}${k('duelle', `Entschiedene Duelle (${nf(0).format(st.arenen.reduce((s, a) => s + a.duelle, 0))})`)}</div>
+      ${ansicht === 'duelle' ? duelle() : vergleiche()}</div>`;
   }
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    const auf = new Set([...ziel().querySelectorAll('details[open]')].map(x => x.dataset.liAuf));
-    ziel().innerHTML = `${kopf()}${st.arenen.map(arena).join('')}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
+    ziel().innerHTML = `${kopf()}${st.arenen.map(arena).join('')}${verlauf()}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
       ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
-    ziel().querySelectorAll('details').forEach(x => { x.open = auf.has(x.dataset.liAuf); });
+    ziel().querySelectorAll('[data-li-ansicht]').forEach(b => b.onclick = () => { ansicht = b.dataset.liAnsicht; zeichnen(); });
     ziel().querySelectorAll('[data-li]').forEach(s => s.onchange = () => {
       wahl[s.dataset.li] = s.value;
       try { localStorage.setItem('bh-live', JSON.stringify(wahl)); } catch { /* voll */ }
+      if (s.dataset.li === 'liste') { s.blur(); waehlen(s.value, (st.aktien || []).find(x => x.liste === s.value)?.listenName || (s.value === wahl.liste ? wahl.name : '')); }   // den Meister dieser Liste zeigen
     });
+    if ($('#liSuche')) $('#liSuche').oninput = e => suchen(e.target.value);
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
-    tun('liStart', () => api.post('/api/live/starten', { liste: wahl.liste, takt: wahl.takt, instanzen: +wahl.instanzen }));
+    tun('liStart', () => api.post('/api/live/starten', { liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen }));
     tun('liStopp', async () => { if (await fragen('Den Live-Modus abbrechen? Meister und Duelle bleiben erhalten.')) await api.post('/api/live/stoppen', {}); });
-    tun('liLeer', async () => { if (await fragen('Meister und alle Duelle vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', {}); });
+    tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste }); });
   }
 
   async function holen() {
@@ -80,11 +157,14 @@
     holt = true;
     try {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
-      st = await api.get('/api/live/stand');
-      if (offen && !ziel().contains(document.activeElement?.closest('select'))) zeichnen();
+      st = await api.get(`/api/live/stand?liste=${encodeURIComponent(wahl.liste)}`);
+      if (offen && !ziel().contains(document.activeElement?.closest('select, input'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
     finally { holt = false; }
   }
+
+  /// Eine Aktie von woanders übernehmen (Knopf im Marathon-Verlauf)
+  window.liveAktie = (symbol, name) => { waehlen('aktie:' + symbol, name); setView('live'); window.scrollTo(0, 0); };
 
   window.liveAnzeigen = v => {
     const reiter = $('#tabs [data-view=live]');

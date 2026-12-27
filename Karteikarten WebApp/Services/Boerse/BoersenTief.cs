@@ -27,6 +27,9 @@ internal static class BoersenTief
     /// <summary>Zwei Tiefentrainings dürfen zugleich rechnen, weitere warten.</summary>
     private static readonly SemaphoreSlim Plaetze = new(2, 2);
 
+    /// <summary>Was ein laufendes Duell schon ergeben hat (Meister fertig, Herausforderer rechnet noch), je Balken.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, JsonNode> Zwischen = new();
+
     /// <summary>true nur im Rechenprogramm.</summary>
     public static bool An { get; private set; }
 
@@ -133,10 +136,11 @@ internal static class BoersenTief
         {
             await p.StandardInput.WriteLineAsync(auftrag.ToJsonString().AsMemory(), ende);
             JsonNode? ergebnis = null;
-            // Je Zeile ein Kennbuchstabe: F = Fortschritt, E = Ergebnis, X = Fehlermeldung für den Nutzer
+            // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, E = Ergebnis, X = Fehlermeldung für den Nutzer
             while (await p.StandardOutput.ReadLineAsync(ende) is string zeile)
             {
                 if (zeile.StartsWith("F ")) BoersenFortschritt.Uebernehmen(balken, JsonNode.Parse(zeile[2..]));
+                else if (zeile.StartsWith("Z ")) Zwischen[balken] = JsonNode.Parse(zeile[2..])!;
                 else if (zeile.StartsWith("E ")) ergebnis = JsonNode.Parse(zeile[2..]);
                 else if (zeile.StartsWith("X ")) throw new BoersenFehler(zeile[2..]);
             }
@@ -144,6 +148,7 @@ internal static class BoersenTief
         }
         finally
         {
+            Zwischen.TryRemove(balken, out _);
             // Seite geschlossen oder Fehler: nicht unbemerkt weiterrechnen
             try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
         }
@@ -247,7 +252,7 @@ internal static class BoersenTief
     /// <summary>Meister und Herausforderer (BoersenMeister) an derselben Aktie, mit demselben Seed und demselben Endtag.</summary>
     private static async Task<object> DuellAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
-        if (d["zurueck"]!.GetValue<int>() is > 0 and var jahre) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-365 * jahre);
+        if (d["zurueck"]!.GetValue<int>() is > 0 and var tage) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-tage);
         async Task<BoersenSpiel.ReihenZeile> Rechnen(string wer)
         {
             var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>());
@@ -255,7 +260,9 @@ internal static class BoersenTief
             object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
             return BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         }
-        var (m, g) = (await Rechnen("meister"), await Rechnen("gegner"));
+        var m = await Rechnen("meister");
+        await Console.Out.WriteLineAsync("Z " + JsonSerializer.Serialize(new { meister = m.Pruef, halten = m.Halten }));
+        var g = await Rechnen("gegner");
         return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten };
     }
 

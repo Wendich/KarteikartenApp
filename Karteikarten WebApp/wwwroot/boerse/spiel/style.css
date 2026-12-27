@@ -489,4 +489,8 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .li-strang .neu { border-color: var(--accent); }
 .li-jetzt { display: flex; flex-wrap: wrap; gap: 6px; }
 .li-jetzt span[title] { background: var(--panel2); border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.li-treffer { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; background: var(--panel); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.li-treffer button { display: block; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.li-treffer button:hover, .li-treffer button:focus-visible { background: var(--panel2); }
+.li-treffer > small { display: block; padding: 8px 10px; }
 .li-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 8px; }

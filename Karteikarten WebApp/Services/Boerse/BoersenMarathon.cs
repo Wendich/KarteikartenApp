@@ -176,7 +176,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
         l.Versuche = (int)Math.Clamp(Z(d, "versuche", l.Versuche), 1, 10);
         l.Duelle = Z(d, "duelle", l.Duelle ? 1 : 0) > 0;
-        if (l.Duelle && werte.Count < 80) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht eine Liste mit mindestens 80 Aktien");
+        if (l.Duelle && werte.Count < BoersenMeister.Mindestens) throw new BoersenFehler($"„Meister gegen Herausforderer“ braucht eine Liste mit mindestens {BoersenMeister.Mindestens} Aktien");
         if (l.Duelle && kauf + tief < 2) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht mindestens zwei Instanzen");
         l.Nachversuche = Z(d, "nachversuche", l.Nachversuche ? 1 : 0) > 0;
     }
