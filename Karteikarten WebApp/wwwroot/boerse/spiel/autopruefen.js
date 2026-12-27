@@ -188,16 +188,25 @@ window.autoPruefen = (() => {
   }
 
   /* ───────── Die Ergebnisse, oben in „Auf Zeitspanne prüfen“ ───────── */
-  let offen = null, filter = 'alle';
+  let offen = null, filter = 'alle', versaeumt = false;
+  const papier = x => ({ s: x.symbol, n: x.name || x.symbol });
   function zeichnen() {
     const ziel = document.getElementById('asAuto');
     if (!ziel) return;
     const alle = laeufe(), l = alle.find(x => x.id === offen) || alle[0];
     if (!l) { ziel.innerHTML = ''; return; }
-    if (ziel.contains(document.activeElement?.closest('select'))) return;
+    // Wer gerade eine Zahl eintippt oder einen Lauf wählt, soll das Feld nicht verlieren. Danach wird nachgeholt.
+    if (ziel.contains(document.activeElement?.closest('select, [data-pw-zahl]'))) { versaeumt = true; return; }
+    versaeumt = false;
     const gut = l.ergebnisse.filter(x => !x.fehler), d = x => x.ertrag - x.halten, mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zeilen = l.ergebnisse.filter(x => filter === 'alle' || (!x.fehler && (filter === 'positiv' ? d(x) > 0 : d(x) < 0)))
       .sort((a, b) => (a.fehler ? 1 : 0) - (b.fehler ? 1 : 0) || (a.fehler ? 0 : filter === 'negativ' ? d(a) - d(b) : d(b) - d(a)));
+    /// Dieselbe Spanne und derselbe Takt wie hier; rechneten die Aktien verschieden, gilt der häufigste Takt.
+    const insFormular = papiere => {
+      const wer = new Set(papiere.map(x => x.s)), x = gut.filter(y => wer.has(y.symbol)), wie = t => x.filter(y => y.takt === t).length, t = x.slice().sort((a, b) => wie(b.takt) - wie(a.takt))[0];
+      window.zeitspannePruefen({ papiere: x.sort((a, b) => papiere.findIndex(p => p.s === a.symbol) - papiere.findIndex(p => p.s === b.symbol)), jahre: l.jahre, ...(l.jahre < 0.5 ? { von: Date.now() / 1000 - l.jahre * 365 * 86400, bis: Date.now() / 1000 } : {}), takt: t?.takt, taktName: t?.taktName, woher: 'aus der automatischen Prüfung' });
+    };
+    const oben = zeilen.filter(x => !x.fehler).map(papier), titel = 'Automatisch geprüft';
     const zahl = { alle: l.ergebnisse.length, positiv: gut.filter(x => d(x) > 0).length, negativ: gut.filter(x => d(x) < 0).length };
     const knopf = (id, t) => `<button type="button" class="btn ghost small${filter === id ? ' gewaehlt' : ''}" data-ap-filter="${id}">${t} (${zahl[id]})</button>`;
     const name = x => `${NAME[x.typ] || ''}${x.titel ? `, ${x.titel}` : ''} · ${dt(x.ts)}`;
@@ -205,9 +214,10 @@ window.autoPruefen = (() => {
       ${alle.length > 1 ? `<p style="margin-top:0"><select data-ap-lauf aria-label="Welcher Lauf">${alle.map(x => `<option value="${esc(x.id)}"${x === l ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></p>` : `<p class="muted" style="margin-top:0">${esc(name(l))}</p>`}
       ${l.passend > l.papiere.length ? `<p class="muted">Von ${l.passend} passenden Aktien werden ${l.papiere.length} geprüft, die mit der größten Differenz.</p>` : ''}
       ${gut.length ? `<p>Im Schnitt <b class="${klasse(mittel(x => x.ertrag))}">${proz(mittel(x => x.ertrag))}</b>, nur halten ${proz(mittel(x => x.halten))}. Differenz <b class="${klasse(mittel(d))}">${proz(mittel(d))}</b>, besser als Halten: ${zahl.positiv} von ${gut.length}.</p>` : ''}
-      <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}</div>
+      <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}${window.papierWahl.oberste('auto', titel, oben, false, insFormular)}</div>
+      ${oben.length ? window.papierWahl.leiste('auto', titel) : ''}
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Differenz im ${esc(NAME[l.typ] || 'Lauf')}</th><th class="r">Prüfung</th><th class="r">Nur halten</th><th class="r">Differenz</th><th class="r">Handel</th><th></th></tr>
-        ${zeilen.map(x => `<tr><td>${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}${x.taktName ? ` · ${esc(x.taktName)}, ${nf(0).format(x.tage)} Tage` : ''}</span></td><td class="r ${klasse(x.diff)}">${proz(x.diff)}</td>
+        ${zeilen.map(x => `<tr><td>${x.fehler ? '' : window.papierWahl.kasten('auto', papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}${x.taktName ? ` · ${esc(x.taktName)}, ${nf(0).format(x.tage)} Tage` : ''}</span></td><td class="r ${klasse(x.diff)}">${proz(x.diff)}</td>
           ${x.fehler ? `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler)}</td>` : `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(d(x))}"><b>${proz(d(x))}</b></td>
           <td class="r">${x.handel ? nf(0).format(x.handel) : 'keiner'}</td><td class="r"><button type="button" class="btn ghost small" data-ap-einzel="${esc(x.symbol)}">Ins Formular</button></td>`}</tr>`).join('')}</table></div>
       <div class="btns links" style="margin-top:10px">${l.fertig ? '' : '<button type="button" class="btn small" data-ap-halt>Anhalten</button>'}<button type="button" class="btn ghost small" data-ap-weg>Diesen Lauf löschen</button></div>
@@ -215,12 +225,14 @@ window.autoPruefen = (() => {
         Aus dem Lauf davor kommt nur die Auswahl der Aktien. Hatte er mehrere Versuche je Aktie, steht hier ihr Schnitt.</small></div>`;
     const alles = (s, f) => ziel.querySelectorAll(s).forEach(f);
     alles('[data-ap-filter]', b => { b.onclick = () => { filter = b.dataset.apFilter; zeichnen(); }; });
-    alles('[data-ap-lauf]', b => { b.onchange = () => { offen = b.value; b.blur(); zeichnen(); }; });
-    alles('[data-ap-einzel]', b => { b.onclick = () => { const x = l.ergebnisse.find(y => y.symbol === b.dataset.apEinzel); window.zeitspannePruefen({ papiere: [x], jahre: l.jahre, takt: x.takt, taktName: x.taktName, woher: 'aus der automatischen Prüfung' }); }; });
+    alles('[data-ap-lauf]', b => { b.onchange = () => { offen = b.value; window.papierWahl.leeren('auto'); b.blur(); zeichnen(); }; });
+    alles('[data-ap-einzel]', b => { b.onclick = () => insFormular([{ s: b.dataset.apEinzel }]); });
     alles('[data-ap-halt]', b => { b.onclick = () => { schreiben(LAEUFE, laeufe().map(x => (x.id === l.id ? { ...x, fertig: true } : x))); zeichnen(); }; });
     alles('[data-ap-weg]', b => { b.onclick = () => { schreiben(LAEUFE, laeufe().filter(x => x.id !== l.id)); zeichnen(); felderNeu(); }; });
   }
 
+  // Erst nach dem Klick neu zeichnen, sonst verschwände der Knopf unter dem Mauszeiger.
+  document.addEventListener('focusout', e => { if (versaeumt && e.target.closest?.('#asAuto')) setTimeout(zeichnen, 400); });
   // Haken und Ergebnisse gelten für alle offenen Tabs und für den Rahmen des Tiefentrainings.
   window.addEventListener('storage', e => { if (e.key === WAHL || e.key === LAEUFE) { if (!document.activeElement?.closest('[data-ap-feld] select')) felderNeu(); if (e.key === LAEUFE) zeichnen(); } });
   if (!TIEF) {

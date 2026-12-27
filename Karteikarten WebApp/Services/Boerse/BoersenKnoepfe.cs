@@ -193,6 +193,7 @@ public static class BoersenKnoepfe
         Jede Aktie nur einmal | Zeigt je Aktie nur eine Zeile.
         Die obersten Aktien auf Zeitspanne prüfen | Gibt die Aktien der gezeigten Reihenfolge als Paket weiter.
         # Auf Zeitspanne prüfen (autosaetze)
+        Die obersten … ins Formular {Automatisch geprüft} | Zahl eintragen: Übernimmt so viele Aktien von oben mit Takt und Zeitspanne ins Formular darunter, höchstens 20. Mit Haken in den Zeilen geht es auch für einzelne Aktien.
         1. Wertpapiere | Bis zu 20 Aktien. „✕“ nimmt eine heraus, „Alle entfernen“ alle.
         2. Zeitraum | Letztes halbes Jahr bis letzte 10 Jahre, oder Von und Bis mit Datum (mindestens 21 Tage). „zurück zu den Stufen“ löscht das Datum.
         3. Takt {Prüfung} | 15 Minuten bis 1 Monat.
@@ -211,7 +212,7 @@ public static class BoersenKnoepfe
         Laden | Holt Ergebnis und Einstellungen eines früheren Laufs zurück, ohne neu zu rechnen.
         Als Index {Verlauf} | In der Zeile eines früheren Laufs: macht aus allen seinen Aktien einen eigenen Index. Vor dem Speichern kannst du den Namen ändern und Aktien entfernen.
         # Aktien aus einem Verlauf übernehmen (training, tief, marathon, live, autosaetze)
-        Die obersten … als Index anlegen | Neben „Abstand zum Halten ↓“: Zahl eintragen, dann öffnet sich ein neuer Index mit so vielen Aktien von oben. Jede Aktie kommt nur einmal hinein. Es gilt die gerade gezeigte Reihenfolge.
+        Die obersten … als Index anlegen | Neben „Abstand zum Halten ↓“: Zahl eintragen, dann öffnet sich ein neuer Index mit so vielen Aktien von oben. Jede Aktie kommt nur einmal hinein. Es gilt die gerade gezeigte Reihenfolge. Gibt es auch unter „Automatisch geprüft“.
         Die obersten … als Fonds | Dasselbe als Fonds: Jede Aktie bringt ihre gefundenen Regeln mit, höchstens 20. Gekauft wird noch nichts. Nicht in „Auf Zeitspanne prüfen“.
         Haken vor der Zeile | Wählt einzelne Aktien aus. Danach erscheinen „Als Index anlegen“, „Als Fonds“ und „Auswahl aufheben“.
         # Verlauf löschen in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)

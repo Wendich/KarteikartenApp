@@ -124,17 +124,17 @@ window.papierWahl = (() => {
   const anzahl = b => { try { return Math.max(1, +(JSON.parse(localStorage.getItem('bh-papierwahl')) || {})[b] || 5); } catch { return 5; } };
 
   const kasten = (b, e) => (geht() ? `<input type="checkbox" class="pw-haken" data-pw="${b}" data-pw-e="${esc(JSON.stringify(e))}" aria-label="${esc(e.n || e.s)} auswählen"${wahl(b).has(JSON.stringify(e)) ? ' checked' : ''}>` : '');
-  /// Neben die Sortierknöpfe. reihe = alle gezeigten Zeilen in der gezeigten Reihenfolge
-  function oberste(b, titel, reihe, fonds) {
+  /// Neben die Sortierknöpfe. reihe = alle gezeigten Zeilen in der gezeigten Reihenfolge. formular(Einträge) gibt es nur, wo „Ins Formular“ Sinn hat.
+  function oberste(b, titel, reihe, fonds, formular) {
     const l = einmal(reihe);
-    reihen.set(b, { titel, l });
+    reihen.set(b, { titel, l, formular });
     if (!geht() || !l.length) return '';
     return `<span class="pw-oberste">Die obersten <input type="number" inputmode="numeric" min="1" max="${l.length}" value="${Math.min(l.length, anzahl(b))}" data-pw-zahl="${b}" aria-label="Wie viele Aktien von oben">
-      <button type="button" class="btn small" data-pw-oben="index" data-pw-b="${b}">als Index anlegen</button>${fonds && fondsGeht() ? `<button type="button" class="btn ghost small" data-pw-oben="fonds" data-pw-b="${b}">als Fonds</button>` : ''}</span>`;
+      <button type="button" class="btn small" data-pw-oben="index" data-pw-b="${b}">als Index anlegen</button>${fonds && fondsGeht() ? `<button type="button" class="btn ghost small" data-pw-oben="fonds" data-pw-b="${b}">als Fonds</button>` : ''}${formular ? `<button type="button" class="btn ghost small" data-pw-oben="formular" data-pw-b="${b}">ins Formular</button>` : ''}</span>`;
   }
   function leisteInnen(b, titel, fonds) {
     const n = einmal([...wahl(b).values()]).length;
-    return n ? `<b>${n === 1 ? '1 Aktie' : `${n} Aktien`} gewählt</b><button type="button" class="btn small" data-pw-tun="index">Als Index anlegen</button>${fonds && fondsGeht() ? '<button type="button" class="btn ghost small" data-pw-tun="fonds">Als Fonds</button>' : ''}
+    return n ? `<b>${n === 1 ? '1 Aktie' : `${n} Aktien`} gewählt</b><button type="button" class="btn small" data-pw-tun="index">Als Index anlegen</button>${fonds && fondsGeht() ? '<button type="button" class="btn ghost small" data-pw-tun="fonds">Als Fonds</button>' : ''}${reihen.get(b)?.formular ? '<button type="button" class="btn ghost small" data-pw-tun="formular">Ins Formular</button>' : ''}
       <button type="button" class="btn ghost small" data-pw-tun="weg">Auswahl aufheben</button>` : '<span class="muted">Oder hake einzelne Zeilen an.</span>';
   }
   const leiste = (b, titel, fonds) => (geht() ? `<div class="btns links pw-leiste" data-pw-leiste="${b}" data-pw-titel="${esc(titel)}"${fonds ? ' data-pw-fonds' : ''}>${leisteInnen(b, titel, fonds)}</div>` : '');
@@ -171,7 +171,8 @@ window.papierWahl = (() => {
     catch (e) { toast('Nicht angelegt', e.message, 'err'); }
     finally { baut = false; }
   }
-  const tun = (was, l, titel) => (was === 'index' ? alsIndex(l, titel) : alsFonds(l));
+  const tun = (was, l, titel, formular) => (was === 'index' ? alsIndex(l, titel) : was === 'formular' ? formular?.(einmal(l)) : alsFonds(l));
+  const leeren = b => wahl(b).clear();
 
   document.addEventListener('change', e => {
     const d = e.target.dataset;
@@ -184,14 +185,14 @@ window.papierWahl = (() => {
     if (b.dataset.pwOben) {
       const r = reihen.get(b.dataset.pwB), n = Math.floor(+b.parentElement.querySelector('[data-pw-zahl]').value);
       if (!(n >= 1)) { toast('Wie viele?', 'Gib eine Zahl ab 1 ein.', 'err'); return; }
-      tun(b.dataset.pwOben, r.l.slice(0, n), `${r.titel}, oberste`);
+      tun(b.dataset.pwOben, r.l.slice(0, n), `${r.titel}, oberste`, r.formular);
       return;
     }
     const kopf = b.closest('[data-pw-leiste]'), id = kopf.dataset.pwLeiste;
-    if (b.dataset.pwTun !== 'weg') { tun(b.dataset.pwTun, [...wahl(id).values()], kopf.dataset.pwTitel); return; }
+    if (b.dataset.pwTun !== 'weg') { tun(b.dataset.pwTun, [...wahl(id).values()], kopf.dataset.pwTitel, reihen.get(id)?.formular); return; }
     wahl(id).clear();
     document.querySelectorAll(`[data-pw="${id}"]`).forEach(x => { x.checked = false; });
     leisteNeu(id);
   });
-  return { kasten, oberste, leiste, einmal, alsIndex, alsFonds, fondsBauen, fondsText };
+  return { kasten, oberste, leiste, leeren, einmal, alsIndex, alsFonds, fondsBauen, fondsText };
 })();
