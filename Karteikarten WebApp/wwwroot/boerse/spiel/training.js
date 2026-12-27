@@ -2728,7 +2728,7 @@
     const unterschied = e.pruef.ertrag - e.pruef.haltenErtrag;
     const namen = e.papiere.map(x => x.name || x.symbol);
     return `<tr>
-      <td>${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
+      <td>${kann('livemehrere') ? `<input type="checkbox" data-vwahl="${i}" aria-label="${esc(namen[0] || '')} auswählen"${vlWahl.has(e) ? ' checked' : ''} style="width:auto;margin:0 6px 0 0">` : ''}${dt(e.ts)}<br><span class="muted">${e.korb ? 'Korb · ' : ''}${e.auto ? 'Automatik · ' : ''}${esc(e.einstellung || '–')}${
         e.kaufFreude > 0 ? ` · Kauffreude ${nf(0).format(e.kaufFreude)}` : ''}${e.grundstock > 0 ? ` · Grundstock ${nf(0, 1).format(e.grundstock)} %` : ''}${e.seed ? ` · Seed ${esc(e.seed)}` : ''}</span></td>
       <td title="${esc(namen.join(', '))}">${namen.length === 1 && e.papiere[0].symbol ? kursLink(e.papiere[0].symbol, namen[0]) : `<b>${esc(namen[0] || '–')}</b>`}${namen.length > 1
         ? `<br><span class="muted">+ ${esc(e.papiere.slice(1).map(x => x.symbol).join(', '))}</span>`
@@ -2743,7 +2743,7 @@
       <td class="r"><button type="button" class="btn ghost small" data-vl="${i}">Werte laden</button>
         <button type="button" class="btn ghost small" data-vz="${i}" title="${e.papiere.length > 1 ? 'Alle Aktien dieser Zeile' : 'Diese Aktie'} mit Takt und Zeitraum übernehmen">Auf Zeitspanne prüfen</button>
         ${!kann('liveergebnis') ? '' : e.papiere.length > 1
-          ? `<select class="btn ghost small" data-vlive="${i}" aria-label="Eine Aktie des Korbs in Live verbessern"><option value="">In Live verbessern …</option>${e.papiere.map((x, n) => `<option value="${n}">${esc(x.name || x.symbol)}</option>`).join('')}</select>`
+          ? `<select class="btn ghost small" data-vlive="${i}" aria-label="Aktien des Korbs in Live verbessern"><option value="">In Live verbessern …</option>${kann('livemehrere') ? `<option value="alle">Alle ${e.papiere.length} gemeinsam</option>` : ''}${e.papiere.map((x, n) => `<option value="${n}">${esc(x.name || x.symbol)}</option>`).join('')}</select>`
           : `<button type="button" class="btn ghost small" data-vlive="${i}" title="Aktie, Takt, Zeitspanne und die gefundene Einstellung in den Live-Modus übernehmen">In Live verbessern</button>`}
         <button type="button" class="btn ghost small" data-vw="${i}" title="Diese Zeile löschen">✕</button></td>
     </tr>`;
@@ -2756,6 +2756,7 @@
      Zahl darüber nennt immer, wie viele Zeilen ausgeblendet sind. */
   let vlSortierung = 'neu';     // neu | pruef | unterschied
   let vlNurPositive = false;
+  const vlWahl = new Set();     // angehakte Zeilen, für „Gemeinsam in Live verbessern“
 
   function verlaufGeordnet() {
     let paare = verlauf.map((e, i) => ({ e, i }));
@@ -2812,6 +2813,7 @@
         <button type="button" class="btn ghost small${vlNurPositive ? ' gewaehlt' : ''}"
           data-vp="1" title="Nur Läufe mit positivem Prüfteil">Nur positive</button>
       </div>
+      <div id="trWahlLeiste" class="btns links" style="margin-bottom:8px"></div>
       <div class="table-wrap vl-liste"><table class="tbl vl">
         <tr class="vl-kopf"><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
           <th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th></th></tr>
@@ -2841,10 +2843,13 @@
       (TIEF ? window.parent : window).zeitspannePruefen({ papiere: e.papiere, jahre: e.jahre, takt: e.takt, taktName: e.taktName, von: e.von, bis: e.bis, woher: 'aus dem Verlauf' });
     });
     $$('#trVerlauf [data-vlive]').forEach(b => {
-      if (b.tagName === 'SELECT') b.onchange = () => { if (b.value !== '') inLive(verlauf[+b.dataset.vlive], +b.value); b.value = ''; };
+      if (b.tagName === 'SELECT') b.onchange = () => { const e = verlauf[+b.dataset.vlive]; if (b.value === 'alle') alleInLive([e]); else if (b.value !== '') inLive(e, +b.value); b.value = ''; };
       else b.onclick = () => inLive(verlauf[+b.dataset.vlive], 0);
     });
+    $$('#trVerlauf [data-vwahl]').forEach(b => b.onchange = () => { const e = verlauf[+b.dataset.vwahl]; if (b.checked) vlWahl.add(e); else vlWahl.delete(e); wahlLeiste(); });
+    wahlLeiste();
     $$('#trVerlauf [data-vw]').forEach(b => b.onclick = () => {
+      vlWahl.delete(verlauf[+b.dataset.vw]);
       verlauf.splice(+b.dataset.vw, 1);
       verlaufSichern();
       verlaufZeichnen();
@@ -2865,6 +2870,7 @@
     $('#trVerlaufLeer').onclick = async () => {
       if (!await fragen(`Alle ${verlauf.length} Zeilen des Verlaufs löschen?`)) return;
       verlauf = [];
+      vlWahl.clear();
       verlaufSichern();
       verlaufZeichnen();
     };
@@ -2873,15 +2879,46 @@
   /* Dasselbe wie in der Tabelle, nur als Datei – mit Semikolon und Komma als Dezimalzeichen, damit
      eine deutsche Tabellenkalkulation es ohne Nachfragen richtig liest. */
   /// Ein Ergebnis in den Live-Modus. Der Server rundet auf die Werte, die Live kennt (BoersenMeister.AusErgebnis).
+  const liveSeite = () => (TIEF ? window.parent : window);
   function inLive(e, n) {
-    const x = e.papiere[n], takt = /^\d+m$/.test(e.takt) ? `${Math.max(1, Math.round(parseInt(e.takt, 10) / 60))}h` : e.takt;
+    const x = e.papiere[n], w = fuerLive(e);
+    liveSeite().liveAktie(x.symbol, x.name || x.symbol, w.takt, e.jahre, w.werte, `${TRAINING}, ${dt(e.ts)}, Prüfteil ${proz(e.pruef.ertrag)}`);
+  }
+  /// Mehrere Zeilen auf einmal: alle Aktien zusammen, jede Einstellung wird ein Herausforderer. Live rechnet nur in einem Takt, es gilt der häufigste.
+  function alleInLive(zeilen) {
+    const papiere = [...new Map(zeilen.flatMap(e => e.papiere).map(x => [x.symbol, x])).values()];
+    if (papiere.length > 30) { toast('Zu viele Aktien', `Gemeinsam gehen höchstens 30, gewählt sind ${papiere.length}.`, 'err'); return; }
+    const w = zeilen.map(e => ({ e, ...fuerLive(e) }));
+    const haeufigster = l => [...l.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0];
+    const takt = haeufigster(w.map(x => x.takt)), jahre = haeufigster(w.filter(x => x.takt === takt).map(x => x.e.jahre));
+    const werte = [...new Map(w.map(x => [JSON.stringify(x.werte), x.werte])).values()].slice(0, 30);
+    liveSeite().liveAktien(papiere, takt, jahre, werte, zeilen.length === 1 ? `${TRAINING}, Korb vom ${dt(zeilen[0].ts)}, Prüfteil ${proz(zeilen[0].pruef.ertrag)}` : `${zeilen.length} Ergebnisse aus dem ${TRAINING}`);
+    if (new Set(w.map(x => `${x.takt}|${x.e.jahre}`)).size > 1) toast('Verschiedene Takte oder Zeitspannen', 'Live rechnet alle Aktien gleich. Übernommen wurde, was am häufigsten vorkam.', 'info');
+  }
+  /// Die Leiste über der Tabelle; nur sie wird beim Anhaken neu gezeichnet.
+  function wahlLeiste() {
+    const z = $('#trWahlLeiste');
+    if (!z || !kann('livemehrere')) return;
+    for (const e of vlWahl) if (!verlauf.includes(e)) vlWahl.delete(e);
+    const n = new Set([...vlWahl].flatMap(e => e.papiere.map(x => x.symbol))).size;
+    z.innerHTML = n ? `<button type="button" class="btn small" data-wl="live">${n === 1 ? '1 Aktie' : `${n} Aktien gemeinsam`} in Live verbessern</button>
+      <button type="button" class="btn ghost small" data-wl="weg">Auswahl aufheben</button>` : '<span class="muted">Hake mehrere Zeilen an, um ihre Aktien gemeinsam in Live zu verbessern.</span>';
+    z.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => {
+      if (b.dataset.wl === 'live') { alleInLive([...vlWahl]); return; }
+      vlWahl.clear();
+      $$('#trVerlauf [data-vwahl]').forEach(x => { x.checked = false; });
+      wahlLeiste();
+    });
+  }
+  function fuerLive(e) {
+    const takt = /^\d+m$/.test(e.takt) ? `${Math.max(1, Math.round(parseInt(e.takt, 10) / 60))}h` : e.takt;
     const jeTag = takt.endsWith('h') ? 8.5 / parseInt(takt, 10) : takt === '1wk' ? 0.2 : 1 / (parseInt(takt, 10) || 1);
     const runden = +String(e.seed || '').split('-')[1] || 0;
-    (TIEF ? window.parent : window).liveAktie(x.symbol, x.name || x.symbol, takt, e.jahre, {
+    return { takt, werte: {
       tief: TIEF, auto: e.auto, charakter: e.charakter || 'auto', stufen: e.stufenZahl, kursStaerke: e.kursStaerke || 0, freude: e.kaufFreude || 0,
       ...(e.raster ? { raster: e.raster } : {}), ...(e.haltenTakte != null ? { haltenTage: e.haltenTakte / jeTag } : {}),
       ...(runden ? { runden } : {}), quote: e.quoteZiel?.bis || 0,
-    }, `${TRAINING}, ${dt(e.ts)}, Prüfteil ${proz(e.pruef.ertrag)}`);
+    } };
   }
 
   function verlaufCsv() {

@@ -17,7 +17,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <para><b>Eine einzelne Aktie</b> (Liste „aktie:SAP.DE“) hat nur einen Kursverlauf. Statt vieler Aktien treten dort ihre letzten 16 Halbjahre
 /// an, jedes mit eigenem Lernteil davor und ohne Überschneidung der Prüfteile. Das neueste Halbjahr bleibt außen vor und dient nur
 /// als Kontrolle: Wer endlos auf demselben Abschnitt sucht, findet sonst nur dessen Zufälle. Unter 7 Jahren werden die Abschnitte kürzer
-/// (<see cref="AbschnittTage"/>), gelernt wird trotzdem immer im ganzen Jahr davor.</para>
+/// (<see cref="AbschnittTage"/>), gelernt wird trotzdem immer im ganzen Jahr davor. Mehrere Aktien („aktie:RHM.DE,SAP.DE“) legen ihre Abschnitte
+/// zusammen und suchen einen gemeinsamen Meister.</para>
 ///
 /// <para>Gerechnet wird im Reiter „Live“ (bis zum Abbrechen, <see cref="ExecuteAsync"/>) oder nebenher im Marathon (<see cref="DuelleAsync"/>).
 /// Beide spielen an derselben Arena je Nutzer, Aktienliste und Takt weiter; jeder Index hat also seinen eigenen Meister. Oberfläche: wwwroot/boerse/spiel/live.js.</para>
@@ -142,6 +143,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         public double MeisterQuadrat { get; set; }
         public int MeisterBesser { get; set; }
         public Dictionary<string, string>? Gegner { get; set; }
+        /// <summary>Übernommene Ergebnisse, die noch als Herausforderer drankommen.</summary>
+        public List<Dictionary<string, string>> Wartend { get; set; } = [];
         public int Nr { get; set; }
         public bool Endkampf { get; set; }
         public List<Paar> Paare { get; set; } = [];
@@ -164,6 +167,11 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
 
     // ── Eine einzelne Aktie ──
     private const string Aktie = "aktie:";
+    /// <summary>So viele einzelne Aktien gehen höchstens zusammen; darüber gibt es die Indizes.</summary>
+    private const int AktienHoechstens = 30;
+    /// <summary>Die Aktien einer Liste „aktie:…“, immer gleich geordnet, damit dieselbe Gruppe denselben Meister trifft.</summary>
+    private static string[] Aktien(string liste) => [.. liste[Aktie.Length..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => BoersenKurse.SymbolPruefen(x)).Distinct().Order(StringComparer.Ordinal)];
     private const int Halbjahre = 16, HalbjahrTage = 183, Kontrollen = 6, MindestTeile = 8, MindestHalbjahre = 14, StundenTage = 590;   // 14 = 6 im Vorkampf + 8 im Endkampf
     /// <summary>
     /// So viele Jahre darf die Zeitspanne einer einzelnen Aktie höchstens haben, 0 = diesen Takt gibt es dort nicht. Vor jedem Prüfabschnitt
@@ -176,10 +184,14 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     private (string Name, List<(string Symbol, string Name)> Werte) ListeLesen(string liste, Zeit zeit)
     {
         if (!liste.StartsWith(Aktie)) return spiel.IndexLesen(liste);
-        var sym = BoersenKurse.SymbolPruefen(liste[Aktie.Length..]);
+        var aktien = Aktien(liste);
+        if (aktien.Length == 0) throw new BoersenFehler("Bitte mindestens eine Aktie wählen");
+        if (aktien.Length > AktienHoechstens) throw new BoersenFehler($"Zusammen gehen höchstens {AktienHoechstens} Aktien. Für mehr nimm einen Index.");
+        Dictionary<string, string> namen;
+        lock (_schloss) namen = new(Alles.Namen);
         var (versatz, tage) = (AbschnittVersatz(zeit), AbschnittTage(zeit));
         var zahl = zeit.Von is { } von ? Math.Min(40, ((DateTime.UtcNow.Date - von).Days - versatz - tage) / tage) : tage < HalbjahrTage || zeit.Jahre <= 0 ? Halbjahre : (int)(zeit.Jahre * 2);
-        return (sym, [.. Enumerable.Range(1, Math.Max(0, zahl)).Select(i => ($"{sym}@{i * tage}", tage == HalbjahrTage
+        return (string.Join(',', aktien), [.. from sym in aktien from i in Enumerable.Range(1, Math.Max(0, zahl)) select ($"{sym}@{i * tage}", (aktien.Length > 1 ? namen.GetValueOrDefault(sym, sym) + ", " : "") + (tage == HalbjahrTage
             ? "Halbjahr bis " + DateTime.UtcNow.AddDays(-versatz - i * tage).ToString("MMM yyyy", Deutsch) : $"{tage} Tage bis {DateTime.UtcNow.AddDays(-versatz - i * tage).ToString("dd.MM.yyyy", Deutsch)}"))]);
     }
     private static readonly System.Globalization.CultureInfo Deutsch = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
@@ -224,7 +236,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             var (ab, hoechstens) = (BoersenMarathon.MindestJahre(eigener), AktieHoechstens(eigener));
             if (z.Id.Length > 0 && z.Jahre < ab - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ muss die Zeitspanne mindestens {Dauer(ab)} lang sein");
             if (eigener.EndsWith('h') && (z.Von is { } anfang ? (DateTime.UtcNow.Date - anfang).Days / 365.0 : z.Jahre) > hoechstens + 0.01)
-                throw new BoersenFehler($"Bei einer einzelnen Aktie reichen die Kurse im Takt „{BoersenTakt.Lesen(eigener).Name}“ nur für die letzten {Dauer(hoechstens)}");
+                throw new BoersenFehler($"Bei einzelnen Aktien reichen die Kurse im Takt „{BoersenTakt.Lesen(eigener).Name}“ nur für die letzten {Dauer(hoechstens)}");
             if (Kurse(eigener, AbschnittTage(z)) < MindestKurse)
                 throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ hätte ein Prüfabschnitt nur rund {Kurse(eigener, AbschnittTage(z)):0} Kurse, da wird kaum gehandelt. Nimm einen feineren Takt oder eine längere Zeitspanne.");
             if (werte < MindestHalbjahre) throw new BoersenFehler("In diese Zeitspanne passen zu wenige Prüfabschnitte. Nimm eine etwas längere.");
@@ -393,7 +405,10 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
 
     private static void NeuesDuell(Arena a, Random wuerfel)
     {
-        (a.Gegner, a.Endkampf, a.Runde, a.Nr) = (Vorschlagen(a, wuerfel), false, 0, a.Nr + 1);
+        a.Wartend.RemoveAll(x => Kennung(x) == Kennung(a.Meister));
+        var gegner = a.Wartend.Count > 0 ? a.Wartend[0] : Vorschlagen(a, wuerfel);
+        if (a.Wartend.Count > 0) a.Wartend.RemoveAt(0);
+        (a.Gegner, a.Endkampf, a.Runde, a.Nr) = (gegner, false, 0, a.Nr + 1);
         a.Vorher.Clear();
         a.Fehlt.Clear();
         a.Paare.Clear();
@@ -425,7 +440,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         public int Duelle { get; set; }
         public int Titel { get; set; }
     }
-    private sealed class Ablage { public Lauf? Lauf { get; set; } public Dictionary<string, Arena> Arenen { get; set; } = []; }
+    private sealed class Ablage { public Dictionary<string, string> Namen { get; set; } = []; public Lauf? Lauf { get; set; } public Dictionary<string, Arena> Arenen { get; set; } = []; }
     private sealed record Laufend(string Nutzer, string Symbol, string Name, string Takt, string Liste, string Zeit, long Seit, bool Endkampf, string Balken);
 
     private readonly string _ordner = konfiguration["Boerse:MarathonOrdner"] ?? Path.Combine(
@@ -511,25 +526,29 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         var instanzen = d["instanzen"] is JsonValue i && i.TryGetValue<double>(out var z) && double.IsFinite(z) ? (int)Math.Clamp(z, 1, 20) : 20;
         // Die Vorgabe für eine einzelne Aktie sind acht Jahre, so weit reichen Stundenkurse nicht.
         var zeit = ZeitLesen(T("zeit", "") is { Length: > 0 } gewaehlt ? gewaehlt : liste.StartsWith(Aktie) && takt.EndsWith('h') ? takt is "1h" or "2h" ? "0.5" : "1" : "");
-        var (name, werte) = ListeLesen(liste, zeit);
         var aktie = liste.StartsWith(Aktie);
+        // Die Namen der Aktien für die Anzeige; die Liste selbst kennt nur Kürzel.
+        if (aktie && Aktien(liste) is { Length: <= AktienHoechstens } gruppe && d["namen"] is JsonObject namen)
+            lock (_schloss) foreach (var s in gruppe) if (namen[s] is JsonValue nv && nv.TryGetValue<string>(out var n1) && n1.Length is > 0 and <= 80) Alles.Namen[s] = n1;
+        var (name, werte) = ListeLesen(liste, zeit);
         if (aktie) (liste, name) = (Aktie + name, T("name", name) is { Length: > 0 and <= 80 } n ? n : name);
         // Vorkampf und Endkampf brauchen verschiedene Aktien, sonst prüft sich der Sieger an sich selbst.
         if (!aktie && werte.Count < Mindestens) throw new BoersenFehler($"Für den Live-Modus braucht die Liste mindestens {Mindestens} Aktien");
         if (ArtenFuer(liste, takt, zeit).Length == 0) throw new BoersenFehler(aktie
-            ? "Bei einer einzelnen Aktie gehen 1 bis 4 Stunden und 1 bis 4 Tage. Sonst gibt es zu wenige Kurse zum Lernen und Prüfen"
+            ? "Bei einzelnen Aktien gehen 1 bis 4 Stunden und 1 bis 4 Tage. Sonst gibt es zu wenige Kurse zum Lernen und Prüfen"
             : "Diesen Takt gibt es im Live-Modus nicht");
-        ZeitPruefen(liste, takt, zeit, werte.Count);
+        ZeitPruefen(liste, takt, zeit, aktie ? werte.Count / Aktien(liste).Length : werte.Count);
         lock (_schloss)
         {
             if (Alles.Lauf is { Aktiv: true } l) throw new BoersenFehler(l.Nutzer == nutzer ? "Der Live-Modus läuft schon" : "Gerade läuft der Live-Modus eines anderen Spielers");
             Alles.Lauf = new() { Nutzer = nutzer, Aktiv = true, Beginn = Jetzt, Liste = liste, ListenName = name, Takt = takt, Zeit = zeit.Id, Instanzen = instanzen };
-            // Ein Ergebnis aus dem Verlauf tritt sofort an. Es muss den Meister schlagen wie jeder andere: Sein guter Prüfteil war nur einer.
-            if (takt != "wechsel" && d["ergebnis"] is JsonObject ergebnis)
+            // Ergebnisse aus dem Verlauf treten der Reihe nach als Erste an. Sie müssen den Meister schlagen wie jeder andere: Ihr guter Prüfteil war nur einer.
+            var ergebnisse = d["ergebnisse"] is JsonArray viele ? viele.OfType<JsonObject>().Take(AktienHoechstens).ToArray() : d["ergebnis"] is JsonObject eines ? [eines] : [];
+            if (takt != "wechsel" && ergebnisse.Length > 0)
             {
                 var a = ArenaHolen(nutzer, takt, liste, zeit.Id, name, werte.Count);
-                var strang = AusErgebnis(ergebnis);
-                if (Kennung(strang) != Kennung(a.Meister)) { NeuesDuell(a, Random.Shared); a.Gegner = strang; }
+                var neue = ergebnisse.Select(AusErgebnis).Where(x => Kennung(x) != Kennung(a.Meister)).ToArray();
+                if (neue.Length > 0) { a.Wartend = [.. neue.Concat(a.Wartend).DistinctBy(Kennung)]; NeuesDuell(a, Random.Shared); }
             }
             Sichern();
         }
@@ -673,6 +692,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         }).ToArray(),
                         letzte = Geordnet(a).Take(alle ? int.MaxValue : 100).ToArray(), letzteZahl = a.Letzte.Count, letztePositiv = a.Letzte.Count(x => Wert(x) > 0), jahre = ArtenFuer(a.Liste, a.Takt, ZeitLesen(a.Zeit)).Select(x => x.Jahre).FirstOrDefault(),
                         verlauf = Duelle(a).Take(40).Select(x => new { x.Ts, x.Nr, x.Endkampf, x.Paare, x.Vorsprung, x.Fehler, x.Sieg, gegner = Zeigen(x.Gegner, x.Meister) }).ToArray(),
+                        wartend = a.Wartend.Count, namen = a.Liste.StartsWith(Aktie) ? Aktien(a.Liste).ToDictionary(x => x, x => Alles.Namen.GetValueOrDefault(x, x)) : null,
                         aktie = a.Liste.StartsWith(Aktie), abschnittTage = a.Liste.StartsWith(Aktie) && AbschnittTage(ZeitLesen(a.Zeit)) is var kurz && kurz < HalbjahrTage ? kurz : 0, kontrolle = a.Kontrolle.Count == 0 ? null : new
                         {
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
@@ -730,6 +750,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         var zeit = ZeitLesen(spanne);
         var (listenName, werte) = ListeLesen(liste, zeit);
         var aktie = liste.StartsWith(Aktie);
+        var gruppe = aktie ? Aktien(liste) : [];
         var arten = ArtenFuer(liste, takte, zeit);
         var spur = Guid.NewGuid().ToString("N");
         for (var i = Random.Shared.Next(arten.Length); Jetzt < bis; i++)
@@ -759,8 +780,11 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                     if (frei.Length == 0) { a.Fehlt.Clear(); leer = true; } else (symbol, name) = frei[Random.Shared.Next(frei.Length)];
                 }
                 (nr, meister, gegner) = (a.Nr, a.Meister, a.Gegner!);
-                if (aktie && !bremst && !_ohneKontrolle.Contains(ArenaId(nutzer, takt, liste, zeit.Id)) && a.Kontrolle.Count + _laufend.Values.Count(x => x.Liste == liste && x.Zeit == zeit.Id && x.Takt == takt && x.Nutzer == nutzer && x.Symbol.EndsWith("@0")) < Kontrollen)
-                    (kontrolle, symbol, name, gegner) = (true, liste[Aktie.Length..] + "@0", "Kontrolle, " + (AbschnittTage(zeit) is var tage && tage < HalbjahrTage ? $"neueste {tage} Tage" : "neuestes Halbjahr"), Ausgang);
+                // Die Kontrolle geht reihum durch die Aktien, jede mindestens einmal.
+                int Kontrolliert(string s) => a.Kontrolle.Count(x => x.Symbol == s + "@0") + _laufend.Values.Count(x => x.Liste == liste && x.Zeit == zeit.Id && x.Takt == takt && x.Nutzer == nutzer && x.Symbol == s + "@0");
+                var pruefbar = gruppe.Where(s => !_ohneKontrolle.Contains(ArenaId(nutzer, takt, liste, zeit.Id) + "|" + s)).ToArray();
+                if (!bremst && pruefbar.Length > 0 && gruppe.Sum(Kontrolliert) < Math.Max(Kontrollen, pruefbar.Length) && pruefbar.MinBy(Kontrolliert) is { } dran)
+                    (kontrolle, symbol, name, gegner) = (true, dran + "@0", (gruppe.Length > 1 ? Alles.Namen.GetValueOrDefault(dran, dran) + ", " : "") + "Kontrolle, " + (AbschnittTage(zeit) is var tage && tage < HalbjahrTage ? $"neueste {tage} Tage" : "neuestes Halbjahr"), Ausgang);
                 else if (symbol.Length > 0) a.Gesehen.Add(symbol);
                 var id = ArenaId(nutzer, takt, liste, zeit.Id);
                 if (!_duelle.TryGetValue(id, out var quelle)) _duelle[id] = quelle = new();
@@ -811,7 +835,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             {
                 // Eine Aktie ohne genug Kurse zählt für beide nicht. Der Bremse des Kursdienstes weichen alle Spuren kurz aus.
                 var bremse = ex.Message.Contains("Kursdienst bremst") || ex.Message.Contains("nicht erreichbar");
-                if (kontrolle) { if (!bremse) lock (_schloss) _ohneKontrolle.Add(ArenaId(nutzer, takt, liste, zeit.Id)); }
+                if (kontrolle) { if (!bremse) lock (_schloss) _ohneKontrolle.Add(ArenaId(nutzer, takt, liste, zeit.Id) + "|" + symbol.Split('@')[0]); }
                 else Abschluss(a =>
                 {
                     if (bremse) { a.Gesehen.Remove(symbol); return false; }

@@ -1188,7 +1188,8 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
-- **„In Live verbessern“** im Verlauf beider Trainer: `inLive` in training.js → `liveAktie` in live.js → `BoersenMeister.AusErgebnis` (rundet auf die Werte der Schrauben).
+- **„In Live verbessern“** im Verlauf beider Trainer: `inLive` in training.js → `liveAktie` in live.js → `BoersenMeister.AusErgebnis` (rundet auf die Werte der Schrauben). Mehrere angehakte Zeilen oder ein Korb
+  werden eine Gruppe „aktie:A,B,C“ (`alleInLive` → `liveAktien`, Server `BoersenMeister.Aktien`, höchstens 30) mit einem gemeinsamen Meister.
 - **„Zum Ende kommen“**: `BoersenTief.BeendenAsync` → `BoersenFortschritt.SollEnden`; die Suche hört nach der laufenden Runde auf, der Prüfteil wird normal gerechnet.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
