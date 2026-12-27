@@ -10,13 +10,13 @@
     const w = erg.regeln.find(x => x.id === erg.regel), a = w.alle, f = w.fremd, gut = a.mitte > 0 && a.besserGleich > 50 && (!f.zahl || f.mitte > 0);
     return `<p><b>${gut ? 'Die KI war hier besser als Halten mit gleich viel Geld im Markt.' : a.ertrag > a.halten ? 'Mehr als Halten, aber nicht durch Können der Regel.' : 'Halten hätte mehr gebracht.'}</b>
         ${esc(w.name)}: im Schnitt <b class="${klasse(a.ertrag)}">${proz(a.ertrag)}</b>, nur Halten <b class="${klasse(a.halten)}">${proz(a.halten)}</b>, Halten mit gleich viel Geld im Markt <b class="${klasse(a.gleich)}">${proz(a.gleich)}</b>.
-        Bei ${nf(0).format(a.besser)} % der Aktien schlug sie das Halten.${f.zahl && f.zahl < a.zahl ? ` Bei den ${nf(0).format(f.zahl)} Aktien, die sie nie gesehen hat: ${proz(f.ertrag)} gegen ${proz(f.halten)}.` : ''}</p>
+        Bei ${nf(0).format(a.besser)} % davon schlug sie das Halten.${f.zahl && f.zahl < a.zahl ? ` Bei den ${nf(0).format(f.zahl)}, die sie nie gesehen hat: ${proz(f.ertrag)} gegen ${proz(f.halten)}.` : ''}</p>
       <h3 class="probe-h3">Alle Regeln im Vergleich</h3>
       <div class="table-wrap"><table class="tbl"><tr><th>Regel</th><th class="r">Ertrag</th><th class="r">Halten, gleich viel im Markt</th><th class="r">Größter Einbruch</th><th class="r">Geld im Markt</th><th class="r">Handel je Aktie</th></tr>
         <tr><td><b>Nur halten</b></td><td class="r ${klasse(a.halten)}">${proz(a.halten)}</td><td class="r">–</td><td class="r">${z1(a.haltenRueck)} %</td><td class="r">100 %</td><td class="r">1</td></tr>
         ${erg.regeln.map(r => `<tr><td>${r.id === erg.regel ? `<b>${esc(r.name)}</b>` : esc(r.name)}<br><small class="muted">${esc(r.text)}</small></td><td class="r ${klasse(r.alle.ertrag)}">${proz(r.alle.ertrag)}</td>
           <td class="r">${proz(r.alle.gleich)}<br><small class="${klasse(r.alle.mitte)}">${punkte(r.alle.mitte)} Punkte</small></td><td class="r">${z1(r.alle.rueck)} %</td><td class="r">${nf(0).format(r.alle.imMarkt)} %</td><td class="r">${nf(0).format(r.alle.handel)}</td></tr>`).join('')}</table></div>
-      <small class="hint">Schnitt aus ${nf(0).format(a.zahl)} Aktien, ${datum(erg.von)} bis ${datum(erg.bis)}, mit deinen Gebühren.${erg.ohne > 0 ? ` ${nf(0).format(erg.ohne)} Aktien fehlen, für sie gibt es keine Schätzung oder zu wenige Kurse.` : ''}
+      <small class="hint">Schnitt aus ${nf(0).format(a.zahl)} Wertpapieren, ${datum(erg.von)} bis ${datum(erg.bis)}, mit deinen Gebühren.${erg.ohne > 0 ? ` ${nf(0).format(erg.ohne)} fehlen, für sie gibt es keine Schätzung oder zu wenige Kurse.` : ''}
         In den Listen stehen nur Firmen, die heute noch im Index sind. Deshalb sieht Halten hier besser aus, als es damals war.</small>`;
   }
 
@@ -44,7 +44,7 @@
     $('#kmErgebnis').innerHTML = `${uebersicht()}<h3 class="probe-h3">Rangliste: ${esc(REGELN.find(x => x[0] === erg.regel)[1])}</h3>
       <div class="row2"><label class="field"><span>Aktie suchen</span><input id="kmSuche" type="search" autocomplete="off" placeholder="Name oder Kürzel" value="${esc(suche)}"></label>
         <label class="field"><span>Reihenfolge</span><select id="kmOrdnung"><option value="halten">Abstand zum Halten</option><option value="gleich">Abstand bei gleich viel Geld im Markt</option><option value="ertrag">Ertrag</option></select></label></div>
-      <label class="as-ki"><input type="checkbox" id="kmFremd"${nurFremd ? ' checked' : ''}><span>Nur Aktien, die die KI beim Lernen nie gesehen hat</span></label><div id="kmListe"></div>`;
+      <label class="as-ki"><input type="checkbox" id="kmFremd"${nurFremd ? ' checked' : ''}><span>Nur Werte, die die KI beim Lernen nie gesehen hat</span></label><div id="kmListe"></div>`;
     $('#kmOrdnung').value = ordnung;
     $('#kmSuche').oninput = e => { suche = e.target.value; listeZeichnen(); };
     $('#kmOrdnung').onchange = e => { ordnung = e.target.value; listeZeichnen(); };
@@ -54,9 +54,9 @@
 
   window.kiMarathon = async el => {
     el.innerHTML = `<div class="panel"><div class="panel-head"><h2>KI-Marathon</h2><span class="muted">Spielgeld auf alten Kursen</span></div>
-      <p class="muted" style="margin-top:0">Die KI handelt jede Aktie der Liste einzeln durch, auf Kursen seit 2024. Diese Zeit kannte sie beim Lernen nicht. Sie sagt nur Unruhe voraus, keine Richtung.
+      <p class="muted" style="margin-top:0">Die KI handelt jedes Wertpapier der Liste einzeln durch. Kryptowährungen bekommen die Krypto-KI, gerechnet, auf Kursen seit 2024. Diese Zeit kannte sie beim Lernen nicht. Sie sagt nur Unruhe voraus, keine Richtung.
         Deshalb entscheidet eine Regel, was daraus wird. Das dauert ein paar Sekunden, auch wenn das Training pausiert.</p>
-      <div class="row2"><label class="field"><span>Aktien</span><select id="kmAktien"><option value="alle">Alle Aktien der KI</option></select></label>
+      <div class="row2"><label class="field"><span>Aktien oder Krypto</span><select id="kmAktien"><option value="alle">Alle Aktien der KI</option>${kann('kikrypto') ? '<option value="krypto">Alle Kryptowährungen der KI</option>' : ''}</select></label>
         <label class="field"><span>Regel</span><select id="kmRegel">${REGELN.map(([i, n]) => `<option value="${i}">${n}</option>`).join('')}</select></label></div>
       <div class="row2"><label class="field"><span>Zeitraum</span><select id="kmZeit"><option value="2024">Seit Januar 2024</option><option value="2025">Seit Januar 2025</option><option value="jahr">Letzte 12 Monate</option></select></label>
         <label class="field"><span>Startgeld je Aktie</span><div class="input-row"><input id="kmStart" type="text" inputmode="decimal" value="10.000"><span class="unit">${esc(cs(base()))}</span></div></label></div>
@@ -74,7 +74,7 @@
     // Nur Listen, aus denen die KI gelernt hat (Listen in KiTraining.cs)
     try {
       const da = ['dax', 'mdax', 'tecdax', 'sdax', 'sp500', 'ndx', 'stoxx600'];
-      for (const i of (await api.get('/api/agent/reihe/indizes')).indizes.filter(x => da.includes(x.id) || x.id.startsWith('eigen-'))) $('#kmAktien').add(new Option(`${i.name} (${i.anzahl})`, i.id));
+      for (const i of (await api.get('/api/agent/reihe/indizes')).indizes.filter(x => da.includes(x.id) || kann('kikrypto') && x.id.startsWith('krypto-') || x.id.startsWith('eigen-'))) $('#kmAktien').add(new Option(`${i.name} (${i.anzahl})`, i.id));
     } catch { /* dann bleibt „Alle“ */ }
   };
 })();

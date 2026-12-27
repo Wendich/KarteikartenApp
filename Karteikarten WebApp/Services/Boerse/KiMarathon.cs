@@ -25,24 +25,24 @@ public sealed partial class BoersenSpiel
     private sealed record KiLauf(double Ertrag, double Rueckschlag, double ImMarkt, int Handel, double Gebuehren);
 
     private static readonly Lock KiSchloss = new();
-    private static (string Stand, Dictionary<string, KiPapier> Papiere)? _kiPapiere;
+    private static readonly (string Stand, Dictionary<string, KiPapier> Papiere)?[] _kiPapiere = [null, null];   // Aktien, Krypto
 
     /// <summary>Kurse und Schätzungen aller Aktien, die die KI kennt. Neu gelesen, sobald es eine neue Fassung des Meisters gibt.</summary>
-    private static Dictionary<string, KiPapier> KiPapiere()
+    private static Dictionary<string, KiPapier> KiPapiere(bool krypto)
     {
-        var stand = KiTraining.SchaetzungVon()?.ToJsonString() ?? throw new BoersenFehler("Die KI hat noch keine Schätzungen abgelegt. Starte das Training und warte auf den ersten Meister.");
+        var stand = KiTraining.SchaetzungVon(krypto ? "-EUR" : "")?.ToJsonString() ?? throw new BoersenFehler("Die KI hat noch keine Schätzungen abgelegt. Starte das Training und warte auf den ersten Meister.");
         lock (KiSchloss)
         {
-            if (_kiPapiere is { } da && da.Stand == stand) return da.Papiere;
+            if (_kiPapiere[krypto ? 1 : 0] is { } da && da.Stand == stand) return da.Papiere;
             var bekannt = new Dictionary<string, (string Name, bool Fremd)>();
-            if (KiTraining.Lesen("prognosen.json")?["liste"] is JsonArray liste)
-                foreach (var x in liste.OfType<JsonObject>()) if (x["s"]?.GetValue<string>() is { } s) bekannt[s] = (x["n"]?.GetValue<string>() ?? s, x["fremd"]?.GetValue<bool>() ?? false);
+            if ((krypto ? KiKrypto.Lesen("prognosen.json") : KiTraining.Lesen("prognosen.json"))?["liste"] is JsonArray liste)
+                foreach (var x in liste.OfType<JsonObject>()) if (x["s"]?.GetValue<string>() is { } s) bekannt[krypto ? s + "-EUR" : s] = (x["n"]?.GetValue<string>() ?? s, x["fremd"]?.GetValue<bool>() ?? false);
             var papiere = bekannt.AsParallel().Select(b =>
             {
                 try
                 {
                     if (KiTraining.Schaetzung(b.Key) is not { } reihe) return null;
-                    var kerzen = KiKerzen(b.Key);
+                    var kerzen = krypto ? KiKrypto.Tage(b.Key[..^4], KiUnbekanntAb / 86400 - 730) : KiKerzen(b.Key);
                     var (schnitt, summe) = (new double[kerzen.Count], 0.0);
                     for (var i = 0; i < kerzen.Count; i++)
                     {
@@ -53,10 +53,14 @@ public sealed partial class BoersenSpiel
                 }
                 catch (IOException) { return null; }   // wird gerade neu geholt
             }).OfType<KiPapier>().ToDictionary(x => x.Symbol);
-            _kiPapiere = (stand, papiere);
+            _kiPapiere[krypto ? 1 : 0] = (stand, papiere);
             return papiere;
         }
     }
+
+    /// <summary>Aktie oder Münze, je nach Kürzel aus der passenden KI. BTC-USD und BTC-EUR sind dieselbe Münze.</summary>
+    private static KiPapier? KiPapierVon(string symbol) => !KiKrypto.IstKrypto(symbol) ? KiPapiere(false).GetValueOrDefault(symbol)
+        : KiKrypto.Muenze(symbol) is { } m ? KiPapiere(true).GetValueOrDefault(m + "-EUR") : null;
 
     /// <summary>Tageskurse seit 2022 aus dem Ordner des KI-Trainings. Dieselben Kurse, aus denen die Schätzungen entstanden sind.</summary>
     private static List<Kerze> KiKerzen(string symbol)
@@ -148,11 +152,10 @@ public sealed partial class BoersenSpiel
         var (_, s) = await SpielAsync(nutzer);
         var (ab, regel, start) = KiMarathonLesen(d);
         var liste = Text(d, "liste") is { Length: > 0 } l ? l : "alle";
-        var alle = KiPapiere();
-        var (name, werte) = liste == "alle" ? ("Alle Aktien der KI", alle.Keys.Select(x => (Symbol: x, Name: "")).ToList()) : IndexLesen(liste);
-        var papiere = werte.Select(w => alle.GetValueOrDefault(w.Symbol)).OfType<KiPapier>().DistinctBy(x => x.Symbol)
+        var (name, werte) = liste is "alle" or "krypto" ? (liste == "alle" ? "Alle Aktien der KI" : "Alle Kryptowährungen der KI", KiPapiere(liste == "krypto").Keys.Select(x => (Symbol: x, Name: "")).ToList()) : IndexLesen(liste);
+        var papiere = werte.Select(w => KiPapierVon(w.Symbol) is { } p ? w.Name.Length > 0 ? p with { Name = w.Name } : p : null).OfType<KiPapier>().DistinctBy(x => x.Symbol)
             .Select(p => (P: p, Von: KiBeginn(p, ab))).Where(x => x.Von is not null).ToArray();
-        if (papiere.Length == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI keine Aktie. Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600.");
+        if (papiere.Length == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI kein Wertpapier. " + KiTraining.Kennt);
         var zeilen = papiere.AsParallel().AsOrdered().Select(x =>
         {
             var halten = KiSpielen(s, x.P, x.Von!.Value, "", start, 1);
@@ -180,7 +183,7 @@ public sealed partial class BoersenSpiel
         var gewaehlt = Array.FindIndex(KiRegeln, x => x.Id == regel);
         return new
         {
-            liste = name, regel, start, von = papiere.Min(x => x.P.Kerzen[x.Von!.Value].Ts), bis = papiere.Max(x => x.P.Kerzen[^1].Ts), ohne = werte.Count - papiere.Length, fassung = KiTraining.SchaetzungVon(),
+            liste = name, regel, start, von = papiere.Min(x => x.P.Kerzen[x.Von!.Value].Ts), bis = papiere.Max(x => x.P.Kerzen[^1].Ts), ohne = werte.Count - papiere.Length, fassung = KiTraining.SchaetzungVon(papiere[0].P.Symbol),
             regeln = KiRegeln.Select((r, nr) => new { r.Id, r.Name, r.Text, r.Ki, alle = Schnitt(nr, null), fremd = Schnitt(nr, true) }).ToArray(),
             zeilen = zeilen.Select(x => (x.P, x.Halten, L: x.Laeufe[gewaehlt])).Select(x => new
             {
@@ -195,7 +198,7 @@ public sealed partial class BoersenSpiel
     {
         var (_, s) = await SpielAsync(nutzer);
         var (ab, regel, start) = KiMarathonLesen(d);
-        if (KiPapiere().GetValueOrDefault(Text(d, "symbol") ?? "") is not { } p || KiBeginn(p, ab) is not { } von) throw new BoersenFehler("Für diese Aktie und diese Zeit hat die KI keine Schätzung");
+        if (KiPapierVon(Text(d, "symbol") ?? "") is not { } p || KiBeginn(p, ab) is not { } von) throw new BoersenFehler("Für diese Aktie und diese Zeit hat die KI keine Schätzung");
         var buch = new BoersenHandelsBuch();
         var ki = KiSpielen(s, p, von, regel, start, buch: buch);
         return new { ertrag = ki.Ertrag, halten = KiSpielen(s, p, von, "", start, 1).Ertrag, ki.Handel, ki.Gebuehren, ende = start * (1 + ki.Ertrag / 100), diagramm = buch.Zeigen([(p.Symbol, p.Name, p.Kerzen)], von, von) };

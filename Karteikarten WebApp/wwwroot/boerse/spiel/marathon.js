@@ -68,7 +68,7 @@ window.bhTakt = (() => {
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.
         ${kann('kimix') && wahl.kimix === '1' ? `Mit KI wird jede Aktie achtmal gerechnet, immer mit demselben Seed: mit und ohne KI-Schätzung als Wissen, dazu vier Arten, bei Unruhe zu bremsen.
-          Es treten nur Aktien an, die die KI kennt. Der Prüfteil sollte nach Januar 2024 beginnen, davor kannte sie die Kurse schon.`
+          Es treten nur Aktien und Kryptowährungen an, die die KI kennt. Der Prüfteil sollte nach Januar 2024 beginnen, davor kannte sie die Kurse schon.`
           : 'Jede Aktie bekommt drei Versuche: normales, feines und sehr feines Raster, jeder sucht in einem anderen Gebiet.'}</p>`;
 
   const dazuFormular = () => `<div class="zl-form"><h3>Zweiten Marathon dazunehmen</h3>

@@ -15,9 +15,10 @@ public sealed partial class BoersenSpiel
     private object KiPruefen(BoersenStand s, string symbol, string name, List<Kerze> kerzen, int von, double start, BoersenTakt.Info takt)
     {
         static object Nein(string text) => new { fehler = text };
-        if (KiTraining.Schaetzung(symbol) is not { } reihe)
-            return Nein(File.Exists(Path.Combine(KiTraining.Ordner, "schaetzung.json"))
-                ? "Die KI kennt diese Aktie nicht. Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600."
+        if (KiTraining.Schaetzung(symbol, kerzen) is not { } reihe)
+            return Nein(KiKrypto.IstKrypto(symbol) ? "Die Krypto-KI kennt diese Münze nicht. Sie lernt aus den Münzen der Börse Binance."
+                : File.Exists(Path.Combine(KiTraining.Ordner, "schaetzung.json"))
+                ? "Die KI kennt diese Aktie nicht. " + KiTraining.Kennt
                 : "Die KI hat noch keine Schätzungen abgelegt. Starte das Training im Reiter „Live KI Training“ und warte auf den ersten Meister.");
         // Bei Tageskursen steht die Schätzung am Abend fest, gehandelt wird zum Schlusskurs. In allen anderen Takten gilt die vom Vortag.
         var tagesTakt = takt.Schluessel == "1d";
@@ -80,7 +81,7 @@ public sealed partial class BoersenSpiel
             handel = kaeufe + verkaeufe, gebuehren, imMarkt = imMarkt / (kerzen.Count - von) * 100, von = kerzen[von].Ts, bis = kerzen[^1].Ts,
             // Vor 2024 wurde der Meister an diesen Jahren ausgesucht, das wäre keine ehrliche Prüfung.
             bekannt = kerzen[von].Ts < KiUnbekanntAb,
-            fassung = KiTraining.SchaetzungVon(), diagramm = buch.Zeigen([(symbol, name, kerzen)], von, von),
+            fassung = KiTraining.SchaetzungVon(symbol), diagramm = buch.Zeigen([(symbol, name, kerzen)], von, von),
         };
     }
 }

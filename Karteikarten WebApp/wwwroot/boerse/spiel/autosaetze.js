@@ -131,7 +131,7 @@
         </div>
 
         ${kann('kipruefen') ? `<label class="as-ki"><input type="checkbox" id="asKi"${A.ki ? ' checked' : ''}> <span><b>Die trainierte KI mitprüfen</b><br>
-          <small class="muted">Aus „Live KI Training“. Rechnet sie mit unruhigen Wochen, ist weniger Geld im Markt.</small></span></label>` : ''}
+          <small class="muted">Aus „Live KI Training“. Rechnet sie mit unruhigen Wochen, ist weniger Geld im Markt.${kann('kikrypto') ? ' Kryptowährungen bekommen von selbst die Krypto-KI.' : ''}</small></span></label>` : ''}
         ${kann('bremsesofort') ? `<label class="as-ki"><input type="checkbox" id="asBremse"${A.sofort ? ' checked' : ''}> <span><b>Verlustgrenze sofort auslösen</b><br>
               <small class="muted">Verkauft mitten im Takt, sobald der Tiefstkurs die Grenze berührt, statt erst zum Schlusskurs. In der Messung war das im Schnitt nicht besser.</small></span></label>` : ''}
         <div class="btns"><button class="btn big" id="asStart">Prüfen</button>
@@ -369,6 +369,8 @@
   const ord = { nach: 'neu', positiv: false };
   try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-zeitspanne-ordnung') || '{}')); } catch { /* Vorgaben */ }
 
+  const zeitraum = r => [r.grenze, r.bis].map(t => new Date(t * 1000).toLocaleDateString('de-DE')).join(' bis ');
+
   /* Das Paket: eine Zeile je Aktie und der Durchschnitt. Gezählt wird nur der Prüfteil des empfohlenen Plans. */
   function paketZeigen(papiere, gerade) {
     // Kommt das Paket aus dem Live, zählt der Meister; die eigene Suche steht in einer Spalte daneben.
@@ -407,7 +409,9 @@
           <td colspan="${(mm ? 3 : 2) + (kk ? 1 : 0)}" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
       ${mitKi.length ? `<p><b>Die trainierte KI</b> kam bei ${mitKi.length} ${mitKi.length === 1 ? 'Aktie' : 'Aktien'} im Schnitt auf <b class="${klasse(kiSchnitt('ertrag'))}">${proz(kiSchnitt('ertrag'))}</b>, Halten auf ${proz(kiSchnitt('halten'))}.
         Größter Rückschlag im Schnitt ${p1(kiSchnitt('rueckschlag'))} % statt ${p1(kiSchnitt('haltenRueckschlag'))} %.${mitKi.some(x => ki(x).bekannt) ? ' Ein Teil der Zeit liegt vor 2024 und ist deshalb geschönt.' : ''}</p>` : ''}
-      <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
+      ${gut.length && !mm ? `<p><b>Gezählt wird nur ${zeitraum(gut[0].r)}</b>, das letzte Drittel deiner Zeitspanne. Die Zeit davor diente der Suche.
+        ${gut.length > 1 ? `In dieser Zeit fielen <b>${gut.filter(x => halten(x) < 0).length} von ${gut.length}</b> Werten auch ohne jeden Handel. Ob ein Plan taugt, zeigt deshalb der Unterschied zum Halten, nicht das Vorzeichen.` : ''}</p>`
+        : '<small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small>'}</div>`;
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-zeitspanne-ordnung', JSON.stringify(ord)); } catch { /* voll */ } paketZeigen(papiere, A.laeuft ? A.gerade : null); };
     $$('#asPaket [data-as-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.asOrd }));
     $$('#asPaket [data-as-positiv]').forEach(b => b.onclick = () => ordnen({ positiv: !ord.positiv }));

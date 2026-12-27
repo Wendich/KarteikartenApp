@@ -1214,6 +1214,10 @@ deployen, dann mergen.
   Eingaben sind in `EXTRA` (trainieren.py) schaltbar, an sind vix, volumen und termine; ändert sich die Auswahl, fängt das Lernen neu an und der alte Stand wird als
   `stand.pt.alt-…` aufgehoben. Kurse liegen als `.v6` (Tag, Eröffnung, Hoch, Tief, Schluss, Umsatz). Der Tag wird mit plus 3 Stunden
   gebildet, sonst sähe die KI bei Währungen in die Zukunft. `eingaben_messen.py` misst, ob eine Eingabe hilft.
+- **Krypto-KI** (`KiKrypto.cs`, Können `kikrypto`, 27.12.2026): zweite KI für Münzen. `KiTraining.Schaetzung(symbol, kerzen)` nimmt bei `…-EUR`/`…-USD` von selbst sie, sonst die Aktien-KI;
+  wer irgendwo eine Schätzung braucht, ruft nur das auf. Mit Kerzen wird am Preis geprüft, ob es dieselbe Münze ist. Alles in `~/.local/share/blueprinthub/kikrypto` (`kurse` = Vier-Stunden-Kerzen
+  von Binance, `stand` = Meister und Schätzungen). Jede Nacht nach 0:10 Uhr Weltzeit startet der Dienst `blueprinthub-kikrypto` `deploy/boerse/kitraining/krypto_taeglich.sh`: Kurse holen,
+  dann `trainieren.py --nur-schaetzen` mit `KI_ART=krypto` auf vier Prozessorkernen, ohne Grafikkarte. Agenten nutzen sie nicht (Geldtest: schlechter als Halten).
 - **Live KI Training auf einem Mietrechner**: `deploy/boerse/kitraining/vast.sh` (verbinden, hin, start, test, stand, halt, her). Ein Stand von
   dort geht immer erst durch `stand_pruefen.py` und wird nur mit `weights_only=True` geladen. Nie auf beiden Rechnern zugleich weiterlernen.
   `vast.sh hin kurse` schickt nur Kurse und Programm zum Messen. `lernen_messen.py` misst ein Lernverfahren, `lernen_runde.py` viele auf allen Karten.

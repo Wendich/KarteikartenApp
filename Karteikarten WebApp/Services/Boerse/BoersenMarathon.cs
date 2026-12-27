@@ -255,7 +255,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Mit KI gilt eine kürzere Liste, die alten Nummern passen dann nicht mehr.
         if (mix != l.KiMix) { (l.NrKauf, l.NrTief) = (-1, -1); l.OffenKauf.Clear(); l.OffenTief.Clear(); l.Halbe.Clear(); }
         l.KiMix = mix;
-        if (mix && Kennt(werte).Count == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI keine Aktie. Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600.");
+        if (mix && Kennt(werte).Count == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI kein Wertpapier. " + KiTraining.Kennt);
         l.Duelle = Z(d, "duelle", l.Duelle ? 1 : 0) > 0;
         if (l.Duelle && werte.Count < BoersenMeister.Mindestens) throw new BoersenFehler($"„Meister gegen Herausforderer“ braucht eine Liste mit mindestens {BoersenMeister.Mindestens} Aktien");
         if (l.Duelle && kauf + tief < 2) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht mindestens zwei Instanzen");
@@ -590,7 +590,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var d = Frage(symbol, takt, jahre, lauf.Quote, lauf.Grundstock, seed);
         d["laenge"] = lauf.Laenge;
         if (lauf.KiMix) d["kiMix"] = true;
-        var fassung = lauf.KiMix ? KiTraining.SchaetzungVon()?["nr"]?.ToString() : null;
+        var fassung = lauf.KiMix ? KiTraining.SchaetzungVon(symbol)?["nr"]?.ToString() : null;
         for (var versuch = 0; ; versuch++)
         {
             if (_warteBis > DateTimeOffset.UtcNow)

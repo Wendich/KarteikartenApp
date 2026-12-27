@@ -7,6 +7,10 @@
   const proz2 = x => `${x > 0 ? '+' : ''}${nf(2, 2).format(x || 0)} %`;
   const dauer = s => (s >= 3600 ? `${Math.floor(s / 3600)} Std ${Math.floor(s / 60) % 60} Min` : `${Math.floor(s / 60)} Min`);
   const tag = d => new Date(d * 864e5).toLocaleDateString('de-DE', { timeZone: 'UTC' });
+  // Zwei KIs auf einer Seite: Aktien (5 und 20 Tage) und Krypto (1 Tag und 1 Woche, KiKrypto.cs). Die Krypto-KI ist fertig trainiert und schätzt täglich neu.
+  let art = localStorage.getItem('bh-ki-art') === 'krypto' ? 'krypto' : 'aktien';
+  const krypto = () => art === 'krypto' && kann('kikrypto'), was = () => (krypto() ? 'Münzen' : 'Aktien'), kurz = () => (krypto() ? 'Nächster Tag' : 'Nächste 5 Tage'), lang = () => (krypto() ? 'Nächste Woche' : 'Nächste 20 Tage');
+  const umschalter = () => (kann('kikrypto') ? `<div class="seg" role="group" aria-label="Welche KI">${[['aktien', 'Aktien'], ['krypto', 'Krypto']].map(([i, n]) => `<button type="button" data-ki-art="${i}" class="${(krypto() ? 'krypto' : 'aktien') === i ? 'on' : ''}" aria-pressed="${(krypto() ? 'krypto' : 'aktien') === i}">${n}</button>`).join('')}</div>` : '');
   let st = null, pro = null, proTs = -1, offen = false, holt = false, uhr = null, suche = '', ordnung = 'ruhig', wartet = false;
 
   const zustand = () => {
@@ -19,9 +23,19 @@
     return ['Wird vorbereitet', 'Das Sprachmodell wird entladen und die Kurse werden aufbereitet. Das dauert etwa eine Minute.'];
   };
 
+  function kopfKrypto() {
+    const a = st.anzeige;
+    return `<div class="panel"><div class="panel-head"><h2>Krypto-KI</h2>${umschalter()}</div>
+      <p class="muted" style="margin-top:0">Sie hat aus Vier-Stunden-Kursen von ${nf(0).format(a?.aktien || 0)} Kryptowährungen seit 2017 gelernt, wie stark ein Kurs am nächsten Tag und in der nächsten Woche schwankt.
+        <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
+      <div class="ki-stand" role="status"><b>Fertig trainiert</b><span class="muted">${st.geschaetzt ? `Zuletzt neu geschätzt: ${new Date(st.geschaetzt * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}. Das passiert jede Nacht von selbst.` : 'Die ersten Schätzungen werden gerade gerechnet.'}</span></div>
+      <small class="hint">Bei jeder Kryptowährung nimmt das Spiel automatisch diese KI: in „Auf Zeitspanne prüfen“, im Marathon mit KI und im KI-Marathon unten.</small></div>`;
+  }
+
   function kopf() {
+    if (krypto()) return kopfKrypto();
     const a = st.anzeige, [was, text] = zustand(), lernt = st.aktiv && was === 'Lernt';
-    return `<div class="panel"><div class="panel-head"><h2>Live KI Training</h2><span class="muted">Radeon VII</span></div>
+    return `<div class="panel"><div class="panel-head"><h2>Live KI Training</h2>${umschalter() || '<span class="muted">Radeon VII</span>'}</div>
       <p class="muted" style="margin-top:0">Eine KI lernt aus den Kursen von rund 1.200 Aktien seit 2005, wie stark ein Kurs in den nächsten 5 und 20 Tagen schwankt.
         Dazu kennt sie das Handelsvolumen, den Angstindex VIX und Kurssprünge zur Zeit früherer Quartalszahlen.
         <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
@@ -40,7 +54,7 @@
 
   function herausforderer() {
     const a = st.anzeige, l = a?.lauf;
-    if (!l) return '';
+    if (!l || krypto()) return '';
     const k = l.kurve, m = a.meister?.pruef.note, best = l.beste?.note;
     let bild = '';
     if (k.length > 1) {
@@ -65,18 +79,18 @@
     return `<div class="panel"><div class="panel-head"><h2>Der Meister, Fassung ${nf(0).format(m.nr)}</h2><span class="muted">${m.mitglieder.length === 1 ? 'ein Netz' : `Durchschnitt aus ${m.mitglieder.length} Netzen`} · geprüft an Kursen seit 2024</span></div>
       <p class="muted" style="margin-top:0">Er wird nur ersetzt, wenn die neue Fassung in den Prüfjahren 2022 und 2023 besser schätzt. So wird er mit der Zeit feiner, die Schritte werden aber immer kleiner.</p>
       <p style="margin-top:0"><b>${taugt ? 'Er schätzt die Schwankung besser als beide einfachen Rechnungen.' : 'Er ist noch nicht überall besser als die einfachen Rechnungen.'}</b>
-        Der wahre Kurs lag nach 20 Tagen in ${z1(t.im90[1])} % der Fälle im breiten Band. Richtig wären 90 %.</p>
-      <div class="table-wrap"><table class="tbl"><tr><th>So viel weniger Fehler</th><th class="r">Bekannte Aktien</th><th class="r">Nie gesehene Aktien</th></tr>
-        ${zeile('Nächste 5 Tage, gegen „schwankt weiter wie zuletzt“', 'regel', 0)}${zeile('Nächste 20 Tage, gegen „schwankt weiter wie zuletzt“', 'regel', 1)}
-        ${zeile('Nächste 5 Tage, gegen die gute Statistikformel', 'har', 0)}${zeile('Nächste 20 Tage, gegen die gute Statistikformel', 'har', 1)}</table></div>
+        Der wahre Kurs lag nach ${krypto() ? 'einer Woche' : '20 Tagen'} in ${z1(t.im90[1])} % der Fälle im breiten Band. Richtig wären 90 %.</p>
+      <div class="table-wrap"><table class="tbl"><tr><th>So viel weniger Fehler</th><th class="r">Bekannte ${was()}</th><th class="r">Nie gesehene ${was()}</th></tr>
+        ${zeile(kurz() + ', gegen „schwankt weiter wie zuletzt“', 'regel', 0)}${zeile(lang() + ', gegen „schwankt weiter wie zuletzt“', 'regel', 1)}
+        ${zeile(kurz() + ', gegen die gute Statistikformel', 'har', 0)}${zeile(lang() + ', gegen die gute Statistikformel', 'har', 1)}</table></div>
       <h3 class="probe-h3">Bringt das Geld?</h3>
       <p>${gut ? 'Ja, in diesem Test ein wenig.' : 'In diesem Test nicht.'} Wer bei hoher Schätzung weniger Geld im Markt hat, kam auf
         <b class="${klasse(h.ki.ertrag)}">${proz(h.ki.ertrag)}</b> bei ${z1(h.ki.einbruch)} % größtem Einbruch. Einfaches Halten mit etwas weniger Geld und demselben Einbruch: ${proz(h.ki.halten_gleich)}.
-        Bei ${nf(0).format(h.besser)} % der Aktien war die KI besser.</p>
-      <div class="table-wrap"><table class="tbl"><tr><th>Seit 2024, Schnitt aus ${nf(0).format(h.zahl)} Aktien</th><th class="r">Ertrag</th><th class="r">Größter Einbruch</th></tr>
+        Bei ${nf(0).format(h.besser)} % der ${was()} war die KI besser.</p>
+      <div class="table-wrap"><table class="tbl"><tr><th>Seit 2024, Schnitt aus ${nf(0).format(h.zahl)} ${was()}</th><th class="r">Ertrag</th><th class="r">Größter Einbruch</th></tr>
         ${[['ki', 'Geld im Markt nach KI'], ['regel', 'Geld im Markt nach letzter Schwankung'], ['h10', 'Nur halten'], ['h5', 'Halb halten']].map(([i, n]) =>
           `<tr><td>${n}</td><td class="r ${klasse(h[i].ertrag)}">${proz(h[i].ertrag)}</td><td class="r">${z1(h[i].einbruch)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Die Zeit seit 2024 entscheidet nie mit, wer Meister wird. Agenten, Fonds und die anderen Trainings nutzen die Schätzung nicht.</small></div>`;
+      <small class="hint">Die Zeit seit 2024 entscheidet nie mit, wer Meister wird. Agenten und Fonds nutzen die Schätzung nicht.</small></div>`;
   }
 
   function verlauf() {
@@ -84,7 +98,7 @@
     if (!v?.length) return '';
     return `<details class="lernbox klapp" data-ki-klapp="verlauf"><summary>Bisherige Herausforderer (${nf(0).format(v.length)})</summary><div class="table-wrap"><table class="tbl">
       <tr><th>Nr.</th><th>Aufbau</th><th class="r">Schritte</th><th class="r">Allein</th><th class="r">Meister danach</th><th></th></tr>${[...v].reverse().map(x => `<tr><td>${x.nr}</td>
-        <td class="muted">${x.aufbau.lagen} Lagen, ${x.aufbau.breite} breit, Stücke zu ${x.aufbau.stueck} Tagen${x.von ? `, weiter von Nr. ${x.von}` : ''}</td><td class="r">${nf(0).format(x.schritte)}</td>
+        <td class="muted">${x.aufbau.lagen} Lagen, ${x.aufbau.breite} breit, Stücke zu ${x.aufbau.stueck} ${krypto() ? 'Kerzen' : 'Tagen'}${x.von ? `, weiter von Nr. ${x.von}` : ''}</td><td class="r">${nf(0).format(x.schritte)}</td>
         <td class="r ${klasse(x.note)}">${proz(x.note)}</td><td class="r">${proz2(x.meister)}</td><td>${x.sieg ? '<b class="pos">verbessert den Meister</b>' : ''}</td></tr>`).join('')}</table></div></details>`;
   }
 
@@ -93,15 +107,15 @@
     if (!pro?.liste?.length) return '';
     const s = suche.trim().toLowerCase(), alle = pro.liste.filter(x => !s || x.s.toLowerCase().includes(s) || x.n.toLowerCase().includes(s))
       .sort(ordnung === 'name' ? (a, b) => a.n.localeCompare(b.n, 'de') : ordnung === 'ruhig' ? (a, b) => a.lage - b.lage : (a, b) => b.lage - a.lage);
-    return `<div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th>Nächste 20 Tage</th><th class="r">Schwankung im Jahr</th><th class="r">Wahrscheinlich</th><th class="r">Fast sicher</th></tr>
-      ${alle.slice(0, 40).map(x => { const [t, k] = lage(x.lage); return `<tr><td>${kursLink(x.s, x.n)}</td><td class="${k}">${t}</td><td class="r">${z1(x.w20)} %<br><small class="muted">üblich ${z1(x.ueblich)} %</small></td>
-        <td class="r">${proz(x.b20[1])} bis ${proz(x.b20[3])}</td><td class="r">${proz(x.b20[0])} bis ${proz(x.b20[4])}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Keine Aktie gefunden.</td></tr>'}</table></div>
+    return `<div class="table-wrap"><table class="tbl"><tr><th>${krypto() ? 'Münze' : 'Aktie'}</th><th>${lang()}</th><th class="r">Schwankung im Jahr</th><th class="r">Wahrscheinlich</th><th class="r">Fast sicher</th></tr>
+      ${alle.slice(0, 40).map(x => { const [t, k] = lage(x.lage); return `<tr><td>${kursLink(krypto() ? x.s + '-EUR' : x.s, x.n)}</td><td class="${k}">${t}</td><td class="r">${z1(x.w20)} %<br><small class="muted">üblich ${z1(x.ueblich)} %</small></td>
+        <td class="r">${proz(x.b20[1])} bis ${proz(x.b20[3])}</td><td class="r">${proz(x.b20[0])} bis ${proz(x.b20[4])}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Nichts gefunden.</td></tr>'}</table></div>
       <small class="hint">${alle.length > 40 ? `Die ersten 40 von ${nf(0).format(alle.length)}. ` : ''}„Wahrscheinlich“ trifft etwa jedes zweite Mal zu, „fast sicher“ neun von zehn Mal. Gerechnet mit Kursen bis ${tag(Math.max(...pro.liste.map(x => x.d)))}.</small>`;
   }
 
   function geruest() {
-    ziel().innerHTML = `<div id="kiOben"></div><div class="panel" id="kiSchaetzung" hidden><div class="panel-head"><h2>Schätzung je Aktie</h2></div>
-      <div class="row2"><label class="field"><span>Aktie suchen</span><input id="kiSuche" type="search" autocomplete="off" placeholder="Name oder Kürzel"></label>
+    ziel().innerHTML = `<div id="kiOben"></div><div class="panel" id="kiSchaetzung" hidden><div class="panel-head"><h2>Schätzungen</h2></div>
+      <div class="row2"><label class="field"><span>Suchen</span><input id="kiSuche" type="search" autocomplete="off" placeholder="Name oder Kürzel"></label>
         <label class="field"><span>Reihenfolge</span><select id="kiOrdnung"><option value="ruhig">Ruhigste zuerst</option><option value="unruhig">Unruhigste zuerst</option><option value="name">Nach Name</option></select></label></div>
       <div id="kiListe"></div></div><div id="kiMarathon"></div><div id="kiUnten"></div>`;
     if (kann('kimarathon')) window.kiMarathon?.($('#kiMarathon'));
@@ -115,7 +129,13 @@
     const fokus = document.activeElement?.id, auf = !!$('[data-ki-klapp=verlauf]')?.open;
     $('#kiOben').innerHTML = kopf() + herausforderer() + meister();
     $('#kiUnten').innerHTML = verlauf();
-    if (auf) $('[data-ki-klapp=verlauf]').open = true;
+    if (auf && $('[data-ki-klapp=verlauf]')) $('[data-ki-klapp=verlauf]').open = true;
+    $$('#kiOben [data-ki-art]').forEach(b => b.onclick = () => {
+      if (b.dataset.kiArt === art) return;
+      art = b.dataset.kiArt; localStorage.setItem('bh-ki-art', art);
+      st = pro = null; proTs = -1; $('#kiSchaetzung').hidden = true;
+      zeichnen(); $('#kiUnten').innerHTML = ''; holen();
+    });
     for (const [id, weg] of [['kiStart', 'starten'], ['kiPause', 'pausieren']]) {
       const b = $('#' + id);
       if (!b) continue;
@@ -132,13 +152,16 @@
   async function holen() {
     if (holt) return;
     holt = true;
+    const fuer = art, frage = krypto() ? '?art=krypto' : '';
     try {
-      st = await api.get('/api/ki/stand');
+      const neu = await api.get('/api/ki/stand' + frage);
+      if (fuer !== art) return;   // inzwischen umgeschaltet, der finally-Teil holt neu
+      st = neu;
       const m = st.anzeige?.meister, ts = m ? `${m.ts}|${m.kurse}` : 0;
-      if (m && ts !== proTs) { pro = await api.get('/api/ki/prognosen'); proTs = ts; $('#kiSchaetzung').hidden = !pro?.liste?.length; $('#kiListe').innerHTML = liste(); }
+      if (m && ts !== proTs) { const p = await api.get('/api/ki/prognosen' + frage); if (fuer !== art) return; pro = p; proTs = ts; $('#kiSchaetzung').hidden = !pro?.liste?.length; $('#kiListe').innerHTML = liste(); }
       if (offen && !wartet) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
-    finally { holt = false; }
+    finally { holt = false; if (fuer !== art) holen(); }
   }
 
   window.kiAnzeigen = v => {

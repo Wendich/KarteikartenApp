@@ -38,7 +38,7 @@ internal static class BoersenKi
     /// </summary>
     internal static double[]? Reihe(IReadOnlyList<Kerze> k, string symbol, string takt)
     {
-        if (KiTraining.Schaetzung(symbol) is not { } r) return null;
+        if (KiTraining.Schaetzung(symbol, k) is not { } r) return null;
         var (aus, z) = (new double[k.Count], 0);
         for (var i = 0; i < aus.Length; i++)
         {

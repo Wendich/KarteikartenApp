@@ -365,10 +365,12 @@ def messen(netz, d, teil):
 
 
 @torch.no_grad()
-def alle_schaetzen(netz, d, k, von=None):
+def alle_schaetzen(netz, d, k, von=None, tagesende=False):
     """Schätzung für 20 Tage an jedem Tag einer Aktie ab von; sonst nur der letzte."""
     i = np.arange(k["n"])[-1:] if von is None else np.nonzero(k["d"] >= von)[0]
     i = i[i >= FENSTER + VORLAUF]
+    if tagesende:   # Krypto: die letzte Kerze jedes Tages genügt
+        i = i[k["d"][i] % JE_TAG == JE_TAG - 1]
     if not len(i):
         return i, None, None
     netz.eval()
@@ -425,14 +427,11 @@ def tagesschaetzungen(netz, d, kennung):
     for k in d.info:
         if soll_halten():
             return False
-        i, v, _ = alle_schaetzen(netz, d, k, tag(2023, 7))
-        if KRYPTO and len(i):   # die letzte Kerze jedes Tages genügt
-            j = k["d"][i] % 6 == 5
-            i, v = i[j], v[j]
+        i, v, _ = alle_schaetzen(netz, d, k, tag(2023, 7), KRYPTO)
         if not len(i):
             continue
         ueb = np.array([np.median(k["v20"][max(0, t - 250 * JE_TAG):t + 1:JE_TAG]) for t in i])
-        np.stack([k["d"][i], np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(JAHR) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
+        np.stack([k["d"][i] // JE_TAG, np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(JAHR) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
         os.replace(f"{ziel}/{k['symbol']}.neu", f"{ziel}/{k['symbol']}.f64")
     schreiben("schaetzung.json", kennung)
     return True
@@ -448,7 +447,7 @@ def prognosen(netz, d, namen):
             continue
         jahr = lambda x: round(100 * float(np.exp(x)) * math.sqrt(JAHR), 1)
         ueb = float(np.median(k["v20"][-250 * JE_TAG:]))
-        aus.append(dict(s=k["symbol"], n=namen.get(k["symbol"], k["symbol"]), k=round(float(k["c"][-1]), 4), d=int(k["d"][-1]), w5=jahr(v[0, 0]), w20=jahr(v[0, 1]),
+        aus.append(dict(s=k["symbol"], n=namen.get(k["symbol"], k["symbol"]), k=round(float(k["c"][-1]), 4), d=int(k["d"][-1]) // JE_TAG, w5=jahr(v[0, 0]), w20=jahr(v[0, 1]),
                         zuletzt=jahr(k["v20"][-1]), ueblich=jahr(ueb), lage=round(float(np.exp(v[0, 1] - VERSATZ[0] - ueb)), 3),
                         b5=[round(100 * (math.exp(x) - 1), 2) for x in q[0, 0]], b20=[round(100 * (math.exp(x) - 1), 2) for x in q[0, 1]], fremd=k["fremd"]))
     schreiben("prognosen.json", dict(ts=time.time(), liste=aus))
@@ -553,9 +552,10 @@ class Lauf:
             VERSATZ[0] = float((v - (s.d.H[i, 2] - 4.2)).mean())
         return n
 
-    def meister_zeigen(s):
+    def meister_zeigen(s, messung=True):
         n, m = s.meisternetz(), s.st["meister"]
-        m["test"], m["fremd"], m["handel"] = messen(n, s.d, "test"), messen(n, s.d, "fremd"), handeln(n, s.d)
+        if messung or "handel" not in m:   # dauert auf dem Prozessor lange und ändert sich von Tag zu Tag kaum
+            m["test"], m["fremd"], m["handel"] = messen(n, s.d, "test"), messen(n, s.d, "fremd"), handeln(n, s.d)
         m["kurse"] = s.d.stempel
         namen = {}
         try:
@@ -655,6 +655,15 @@ if __name__ == "__main__":
         print(f"{len(d.info)} Aktien, {len(d.lern)} Lernbeispiele, vorbereitet in {time.time() - t:.0f} s auf {G}", flush=True)
         if not len(d.lern):
             sys.exit("Keine brauchbaren Kurse")
+        if "--nur-schaetzen" in sys.argv:   # krypto_taeglich.sh: Der fertige Meister schätzt mit frischen Kursen neu, gelernt wird nichts
+            l = Lauf(d)
+            if not l.st["meister"]:
+                sys.exit("Kein Meister da")
+            l.meister_zeigen(messung=False)
+            l.anzeigen("Pause")
+            l.sichern()
+            print(f"Meister {l.st['meister']['nr']} hat neu geschätzt, {time.time() - t:.0f} s", flush=True)
+            sys.exit(0 if l.st["meister"]["tage"] else 1)
         if Lauf(d).rechnen() == "halt":
             break
         del d

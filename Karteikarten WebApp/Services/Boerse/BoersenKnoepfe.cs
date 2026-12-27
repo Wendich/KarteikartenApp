@@ -173,7 +173,7 @@ public static class BoersenKnoepfe
         3. Takt {Prüfung} | 15 Minuten bis 1 Monat.
         4. Wie viel Geld insgesamt? | Jeder Plan bekommt genau diesen Betrag.
         5. Wie eng sollen die Schritte sein? | automatisch, grob, mittel, fein, sehr fein. Je enger, desto eher passt der beste Plan nur zufällig.
-        Die trainierte KI mitprüfen | Rechnet mit der KI aus „Live KI Training“: Erwartet sie unruhige Wochen, ist weniger Geld im Markt.
+        Die trainierte KI mitprüfen | Rechnet mit der KI aus „Live KI Training“: Erwartet sie unruhige Wochen, ist weniger Geld im Markt. Kryptowährungen bekommen von selbst die Krypto-KI.
         Prüfen | Startet die Prüfung. „Anhalten“ hört nach der laufenden Aktie auf.
         Plan ansehen | Zeigt den gefundenen Plan mit seinen Sätzen.
         Als Agenten anlegen | Macht aus dem Plan einen Agenten, der im Spiel handelt.
@@ -186,11 +186,12 @@ public static class BoersenKnoepfe
         Laden | Holt Ergebnis und Einstellungen eines früheren Laufs zurück, ohne neu zu rechnen.
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
         # Live KI Training (kitraining)
+        Aktien / Krypto | Schaltet zwischen den zwei KIs um. Die Krypto-KI ist fertig trainiert und schätzt jede Nacht von selbst neu.
         Training starten / Fortsetzen | Lässt die Grafikkarte die KI trainieren. So lange gehen Chat, Assistent und KI-Karteikarten nicht. Darf nur der Betreiber.
         Pausieren | Hält das Training an, danach kommt das Sprachmodell zurück.
         Bisherige Herausforderer | Klappt frühere Versuche auf.
-        Handeln lassen | Die KI handelt mit einer Regel auf alten Kursen: Weniger bei Unruhe, Bei Sturm raus, Gleiches Risiko, Unruhe und Trend, oder nur Trend ohne KI. Verglichen wird mit Halten.
-        Nur Aktien, die die KI beim Lernen nie gesehen hat | Ehrlichster Test, ob sie etwas Allgemeines gelernt hat.
+        Handeln lassen | Die KI handelt mit einer Regel auf alten Kursen: Weniger bei Unruhe, Bei Sturm raus, Gleiches Risiko, Unruhe und Trend, oder nur Trend ohne KI. Verglichen wird mit Halten. Geht mit Aktienlisten und Krypto-Listen.
+        Nur Werte, die die KI beim Lernen nie gesehen hat | Ehrlichster Test, ob sie etwas Allgemeines gelernt hat.
         Kursbild | Zeigt den Verlauf einer Aktie mit der KI.
         # Eigene Fonds (fonds)
         Fonds kaufen / Agenten anlegen | Legt für jedes Wertpapier einen Agenten mit deinem Betrag an.

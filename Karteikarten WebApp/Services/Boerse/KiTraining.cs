@@ -69,8 +69,9 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     };
 
     /// <summary>Tag, Lage und Schwankung im Jahr, hintereinander, für jeden Tag seit Mitte 2023; null, wenn die KI die Aktie nicht kennt.</summary>
-    internal static double[]? Schaetzung(string symbol)
+    internal static double[]? Schaetzung(string symbol, IReadOnlyList<Kerze>? kerzen = null)
     {
+        if (KiKrypto.IstKrypto(symbol)) return KiKrypto.Schaetzung(symbol, kerzen);   // Münzen bekommen von selbst die Krypto-KI
         // Kürzel kommen aus der Anfrage: nur Namen, die auch eine Datei dieses Ordners sind
         var pfad = Path.Combine(Datei("schaetzung"), symbol + ".f64");
         if (symbol.AsSpan().IndexOfAny('/', '\\') >= 0 || !File.Exists(pfad)) return null;
@@ -78,7 +79,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         return roh.Length < 24 ? null : System.Runtime.InteropServices.MemoryMarshal.Cast<byte, double>(roh).ToArray();
     }
 
-    internal static JsonNode? SchaetzungVon() => Lesen("schaetzung.json");
+    internal static JsonNode? SchaetzungVon(string symbol = "") => KiKrypto.IstKrypto(symbol) ? KiKrypto.Lesen("schaetzung.json") : Lesen("schaetzung.json");
+    internal const string Kennt = "Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600, die Krypto-KI aus den Münzen der Börse Binance.";
 
     public object? Prognosen() => Lesen("prognosen.json");
 
@@ -186,14 +188,14 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         if (!_aktiv) await File.WriteAllTextAsync(Datei("halt"), "", ende);
     }
 
-    private static string Skript()
+    internal static string Skript()
     {
         for (var o = new DirectoryInfo(AppContext.BaseDirectory); o is not null; o = o.Parent)
             if (Path.Combine(o.FullName, "deploy", "boerse", "kitraining", "kilauf.py") is var p && File.Exists(p)) return p;
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "KI-Ordner", "Karteikarten App", "deploy", "boerse", "kitraining", "kilauf.py");
     }
 
-    private static async Task AusfuehrenAsync(string programm, string[] worte, CancellationToken ende)
+    internal static async Task AusfuehrenAsync(string programm, string[] worte, CancellationToken ende)
     {
         var start = new ProcessStartInfo(programm) { RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var w in worte) start.ArgumentList.Add(w);
