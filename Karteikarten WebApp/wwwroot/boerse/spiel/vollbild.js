@@ -40,7 +40,7 @@
   document.addEventListener('fullscreenchange', zeigen);
   // Im echten Vollbild beendet der Browser selbst mit Esc; ein offenes Fenster geht beim Ersatz vor.
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ersatz && document.getElementById('modalBg').classList.contains('hidden')) ersatzSetzen(false);
+    if (e.key === 'Escape' && ersatz && !document.querySelector('dialog[open]') && document.getElementById('modalBg').classList.contains('hidden')) ersatzSetzen(false);
   }, true);
   zeigen();
 })();

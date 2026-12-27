@@ -91,6 +91,36 @@ function toast(title, body = '', kind = '') {
   setTimeout(() => el.remove(), kind === 'err' ? 8000 : 6000);
 }
 
+/* ───────── Rückfragen ─────────
+   Ersatz für confirm() und prompt(): Die Fenster des Browsers vertragen sich nicht mit dem Vollbild, man sah sie erst
+   nach dem Verkleinern. Ein <dialog> liegt immer obenauf, auch über einem schon offenen Fenster des Spiels. */
+function rueckfrage(text, vorgabe = null) {
+  // Aus dem Rahmen des Tiefentrainings zeigt sie die Hauptseite, aus demselben Grund wie die Meldungen.
+  if (TIEF && typeof window.parent.rueckfrage === 'function') return window.parent.rueckfrage(text, vorgabe);
+  return new Promise(fertig => {
+    const d = document.createElement('dialog'), feld = vorgabe !== null;
+    d.className = 'rueckfrage';
+    d.innerHTML = `<form method="dialog"><p id="rfText">${esc(text)}</p>
+      ${feld ? `<input name="wert" autocomplete="off" aria-labelledby="rfText" value="${esc(vorgabe)}">` : ''}
+      <div class="btns"><button type="button" class="btn ghost" data-nein>Abbrechen</button>
+        <button class="btn" value="ja"${feld ? '' : ' autofocus'}>${feld ? 'OK' : 'Ja'}</button></div></form>`;
+    d.setAttribute('aria-labelledby', 'rfText');
+    d.querySelector('[data-nein]').onclick = () => d.close('');
+    // Esc soll nur die Rückfrage schließen, nicht auch das Fenster darunter.
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
+    d.addEventListener('close', () => {
+      const ja = d.returnValue === 'ja', wert = feld ? d.querySelector('input').value : null;
+      d.remove();
+      fertig(feld ? (ja ? wert : null) : ja);
+    });
+    document.body.appendChild(d);
+    d.showModal();
+    if (feld) d.querySelector('input').select();
+  });
+}
+const fragen = text => rueckfrage(text);
+const eingeben = (text, vorgabe = '') => rueckfrage(text, String(vorgabe ?? ''));
+
 /* ───────── Zustand ───────── */
 let S = null;
 let view = TIEF ? 'training' : localStorage.getItem('boerse-view') || 'overview';

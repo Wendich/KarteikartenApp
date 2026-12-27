@@ -120,7 +120,7 @@
             return;
           }
           if (b.dataset.act === 'del') {
-            if (!confirm(`Sparplan „${p.name}“ löschen?`)) return;
+            if (!await fragen(`Sparplan „${p.name}“ löschen?`)) return;
             await api.post('/api/sparplan/loeschen', { id: p.id });
             toast('Sparplan gelöscht', p.name, 'ok');
           } else {
@@ -307,12 +307,12 @@
           toast('Code kopiert', `${g.code} – schick ihn an deine Freunde`, 'ok');
           return;
         case 'entfernen':
-          if (!confirm(`${b.dataset.n} aus der Gruppe entfernen?`)) return;
+          if (!await fragen(`${b.dataset.n} aus der Gruppe entfernen?`)) return;
           await api.post('/api/gruppe/entfernen', { id: g.id, mitglied: b.dataset.m });
           toast('Mitglied entfernt', b.dataset.n, 'ok');
           break;
         case 'verlassen':
-          if (!confirm(g.gruender && g.mitglieder.length > 1
+          if (!await fragen(g.gruender && g.mitglieder.length > 1
             ? `„${g.name}“ verlassen? Das am längsten dabei gewesene Mitglied wird neuer Gründer.`
             : g.mitglieder.length === 1 ? `„${g.name}“ verlassen? Du bist das letzte Mitglied – die Gruppe wird gelöscht.` : `„${g.name}“ verlassen?`)) return;
           await api.post('/api/gruppe/verlassen', { id: g.id });
@@ -367,7 +367,7 @@
         catch (e) { toast('Fehler', e.message, 'err'); }
       };
       $('#grLoeschen').onclick = async () => {
-        if (!confirm(`Gruppe „${g.name}“ für alle Mitglieder löschen?`)) return;
+        if (!await fragen(`Gruppe „${g.name}“ für alle Mitglieder löschen?`)) return;
         try { await api.post('/api/gruppe/loeschen', { id: g.id }); toast('Gruppe gelöscht', g.name, 'ok'); closeModal(); gruppen(true); }
         catch (e) { toast('Fehler', e.message, 'err'); }
       };

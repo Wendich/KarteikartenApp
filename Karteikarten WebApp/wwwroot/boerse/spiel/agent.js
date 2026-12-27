@@ -174,7 +174,7 @@
     }).join('');
     $$('#agentVorschlaege .vorschlag').forEach(el => el.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const ja = b.dataset.act === 'ja';
-      if (ja && !confirm('Diesen Vorschlag jetzt zum aktuellen Kurs ausführen?')) return;
+      if (ja && !await fragen('Diesen Vorschlag jetzt zum aktuellen Kurs ausführen?')) return;
       b.disabled = true;
       try {
         const r = await api.post('/api/agent/vorschlag', { id: el.dataset.a, vorschlag: el.dataset.v, ok: ja });
@@ -250,7 +250,7 @@
         try {
           if (b.dataset.act === 'edit') { agentDialog(a); return; }
           if (b.dataset.act === 'einbruch') {
-            const t = prompt('Welchen Einbruch hältst du aus? (Prozent des Topfes, 3 bis 80)', inNum(a.maxEinbruch));
+            const t = await eingeben('Welchen Einbruch hältst du aus? (Prozent des Topfes, 3 bis 80)', inNum(a.maxEinbruch));
             if (t == null) return;
             await api.post('/api/agent', { id: a.id, amount: a.amount, maxSteps: a.maxSteps, mode: a.mode, art: a.art, active: a.active, einbruch: parseNum(t) });
             toast('Einbruch geändert', a.name, 'ok');
@@ -259,7 +259,7 @@
           }
           if (b.dataset.act === 'probe') { probeUebernehmen(a); return; }
           if (b.dataset.act === 'del') {
-            if (!confirm(`Agent für „${a.name}“ löschen? Gekaufte Stücke bleiben in deinem Depot.`)) return;
+            if (!await fragen(`Agent für „${a.name}“ löschen? Gekaufte Stücke bleiben in deinem Depot.`)) return;
             await api.post('/api/agent/loeschen', { id: a.id });
             toast('Agent gelöscht', a.name, 'ok');
           } else if (b.dataset.act === 'pegeln') {
@@ -778,7 +778,7 @@
     });
     $$('#' + praefix + 'Vorlagen [data-vlweg]').forEach(b => b.onclick = async () => {
       const v = vorlagenListe().find(x => x.id === b.dataset.vlweg);
-      if (!v || !confirm(`Vorlage „${v.name}“ löschen? Schon angelegte Agenten bleiben, wie sie sind.`)) return;
+      if (!v || !await fragen(`Vorlage „${v.name}“ löschen? Schon angelegte Agenten bleiben, wie sie sind.`)) return;
       try {
         await api.post('/api/agent/vorlage/loeschen', { id: v.id });
         await refresh();
@@ -801,7 +801,7 @@
     if (!VORLAGEN[praefix]) return;
     const d = { ...VORLAGEN[praefix].lesen(), ...zusatz };
     const vorschlag = typInfo(d.typ).name + (d.symbolName ? ' – ' + d.symbolName : '');
-    const name = prompt('Wie soll die Vorlage heißen?\n(Ein Name, den es schon gibt, wird überschrieben.)', vorschlag);
+    const name = await eingeben('Wie soll die Vorlage heißen?\n(Ein Name, den es schon gibt, wird überschrieben.)', vorschlag);
     if (name === null) return;
     if (!name.trim()) { toast('Ohne Namen geht es nicht', 'Sonst findest du die Vorlage nicht wieder.', 'err'); return; }
     try {
@@ -1464,7 +1464,7 @@
       const fehlt = fehltWas();
       if (fehlt) { toast(typInfo(typ).name + ': da fehlt noch etwas', fehlt, 'err'); return; }
       const modus = $('#agModus').value;
-      if (modus === 'auto' && !confirm('Der Agent handelt dann ohne Rückfrage. Wirklich so?')) return;
+      if (modus === 'auto' && !await fragen('Der Agent handelt dann ohne Rückfrage. Wirklich so?')) return;
       try {
         const r = await api.post('/api/agent', {
           id: a.id, symbol,

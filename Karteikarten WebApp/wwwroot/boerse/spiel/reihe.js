@@ -382,7 +382,7 @@
     const drin = +(sel.selectedOptions[0]?.dataset.n || 0);
     const n = Math.max(1, Math.min(drin, parseInt($('#reMax')?.value, 10) || drin));
     const name = sel.selectedOptions[0]?.textContent || 'den Index';
-    if (!confirm(`${n} Wertpapiere aus ${name.split(' – ')[0]} ${art === 'gemeinsam' ? 'mit einem gemeinsamen Lerner' : 'nacheinander'} durchrechnen.\n\n`
+    if (!await fragen(`${n} Wertpapiere aus ${name.split(' – ')[0]} ${art === 'gemeinsam' ? 'mit einem gemeinsamen Lerner' : 'nacheinander'} durchrechnen.\n\n`
       + `Das dauert grob ${dauer(n * jeStueck())} und belastet den Server die ganze Zeit. `
       + 'Die Reihe läuft weiter, auch wenn du die Seite schließt.\n\nStarten?')) return;
 
@@ -420,7 +420,7 @@
   }
 
   async function leeren() {
-    if (!confirm('Die Rangliste wegräumen?')) return;
+    if (!await fragen('Die Rangliste wegräumen?')) return;
     try {
       await api.post('/api/agent/reihe/leeren', {});
       stand = null;

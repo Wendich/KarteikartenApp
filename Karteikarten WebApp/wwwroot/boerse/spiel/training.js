@@ -2642,7 +2642,7 @@
         (TIEF ? window.parent : window).fondsOeffnen(a.id);
       } else {
         toast(`${a.name} aufgehoben`, 'Im Reiter „Fonds“ liegt er zum Vergleichen bereit', 'ok');
-        if (confirm(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
+        if (await fragen(`${a.name} ist angelegt. Jetzt zum Reiter „Fonds“ wechseln?`)) setView('fonds');
       }
     } catch (e) {
       toast('Fehler', e.message, 'err');
@@ -2832,8 +2832,8 @@
         toast('Verlauf kopiert', 'Lässt sich in eine Tabelle einfügen', 'ok');
       } catch { toast('Kopieren ging nicht', 'Dieser Browser erlaubt es hier nicht – nimm „Als CSV speichern“.', 'err'); }
     };
-    $('#trVerlaufLeer').onclick = () => {
-      if (!confirm(`Alle ${verlauf.length} Zeilen des Verlaufs löschen?`)) return;
+    $('#trVerlaufLeer').onclick = async () => {
+      if (!await fragen(`Alle ${verlauf.length} Zeilen des Verlaufs löschen?`)) return;
       verlauf = [];
       verlaufSichern();
       verlaufZeichnen();

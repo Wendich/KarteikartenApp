@@ -164,6 +164,11 @@ html.vollbild main { max-width: none; }
 .modal .grenze { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(5.5rem, 1fr) minmax(0, 1.6fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 @media (max-width: 560px) { .modal .grenze { grid-template-columns: 1fr 1fr; } .modal .grenze select:first-child { grid-column: 1 / -1; } }
 .modal .chips.links .chip.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.rueckfrage { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; width: 480px; max-width: calc(100vw - 32px); max-height: 90vh; overflow: auto; }
+.rueckfrage::backdrop { background: rgba(0,0,0,.6); }
+.rueckfrage p { margin: 0; white-space: pre-line; line-height: 1.5; }
+.rueckfrage input { width: 100%; margin-top: 14px; }
+.rueckfrage .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .modal h2 { margin: 0 0 14px; font-size: 19px; }
 .modal h3 { font-size: 13px; color: var(--muted); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
 .modal .row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }

@@ -461,7 +461,7 @@
       + (modus === 'auto'
         ? '\n\nSie handeln dann OHNE Rückfrage. Wirklich so?'
         : '\n\nSie machen nur Vorschläge, die du bestätigen musst.');
-    if (!confirm(frage)) return;
+    if (!await fragen(frage)) return;
     try {
       const r = await api.post('/api/agent/fonds/kaufen', { id, betrag, modus, kaufAbProz, kaufBisProz });
       await refresh();
@@ -479,7 +479,7 @@
   async function fondsStoppen(id) {
     const f = alle().find(x => x.id === id);
     if (!f) return;
-    if (!confirm(`${f.name} anhalten? Seine Agenten werden entfernt. Die gekauften Stücke bleiben im Depot `
+    if (!await fragen(`${f.name} anhalten? Seine Agenten werden entfernt. Die gekauften Stücke bleiben im Depot `
       + 'liegen – sie gehören dir und werden nicht verkauft.')) return;
     try {
       const r = await api.post('/api/agent/fonds/stoppen', { id });
@@ -624,7 +624,7 @@
           + 'also zusätzliche Agenten, keine Ersatz-Agenten.'
         : '')
       + '\n\nSie machen zunächst nur Vorschläge und handeln nichts von allein.';
-    if (!confirm(frage)) return;
+    if (!await fragen(frage)) return;
 
     let gemacht = 0;
     const fehler = [];
@@ -859,7 +859,7 @@
         + 'Halte ihn erst an – dann sind auch seine Agenten weg und er lässt sich löschen.', 'err');
       return;
     }
-    if (!confirm(`${f.name} löschen?\n\n`
+    if (!await fragen(`${f.name} löschen?\n\n`
       + 'Weg ist dann die Aufzeichnung: welche Wertpapiere zusammen trainiert wurden, welche '
       + 'Einstellung jeder Lerner bekam und was im Prüfteil herauskam. Die Nummer wird nicht '
       + 'wieder vergeben.\n\n'
