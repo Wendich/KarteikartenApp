@@ -18,11 +18,17 @@ import torch
 import torch.nn as nn
 
 STAND, KURSE = os.environ.get("KI_STAND", "/stand"), os.environ.get("KI_KURSE", "/stand/kurse")
-GEGENPROBE = "--gegenprobe" in sys.argv          # Tage je Aktie gemischt: Dann darf nichts zu lernen sein
+GEGENPROBE = "--gegenprobe" in sys.argv or os.environ.get("KI_GEGENPROBE") == "1"          # Tage je Aktie gemischt: Dann darf nichts zu lernen sein
 GRENZE = float(os.environ.get("KI_SEKUNDEN", "0"))  # nur zum Ausprobieren
-FENSTER, VORLAUF, HORIZONTE = 256, 260, (5, 20)
+# Die zweite KI (KI_ART=krypto) rechnet mit Vier-Stunden-Kerzen: sechs je Tag, rund um die Uhr. „Tag“ heißt im Folgenden dann „Kerze“, und alle
+# Grenzen und Tabellen sind sechsmal so lang. Geschätzt wird ein Tag und eine Woche voraus.
+KRYPTO = os.environ.get("KI_ART") == "krypto"
+JE_TAG = 6 if KRYPTO else 1
+TAFEL = 40000 * JE_TAG
+JAHR = 365 * 6 if KRYPTO else 252
+FENSTER, VORLAUF, HORIZONTE = 256, 260, (6, 42) if KRYPTO else (5, 20)
 Q = (0.05, 0.25, 0.5, 0.75, 0.95)
-tag = lambda j, m=1, t=1: (np.datetime64(f"{j}-{m:02d}-{t:02d}") - np.datetime64("1970-01-01")).astype(int)
+tag = lambda j, m=1, t=1: (np.datetime64(f"{j}-{m:02d}-{t:02d}") - np.datetime64("1970-01-01")).astype(int) * JE_TAG
 # Vor jeder Grenze bleibt gut ein Monat frei, denn das Ziel reicht 20 Handelstage voraus.
 LERN_BIS, PRUEF_AB, PRUEF_BIS, TEST_AB = tag(2021, 11, 25), tag(2022), tag(2023, 11, 25), tag(2024)
 G = "cuda" if torch.cuda.is_available() else "cpu"
@@ -46,6 +52,8 @@ def schreiben(name, daten):
 
 def region(s):
     """Der Gesamtmarkt einer Aktie: nur Börsen, die gleichzeitig schließen, sonst sähe sie in die Zukunft."""
+    if KRYPTO:
+        return "KRYPTO"
     e = s.rsplit(".", 1)[1] if "." in s else ""
     return "US" if e in ("", "TO", "SA") else e if e in ("T", "KS", "HK", "AX", "NS") else "EU"
 
@@ -66,7 +74,7 @@ def mittel(x, n):
 # Zusätzliche Eingaben, einzeln schaltbar (KI_EXTRA="vix,zins"). Gemessen am 27.12.2026: Zinsen, Öl und Dollar helfen nicht, ähnliche Aktien
 # („gleiche“) in den Auswahljahren auch nicht. Voreingestellt ist die Auswahl, die dort vorn lag und sich an nie gesehenen Aktien bestätigt hat.
 REIHEN = {"vix": ("^VIX", "^VIX3M"), "zins": ("^TNX",), "oel": ("CL=F",), "dollar": ("EURUSD=X",)}
-EXTRA = [x for x in os.environ.get("KI_EXTRA", "vix,volumen,termine").split(",") if x]
+EXTRA = [x for x in os.environ.get("KI_EXTRA", "volumen,btc,uhr" if KRYPTO else "vix,volumen,termine").split(",") if x]
 
 
 def reihen(name):
@@ -166,27 +174,35 @@ def laden():
         roh.append((f[:-3], d, c, r, sp, lu, um))
     maerkte = {}
     for s, d, c, r, sp, lu, um in roh:
-        summe, zahl = maerkte.setdefault(region(s), (np.zeros(40000), np.zeros(40000)))
+        summe, zahl = maerkte.setdefault(region(s), (np.zeros(TAFEL), np.zeros(TAFEL)))
         np.add.at(summe, d, r); np.add.at(zahl, d, 1)
     markt, markt_r = {}, {}
     for m, (summe, zahl) in maerkte.items():
         t = np.nonzero(zahl >= max(3, zahl.max() * .2))[0]
         r = summe[t] / zahl[t]
-        markt_r[m] = np.zeros(40000, np.float32); markt_r[m][t] = r
+        markt_r[m] = np.zeros(TAFEL, np.float32); markt_r[m][t] = r
         p = np.cumsum(r)
         s5, s20, s250 = (np.log(np.sqrt(mittel(r * r, n)) + 1e-4) for n in (5, 20, 250))
         w = np.stack([np.clip(r / np.exp(s20), -6, 6), s5 + 4.6, s20 + 4.6, s5 - s250,
                       *((p - mittel(p, n)) / (np.exp(s250) * math.sqrt(n)) for n in (50, 200))], 1)
-        voll = np.zeros((40000, w.shape[1]))
+        voll = np.zeros((TAFEL, w.shape[1]))
         voll[t] = w
-        gut = np.zeros(40000, int); gut[t] = t
+        gut = np.zeros(TAFEL, int); gut[t] = t
         markt[m] = voll[np.maximum.accumulate(gut)]
     # New York schließt nach allen anderen Börsen: Angstindex und Zinsen desselben Tages kennen am Abend nur dortige Aktien, alle anderen den
     # Vortag. Öl und Währungen laufen noch weiter, da gilt für alle der Vortag.
     vortag = lambda w: np.concatenate([w[:1], w[:-1]])
     heute = {x: reihen(x) for x in EXTRA if x in REIHEN}
-    fuer = lambda us: np.concatenate([np.zeros((40000, 0)), *(w if us and x in ("vix", "zins") else vortag(w) for x, w in heute.items())], 1)
+    fuer = lambda us: np.concatenate([np.zeros((TAFEL, 0)), *(w if us and x in ("vix", "zins") else vortag(w) for x, w in heute.items())], 1)
     aussen = {True: fuer(True), False: fuer(False)}
+    leit = None
+    if "btc" in EXTRA:   # Bitcoin gibt den Takt vor: seine letzte Bewegung und seine Unruhe, zur selben Zeit für alle bekannt
+        _, t, _, r, *_ = next(x for x in roh if x[0] == "BTC")
+        s6, s42, s250 = (np.log(np.sqrt(mittel(r * r, n)) + 1e-4) for n in (6, 42, 250))
+        voll = np.zeros((TAFEL, 5))
+        voll[t] = np.stack([np.clip(r / np.exp(s42), -6, 6), s6 + 4.6, s42 + 4.6, s6 - s250, np.log(np.abs(r) + 1e-3) - s42], 1)
+        gut = np.zeros(TAFEL, int); gut[t] = t
+        leit = voll[np.maximum.accumulate(gut)]
     nah = verwandte(roh, markt_r) if "gleiche" in EXTRA else None
     X, H, Y, info, ab = [], [], [], [], 0
     for nr, (s, d, c, r, sp, lu, um) in enumerate(roh):
@@ -213,6 +229,10 @@ def laden():
         if nah:
             pr, pu = nah[nr]
             z = np.concatenate([z, np.stack([np.clip(pr / e, -5, 5), *(np.log(mittel(pu, k) + .05) for k in (1, 5, 20))], 1)], 1)
+        if leit is not None:
+            z = np.concatenate([z, leit[d]], 1)
+        if "uhr" in EXTRA:   # Tageszeit und Wochenende: Nachts und sonntags ist weniger los
+            z = np.concatenate([z, np.stack([np.sin(d % 6 * math.pi / 3), np.cos(d % 6 * math.pi / 3), np.sin((d // 6 + 3) % 7 * 2 * math.pi / 7), np.cos((d // 6 + 3) % 7 * 2 * math.pi / 7)], 1)], 1)
         if "termine" in EXTRA:
             z = np.concatenate([z, termine(r, v[60])], 1)
         X.append(np.concatenate([x, m, z], 1).astype(np.float32))
@@ -221,6 +241,7 @@ def laden():
         y = np.full((n, 4), np.nan, np.float32)
         for j, h in enumerate(HORIZONTE):
             i = np.arange(n - h)
+            i = i[d[i + h] - d[i] <= h + 2] if KRYPTO else i   # Handelspause im Ziel: kein Beispiel
             y[i, j] = np.log(np.sqrt((c2[i + 1 + h] - c2[i + 1]) / h) + 1e-3)
             y[i, 2 + j] = cs[i + 1 + h] - cs[i + 1]
         Y.append(y)
@@ -361,12 +382,12 @@ def handeln(netz, d):
     def lauf(r, ziel):
         wert, spitze, tief, anteil = 1.0, 1.0, 0.0, 0.0
         for t in range(len(r)):
-            if t % 5 == 0 and abs(ziel[t] - anteil) > .1 or t == 0:
+            if t % HORIZONTE[0] == 0 and abs(ziel[t] - anteil) > .1 or t == 0:
                 wert *= 1 - .001 * abs(ziel[t] - anteil); anteil = ziel[t]
             wert *= 1 + anteil * (math.exp(r[t]) - 1)
             spitze = max(spitze, wert); tief = max(tief, 1 - wert / spitze)
         return 100 * (wert - 1), 100 * tief
-    alle = [k for k in d.info if k["d"][-1] - TEST_AB > 200]
+    alle = [k for k in d.info if k["d"][-1] - TEST_AB > 200 * JE_TAG]
     w = np.random.default_rng(2)
     alle = [alle[j] for j in sorted(w.permutation(len(alle))[:200])]
     erg = {n: [] for n in ("ki", "regel", *(f"h{a}" for a in range(1, 11)))}
@@ -408,7 +429,7 @@ def tagesschaetzungen(netz, d, kennung):
         if not len(i):
             continue
         ueb = np.array([np.median(k["v20"][max(0, t - 250):t + 1]) for t in i])
-        np.stack([k["d"][i], np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(252) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
+        np.stack([k["d"][i], np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(JAHR) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
         os.replace(f"{ziel}/{k['symbol']}.neu", f"{ziel}/{k['symbol']}.f64")
     schreiben("schaetzung.json", kennung)
     return True
@@ -417,12 +438,12 @@ def tagesschaetzungen(netz, d, kennung):
 def prognosen(netz, d, namen):
     aus, neu = [], max(k["d"][-1] for k in d.info)
     for k in d.info:
-        if neu - k["d"][-1] > 10:
+        if neu - k["d"][-1] > 10 * JE_TAG:
             continue
         i, v, q = alle_schaetzen(netz, d, k)
         if not len(i):
             continue
-        jahr = lambda x: round(100 * float(np.exp(x)) * math.sqrt(252), 1)
+        jahr = lambda x: round(100 * float(np.exp(x)) * math.sqrt(JAHR), 1)
         ueb = float(np.median(k["v20"][-250:]))
         aus.append(dict(s=k["symbol"], n=namen.get(k["symbol"], k["symbol"]), k=round(float(k["c"][-1]), 4), d=int(k["d"][-1]), w5=jahr(v[0, 0]), w20=jahr(v[0, 1]),
                         zuletzt=jahr(k["v20"][-1]), ueblich=jahr(ueb), lage=round(float(np.exp(v[0, 1] - VERSATZ[0] - ueb)), 3),

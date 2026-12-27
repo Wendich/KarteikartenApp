@@ -10,7 +10,10 @@ import numpy as np, torch
 import trainieren as t
 
 if os.environ.get("KI_ZEIT") == "alt":   # zweiter, früherer Zeitraum: Was nur in 2022/23 passt, fällt hier auf
-    t.LERN_BIS, t.PRUEF_AB, t.PRUEF_BIS, t.TEST_AB = t.tag(2017, 11, 25), t.tag(2018), t.tag(2019, 11, 25), t.tag(2020)
+    if t.KRYPTO:   # Kurse gibt es erst seit 2017
+        t.LERN_BIS, t.PRUEF_AB, t.PRUEF_BIS, t.TEST_AB = t.tag(2020, 11, 25), t.tag(2021), t.tag(2021, 11, 25), t.tag(2022)
+    else:
+        t.LERN_BIS, t.PRUEF_AB, t.PRUEF_BIS, t.TEST_AB = t.tag(2017, 11, 25), t.tag(2018), t.tag(2019, 11, 25), t.tag(2020)
 torch.set_num_threads(3)
 torch.set_float32_matmul_precision("high")
 
@@ -31,7 +34,7 @@ pos = torch.from_numpy(np.concatenate([np.arange(i["n"]) for i in d.info])).to(G
 # Spalten mit der Lage des ganzen Marktes: Sie sind für alle Aktien eines Tages gleich und verraten ihn. Die einfache Rechnung behält sie.
 vix = 5 if "vix" in t.EXTRA else 0
 MX, MH = list(range(18, 24 + vix)), list(range(17, 19 + vix))
-assert d.X.shape[1] == 24 + vix + 3 * ("volumen" in t.EXTRA) + 6 * ("termine" in t.EXTRA)
+assert d.X.shape[1] == 24 + vix + 3 * ("volumen" in t.EXTRA) + 6 * ("termine" in t.EXTRA) + 5 * ("btc" in t.EXTRA) + 4 * ("uhr" in t.EXTRA)
 if not a["markt"]:
     d.X[:, MX] = 0
     netz_h = d.H.clone(); netz_h[:, MH] = 0
@@ -47,7 +50,7 @@ sortiert = tage[ordnung].contiguous()
 f = torch.nonzero(nie & (tage <= t.LERN_BIS) & (pos >= t.VORLAUF + t.FENSTER) & ~torch.isnan(d.Y).any(1)).ravel()
 torch.manual_seed(0)
 d.teile["frueher"] = f[torch.randperm(len(f), device=G)[:60000]].sort().values
-gew = torch.exp((tage[d.lern_g] - t.LERN_BIS).double() / 365 / a["jung"]) if a["jung"] else None
+gew = torch.exp((tage[d.lern_g] - t.LERN_BIS).double() / 365 / t.JE_TAG / a["jung"]) if a["jung"] else None
 summe = gew.cumsum(0) if gew is not None else None
 def paar(q, z):
     u = z[:, :, None] - q
@@ -59,7 +62,7 @@ alle_tage = torch.unique(tage[d.lern_g])
 for wurf in range(a["netze"]):
     torch.manual_seed(a["wurf"] + wurf)   # „wurf=100“: dieselben Verfahren mit frischen Netzen nachmessen
     if a["tageanteil"]:   # jedes Netz sieht nur einen Teil der Tage (in Blöcken von 60), zusammen gleichen sie sich aus
-        an = torch.rand(40000 // 60 + 1, device=G) < a["tageanteil"]
+        an = torch.rand(t.TAFEL // 60 + 1, device=G) < a["tageanteil"]
         meine = d.lern_g[an[tage[d.lern_g] // 60]]
     else:
         meine = d.lern_g
