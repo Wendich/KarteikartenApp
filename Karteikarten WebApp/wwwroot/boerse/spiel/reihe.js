@@ -194,7 +194,7 @@
     const stoffWarnung = jeLageSchnitt > 0 && jeLageSchnitt < 3
       ? `<p class="neg" style="margin:0 0 8px"><b>Vorsicht: Der Stoff reicht nicht.</b> Im Schnitt
          kamen auf jede gesehene Marktlage nur <b>${z2.format(jeLageSchnitt)} Beobachtungen</b>.
-         Die Q-Tabelle hat 360 Fächer – mit weniger Beobachtungen als Fächern lässt sich jede
+         Die Q-Tabelle hat 180 Fächer – mit weniger Beobachtungen als Fächern lässt sich jede
          Vergangenheit nachzeichnen und keine Zukunft treffen. Daher stehen oben Lernteile von
          +50 bis +90 % neben Prüfteilen um null. Das ist kein Fehler der einzelnen Papiere, sondern
          des Zeitraums: Zwei Jahre im Tagestakt sind rund 500 Börsentage, und wer zwei Jahre oder

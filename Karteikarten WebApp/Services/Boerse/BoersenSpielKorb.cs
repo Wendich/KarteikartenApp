@@ -1157,7 +1157,7 @@ public sealed partial class BoersenSpiel
                     vola2 = Math.Round(x.VolaGrenzen[1], 2),
                     gewinn = Math.Round(x.GewinnGrenze, 2),
                     lagen = papiere.Max(y => y.Modelle.Length > 0 ? y.Modelle[^1].Modell.Lagen : 0),
-                    moeglich = BoersenQAgent.LagenZahl(x.Grenzen.Fein),
+                    moeglich = BoersenQAgent.LagenMoeglich(x.Grenzen.Fein),
                 }).First(),
             rasterWeite = fein.RasterWeite,
             einsatzVorgabe = Math.Round(g.Gesamt, 2),

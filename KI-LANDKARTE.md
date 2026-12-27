@@ -1150,6 +1150,14 @@ deployen, dann mergen.
   Speicherbereinigung hält die Website nicht an. Höchstens zwei zugleich, weitere warten. `BoersenTief.Wahl(kauf, tief)`
   wählt überall die längere Werteliste. 200 statt 45 Kursbilder (`BoersenGrenzen.Fein`, 1600 statt 360 Lagen); `Fein` muss
   an jedem gespeicherten Modell mitwandern, sonst passt die Tabelle nicht zu den Kursbildern.
+- **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
+  Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste
+  `entwicklung`; `bestaetigung` bekommt einmal, was dort gewinnt. Schalter: `BoersenVersuch` (auf der Website immer 0).
+  Ergebnis 27.12.2026: Löcher im Raster füllen, feinere Tief-Korb-Listen und 200-Tage-Regel über dem Lerner sind
+  gemessen und **nicht** bestätigt. Vom Raster zählt „Lage in der Spanne“ am meisten; die Rasterweite bringt kaum etwas.
+- **Kein Blick in den Prüfteil:** `BoersenQAgent.Grundlagen(…, messBis)` misst die übliche Schwankung nur am Lernteil.
+  Jeder neue Aufrufer eines Trainings muss `messBis` mitgeben.
+- **Lagen:** 360 Fächer (Tief 1600), davon erreichbar 180 (800): `LagenMoeglich`. Angezeigt wird die erreichbare Zahl.
 - **Startguthaben und Einsatz im Training** (seit 26.12.2026): immer genau die eingestellten, die Suche ändert sie nicht
   (`HoehenFaktoren` = nur 1). Vorher wuchs das Startguthaben mit der gesuchten Höhe mit und wich im Bericht ab.
 - **Eigene Beträge je Stufe** (Können `eigenestufen`, beide Trainings): Haken „Mit Startguthaben rechnen“ aus →

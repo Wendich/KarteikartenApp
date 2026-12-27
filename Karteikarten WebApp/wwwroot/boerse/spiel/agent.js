@@ -717,6 +717,9 @@
     weitblick: parseNum($('#' + id + 'Weitblick').value) || 0,
   });
 
+  // Das feine Raster hat kein Feld im Formular; ohne es prüfte der Probelauf einen anderen Lerner.
+  const pbQLesen = () => ({ ...qLesen('pbQ'), fein: !!probeQ?.fein });
+
   const lernLesen = id => ({
     aktiv: $('#' + id + 'An').checked,
     verfahren: $('#' + id + 'Verfahren').value,
@@ -1147,7 +1150,7 @@
       const eigene = art === 'qmix'
         ? `${tkarte('Lernfenster', nf(0).format(v.lernfenster) + ' Takte',
               `${nf(0).format(v.episoden)} Durchgänge, neu alle ${nf(0).format(v.neuAlle)} Takte`)}
-           ${tkarte('Erkannte Lagen', nf(0).format(v.lagen) + ' von 360', 'kamen beim Lernen vor')}
+           ${tkarte('Erkannte Lagen', nf(0).format(v.lagen) + ' von 180', 'kamen beim Lernen vor')}
            ${tkarte('Notbremse', v.verlust > 0 ? nf(1, 1).format(v.verlust) + ' %' : 'aus',
               v.verlust > 0 ? 'unter dem Einstand' : 'der Q-Lerner verkauft allein')}`
         : art === 'lernmix'
@@ -1281,7 +1284,7 @@
           <div class="probe-karten">
             ${tkarte('Lernteil', tp(e.lernErtrag), `Rückschlag ${nf(1, 1).format(e.lernRueckschlag)} %, ${e.lernHandel} Handel`, tcls(e.lernErtrag))}
             ${tkarte('Prüfteil – zählt', tp(e.pruefErtrag), `Rückschlag ${nf(1, 1).format(e.pruefRueckschlag)} %, ${e.pruefHandel} Handel`, tcls(e.pruefErtrag))}
-            ${tkarte('Erkannte Lagen', nf(0).format(e.lagen) + ' von 360', 'beim Lernen vorgekommen')}
+            ${tkarte('Erkannte Lagen', nf(0).format(e.lagen) + ' von 180', 'beim Lernen vorgekommen')}
           </div>${trainWarnung(e.lernErtrag, e.pruefErtrag, r.haltenPruef)}
           <div class="btns links"><button type="button" class="btn small" data-uebernehmen="q">Diese Einstellung übernehmen</button></div>
           <details class="lernbox"><summary>Alle Einstellungen im Lernteil</summary>
@@ -1710,7 +1713,7 @@
       regeln: $('#pbSaetze').value.split('\n').map(z => z.trim()).filter(Boolean).map(satz => ({ satz })),
       art: typ === 'q' ? 'q' : 'saetze',
       lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' },
-      q: qLesen('pbQ'),
+      q: pbQLesen(),
     });
   }
 
@@ -1783,7 +1786,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           amount: parseNum($('#pbBetrag').value), maxSteps: +$('#pbStufen').value,
           verkaufAnteil: parseNum($('#pbVerkaufAnteil').value),
           mode: probeHerkunft?.mode || 'ask',
-          lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' }, q: qLesen('pbQ'),
+          lernen: { ...lernLesen('pbLern'), aktiv: typ === 'lernen' }, q: pbQLesen(),
           start: parseNum($('#pbStart').value),
           takt: taktWert('pbTakt'), von: $('#pbVon').value, bis: $('#pbBis').value,
           symbol: probeSymbol, symbolName: probeName,
@@ -1908,7 +1911,7 @@ Kaufen, wenn der Kurs 3 Prozent unter dem letzten Kauf liegt</textarea></label>
           von: $('#pbVon').value, bis: $('#pbBis').value, takt: taktWert('pbTakt'),
           art: $('#pbArt').value === 'q' ? 'q' : 'saetze',
           lernen: { ...lernLesen('pbLern'), aktiv: $('#pbArt').value === 'lernen' },
-          q: qLesen('pbQ'),
+          q: pbQLesen(),
         });
         probeErgebnis(r);
       } catch (e) {

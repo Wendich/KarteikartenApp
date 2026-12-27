@@ -407,7 +407,7 @@ public static class BoersenKorbLauf
                 var einstand = haelt ? kosten[p] / menge[p] : 0;
                 var gewinn = haelt && einstand > 0
                     ? (papiere[p].Kerzen[i].Close - einstand) / einstand * 100 : 0;
-                will[p] = BoersenQAgent.Handlung(m, papiere[p].Grund, i, haelt, gewinn, kaufFreude);
+                will[p] = BoersenVersuch.Aktion(papiere[p].Grund, i, BoersenQAgent.Handlung(m, papiere[p].Grund, i, haelt, gewinn, kaufFreude));
             }
 
             // ── 4. Stärke für die Reihenfolge: der Lauf der letzten 20 Takte ──
@@ -472,6 +472,11 @@ public static class BoersenKorbLauf
                     if (imSturm[p]) stuerme++;
                 }
 
+            if (BoersenVersuch.Trend > 0)
+                for (var p = 0; p < n; p++)
+                    imSturm[p] = BoersenVersuch.Sperrt(papiere[p].Grund, i)
+                        || sturmFaktor > 0 && papiere[p].Grund.Schwankung > 0 && papiere[p].Grund.Bewegung[i] > papiere[p].Grund.Schwankung * sturmFaktor;
+
             // ── 5. Verkaufen ──
             for (var p = 0; p < n; p++)
             {
@@ -483,7 +488,7 @@ public static class BoersenKorbLauf
                 if (i - letzterKauf[p] < mindestHalten) continue;
                 // Im Sturm aussteigen, wenn das gewählt wurde – vor der Rotation, damit das Geld
                 // nicht im selben Takt in ein anderes Papier wandert, das ebenso im Sturm steht.
-                if (sturmRaus && imSturm[p])
+                if (imSturm[p] && (sturmRaus || BoersenVersuch.Raus && BoersenVersuch.Sperrt(papiere[p].Grund, i)))
                 {
                     Verkaufen(p, i, 100);
                     sturmAusstiege++;

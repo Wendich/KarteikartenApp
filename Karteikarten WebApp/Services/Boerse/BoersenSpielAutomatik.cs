@@ -394,11 +394,11 @@ public partial class BoersenSpiel
                 taktHinweise.Add($"{kandidatenLaeufe.Count - reichhaltig.Count} von "
                     + $"{kandidatenLaeufe.Count} Takten kamen nicht in die engere Wahl: Sie geben "
                     + $"weniger als {StoffUntergrenze} Takte her, und damit hat die Q-Tabelle mit "
-                    + $"{BoersenQAgent.LagenZahl(BoersenTief.An)} Fächern zu wenig zu lernen. Ein hoher Lernteil wäre "
+                    + $"{BoersenQAgent.LagenMoeglich(BoersenTief.An)} Fächern zu wenig zu lernen. Ein hoher Lernteil wäre "
                     + "dort auswendig gelernt, nicht gelernt.");
             else if (reichhaltig.Count == 0)
                 taktHinweise.Add($"Kein Takt gibt {StoffUntergrenze} Takte her – bei "
-                    + $"{BoersenQAgent.LagenZahl(BoersenTief.An)} Fächern in der Q-Tabelle ist das für alle zu wenig. "
+                    + $"{BoersenQAgent.LagenMoeglich(BoersenTief.An)} Fächern in der Q-Tabelle ist das für alle zu wenig. "
                     + "Gewählt wurde trotzdem der beste; nimm einen längeren Zeitraum oder einen "
                     + "feineren Takt. Achtung: Ab zwei Jahren fallen die feinen Takte heraus, weil "
                     + "der Kursdienst sie nicht so weit zurück liefert.");

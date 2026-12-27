@@ -120,6 +120,9 @@ public readonly record struct BoersenGrenzen(
         }
         var vola = m[3] < Vola1 ? 0 : m[3] < Vola2 ? 1 : 2;
         var spanne = m[4] switch { < 33 => 0, < 66 => 1, _ => 2 };
+        if (BoersenVersuch.Raster is 1 or 4) trend = 2;
+        if (BoersenVersuch.Raster is 2 or 4) vola = 1;
+        if (BoersenVersuch.Raster is 3 or 4) spanne = 1;
         return (trend * 3 + vola) * 3 + spanne;
     }
 }
@@ -132,6 +135,8 @@ public readonly record struct BoersenGrenzen(
 /// </summary>
 public sealed class BoersenGrundlage
 {
+    /// <summary>Je Takt: Steht der Kurs über seinem langen Durchschnitt? Leer, wenn keine Trendregel läuft.</summary>
+    public bool[] Ueber { get; init; } = [];
     /// <summary>Je Takt die Klasse aus Trend, Schwankung und Lage in der Spanne; −1 = zu wenig Verlauf.</summary>
     public int[] Klassen { get; init; } = [];
     /// <summary>Je Takt die Schwankung der letzten 20 Takte (für die Sturmwarnung), einmal gerechnet statt in jedem Durchlauf; −1 = zu wenig Verlauf.</summary>
@@ -144,6 +149,35 @@ public sealed class BoersenGrundlage
     public bool Fest => Grenzen.Fest;
     public double[] TrendGrenzen => [Grenzen.Trend1, Grenzen.Trend2];
     public double[] VolaGrenzen => [Grenzen.Vola1, Grenzen.Vola2];
+}
+
+/// <summary>Schalter für Versuche im Prüfstand (benchmarks/10-pruefstand). 0 = aus, so läuft die Website.</summary>
+internal static class BoersenVersuch
+{
+    /// <summary>Trendregel über dem Lerner. 1: unter dem Schnitt nicht kaufen. 2: dazu dort aussteigen.
+    /// 3: über dem Schnitt immer kaufen und halten, darunter entscheidet der Lerner. 4: über dem Schnitt nur nicht verkaufen.
+    /// 5: 2 und 3 zusammen – dann entscheidet allein der Schnitt.</summary>
+    internal static int Trend = 0;
+    internal static int Schnitt = 200;
+    /// <summary>Was das Raster bringt. 1: ohne Trend. 2: ohne Schwankung. 3: ohne Spanne. 4: ohne Kursbild. 5: 200 statt 45 Bilder. 6: Rasterweite nicht suchen.</summary>
+    internal static int Raster = 0;
+
+    internal static bool Sperrt(BoersenGrundlage g, int i) => Trend is 1 or 2 or 5 && !g.Ueber[i];
+    internal static bool Raus => Trend is 2 or 5;
+    internal static int Aktion(BoersenGrundlage g, int i, int aktion) =>
+        Trend < 3 || !g.Ueber[i] ? aktion : Trend == 4 ? (aktion == 2 ? 0 : aktion) : 1;
+    internal static bool[] Ueber(IReadOnlyList<Kerze> k)
+    {
+        if (Trend == 0) return [];
+        var u = new bool[k.Count];
+        double summe = 0;
+        for (var i = 0; i < k.Count; i++)
+        {
+            summe += k[i].Close - (i >= Schnitt ? k[i - Schnitt].Close : 0);
+            u[i] = k[i].Close > summe / Math.Min(i + 1, Schnitt);
+        }
+        return u;
+    }
 }
 
 public static class BoersenQAgent
@@ -159,6 +193,9 @@ public static class BoersenQAgent
     /// <summary>Lagen in der feinen Einteilung des Tiefentrainings: 200 Kursbilder mal eigener Bestand.</summary>
     public const int LagenFein = 200 * 2 * GewinnKlassen;
     public static int LagenZahl(bool fein) => fein ? LagenFein : Lagen;
+    /// <summary>So viele davon können vorkommen: „kein Bestand“ und drei Gewinnstände je Kursbild. Die übrigen
+    /// Fächer (ohne Bestand, aber mit Gewinn) gibt es nur, weil sich die Lage so einfacher durchzählen lässt.</summary>
+    public static int LagenMoeglich(bool fein) => LagenZahl(fein) / LagenJeBild * GewinnKlassen;
 
     /// <summary>So viele Takte umfasst der lange Durchschnitt der feinen Einteilung.</summary>
     private const int LangerSchnitt = 200;
@@ -242,7 +279,8 @@ public static class BoersenQAgent
     public static BoersenGrundlage Grundlagen(IReadOnlyList<Kerze> k, double weite = 1, bool? feinWunsch = null,
         int messBis = int.MaxValue)
     {
-        var fein = feinWunsch ?? BoersenTief.An;
+        var fein = feinWunsch ?? (BoersenTief.An || BoersenVersuch.Raster == 5);
+        if (BoersenVersuch.Raster == 6) weite = 1;
         var klassen = new int[k.Count];
         var merkmale = new double[k.Count][];
         for (var i = 0; i < k.Count; i++)
@@ -301,6 +339,7 @@ public static class BoersenQAgent
         return new BoersenGrundlage
         {
             Klassen = klassen,
+            Ueber = BoersenVersuch.Ueber(k),
             Bewegung = [.. merkmale.Select(m => m.Length > 0 ? m[3] : -1)],
             Grenzen = grenzen,
         };

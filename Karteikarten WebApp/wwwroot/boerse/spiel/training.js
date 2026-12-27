@@ -296,7 +296,7 @@
      Stundentakt reicht beim Kursdienst nur 700 Tage zurück. Zwei Jahre sind 730 – damit fällt
      er aus der Takt-Suche heraus (BoersenSpielAutomatik prüft jahre * 365 + 30 <= MaxTageZurueck),
      und übrig bleiben Tages- bis Wochenkerzen. Genau dort reicht der Stoff aber nicht: Zwei Jahre
-     im Tagestakt sind rund 500 Börsentage für eine Q-Tabelle mit 360 Fächern.
+     im Tagestakt sind rund 500 Börsentage für eine Q-Tabelle mit 180 Fächern.
      1,5 Jahre braucht 578 Tage, passt also, und gibt im Stundentakt rund 3000 Takte. */
   const JAHRE = [[0.5, 'Letztes halbes Jahr'], [1, 'Letztes Jahr'], [1.5, 'Letzte 1,5 Jahre'],
     [2, 'Letzte 2 Jahre'], [3, 'Letzte 3 Jahre'], [5, 'Letzte 5 Jahre']];
@@ -1587,7 +1587,7 @@
      Die Quote je 100 Takte macht zwei Läufe erst vergleichbar: 698 Handel sagen allein nichts. */
   /* Wieso handelt er so selten?
 
-     Die häufigste Antwort steht nicht in den Gebühren, sondern in den Lagen: Der Lerner kennt 360
+     Die häufigste Antwort steht nicht in den Gebühren, sondern in den Lagen: Der Lerner kennt 180
      Marktlagen, hat beim Lernen aber nur die gesehen, die im Lernteil vorkamen. Eine Lage ohne
      Erfahrung zählt für ihn weder als Kauf- noch als Verkaufssignal – er tut dann nichts, nicht
      weil Nichtstun sich gelohnt hätte, sondern weil er keine Meinung hat. Im Prüfteil ist dieser
@@ -2341,7 +2341,7 @@
   function rasterBlock(r) {
     const x = r.raster;
     if (!x) return '';
-    const lagen = x.moeglich || 360;
+    const lagen = x.moeglich || 180;
     const anteil = x.lagen ? x.lagen / lagen : 0;
     return `<div class="probe-kopf" style="margin-top:12px">
       <b>Wie fein er den Markt sieht</b>

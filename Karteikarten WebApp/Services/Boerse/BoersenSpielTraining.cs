@@ -252,9 +252,11 @@ public sealed partial class BoersenSpiel
                     sturm = grund.Bewegung[i] > grund.Schwankung * sturmFaktor;
                     if (sturm) stuerme++;
                 }
+                var gesperrt = BoersenVersuch.Sperrt(grund, i);
+                sturm |= gesperrt;
                 // Im Sturm aussteigen, wenn das gewählt wurde. Vor der Kaufprüfung, damit nicht
                 // im selben Takt verkauft und wieder gekauft wird.
-                if (sturm && sturmRaus && haelt && i - letzterKauf >= mindestHalten)
+                if (sturm && (sturmRaus || gesperrt && BoersenVersuch.Raus) && haelt && i - letzterKauf >= mindestHalten)
                 {
                     Verkaufen(100);
                     sturmAusstiege++;
@@ -269,6 +271,7 @@ public sealed partial class BoersenSpiel
                     var (aktion, unbekannt) = BoersenQAgent.HandlungMitKenntnis(
                         modell, grund, i, haelt, gewinn, kaufFreude);
                     if (unbekannt) unbekannteLagen++;
+                    aktion = BoersenVersuch.Aktion(grund, i, aktion);
                     var willKaufen = aktion == 1;
                     // Im Sturm wird nicht eingestiegen – das ist der ganze Zweck der Warnung.
                     if (willKaufen && sturm) sturmKaeufe++;
@@ -408,6 +411,9 @@ public sealed partial class BoersenSpiel
         return (kerzen, meta, beginn, grenze, hinweis);
     }
 
+    /// <summary>Nur für den Prüfstand (benchmarks/10-pruefstand): tut so, als wäre es dieser Tag. Sonst immer null.</summary>
+    internal static DateTimeOffset? MessEnde;
+
     /// <summary>
     /// Dieselben Kurse, noch <b>ungebündelt</b>: Der Korb muss die Reihen mehrerer Papiere erst
     /// aneinander angleichen und darf sie danach erst zu größeren Takten zusammenfassen
@@ -419,7 +425,7 @@ public sealed partial class BoersenSpiel
         // Kurse holen: davor so viel Vorlauf, wie das größte Lernfenster braucht. Im Stundentakt
         // reicht der Kursdienst nur rund zwei Jahre zurück – dann wird der Zeitraum gekürzt statt
         // abgelehnt, und das steht als Hinweis im Ergebnis.
-        var bis = DateTimeOffset.UtcNow;
+        var bis = MessEnde ?? DateTimeOffset.UtcNow;
         var von = bis.AddDays(-jahre * 365);
         // Wunsch: so viel Vorlauf, dass das größte Lernfenster vom ersten Takt an voll ist.
         // Muss: die 61 Takte, die der Lerner zum Erkennen der Lage braucht, plus etwas Luft. Reicht
@@ -2298,7 +2304,7 @@ public sealed partial class BoersenSpiel
                 // Wie viele der 360 Lagen beim Lernen überhaupt vorkamen – das Maß dafür, ob der
                 // Lerner den Markt überhaupt unterscheiden konnte.
                 lagen = beste.Lauf.Lagen,
-                moeglich = BoersenQAgent.LagenZahl(grund.Grenzen.Fein),
+                moeglich = BoersenQAgent.LagenMoeglich(grund.Grenzen.Fein),
             },
             einsatzVorgabe = Math.Round(g.Einsatz, 2),
             einsatzGeaendert = Math.Abs(einsatz - g.Einsatz) > 0.005,

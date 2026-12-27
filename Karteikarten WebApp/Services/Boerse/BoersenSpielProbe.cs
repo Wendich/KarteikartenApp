@@ -177,7 +177,7 @@ public sealed partial class BoersenSpiel
             lernTakte,
             pruefTakte,
             lagen = lernLagen,
-            moeglich = BoersenQAgent.Lagen,
+            moeglich = BoersenQAgent.LagenMoeglich(BoersenTief.An),
             jeLage = Math.Round(jeLage, 2),
             stufe,
             satz = stufe switch
