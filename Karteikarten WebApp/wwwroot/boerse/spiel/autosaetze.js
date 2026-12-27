@@ -268,6 +268,7 @@
     try {
       for (const p of papiere) {
         if (A.halt) break;
+        A.gerade = p;
         if (paket) paketZeigen(papiere, p);
         try {
           const r = await api.post('/api/agent/antrainieren', { ...auftrag, symbol: p.symbol });
@@ -286,25 +287,40 @@
     }
   }
 
+  // Sortieren wie im Verlauf von Kauftraining und Live
+  const ord = { nach: 'neu', positiv: false };
+  try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-zeitspanne-ordnung') || '{}')); } catch { /* Vorgaben */ }
+
   /* Das Paket: eine Zeile je Aktie und der Durchschnitt. Gezählt wird nur der Prüfteil des empfohlenen Plans. */
   function paketZeigen(papiere, gerade) {
     const gut = A.ergebnisse.filter(x => x.r?.ergebnis?.empfohlen);
     const plan = x => x.r.ergebnis.empfohlen.pruefErtrag, halten = x => x.r.haltenPruef;
     const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
+    // Ohne Plan gibt es keine Zahl: Solche Zeilen stehen beim Sortieren unten. Der Durchschnitt zählt immer alle Aktien.
+    const hat = x => !!x.r?.ergebnis?.empfohlen, rang = x => (!hat(x) ? -Infinity : ord.nach === 'pruef' ? plan(x) : plan(x) - halten(x));
+    const zeilen = A.ergebnisse.map((x, i) => ({ x, i })).reverse().filter(({ x }) => !ord.positiv || (hat(x) && plan(x) > 0));
+    if (ord.nach !== 'neu') zeilen.sort((a, b) => (rang(a.x) === rang(b.x) ? 0 : rang(b.x) > rang(a.x) ? 1 : -1));
+    const versteckt = A.ergebnisse.length - zeilen.length;
+    const knopf = (id, t, titel) => `<button type="button" class="btn ghost small${ord.nach === id ? ' gewaehlt' : ''}" data-as-ord="${id}" title="${titel}">${t}</button>`;
     $('#asPaket').innerHTML = `<div class="panel">
       <div class="panel-head"><h2>Ergebnis des Pakets</h2><span class="muted">${gerade
         ? `rechnet ${esc(gerade.name || gerade.symbol)} · ${A.ergebnisse.length} von ${papiere.length} fertig`
-        : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}</span></div>
+        : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}${versteckt ? ` · ${versteckt} ausgeblendet` : ''}</span></div>
+      <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
+        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button></div>
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
           <th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
-        ${A.ergebnisse.map((x, i) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
+        ${zeilen.map(({ x, i }) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           ${x.r?.ergebnis?.empfohlen ? `${zelle(plan(x))}${zelle(halten(x))}${zelle(plan(x) - halten(x))}<td class="r">${nf(0).format(x.r.ergebnis.empfohlen.pruefHandel)}</td>
             <td class="r"><button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button></td>`
             : `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
-        ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Durchschnitt</b></td>${zelle(mittel(plan))}${zelle(mittel(halten))}${zelle(mittel(plan) - mittel(halten))}
+        ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Durchschnitt aller ${gut.length}</b></td>${zelle(mittel(plan))}${zelle(mittel(halten))}${zelle(mittel(plan) - mittel(halten))}
           <td colspan="2" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
       <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
+    const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-zeitspanne-ordnung', JSON.stringify(ord)); } catch { /* voll */ } paketZeigen(papiere, A.laeuft ? A.gerade : null); };
+    $$('#asPaket [data-as-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.asOrd }));
+    $$('#asPaket [data-as-positiv]').forEach(b => b.onclick = () => ordnen({ positiv: !ord.positiv }));
     $$('#asPaket [data-as-einzel]').forEach(b => b.onclick = () => { A.ergebnis = A.ergebnisse[+b.dataset.asEinzel].r; zeigen(A.ergebnis); });
   }
 
