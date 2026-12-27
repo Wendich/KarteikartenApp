@@ -482,26 +482,6 @@
               immer mit dem bei „aus“. Der Verlauf unten hält beide nebeneinander fest.</div></label>
         </div>
 
-        <div class="btns">
-          ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
-          ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
-          <button class="btn big" id="trStart2">Training starten</button>
-        </div>
-        <div class="btns">
-          <button type="button" class="btn ghost small" id="trReihen">+ Training in die Warteschlange</button>
-          ${kann('automatik') ? '<button type="button" class="btn ghost small" id="trReihenAuto">+ Automatik in die Warteschlange</button>' : ''}
-        </div>
-        <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
-          Werten.</small>
-        <div class="row2" style="margin-top:8px">
-          <label class="field"><span>Zufällige Aktien: wie viele?</span>
-            <input id="trZufallZahl" type="number" min="1" max="50" step="1" value="5"></label>
-          <label class="field"><span>Aus welcher Liste?</span>
-            <select id="trZufallListe"><option value="dax">DAX 40</option></select></label>
-        </div>
-        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button></div>
-        <small class="hint">Jede gezogene Aktie bekommt ein eigenes Training mit den Einstellungen von oben. Deine Auswahl in Feld 1
-          bleibt, wie sie ist.</small>
         <div class="row2">
           <label class="field"><span>Rasterweite</span>
             <input id="trRaster" type="number" min="0.2" max="4" step="0.05" value="1">
@@ -539,13 +519,33 @@
           ganzen Stunden und die Tagesstufen, bei einem Monatslauf fast alle.
           <b>Das dauert entsprechend lange.</b></small>
         <small class="hint" id="trTakteInfo" style="margin:0 0 8px"></small>` : ''}
+        <div class="btns">
+          ${kann('kursanalyse') ? '<button class="btn ghost" id="trAnalyse">Erst die Kurse ansehen</button>' : ''}
+          ${kann('automatik') ? '<button class="btn ghost" id="trAuto">Automatik: alles durchprobieren</button>' : ''}
+          <button class="btn big" id="trStart2">Training starten</button>
+        </div>
+        <div class="btns">
+          <button type="button" class="btn ghost small" id="trReihen">+ Training in die Warteschlange</button>
+          ${kann('automatik') ? '<button type="button" class="btn ghost small" id="trReihenAuto">+ Automatik in die Warteschlange</button>' : ''}
+        </div>
+        <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
+          Werten.</small>
+        <div class="row2" style="margin-top:8px">
+          <label class="field"><span>Zufällige Aktien: wie viele?</span>
+            <input id="trZufallZahl" type="number" min="1" max="50" step="1" value="5"></label>
+          <label class="field"><span>Aus welcher Liste?</span>
+            <select id="trZufallListe"><option value="dax">DAX 40</option></select></label>
+        </div>
+        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button></div>
+        <small class="hint">Jede gezogene Aktie bekommt ein eigenes Training mit den Einstellungen von oben. Deine Auswahl in Feld 1
+          bleibt, wie sie ist.</small>
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
           durch – Notbremse, Verkaufsanteil, Pause, Kauffreude und <b>Stufenzahl</b> in allen
           Kombinationen – und rechnet
           dann mit der besten ein gewöhnliches Training. Beim <b>Korb</b> treten in jeder dieser Einstellungen
           zusätzlich die vier Umschichtungen gegeneinander an; das Raster läuft dort mit zwei Gedächtnissen je
           Papier statt mit allen, sonst dauerte es ein Vielfaches. Den <b>Takt</b> sucht sie auf Wunsch mit –
-          siehe den Schalter darunter. <b>Nicht</b> gesucht werden Zeitraum,
+          siehe den Schalter „Takt mitsuchen“ über den Knöpfen. <b>Nicht</b> gesucht werden Zeitraum,
           Startguthaben und Einsatz: Die müssen von dir kommen, denn beim Suchen käme immer dasselbe
           heraus – der Zeitraum, in dem der Kurs am besten lief, und der volle Einsatz. Das wäre kein
           Ergebnis, sondern ein Blick in den Rückspiegel. Dauert länger als ein einzelnes Training.</small>`
@@ -1086,6 +1086,7 @@
       // Ans Ende, nicht an den Anfang: Die Automatik-Tafel erklärt, WIE gesucht wurde – das ist
       // die Frage danach, nicht die zuerst. Oben steht jetzt der Prüfteil.
       $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik));
+      klappbar($('#trErgebnis > .panel:last-child'));
       // Hat die Automatik den Takt mitgesucht, steht jetzt der gefundene oben im Formular – sonst
       // zeigte es weiter den alten an, und ein Nachrechnen von Hand ergäbe etwas anderes.
       if (r.automatik && r.automatik.takt && r.automatik.takt !== T.takt) {
@@ -1174,6 +1175,7 @@
     // Die Vorrunde der Takte: nur wenn der Takt mitgesucht wurde. Sie steht über dem Hauptraster,
     // weil sie die frühere Entscheidung ist – erst der Takt, dann die Stellschrauben darin.
     const taktTafel = !a.takteGesucht || !(a.takte || []).length ? '' : `
+      <h3 class="probe-h3">Welcher Takt am besten war</h3>
       <div class="table-wrap" style="margin:0 0 10px"><table class="tbl">
         <thead><tr><th>Takt</th><th>Bester Lernteil</th><th>Handel</th><th>Takte</th><th>Zeitraum</th></tr></thead>
         <tbody>${a.takte.map(t => `<tr${t.takt === a.takt ? ' style="font-weight:600"' : ''}>
@@ -1206,6 +1208,7 @@
         also die, mit denen das Ergebnis unten entstanden ist, samt der gefundenen Einsatzhöhe.
         Damit lässt sich der Lauf von Hand wiederholen – du kannst sie von Hand nachrechnen oder weiterdrehen.
       </div>
+      <h3 class="probe-h3">Alle durchprobierten Einstellungen</h3>
       ${(a.hinweise || []).map(h => `<p class="muted" style="margin:0 0 8px">${esc(h)}</p>`).join('')}
       <div class="table-wrap"><table class="tbl">
         <thead><tr><th>#</th><th>Notbremse</th><th>Verkaufsanteil</th><th>Pause</th><th>Kauffreude</th>
@@ -1274,7 +1277,7 @@
         const t = r.training || r;
         ['#trAnalyseErgebnis'].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
         if (e.anfrage.korb) { T.korb = t; korbZeigen(t); } else { T.ergebnis = t; zeigen(t); }
-        if (r.automatik) $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik));
+        if (r.automatik) { $('#trErgebnis').insertAdjacentHTML('beforeend', autoPanel(r.automatik)); klappbar($('#trErgebnis > .panel:last-child')); }
         zumErgebnis();
       },
     });
@@ -1466,7 +1469,7 @@
 
       ${grundstockBlock(r)}
 
-      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
+      ${r.warnung ? `<p class="neg klapp-halt" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
     <!-- Die Erklärungen stehen bewusst UNTER den Zahlen: Wer das Ergebnis sucht, soll es sofort sehen. -->
       <div class="probe-kopf">
         <b>Gewählt wurde die Umschichtung „${esc(r.gewaehlt.name)}“</b> – ${esc(r.gewaehlt.erklaerung)}<br>
@@ -1583,15 +1586,20 @@
         dagegen nur die Einstellungen fest, damit du denselben Korb neu rechnen kannst.</small>
     </div>`;
 
+    klappbar($('#trErgebnis > .panel'));
     window.handelsbild.zeigen($('#trHandelsbild'), r.diagramm, { waehrung: r.waehrung, grundstock: !!r.grundstock });
     const el = $('#trKorbChart');
-    if (el) {
+    // Zugeklappt hat das Bild keine Breite, dann wird es beim Aufklappen gezeichnet.
+    const korbBild = () => {
+      if (!el?.clientWidth) return;
       lineChart(el, (r.punkte || []).map(pt => [pt[0], pt[1]]), {
         ref: r.start,
         fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(r.waehrung),
         empty: 'Keine Punkte',
       });
-    }
+    };
+    korbBild();
+    el?.closest('details')?.addEventListener('toggle', korbBild);
     if ($('#trKorbFonds')) $('#trKorbFonds').onclick = () => fondsAufheben(true);
     if ($('#trKorbFondsAgenten')) $('#trKorbFondsAgenten').onclick = () => fondsAufheben(true, true);
     if ($('#trKorbVorlage')) {
@@ -1691,6 +1699,58 @@
       Vorsprung. <b>Das ist die Zahl, die zählt.</b></p>`;
   }
 
+  /* Jeder Block der Auswertung wird aufklappbar: Kästen (.probe-kopf, beginnen mit einer fetten Überschrift) und alles unter einer
+     Zwischenüberschrift (.probe-h3). Welche offen waren, merkt sich der Browser, auch für das nächste Ergebnis. */
+  const KLAPP = 'bh-training-klapp', OFFEN = ['Wann wie viel verkauft wurde', 'Was du damit anfangen kannst'];
+  function klappbar(kasten) {
+    if (!kasten) return;
+    let stand = {};
+    try { stand = JSON.parse(localStorage.getItem(KLAPP)) || {}; } catch { /* Vorgaben */ }
+    const name = t => t.replace(/[★✓]/g, '').replace(/\d[\d.,]*/g, '').split(/[:–„(,]/)[0].replace(/\s+/g, ' ').trim();
+    const huelle = (vor, kopf, titel) => {
+      const d = document.createElement('details'), s = document.createElement('summary');
+      d.className = 'lernbox klapp'; d.dataset.klapp = name(titel); d.open = OFFEN.includes(d.dataset.klapp);
+      s.append(...kopf); d.append(s); vor.before(d);
+      return d;
+    };
+    for (const x of kasten.querySelectorAll(':scope > .probe-kopf, :scope > .klapp-text')) {
+      const b = x.firstElementChild;
+      if (b?.tagName !== 'B') continue;
+      huelle(x, [b], b.textContent).append(x);
+      const rest = x.firstChild;
+      if (rest?.nodeType === 3) rest.data = rest.data.replace(/^\s*[–:]\s*/, '');
+      x.style.margin = '0';
+    }
+    for (const h of kasten.querySelectorAll(':scope > .probe-h3')) {
+      const teile = [];
+      for (let n = h.nextSibling; n && !(n.nodeType === 1 && n.matches('.probe-h3, details, .btns, .panel, .klapp-halt, #trVerlaufPlatz')); n = n.nextSibling) teile.push(n);
+      huelle(h, [...h.childNodes], h.textContent).append(...teile);
+      h.remove();
+    }
+    const alle = [...kasten.querySelectorAll('details.lernbox')];
+    for (const d of alle) {
+      d.classList.add('klapp');
+      const k = d.dataset.klapp ||= name(d.querySelector('summary').textContent);
+      if (k in stand) d.open = stand[k];
+      d.addEventListener('toggle', () => {
+        if (stand[k] === d.open) return;
+        // Neu lesen: Das Panel der Automatik führt seinen eigenen Stand
+        try { stand = JSON.parse(localStorage.getItem(KLAPP)) || {}; } catch { /* leer */ }
+        stand[k] = d.open;
+        try { localStorage.setItem(KLAPP, JSON.stringify(stand)); } catch { /* voll */ }
+      });
+    }
+    const leiste = document.createElement('div');
+    leiste.className = 'btns klapp-leiste';
+    for (const [t, auf] of [['Alles aufklappen', true], ['Alles zuklappen', false]]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ghost small'; b.textContent = t;
+      b.onclick = () => alle.forEach(d => { d.open = auf; });
+      leiste.append(b);
+    }
+    kasten.querySelector('.panel-head').after(leiste);
+  }
+
   function abschnitt(titel, a, r, hinweis, extra = '') {
     // „Nur halten“ legt das ganze Startguthaben an. Darf der Lerner weniger einsetzen, kann er in
     // einem steigenden Markt gar nicht mitkommen – das muss dastehen, sonst hält man das für
@@ -1702,20 +1762,16 @@
     // Startguthaben. Ohne diesen Satz liest man „+0,0 %“ als Leistung und den „Unterschied zum
     // Halten“ als Urteil über den Lerner – dabei sagt er nur, wohin der Markt gelaufen ist.
     const nichts = (a.kaeufe || 0) + (a.verkaeufe || 0) === 0;
-    return `<h3 class="probe-h3">${esc(titel)}</h3>
+    const pruef = titel.startsWith('Prüfteil');
+    return `<details class="lernbox klapp" data-klapp="${pruef ? 'Prüfteil' : 'Lernteil'}"${pruef ? ' open' : ''}><summary>${esc(titel)}
+        <span class="klapp-kurz">${money(r.start, r.waehrung)} → ${money(a.endwert, r.waehrung)} <b class="${klasse(a.ertrag)}">${proz(a.ertrag)}</b> · nur halten ${proz(a.haltenErtrag)}</span></summary>
       ${nichts ? `<p class="neg" style="font-weight:600;margin:-6px 0 10px">
         Hier wurde <b>gar nicht gehandelt</b> – das Geld ${r.grundstock ? 'des Lerners ' : ''}lag den ganzen Abschnitt in bar. Die Zahlen
         unten sind deshalb kein Ergebnis, sondern nur ${r.grundstock ? 'der Grundstock und ' : ''}das unangetastete Startguthaben, und
         „Unterschied zum Halten“ sagt nichts über den Lerner, sondern nur, wohin der Markt gelaufen
         ist.</p>` : ''}
-      <p class="muted" style="margin:-6px 0 10px">${hinweis}${wenigerGeld
-        ? ` <b>Zum Vergleich:</b> „Nur halten“ legt das <i>ganze</i> Startguthaben von
-          ${money(r.start, r.waehrung)} an, dein Lerner hatte aber nur ${money(imMarkt, r.waehrung)}
-          im Markt. Allein dadurch kann er in einem steigenden Markt nicht mitkommen. Seit dem
-          25.12.2026 gibt es dafür keine Eingabe mehr – der Einsatz ist immer das volle
-          Startguthaben. Bleibt hier trotzdem etwas übrig, lag es daran, dass sich der Betrag nicht
-          glatt in ganze Aktien teilen ließ.`
-        : ''}</p>
+      ${pruef ? urteil(a) : ''}
+      <details class="lernbox klapp" data-klapp="Zahlen${pruef ? 'Pruef' : 'Lern'}" open><summary>Die Zahlen im Überblick</summary>
       <div class="probe-karten">
         ${karte('Aus ' + money(r.start, r.waehrung) + ' wurden', money(a.endwert, r.waehrung),
           proz(a.ertrag), klasse(a.ertrag))}
@@ -1740,12 +1796,19 @@
         ${r.pause > 0 ? karte('Pause nach dem Ausstieg', `${nf(0).format(r.pause)} Takte`,
           a.pausiert ? `hat ${nf(0).format(a.pausiert)} Käufe verhindert` : 'hat nie gegriffen') : ''}
         ${extra}
-      </div>
+      </div></details>
+      <details class="lernbox klapp" data-klapp="Erklaerung${pruef ? 'Pruef' : 'Lern'}"><summary>Erklärung zu diesen Zahlen</summary>
+      <p class="muted" style="margin:0 0 10px">${hinweis}${wenigerGeld
+        ? ` <b>Zum Vergleich:</b> „Nur halten“ legt das <i>ganze</i> Startguthaben von
+          ${money(r.start, r.waehrung)} an, dein Lerner hatte aber nur ${money(imMarkt, r.waehrung)}
+          im Markt. Allein dadurch kann er in einem steigenden Markt nicht mitkommen. Seit dem
+          25.12.2026 gibt es dafür keine Eingabe mehr – der Einsatz ist immer das volle
+          Startguthaben. Bleibt hier trotzdem etwas übrig, lag es daran, dass sich der Betrag nicht
+          glatt in ganze Aktien teilen ließ.`
+        : ''}</p>
       ${gebuehrenSatz(a, r)}
-      ${wenigHandelSatz(a)}
-      ${titel.startsWith('Prüfteil') ? urteil(a) : ''}
-      ${titel.startsWith('Prüfteil') ? haelftenSatz(r) : ''}
-      ${titel.startsWith('Prüfteil') ? datenlageBlock(r) + probeBlock(r) + gewichteBlock(r) : ''}`;
+      ${wenigHandelSatz(a)}</details>
+      ${pruef ? haelftenSatz(r) + datenlageBlock(r) + probeBlock(r) + gewichteBlock(r) : ''}</details>`;
   }
 
   /* Welche Stellschraube den Prüfteil trägt. Gemessen auf der ERSTEN Hälfte des Prüfteils –
@@ -1765,10 +1828,10 @@
     const d = r.datenlage;
     if (!d) return '';
     const farbe = d.stufe === 'schlecht' ? 'neg' : d.stufe === 'duenn' ? '' : 'pos';
-    return `<div class="lernbox" style="margin-top:12px;border-left:3px solid var(--${
+    return `<details class="lernbox klapp" data-klapp="Datenlage" style="border-left:3px solid var(--${
       d.stufe === 'schlecht' ? 'schlecht,#e05555' : d.stufe === 'duenn' ? 'rand,#888' : 'gut,#4caf50'})">
-      <p style="margin:0 0 6px"><b>Hatte er überhaupt genug Stoff?</b>
-        <b class="${farbe}">${nf(1).format(d.jeLage)} Beobachtungen je Marktlage</b></p>
+      <summary>Hatte er überhaupt genug Stoff?
+        <b class="${farbe}">${nf(1).format(d.jeLage)} Beobachtungen je Marktlage</b></summary>
       <p class="muted" style="margin:0 0 6px">${esc(d.satz)}</p>
       <div class="table-wrap"><table class="tbl">
         <tr><td>Takte im Lernteil</td><td class="r"><b>${nf(0).format(d.lernTakte)}</b></td></tr>
@@ -1789,14 +1852,14 @@
         zurück liefert. Dann bleiben nur Tages- und Wochenkerzen – und genau dort ist der Stoff zu
         dünn. Der dritte Weg ist eine <b>größere Rasterweite</b>: Sie zieht die Lagen breiter, der
         Lerner unterscheidet weniger Fälle und sieht jeden davon öfter.</p>` : ''}
-    </div>`;
+    </details>`;
   }
 
   function probeBlock(r) {
     const z = r.zufall;
     const gg = r.gebuehrGrenze;
     if (!z && !gg) return '';
-    return `<details class="lernbox" open style="margin-top:12px">
+    return `<details class="lernbox klapp" data-klapp="Zweite Meinung">
       <summary><b>Zweite Meinung: taugte das Kaufverhalten?</b></summary>
       ${r.grundstock ? '<p class="muted">Hier zählt nur der Lerner, ohne Grundstock.</p>' : ''}
       ${!z
@@ -1928,7 +1991,8 @@
         : `<b>Die beiden Hälften widersprechen sich.</b> Dieselbe Einstellung, zwei
            aufeinanderfolgende Zeiträume, zwei verschiedene Vorzeichen: Der Gesamtwert oben ist
            dann eher Zufall als Können.`;
-    return `<div class="panel" style="margin-top:8px">
+    return `<details class="lernbox klapp" data-klapp="Hälften"><summary>Die beiden Hälften des Prüfteils
+        <span class="klapp-kurz"><b class="${kl(h.suchErtrag)}">${z(h.suchErtrag)}</b> und <b class="${kl(h.schlussErtrag)}">${z(h.schlussErtrag)}</b></span></summary>
       ${r.grundstock ? '<p class="muted" style="margin:0 0 8px">Die beiden Hälften des Prüfteils, nur der Lerner ohne Grundstock:</p>' : ''}
       <div class="karten">
         <div class="karte"><span>Erste Hälfte</span>
@@ -1938,7 +2002,7 @@
           <b class="${kl(h.schlussErtrag)}">${z(h.schlussErtrag)}</b>
           <small>nur halten: ${z(h.schlussHalten)} · ${nf(0).format(h.schlussTakte)} Takte</small></div>
       </div>
-      <p class="muted" style="margin:8px 0 0">${satz}</p></div>`;
+      <p class="muted" style="margin:8px 0 0">${satz}</p></details>`;
   }
 
   // Dieselbe Einstellung mit der jeweils anderen Pause – das ist die einzige ehrliche Art zu sagen,
@@ -1950,7 +2014,7 @@
     if (!f || !f.ausstiege) return '';
     const quote = f.zuFrueh / f.ausstiege * 100;
     const schlimm = quote >= 60 && f.mittel >= 1.5;
-    return `<p class="${schlimm ? 'neg' : 'muted'}" style="margin:10px 0 0">
+    return `<p class="klapp-text ${schlimm ? 'neg' : 'muted'}" style="margin:10px 0 0">
       <b>Ist er zu früh wieder eingestiegen?</b> ${f.ausGegenprobe
         ? 'Gemessen am Lauf <i>ohne</i> Pause – mit Pause wäre die Frage ja schon beantwortet. '
         : ''}Nach ${nf(0).format(f.ausstiege)} vollständigen Ausstiegen kaufte er im Mittel
@@ -1970,7 +2034,7 @@
     if (!g) return '';
     const mit = r.pause > 0;
     const unterschied = (r.grundstock?.lern.lernerErtrag ?? r.lern.ertrag) - g.ertrag;
-    return `<p class="${g.besser ? 'neg' : 'pos'}" style="margin:10px 0 0">
+    return `<p class="klapp-text ${g.besser ? 'neg' : 'pos'}" style="margin:10px 0 0">
       <b>Gegenprobe zur Pause:</b> Dieselbe Einstellung ${mit ? 'ohne' : 'mit'} Pause
       ${mit ? '' : `(${nf(0).format(g.pause)} Takte) `}hätte im Lernteil ${proz(g.ertrag)} ergeben –
       ${Math.abs(unterschied) < 0.05
@@ -2437,7 +2501,7 @@
 
       ${grundstockBlock(r)}
 
-      ${r.warnung ? `<p class="neg" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
+      ${r.warnung ? `<p class="neg klapp-halt" style="font-weight:600">⚠ ${esc(r.warnung)}</p>` : ''}
 
       <div class="probe-kopf" style="margin-top:14px">
         <b>Gewählt wurde: ${esc(g.name)}${r.abgeleitetGewonnen ? ' ★' : ''}</b> – Lernfenster ${nf(0).format(g.lernfenster)} Takte,
@@ -2519,6 +2583,7 @@
           + `${nf(0).format(r.gewaehlt.lernfenster)} Börsentage statt „${esc(r.taktName)}“ – also etwas ganz `
           + `anderes. Die anderen Takte sind zum Ausprobieren da.`}</small>
     </div>`;
+    klappbar($('#trErgebnis > .panel'));
     window.handelsbild.zeigen($('#trHandelsbild'), r.diagramm, { waehrung: r.waehrung, grundstock: !!r.grundstock });
     $('#trNochmal').onclick = starten;
 

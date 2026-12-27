@@ -1188,6 +1188,8 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **Auswertung aufklappbar**: `klappbar` in training.js macht nach dem Zeichnen aus jedem `.probe-kopf` (fette Überschrift zuerst) und jeder
+  `.probe-h3` ein `<details>` und merkt sich offene Blöcke (localStorage `bh-training-klapp`). Neue Blöcke genauso aufbauen, dann klappen sie mit.
 - **Kursdiagramm mit Verkaufslinien** (Können `handelsbild`): `BoersenHandelsBuch.cs` schreibt beim Sieger jeden Kauf und Verkauf mit
   (`diagramm` in der Antwort von Einzeltraining, Korb, „Auf Zeitspanne prüfen“ und Live-Prüfung), `handelsbild.js` zeichnet es mit
   TradingView Lightweight Charts (`wwwroot/lib/lightweight-charts`, Apache 2.0; Hinweis und Link müssen bleiben). Nie in der Suche

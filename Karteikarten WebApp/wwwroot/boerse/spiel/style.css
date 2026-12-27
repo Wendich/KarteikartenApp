@@ -504,3 +504,10 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .hb-strich.gruen { background: var(--green); }
 .modal:has(.hb) { width: 1100px; }
 @media (max-width: 560px) { .hb-bild { height: 320px; } }
+
+/* Aufklappbare Auswertung der beiden Trainer (klappbar in training.js) */
+.klapp { margin: 10px 0 !important; }
+.klapp > summary { font-size: 14px; }
+.klapp .klapp { border: 1px solid var(--border); padding: 8px 12px; margin: 8px 0 !important; }
+.klapp-kurz { font-weight: 400; color: var(--muted); margin-left: 8px; }
+.klapp-leiste { justify-content: flex-start; margin: 0 0 10px; }
