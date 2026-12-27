@@ -398,10 +398,12 @@
       ${gut.length > 1 ? `<div class="probe-karten" style="margin-bottom:10px">${geldKarten(summe(start), mittel(plan), mittel(halten), w)}
         ${karte('Besser als Halten', `${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}`, `je Aktie ${money(start(gut[0]), w)} Startgeld`)}</div>` : ''}
       <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
-        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button></div>
+        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button>
+        ${window.papierWahl.oberste('pruefung', 'Prüfung', zeilen.map(({ x }) => ({ s: x.symbol, n: x.name || x.symbol })))}</div>
+      ${window.papierWahl.leiste('pruefung', 'Prüfung')}
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Endbetrag</th><th class="r">Nur halten</th>
           <th class="r">Unterschied</th><th class="r">Handel</th>${mm ? '<th class="r">Eigene Suche</th>' : ''}${kk ? '<th class="r">Trainierte KI</th>' : ''}<th></th></tr>
-        ${zeilen.map(({ x, i }) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
+        ${zeilen.map(({ x, i }) => `<tr><td>${window.papierWahl.kasten('pruefung', { s: x.symbol, n: x.name || x.symbol })}<b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           ${hat(x) ? `${geld(money(ende(x), w), plan(x))}${geld(money(endeHalten(x), w), halten(x))}${geld(plusGeld(ende(x) - endeHalten(x), w), plan(x) - halten(x))}<td class="r"${handel(x) ? '' : ` title="${ohneHandel}"`}>${handel(x) ? nf(0).format(handel(x)) : 'keiner'}</td>
             ${mm ? (e(x) ? zelle(e(x).pruefErtrag) : '<td class="r">–</td>') : ''}${kk ? (ki(x) ? geld(money(wurde(x.r.start, ki(x).ertrag), w), ki(x).ertrag) : `<td class="r" title="${esc(x.r?.ki?.fehler || '')}">–</td>`) : ''}<td class="r">${e(x) ? `<button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button>` : ''}</td>`
             : `<td colspan="${(mm ? 6 : 5) + (kk ? 1 : 0)}" class="muted" style="white-space:normal">${esc((mm && x.mFehler) || x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}

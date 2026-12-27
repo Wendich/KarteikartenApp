@@ -229,6 +229,7 @@
   let gezeigt = [];
   const fondsId = (a, symbol) => [symbol, a.takt, a.liste, a.zeit || ''].join('|');
   const fondsKnopf = (a, p) => { const an = anlegen.has(fondsId(a, p.symbol)); return kann('livezeit') ? ` <button type="button" class="btn ghost small" data-li-fonds="${esc(JSON.stringify({ symbol: p.symbol, takt: a.takt, liste: a.liste, zeit: a.zeit || '' }))}" title="Rechnet die Aktie mit dem Meister neu, bis heute"${an ? ' disabled' : ''}>${an ? 'Wird gerechnet …' : 'Mit Meister als Fonds'}</button>` : ''; };
+  const wahlPapier = (a, x) => { const p = papier(a, x); return { s: p.symbol, n: p.name, ...(kann('livezeit') ? { f: { weg: '/api/live/alsfonds', d: { symbol: p.symbol, takt: a.takt, liste: a.liste, zeit: a.zeit || '' } } } : {}) }; };
   function zusammen() {
     const l = st.lauf, s = l?.stand;
     if (!s) return '';
@@ -259,7 +260,7 @@
           <td class="r ${klasse(x.meister)}">${halb ? proz(x.meister) : `${nf(0).format(p)} %<br><small class="muted">rechnet</small>`}</td><td class="r">${halb ? `${nf(0).format(p)} %<br><small class="muted">rechnet</small>` : '<span class="muted">wartet</span>'}</td>
           <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td class="r">${x.strang ? `<button type="button" class="btn ghost small" data-li-strang="${esc(x.strang)}" data-n="${esc(x.name)}" title="Bricht diesen Rechenstrang ab. Er bleibt aus, bis du ihn oben wieder startest.">Abbrechen</button>` : ''}</td></tr>`;
         }).join('')}
-        ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${x.nr || '–'}</td>
+        ${z.map(({ a, x }, i) => `<tr><td class="muted">${einzeln(a) ? '' : window.papierWahl.kasten('live', wahlPapier(a, x))}${dt(x.ts)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${x.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${proz(x.meister)}${handel(x.handelMeister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}${handel(x.handelGegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
           <td><small class="muted">fertig, besser war:</small><br>${Math.abs(x.meister - x.gegner) < 0.05 ? 'beide gleich' : x.meister > x.gegner ? 'Meister' : '<b>Herausforderer</b>'}</td>
           <td class="r"><button type="button" class="btn ghost small" data-li-pruef="${i}">Auf Zeitspanne prüfen</button>${kann('handelsbild') ? ` <button type="button" class="btn ghost small" data-li-bild="${i}" title="Rechnet die Aktie mit dem jetzigen Meister und zeigt, wann wie viel verkauft wurde">Diagramm</button>` : ''}${einzeln(a) ? '' : fondsKnopf(a, papier(a, x))}</td></tr>`).join('')}</table></div>`;
@@ -284,7 +285,9 @@
       <div class="btns" style="margin-bottom:8px">${s('neu', 'Neueste zuerst', 'Zuletzt gerechnet zuerst')}${duell ? s('unterschied', 'Vorsprung ↓', 'Größter Vorsprung des Herausforderers zuerst')
         : s('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst') + s('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
         <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-li-positiv>Nur positive</button>
-        ${!duell && kann('liveeinmal') && !st.arenen.some(einzeln) ? `<button type="button" class="btn ghost small${ord.einmal ? ' gewaehlt' : ''}" data-li-einmal title="Aus: jeder Lauf bekommt eine eigene Zeile">Jede Aktie nur einmal</button>` : ''}</div>
+        ${!duell && kann('liveeinmal') && !st.arenen.some(einzeln) ? `<button type="button" class="btn ghost small${ord.einmal ? ' gewaehlt' : ''}" data-li-einmal title="Aus: jeder Lauf bekommt eine eigene Zeile">Jede Aktie nur einmal</button>` : ''}
+        ${duell || st.arenen.some(einzeln) ? '' : window.papierWahl.oberste('live', 'Live', gezeigt.map(q => wahlPapier(q.a, q.x)), true)}</div>
+      ${duell || !gezeigt.length || st.arenen.some(einzeln) ? '' : window.papierWahl.leiste('live', 'Live', true)}
       ${!duell && einmal() && ord.nach !== 'neu' ? '<small class="hint">Gezeigt wird je Aktie ihr bester Lauf. Der Beste aus vielen Läufen hatte oft auch Glück.</small>' : ''}
       ${duell ? '' : `<div class="btns" style="margin-bottom:8px"><span class="muted">Es zählt das Ergebnis vom</span>${w('meister', 'Meister')}${w('gegner', 'Herausforderer')}</div>`}
       ${pk ? `<div class="btns" style="margin-bottom:8px"><button type="button" class="btn ghost" id="liPaket">${pk.papiere.length === 1 ? esc(pk.papiere[0].name) : `Die obersten ${pk.papiere.length} Aktien`} auf Zeitspanne prüfen</button>${einzeln(pk.a) ? fondsKnopf(pk.a, pk.papiere[0]) : ''}${kann('livezeit') ? ' <button type="button" class="btn ghost" id="liCsv">Alle als CSV speichern</button>' : ''}</div>

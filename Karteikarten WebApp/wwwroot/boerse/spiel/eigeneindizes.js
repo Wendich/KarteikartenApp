@@ -9,7 +9,8 @@ window.eigeneIndizes = (() => {
   window.addEventListener('storage', e => { if (e.key === SCHLUESSEL) melden(); });
   const holen = async () => (daten ??= kann('eigeneindizes') ? await api.get('/api/indizes/eigene') : { krypto: [], eigene: [] });
 
-  async function fenster() {
+  /// vorlage = { name, werte }: gleich mit einem neuen, schon gefüllten Index aufmachen
+  async function fenster(vorlage) {
     const d = document.createElement('dialog');
     d.className = 'rueckfrage eigen-index';
     d.setAttribute('aria-label', 'Eigene Indizes');
@@ -102,10 +103,95 @@ window.eigeneIndizes = (() => {
       };
       zeigen(); $d('#eiName').focus();
     }
-    liste();
+    if (vorlage) bearbeiten({ id: '', ...vorlage }); else liste();
   }
   function geaendert() { try { localStorage.setItem(SCHLUESSEL, String(Date.now())); } catch { /* voll */ } melden(); }
 
   document.addEventListener('click', e => { if (e.target.closest?.('[data-eigene-indizes]')) { e.preventDefault(); fenster(); } });
-  return { holen, beiAenderung: f => hoerer.push(f), knopf: () => (kann('eigeneindizes') ? '<button type="button" class="btn ghost small" data-eigene-indizes>Eigene Indizes …</button>' : '') };
+  return { holen, geaendert, neu: (name, werte) => fenster({ name, werte }), beiAenderung: f => hoerer.push(f), knopf: () => (kann('eigeneindizes') ? '<button type="button" class="btn ghost small" data-eigene-indizes>Eigene Indizes …</button>' : '') };
+})();
+
+/* Aus einem Verlauf mehrere Aktien übernehmen: anhaken oder „die obersten 5“ der gezeigten Reihenfolge, dann als Index oder als Fonds.
+   Ein Index ist nur die Liste der Aktien. Ein Fonds nimmt die gefundenen Regeln jeder Aktie mit (BoersenSpielFonds.FondsZusammenAsync).
+   Eintrag: { s: Kürzel, n: Name, f?: { weg, d } oder { daten } }. f sagt, woher die Regeln kommen; ohne f geht nur ein Index. */
+window.papierWahl = (() => {
+  const gewaehlt = new Map(), reihen = new Map(), MAX_FONDS = 20;
+  let baut = false;
+  const wahl = b => { if (!gewaehlt.has(b)) gewaehlt.set(b, new Map()); return gewaehlt.get(b); };
+  const geht = () => kann('eigeneindizes'), fondsGeht = () => kann('papierwahl');
+  /// Jede Aktie nur einmal, die obere Zeile bleibt
+  const einmal = l => [...new Map(l.slice().reverse().map(x => [x.s, x])).values()].reverse();
+  const anzahl = b => { try { return Math.max(1, +(JSON.parse(localStorage.getItem('bh-papierwahl')) || {})[b] || 5); } catch { return 5; } };
+
+  const kasten = (b, e) => (geht() ? `<input type="checkbox" class="pw-haken" data-pw="${b}" data-pw-e="${esc(JSON.stringify(e))}" aria-label="${esc(e.n || e.s)} auswählen"${wahl(b).has(JSON.stringify(e)) ? ' checked' : ''}>` : '');
+  /// Neben die Sortierknöpfe. reihe = alle gezeigten Zeilen in der gezeigten Reihenfolge
+  function oberste(b, titel, reihe, fonds) {
+    const l = einmal(reihe);
+    reihen.set(b, { titel, l });
+    if (!geht() || !l.length) return '';
+    return `<span class="pw-oberste">Die obersten <input type="number" inputmode="numeric" min="1" max="${l.length}" value="${Math.min(l.length, anzahl(b))}" data-pw-zahl="${b}" aria-label="Wie viele Aktien von oben">
+      <button type="button" class="btn small" data-pw-oben="index" data-pw-b="${b}">als Index anlegen</button>${fonds && fondsGeht() ? `<button type="button" class="btn ghost small" data-pw-oben="fonds" data-pw-b="${b}">als Fonds</button>` : ''}</span>`;
+  }
+  function leisteInnen(b, titel, fonds) {
+    const n = einmal([...wahl(b).values()]).length;
+    return n ? `<b>${n === 1 ? '1 Aktie' : `${n} Aktien`} gewählt</b><button type="button" class="btn small" data-pw-tun="index">Als Index anlegen</button>${fonds && fondsGeht() ? '<button type="button" class="btn ghost small" data-pw-tun="fonds">Als Fonds</button>' : ''}
+      <button type="button" class="btn ghost small" data-pw-tun="weg">Auswahl aufheben</button>` : '<span class="muted">Oder hake einzelne Zeilen an.</span>';
+  }
+  const leiste = (b, titel, fonds) => (geht() ? `<div class="btns links pw-leiste" data-pw-leiste="${b}" data-pw-titel="${esc(titel)}"${fonds ? ' data-pw-fonds' : ''}>${leisteInnen(b, titel, fonds)}</div>` : '');
+  const leisteNeu = b => document.querySelectorAll(`[data-pw-leiste="${b}"]`).forEach(e => { e.innerHTML = leisteInnen(b, e.dataset.pwTitel, 'pwFonds' in e.dataset); });
+
+  const name = (titel, l) => `${titel}, ${l.length} ${l.length === 1 ? 'Aktie' : 'Aktien'}, ${new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`.slice(-60);
+  const alsIndex = (l, titel) => { const x = einmal(l); window.eigeneIndizes.neu(name(titel, x), x.map(e => [e.s, e.n || e.s])); };
+  /// Holt die Regeln der Ergebnisse und legt den Fonds an. Gibt { name, ohne, ersetzt } zurück.
+  async function fondsBauen(l, stand) {
+    const x = einmal(l), mit = x.filter(e => e.f), ohne = x.filter(e => !e.f).map(e => e.n || e.s), teile = [], ersetzt = [];
+    if (mit.length > MAX_FONDS) throw new Error(`Ein Fonds fasst höchstens ${MAX_FONDS} Aktien, gewählt sind ${mit.length}.`);
+    for (const [i, e] of mit.entries()) {
+      stand?.(`${i + 1} von ${mit.length}: ${e.n || e.s}`);
+      try {
+        const r = e.f.daten ? { fonds: e.f.daten } : await api.post(e.f.weg, { ...e.f.d, nurRegeln: 1 });
+        if (!r.fonds?.papiere) throw new Error('Keine Regeln');
+        teile.push(r.fonds);
+        if (r.ersetzt) ersetzt.push(e.n || e.s);
+      } catch (f) { ohne.push(`${e.n || e.s} (${f.message})`); }
+    }
+    if (!teile.length) throw new Error(`Zu diesen Ergebnissen sind keine Regeln gespeichert: ${ohne.join(', ')}. Als Index gehen sie.`);
+    const f = await api.post('/api/agent/fonds/zusammen', { teile, notiz: `Zusammengestellt aus ${teile.length} einzelnen Ergebnissen, jede Aktie behält ihre eigenen Regeln. Die Zahlen sind der Durchschnitt; beim größten Rückschlag zählt die schlechteste Aktie. Nachträglich ausgesucht, da ist Glück dabei.` });
+    await refresh();
+    try { if (window.parent !== window) await window.parent.refresh?.(); } catch { /* fremder Rahmen */ }
+    return { name: f.name, zahl: teile.length, ohne, ersetzt };
+  }
+  const fondsText = r => [`${r.zahl} ${r.zahl === 1 ? 'Aktie' : 'Aktien'}, zu finden unter „Eigene Fonds“. Gekauft wurde noch nichts.`,
+    r.ersetzt.length ? `Ohne KI übernommen, weil Agenten sie nicht haben: ${r.ersetzt.join(', ')}.` : '', r.ohne.length ? `Nicht dabei: ${r.ohne.join(', ')}.` : ''].filter(Boolean).join(' ');
+  async function alsFonds(l) {
+    if (baut) { toast('Einen Moment', 'Es wird schon ein Fonds zusammengestellt.', 'err'); return; }
+    baut = true;
+    toast('Fonds wird zusammengestellt', 'Fehlen Regeln, werden sie nachgerechnet. Das dauert je Aktie bis zu einer Minute.', 'ok');
+    try { const r = await fondsBauen(l); toast(`${r.name} angelegt`, fondsText(r), 'ok'); }
+    catch (e) { toast('Nicht angelegt', e.message, 'err'); }
+    finally { baut = false; }
+  }
+  const tun = (was, l, titel) => (was === 'index' ? alsIndex(l, titel) : alsFonds(l));
+
+  document.addEventListener('change', e => {
+    const d = e.target.dataset;
+    if (d?.pw) { const w = wahl(d.pw); if (e.target.checked) w.set(d.pwE, JSON.parse(d.pwE)); else w.delete(d.pwE); leisteNeu(d.pw); }
+    else if (d?.pwZahl) { try { localStorage.setItem('bh-papierwahl', JSON.stringify({ ...JSON.parse(localStorage.getItem('bh-papierwahl') || '{}'), [d.pwZahl]: +e.target.value || 5 })); } catch { /* voll */ } }
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-pw-oben], [data-pw-tun]');
+    if (!b) return;
+    if (b.dataset.pwOben) {
+      const r = reihen.get(b.dataset.pwB), n = Math.floor(+b.parentElement.querySelector('[data-pw-zahl]').value);
+      if (!(n >= 1)) { toast('Wie viele?', 'Gib eine Zahl ab 1 ein.', 'err'); return; }
+      tun(b.dataset.pwOben, r.l.slice(0, n), `${r.titel}, oberste`);
+      return;
+    }
+    const kopf = b.closest('[data-pw-leiste]'), id = kopf.dataset.pwLeiste;
+    if (b.dataset.pwTun !== 'weg') { tun(b.dataset.pwTun, [...wahl(id).values()], kopf.dataset.pwTitel); return; }
+    wahl(id).clear();
+    document.querySelectorAll(`[data-pw="${id}"]`).forEach(x => { x.checked = false; });
+    leisteNeu(id);
+  });
+  return { kasten, oberste, leiste, einmal, alsIndex, alsFonds, fondsBauen, fondsText };
 })();

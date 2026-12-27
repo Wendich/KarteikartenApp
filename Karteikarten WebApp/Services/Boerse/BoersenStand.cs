@@ -628,6 +628,8 @@ public sealed class BoersenFondsPapier
     /// <summary>Gemessene Jahresschwankung und die dazu passende Verlustgrenze (nur zum Nachlesen).</summary>
     public double Schwankung { get; set; }
     public double VerlustVorschlag { get; set; }
+    /// <summary>Nur im zusammengestellten Fonds: die eigenen Regeln dieses Papiers (Takt, Notbremse, Stufen, Raster …). Sie gelten statt der des Fonds.</summary>
+    public BoersenFonds? Regeln { get; set; }
     /// <summary>Pause nach einem Ausstieg, in Takten – aus der Kurs-Analyse dieses Papiers.</summary>
     public int Pause { get; set; }
 }

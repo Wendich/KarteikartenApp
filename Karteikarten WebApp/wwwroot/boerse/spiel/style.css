@@ -537,6 +537,10 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .eigen-index { width: 620px; }
 .eigen-index h2 { margin: 0 0 8px; }
 .eigen-index .field { margin-top: 12px; }
+.pw-haken { width: auto; margin: 0 6px 0 0; }
+.pw-oberste { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pw-oberste input { width: 64px; padding: 4px 6px; text-align: right; }
+.pw-leiste { align-items: center; margin-bottom: 8px; }
 .ei-zeile { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .ei-zeile > div { flex: 1; min-width: 0; }
 .ei-treffer, .ei-werte > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

@@ -173,7 +173,10 @@ window.bhTakt = (() => {
 
   const TAKT = Object.fromEntries(window.bhTakt.namen.map(([id, n]) => [n, id]));
   const ART = { normal: '', wieder: ' · anderer Seed', lang: ' · lang', kontrolle: ' · Kontrolle' };
-  const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : dt(z.ts)}</td>
+  const kennung = z => ({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed });
+  /// Für „Als Index“ und „Als Fonds“ (eigeneindizes.js)
+  const papier = z => ({ s: z.symbol, n: z.name || z.symbol, f: { weg: '/api/marathon/alsfonds', d: kennung(z) } });
+  const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : `${z.fehler ? '' : window.papierWahl.kasten('marathon', papier(z))}${dt(z.ts)}`}</td>
       <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : z.versuch.startsWith('ki-') ? kiName(z.versuch) : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
       ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
@@ -186,7 +189,8 @@ window.bhTakt = (() => {
         ? ' Langes Rechnen im 4-Stunden-Takt braucht dafür einige Minuten, im Tiefentraining auch mehr als zehn.' : ''}${st.gesamt ? ' Frühere Ergebnisse stehen unter „Alle bisherigen“.' : ''}</p></div>` : '';
     const k = (id, t) => `<button type="button" class="btn ghost small${ordnung === id ? ' gewaehlt' : ''}" data-ma-ord="${id}">${t}</button>`;
     return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server und muss nicht geleert werden</span></div>
-      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}</div>
+      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}${window.papierWahl.oberste('marathon', 'Marathon', st.zeilen.filter(x => !x.erste.fehler).map(x => papier(x.erste)), true)}</div>
+      ${window.papierWahl.leiste('marathon', 'Marathon', true)}
       <p class="muted" style="margin:0 0 8px">Gezeigt wird der beste Versuch je Aktie. Die Auswertung oben zählt immer den ersten: Wer hinterher den besten heraussucht, zählt Glück mit.</p>
       <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
         ${st.zeilen.map(({ erste: z, weitere }) => {
@@ -268,7 +272,7 @@ window.bhTakt = (() => {
     offen: 'Gezählt wird je Aktie der erste Versuch, wie in der Auswertung oben. Spätere Versuche mitzuzählen hieße, Glück mitzuzählen.',
     async zeilen(k) {
       const z = (await api.get('/api/marathon/alle')).zeilen.filter(x => (x.lauf ? x.lauf === k.ts : x.ts >= k.ts && x.ts <= (k.ende || Infinity)) && !x.fehler), erste = z.filter(x => x.versuch === 'normal');
-      return (erste.length ? erste : z).map(x => ({ symbol: x.symbol, name: x.name, info: `${x.tief ? 'Tief' : 'Kauf'} · ${x.taktName} · ${nf(0, 1).format(x.jahre)} Jahre`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
+      return (erste.length ? erste : z).map(x => ({ symbol: x.symbol, name: x.name, f: papier(x).f, info: `${x.tief ? 'Tief' : 'Kauf'} · ${x.taktName} · ${nf(0, 1).format(x.jahre)} Jahre`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
     },
     laden(k) {
       const an = window.laufVerlauf.laufende(st);
@@ -292,7 +296,7 @@ window.bhTakt = (() => {
       if (!window.laufVerlauf.laufende(st).length || window.laufVerlauf.laufende(st).length > 1) dazu = false;
       for (const l of st.beide || (st.lauf ? [st.lauf] : [])) window.laufVerlauf.lauf('marathon', l, { titel: l.listenName || 'Marathon', takt: window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || '12 Stunden und 1 Tag im Wechsel', zeit: +l.jahre ? window.bhTakt.zeitName(l.jahre) : 'Zeitspanne passend zum Takt', einst: alsWahl(l) });
       // Nicht neu zeichnen, während jemand eine Auswahlliste offen hat
-      if (offen && !ziel().contains(document.activeElement?.closest('select'))) zeichnen();
+      if (offen && !ziel().contains(document.activeElement?.closest('select, [data-pw-zahl]'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
     finally { holt = false; }
   }

@@ -401,8 +401,8 @@
         <label class="field"><span>Wie viel Geld soll der Fonds bekommen?</span>
           <div class="input-row"><input id="foBetrag-${esc(f.id)}" type="text" inputmode="decimal"
             value="${inNum(vorschlag)}"><span class="unit">${esc(cs(f.waehrung))}</span></div>
-          <small class="hint">Wird auf ${papiere.length} Wertpapiere und ${f.stufen} Stufen verteilt, also
-            ${money(vorschlag / papiere.length / f.stufen, f.waehrung)} je Kauf. Verfügbar sind
+          <small class="hint">Wird auf ${papiere.length} Wertpapiere${papiere.some(q => q.regeln) ? ' gleich verteilt, dann auf die Stufen jeder Aktie' : ` und ${f.stufen} Stufen verteilt, also
+            ${money(vorschlag / papiere.length / f.stufen, f.waehrung)} je Kauf`}. Verfügbar sind
             ${money(geld, f.waehrung)}. Er kauft nicht alles auf einmal – jeder Agent zieht seine Stufen,
             wenn sein Lerner kaufen will.</small></label>
         <label class="field"><span>Wie sollen die Agenten handeln?</span>
@@ -493,6 +493,9 @@
     }
   }
 
+  /// Aus mehreren Ergebnissen zusammengestellt: Jedes Papier hat eigene Regeln (q.regeln)
+  const gemischt = f => (f.papiere || []).some(q => q.regeln);
+  const regelText = q => (q.regeln ? `<br><span class="muted">Takt ${esc(q.regeln.taktName)}, ${q.regeln.stufen} Stufen, Notbremse ${p1(q.regeln.verlust)} %${q.regeln.verkaufAnteil < 100 ? `, Verkauf je ${p1(q.regeln.verkaufAnteil)} %` : ''}${q.regeln.pruefung ? `, Prüfteil ${proz(q.regeln.pruefung.ertrag)} (Halten ${proz(q.regeln.pruefung.haltenErtrag)})` : ''}</span>` : '');
   function karte(f) {
     if (f.gemeinsam) return karteGemeinsam(f);
     const pr = f.pruefung;
@@ -519,8 +522,8 @@
             : w ? ' · keine Zahl zum Ordnen' : ''}</span></div>
 
       <p class="muted" style="margin:0 0 10px">${papiere.map(q => `<b>${esc(q.name || q.symbol)}</b>`).join(' · ')}
-        <br>Trainiert über ${dt(f.von, false)} bis ${dt(f.bis, false)}
-        (${nf(0).format(f.takteLernen)} Takte lernen, ${nf(0).format(f.taktePruefen)} prüfen).</p>
+        <br>Trainiert über ${dt(f.von, false)} bis ${dt(f.bis, false)}${gemischt(f) ? ', jede Aktie für sich.' : `
+        (${nf(0).format(f.takteLernen)} Takte lernen, ${nf(0).format(f.taktePruefen)} prüfen).`}</p>
 
       ${f.umschichtungName ? `<p class="muted" style="margin:0 0 10px"><b>Umschichtung:
         ${esc(f.umschichtungName)}</b> – ${esc(f.umschichtungErklaerung || '')}</p>` : ''}
@@ -559,7 +562,7 @@
           <td>${q.abgeleitet ? '★ ' : ''}${esc(q.einstellung)}<br>
             <span class="muted">Lernfenster ${nf(0).format(q.lernfenster)} Takte,
             ${nf(0).format(q.episoden)} Durchgänge${q.pause > 0
-              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}</span></td>
+              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}</span>${regelText(q)}</td>
           <td class="r ${klasse(q.beitrag)}">${q.beitrag ? signed(q.beitrag, v => money(v, f.waehrung)) : '–'}</td>
           <td class="r">${q.haltAnteil ? p1(q.haltAnteil) + ' %' : '–'}</td>
           <td class="r">${q.schwankung ? nf(0).format(q.schwankung) + ' % Schwankung' : '–'}${q.verlustVorschlag
@@ -569,7 +572,7 @@
 
       <p class="muted" style="margin:10px 0 0">Startguthaben ${money(f.start, f.waehrung)},
         ${money(f.einsatz, f.waehrung)} je Stufe und Papier, ${f.stufen} Stufen – höchstens
-        ${money(imMarkt, f.waehrung)} im Markt. Notbremse bei ${p1(f.verlust)} % Verlust${
+        ${money(imMarkt, f.waehrung)} im Markt. ${gemischt(f) ? 'Notbremse, Takt und Stufen hat jede Aktie selbst (Tabelle)' : `Notbremse bei ${p1(f.verlust)} % Verlust`}${
           f.verkaufAnteil < 100 ? `, Verkauf von je ${p1(f.verkaufAnteil)} % des Bestands` : ''}.
         ${f.angelegt ? `<br>Daraus wurden schon <b>${f.angelegt}-mal Agenten angelegt</b>.` : ''}
         ${f.notiz ? `<br><span class="muted">${esc(f.notiz)}</span>` : ''}</p>
@@ -580,12 +583,12 @@
         ${!kann('fondskaufen')
           ? `<button class="btn" data-fo-agenten="${esc(f.id)}">Agenten anlegen (${papiere.length})</button>`
           : ''}
-        ${f.takt !== TAKT_AGENT
+        ${f.takt !== TAKT_AGENT && !gemischt(f)
           ? `<button class="btn ghost" data-fo-umrechnen="${esc(f.id)}"
               title="Dieselben Papiere und denselben Zeitraum im Tagestakt neu durchrechnen und als neuen Fonds aufheben"
               >Im Tagestakt neu rechnen</button>`
           : ''}
-        <button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Kauftraining laden</button>
+        ${gemischt(f) ? '' : `<button class="btn ghost" data-fo-laden="${esc(f.id)}">Ins Kauftraining laden</button>`}
         <button class="btn ghost" data-fo-as="${esc(f.id)}" data-fo-sym="*"
           title="Wertpapiere, Zeitraum und Takt dieses Fonds übernehmen">Auf Zeitspanne prüfen</button>
         ${kann('fondsbearbeiten') ? `<button class="btn ghost" data-fo-aendern="${esc(f.id)}"
@@ -715,6 +718,16 @@
     const ziel = $('#foAendern-' + id);
     if (!f || !ziel) return;
     if (ziel.innerHTML) { ziel.innerHTML = ''; return; }
+    if (gemischt(f)) {
+      ziel.innerHTML = `<div class="lernbox" style="margin:10px 0 0"><label class="field"><span>Name</span><input id="foNa-${esc(f.id)}" type="text" maxlength="60" value="${esc(f.name || '')}"></label>
+        <p class="muted">Jede Aktie hat hier ihre eigenen Regeln, deshalb lässt sich nur der Name ändern.</p>
+        <div class="btns"><button type="button" class="btn" data-fo-name>Speichern</button></div></div>`;
+      ziel.querySelector('[data-fo-name]').onclick = async () => {
+        try { const r = await api.post('/api/agent/fonds/bearbeiten', { id, name: $('#foNa-' + id).value.trim() || f.name }); await refresh(); toast(`${r.name} geändert`, '', 'ok'); }
+        catch (e) { toast('Nicht geändert', e.message, 'err'); }
+      };
+      return;
+    }
     const laeuft = !!f.laeuft || (f.agentIds || []).length > 0;
     const z = (x, v) => (x === undefined || x === null ? v : x);
     ziel.innerHTML = `<div class="lernbox" style="margin:10px 0 0">

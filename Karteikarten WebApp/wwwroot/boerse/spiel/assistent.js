@@ -73,6 +73,23 @@
   const ersteVersuche = b => [...new Map(b.map(x => [x.erste, ...x.weitere].find(y => y.versuch === 'normal')).filter(x => x && !x.fehler)
     .sort((x, y) => y.ts - x.ts).map(x => [`${x.symbol}|${x.tief}|${x.taktName}`, x])).values()]
     .map(x => ({ symbol: x.symbol, aktie: x.name, info: `${x.tief ? 'Tief' : 'Kauf'}, ${x.taktName}`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
+  /// So wie die Seite unter „Abstand zum Halten ↓“ ordnet: der beste Versuch. Jede Aktie steht nur einmal da, mit ihrem besten Ergebnis.
+  const KI_BREMSE = { aus: '', klein: 'kauft kleiner bei Unruhe', kein: 'kauft nicht bei Unruhe', raus: 'verkauft bei Unruhe' };
+  const mitKi = v => { const [, w, b] = v.split('-'); return `mit KI (${[w === '1' ? 'als Wissen' : '', KI_BREMSE[b]].filter(Boolean).join(', ') || 'ohne Bremse'})`; };
+  function rangliste(versuche) {
+    const je = new Map();
+    for (const x of versuche) if (!x.fehler && !(je.get(x.symbol)?.abstand >= x.pruef - x.halten)) je.set(x.symbol, { x, abstand: x.pruef - x.halten });
+    return [...je.values()].sort((a, b) => b.abstand - a.abstand).map(({ x }) => ({
+      symbol: x.symbol, aktie: x.name, info: `${x.tief ? 'Tief' : 'Kauf'}, ${x.taktName}${x.versuch.startsWith('ki-') ? `, ${mitKi(x.versuch)}` : ''}`, ertrag: x.pruef, halten: x.halten, handel: x.handel,
+      f: { weg: '/api/marathon/alsfonds', d: { ts: x.ts, symbol: x.symbol, tief: +x.tief, versuch: x.versuch, weite: x.weite, seed: x.seed } } }));
+  }
+  /// Alle Versuche des letzten Marathons. Der Stand der Seite enthält nur 100 Zeilen, das reicht für eine Rangliste nicht.
+  async function letzterMarathon() {
+    const l = (await api.get('/api/marathon/stand?bereich=lauf')).lauf;
+    if (!l) return null;
+    const alle = (await api.get('/api/marathon/alle')).zeilen, seine = alle.filter(x => (x.lauf ? x.lauf === l.beginn : x.ts >= l.beginn));
+    return { l, versuche: seine };
+  }
   /// Kauf- und Tiefentraining, je Takt drei Versuche; „wechsel“ sind zwei Takte
   const marathonZahl = s => s.aktien.length * 2 * ALLE_VERSUCHE * (s.takt === 'wechsel' ? 2 : 1);
   const GRUNDSTOCK = l => (l?.grundstock > 0 ? `Im Marathon werden ${nf(0).format(l.grundstock)} % des Geldes gleich am Anfang gekauft und gehalten (Grundstock), nur der Rest wird gehandelt.` : '');
@@ -116,7 +133,7 @@
           await schlaf(10);
         }
         const zeilen = ersteVersuche(st.zeilen), ohne = s.aktien.filter(a => !zeilen.some(z => z.symbol === a.symbol)).map(a => a.name);
-        return { text: `fertig, ${zeilen.length} Ergebnisse`, zeilen, notiz: [notiz, GRUNDSTOCK(st.lauf), ohne.length ? `Ohne Ergebnis: ${ohne.join(', ')}.` : ''].filter(Boolean).join(' ') };
+        return { text: `fertig, ${zeilen.length} Ergebnisse`, zeilen, rang: rangliste(st.zeilen.flatMap(b => [b.erste, ...b.weitere])), notiz: [notiz, GRUNDSTOCK(st.lauf), ohne.length ? `Ohne Ergebnis: ${ohne.join(', ')}.` : ''].filter(Boolean).join(' ') };
       },
     },
     pruefen: {
@@ -206,8 +223,10 @@
       text: s => `Ergebnisse holen: ${{ marathon: 'letzter Marathon', live: 'letzter Live-Lauf', pruefungen: 'letzte Prüfungen', depot: 'Depot', auftrag: 'letzter Auftrag' }[s.was]}`,
       async tun(s) {
         if (s.was === 'marathon') {
-          const st = await api.get('/api/marathon/stand?bereich=lauf'), l = st.lauf;
-          return l ? { text: 'geholt', zeilen: ersteVersuche(st.zeilen), notiz: `Liste „${l.listenName}“, Stand: ${l.pausiert ? 'pausiert' : l.aktiv ? 'läuft noch' : 'beendet'}. ${st.zahl > 100 ? `Das sind die neuesten 100 von ${st.zahl} Ergebnissen. ` : ''}${GRUNDSTOCK(l)}` } : { text: 'Es gab noch keinen Marathon' };
+          const m = await letzterMarathon();
+          if (!m) return { text: 'Es gab noch keinen Marathon' };
+          const { l, versuche } = m, erste = ersteVersuche(versuche.map(x => ({ erste: x, weitere: [] })));
+          return { text: 'geholt', zeilen: erste, rang: rangliste(versuche), notiz: `Liste „${l.listenName}“, Stand: ${l.pausiert ? 'pausiert' : l.aktiv ? 'läuft noch' : 'beendet'}. ${GRUNDSTOCK(l)}` };
         }
         if (s.was === 'live') {
           const st = await api.get('/api/live/stand'), l = st.lauf;
@@ -222,6 +241,26 @@
         if (s.was === 'depot') return S?.initialized ? { text: 'geholt', daten: { waehrung: base(), gesamtwert: p1(S.total), cash: p1(S.cash), eingezahlt: p1(S.netDeposits), gewinn_oder_verlust: p1(S.pnl), positionen: S.positions.slice(0, 30).map(p => ({ name: p.name, symbol: p.symbol, wert: p1(p.value), gewinn: p1(p.pnl) })) } } : { text: 'Es gibt noch kein Depot' };
         const a = lesen(PLAN + '-letzter', null);
         return a ? { text: 'geholt', daten: a } : { text: 'Es gab noch keinen Auftrag' };
+      },
+    },
+    index: {
+      text: s => `Eigenen Index „${s.name}“ anlegen, ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}`,
+      async tun(s) {
+        const da = new Set((await api.get('/api/indizes/eigene')).eigene.map(i => i.name.toLowerCase())), wunsch = (s.name || '').trim().slice(0, 55) || 'Vom Assistenten';
+        let name = wunsch;
+        for (let i = 2; da.has(name.toLowerCase()); i++) name = `${wunsch} ${i}`;
+        await api.post('/api/indizes/speichern', { name, werte: s.aktien.map(a => [a.symbol, a.name]) });
+        window.eigeneIndizes.geaendert();
+        return { text: `„${name}“ ist angelegt und steht jetzt in jeder Index-Auswahl` };
+      },
+    },
+    fonds: {
+      text: s => `Fonds aus dem letzten Marathon anlegen, ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}`,
+      async tun(s, h) {
+        if (!kann('papierwahl')) throw new Error('Das geht erst nach dem nächsten Update des Servers.');
+        const m = await letzterMarathon(), rang = m ? rangliste(m.versuche) : [];
+        const r = await window.papierWahl.fondsBauen(s.aktien.map(a => ({ s: a.symbol, n: a.name, f: rang.find(x => x.symbol === a.symbol)?.f })), h.stand);
+        return { text: `${r.name}: ${window.papierWahl.fondsText(r)}` };
       },
     },
     stoppen: {
@@ -240,20 +279,21 @@
   };
 
   /* ───────── Zahlen für das Modell: fertig ausgerechnet, damit es nichts selbst rechnen muss ───────── */
-  function kurzfassung(z, wieviele) {
+  /// rang: die Rangliste des Marathons (beste Versuche, jede Aktie einmal). z sind die ersten Versuche, nur sie zählen für den Schnitt.
+  function kurzfassung(z, wieviele, rang) {
     const gut = z.filter(x => !x.fehler && Number.isFinite(x.ertrag) && Number.isFinite(x.halten)), mittel = f => p1(gut.reduce((a, x) => a + f(x), 0) / gut.length);
-    const eine = x => ({ aktie: x.aktie, einstellung: x.info, ertrag: p1(x.ertrag), halten: p1(x.halten), unterschied: p1(x.ertrag - x.halten), handel: x.handel, ...(x.hinweis ? { hinweis: x.hinweis } : {}) });
-    const reihe = gut.slice().sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten));
+    const eine = x => ({ aktie: x.aktie, symbol: x.symbol, einstellung: x.info, ertrag: p1(x.ertrag), halten: p1(x.halten), unterschied: p1(x.ertrag - x.halten), handel: x.handel, ...(x.hinweis ? { hinweis: x.hinweis } : {}) });
+    const nachAbstand = gut.slice().sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten)), reihe = gut.length <= wieviele && !rang ? nachAbstand : window.papierWahl.einmal((rang || nachAbstand).map(x => ({ ...x, s: x.symbol })));
     const e = mittel(x => x.ertrag), h = mittel(x => x.halten), z1 = x => `${nf(1, 1).format(Math.abs(x))} %`;
     return {
       ergebnisse: gut.length,
       ...(gut.length ? { urteil: `${e > 0 ? `Gewinn von im Schnitt ${z1(e)}` : e < 0 ? `Verlust von im Schnitt ${z1(e)}` : 'Im Schnitt weder Gewinn noch Verlust'}, ${e > h ? 'besser' : e < h ? 'schlechter' : 'genauso gut'} als nur halten (${h > 0 ? 'Gewinn' : 'Verlust'} ${z1(h)})` } : {}),
       ...(gut.length ? { ertrag_schnitt: e, halten_schnitt: h, unterschied_schnitt: mittel(x => x.ertrag - x.halten), besser_als_halten: gut.filter(x => x.ertrag > x.halten).length, im_plus: gut.filter(x => x.ertrag > 0).length, im_minus: gut.filter(x => x.ertrag < 0).length } : {}),
-      ...(gut.length <= wieviele ? { alle: reihe.map(eine) } : { beste: reihe.slice(0, 5).map(eine), schlechteste: reihe.slice(-3).map(eine) }),
+      ...(gut.length <= wieviele && !rang ? { alle: reihe.map(eine) } : { rangliste: `Abstand zum Halten absteigend, jede Aktie einmal${rang ? ', bester Versuch je Aktie wie auf der Seite. Der Schnitt oben zählt nur erste Versuche' : ''}`, aktien_insgesamt: reihe.length, beste: reihe.slice(0, 10).map((x, i) => ({ platz: i + 1, ...eine(x) })), schlechteste: reihe.slice(10).slice(-3).map(eine) }),
       ...(z.some(x => x.fehler) ? { ohne_ergebnis: z.filter(x => x.fehler).slice(0, 10).map(x => ({ aktie: x.aktie, einstellung: x.info, grund: x.fehler })) } : {}),
     };
   }
-  const datenAus = p => p.schritte.map(s => ({ schritt: SCHRITTE[s.typ].text(s), stand: s.fehler ? `Fehler: ${s.fehler}` : s.text || s.stand, ...(s.notiz ? { hinweis: s.notiz } : {}), ...(s.ergebnis ? kurzfassung(s.ergebnis, p.schritte.length > 3 ? 6 : 10) : {}), ...(s.texte ? { ergebnisse: s.texte } : {}), ...(s.daten ? { daten: s.daten } : {}) }));
+  const datenAus = p => p.schritte.map(s => ({ schritt: SCHRITTE[s.typ].text(s), stand: s.fehler ? `Fehler: ${s.fehler}` : s.text || s.stand, ...(s.notiz ? { hinweis: s.notiz } : {}), ...(s.ergebnis ? kurzfassung(s.ergebnis, p.schritte.length > 3 ? 6 : 10, s.rang) : {}), ...(s.texte ? { ergebnisse: s.texte } : {}), ...(s.daten ? { daten: s.daten } : {}) }));
 
   /* ───────── Der Auftrag ───────── */
   let gerade = null;   // die Arbeitskopie des Tabs, der rechnet
@@ -273,7 +313,7 @@
           try {
             const r = await SCHRITTE[s.typ].tun(s, { aus, merken, stand: t => { if (s.text !== t) { s.text = t; merken(); fortschritt(); } } });
             if (aus()) return;
-            Object.assign(s, { stand: 'fertig', text: r.text, ergebnis: r.zeilen, notiz: r.notiz, texte: r.texte, daten: r.daten });
+            Object.assign(s, { stand: 'fertig', text: r.text, ergebnis: r.zeilen, rang: r.rang, notiz: r.notiz, texte: r.texte, daten: r.daten });
             delete s.zeilen;
           } catch (e) {
             if (aus()) return;
@@ -286,7 +326,7 @@
         const daten = datenAus(p), nurLesen = p.schritte.every(s => SCHRITTE[s.typ].sofort);
         if (!nurLesen) { schreiben(PLAN + '-letzter', daten); toast('Auftrag fertig', 'Die Ergebnisse stehen im Assistenten.', 'ok'); }
         chat = lesen(CHAT, []);
-        sagen({ rolle: 'auftrag', schritte: p.schritte.map(s => ({ ...s, ergebnis: s.ergebnis?.slice(0, 60) })), daten });
+        sagen({ rolle: 'auftrag', schritte: p.schritte.map(s => ({ ...s, ergebnis: (s.rang || s.ergebnis)?.slice(0, 60).map(({ f, ...x }) => x), rang: undefined })), daten });
         schreiben(PLAN, null);
         if (p.schritte.some(s => s.typ !== 'oeffnen' && s.typ !== 'stoppen' && s.typ !== 'live')) await fragen_();
       } finally { rechnetHier = false; gerade = null; zeichnen(); }
@@ -303,7 +343,7 @@
 
   /* ───────── Das Gespräch ───────── */
   const fuerModell = () => chat.filter(n => !n.fehler).slice(-14).map(n => (n.rolle === 'nutzer' ? { rolle: 'nutzer', text: n.text }
-    : n.rolle === 'auftrag' ? { rolle: 'nutzer', text: `DATEN vom Spiel, fasse sie für mich zusammen und lass den Auftrag leer: ${JSON.stringify(n.daten)}`.slice(0, 5900) }
+    : n.rolle === 'auftrag' ? { rolle: 'nutzer', text: `DATEN vom Spiel. Beantworte damit genau meine letzte Frage; war es keine Frage, fasse sie zusammen. Lass den Auftrag leer: ${JSON.stringify(n.daten)}`.slice(0, 5900) }
       : { rolle: 'assistent', text: JSON.stringify({ antwort: n.text, auftrag: n.auftrag || [] }) }));
   /// Schickt das Gespräch ab. Endet es mit Daten eines Auftrags, ist das die Bitte um eine Zusammenfassung.
   async function fragen_() {

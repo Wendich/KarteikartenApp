@@ -1720,6 +1720,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Fonds: das antrainierte Kaufverhalten aufheben (Services/Boerse/BoersenSpielFonds.cs)
     boerse.MapPost("/agent/fonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.FondsAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/fonds/zusammen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await s.FondsZusammenAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/fonds/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n =>
         {

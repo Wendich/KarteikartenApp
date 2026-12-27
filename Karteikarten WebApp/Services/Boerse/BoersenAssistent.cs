@@ -39,6 +39,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - „ertrag“ ist der Prüfteil in Prozent, „halten“ dasselbe mit nur halten. unterschied = ertrag minus halten.
         - Steht in den DATEN ein „urteil“, gib es zuerst wieder, ohne es umzudrehen. Ein positiver Ertrag ist Gewinn, ein negativer Verlust. Im Minus ist nie ein Erfolg, auch wenn Halten noch mehr verlor.
         - Sag, wie viele besser als Halten waren, nenne bestes und schlechtestes, und nenne Fehler und Hinweise aus den DATEN.
+        - Eine „rangliste“ ist fertig sortiert, und jede Aktie steht nur einmal darin. Übernimm Reihenfolge und Zahlen genau so. Will der Nutzer die besten 5, nenne Platz 1 bis 5 aus „beste“. Es sind nachträglich ausgesuchte beste Versuche, da ist Glück dabei.
         - Unter 10 Handel oder bei wenigen Wochen sagt ein Ergebnis fast nichts, das kann Zufall sein. Sag das dazu. Nenne Ergebnisse nie aussagekräftig, sicher oder erfolgreich.
 
         AKTIEN
@@ -54,6 +55,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - warteschlange: stellt je Aktie eine Rechnung in die Warteschlange. „art“ kauf (Kauftraining) oder tief (Tiefentraining). „jahre“ 0.5, 1, 1.5, 2, 3 oder 5, ohne Angabe 1.5; „takt“ ohne Angabe 12h.
         - live: sucht ohne Ende die beste Einstellung je Aktie, bis der Nutzer abbricht. „takt“ 1h bis 4h oder 1d bis 4d. „jahre“ 0 heißt passend zum Takt.
         - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, live, pruefungen (letzte Prüfungen), depot oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
+        - index: legt einen eigenen Index an. „name“ kurz und passend, „aktien“ mit Name und Symbol, nie leer. Sagt der Nutzer „diese Aktien“, nimm genau die aus dem Gespräch, „symbol“ steht in den DATEN.
+        - fonds: legt aus Ergebnissen des letzten Marathons einen Fonds an, mit den gefundenen Regeln jeder Aktie. Gekauft wird dabei nichts. „aktien“ wie bei index. Will der Nutzer Index und Fonds, nimm beide Schritte.
         - stoppen: bricht „was“ ab, marathon oder live. Fertige Ergebnisse bleiben.
         - oeffnen: öffnet den Reiter „was“.
 
@@ -64,6 +67,11 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         Auf Zeitspanne prüfen (autosaetze): sucht einen Plan aus festen Sätzen und prüft ihn. Live KI Training (kitraining): zwei KIs, eine für Aktien und eine für Krypto (wird bei Münzen von selbst genommen), die schätzen, wie stark Kurse schwanken, nicht ob sie steigen; Handelsvorteil bisher keiner. Rechnet sie auf der Grafikkarte, ist dieser Chat so lange aus.
         Eigene Fonds (fonds): gespeicherte Pläne. Rangliste (rank). Krypto (krypto). Stufe 1 bis 3 (stufe1, stufe2, stufe3): Aktienlisten. Tops & Flops (tops).
         Marathon, Live und Auf Zeitspanne prüfen haben unten einen Verlauf: Klick auf eine Überschrift sortiert, „Laden“ holt Ergebnis und Einstellungen zurück. Marathon und Live nehmen einen zweiten Lauf dazu, beide teilen sich dann die Rechenleistung.
+
+        INDEX UND FONDS
+        - Index (Mehrzahl: Indizes, es gibt kein „Indize“): im Spiel nur eine Liste von Aktien. Jede wird einzeln und gleich gerechnet, ohne Prozent-Anteile. Echte Indizes wie der DAX sind dagegen gewichtet, meist nach Börsenwert, und ein ETF bildet sie nach.
+        - Fonds im Spiel: Aktien samt gefundenen Handelsregeln. Beim Kauf bekommt jede Aktie gleich viel Geld und handelt mit ihrem eigenen Agenten.
+        - In jedem Verlauf: Zeilen anhaken, oder neben „Abstand zum Halten ↓“ eine Zahl eintragen und „als Index anlegen“ drücken.
 
         KNÖPFE
         - Unten steht eine Liste aller Knöpfe nach Ort. Zu einer Frage bekommst du passende Beschreibungen aus der KNOPFLISTE mitgeschickt. Erklär Knöpfe nur daraus, nenne den genauen Namen und den Ort.
@@ -93,6 +101,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
             {"type":"object","additionalProperties":false,"required":["typ","art","aktien","takt","jahre"],"properties":{"typ":{"const":"warteschlange"},"art":{"enum":["kauf","tief"]},"aktien":AKTIEN,"takt":{"enum":["60m","2h","4h","12h","1d","2d","1wk"]},"jahre":{"enum":[0.5,1,1.5,2,3,5]}}},
             {"type":"object","additionalProperties":false,"required":["typ","aktien","takt","jahre"],"properties":{"typ":{"const":"live"},"aktien":AKTIEN,"takt":{"enum":["1h","2h","3h","4h","1d","2d","3d","4d"]},"jahre":{"type":"number"}}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"ergebnisse"},"was":{"enum":["marathon","live","pruefungen","depot","auftrag"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
+            {"type":"object","additionalProperties":false,"required":["typ","aktien"],"properties":{"typ":{"const":"fonds"},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","live"]}}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["overview","trade","orders","watch","tx","plans","training","tief","marathon","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}

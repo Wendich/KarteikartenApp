@@ -42,7 +42,71 @@ public sealed partial class BoersenSpiel
     public async Task<object> FondsAsync(string nutzer, JsonObject d)
     {
         var (e, s) = await SpielAsync(nutzer);
+        return await FondsAufnehmenAsync(nutzer, e, s, FondsLesen(d, s.Settings.Currency));
+    }
 
+    private const int ZusammenHoechstens = 20;
+
+    /// <summary>
+    /// Mehrere fertige Ergebnisse zu einem Fonds zusammenstellen: d.teile = die Fonds-Daten der einzelnen Ergebnisse. Jedes Papier behält seine
+    /// eigenen Regeln (<see cref="BoersenFondsPapier.Regeln"/>), das Geld wird beim Kauf gleich verteilt. Die Zahlen sind der Durchschnitt der Einzelergebnisse.
+    /// </summary>
+    public async Task<object> FondsZusammenAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var teile = (d["teile"] as JsonArray ?? []).OfType<JsonObject>().Take(ZusammenHoechstens).Select(x => FondsLesen(x, s.Settings.Currency)).ToList();
+        if (teile.Count == 0) throw new BoersenFehler("Ohne Ergebnis gibt es nichts aufzuheben");
+        if (teile.Count == 1) return await FondsAufnehmenAsync(nutzer, e, s, teile[0]);
+        var papiere = new List<BoersenFondsPapier>();
+        foreach (var t in teile)
+        {
+            var seine = t.Papiere.Where(p => papiere.All(x => x.Symbol != p.Symbol)).ToList();
+            t.Papiere = [];
+            foreach (var p in seine) p.Regeln = t;
+            papiere.AddRange(seine);
+        }
+        if (papiere.Count > ZusammenHoechstens) throw new BoersenFehler($"Höchstens {ZusammenHoechstens} Wertpapiere in einem Fonds");
+        if (papiere.Count < 2) throw new BoersenFehler("Ein zusammengestellter Fonds braucht mindestens zwei verschiedene Wertpapiere");
+        var takte = papiere.GroupBy(p => p.Regeln!.TaktName).OrderByDescending(g => g.Count()).ToArray();
+        const double start = 10000;
+        BoersenFondsZahlen? Schnitt(Func<BoersenFonds, BoersenFondsZahlen?> was)
+        {
+            var z = papiere.Select(p => was(p.Regeln!)).OfType<BoersenFondsZahlen>().ToArray();
+            if (z.Length < papiere.Count) return null;
+            var einzeln = papiere.Select(p => p.Regeln!).Distinct().Select(was).OfType<BoersenFondsZahlen>().ToArray();
+            var (ertrag, halten) = (Math.Round(z.Average(x => x.Ertrag), 4), Math.Round(z.Average(x => x.HaltenErtrag), 4));
+            return new()
+            {
+                Ertrag = ertrag, HaltenErtrag = halten, Endwert = Math.Round(start * (1 + ertrag / 100), 2), Halten = Math.Round(start * (1 + halten / 100), 2),
+                Rueckschlag = z.Max(x => x.Rueckschlag), Kaeufe = einzeln.Sum(x => x.Kaeufe), Verkaeufe = einzeln.Sum(x => x.Verkaeufe), Notbremsen = einzeln.Sum(x => x.Notbremsen),
+            };
+        }
+        return await FondsAufnehmenAsync(nutzer, e, s, new BoersenFonds
+        {
+            Art = "korb", Takt = takte[0].First().Regeln!.Takt, TaktName = takte.Length == 1 ? takte[0].Key : "je Papier eigener",
+            Von = papiere.Min(p => p.Regeln!.Von), Bis = papiere.Max(p => p.Regeln!.Bis),
+            TakteLernen = papiere[0].Regeln!.TakteLernen, TaktePruefen = papiere[0].Regeln!.TaktePruefen, Waehrung = s.Settings.Currency,
+            Start = start, Stufen = 4, Einsatz = Math.Round(start / papiere.Count / 4, 2), VerkaufAnteil = 100, Stufenprofil = papiere[0].Regeln!.Stufenprofil,
+            Papiere = papiere, Lern = Schnitt(f => f.Lern), Pruefung = Schnitt(f => f.Pruefung),
+            Notiz = Kurz(Text(d, "notiz"), 300),
+        });
+    }
+
+    private async Task<object> FondsAufnehmenAsync(string nutzer, Eintrag e, BoersenStand s, BoersenFonds fonds)
+    {
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+            FondsAblegen(e, s, fonds);
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return new { id = fonds.Id, nummer = fonds.Nummer, name = fonds.Name };
+    }
+
+    private static BoersenFonds FondsLesen(JsonObject d, string waehrung)
+    {
         var art = Text(d, "art") == "korb" ? "korb" : "einzel";
         var takt = BoersenTakt.Lesen(Text(d, "takt"));
 
@@ -75,7 +139,7 @@ public sealed partial class BoersenSpiel
         if (art == "korb" && papiere.Count < 2)
             throw new BoersenFehler("Ein Korb braucht mindestens zwei Wertpapiere");
 
-        var fonds = new BoersenFonds
+        return new BoersenFonds
         {
             Art = art,
             Takt = takt.Schluessel,
@@ -84,7 +148,7 @@ public sealed partial class BoersenSpiel
             Bis = Begrenzt(d["bis"], 0, 4e9),
             TakteLernen = Ganz(d["takteLernen"], 0, 1_000_000),
             TaktePruefen = Ganz(d["taktePruefen"], 0, 1_000_000),
-            Waehrung = s.Settings.Currency,
+            Waehrung = waehrung,
             Start = Begrenzt(d["start"], 0, 1e12),
             Einsatz = Begrenzt(d["einsatz"], 0, 1e12),
             Stufen = Ganz(d["stufen"], 1, 10),
@@ -114,16 +178,6 @@ public sealed partial class BoersenSpiel
             Pruefung = ZahlenLesen(d["pruefung"]),
             Notiz = Kurz(Text(d, "notiz"), 300),
         };
-
-        (string, long) auftrag;
-        lock (e)
-        {
-            if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
-            FondsAblegen(e, s, fonds);
-            auftrag = Vormerken(e);
-        }
-        await SchreibenAsync(nutzer, e, auftrag);
-        return new { id = fonds.Id, nummer = fonds.Nummer, name = fonds.Name };
     }
 
     /// <summary>Nummer und Name vergeben und in den Spielstand legen. Aufruf immer unter lock(e).</summary>
@@ -194,6 +248,13 @@ public sealed partial class BoersenSpiel
             // ── Die Regeln, die immer gelten ──
             if (Text(d, "name") is { Length: > 0 } nm) f.Name = Kurz(nm, 60) ?? f.Name;
             if (d.ContainsKey("notiz")) f.Notiz = Kurz(Text(d, "notiz"), 400);
+            // Zusammengestellt: Jedes Papier hat seine eigenen Regeln, ein gemeinsamer Wert würde sie alle überschreiben.
+            if (f.Papiere.Any(p => p.Regeln is not null))
+            {
+                auftrag = Vormerken(e);
+                antwort = new { ok = true, id = f.Id, name = f.Name, laeuft, agenten = agenten.Count, hinweis = "Name und Notiz geändert. Die Regeln gehören hier den einzelnen Papieren." };
+                goto fertig;
+            }
             if (Zahl(d["verkaufAnteil"], "Verkaufsanteil", pflicht: false) is double va)
             {
                 if (va is < 1 or > 100) throw new BoersenFehler("Der Verkaufsanteil muss zwischen 1 und 100 Prozent liegen");
@@ -277,6 +338,7 @@ public sealed partial class BoersenSpiel
                     : "Geändert.",
             };
             auftrag = Vormerken(e);
+            fertig: ;
         }
         await SchreibenAsync(nutzer, e, auftrag);
         return antwort;
@@ -355,22 +417,22 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler($"So viel Geld ist nicht da: verfügbar sind {Fmt(s.Cash)} {s.Settings.Currency}. "
                 + "Der Fonds kauft nicht alles auf einmal, aber er soll nicht mehr einplanen, als du hast.");
 
-        var stufen = Math.Clamp(vorlage.Stufen <= 0 ? 4 : vorlage.Stufen, 1, 10);
-        var jeStufe = Math.Round(betrag / vorlage.Papiere.Count / stufen, 2);
-        if (jeStufe < 1)
+        // Ein zusammengestellter Fonds hat je Papier eigene Regeln, sonst gelten die des Fonds.
+        BoersenFonds Regeln(BoersenFondsPapier p) => p.Regeln ?? vorlage;
+        int Stufen(BoersenFonds r) => Math.Clamp(r.Stufen <= 0 ? 4 : r.Stufen, 1, 10);
+        double JeStufe(BoersenFonds r) => Math.Round(betrag / vorlage.Papiere.Count / Stufen(r), 2);
+        if (vorlage.Papiere.Any(p => JeStufe(Regeln(p)) < 1))
             throw new BoersenFehler("Der Betrag reicht nicht: Auf alle Papiere und Stufen verteilt bliebe "
                 + "weniger als 1 je Kauf übrig");
 
         // Die Notbremse aus dem Fonds – derselbe Satz, den das Training angezeigt hat.
-        var satz = vorlage.Satz.Length > 0
-            ? vorlage.Satz
-            : $"Verkaufen, wenn der Kurs {Fmt(vorlage.Verlust)} Prozent unter dem Einstand liegt";
+        static string Notbremse(BoersenFonds r) => r.Satz.Length > 0 ? r.Satz : $"Verkaufen, wenn der Kurs {Fmt(r.Verlust)} Prozent unter dem Einstand liegt";
         // Einmal lesen, um einen falschen Satz sofort zu melden; je Agent wird gleich neu gelesen,
         // damit nicht sechs Agenten dieselben Regel-Objekte teilen (sie zählen ihre Treffer mit).
         // Die Gewinnmitnahme, falls das Training eine gefunden hat – ein zweiter Satz neben der
         // Notbremse, nicht an ihrer Stelle.
-        string[] saetze = vorlage.Satz2.Length > 0 ? [satz, vorlage.Satz2] : [satz];
-        BoersenAgentSatz.LesenAlle(saetze, pflicht: false);
+        static string[] Saetze(BoersenFonds r) => r.Satz2.Length > 0 ? [Notbremse(r), r.Satz2] : [Notbremse(r)];
+        foreach (var p in vorlage.Papiere) BoersenAgentSatz.LesenAlle(Saetze(Regeln(p)), pflicht: false);
 
         // Kurse und Namen für alle Papiere holen (einpegeln), bevor irgendetwas angelegt wird.
         var vorbereitet = new List<(BoersenFondsPapier P, string Name, string Waehrung, double Bezug)>();
@@ -407,6 +469,8 @@ public sealed partial class BoersenSpiel
             f.AgentIds.Clear();
             foreach (var (p, name, waehrung, bezug) in vorbereitet)
             {
+                var r = Regeln(p);
+                var (stufen, jeStufe, satz) = (Stufen(r), JeStufe(r), Notbremse(r));
                 var a = new BoersenAgent
                 {
                     Id = NeueId(),
@@ -421,21 +485,21 @@ public sealed partial class BoersenSpiel
                     // Tageskerzen, und ein Fonds aus einem feineren Takt war deshalb gar nicht
                     // kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte dort 2400 Börsentage
                     // geheißen – zehn Jahre statt vier Monaten.
-                    Takt = f.Takt,
+                    Takt = r.Takt,
                     // Dasselbe Stufenprofil wie im Training: Sonst setzte der Agent gleichmäßig,
                     // obwohl die Zahl im Fonds mit einer ganz anderen Verteilung erzielt wurde.
-                    Stufenprofil = f.Stufenprofil,
+                    Stufenprofil = r.Stufenprofil,
                     // Dieselbe Lageeinteilung wie im Training – sonst befragt der Agent eine
                     // Tabelle, die eine andere Marktlage meint.
-                    RasterWeite = f.RasterWeite > 0 ? f.RasterWeite : 1,
-                    MindestHalten = f.MindestHalten,
-                    SturmFaktor = f.SturmFaktor,
-                    SturmRaus = f.SturmRaus,
-                    KaufFreude = f.KaufFreude,
+                    RasterWeite = r.RasterWeite > 0 ? r.RasterWeite : 1,
+                    MindestHalten = r.MindestHalten,
+                    SturmFaktor = r.SturmFaktor,
+                    SturmRaus = r.SturmRaus,
+                    KaufFreude = r.KaufFreude,
                     KaufSatz = p.KaufSatz,
                     Amount = jeStufe,
                     MaxSteps = stufen,
-                    VerkaufAnteil = Math.Clamp(f.VerkaufAnteil <= 0 ? 100 : f.VerkaufAnteil, 1, 100),
+                    VerkaufAnteil = Math.Clamp(r.VerkaufAnteil <= 0 ? 100 : r.VerkaufAnteil, 1, 100),
                     PauseTage = Math.Clamp(p.Pause, 0, 250),
                     // Aus Prozent wird hier ein fester Kurs: unten der um kaufAbProz gefallene,
                     // oben der um kaufBisProz gestiegene Einpegel-Kurs. 0 heißt aus.
@@ -444,7 +508,7 @@ public sealed partial class BoersenSpiel
                     Mode = modus,
                     Active = true,
                     FondsId = f.Id,
-                    Regeln = BoersenAgentSatz.LesenAlle(saetze, pflicht: false),
+                    Regeln = BoersenAgentSatz.LesenAlle(Saetze(r), pflicht: false),
                     Q = new BoersenQLernen
                     {
                         Lernfenster = Math.Clamp(p.Lernfenster, 60, 4000),
@@ -478,7 +542,7 @@ public sealed partial class BoersenSpiel
             }
             f.Laeuft = true;
             f.Gestartet = jetzt;
-            f.EinsatzLive = Math.Round(jeStufe * stufen * vorbereitet.Count, 2);
+            f.EinsatzLive = Math.Round(vorbereitet.Sum(x => JeStufe(Regeln(x.P)) * Stufen(Regeln(x.P))), 2);
             f.Modus = modus;
             f.Angelegt++;
             angelegt = vorbereitet.Count;
@@ -487,8 +551,8 @@ public sealed partial class BoersenSpiel
         await SchreibenAsync(nutzer, e, auftrag);
         return new
         {
-            id = vorlage.Id, name = vorlage.Name, agenten = angelegt, jeStufe, stufen, modus,
-            eingeplant = Math.Round(jeStufe * stufen * angelegt, 2),
+            id = vorlage.Id, name = vorlage.Name, agenten = angelegt, jeStufe = JeStufe(Regeln(vorlage.Papiere[0])), stufen = Stufen(Regeln(vorlage.Papiere[0])), modus,
+            eingeplant = Math.Round(vorlage.Papiere.Sum(p => JeStufe(Regeln(p)) * Stufen(Regeln(p))), 2),
             kaufAbProz, kaufBisProz,
         };
     }

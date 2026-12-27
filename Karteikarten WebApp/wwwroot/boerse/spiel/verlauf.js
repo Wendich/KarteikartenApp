@@ -106,6 +106,13 @@ window.laufVerlauf = (() => {
       document.querySelector(`[data-lv="${k.typ}"] .lv-offen`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { toast('Nicht geladen', e.message || 'Der Eintrag ist nicht lesbar.', 'err'); }
   }
+  async function alsIndex(id) {
+    try {
+      const k = koepfe.get(id), z = (await tun('readonly', (_, ds) => ds.get(id)))?.zeilen || await reiter[k.typ].zeilen({ ...k, ende: k.ende || Infinity });
+      if (!z.length) throw new Error('Dieser Lauf hat keine Ergebnisse.');
+      window.papierWahl.alsIndex(sortiert(z, ['unterschied', true]).map(papier), NAME[k.typ]);
+    } catch (e) { toast('Nicht übernommen', e.message || '', 'err'); }
+  }
   async function loeschen(ids, frage) {
     if (!ids.length || !await fragen(frage)) return;
     try {
@@ -132,13 +139,15 @@ window.laufVerlauf = (() => {
   const kopfzeile = (typ, was) => { const [s, ab] = ordnung(typ)[was]; return SPALTEN[was].map(([id, t, r]) => `<th${r ? ' class="r"' : ''} aria-sort="${s !== id ? 'none' : ab ? 'descending' : 'ascending'}"><button type="button" class="lv-sort" data-lv-sort="${was}|${id}" title="Danach sortieren">${t}${s === id ? (ab ? ' ↓' : ' ↑') : ''}</button></th>`).join(''); };
   const zahlen = x => (zahl(x.ertrag) && zahl(x.halten) ? `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.ertrag - x.halten)}"><b>${proz(x.ertrag - x.halten)}</b></td>` : '<td class="r">–</td><td class="r">–</td><td class="r">–</td>');
 
+  const NAME = { marathon: 'Marathon', live: 'Live', pruef: 'Prüfung' };
+  const papier = x => ({ s: x.symbol, n: x.name || x.symbol, ...(x.f ? { f: x.f } : {}) }), fonds = z => z.some(x => x.f);
   function offenerLauf(typ) {
     const k = koepfe.get(auf[typ]?.id);
     if (!k || !reiter[typ].offen) return '';
     const z = sortiert(auf[typ].zeilen, ordnung(typ).offen);
     return `<div class="lv-offen"><div class="panel-head"><h3>Geladen: ${esc(k.titel)}, ${dt(k.ts)}</h3><button type="button" class="btn ghost small" data-lv-zu>Schließen</button></div>
-      ${z.length ? `<p class="muted">${esc(reiter[typ].offen)}</p><div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
-        ${z.slice(0, ZEILEN).map(x => `<tr><td>${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span></td><td class="muted">${esc(x.info || '')}</td>${zahlen(x)}<td class="r">${x.handel >= 0 ? nf(0).format(x.handel) : '–'}</td></tr>`).join('')}</table></div>
+      ${z.length ? `<p class="muted">${esc(reiter[typ].offen)}</p><div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste(`alt-${typ}`, NAME[typ], z.map(papier), fonds(z))}</div>${window.papierWahl.leiste(`alt-${typ}`, NAME[typ], fonds(z))}<div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
+        ${z.slice(0, ZEILEN).map(x => `<tr><td>${window.papierWahl.kasten(`alt-${typ}`, papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span></td><td class="muted">${esc(x.info || '')}</td>${zahlen(x)}<td class="r">${x.handel >= 0 ? nf(0).format(x.handel) : '–'}</td></tr>`).join('')}</table></div>
         ${z.length > ZEILEN ? `<small class="hint">Gezeigt werden die ersten ${ZEILEN} von ${nf(0).format(z.length)} in dieser Reihenfolge.</small>` : ''}` : '<p class="muted">Dieser Lauf hat keine Ergebnisse, oder sie wurden auf dem Server geleert.</p>'}</div>`;
   }
   function innen(typ) {
@@ -150,7 +159,7 @@ window.laufVerlauf = (() => {
       <div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'liste')}<th></th></tr>
         ${zeigen.map(k => `<tr${auf[typ]?.id === k.id ? ' class="gewaehlt"' : ''}><td class="muted">${dt(k.ts)}</td><td><b>${esc(k.titel)}</b><br><span class="muted">${esc([k.takt, k.zeit].filter(Boolean).join(' · '))}</span></td>
           <td class="r">${k.fertig || k.zahl ? `${nf(0).format(k.zahl)}${k.zahl > 1 ? `<br><small class="muted">${nf(0).format(k.besser)} besser als Halten</small>` : ''}` : '<span class="muted">noch offen</span>'}</td>${zahlen(k)}
-          <td class="r"><button type="button" class="btn small" data-lv-laden="${esc(k.id)}">Laden</button> <button type="button" class="btn ghost small" data-lv-weg="${esc(k.id)}">Löschen</button></td></tr>`).join('')}</table></div>
+          <td class="r"><button type="button" class="btn small" data-lv-laden="${esc(k.id)}">Laden</button>${kann('eigeneindizes') && (k.fertig || k.zahl) ? ` <button type="button" class="btn ghost small" data-lv-index="${esc(k.id)}" title="Alle Aktien dieses Laufs, beste zuerst. Vor dem Speichern kannst du welche entfernen.">Als Index</button>` : ''} <button type="button" class="btn ghost small" data-lv-weg="${esc(k.id)}">Löschen</button></td></tr>`).join('')}</table></div>
       <div class="btns links" style="margin-top:10px">${alle.length > KURZ ? `<button type="button" class="btn ghost small" data-lv-alle>${alleZeigen[typ] ? 'Weniger zeigen' : `Alle ${nf(0).format(alle.length)} zeigen`}</button>` : ''}
         <button type="button" class="btn ghost small" data-lv-leer>Verlauf leeren</button></div>${offenerLauf(typ)}</div>`;
   }
@@ -167,6 +176,7 @@ window.laufVerlauf = (() => {
       neuZeichnen();
       document.querySelector(`[data-lv="${typ}"] [data-lv-sort="${d.lvSort}"]`)?.focus({ preventScroll: true });
     } else if (d.lvLaden) { b.disabled = true; laden(d.lvLaden).finally(() => { b.disabled = false; }); }
+    else if (d.lvIndex) alsIndex(d.lvIndex);
     else if (d.lvWeg) loeschen([d.lvWeg], 'Diesen Eintrag aus dem Verlauf löschen?');
     else if ('lvLeer' in d) loeschen(von(typ).map(k => k.id), 'Alle Einträge dieses Verlaufs löschen?');
     else if ('lvAlle' in d) { alleZeigen[typ] = !alleZeigen[typ]; neuZeichnen(); }

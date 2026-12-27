@@ -2681,6 +2681,67 @@
      Eine Umrechnung gibt es doch: „Einsatz“ heißt im Fonds immer *je Stufe und Papier*, weil ein
      Agent im Spiel genau das als seinen Einsatz bekommt. Im Formular steht dagegen die Summe für
      alle Papiere zusammen. */
+  /// Was ein Fonds über ein Ergebnis wissen muss: fürs Aufheben und für jede Zeile im Verlauf
+  function fondsDaten(r, korb) {
+    // Die Agenten eines Fonds handeln nur; der Grundstock bleibt draußen, also auch aus Geld und Zahlen.
+    const gs = r.grundstock;
+    const zahlen = a => Object.fromEntries(['endwert', 'ertrag', 'halten', 'haltenErtrag', 'rueckschlag', 'kaeufe', 'verkaeufe', 'notbremsen', 'umschichtungen'].map(f => [f, a[f] || 0]));
+    const nurLerner = (a, t) => !gs ? a : { ...a, endwert: t.lernerEnde, ertrag: t.lernerErtrag, rueckschlag: t.lernerRueckschlag,
+      halten: gs.lerner * (1 + a.haltenErtrag / 100) };
+    const papiere = korb
+      ? r.papiere.map(x => ({
+        symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
+        abgeleitet: !!x.einstellung.abgeleitet,
+        lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
+        weitblick: x.einstellung.weitblick || 0, fein: TIEF, wissen: !!r.wissen,
+        neuAlle: x.einstellung.neuAlle,
+        beitrag: x.beitrag, haltAnteil: x.haltAnteil,
+        schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
+        pause: x.einstellung.pause || 0, kaufSatz: x.einstellung.kaufSatz || '',
+      }))
+      : [{
+        symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
+        abgeleitet: !!r.abgeleitetGewonnen,
+        lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein, wissen: !!r.gewaehlt.wissen,
+        beitrag: 0, haltAnteil: 0,
+        schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
+        pause: r.pause || 0, kaufSatz: r.kaufSatz?.id || '',
+      }];
+    // Im Korb ist „einsatz“ die Summe für alle, im Einzel-Training schon der Betrag je Stufe.
+    const jeStufe = korb
+      ? r.einsatz / Math.max(1, papiere.length * r.stufen)
+      : r.einsatz;
+    return {
+      art: korb ? 'korb' : 'einzel',
+      takt: r.takt, von: r.von, bis: r.bis,
+      takteLernen: r.takteLernen, taktePruefen: r.taktePruefen,
+      start: gs ? gs.lerner : r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
+      verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
+      stufenprofil: r.stufenProfil || 'gleich',
+      // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
+      // gelernt wurde, meint eine andere Marktlage.
+      rasterWeite: r.raster?.weite || 1,
+      // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
+      satz2: r.mitnahme?.satz || '',
+      mindestHalten: r.halten?.takte || 0,
+      sturmFaktor: r.sturm?.faktor || 0,
+      sturmRaus: !!r.sturm?.raus,
+      // Die Kauffreude gehört dazu wie die Notbremse: Die Zahlen oben sind MIT ihr entstanden.
+      // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
+      // also mit einer anderen Regel als der, die geprüft wurde.
+      kauffreude: r.kaufFreude ?? 0,
+      umschichtung: korb ? r.gewaehlt.id : null,
+      umschichtungName: korb ? r.gewaehlt.name : null,
+      umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,
+      papiere,
+      lern: zahlen(nurLerner(r.lern, gs?.lern)), pruefung: zahlen(nurLerner(r.pruefung, gs?.pruefung)),
+      notiz: korb
+        ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“${gs
+          ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`
+        : `Einzel-Training ${r.gewaehlt.name}${gs
+          ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`,
+    };
+  }
   /// @param direkt true: nach dem Aufheben gleich zum Kaufbogen dieses Fonds springen. Gekauft
   ///        wird dort **nicht** von selbst – Betrag, Handelsart und Kaufspanne gehören dem Nutzer,
   ///        und ein Knopf im Trainingsergebnis, der Geld ausgibt, wäre eine böse Überraschung.
@@ -2690,64 +2751,8 @@
     const knopf = $(direkt ? (korb ? '#trKorbFondsAgenten' : '#trFondsAgenten')
       : (korb ? '#trKorbFonds' : '#trFonds'));
     if (knopf) knopf.disabled = true;
-    // Die Agenten eines Fonds handeln nur; der Grundstock bleibt draußen, also auch aus Geld und Zahlen.
-    const gs = r.grundstock;
-    const nurLerner = (a, t) => !gs ? a : { ...a, endwert: t.lernerEnde, ertrag: t.lernerErtrag, rueckschlag: t.lernerRueckschlag,
-      halten: gs.lerner * (1 + a.haltenErtrag / 100) };
     try {
-      const papiere = korb
-        ? r.papiere.map(x => ({
-          symbol: x.symbol, name: x.name, einstellung: x.einstellung.name,
-          abgeleitet: !!x.einstellung.abgeleitet,
-          lernfenster: x.einstellung.lernfenster, episoden: x.einstellung.episoden,
-          weitblick: x.einstellung.weitblick || 0, fein: TIEF, wissen: !!r.wissen,
-          neuAlle: x.einstellung.neuAlle,
-          beitrag: x.beitrag, haltAnteil: x.haltAnteil,
-          schwankung: x.analyse?.schwankungJahr || 0, verlustVorschlag: x.analyse?.verlust || 0,
-          pause: x.einstellung.pause || 0, kaufSatz: x.einstellung.kaufSatz || '',
-        }))
-        : [{
-          symbol: r.symbol, name: r.name, einstellung: r.gewaehlt.name,
-          abgeleitet: !!r.abgeleitetGewonnen,
-          lernfenster: r.gewaehlt.lernfenster, episoden: r.gewaehlt.episoden, neuAlle: r.gewaehlt.neuAlle, weitblick: r.gewaehlt.weitblick || 0, fein: !!r.gewaehlt.fein, wissen: !!r.gewaehlt.wissen,
-          beitrag: 0, haltAnteil: 0,
-          schwankung: r.analyse?.schwankungJahr || 0, verlustVorschlag: r.analyse?.verlust || 0,
-          pause: r.pause || 0, kaufSatz: r.kaufSatz?.id || '',
-        }];
-      // Im Korb ist „einsatz“ die Summe für alle, im Einzel-Training schon der Betrag je Stufe.
-      const jeStufe = korb
-        ? r.einsatz / Math.max(1, papiere.length * r.stufen)
-        : r.einsatz;
-      const a = await api.post('/api/agent/fonds', {
-        art: korb ? 'korb' : 'einzel',
-        takt: r.takt, von: r.von, bis: r.bis,
-        takteLernen: r.takteLernen, taktePruefen: r.taktePruefen,
-        start: gs ? gs.lerner : r.start, einsatz: Math.round(jeStufe * 100) / 100, stufen: r.stufen,
-        verlust: r.verlust, verkaufAnteil: r.verkaufAnteil, satz: r.satz,
-        stufenprofil: r.stufenProfil || 'gleich',
-        // Die gefundene Lageeinteilung muss mit: Eine Tabelle, die mit anderen Lagegrenzen
-        // gelernt wurde, meint eine andere Marktlage.
-        rasterWeite: r.raster?.weite || 1,
-        // Die Gewinnmitnahme als zweiter Satz – sie steht neben der Notbremse, nicht an ihrer Stelle.
-        satz2: r.mitnahme?.satz || '',
-        mindestHalten: r.halten?.takte || 0,
-        sturmFaktor: r.sturm?.faktor || 0,
-        sturmRaus: !!r.sturm?.raus,
-        // Die Kauffreude gehört dazu wie die Notbremse: Die Zahlen oben sind MIT ihr entstanden.
-        // Sie fehlte hier, und deshalb kam jeder aufgehobene Fonds mit Kauffreude 0 heraus –
-        // also mit einer anderen Regel als der, die geprüft wurde.
-        kauffreude: r.kaufFreude ?? 0,
-        umschichtung: korb ? r.gewaehlt.id : null,
-        umschichtungName: korb ? r.gewaehlt.name : null,
-        umschichtungErklaerung: korb ? r.gewaehlt.erklaerung : null,
-        papiere,
-        lern: nurLerner(r.lern, gs?.lern), pruefung: nurLerner(r.pruefung, gs?.pruefung),
-        notiz: korb
-          ? `Korb aus ${papiere.length} Papieren, Umschichtung „${r.gewaehlt.name}“${gs
-            ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`
-          : `Einzel-Training ${r.gewaehlt.name}${gs
-            ? `. Nur der Lerner-Teil; dazu gehört ein Grundstock von ${money(gs.geld, r.waehrung)}, den du selbst kaufst und liegen lässt` : ''}`,
-      });
+      const a = await api.post('/api/agent/fonds', fondsDaten(r, korb));
       await refresh();
       if (TIEF) await window.parent.refresh();
       if (direkt && window.fondsOeffnen) {
@@ -2821,6 +2826,7 @@
       raster: r.raster?.weite || 0, haltenTakte: r.halten?.takte ?? null, wissen: !!(r.gewaehlt?.wissen || r.wissen),   // für „In Live verbessern“
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
       pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
+      fonds: fondsDaten(r, korb),   // die Regeln, damit die Zeile später noch ein Fonds werden kann
     });
     if (verlauf.length > VERLAUF_MAX) verlauf = verlauf.slice(-VERLAUF_MAX);
     verlaufSichern();
@@ -2937,6 +2943,7 @@
           data-vs="pruef" title="Nach dem Prüfteil, größter Ertrag zuerst">Wertsteigerung ↓</button>
         <button type="button" class="btn ghost small${vlSortierung === 'unterschied' ? ' gewaehlt' : ''}"
           data-vs="unterschied" title="Nach dem Vorsprung gegenüber bloßem Halten">Abstand zum Halten ↓</button>
+        ${window.papierWahl.oberste(TIEF ? 'tief' : 'kauf', TRAINING, zeilen.flatMap(z => wahlPapiere(z.e)), true)}
         <button type="button" class="btn ghost small${vlNurPositive ? ' gewaehlt' : ''}"
           data-vp="1" title="Nur Läufe mit positivem Prüfteil">Nur positive</button>
       </div>
@@ -3024,6 +3031,13 @@
     liveSeite().liveAktien(papiere, takt, jahre, werte, zeilen.length === 1 ? `${TRAINING}, Korb vom ${dt(zeilen[0].ts)}, Prüfteil ${proz(zeilen[0].pruef.ertrag)}` : `${zeilen.length} Ergebnisse aus dem ${TRAINING}`);
     if (new Set(w.map(x => `${x.takt}|${x.e.jahre}`)).size > 1) toast('Verschiedene Takte oder Zeitspannen', 'Live rechnet alle Aktien gleich. Übernommen wurde, was am häufigsten vorkam.', 'info');
   }
+  /// Jede Aktie einer Zeile mit ihren Regeln. Aus einem Korb werden einzelne Papiere; Zeilen von vor dem 27.12.2026 haben keine Regeln.
+  function wahlPapiere(e) {
+    return e.papiere.map(x => {
+      const p = e.fonds?.papiere?.find(q => q.symbol === x.symbol);
+      return { s: x.symbol, n: x.name || x.symbol, ...(p ? { f: { daten: { ...e.fonds, papiere: [p], art: 'einzel' } } } : {}) };
+    });
+  }
   /// Die Leiste über der Tabelle; nur sie wird beim Anhaken neu gezeichnet.
   function wahlLeiste() {
     const z = $('#trWahlLeiste');
@@ -3031,9 +3045,12 @@
     for (const e of vlWahl) if (!verlauf.includes(e)) vlWahl.delete(e);
     const n = new Set([...vlWahl].flatMap(e => e.papiere.map(x => x.symbol))).size;
     z.innerHTML = n ? `<button type="button" class="btn small" data-wl="live">${n === 1 ? '1 Aktie' : `${n} Aktien gemeinsam`} in Live verbessern</button>
-      <button type="button" class="btn ghost small" data-wl="weg">Auswahl aufheben</button>` : '<span class="muted">Hake mehrere Zeilen an, um ihre Aktien gemeinsam in Live zu verbessern.</span>';
+      ${kann('eigeneindizes') ? '<button type="button" class="btn ghost small" data-wl="index">Als Index anlegen</button>' : ''}${kann('papierwahl') ? '<button type="button" class="btn ghost small" data-wl="fonds">Als Fonds</button>' : ''}
+      <button type="button" class="btn ghost small" data-wl="weg">Auswahl aufheben</button>` : '<span class="muted">Hake mehrere Zeilen an: gemeinsam in Live verbessern, als Index oder als Fonds anlegen.</span>';
     z.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => {
       if (b.dataset.wl === 'live') { alleInLive([...vlWahl]); return; }
+      if (b.dataset.wl === 'index') { window.papierWahl.alsIndex([...vlWahl].flatMap(wahlPapiere), TRAINING); return; }
+      if (b.dataset.wl === 'fonds') { window.papierWahl.alsFonds([...vlWahl].flatMap(wahlPapiere)); return; }
       vlWahl.clear();
       $$('#trVerlauf [data-vwahl]').forEach(x => { x.checked = false; });
       wahlLeiste();

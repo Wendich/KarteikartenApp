@@ -184,6 +184,12 @@ public static class BoersenKnoepfe
         # Verlauf in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
         Spaltenüberschrift | Sortiert danach, ein zweiter Klick dreht die Reihenfolge um.
         Laden | Holt Ergebnis und Einstellungen eines früheren Laufs zurück, ohne neu zu rechnen.
+        Als Index {Verlauf} | In der Zeile eines früheren Laufs: macht aus allen seinen Aktien einen eigenen Index. Vor dem Speichern kannst du den Namen ändern und Aktien entfernen.
+        # Aktien aus einem Verlauf übernehmen (training, tief, marathon, live, autosaetze)
+        Die obersten … als Index anlegen | Neben „Abstand zum Halten ↓“: Zahl eintragen, dann öffnet sich ein neuer Index mit so vielen Aktien von oben. Jede Aktie kommt nur einmal hinein. Es gilt die gerade gezeigte Reihenfolge.
+        Die obersten … als Fonds | Dasselbe als Fonds: Jede Aktie bringt ihre gefundenen Regeln mit, höchstens 20. Gekauft wird noch nichts. Nicht in „Auf Zeitspanne prüfen“.
+        Haken vor der Zeile | Wählt einzelne Aktien aus. Danach erscheinen „Als Index anlegen“, „Als Fonds“ und „Auswahl aufheben“.
+        # Verlauf löschen in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
         # Live KI Training (kitraining)
         Aktien / Krypto | Schaltet zwischen den zwei KIs um. Die Krypto-KI ist fertig trainiert und schätzt jede Nacht von selbst neu.

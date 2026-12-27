@@ -709,6 +709,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         var (r, name, titel, seed) = await RechnenAsync(nutzer, d, symbol, 0, 0, ende);
         var fonds = (JsonObject)r["fonds"]!.DeepClone();
         fonds["notiz"] = $"Aus dem Live-Modus, {(titel > 0 ? "Meister" : "Ausgangseinstellung")} von {name}, Seed {seed}. Einmal neu gerechnet bis heute.";
+        if (d["nurRegeln"] is not null) return new { fonds };
         return await spiel.FondsAsync(nutzer, fonds);
     }
 

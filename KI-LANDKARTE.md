@@ -1244,6 +1244,9 @@ deployen, dann mergen.
   Einstellungen zurück. Liegt in IndexedDB (`bh-verlauf`) des Browsers, höchstens 100 Prüfungen und je 50 Läufe. Marathon und Live werden bei jeder Standabfrage nachgetragen.
 - **Zwei Läufe zugleich** (Können `zweiterlauf`): Marathon (`_zweiter`, `stand2.json`) und Live (`Ablage.Zweiter`) nehmen mit `dazu: 1` je einen zweiten Lauf desselben Spielers dazu. `BoersenMeister.Anteil` teilt
   die 20 Plätze, `Dran` sagt je Spur, ob sie rechnen darf. Endet einer, rückt der andere nach (`Aufruecken`) und bekommt alles. Läufe werden über `beginn` angesprochen, Marathon-Zeilen tragen ihn in `Lauf`.
+- **Aus einem Verlauf übernehmen** (`window.papierWahl` in `eigeneindizes.js`, Können `papierwahl` für Fonds): Haken je Zeile und „Die obersten N als Index / als Fonds“ in allen Verläufen.
+  Der Index ist nur eine Liste. Der Fonds holt je Ergebnis die Regeln (`/marathon/alsfonds` und `/live/alsfonds` mit `nurRegeln`, im Training aus der Verlaufszeile) und stellt sie mit
+  `/agent/fonds/zusammen` zusammen (`BoersenSpielFonds.FondsZusammenAsync`): Jedes Papier trägt eigene Regeln in `BoersenFondsPapier.Regeln`, der Kauf nimmt diese statt der des Fonds.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
   `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.

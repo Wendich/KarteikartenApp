@@ -184,6 +184,12 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     public async Task<object> AlsFondsAsync(string nutzer, JsonObject d, CancellationToken ende)
     {
         var (z, lauf) = Finden(nutzer, d);
+        var nurRegeln = Z(d, "nurRegeln", 0) > 0;   // für einen Fonds aus mehreren Ergebnissen, siehe BoersenSpiel.FondsZusammenAsync
+        var ersetzt = false;
+        // Agenten haben die KI nicht. Dann zählt der erste Versuch derselben Aktie ohne sie.
+        if (nurRegeln && z.Versuch.StartsWith("ki-"))
+            lock (_schloss)
+                if (Zeilen(nutzer).LastOrDefault(x => x.Fehler is null && x.Versuch == "normal" && x.Symbol == z.Symbol && x.Tief == z.Tief && x.TaktName == z.TaktName && x.Jahre == z.Jahre && x.Lauf == z.Lauf && x.Ts <= z.Ts) is { } ohne) (z, ersetzt) = (ohne, true);
         if (z.Versuch.StartsWith("ki-")) throw new BoersenFehler("Mit KI gerechnete Ergebnisse gibt es nicht als Fonds. Agenten haben die Schätzungen der KI nicht.");
         JsonObject? fonds = null;
         if (File.Exists(FondsDatei(nutzer)))
@@ -191,6 +197,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 if (x.StartsWith(Kennung(z) + "\t")) try { fonds = JsonNode.Parse(x[(x.IndexOf('\t') + 1)..]) as JsonObject; } catch (JsonException) { /* halbe Zeile */ }
         fonds ??= (JsonObject)(await NachrechnenAsync(nutzer, z, lauf, "fonds", ende))["fonds"]!.DeepClone();
         fonds["notiz"] = $"Aus dem Marathon, {(z.Tief ? "Tiefentraining" : "Kauftraining")}, Seed {z.Seed}. Gab es mehrere Versuche, war es der beste davon, da kann Glück dabei sein.";
+        if (nurRegeln) return new { fonds, ersetzt, pruef = z.Pruef, halten = z.Halten };
         return await spiel.FondsAsync(nutzer, fonds);
     }
 
