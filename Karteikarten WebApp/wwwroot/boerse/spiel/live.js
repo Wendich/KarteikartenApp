@@ -8,6 +8,8 @@
   const dauer = s => { s = Math.max(0, Math.round(s)); return s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
   let st = null, uhr = null, offen = false, holt = false, indizes = [];
   const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', name: '', zeit: '', von: '', bis: '', monate: '18' };
+  /// Ein Ergebnis aus dem Verlauf gilt nur für die Aktie, von der es stammt.
+  const ergebnis = () => (kann('liveergebnis') && wahl.ergebnis?.liste === wahl.liste ? wahl.ergebnis : null);
   const istAktie = () => wahl.liste.startsWith('aktie:');
   let suchNr = 0, suchUhr = null;
   const anlegen = new Set();   // Aktien, aus denen gerade ein Fonds wird
@@ -123,6 +125,7 @@
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
+      ${ergebnis() ? `<p>Als erster Herausforderer tritt an: <b>${esc(ergebnis().woher)}</b>. Schlägt er den Meister klar, wird er neuer Meister. <button type="button" class="btn ghost small" id="liOhne">Weglassen</button></p>` : ''}
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
   }
 
@@ -289,7 +292,8 @@
       window.liveWie(l);
       toast('Übernommen', `${l.listenName}: Aktien, Takt, Zeitspanne und Instanzen. Handel und Raster sucht der Live-Modus selbst.`, 'ok');
     });
-    tun('liStart', async () => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen }); });
+    tun('liStart', async () => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, ...(ergebnis() ? { ergebnis: ergebnis().werte } : {}) }); wahl.ergebnis = null; merken(); });
+    if ($('#liOhne')) $('#liOhne').onclick = () => { wahl.ergebnis = null; merken(); zeichnen(); };
     tun('liStopp', async () => { if (await fragen('Den Live-Modus abbrechen? Meister und Duelle bleiben erhalten.')) await api.post('/api/live/stoppen', {}); });
     tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste und Zeitspanne vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste, zeit: zeitId() }); });
   }
@@ -308,9 +312,17 @@
 
   /// Eine Aktie von woanders übernehmen (Knopf im Marathon-Verlauf)
   const spanne = jahre => (+jahre > 0 ? String(+jahre) : '');
-  window.liveAktie = (symbol, name, takt, jahre) => {
-    if (takt) Object.assign(wahl, { takt, zeit: spanne(jahre) });
+  /// Mit ergebnis (aus dem Verlauf der beiden Trainer) tritt dessen Einstellung beim nächsten Start als erster Herausforderer an.
+  window.liveAktie = (symbol, name, takt, jahre, ergebnis, woher) => {
+    const wunsch = [takt, +jahre === 8 ? '' : spanne(jahre)];   // 8 Jahre sind dort die Vorgabe
+    if (takt) Object.assign(wahl, { takt, zeit: wunsch[1] });
+    wahl.ergebnis = ergebnis ? { liste: 'aktie:' + symbol, werte: ergebnis, woher } : null;
     waehlen('aktie:' + symbol, name); setView('live'); window.scrollTo(0, 0);
+    if (!ergebnis) return;
+    const anders = wahl.takt !== wunsch[0] || wahl.zeit !== wunsch[1];
+    toast('In Live übernommen', st?.lauf?.aktiv ? 'Live läuft gerade. Brich es ab und starte es dann mit dieser Aktie.'
+      : anders ? `Takt oder Zeitspanne gab es für eine einzelne Aktie nicht, eingestellt ist jetzt: ${window.bhTakt.namen.find(x => x[0] === wahl.takt)?.[1] || wahl.takt}, ${wahl.zeit ? zeitName(wahl.zeit) : 'letzte 8 Jahre'}.`
+      : 'Prüf die Einstellungen und drück auf „Live starten“.', 'ok');
   };
   /// Aktien, Takt, Zeitspanne und Stärke eines Marathons. Handel und Raster nicht: Die sucht der Live-Modus selbst.
   window.liveWie = l => {

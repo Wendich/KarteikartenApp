@@ -80,6 +80,35 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         return (d, W("art") == "tief", automatik);
     }
 
+    /// <summary>
+    /// Ein Trainingsergebnis als Strang (Knopf „In Live verbessern“ im Verlauf). Jede Schraube kennt nur feste Werte, darum gilt der nächstliegende.
+    /// Was das Ergebnis nicht verrät oder was weit neben allen Werten liegt, bleibt beim Ausgangswert, wird also gesucht.
+    /// </summary>
+    internal static Dictionary<string, string> AusErgebnis(JsonObject d)
+    {
+        double? Z(string f) => d[f] is JsonValue v && v.TryGetValue<double>(out var x) && double.IsFinite(x) ? x : null;
+        bool J(string f) => d[f] is JsonValue v && v.TryGetValue<bool>(out var x) && x;
+        var s = Ausgang;
+        // Verglichen wird im Verhältnis: 0,5 liegt näher an 0,6 als an 0,35, und 60 näher an 40 als an 120.
+        void Nah(string id, double? wert)
+        {
+            if (wert is not > 0) return;
+            s[id] = Schrauben.First(x => x.Id == id).Werte.Select(w => w.Wert).Where(w => double.Parse(w, System.Globalization.CultureInfo.InvariantCulture) > 0)
+                .MinBy(w => Math.Abs(Math.Log(double.Parse(w, System.Globalization.CultureInfo.InvariantCulture) / wert.Value)))!;
+        }
+        if (J("tief")) s["art"] = "tief";
+        var charakter = d["charakter"] is JsonValue c && c.TryGetValue<string>(out var ch) ? ch : "";
+        if (!J("auto")) s["suche"] = Schrauben.First(x => x.Id == "suche").Werte.Any(w => w.Wert == charakter) ? charakter : "auto";
+        Nah("raster", Z("raster"));
+        Nah("stufen", Z("stufen"));
+        Nah("runden", Z("runden"));
+        if (Z("quote") is { } q) { if (q > 0) Nah("quote", q); else s["quote"] = "0"; }
+        if (Z("kursStaerke") is 0) s["betrag"] = "0";
+        if (Z("haltenTage") is >= 10 and var h) Nah("halten", h);   // darunter liegt keiner der festen Werte in der Nähe
+        if (Z("freude") is { } f) s["freude"] = f < 10 ? "0" : f is >= 20 and <= 45 ? "30" : f >= 80 ? "100" : "suche";
+        return s;
+    }
+
     // ───────────────────────────── Die Arena ─────────────────────────────
 
     /// <param name="Zurueck">So viele Tage vor dem Rechentag endeten die Kurse; -1 = nicht festgehalten (vor dem 27.12.2026).</param>
@@ -495,6 +524,13 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         {
             if (Alles.Lauf is { Aktiv: true } l) throw new BoersenFehler(l.Nutzer == nutzer ? "Der Live-Modus läuft schon" : "Gerade läuft der Live-Modus eines anderen Spielers");
             Alles.Lauf = new() { Nutzer = nutzer, Aktiv = true, Beginn = Jetzt, Liste = liste, ListenName = name, Takt = takt, Zeit = zeit.Id, Instanzen = instanzen };
+            // Ein Ergebnis aus dem Verlauf tritt sofort an. Es muss den Meister schlagen wie jeder andere: Sein guter Prüfteil war nur einer.
+            if (takt != "wechsel" && d["ergebnis"] is JsonObject ergebnis)
+            {
+                var a = ArenaHolen(nutzer, takt, liste, zeit.Id, name, werte.Count);
+                var strang = AusErgebnis(ergebnis);
+                if (Kennung(strang) != Kennung(a.Meister)) { NeuesDuell(a, Random.Shared); a.Gegner = strang; }
+            }
             Sichern();
         }
         Wecken();

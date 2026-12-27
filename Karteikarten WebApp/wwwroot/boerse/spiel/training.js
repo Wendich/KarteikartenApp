@@ -2715,6 +2715,7 @@
       kaufFreude: r.kaufFreude ?? 0, freudeFest: !!r.freudeFest, stufenFest: !!r.stufenZahlFest, kursFest: !!r.kursFest, kursStaerke: r.kursStaerke || 0, stufenZahl: r.stufenZahl || r.stufen || 4, quoteZiel: r.quoteZiel || null,
       pauseArt: form.pauseArt, pauseEigen: form.pauseEigen, seed: r.auswahl?.seed || '',
       einstellung: r.gewaehlt?.name || '',
+      raster: r.raster?.weite || 0, haltenTakte: r.halten?.takte ?? null,   // für „In Live verbessern“
       lern: { ertrag: r.lern.ertrag, haltenErtrag: r.lern.haltenErtrag },
       pruef: { ertrag: r.pruefung.ertrag, haltenErtrag: r.pruefung.haltenErtrag },
     });
@@ -2741,6 +2742,9 @@
         <span class="muted">Prozentpunkte</span></td>
       <td class="r"><button type="button" class="btn ghost small" data-vl="${i}">Werte laden</button>
         <button type="button" class="btn ghost small" data-vz="${i}" title="${e.papiere.length > 1 ? 'Alle Aktien dieser Zeile' : 'Diese Aktie'} mit Takt und Zeitraum übernehmen">Auf Zeitspanne prüfen</button>
+        ${!kann('liveergebnis') ? '' : e.papiere.length > 1
+          ? `<select class="btn ghost small" data-vlive="${i}" aria-label="Eine Aktie des Korbs in Live verbessern"><option value="">In Live verbessern …</option>${e.papiere.map((x, n) => `<option value="${n}">${esc(x.name || x.symbol)}</option>`).join('')}</select>`
+          : `<button type="button" class="btn ghost small" data-vlive="${i}" title="Aktie, Takt, Zeitspanne und die gefundene Einstellung in den Live-Modus übernehmen">In Live verbessern</button>`}
         <button type="button" class="btn ghost small" data-vw="${i}" title="Diese Zeile löschen">✕</button></td>
     </tr>`;
   }
@@ -2836,6 +2840,10 @@
       const e = verlauf[+b.dataset.vz];
       (TIEF ? window.parent : window).zeitspannePruefen({ papiere: e.papiere, jahre: e.jahre, takt: e.takt, taktName: e.taktName, von: e.von, bis: e.bis, woher: 'aus dem Verlauf' });
     });
+    $$('#trVerlauf [data-vlive]').forEach(b => {
+      if (b.tagName === 'SELECT') b.onchange = () => { if (b.value !== '') inLive(verlauf[+b.dataset.vlive], +b.value); b.value = ''; };
+      else b.onclick = () => inLive(verlauf[+b.dataset.vlive], 0);
+    });
     $$('#trVerlauf [data-vw]').forEach(b => b.onclick = () => {
       verlauf.splice(+b.dataset.vw, 1);
       verlaufSichern();
@@ -2864,6 +2872,18 @@
 
   /* Dasselbe wie in der Tabelle, nur als Datei – mit Semikolon und Komma als Dezimalzeichen, damit
      eine deutsche Tabellenkalkulation es ohne Nachfragen richtig liest. */
+  /// Ein Ergebnis in den Live-Modus. Der Server rundet auf die Werte, die Live kennt (BoersenMeister.AusErgebnis).
+  function inLive(e, n) {
+    const x = e.papiere[n], takt = /^\d+m$/.test(e.takt) ? `${Math.max(1, Math.round(parseInt(e.takt, 10) / 60))}h` : e.takt;
+    const jeTag = takt.endsWith('h') ? 8.5 / parseInt(takt, 10) : takt === '1wk' ? 0.2 : 1 / (parseInt(takt, 10) || 1);
+    const runden = +String(e.seed || '').split('-')[1] || 0;
+    (TIEF ? window.parent : window).liveAktie(x.symbol, x.name || x.symbol, takt, e.jahre, {
+      tief: TIEF, auto: e.auto, charakter: e.charakter || 'auto', stufen: e.stufenZahl, kursStaerke: e.kursStaerke || 0, freude: e.kaufFreude || 0,
+      ...(e.raster ? { raster: e.raster } : {}), ...(e.haltenTakte != null ? { haltenTage: e.haltenTakte / jeTag } : {}),
+      ...(runden ? { runden } : {}), quote: e.quoteZiel?.bis || 0,
+    }, `${TRAINING}, ${dt(e.ts)}, Prüfteil ${proz(e.pruef.ertrag)}`);
+  }
+
   function verlaufCsv() {
     const kopf = ['Gerechnet', 'Art', 'Wertpapiere', 'Takt', 'Von', 'Bis', 'Gewaehlte Einstellung',
       'Startguthaben', 'Hoechstens im Markt', 'Waehrung', 'Verlustgrenze %', 'Kauffreude',
