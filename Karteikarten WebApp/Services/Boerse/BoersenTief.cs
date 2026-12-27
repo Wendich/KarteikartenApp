@@ -123,6 +123,23 @@ internal static class BoersenTief
 
     private static readonly bool[] Belegt = new bool[MarathonPlaetze.Length];
     private static readonly Dictionary<string, int> Rechnet = [];
+    /// <summary>Wann die letzten Plätze vergeben wurden: Ein frisches Programm hat seinen Speicher noch nicht belegt.</summary>
+    private static readonly List<long> Frisch = [];
+    /// <summary>
+    /// Reicht der Arbeitsspeicher für noch eine Rechnung auf schon besetzten Kernen? Ein Tiefentraining wächst auf 2 bis 4 GB, vierzig davon füllen fast
+    /// den ganzen Rechner. Frei bleiben sollen 16 GB, dazu 3 GB für jede Rechnung der letzten Minute. Sparsamere Speicherverwaltung (DOTNET_gcServer=0)
+    /// half nicht: gleich viel Speicher, aber 40 bis 70 % langsamer.
+    /// </summary>
+    private static bool SpeicherReicht()
+    {
+        Frisch.RemoveAll(x => x < Environment.TickCount64 - 60_000);
+        try
+        {
+            var frei = File.ReadLines("/proc/meminfo").First(x => x.StartsWith("MemAvailable:")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1];
+            return long.Parse(frei) / 1048576.0 >= 16 + 3 * Frisch.Count;
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or InvalidOperationException) { return true; }
+    }
     private static readonly LinkedList<(int Wunsch, string Wer, TaskCompletionSource<int> Platz)> Schlange = [];
     /// <summary>Marathon, Massentest und Live (mit allem, was zu ihm gehört) teilen sich die Plätze.</summary>
     private static string Wer(string art) => art is "marathon" or "massentest" ? art : "live";
@@ -155,6 +172,9 @@ internal static class BoersenTief
             var x = Schlange.MinBy(x => Rechnet.GetValueOrDefault(x.Wer));   // bei Gleichstand, wer länger wartet
             var halb = Belegt.Length / 2;
             var platz = Enumerable.Range(0, Belegt.Length).Where(i => !Belegt[i]).OrderBy(i => Belegt[(i + halb) % Belegt.Length]).ThenBy(i => Math.Abs(i % halb - x.Wunsch % halb)).First();
+            // Der Partnerplatz rechnet schon: Diesen gibt es nur bei genug Speicher. Weiter geht es, sobald eine Rechnung fertig ist.
+            if (Belegt[(platz + halb) % Belegt.Length] && !SpeicherReicht()) return;
+            Frisch.Add(Environment.TickCount64);
             Schlange.Remove(x);
             Belegt[platz] = true;
             Rechnet[x.Wer] = Rechnet.GetValueOrDefault(x.Wer) + 1;
@@ -391,7 +411,7 @@ internal static class BoersenTief
         var m = await Rechnen("meister");
         await Console.Out.WriteLineAsync("Z " + JsonSerializer.Serialize(new { meister = m.Pruef, halten = m.Halten }));
         var g = await Rechnen("gegner");
-        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten, handelMeister = m.Handel, handelGegner = g.Handel };
+        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten, handelMeister = m.Handel, handelGegner = g.Handel, fairMeister = m.Fair, fairGegner = g.Fair };
     }
 
     /// <summary>Liest einen Auftrag von der Eingabe, rechnet ihn und schreibt Fortschritt und Ergebnis hinaus.</summary>

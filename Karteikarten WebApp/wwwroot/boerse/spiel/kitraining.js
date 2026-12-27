@@ -56,8 +56,11 @@
       ${knoepfe()}${kartenHinweis}</div>${karten(a, lernt)}`;
   }
 
+  /// So viele Herausforderer hintereinander haben den Meister nicht verbessert
+  const vergeblich = a => { const v = a?.verlauf || [], i = v.findLastIndex(x => x.sieg); return v.length - 1 - i; };
   function karten(a, lernt) {
-    return `${a ? `<div class="cards ma-karten">
+    const leer = a?.meister ? vergeblich(a) : 0;
+    return `${leer >= 30 ? `<div class="panel"><p style="margin:0"><b>Weiterlernen lohnt sich gerade kaum:</b> Die letzten ${nf(0).format(leer)} Herausforderer haben den Meister nicht verbessert. Du kannst pausieren, alles bleibt gespeichert. Sinnvoll ist es wieder, wenn viele neue Kurse da sind, etwa einmal im Monat.</p></div>` : ''}${a ? `<div class="cards ma-karten">
         <div class="card"><div class="l">Gelernt</div><div class="v">${dauer(a.sekunden)}</div><div class="s muted">${nf(0).format(a.beispiele / 1e6)} Mio. Beispiele</div></div>
         <div class="card"><div class="l">Tempo</div><div class="v">${lernt ? nf(0).format(a.tempo) : '–'}</div><div class="s muted">Beispiele je Sekunde</div></div>
         <div class="card"><div class="l">${was()}</div><div class="v">${nf(0).format(a.aktien)}</div><div class="s muted">davon ${nf(0).format(a.fremde)} nur zum Prüfen</div></div>
@@ -75,7 +78,7 @@
       bild = `<svg class="ki-kurve" viewBox="0 0 ${B} ${H}" preserveAspectRatio="none" role="img" aria-label="Verbesserung im Lauf des Lernens, zuletzt ${z1(k.at(-1)[1])} Prozent">
         <line x1="0" x2="${B}" y1="${y(0)}" y2="${y(0)}" class="null"/>${m === undefined ? '' : `<line x1="0" x2="${B}" y1="${y(m)}" y2="${y(m)}" class="meister"/>`}
         <polyline points="${k.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ')}"/></svg>
-        <small class="hint">Blau: der Herausforderer.${m === undefined ? '' : ' Grün gestrichelt: der Meister.'} Untere Linie: die einfache Rechnung.</small>`;
+        <small class="hint">Blau: der Herausforderer.${m === undefined ? '' : ' Grün gestrichelt: der Meister.'} Untere Linie: die einfache Rechnung. Jeder Herausforderer fängt unten an, deshalb steigt die Kurve fast immer. Besser wird die KI nur, wenn dadurch der Meister besser wird.</small>`;
     }
     return `<div class="panel"><div class="panel-head"><h2>Herausforderer Nr. ${nf(0).format(a.nr)}</h2><span class="muted">${nf(1, 1).format(a.gewichte / 1e6)} Mio. Gewichte · Schritt ${nf(0).format(l.schritt)}${l.von ? ` · lernt von Nr. ${nf(0).format(l.von)} aus weiter` : ''}</span></div>
       <p style="margin-top:0">${best === undefined ? 'Die erste Messung kommt gleich.' : `Bisher <b class="${klasse(best)}">${proz2(best)}</b> weniger Fehler als die einfache Rechnung.${m === undefined ? '' : ` Der Meister hat ${proz2(m)}.`}`}

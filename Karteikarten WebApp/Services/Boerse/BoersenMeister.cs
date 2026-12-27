@@ -47,7 +47,9 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
 
     /// <summary>Diese Werte tritt keiner mehr an (27.12.2026): Die feinen Raster lagen in 371 Vergleichen im Schnitt 1,0 und 2,8 Punkte zurück.
     /// In <see cref="Schrauben"/> stehen sie weiter, weil alte Duelle sie enthalten.</summary>
-    private static bool Ausgemustert(string id, string wert) => id == "raster" && (wert is "0.35" or "0.6");
+    private static bool Ausgemustert(string id, string wert) => id == "raster" && (wert is "0.35" or "0.6")
+        // 405 Duelle bis zum 27.12.2026: „vorsichtig“ −2,8 ±1,0 Punkte, Wissen aus anderen Aktien −2,3 ±0,8. Alle übrigen Werte blieben näher an null.
+        || id == "suche" && wert == "vorsichtig" || id == "wissen" && wert == "ja";
 
     public static Dictionary<string, string> Ausgang => Schrauben.ToDictionary(x => x.Id, x => x.Werte[0].Wert);
     private static string Kennung(Dictionary<string, string> s) => string.Join('|', Schrauben.Select(x => s.GetValueOrDefault(x.Id, x.Werte[0].Wert)));
@@ -120,7 +122,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     // ───────────────────────────── Die Arena ─────────────────────────────
 
     /// <param name="Zurueck">So viele Tage vor dem Rechentag endeten die Kurse; -1 = nicht festgehalten (vor dem 27.12.2026).</param>
-    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0, double Jahre = 0, int Zurueck = -1, int HandelMeister = -1, int HandelGegner = -1);
+    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0, double Jahre = 0, int Zurueck = -1, int HandelMeister = -1, int HandelGegner = -1, double? FairMeister = null, double? FairGegner = null);
     public sealed record Duell(long Ts, int Nr, Dictionary<string, string> Gegner, Dictionary<string, string> Meister, bool Endkampf, int Paare, double Vorsprung, double Fehler, bool Sieg);
 
     /// <summary>Ein Meister mit seinem laufenden Duell, je Nutzer, Aktienliste und Takt.</summary>
@@ -386,7 +388,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
             foreach (var s in Schrauben.OrderBy(_ => wuerfel.Next()).Take(1 + wuerfel.Next(5)))
             {
                 var andere = s.Werte.Where(w => w.Wert != a.Meister[s.Id] && !Ausgemustert(s.Id, w.Wert)).ToArray();
-                neu[s.Id] = andere[wuerfel.Next(andere.Length)].Wert;
+                if (andere.Length > 0) neu[s.Id] = andere[wuerfel.Next(andere.Length)].Wert;
             }
             var neuheit = zuletzt.Length == 0 ? 3 : Math.Min(3, zuletzt.Min(x => Entfernung(x, neu)));
             if (neuheit == 0) continue;
@@ -480,7 +482,12 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         public int GegnerBesser { get; set; }
         public int Duelle { get; set; }
         public int Titel { get; set; }
+        /// <summary>Nach so vielen Duellen ohne neuen Meister hört der Lauf auf (je Aktie und Takt), 0 = nie. Bis zum 27.12.2026 gab es das nicht.</summary>
+        public int Geduld { get; set; }
+        public int OhneTitel { get; set; }
     }
+    /// <summary>Steht auch im Wissen des Assistenten.</summary>
+    public const int GeduldVorgabe = 40;
     private sealed class Ablage { public Dictionary<string, string> Namen { get; set; } = []; public Dictionary<string, Dictionary<string, string>> Gruppen { get; set; } = []; public Lauf? Lauf { get; set; } public Lauf? Zweiter { get; set; } public Dictionary<string, Arena> Arenen { get; set; } = []; }
     private sealed record Laufend(string Nutzer, string Symbol, string Name, string Takt, string Liste, string Zeit, long Seit, bool Endkampf, string Balken, (Lauf Lauf, int Nummer)? Strang, CancellationTokenSource Stopp);
 
@@ -603,7 +610,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                     throw new BoersenFehler("Genau das rechnet schon. Nimm andere Aktien, einen anderen Takt oder eine andere Zeitspanne.");
             }
             else { _ohneKurse.Clear(); Alles.Zweiter = null; }
-            var neuer = new Lauf { Nutzer = nutzer, Aktiv = true, Beginn = Math.Max(Jetzt, (Alles.Lauf?.Beginn ?? 0) + 1), Liste = liste, ListenName = name, Takt = takt, Zeit = zeit.Id, Instanzen = instanzen };
+            var neuer = new Lauf { Nutzer = nutzer, Aktiv = true, Beginn = Math.Max(Jetzt, (Alles.Lauf?.Beginn ?? 0) + 1), Liste = liste, ListenName = name, Takt = takt, Zeit = zeit.Id, Instanzen = instanzen,
+                Geduld = d["geduld"] is JsonValue gd && gd.TryGetValue<double>(out var geduldig) && double.IsFinite(geduldig) ? (int)Math.Clamp(geduldig, 0, 1000) : GeduldVorgabe };
             if (Alles.Lauf is { Aktiv: true }) Alles.Zweiter = neuer; else Alles.Lauf = neuer;
             var teile = Teile(liste);
             if (teile.Length > 1) { if (!Alles.Gruppen.TryGetValue(nutzer, out var meine)) Alles.Gruppen[nutzer] = meine = []; meine[liste] = name; }
@@ -826,7 +834,9 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         {
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
                         },
-                        siege = a.Verlauf.Count(x => x.Sieg), duelle = a.Verlauf.Count,
+                        siege = a.Verlauf.Count(x => x.Sieg), duelle = a.Verlauf.Count, ohneTitel = a.Verlauf.AsEnumerable().Reverse().TakeWhile(x => !x.Sieg).Count(),
+                        // Nur Rechnungen dieses Meisters, die den Vergleich schon haben
+                        fair = a.Letzte.Where(x => x.Ts >= a.Seit).Average(x => x.FairMeister), fairZahl = a.Letzte.Count(x => x.Ts >= a.Seit && x.FairMeister is not null),
                     };
                 }).ToArray(),
             };
@@ -978,7 +988,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 if (aktie && AbschnittTage(zeit) is var kurz && kurz < HalbjahrTage) d["pruefTage"] = kurz;
                 var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), d, Path.Combine(_ordner, "kurse"), true, platz, "duell|" + spur, beides.Token, "duell");
                 if (!kontrolle) _da[(symbol, takt, zurueck, zeit.Id)] = name;
-                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck, (int)r["handelMeister"]!, (int)r["handelGegner"]!);
+                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck, (int)r["handelMeister"]!, (int)r["handelGegner"]!, (double?)r["fairMeister"], (double?)r["fairGegner"]);
                 if (kontrolle) lock (_schloss)
                 {
                     var a = ArenaHolen(nutzer, takt, liste, zeit.Id, listenName, werte.Count);
@@ -997,6 +1007,12 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         if (p.Gegner > p.Halten) l.GegnerBesser++;
                         if (fertig) l.Duelle++;
                         l.Titel += a.Titel - titel;
+                        l.OhneTitel = a.Titel > titel ? 0 : l.OhneTitel + (fertig ? 1 : 0);
+                        if (l.Geduld > 0 && l.OhneTitel >= l.Geduld * teile.Length * arten.Length)
+                        {
+                            (l.Aktiv, l.Ende, l.Hinweis) = (false, Jetzt, $"Von selbst fertig: Nach {l.OhneTitel} Duellen gab es keinen neuen Meister. Mehr Rechnen ändert daran kaum noch etwas.");
+                            _ = Task.Run(() => { lock (_schloss) _stopps.GetValueOrDefault(l)?.Cancel(); }, CancellationToken.None);
+                        }
                     }
                     return fertig;
                 });

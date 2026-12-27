@@ -62,6 +62,7 @@ public class LoeschenModel : PageModel
         // Börsenspiel-Depot zuerst aus dem Speicher nehmen, sonst schreibt der Order-Motor es wieder zurück.
         await _boerse.VergessenAsync(name);
         await _boersenGruppen.NutzerEntfernenAsync(name);
+        Services.Boerse.BoersenAssistentKonto.Entfernen(name);
 
         await using var tx = await _db.Database.BeginTransactionAsync();
         // Reihenfolge: abhängige Daten zuerst. Karten und Chat-Nachrichten gehen per Kaskade mit.

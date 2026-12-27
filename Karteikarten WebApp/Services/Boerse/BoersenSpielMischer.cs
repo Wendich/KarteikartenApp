@@ -94,10 +94,11 @@ public sealed partial class BoersenSpiel
         int Stufen, double VerkaufAnteil, double Schwelle = 0, bool AufHoch = false);
 
     /// <summary>Ergebnis eines Plans auf einem Abschnitt.</summary>
+    /// <param name="ImMarkt">Welcher Teil des Geldes im Mittel im Markt war, 0 bis 1. Nur wenn ein Buch mitläuft, die Suche braucht es nicht.</param>
     /// <param name="MaxImMarkt">Wie viel Geld höchstens gleichzeitig im Markt war – das eigentliche Risiko.</param>
     private readonly record struct MischLauf(
         double Endwert, double Rueckschlag, int Kaeufe, int Verkaeufe, int Notbremsen, int Schnell,
-        double MaxImMarkt);
+        double MaxImMarkt, double ImMarkt);
 
     /// <summary>
     /// Das Raster, aus dem die Pläne entstehen. Die Pläne selbst werden nie alle gleichzeitig im
@@ -225,7 +226,7 @@ public sealed partial class BoersenSpiel
         var bezug = kerzen[von].Close;
         var stufe = 0;
         int kaeufe = 0, verkaeufe = 0, notbremsen = 0, schnell = 0;
-        double spitze = start, rueckschlag = 0, maxImMarkt = 0;
+        double spitze = start, rueckschlag = 0, maxImMarkt = 0, imMarkt = 0;
         var sofort = BoersenBremse.Sofort && p.Verlust > 0;
 
         for (var i = von; i < bis; i++)
@@ -299,11 +300,12 @@ public sealed partial class BoersenSpiel
         Bewerten:
             kurs = kerzen[i].Close;   // nach einem Verkauf mitten im Takt zählt der Rest zum Schlusskurs
             var wert = geld + menge * kurs;
+            if (buch is not null && wert > 0) imMarkt += menge * kurs / wert;
             if (wert > spitze) spitze = wert;
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
         }
         return new MischLauf(geld + menge * kerzen[bis - 1].Close, rueckschlag, kaeufe, verkaeufe,
-            notbremsen, schnell, maxImMarkt);
+            notbremsen, schnell, maxImMarkt, imMarkt / Math.Max(1, bis - von));
     }
 
     /// <summary>Die Sätze, die aus einem Plan werden – genau so, wie der Parser sie wieder liest.</summary>
@@ -477,7 +479,7 @@ public sealed partial class BoersenSpiel
                 schlechtestesDrittel = prozent(pk.Schlechtestes), schlechtesterAbstand = start > 0 ? pk.Abstand / start * 100 : 0,
                 pruefErtrag = prozent(pruef.Endwert), pruefRueckschlag = pruef.Rueckschlag,
                 pruefHandel = pruef.Kaeufe + pruef.Verkaeufe, pruefNotbremsen = pruef.Notbremsen,
-                pruefSchnell = pruef.Schnell,
+                pruefSchnell = pruef.Schnell, pruefImMarkt = pruef.ImMarkt,
             };
         }
 

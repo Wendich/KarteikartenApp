@@ -1706,6 +1706,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Der Chat im Spiel: macht aus einem Satz eine Liste von Schritten, die erst die Seite nach einem Klick ausführt (Services/Boerse/BoersenAssistent.cs)
     boerse.MapPost("/assistent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenAssistent a) =>
         BoerseAusfuehren(c, async n => await a.FragenAsync(n, await BoerseDaten(c), c.RequestAborted)));
+    // Der Assistent je Konto: Einstellungen, Vorlieben und Gespräch (Services/Boerse/BoersenAssistentKonto.cs)
+    boerse.MapGet("/assistent/konto", (HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Stand(n))));
+    boerse.MapPost("/assistent/konto", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Aendern(n, await BoerseDaten(c))));
     // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).
     // Lesen darf jeder Spieler; auffrischen nur, wer für das eigene Sprachmodell freigeschaltet ist.
     boerse.MapGet("/firma", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenFirma f) =>

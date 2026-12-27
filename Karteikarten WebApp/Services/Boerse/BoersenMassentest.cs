@@ -145,8 +145,8 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     private const double Vorsprung = 0.5;
     /// <summary>Alle Kombinationen der KI-Schalter außer „beides aus“. Reihum, die mit dem Kursbild zuerst.</summary>
     private static readonly string[] KiArten = ["1-aus", "0-klein", "1-klein", "0-raus", "1-kein", "0-kein", "1-raus"];
-    private static readonly string[] Takte = ["2h", "4h", "12h", "1d", "2d"];
-    private static readonly int[] Zeitspannen = [30, 91, 182, 365, 730];
+    public static readonly string[] Takte = ["2h", "4h", "12h", "1d", "2d"];
+    public static readonly int[] Zeitspannen = [30, 91, 182, 365, 730];
 
     private readonly string _ordner = konfiguration["Boerse:MassentestOrdner"] ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "blueprinthub", "massentest");

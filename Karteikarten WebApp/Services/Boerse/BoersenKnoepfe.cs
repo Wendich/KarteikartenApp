@@ -18,6 +18,10 @@ public static class BoersenKnoepfe
     private const string Liste = """
         # Oben auf jeder Seite (oben)
         💬 Assistent | Öffnet und schließt diesen Chat. Am linken Rand ziehen macht ihn breiter oder schmaler, Doppelklick stellt ein Drittel ein.
+        ⚙ Anpassen {Assistent} | Oben im Chat: Antwortlänge, üblicher Takt, übliche Zeitspanne und deine Vorlieben. Gilt nur für dein Konto.
+        Ursprungsfassung {Assistent} | Unter „⚙ Anpassen“: löscht deine Vorlieben und Einstellungen. Das Gespräch bleibt.
+        Neues Gespräch {Assistent} | Leert den Chat. Vorlieben bleiben.
+        Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
         # Einstellungen (einstellungen)
@@ -171,8 +175,11 @@ public static class BoersenKnoepfe
         Von selbst aufhören {Massentest} | Eine Aktie ist fertig, wenn drei Durchläufe hintereinander nichts Besseres fanden.
         Sortieren nach {Massentest} | Differenz, Name, Wertsteigerung, nur halten, gegen gleich viel gehalten, KI, Handel und mehr. Geht auch mit einem Klick auf die Spaltenüberschrift, ein zweiter dreht die Richtung um.
         Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.
+        Zurück zum Ergebnis {Massentest} | Schließt das Formular und zeigt wieder den Massentest.
         # Live (live)
-        Live starten | Sucht ohne Ende die beste Einstellung, bis du beendest.
+        Live starten | Sucht die beste Einstellung, bis du beendest oder es von selbst aufhört.
+        Von selbst aufhören {Live} | Hört nach 40 Duellen ohne neuen Meister auf, bei mehreren Aktien entsprechend später. „Nein“ rechnet weiter, bis du beendest.
+        Gegen gleich viel gehalten {Live} | Karte beim Meister: Vergleich mit Halten, bei dem nur so viel Geld im Markt ist wie beim Meister.
         Aktien {Live} | Eine Liste ab 25 Aktien, oder darunter eine einzelne Aktie suchen.
         Instanzen | Wie viele Rechenstränge zugleich: 20, 10 oder 4.
         Alle anhalten / Weiter | Hält alle Rechenstränge an, der Lauf bleibt bestehen. Angefangene Vergleiche verfallen, alles Fertige bleibt.

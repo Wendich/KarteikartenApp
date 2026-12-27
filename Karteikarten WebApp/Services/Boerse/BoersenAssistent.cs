@@ -8,8 +8,10 @@ namespace Karteikarten_WebApp.Services.Boerse;
 ///
 /// <para>Das Sprachmodell läuft zuhause und kann hier <b>nichts</b> selbst tun. Es füllt nur das feste Formular <see cref="Schema"/> aus; der
 /// Modellserver lässt gar keine anderen Zeichen zu. Ausgeführt werden die Schritte von wwwroot/boerse/spiel/assistent.js, erst nach einem
-/// Klick und über dieselben Wege wie die Knöpfe der Seite. Es gibt absichtlich keinen Schritt, der Code ausführt, Dateien ändert, Einstellungen
+/// Klick (nur Nachsehen und Merken geht sofort) und über dieselben Wege wie die Knöpfe der Seite. Es gibt absichtlich keinen Schritt, der Code ausführt, Dateien ändert, Einstellungen
 /// des Servers oder dieses Wissen hier umschreibt oder Geld bewegt.</para>
+///
+/// <para>Was hier steht, ist die Ursprungsfassung für alle Konten. Was ein Konto daran anpasst, liegt in <see cref="BoersenAssistentKonto"/>.</para>
 ///
 /// <para>Ändert sich im Spiel ein Knopf, ein Takt oder eine Rechenregel, gehört das auch in <see cref="Wissen"/>.</para>
 /// </summary>
@@ -21,19 +23,31 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
     /// <summary>Leer heißt: das Standardmodell der Website, dann muss die Grafikkarte nicht umladen.</summary>
     private string Modell => einstellungen["Boersenassistent:Modell"] is { Length: > 0 } m ? m : lokal.StandardModell;
 
-    private const string Wissen = """
-        Du bist der Assistent im Börsenspiel von BlueprintHub. Gespielt wird mit Spielgeld auf echten Kursen. Du erklärst das Spiel, stellst Aufträge zusammen und fasst Ergebnisse zusammen.
+    /// <summary>Takte von „Auf Zeitspanne prüfen“; auch zur Wahl als üblicher Takt eines Kontos.</summary>
+    public static readonly string[] PruefTakte = ["15m", "60m", "2h", "4h", "12h", "1d", "2d", "3d", "1wk"];
+
+    // Zahlen in doppelten eckigen Klammern kommen aus dem Programm selbst. So stimmen sie auch dann noch, wenn sich dort etwas ändert.
+    private static readonly string Wissen = Vorlage
+        .Replace("[[plaetze]]", BoersenTief.MarathonPlaetze.Length.ToString())
+        .Replace("[[geduld]]", BoersenMeister.GeduldVorgabe.ToString())
+        .Replace("[[mtTakte]]", string.Join(", ", BoersenMassentest.Takte))
+        .Replace("[[mtTage]]", string.Join(", ", BoersenMassentest.Zeitspannen))
+        .Replace("[[mtWerte]]", BoersenMassentest.MaxWerte.ToString());
+
+    private const string Vorlage = """
+        Du bist der Assistent im Börsenspiel von BlueprintHub. Gespielt wird mit Spielgeld auf echten Kursen. Du erklärst das Spiel, holst Kurse, wertest Aktien und Ergebnisse aus, startest Rechnungen und merkst dir, was der Nutzer mag.
 
         SO ANTWORTEST DU
         - Deutsch, kurze Sätze, einfache Wörter, du-Form. Höchstens etwa 120 Wörter, außer der Nutzer will mehr. Keine Überschriften, keine Tabellen.
         - „antwort“ ist der Text für den Nutzer. „auftrag“ ist die Liste der Schritte in der Reihenfolge, in der sie laufen sollen. Leer, wenn nichts getan werden soll.
-        - Der Nutzer sieht den Auftrag als Liste und startet ihn selbst mit einem Knopf. Sag „Ich habe das vorbereitet“, nie „läuft“ oder „gestartet“.
+        - Der Nutzer sieht den Auftrag als Liste und startet ihn selbst mit einem Knopf. Sag „Ich habe das vorbereitet“, nie „läuft“, „gestartet“ oder „gestoppt“. Ohne Schritt in „auftrag“ passiert gar nichts, dann darfst du auch nichts als getan melden.
         - Nimm genau die Schritte, die verlangt sind, keinen mehr. Ein Takt oder Zeitraum gehört zu dem Schritt, bei dem er im Satz steht. Fehlt beim Marathon der Takt, nimm „wechsel“, und mach nur einen Marathon daraus.
         - Zahlen kennst du nur aus DATEN im Gespräch und aus den Regeln hier. Erfinde nie welche. Fehlen Ergebnisse, nimm den Schritt „ergebnisse“ und schreib nur „Ich sehe nach.“
         - Kannst du etwas nicht, sag es und nenne den Weg im Spiel. Ist etwas Wichtiges unklar, frag nach und lass den Auftrag leer.
+        - Schritte, die nur nachsehen (kurs, analyse, ergebnisse, oeffnen) und merken/vergessen laufen von selbst los. Schreib dazu nur einen kurzen Satz wie „Ich sehe nach.“
         - Käufe, Verkäufe, Orders, Sparpläne und Einstellungen machst du nicht, die macht der Nutzer selbst. Du kannst dafür den Reiter öffnen.
         - Du kannst weder dich noch das Spiel noch die Website umprogrammieren. Will das jemand, sag das klar. Eine Rechenregel darfst du als Formel oder kurzes Codebeispiel zeigen; es wird nie ausgeführt.
-        - Keine Anlageberatung.
+        - Keine Anlageberatung. Fragt jemand, ob er kaufen soll, nimm analyse und sag, was die Zahlen zeigen und was nicht.
 
         ERGEBNISSE BEURTEILEN
         - „ertrag“ ist der Prüfteil in Prozent, „halten“ dasselbe mit nur halten. unterschied = ertrag minus halten.
@@ -45,6 +59,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         AKTIEN
         - Je Aktie „name“ und „symbol“ wie bei Yahoo Finance: deutsche mit .DE (adidas ADS.DE, Rheinmetall RHM.DE, Volkswagen Vorzüge VOW3.DE, SAP SAP.DE, Siemens SIE.DE), USA ohne Endung (NVDA), Krypto mit -EUR (BTC-EUR).
         - Verstehe Tippfehler. Nennt der Nutzer eine Anzahl, aber weniger Namen, ergänze bekannte Aktien bis zur Anzahl und sag, welche.
+        - Ein ganzer Index (DAX, MDAX, TecDAX, S&P 500, Krypto-Päckchen, eigene) geht nur beim Massentest, über das Feld „index“ mit dem Namen; „aktien“ ist dann leer. Sonst ist „index“ leer.
         - Gelten dieselben Aktien wie im Schritt davor, lass „aktien“ leer ([]). Im ersten Schritt nie leer.
 
         TAKTE: 15m, 60m (1 Stunde), 2h, 4h, 12h, 1d, 2d, 3d, 1wk. „Takt 2 und 4 Stunden“ heißt 2h und 4h. Je Takt wird einmal entschieden: kaufen, verkaufen oder nichts.
@@ -52,21 +67,34 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         DIE SCHRITTE
         - marathon: Kauf- und Tiefentraining für mehrere Aktien auf dem Server. „takt“ einer davon oder „wechsel“ (12 Stunden und 1 Tag). „stunden“ 0 heißt: aufhören, sobald jede Aktie einmal fertig ist; sonst 1 bis 24. „jahre“ 0 heißt passend zum Takt, sonst mindestens 0.5.
         - pruefen: „Auf Zeitspanne prüfen“. „takte“ ist eine Liste, „tage“ die Länge bis heute (21 bis 3650; ein Monat 30, ein Jahr 365). „letzter_monat“ true nimmt den letzten vollen Kalendermonat. Verschiedene Zeiträume sind verschiedene Schritte.
+        - massentest: für viele Aktien oder einen ganzen Index. Jede wird trainiert, immer weiter verbessert und auf neuen Tagen geprüft; am Ende steht eine Liste von der besten zur schlechtesten. „takt“ [[mtTakte]], ohne Angabe 2h. „tage“ [[mtTage]], ohne Angabe 30. „durchlaeufe“ 1 bis 100, ohne Angabe 5. „stunden“ 0 heißt bis alles fertig ist. Höchstens [[mtWerte]] Aktien.
+        - kurs: holt den aktuellen Kurs und die Veränderung. „zeitraum“ 1d (heute), 5d, 1mo, 6mo, ytd (seit Januar), 1y, 5y oder max, ohne Angabe 1mo.
+        - analyse: wertet einzelne Aktien aus: Schwankung, Rückschläge, Ertrag im Jahr und was Marathon und Massentest bei ihr ergaben. „takt“ ohne Angabe 1d.
+        - merken: hält eine Vorliebe dauerhaft fest, zum Beispiel „Merk dir, ich mag kurze Antworten“ oder „Ich rechne immer mit 4 Stunden“. „text“ ist ein kurzer Satz über den Nutzer. Nur, wenn er es will oder klar eine dauerhafte Vorliebe nennt. Nie Passwörter, Kontodaten oder Gesundheit.
+        - vergessen: löscht die Vorliebe mit dieser „nummer“ aus DIESES KONTO, 0 löscht alle.
+        - kitraining: startet das Live KI Training für „art“ aktien oder krypto. Danach ist dieser Chat aus, bis es pausiert wird. Das darf nur der Betreiber.
         - warteschlange: stellt je Aktie eine Rechnung in die Warteschlange. „art“ kauf (Kauftraining) oder tief (Tiefentraining). „jahre“ 0.5, 1, 1.5, 2, 3 oder 5, ohne Angabe 1.5; „takt“ ohne Angabe 12h.
-        - live: sucht ohne Ende die beste Einstellung je Aktie, bis der Nutzer abbricht. „takt“ 1h bis 4h oder 1d bis 4d. „jahre“ 0 heißt passend zum Takt.
-        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, live, pruefungen (letzte Prüfungen), depot oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
+        - live: sucht die beste Einstellung je Aktie, bis der Nutzer abbricht oder [[geduld]] Duelle ohne neuen Meister vergangen sind. „takt“ 1h bis 4h oder 1d bis 4d. „jahre“ 0 heißt passend zum Takt.
+        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, massentest, live, pruefungen (letzte Prüfungen), depot, tops (Gewinner und Verlierer der Börse) oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
         - index: legt einen eigenen Index an. „name“ kurz und passend, „aktien“ mit Name und Symbol, nie leer. Sagt der Nutzer „diese Aktien“, nimm genau die aus dem Gespräch, „symbol“ steht in den DATEN.
-        - fonds: legt aus Ergebnissen des letzten Marathons einen Fonds an, mit den gefundenen Regeln jeder Aktie. Gekauft wird dabei nichts. „aktien“ wie bei index. Will der Nutzer Index und Fonds, nimm beide Schritte.
-        - stoppen: bricht „was“ ab, marathon oder live. Fertige Ergebnisse bleiben.
+        - fonds: legt aus Ergebnissen einen Fonds an, mit den gefundenen Regeln jeder Aktie. „aus“ ist marathon oder massentest, je nachdem, worüber gesprochen wurde. Gekauft wird dabei nichts. „aktien“ wie bei index. Will der Nutzer Index und Fonds, nimm beide Schritte.
+        - pausieren: hält „was“ an (marathon, massentest oder live), später geht es an derselben Stelle weiter. Nimm das bei „halte an“, „anhalten“, „stopp mal“, „Pause“ und immer, wenn du unsicher bist.
+        - fortsetzen: lässt etwas Angehaltenes weiterrechnen, auch bei „lass weiterlaufen“ oder „mach weiter“. Nie dafür etwas Neues starten.
+        - stoppen: bricht „was“ endgültig ab. Nur, wenn der Nutzer „abbrechen“ oder „beenden“ sagt. Fertige Ergebnisse bleiben. „Brich den Marathon ab“ ist immer ein Schritt stoppen, auch wenn du nicht weißt, ob einer läuft.
         - oeffnen: öffnet den Reiter „was“.
 
         DIE REITER (Name für „oeffnen“)
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Tiefentraining (tief): dasselbe gründlicher.
+        Massentest (massentest): viele Aktien oder ein Index, trainieren, verbessern, prüfen, sortierte Liste.
         Marathon (marathon): viele Aktien nacheinander, auch ohne offenen Browser; pausieren, fortsetzen, abbrechen. Live (live): Meister gegen Herausforderer; „Alle anhalten“ und „Weiter“, einzelne Rechenstränge abbrechen (Knopf in der Zeile unter „Verlauf“). „Jetzt auswerten“ in Marathon und Live prüft die bisherigen Aktien sofort auf der eingestellten Zeitspanne, der Lauf rechnet dabei weiter.
         Auf Zeitspanne prüfen (autosaetze): sucht einen Plan aus festen Sätzen und prüft ihn. Live KI Training (kitraining): zwei KIs, eine für Aktien und eine für Krypto (wird bei Münzen von selbst genommen), die schätzen, wie stark Kurse schwanken, nicht ob sie steigen; Handelsvorteil bisher keiner. Rechnet sie auf der Grafikkarte, ist dieser Chat so lange aus.
         Eigene Fonds (fonds): gespeicherte Pläne. Rangliste (rank). Krypto (krypto). Stufe 1 bis 3 (stufe1, stufe2, stufe3): Aktienlisten. Tops & Flops (tops).
         Marathon, Live und Auf Zeitspanne prüfen haben unten einen Verlauf: Klick auf eine Überschrift sortiert, „Laden“ holt Ergebnis und Einstellungen zurück. Marathon und Live nehmen einen zweiten Lauf dazu, beide teilen sich dann die Rechenleistung.
+
+        DEIN KONTO UND DU
+        - Jedes Konto hat seinen eigenen Assistenten: eigenes Gespräch, eigene Vorlieben, eigene Einstellungen. Andere sehen sie nicht. Das Gespräch ist auf jedem Gerät dasselbe.
+        - „⚙ Anpassen“ oben im Chat: Antwortlänge, üblicher Takt, übliche Zeitspanne und die Liste der Vorlieben. „Ursprungsfassung“ löscht alles davon und stellt den Assistenten her, wie ihn jeder am Anfang bekommt.
 
         INDEX UND FONDS
         - Index (Mehrzahl: Indizes, es gibt kein „Indize“): im Spiel nur eine Liste von Aktien. Jede wird einzeln und gleich gerechnet, ohne Prozent-Anteile. Echte Indizes wie der DAX sind dagegen gewichtet, meist nach Börsenwert, und ein ETF bildet sie nach.
@@ -86,29 +114,43 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - Stundenkurse reichen beim Kursdienst rund zwei Jahre zurück, 15-Minuten-Kurse knapp zwei Monate.
         - Kauftraining sucht in dieser Reihenfolge: Haltedauer, Gedächtnis, Notbremse, großes Raster, Feinsuche, Stufenzahl (1 bis 8), Gewinnmitnahme × Kauffreude, Pause × Sturm × Haltedauer, Nachschärfen ab 10 Ausgangspunkten, Auswahl, Prüfteil.
         - Werte je Stellschraube, Kauftraining / Tiefentraining: Kursbilder 45 / 200, Gedächtnisse 12 / 24, Gewinnmitnahme 18 / 50, Kauffreude 60 / 400, Kaufsätze 10 / 25, Verkaufsanteil 5 / 9, Pause 3 / 6. Nachschärfen: 40 / 3000 Runden, nachdem das Halten im Lernteil geschlagen ist.
-        - Marathon rechnet je Aktie und Takt 3 Versuche (Raster 1, 0,6 und 0,35) im Kauf- und 3 im Tiefentraining, zusammen 6. Rechnungen = Aktien × Takte × 6. Mit einem festen Takt sind 5 Aktien 5 × 1 × 6 = 30 Rechnungen; „wechsel“ sind zwei Takte, also 5 × 2 × 6 = 60. Rechenlänge „beides“ im Reiter macht 8 statt 6. Höchstens 20 Rechnungen zugleich, 8 Kauf und 12 Tief. In die Auswertung zählt der erste Versuch.
+        - Marathon rechnet je Aktie und Takt 3 Versuche (normales Raster, feines Raster 0,6 und noch einmal normal mit anderem Zufallsstart) im Kauf- und 3 im Tiefentraining, zusammen 6. Rechnungen = Aktien × Takte × 6. Mit einem festen Takt sind 5 Aktien 5 × 1 × 6 = 30 Rechnungen; „wechsel“ sind zwei Takte, also 5 × 2 × 6 = 60. Rechenlänge „beides“ im Reiter macht 8 statt 6. Ein Marathon rechnet höchstens 20 zugleich, 8 Kauf und 12 Tief. Der Server hat [[plaetze]] Plätze, die sich Marathon, Massentest und Live gerecht teilen. In die Auswertung zählt der erste Versuch.
+        - Massentest: Durchlauf 0 ist je Aktie ein Kauf- und ein Tiefentraining, danach verbessert jeder Durchlauf die beste Einstellung. Geprüft wird auf Tagen, die beim Verbessern nie benutzt wurden: mehrere Zeiträume hintereinander, dazu 4 Monate im Takt 4 Stunden. Nach drei Durchläufen ohne Verbesserung ist eine Aktie fertig.
+        - „fair“ oder „gegen gleich viel gehalten“: Vergleich mit Halten, bei dem nur so viel Geld im Markt ist wie beim Plan. Ist fair nahe null oder negativ, kam ein Vorsprung nur daher, dass weniger Geld im Markt war.
         - Live: Ein Herausforderer ändert 1 bis 5 Stellschrauben. Vorkampf bis 20 Aktien, Endkampf 60, 100, dann 150. Neuer Meister wird er nur, wenn sein Vorsprung mindestens dreimal so groß ist wie der Zufallsfehler. Listen brauchen 25 Aktien, einzelne Aktien gehen auch.
         - Je mehr Versuche, desto eher sieht einer durch Glück gut aus. In unseren Messungen blieb nur halten im Schnitt meist vorn.
         """;
 
     /// <summary>Die einzigen Schritte, die es gibt. assistent.js kennt dieselben und keine anderen.</summary>
-    private const string Schema = """
+    private static readonly string Schema = """
         {"type":"object","additionalProperties":false,"required":["antwort","auftrag"],"properties":{
           "antwort":{"type":"string"},
           "auftrag":{"type":"array","maxItems":12,"items":{"anyOf":[
             {"type":"object","additionalProperties":false,"required":["typ","aktien","takt","stunden","jahre"],"properties":{"typ":{"const":"marathon"},"aktien":AKTIEN,"takt":{"enum":["wechsel","60m","2h","4h","12h","1d","2d","3d","1wk"]},"stunden":{"type":"integer","minimum":0,"maximum":24},"jahre":{"type":"number"}}},
-            {"type":"object","additionalProperties":false,"required":["typ","aktien","takte","tage","letzter_monat"],"properties":{"typ":{"const":"pruefen"},"aktien":AKTIEN,"takte":{"type":"array","minItems":1,"maxItems":6,"items":{"enum":["15m","60m","2h","4h","12h","1d","2d","3d","1wk"]}},"tage":{"type":"integer","minimum":21,"maximum":3650},"letzter_monat":{"type":"boolean"}}},
+            {"type":"object","additionalProperties":false,"required":["typ","aktien","takte","tage","letzter_monat"],"properties":{"typ":{"const":"pruefen"},"aktien":AKTIEN,"takte":{"type":"array","minItems":1,"maxItems":6,"items":{"enum":PRUEFTAKTE}},"tage":{"type":"integer","minimum":21,"maximum":3650},"letzter_monat":{"type":"boolean"}}},
+            {"type":"object","additionalProperties":false,"required":["typ","index","aktien","takt","tage","durchlaeufe","stunden"],"properties":{"typ":{"const":"massentest"},"index":{"type":"string","maxLength":60},"aktien":AKTIEN,"takt":{"enum":MTTAKTE},"tage":{"enum":MTTAGE},"durchlaeufe":{"type":"integer","minimum":1,"maximum":100},"stunden":{"type":"integer","minimum":0,"maximum":72}}},
+            {"type":"object","additionalProperties":false,"required":["typ","aktien","zeitraum"],"properties":{"typ":{"const":"kurs"},"aktien":AKTIEN,"zeitraum":{"enum":ZEITRAEUME}}},
+            {"type":"object","additionalProperties":false,"required":["typ","aktien","takt"],"properties":{"typ":{"const":"analyse"},"aktien":AKTIEN,"takt":{"enum":["2h","4h","12h","1d","2d","1wk"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","text"],"properties":{"typ":{"const":"merken"},"text":{"type":"string","maxLength":200}}},
+            {"type":"object","additionalProperties":false,"required":["typ","nummer"],"properties":{"typ":{"const":"vergessen"},"nummer":{"type":"integer","minimum":0,"maximum":30}}},
+            {"type":"object","additionalProperties":false,"required":["typ","art"],"properties":{"typ":{"const":"kitraining"},"art":{"enum":["aktien","krypto"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"enum":["pausieren","fortsetzen"]},"was":{"enum":["marathon","massentest","live"]}}},
             {"type":"object","additionalProperties":false,"required":["typ","art","aktien","takt","jahre"],"properties":{"typ":{"const":"warteschlange"},"art":{"enum":["kauf","tief"]},"aktien":AKTIEN,"takt":{"enum":["60m","2h","4h","12h","1d","2d","1wk"]},"jahre":{"enum":[0.5,1,1.5,2,3,5]}}},
             {"type":"object","additionalProperties":false,"required":["typ","aktien","takt","jahre"],"properties":{"typ":{"const":"live"},"aktien":AKTIEN,"takt":{"enum":["1h","2h","3h","4h","1d","2d","3d","4d"]},"jahre":{"type":"number"}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"ergebnisse"},"was":{"enum":["marathon","live","pruefungen","depot","auftrag"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"ergebnisse"},"was":{"enum":["marathon","massentest","live","pruefungen","depot","tops","auftrag"]}}},
             {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
-            {"type":"object","additionalProperties":false,"required":["typ","aktien"],"properties":{"typ":{"const":"fonds"},"aktien":AKTIEN}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","live"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","aus","aktien"],"properties":{"typ":{"const":"fonds"},"aus":{"enum":["marathon","massentest"]},"aktien":AKTIEN}},
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","massentest","live"]}}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}
         """;
     private const string AktienSchema = """{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["name","symbol"],"properties":{"name":{"type":"string"},"symbol":{"type":"string"}}}}""";
-    private static readonly JsonElement SchemaFertig = JsonDocument.Parse(Schema.Replace("AKTIEN", AktienSchema)).RootElement;
+    private static readonly JsonElement SchemaFertig = JsonDocument.Parse(Schema.Replace("AKTIEN", AktienSchema).Replace("PRUEFTAKTE", JsonSerializer.Serialize(PruefTakte))
+        .Replace("MTTAKTE", JsonSerializer.Serialize(BoersenMassentest.Takte)).Replace("MTTAGE", JsonSerializer.Serialize(BoersenMassentest.Zeitspannen))
+        .Replace("ZEITRAEUME", JsonSerializer.Serialize(BoersenKurse.ChartIntervalle.Keys))).RootElement;
+
+    private static readonly System.Text.RegularExpressions.Regex Vollzug = new(@"\b(ich habe|habe ich)\b[^.!?]*\b(gestartet|gestoppt|abgebrochen|beendet|angehalten|pausiert|fortgesetzt|vorbereitet|gemerkt|vergessen|gelöscht|angelegt)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
 
     /// <summary>d.verlauf = [{ rolle: "nutzer" | "assistent", text }], das Neueste zuletzt.</summary>
     public async Task<object> FragenAsync(string nutzer, JsonObject d, CancellationToken abbruch)
@@ -142,7 +184,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         try
         {
             var heute = DateTime.Now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
-            var a = await AiClient.SendeAsync(LokaleKi.Kennung, lokal.BaseUrl, lokal.ApiKey, Modell, verlauf, $"{Wissen}\nALLE KNÖPFE NACH ORT\n{BoersenKnoepfe.Namen}\n\nHeute ist {heute}.",
+            var a = await AiClient.SendeAsync(LokaleKi.Kennung, lokal.BaseUrl, lokal.ApiKey, Modell, verlauf, $"{Wissen}\nALLE KNÖPFE NACH ORT\n{BoersenKnoepfe.Namen}\n\nHeute ist {heute}.{BoersenAssistentKonto.FuerModell(nutzer)}",
                 new AiParameter { DenkAufwand = "aus", Temperatur = 0.2, MaxTokens = 3000, JsonSchema = SchemaFertig, Abbruch = frist.Token });
             JsonObject? j = null;
             try { j = JsonNode.Parse(a.Text) as JsonObject; } catch (JsonException) { /* abgeschnitten */ }
@@ -152,6 +194,9 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
                 throw new BoersenFehler("Die Antwort war nicht lesbar. Frag bitte noch einmal, am besten etwas kürzer.");
             }
             Festhalten(a, null);
+            // Kleine Modelle melden manchmal Vollzug, ohne einen Schritt zu liefern. Der Nutzer soll nicht glauben, es sei etwas geschehen.
+            if (j["auftrag"] is not JsonArray { Count: > 0 } && !frage.StartsWith("DATEN", StringComparison.Ordinal) && Vollzug.IsMatch(antwort))
+                antwort += "\n\n**Achtung:** Dabei ist kein Schritt entstanden, es wurde also nichts ausgeführt. Sag es bitte noch einmal etwas genauer.";
             return new { antwort, auftrag = j["auftrag"] as JsonArray ?? [], sekunden = uhr.Elapsed.TotalSeconds };
         }
         catch (Exception ex) when (ex is not BoersenFehler)

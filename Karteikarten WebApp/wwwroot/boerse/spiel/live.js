@@ -7,7 +7,7 @@
   const klasse = x => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
   const dauer = s => { s = Math.max(0, Math.round(s)); return s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`; };
   let st = null, uhr = null, offen = false, holt = false, indizes = [];
-  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', name: '', zeit: '', von: '', bis: '', monate: '18' };
+  const wahl = { liste: 'alle', takt: 'wechsel', instanzen: '20', geduld: '40', name: '', zeit: '', von: '', bis: '', monate: '18' };
   /// Ein Ergebnis aus dem Verlauf gilt nur für die Aktie, von der es stammt.
   const aktienZahl = () => (istAktie() ? wahl.liste.slice(6).split(',').length : 0);
   const ergebnis = () => (kann('liveergebnis') && wahl.ergebnis?.liste === wahl.liste ? wahl.ergebnis : null);
@@ -119,7 +119,8 @@
         ${kann('livezeit') ? feld('zeit', 'Zeitspanne', zeitWahl()) : ''}
         ${kann('livezeit') && wahl.zeit === 'genau' ? `<label class="field"><span>Von</span><input type="date" data-li-tag="von" value="${esc(wahl.von)}"></label><label class="field"><span>Bis</span><input type="date" data-li-tag="bis" value="${esc(wahl.bis)}"></label>` : ''}
         ${kann('livezeit') && wahl.zeit === 'monate' ? `<label class="field"><span>Monate (${monateGrenzen().join(' bis ')})</span><input type="number" step="1" min="${monateGrenzen()[0]}" max="${monateGrenzen()[1]}" data-li-tag="monate" value="${esc(wahl.monate)}"></label>` : ''}
-        ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}</div>
+        ${feld('instanzen', 'Instanzen', [['20', 'Voll: 20'], ['10', 'Halb: 10'], ['4', 'Wenig: 4']])}
+        ${feld('geduld', 'Von selbst aufhören', [['40', 'Ja, nach 40 Duellen ohne neuen Meister'], ['0', 'Nein, bis ich beende']])}</div>
       ${kann('livezeit') ? `<p class="muted">${istAktie() ? (abschnitt() ? `Diese Zeitspanne wird in rund 16 Abschnitte von je ${abschnitt()} Tagen geteilt, jeder wird einzeln geprüft. Gelernt wird jeweils im Jahr davor${wahl.takt.endsWith('h') ? ', soweit die Stundenkurse reichen' : ''}. Die neuesten ${abschnitt()} Tage bleiben zur Kontrolle.${abschnitt() < 60 ? ' <b>In so kurzen Abschnitten wird selten gehandelt.</b> Ein klarer Sieger ist dann unwahrscheinlich, verlässlicher sind 5 Jahre und mehr.' : ''}` : 'In dieser Zeitspanne liegen die geprüften Halbjahre. Gelernt wird jeweils im Jahr davor.')
         : wahl.zeit ? 'Alle Aktien werden genau in dieser Zeitspanne verglichen: zwei Drittel zum Lernen, das letzte Drittel zählt. Eine einzige Zeitspanne heißt aber auch, der Meister passt vielleicht nur zu ihr.'
         : 'Bei Tageskursen wechseln die Abschnitte: Sie enden heute oder bis zu drei Jahre früher. So gewinnt nicht, was nur zur letzten Zeit passt.'}
@@ -170,9 +171,11 @@
       <div class="cards ma-karten">
         <div class="card"><div class="l">Abstand zum Halten</div><div class="v ${klasse(m.mittel)}">${m.zahl ? proz(m.mittel) : '–'}</div><div class="s muted">${m.zahl > 1 ? `± ${nf(1, 1).format(2 * m.fehler)}, ` : ''}${nf(0).format(m.zahl)} Rechnungen</div></div>
         <div class="card"><div class="l">Besser als Halten</div><div class="v">${m.zahl ? `${nf(0).format(m.besser)} %` : '–'}</div></div>
+        ${a.fairZahl ? `<div class="card"><div class="l">Gegen gleich viel gehalten</div><div class="v ${klasse(a.fair)}">${proz(a.fair)}</div><div class="s muted">Halten mit gleich viel Geld im Markt, ${nf(0).format(a.fairZahl)} Rechnungen</div></div>` : ''}
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
         <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
       ${k ? `<p><b>Kontrolle ${a.abschnittTage ? `in den neuesten ${a.abschnittTage} Tagen` : 'im neuesten Halbjahr'}</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
+      ${a.ohneTitel >= 40 ? `<p><b>Hier ist wohl nichts mehr zu holen:</b> Die letzten ${nf(0).format(a.ohneTitel)} Herausforderer haben den Meister nicht geschlagen. Du kannst Live beenden und die Leistung woanders nutzen.</p>` : ''}
       ${d ? `<h3>Herausforderer Nr. ${nf(0).format(d.nr)} · ${d.endkampf ? 'Endkampf' : 'Vorkampf'}</h3>${d.buendel ? '<p class="muted">Er trägt auf einmal alles, was in den bisherigen Duellen über alle Listen hinweg vorn lag.</p>' : ''}${a.wartend ? `<p class="muted">Danach ${a.wartend === 1 ? 'kommt noch 1 übernommenes Ergebnis' : `kommen noch ${nf(0).format(a.wartend)} übernommene Ergebnisse`} dran.</p>` : ''}
         ${strang(d.gegner, 'Herausforderer')}
         <p>${d.paare} von ${d.ziel} Rechnungen · Vorsprung <b class="${klasse(d.vorsprung)}">${d.paare ? proz(d.vorsprung) : '–'}</b>${d.fehler ? ` <span class="muted">± ${nf(1, 1).format(2 * d.fehler)}</span>` : ''}</p>
@@ -356,7 +359,7 @@
       window.liveWie(l);
       toast('Übernommen', `${l.listenName}: Aktien, Takt, Zeitspanne und Instanzen. Handel und Raster sucht der Live-Modus selbst.`, 'ok');
     });
-    const starten = async mehr => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { ...mehr, zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, ...(ergebnis() ? { ergebnisse: [].concat(ergebnis().werte) } : {}), ...(istAktie() && wahl.namen ? { namen: wahl.namen } : {}) }); wahl.ergebnis = null; merken(); };
+    const starten = async mehr => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { ...mehr, zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, geduld: +wahl.geduld, ...(ergebnis() ? { ergebnisse: [].concat(ergebnis().werte) } : {}), ...(istAktie() && wahl.namen ? { namen: wahl.namen } : {}) }); wahl.ergebnis = null; merken(); };
     tun('liStart', () => starten({}));
     tun('liDazu', async () => {
       await starten({ dazu: 1 });

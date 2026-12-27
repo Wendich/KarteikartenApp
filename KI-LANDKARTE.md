@@ -1153,7 +1153,10 @@ deployen, dann mergen.
   Neue Schritte in `Schema`, `Wissen` und `SCHRITTE` zugleich eintragen. **Ändert sich ein Reiter, Takt, Raster oder eine Rechenregel, gehört das auch in `Wissen`.**
   **Alle Knöpfe** mit Ort und Beschreibung stehen in `BoersenKnoepfe.cs`: Wer einen Knopf hinzufügt, umbenennt oder entfernt, ändert dort die Zeile. Alle Namen gehen immer mit,
   Beschreibungen nur passend zur Frage (`Passend`), weil das Modell nur rund 200 Tokens je Sekunde liest.
-  Der Auftrag liegt in `localStorage` (`bh-assistent-auftrag`) und geht nach dem Neuladen weiter. Zahlen rechnet `kurzfassung()` aus, das Modell formuliert nur.
+  **Je Konto** (`BoersenAssistentKonto.cs`, Route `/assistent/konto`): Gespräch, Vorlieben (Schritte `merken`/`vergessen`) und Einstellungen („⚙ Anpassen“) liegen je Konto in
+  `~/.local/share/blueprinthub/boersen-assistent/<Prüfsumme des Namens>.json` und verschwinden mit dem Konto. Die **Ursprungsfassung** ist `Vorlage` in `BoersenAssistent.cs`, für alle gleich;
+  gespeichert werden nur Abweichungen. Grenzen und Takte in `[[…]]` und im `Schema` kommen aus dem Programm. Schritte mit `sofort` (Kurs, Analyse, Ergebnisse, Merken) laufen ohne Klick und auch neben einem Auftrag.
+  Der Auftrag liegt in `localStorage` (`bh-assistent-auftrag-<Konto>`) und geht nach dem Neuladen weiter. Zahlen rechnet `kurzfassung()` aus, das Modell formuliert nur.
   Modell: das Standardmodell, anders über `Boersenassistent:Modell`. Bei einem Trainingslauf auf der Grafikkarte antwortet der Chat nicht.
 - **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
   kann (iPhone), legt sich der Rahmen über die ganze Webseite. Klasse `vollbild` an `<html>` hebt die Breitengrenze auf.
@@ -1175,7 +1178,7 @@ deployen, dann mergen.
   Seit dem Abend des 27.12.2026 besteht eine Prüfung aus `Teile` aufeinanderfolgenden Zeiträumen (Vorgabe 6 mal 30 Tage), jeder eine eigene Rechnung (`Pruefplan`), dazu Nummer `Teile` = die letzten 4 Monate am Stück im 4-Stunden-Takt (`MitVier`). Alle Versuche enden `PruefTage` vorher, das deckt beides ab.
   `Geduld`: nach so vielen Durchläufen ohne Verbesserung ist eine Aktie fertig. `Fair` = Abstand zu „gleich viel Geld im Markt, aber gehalten“ (`gleichViel` in `BoersenSpielTraining.cs`), auch bei beiden Trainern und im Marathon.
   Je Lauf eine Datei in `~/.local/share/blueprinthub/massentest`. Jeder Lauf steht auch im Verlauf von „Auf Zeitspanne prüfen“ (`laufVerlauf.nachtragen`, Kennung `mt-…`).
-- **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen und nach
+- **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen oder bis `Geduld` (40) Duelle je Aktie und Takt keinen neuen Meister brachten, und nach
   einem Neustart weiter. Eine Arena je Nutzer, Takt, Aktienliste und Zeitspanne (`ZeitLesen`: leer, „3“ Jahre oder „von_bis“; `/live/alsfonds` rechnet eine Aktie mit dem Meister als Fonds) (jeder Index ab 25 Aktien hat
   einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Verlauf (letzte 1000 Vergleiche je Arena) sortiert der Server: `/live/stand?ordnung=&wer=&positiv=`; Übergabe an „Auf Zeitspanne prüfen“ mit genauem Endtag. Ein Herausforderer ändert 1–2 Stellschrauben
   Den nächsten Herausforderer schlägt `BoersenMeister.Vorschlagen` vor (rechnet alle Duelle zusammen, ändert 1 bis 5 Schrauben, meidet Ähnliches). `/live/pruefen` rechnet den Meister auf einer
