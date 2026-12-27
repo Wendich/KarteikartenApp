@@ -1342,6 +1342,25 @@
     finally { knopf.disabled = false; }
   }
 
+  /// Für den Assistenten: je Aktie einen Eintrag, alles andere wie im Formular eingestellt. „marke“ findet die Einträge später wieder.
+  window.trAnstellen = {
+    bereit: () => { if (S?.koennen) aufbauen(); return !!schlange; },
+    dazu(papiere, { takt, jahre, marke }) {
+      const vorher = [T.papiere, T.takt, T.jahre];
+      let drin = 0;
+      try {
+        for (const p of papiere) {
+          [T.papiere, T.takt, T.jahre] = [[p], takt, jahre];
+          const q = anfrage(false);
+          if (kann('seeds')) q.body.seed = seedWert() || String(1 + Math.floor(Math.random() * 900000));
+          if (schlange.dazu({ name: p.name, anfrage: q, marke, text: `Training, Takt ${(TAKTE.find(x => x[0] === takt) || [])[1] || taktName(takt)}, ${nf(0, 1).format(jahre)} Jahre, vom Assistenten` }, true) === false) break;
+          drin++;
+        }
+      } finally { [T.papiere, T.takt, T.jahre] = vorher; }
+      return drin;
+    },
+  };
+
   /// true, wenn alles in der Schlange steht. „still“ lässt die Einzelmeldungen weg.
   function anstellen(auto, still = false) {
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return false; }

@@ -54,6 +54,7 @@ builder.Services.AddHostedService<Karteikarten_WebApp.Services.NachrichtenWaerme
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenSpiel>();
 // Firmentexte im Börsenspiel: Profil, Lage und Zeitleiste je Wertpapier (lokales Sprachmodell).
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenFirma>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenAssistent>();
 builder.Services.AddHostedService<Karteikarten_WebApp.Services.Boerse.BoersenMotor>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMeister>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMeister>());
@@ -1698,6 +1699,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
         BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTief.Rechnen(s, n, "korbautomatik", await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
+    // Der Chat im Spiel: macht aus einem Satz eine Liste von Schritten, die erst die Seite nach einem Klick ausführt (Services/Boerse/BoersenAssistent.cs)
+    boerse.MapPost("/assistent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenAssistent a) =>
+        BoerseAusfuehren(c, async n => await a.FragenAsync(n, await BoerseDaten(c), c.RequestAborted)));
     // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).
     // Lesen darf jeder Spieler; auffrischen nur, wer für das eigene Sprachmodell freigeschaltet ist.
     boerse.MapGet("/firma", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenFirma f) =>

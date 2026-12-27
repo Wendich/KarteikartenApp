@@ -34,6 +34,7 @@ public sealed class Modellmitschrift : IDisposable
     public const string DienstNotiz = "Notiz-KI";
     public const string DienstEinfacheSprache = "Einfache Sprache";
     public const string DienstBoerse = "Börse: Firmentafel";
+    public const string DienstBoersenassistent = "Börse: Assistent";
 
     private readonly Channel<Modellnutzung> _warteschlange =
         Channel.CreateBounded<Modellnutzung>(new BoundedChannelOptions(2000)

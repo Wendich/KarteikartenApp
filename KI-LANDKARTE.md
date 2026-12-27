@@ -1147,6 +1147,12 @@ deployen, dann mergen.
 - **Warteschlange** (`warteschlange.js`) für Kauftraining und Tiefentraining: nur im Browser-Tab, je Training eine
   eigene; Einträge in `sessionStorage`, ganze Ergebnisse nur im Arbeitsspeicher. Beide Trainings bauen ihre Anfrage in
   `anfrage()`, damit Knopf und Schlange dasselbe schicken.
+- **Assistent** im Börsenspiel (`Services/Boerse/BoersenAssistent.cs`, `assistent.js`, Können `assistent`, Route `/assistent`): Chat, der das Spiel erklärt, Aufträge
+  zusammenstellt und Ergebnisse zusammenfasst. Das eigene Sprachmodell füllt nur ein festes Formular aus (`Schema` → `AiParameter.JsonSchema`), ausgeführt wird im Browser,
+  und zwar nur, was in `SCHRITTE` steht. **Absicht des Nutzers: Es darf sich nicht selbst umprogrammieren.** Kein Schritt führt Code aus, ändert Einstellungen oder bewegt Geld.
+  Neue Schritte in `Schema`, `Wissen` und `SCHRITTE` zugleich eintragen. **Ändert sich ein Reiter, Takt, Raster oder eine Rechenregel, gehört das auch in `Wissen`.**
+  Der Auftrag liegt in `localStorage` (`bh-assistent-auftrag`) und geht nach dem Neuladen weiter. Zahlen rechnet `kurzfassung()` aus, das Modell formuliert nur.
+  Modell: das Standardmodell, anders über `Boersenassistent:Modell`. Bei einem Trainingslauf auf der Grafikkarte antwortet der Chat nicht.
 - **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
   kann (iPhone), legt sich der Rahmen über die ganze Webseite. Klasse `vollbild` an `<html>` hebt die Breitengrenze auf.
 - **Tiefentraining** (Können `tiefkauf`, Reiter `#v-tief`): **dieselbe Rechnung wie das Kauftraining, nur gründlicher** – kein

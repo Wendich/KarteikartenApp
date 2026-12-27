@@ -1,0 +1,393 @@
+'use strict';
+/* Börsenspiel – der Assistent: ein Chat, der das Spiel erklärt, Aufträge zusammenstellt und Ergebnisse zusammenfasst (Können „assistent“).
+
+   Das Sprachmodell (Services/Boerse/BoersenAssistent.cs) liefert nur Text und eine Liste von Schritten aus einem festen Formular. Was ein Schritt
+   tut, steht allein hier in SCHRITTE: Es gibt keinen, der Code ausführt, Einstellungen ändert, etwas löscht oder Geld bewegt. Alles, was rechnet
+   oder abbricht, startet erst nach einem Klick. Lesen und Reiter öffnen geht sofort.
+
+   Ein Auftrag läuft Schritt für Schritt in diesem Browser und liegt in localStorage: Nach dem Neuladen geht er weiter, auch in einem anderen Tab.
+   Der Marathon selbst rechnet auf dem Server und braucht die Seite nicht. Die Zahlen kommen immer aus den Antworten des Servers, nie vom Modell. */
+(() => {
+  if (TIEF) return;
+  const CHAT = 'bh-assistent-chat', PLAN = 'bh-assistent-auftrag', ALLE_VERSUCHE = 3, ZEILEN = 14;
+  const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } };
+  const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Nicht gespeichert', 'Der Browser hat keinen Platz mehr.', 'err'); } };
+  const schlaf = s => new Promise(f => setTimeout(f, s * 1000));
+  const allein = (n, f) => (navigator.locks ? navigator.locks.request(n, { ifAvailable: true }, s => (s ? f() : null)) : f());
+  const p1 = x => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
+  const proz = x => `${x > 0 ? '+' : ''}${nf(1, 1).format(x)} %`;
+  const klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : 'muted');
+  const TAKT = { wechsel: '12 Stunden und 1 Tag im Wechsel', '15m': '15 Minuten', '60m': '1 Stunde', '12h': '12 Stunden', '1d': '1 Tag', '1wk': '1 Woche' };
+  const taktText = t => TAKT[t] || t.replace(/^(\d+)h$/, (_, n) => `${n} Stunde${n === '1' ? '' : 'n'}`).replace(/^(\d+)d$/, '$1 Tage');
+  const namen = s => (s.aktien || []).map(a => a.name).join(', ');
+
+  let chat = lesen(CHAT, []), offen = false, denkt = 0, rechnetHier = false;
+  const plan = () => lesen(PLAN, null);
+  const chatSichern = () => { chat = chat.slice(-60); schreiben(CHAT, chat); };
+  const sagen = n => { chat.push({ ts: Date.now(), ...n }); chatSichern(); zeichnen(); };
+
+  /* ───────── Zeiträume ───────── */
+  const tag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const vor = (d, n) => { const x = new Date(d); x.setDate(x.getDate() - n); return x; };
+  function zeitraum(s) {
+    const h = new Date();
+    if (s.letzter_monat) return { von: new Date(h.getFullYear(), h.getMonth() - 1, 1), bis: new Date(h.getFullYear(), h.getMonth(), 0) };
+    return { von: vor(h, Math.min(3650, Math.max(22, s.tage))), bis: h };
+  }
+  const datum = d => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const spanne = z => `${datum(z.von)} bis ${datum(z.bis)}`;
+
+  /* ───────── Aktien prüfen: Das Modell kann ein Kürzel falsch im Kopf haben ───────── */
+  const gesehen = new Map();
+  async function aktieSuchen(a) {
+    const suchen = async q => (gesehen.has(q) ? gesehen.get(q) : (gesehen.set(q, await api.get('/api/search?q=' + encodeURIComponent(q))), gesehen.get(q)));
+    const gleich = (l, s) => l.find(x => x.symbol.toUpperCase() === s.toUpperCase());
+    let t = gleich(await suchen(a.symbol), a.symbol);
+    if (!t) { const l = await suchen(a.name); t = l.find(x => x.symbol.endsWith('.DE')) || l[0]; }
+    return t ? { symbol: t.symbol, name: t.name || a.name } : null;
+  }
+  async function pruefeAktien(schritte) {
+    const fehlt = new Set();
+    let davor = [];
+    for (const s of schritte) if (Array.isArray(s.aktien)) {
+      if (!s.aktien.length) s.aktien = davor;
+      else {
+        const gut = [];
+        for (const a of s.aktien) {
+          let t;
+          try { t = await aktieSuchen(a); } catch { t = a; }   // Kursdienst weg: Die Rechnung selbst meldet dann, wenn etwas nicht stimmt
+          if (!t) fehlt.add(a.name); else if (!gut.some(x => x.symbol === t.symbol)) gut.push(t);
+        }
+        s.aktien = gut;
+      }
+      davor = s.aktien;
+    }
+    return { schritte: schritte.filter(s => !Array.isArray(s.aktien) || s.aktien.length), fehlt: [...fehlt] };
+  }
+
+  /* ───────── Die Schritte ─────────
+     text: eine Zeile für die Liste. rechnungen: wie viele Läufe das sind. tun(s, h): führt aus und gibt { text, zeilen?, notiz? } zurück.
+     h.stand(text) zeigt den Fortschritt, h.merken() sichert den Auftrag, h.aus() sagt, ob abgebrochen wurde. */
+  const aktiveVon = async was => window.laufVerlauf.laufende(await api.get(`/api/${was}/stand`));
+  /// Je Aktie, Training und Takt genau ein Ergebnis, und zwar das erste: Das beste zu nehmen hieße, Glück mitzuzählen.
+  const ersteVersuche = b => [...new Map(b.map(x => [x.erste, ...x.weitere].find(y => y.versuch === 'normal')).filter(x => x && !x.fehler)
+    .sort((x, y) => y.ts - x.ts).map(x => [`${x.symbol}|${x.tief}|${x.taktName}`, x])).values()]
+    .map(x => ({ symbol: x.symbol, aktie: x.name, info: `${x.tief ? 'Tief' : 'Kauf'}, ${x.taktName}`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
+  /// Kauf- und Tiefentraining, je Takt drei Versuche; „wechsel“ sind zwei Takte
+  const marathonZahl = s => s.aktien.length * 2 * ALLE_VERSUCHE * (s.takt === 'wechsel' ? 2 : 1);
+  const GRUNDSTOCK = l => (l?.grundstock > 0 ? `Im Marathon werden ${nf(0).format(l.grundstock)} % des Geldes gleich am Anfang gekauft und gehalten (Grundstock), nur der Rest wird gehandelt.` : '');
+  const SCHRITTE = {
+    marathon: {
+      text: s => `Marathon mit ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}, Takt ${taktText(s.takt)}, ${s.stunden > 0 ? `${s.stunden} Stunden lang` : 'bis jede einmal fertig ist'}`,
+      rechnungen: s => (s.stunden > 0 ? `mindestens ${nf(0).format(marathonZahl(s))} Rechnungen, danach geht es bis zum Zeitende von vorn los` : `${nf(0).format(marathonZahl(s))} Rechnungen`),
+      async tun(s, h) {
+        if (!s.lauf) {
+          for (;;) {
+            const st = await api.get('/api/marathon/stand'), an = window.laufVerlauf.laufende(st);
+            if (h.aus()) return {};
+            if (!st.fremd && (an.length === 0 || (an.length === 1 && kann('zweiterlauf')))) {
+              const da = (await api.get('/api/indizes/eigene')).eigene.find(i => i.name === 'Assistent');
+              // Dieselbe Liste wird wiederverwendet; ein laufender Marathon behält seine alten Aktien (BoersenIndizes.IndexSpeichern).
+              const { id } = await api.post('/api/indizes/speichern', { ...(da ? { id: da.id } : {}), name: 'Assistent', werte: s.aktien.map(a => [a.symbol, a.name]) });
+              await api.post('/api/marathon/starten', { stunden: s.stunden || 24, liste: id, kauf: 8, tief: 12, grundstock: 50, takt: s.takt, jahre: s.jahre > 0 ? Math.max(0.5, s.jahre) : 0, laenge: 'kurz', quote: 5, duelle: 0, kiMix: 0, ...(an.length ? { dazu: 1 } : {}) });
+              s.lauf = Math.max(...window.laufVerlauf.laufende(await api.get('/api/marathon/stand')).map(l => l.beginn));
+              s.seit = Date.now();
+              h.merken();
+              break;
+            }
+            h.stand(st.fremd ? 'wartet: Ein anderer Spieler rechnet gerade' : 'wartet: Es laufen schon Marathons');
+            await schlaf(30);
+          }
+        }
+        const soll = marathonZahl(s);
+        let st, letzte = -1, still = Date.now(), notiz = '';
+        for (;;) {
+          try { st = await api.get(`/api/marathon/stand?bereich=lauf&lauf=${s.lauf}`); } catch (e) { if (h.aus()) return {}; await schlaf(10); continue; }
+          if (st.lauf?.beginn !== s.lauf) throw new Error('Diesen Marathon gibt es auf dem Server nicht mehr.');
+          let fertig = 0;
+          for (const a of s.aktien) for (const tief of [false, true]) for (const { takt } of st.lauf.arten)
+            fertig += Math.max(0, ...st.zeilen.filter(({ erste: x }) => x.symbol === a.symbol && x.tief === tief && x.taktName === takt)
+              .map(b => (b.erste.fehler ? ALLE_VERSUCHE : Math.min(ALLE_VERSUCHE, 1 + b.weitere.length))));
+          if (fertig !== letzte || st.lauf.pausiert) { letzte = fertig; still = Date.now(); }
+          h.stand(st.lauf.pausiert ? 'pausiert, im Reiter „Marathon“ geht es weiter' : `${nf(0).format(fertig)} von ${nf(0).format(soll)} Rechnungen fertig`);
+          if (!st.lauf.aktiv) break;
+          if (h.aus() || (!s.stunden && fertig >= soll)) { await api.post('/api/marathon/stoppen', { lauf: s.lauf }); if (h.aus()) return {}; break; }
+          if (!s.stunden && Date.now() - still > 45 * 60000) { notiz = 'Seit 45 Minuten kam kein neues Ergebnis, deshalb habe ich den Marathon beendet.'; await api.post('/api/marathon/stoppen', { lauf: s.lauf }); break; }
+          await schlaf(10);
+        }
+        const zeilen = ersteVersuche(st.zeilen), ohne = s.aktien.filter(a => !zeilen.some(z => z.symbol === a.symbol)).map(a => a.name);
+        return { text: `fertig, ${zeilen.length} Ergebnisse`, zeilen, notiz: [notiz, GRUNDSTOCK(st.lauf), ohne.length ? `Ohne Ergebnis: ${ohne.join(', ')}.` : ''].filter(Boolean).join(' ') };
+      },
+    },
+    pruefen: {
+      text: s => `Auf Zeitspanne prüfen, ${s.letzter_monat ? 'letzter Kalendermonat' : `letzte ${nf(0).format(Math.max(22, s.tage))} Tage`} (${spanne(zeitraum(s))}), Takt ${s.takte.map(taktText).join(' und ')}`,
+      rechnungen: s => `${nf(0).format(s.aktien.length * s.takte.length)} Plansuchen`,
+      async tun(s, h) {
+        s.zeilen ??= [];
+        const z = zeitraum(s), geld = +localStorage.getItem('bh-zeitspanne-geld') || 10000, voll = {};
+        for (const takt of s.takte) for (const a of s.aktien) {
+          if (s.zeilen.some(x => x.symbol === a.symbol && x.takt === takt)) continue;
+          if (h.aus()) return {};
+          h.stand(`${s.zeilen.length + 1} von ${s.takte.length * s.aktien.length}: ${a.name}, ${taktText(takt)}`);
+          const holen = von => api.post('/api/agent/antrainieren', { art: 'mix', symbol: a.symbol, jahre: 1, takt, vonDatum: tag(von), bisDatum: tag(z.bis), startgeld: geld, ki: false, bremseSofort: false, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: null });
+          let zeile = { symbol: a.symbol, aktie: a.name, takt, info: taktText(takt), fehler: 'Kein Ergebnis' };
+          // In kurzen Zeiträumen hat eine Aktie oft weniger als die nötigen 60 Kerzen. Dann früher anfangen und das dazusagen.
+          const tage = Math.round((z.bis - z.von) / 86400000);
+          for (let laenge = tage, pech = 0; ;) {
+            try {
+              const r = await holen(vor(z.bis, laenge)), v = r.ergebnis?.empfohlen;
+              (voll[takt] ??= []).push({ ...a, r, geld });
+              zeile = v ? { ...zeile, fehler: undefined, ertrag: v.pruefErtrag, halten: r.haltenPruef, handel: v.pruefHandel, ...(laenge > tage || r.hinweis ? { hinweis: [laenge > tage ? `auf ${laenge} Tage verlängert, sonst zu wenige Kurse` : '', r.hinweis].filter(Boolean).join(' ') } : {}) } : { ...zeile, fehler: 'Kein Plan gefunden' };
+              break;
+            } catch (e) {
+              if ((e.unterbrochen || e instanceof TypeError) && ++pech < 30 && !h.aus()) { await schlaf(5); continue; }
+              const mehr = [45, 60, 90, 180].find(x => x > laenge);
+              if (/zu wenig/i.test(e.message) && mehr && tage < 180) { laenge = mehr; continue; }
+              zeile.fehler = e.message;
+              break;
+            }
+          }
+          s.zeilen.push(zeile);
+          h.merken();
+          // Auch in den Verlauf von „Auf Zeitspanne prüfen“, dort lässt sich jedes Ergebnis ausführlich ansehen
+          if (voll[takt]?.length === s.aktien.length) await window.laufVerlauf.speichern({
+            id: `pruef-${Date.now()}`, typ: 'pruef', ts: Math.floor(Date.now() / 1000), fertig: true, takt: taktText(takt), zeit: spanne(z),
+            titel: s.aktien.length <= 2 ? namen(s) : `${s.aktien[0].name} und ${s.aktien.length - 1} weitere`,
+            einst: { papiere: s.aktien, jahre: 1, takt, fondsTakt: null, vonDatum: tag(z.von), bisDatum: tag(z.bis), geld, raster: '', ki: false, sofort: false, live: null },
+          }, s.zeilen.filter(x => x.takt === takt && !x.fehler).map(x => ({ symbol: x.symbol, name: x.aktie, ertrag: x.ertrag, halten: x.halten, handel: x.handel })), { ergebnisse: voll[takt], mitMeister: false });
+        }
+        return { text: `fertig, ${s.zeilen.filter(x => !x.fehler).length} von ${s.zeilen.length} mit Ergebnis`, zeilen: s.zeilen };
+      },
+    },
+    warteschlange: {
+      text: s => `${s.art === 'tief' ? 'Tiefentraining' : 'Kauftraining'} in die Warteschlange, Takt ${taktText(s.takt)}, ${nf(0, 1).format(s.jahre)} Jahre`,
+      rechnungen: s => `${nf(0).format(s.aktien.length)} Trainings`,
+      async tun(s, h) {
+        const ort = s.art === 'tief' ? 'Tiefentraining' : 'Kauftraining', schluessel = s.art === 'tief' ? 'bh-schlange-tief' : 'bh-schlange-kauf';
+        const meine = () => { try { return JSON.parse(sessionStorage.getItem(schluessel) || '[]').filter(e => e.marke === s.marke); } catch { return []; } };
+        if (!s.marke) {
+          if (s.art === 'tief') window.tiefAnzeigen('tief');   // baut den Rahmen, ohne den Reiter zu wechseln
+          let f;
+          for (let i = 0; i < 60 && !f; i++) {
+            const w = s.art === 'tief' ? document.querySelector('#v-tief iframe')?.contentWindow : window;
+            if (w?.trAnstellen?.bereit()) f = w.trAnstellen; else await schlaf(0.5);
+          }
+          if (!f) throw new Error(`Das ${ort} lässt sich gerade nicht öffnen.`);
+          const marke = 'a' + Date.now();
+          const drin = f.dazu(s.aktien, { takt: s.takt, jahre: s.jahre, marke });
+          if (!drin) throw new Error('Die Warteschlange ist voll.');
+          s.marke = marke;
+          h.merken();
+        }
+        for (;;) {
+          if (h.aus()) return {};
+          const m = meine(), warten = m.filter(e => e.stand === 'wartet' || e.stand === 'laeuft');
+          // sessionStorage gehört zum Tab: Ist er zu, ist auch die Schlange weg.
+          if (!m.length) throw new Error('Die Einträge sind nicht mehr da: Der Tab wurde geschlossen oder sie wurden entfernt.');
+          if (!warten.length) return { text: `fertig, ${m.length} Trainings`, texte: m.map(e => `${e.name}: ${e.kurz}`) };
+          h.stand(`${m.length - warten.length} von ${m.length} fertig${warten.every(e => e.stand === 'wartet') ? ` (wartet, siehe Reiter „${ort}“)` : ''}`);
+          await schlaf(3);
+        }
+      },
+    },
+    live: {
+      text: s => `Live mit ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}, Takt ${taktText(s.takt)}`,
+      rechnungen: () => 'rechnet, bis du es abbrichst',
+      async tun(s) {
+        const an = await aktiveVon('live');
+        if (an.length > 1 || (an.length && !kann('zweiterlauf'))) throw new Error('Live läuft schon. Brich erst einen Lauf ab.');
+        const wer = Object.fromEntries(s.aktien.map(a => [a.symbol, a.name]));
+        await api.post('/api/live/starten', { liste: 'aktie:' + Object.keys(wer).sort().join(','), name: s.aktien.length <= 3 ? namen(s).slice(0, 80) : `${s.aktien.length} Aktien`, namen: wer, takt: s.takt, zeit: s.jahre > 0 ? String(s.jahre) : '', instanzen: 20, ...(an.length ? { dazu: 1 } : {}) });
+        return { text: 'gestartet, läuft bis du es abbrichst' };
+      },
+    },
+    ergebnisse: {
+      sofort: true,
+      text: s => `Ergebnisse holen: ${{ marathon: 'letzter Marathon', live: 'letzter Live-Lauf', pruefungen: 'letzte Prüfungen', depot: 'Depot', auftrag: 'letzter Auftrag' }[s.was]}`,
+      async tun(s) {
+        if (s.was === 'marathon') {
+          const st = await api.get('/api/marathon/stand?bereich=lauf'), l = st.lauf;
+          return l ? { text: 'geholt', zeilen: ersteVersuche(st.zeilen), notiz: `Liste „${l.listenName}“, Stand: ${l.pausiert ? 'pausiert' : l.aktiv ? 'läuft noch' : 'beendet'}. ${st.zahl > 100 ? `Das sind die neuesten 100 von ${st.zahl} Ergebnissen. ` : ''}${GRUNDSTOCK(l)}` } : { text: 'Es gab noch keinen Marathon' };
+        }
+        if (s.was === 'live') {
+          const st = await api.get('/api/live/stand'), l = st.lauf;
+          if (!l) return { text: 'Es gab noch keinen Live-Lauf' };
+          const z = await window.laufVerlauf.zeilen('live', { ts: l.beginn, einst: { liste: l.liste, zeit: l.zeit || '' } });
+          return { text: 'geholt', zeilen: z.map(x => ({ ...x, aktie: x.name })), notiz: `„${l.listenName}“, Stand: ${l.aktiv ? 'läuft noch' : 'beendet'}. Jede Zeile ist ein Vergleich, eine Aktie kommt öfter vor. ertrag ist der des Meisters.` };
+        }
+        if (s.was === 'pruefungen') {
+          const z = await window.laufVerlauf.letzte('pruef', 3);
+          return z.length ? { text: 'geholt', zeilen: z.flatMap(({ kopf, zeilen }) => zeilen.map(x => ({ ...x, aktie: x.name, info: `${kopf.takt}, ${kopf.zeit}` }))) } : { text: 'Es gibt noch keine Prüfungen im Verlauf' };
+        }
+        if (s.was === 'depot') return S?.initialized ? { text: 'geholt', daten: { waehrung: base(), gesamtwert: p1(S.total), cash: p1(S.cash), eingezahlt: p1(S.netDeposits), gewinn_oder_verlust: p1(S.pnl), positionen: S.positions.slice(0, 30).map(p => ({ name: p.name, symbol: p.symbol, wert: p1(p.value), gewinn: p1(p.pnl) })) } } : { text: 'Es gibt noch kein Depot' };
+        const a = lesen(PLAN + '-letzter', null);
+        return a ? { text: 'geholt', daten: a } : { text: 'Es gab noch keinen Auftrag' };
+      },
+    },
+    stoppen: {
+      text: s => (s.was === 'live' ? 'Live abbrechen (alle laufenden)' : 'Marathon abbrechen (alle laufenden)'),
+      async tun(s) {
+        const an = await aktiveVon(s.was);
+        for (const l of an) await api.post(`/api/${s.was}/stoppen`, { lauf: l.beginn });
+        return { text: an.length ? 'abgebrochen, die Ergebnisse bleiben' : 'es lief nichts' };
+      },
+    },
+    oeffnen: {
+      sofort: true,
+      text: s => `Reiter „${VIEW_NAME[s.was]}“ öffnen`,
+      async tun(s) { if (!VIEW_NAME[s.was]) throw new Error('Diesen Reiter gibt es nicht.'); setView(s.was); return { text: 'geöffnet' }; },
+    },
+  };
+
+  /* ───────── Zahlen für das Modell: fertig ausgerechnet, damit es nichts selbst rechnen muss ───────── */
+  function kurzfassung(z, wieviele) {
+    const gut = z.filter(x => !x.fehler && Number.isFinite(x.ertrag) && Number.isFinite(x.halten)), mittel = f => p1(gut.reduce((a, x) => a + f(x), 0) / gut.length);
+    const eine = x => ({ aktie: x.aktie, einstellung: x.info, ertrag: p1(x.ertrag), halten: p1(x.halten), unterschied: p1(x.ertrag - x.halten), handel: x.handel, ...(x.hinweis ? { hinweis: x.hinweis } : {}) });
+    const reihe = gut.slice().sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten));
+    return {
+      ergebnisse: gut.length,
+      ...(gut.length ? { ertrag_schnitt: mittel(x => x.ertrag), halten_schnitt: mittel(x => x.halten), unterschied_schnitt: mittel(x => x.ertrag - x.halten), besser_als_halten: gut.filter(x => x.ertrag > x.halten).length, im_plus: gut.filter(x => x.ertrag > 0).length, im_minus: gut.filter(x => x.ertrag < 0).length } : {}),
+      ...(gut.length <= wieviele ? { alle: reihe.map(eine) } : { beste: reihe.slice(0, 5).map(eine), schlechteste: reihe.slice(-3).map(eine) }),
+      ...(z.some(x => x.fehler) ? { ohne_ergebnis: z.filter(x => x.fehler).slice(0, 10).map(x => ({ aktie: x.aktie, einstellung: x.info, grund: x.fehler })) } : {}),
+    };
+  }
+  const datenAus = p => p.schritte.map(s => ({ schritt: SCHRITTE[s.typ].text(s), stand: s.fehler ? `Fehler: ${s.fehler}` : s.text || s.stand, ...(s.notiz ? { hinweis: s.notiz } : {}), ...(s.ergebnis ? kurzfassung(s.ergebnis, p.schritte.length > 3 ? 6 : 10) : {}), ...(s.texte ? { ergebnisse: s.texte } : {}), ...(s.daten ? { daten: s.daten } : {}) }));
+
+  /* ───────── Der Auftrag ───────── */
+  let gerade = null;   // die Arbeitskopie des Tabs, der rechnet
+  async function abarbeiten() {
+    if (rechnetHier || plan()?.stand !== 'laeuft') return;
+    await allein('bh-assistent', async () => {
+      const p = gerade = plan();
+      if (p?.stand !== 'laeuft') return;
+      rechnetHier = true;
+      const aus = () => plan()?.id !== p.id || plan()?.stand !== 'laeuft';
+      const merken = () => { if (!aus()) schreiben(PLAN, p); };
+      try {
+        for (const s of p.schritte) {
+          if (s.stand === 'fertig' || s.stand === 'fehler') continue;
+          if (aus()) return;
+          s.stand = 'laeuft'; merken(); zeichnen();
+          try {
+            const r = await SCHRITTE[s.typ].tun(s, { aus, merken, stand: t => { if (s.text !== t) { s.text = t; merken(); fortschritt(); } } });
+            if (aus()) return;
+            Object.assign(s, { stand: 'fertig', text: r.text, ergebnis: r.zeilen, notiz: r.notiz, texte: r.texte, daten: r.daten });
+            delete s.zeilen;
+          } catch (e) {
+            if (aus()) return;
+            Object.assign(s, { stand: 'fehler', fehler: e.message || 'Kein Ergebnis' });
+          }
+          merken(); zeichnen();
+        }
+        p.stand = 'fertig';
+        schreiben(PLAN, p);
+        const daten = datenAus(p), nurLesen = p.schritte.every(s => SCHRITTE[s.typ].sofort);
+        if (!nurLesen) { schreiben(PLAN + '-letzter', daten); toast('Auftrag fertig', 'Die Ergebnisse stehen im Assistenten.', 'ok'); }
+        chat = lesen(CHAT, []);
+        sagen({ rolle: 'auftrag', schritte: p.schritte.map(s => ({ ...s, ergebnis: s.ergebnis?.slice(0, 60) })), daten });
+        schreiben(PLAN, null);
+        if (p.schritte.some(s => s.typ !== 'oeffnen' && s.typ !== 'stoppen' && s.typ !== 'live')) await fragen_();
+      } finally { rechnetHier = false; gerade = null; zeichnen(); }
+    });
+  }
+  async function abbrechen() {
+    const p = plan();
+    if (!p || !await fragen('Den Auftrag abbrechen? Ein Marathon aus diesem Auftrag wird beendet, fertige Ergebnisse bleiben.')) return;
+    const m = p.schritte.find(s => s.typ === 'marathon' && s.stand === 'laeuft' && s.lauf);
+    schreiben(PLAN, null);
+    try { if (m) await api.post('/api/marathon/stoppen', { lauf: m.lauf }); } catch (e) { toast('Marathon nicht beendet', e.message, 'err'); }
+    sagen({ rolle: 'assistent', text: 'Der Auftrag ist abgebrochen.' });
+  }
+
+  /* ───────── Das Gespräch ───────── */
+  const fuerModell = () => chat.filter(n => !n.fehler).slice(-14).map(n => (n.rolle === 'nutzer' ? { rolle: 'nutzer', text: n.text }
+    : n.rolle === 'auftrag' ? { rolle: 'nutzer', text: `DATEN vom Spiel, fasse sie für mich zusammen und lass den Auftrag leer: ${JSON.stringify(n.daten)}`.slice(0, 5900) }
+      : { rolle: 'assistent', text: JSON.stringify({ antwort: n.text, auftrag: n.auftrag || [] }) }));
+  /// Schickt das Gespräch ab. Endet es mit Daten eines Auftrags, ist das die Bitte um eine Zusammenfassung.
+  async function fragen_() {
+    denkt++; zeichnen();
+    try {
+      const zusammen = chat.at(-1)?.rolle === 'auftrag', r = await api.post('/api/assistent', { verlauf: fuerModell() });
+      const bekannt = zusammen ? [] : r.auftrag.filter(s => SCHRITTE[s.typ]), { schritte, fehlt } = await pruefeAktien(bekannt);
+      const auftrag = structuredClone(schritte), text = r.antwort + (fehlt.length ? `\n\nNicht gefunden und deshalb weggelassen: ${fehlt.join(', ')}.` : '');
+      const sofort = schritte.length > 0 && schritte.every(s => SCHRITTE[s.typ].sofort);
+      sagen({ rolle: 'assistent', text, auftrag, ...(schritte.length && !(sofort && !plan()) ? { vorschlag: schritte } : {}) });
+      if (sofort && !plan()) losgehen(schritte);
+    } catch (e) { sagen({ rolle: 'assistent', fehler: true, text: e.message || 'Keine Antwort' }); }
+    finally { denkt--; zeichnen(); }
+  }
+  function losgehen(schritte) {
+    schreiben(PLAN, { id: Date.now(), stand: 'laeuft', schritte: structuredClone(schritte) });
+    zeichnen();
+    setTimeout(abarbeiten, 0);
+  }
+  function senden() {
+    const f = $('#asiText'), t = f.value.trim();
+    if (!t || denkt) return;
+    f.value = '';
+    sagen({ rolle: 'nutzer', text: t.slice(0, 4000) });
+    fragen_();
+  }
+
+  /* ───────── Anzeige ───────── */
+  const BEISPIELE = ['Probiere adidas, Rheinmetall und Volkswagen im Marathon und prüfe sie danach auf 30 Tage im Takt 2 und 4 Stunden', 'Wie lief der letzte Marathon?', 'Was ist der Unterschied zwischen Marathon und Live?', 'Wie viele Rechnungen macht ein Marathon mit 12 Aktien?'];
+  const fett = t => esc(t).split(/```\w*\n?/).map((x, i) => (i % 2 ? `<pre>${x}</pre>` : x.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'))).join('');
+  const STAND = { fertig: '✓', fehler: '✗', laeuft: '…' };
+  const liste = (schritte, lauf) => `<ol class="asi-schritte">${schritte.map(s => `<li><b>${esc(SCHRITTE[s.typ].text(s))}</b>${s.aktien ? `<br><small>${s.aktien.map(a => `${esc(a.name)} <span class="muted">${esc(a.symbol)}</span>`).join(', ')}</small>` : ''}
+    ${SCHRITTE[s.typ].rechnungen && !lauf ? `<br><small class="muted">${esc(SCHRITTE[s.typ].rechnungen(s))}</small>` : ''}
+    ${lauf ? `<br><small class="${s.stand === 'fehler' ? 'neg' : 'muted'}">${STAND[s.stand] || '·'} ${esc(s.fehler || s.text || (s.stand === 'laeuft' ? 'beginnt' : 'wartet'))}</small>` : ''}</li>`).join('')}</ol>`;
+  const tafel = s => (!s.ergebnis?.length ? '' : `<details${s.ergebnis.length <= ZEILEN ? ' open' : ''}><summary>${esc(SCHRITTE[s.typ].text(s))}</summary><div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th class="r">Prüfteil</th><th class="r">Nur halten</th><th class="r">Handel</th></tr>
+    ${s.ergebnis.map(x => `<tr><td>${kursLink(x.symbol, x.aktie)}<br><small class="muted">${esc([x.info, x.hinweis].filter(Boolean).join(', '))}</small></td>${x.fehler ? `<td colspan="3" class="muted" style="white-space:normal">${esc(x.fehler)}</td>`
+      : `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r">${nf(0).format(x.handel || 0)}</td>`}</tr>`).join('')}</table></div>${s.notiz ? `<small class="muted">${esc(s.notiz)}</small>` : ''}</details>`);
+  function nachricht(n, i) {
+    if (n.rolle === 'auftrag') return `<div class="asi-n asi-erg">${n.schritte.map(s => tafel(s) || `<p><b>${esc(SCHRITTE[s.typ].text(s))}</b><br><span class="${s.fehler ? 'neg' : 'muted'}">${esc(s.fehler || s.text || '')}</span>${(s.texte || []).map(t => `<br><small>${esc(t)}</small>`).join('')}</p>`).join('')}</div>`;
+    return `<div class="asi-n ${n.rolle === 'nutzer' ? 'asi-ich' : 'asi-ki'}${n.fehler ? ' neg' : ''}">${fett(n.text)}
+      ${n.vorschlag ? `<div class="asi-plan">${liste(n.vorschlag)}<div class="btns links">${n.erledigt ? `<span class="muted">${esc(n.erledigt)}</span>` : `<button type="button" class="btn small" data-asi-start="${i}"${plan() ? ' disabled' : ''}>Starten</button> <button type="button" class="btn ghost small" data-asi-nein="${i}">Verwerfen</button>${plan() ? '<small class="muted">Erst muss der laufende Auftrag fertig sein.</small>' : ''}`}</div></div>` : ''}</div>`;
+  }
+  const laufText = () => { const p = gerade || plan(); return p?.stand === 'laeuft' ? `<div class="asi-lauf"><b>Auftrag läuft</b>${liste(p.schritte, true)}<small class="muted">Lass diese Seite offen, sonst geht es erst beim nächsten Öffnen weiter. Ein Marathon rechnet auch ohne sie.</small>
+    <div class="btns links"><button type="button" class="btn ghost small" data-asi-aus>Auftrag abbrechen</button></div></div>` : ''; };
+  function fortschritt() { const f = $('#asiLauf'); if (f) f.innerHTML = laufText(); knopf(); }
+  function knopf() { const b = $('#btnAssistent'); if (b) { b.hidden = !kann('assistent'); b.textContent = plan() ? '💬 Assistent (arbeitet)' : '💬 Assistent'; b.setAttribute('aria-expanded', String(offen)); } }
+  function zeichnen() {
+    knopf();
+    const f = $('#asiVerlauf');
+    if (!f) return;
+    f.innerHTML = (chat.length ? chat.map(nachricht).join('') : `<div class="asi-n asi-ki">Sag mir, was du ausprobieren willst. Ich stelle die Schritte zusammen, du startest sie, und danach fasse ich die Ergebnisse zusammen. Kaufen und verkaufen kann ich nicht.</div>
+      <div class="asi-bsp">${BEISPIELE.map(b => `<button type="button" class="btn ghost small" data-asi-bsp="${esc(b)}">${esc(b)}</button>`).join('')}</div>`)
+      + (denkt ? '<div class="asi-n asi-ki muted">Denkt nach … meist 5 bis 25 Sekunden</div>' : '');
+    fortschritt();
+    $('#asiSenden').disabled = denkt > 0;
+    f.scrollTop = f.scrollHeight;
+  }
+  function bauen() {
+    if ($('#asi')) return;
+    document.body.insertAdjacentHTML('beforeend', `<aside id="asi" class="asi hidden" aria-label="Assistent">
+      <div class="asi-kopf"><b>Assistent</b><button type="button" class="btn ghost small" data-asi-leer>Neues Gespräch</button><button type="button" class="btn ghost small" data-asi-zu aria-label="Assistent schließen">✕</button></div>
+      <div id="asiVerlauf" class="asi-verlauf" aria-live="polite"></div><div id="asiLauf"></div>
+      <div class="asi-ein"><textarea id="asiText" rows="2" maxlength="4000" placeholder="Frage oder Auftrag" aria-label="Frage oder Auftrag"></textarea><button type="button" class="btn" id="asiSenden">Senden</button></div></aside>`);
+    $('#asiSenden').onclick = senden;
+    $('#asiText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); senden(); } else if (e.key === 'Escape') { e.stopPropagation(); zeigen(false); } };
+    $('#asi').addEventListener('click', async e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const d = b.dataset;
+      if ('asiZu' in d) zeigen(false);
+      else if ('asiLeer' in d) { if (!denkt) { chat = []; chatSichern(); zeichnen(); } }
+      else if ('asiAus' in d) abbrechen();
+      else if (d.asiBsp) { $('#asiText').value = d.asiBsp; $('#asiText').focus(); }
+      else if (d.asiStart) { const n = chat[+d.asiStart]; if (plan() || n.erledigt) return; n.erledigt = 'Gestartet'; chatSichern(); losgehen(n.vorschlag); }
+      else if (d.asiNein) { chat[+d.asiNein].erledigt = 'Verworfen'; chatSichern(); zeichnen(); }
+    });
+  }
+  function zeigen(an) {
+    bauen();
+    offen = an;
+    $('#asi').classList.toggle('hidden', !an);
+    zeichnen();
+    if (an) $('#asiText').focus(); else $('#btnAssistent').focus();
+  }
+  $('#btnAssistent').onclick = () => zeigen(!offen);
+  // Rechnet ein anderer Tab, kommt sein Stand hier an.
+  window.addEventListener('storage', e => { if (e.key === CHAT) { chat = lesen(CHAT, []); zeichnen(); } else if (e.key === PLAN) (plan() ? fortschritt() : zeichnen()); });
+  setInterval(() => { knopf(); if (S?.koennen && kann('assistent')) abarbeiten(); }, 4000);
+})();

@@ -174,5 +174,7 @@ window.laufVerlauf = (() => {
   });
 
   einlesen();
-  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, lauf, html, laufende, umschalter };
+  /// Für den Assistenten: die Ergebniszeilen eines Laufs und die neuesten Einträge samt Zeilen
+  const letzte = async (typ, n) => Promise.all(von(typ).slice(0, n).map(async kopf => ({ kopf, zeilen: (await tun('readonly', (_, ds) => ds.get(kopf.id)))?.zeilen || [] })));
+  return { anmelden: (typ, r) => { reiter[typ] = r; }, speichern, lauf, html, laufende, umschalter, letzte, zeilen: (typ, k) => reiter[typ].zeilen(k) };
 })();

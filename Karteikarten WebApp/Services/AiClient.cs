@@ -27,6 +27,9 @@ public sealed class AiParameter
 
     /// <summary>Ausführlichkeit für GPT-5-Modelle: "", low, medium, high.</summary>
     public string Ausfuehrlichkeit { get; set; } = "";
+
+    /// <summary>Nur eigenes Modell: Die Antwort muss genau in dieses JSON-Schema passen, etwas anderes kann das Modell dann nicht schreiben.</summary>
+    public JsonElement? JsonSchema { get; set; }
 }
 
 /// <summary>Antwort der KI inkl. Denkprozess und Token-Verbrauch.</summary>
@@ -313,6 +316,9 @@ public static class AiClient
                 body["max_tokens"] = p.MaxTokens + Math.Max(DenkBudget(p.DenkAufwand), 2048);
             }
         }
+
+        if (lokal && p.JsonSchema is { } schema)
+            body["response_format"] = new { type = "json_schema", json_schema = new { name = "antwort", strict = true, schema } };
 
         if (lokal && !string.IsNullOrWhiteSpace(model))
         {
