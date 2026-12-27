@@ -2677,7 +2677,8 @@
   const VERLAUF_SCHLUESSEL = 'boerse-training-verlauf' + (TIEF ? '-tief' : '');
   // 250 statt 40: Seit es die Massenabfertigung gibt, kann ein einziger Nachmittag mehr als
   // vierzig Läufe erzeugen, und dann fiele die eigene Arbeit von gestern sofort heraus.
-  const VERLAUF_MAX = 250;
+  const VERLAUF_MAX = 1000, VERLAUF_ZEIGEN = 100;   // alle zu zeichnen machte die Seite bei jedem neuen Ergebnis träge
+  let vlAlle = false;
 
   let verlauf = [];
   try {
@@ -2688,7 +2689,11 @@
   } catch { verlauf = []; }
 
   function verlaufSichern() {
-    try { localStorage.setItem(VERLAUF_SCHLUESSEL, JSON.stringify(verlauf)); } catch { /* Speicher voll oder gesperrt – dann eben nur für diese Sitzung */ }
+    // Ist der Speicher des Browsers voll, fallen die ältesten heraus, statt dass ab da nichts mehr gespeichert wird.
+    for (let i = 0; i < 6; i++) {
+      try { localStorage.setItem(VERLAUF_SCHLUESSEL, JSON.stringify(verlauf)); return; }
+      catch { if (verlauf.length < 20) return; verlauf = verlauf.slice(Math.ceil(verlauf.length / 4)); }
+    }
   }
 
   /* Ein fertiges Ergebnis in den Verlauf legen. Gerechnet wird hier nichts: Es werden genau die
@@ -2807,8 +2812,9 @@
       <div class="table-wrap vl-liste"><table class="tbl vl">
         <tr class="vl-kopf"><th>Gerechnet</th><th>Wertpapier</th><th>Takt und Zeitraum</th>
           <th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th></th></tr>
-        ${zeilen.map(z => verlaufZeile(z.e, z.i)).join('')}
+        ${(vlAlle ? zeilen : zeilen.slice(0, VERLAUF_ZEIGEN)).map(z => verlaufZeile(z.e, z.i)).join('')}
       </table></div>
+      ${!vlAlle && zeilen.length > VERLAUF_ZEIGEN ? `<button type="button" class="btn ghost small" id="trVerlaufAlle" style="margin-top:8px">Alle ${nf(0).format(zeilen.length)} zeigen</button>` : ''}
       <div class="btns" style="margin-top:12px">
         <button type="button" class="btn ghost" id="trVerlaufCsv">Als CSV speichern</button>
         <button type="button" class="btn ghost" id="trVerlaufKopie">Kopieren</button>
@@ -2819,6 +2825,7 @@
         Rechnungen stehen, ältere fallen von selbst heraus.</small>
     </div>`;
 
+    if ($('#trVerlaufAlle')) $('#trVerlaufAlle').onclick = () => { vlAlle = true; verlaufZeichnen(); };
     $$('#trVerlauf [data-vs]').forEach(b => b.onclick = () => {
       vlSortierung = b.dataset.vs;
       verlaufZeichnen();

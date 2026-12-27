@@ -1,6 +1,6 @@
 // Ein Fall des Prüfstands: dieselben Papiere und derselbe Zeitraum, nacheinander mit jeder Variante.
 // Aufruf: pruefstand <Papiere, mit / getrennt> <Takt> <Jahre> <Ende JJJJ-MM-TT> <tief 0|1> <Seed> <Variante> [<Variante> …]
-// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage, runden=400 für genau so viele Runden.
+// Variante: name oder name:Klasse.Feld=Wert,Klasse.Feld=Wert – oder name:grundstock=50 für ein Feld der Anfrage, runden=400 für genau so viele Runden, auto=1 für die Automatik.
 // Ausgabe: je Variante eine JSON-Zeile. Es wird nichts gespeichert und kein Spielstand angefasst.
 using System.Collections;
 using System.Globalization;
@@ -52,7 +52,12 @@ foreach (var variante in args[6..])
     try
     {
         var uhr = System.Diagnostics.Stopwatch.StartNew();
-        var r = JsonSerializer.SerializeToNode(papiere.Length > 1 ? await spiel.KorbTrainingAsync("probe", d) : await spiel.TrainingAsync("probe", d), JsonSerializerOptions.Web)!;
+        var r = JsonSerializer.SerializeToNode((papiere.Length > 1, d.Remove("auto")) switch
+        {
+            (true, true) => await spiel.KorbAutomatikAsync("probe", d), (true, false) => await spiel.KorbTrainingAsync("probe", d),
+            (false, true) => await spiel.TrainingAutomatikAsync("probe", d), _ => await spiel.TrainingAsync("probe", d),
+        }, JsonSerializerOptions.Web)!;
+        if (r["training"] is { } innen) r = innen;
         aus["sek"] = Math.Round(uhr.Elapsed.TotalSeconds, 1);
         double Z(string a, string b) => (double)r[a]![b]!;
         (aus["lern"], aus["pruef"], aus["halten"], aus["rueck"]) = (Z("lern", "ertrag"), Z("pruefung", "ertrag"), Z("pruefung", "haltenErtrag"), Z("pruefung", "rueckschlag"));

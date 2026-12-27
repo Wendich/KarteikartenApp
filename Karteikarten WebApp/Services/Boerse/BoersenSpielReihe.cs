@@ -83,13 +83,17 @@ public sealed partial class BoersenSpiel
     /// auch der Marktüberblick seine Kurse zieht. Sie wird bei jedem Start frisch gelesen: Eine
     /// Reihe startet selten, und so wirkt eine neu erzeugte Datei sofort.
     /// </summary>
-    private (string Name, List<(string Symbol, string Name)> Werte) IndexLesen(string id)
+    internal (string Name, List<(string Symbol, string Name)> Werte) IndexLesen(string id)
     {
         using var raum = scopes.CreateScope();
         var umgebung = raum.ServiceProvider.GetRequiredService<IWebHostEnvironment>();
         var pfad = Path.Combine(umgebung.WebRootPath, "boerse", "spiel", "indizes.json");
         if (!File.Exists(pfad)) throw new BoersenFehler("Die Liste der Indizes fehlt auf dem Server");
         using var doc = JsonDocument.Parse(File.ReadAllText(pfad));
+        // „alle“: jede Aktie nur einmal, auch wenn sie in mehreren Indizes steht
+        if (id == "alle")
+            return ("Alle Indizes", [.. doc.RootElement.GetProperty("indizes").EnumerateArray().SelectMany(i => i.GetProperty("werte").EnumerateArray())
+                .Select(w => (Symbol: w[0].GetString() ?? "", Name: w[1].GetString() ?? "")).Where(x => x.Symbol.Length > 0).DistinctBy(x => x.Symbol)]);
         foreach (var i in doc.RootElement.GetProperty("indizes").EnumerateArray())
         {
             if (!string.Equals(i.GetProperty("id").GetString(), id, StringComparison.OrdinalIgnoreCase)) continue;
@@ -245,7 +249,7 @@ public sealed partial class BoersenSpiel
     /// Aus der Antwort der Automatik die Zeile für die Rangliste ziehen. Gerechnet wird hier
     /// nichts – es werden genau die Zahlen übernommen, die ein einzelner Lauf auch anzeigt.
     /// </summary>
-    private static ReihenZeile ZeileLesen(object roh, string sym, string name, double sekunden)
+    internal static ReihenZeile ZeileLesen(object roh, string sym, string name, double sekunden)
     {
         var j = JsonSerializer.SerializeToNode(roh)?.AsObject()
             ?? throw new BoersenFehler("Die Automatik hat nichts zurückgegeben");

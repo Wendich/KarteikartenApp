@@ -460,3 +460,18 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .tbl tr.fonds-zeile > td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tbl tr.fonds-zeile .name { font-weight: 600; }
 .tbl tr.fonds-unter > td { background: color-mix(in srgb, var(--accent) 3%, transparent); font-size: .95em; }
+
+/* Marathon (marathon.js) */
+.ma-ring { --p: 0; width: 230px; height: 230px; margin: 14px auto 20px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(closest-side, var(--panel) 91%, transparent 92%), conic-gradient(var(--accent) calc(var(--p) * 1%), var(--border) 0); }
+.ma-los { width: 184px; height: 184px; border-radius: 50%; border: 3px solid var(--accent); background: none; font-size: 32px; font-weight: 700; letter-spacing: .06em; cursor: pointer; }
+.ma-los:hover:not(:disabled), .ma-los:focus-visible { background: rgba(79,140,255,.16); }
+.ma-los:disabled { opacity: .4; cursor: not-allowed; }
+.ma-mitte { display: flex; flex-direction: column; align-items: center; font-variant-numeric: tabular-nums; }
+.ma-mitte b { font-size: 54px; line-height: 1.15; }
+.ma-felder, .ma-laufend { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.ma-laufend > div { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.ma-laufend span, .ma-laufend small { display: block; }
+.ma-balken { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 6px 0; }
+.ma-balken i { display: block; height: 100%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .ma-balken i { transition: width .5s ease; } }

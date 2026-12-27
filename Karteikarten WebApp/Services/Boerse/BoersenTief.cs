@@ -61,20 +61,36 @@ internal static class BoersenTief
                     ["art"] = art, ["d"] = d.DeepClone(),
                     ["einstellungen"] = JsonSerializer.SerializeToNode(await spiel.EinstellungenAsync(nutzer)),
                 };
-                return await Starten(auftrag, balken, ende);
+                return await Starten(auftrag, balken, KnotenDatei, ende);
             }
             finally { Plaetze.Release(); }
         }
         finally { BoersenFortschritt.Fertig(balken); }
     }
 
-    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, CancellationToken ende)
+    /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm: Kauftraining auf CPU 1, Tiefentraining auf CPU 2.</summary>
+    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, string balken, CancellationToken ende)
+    {
+        BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
+        try
+        {
+            var auftrag = new JsonObject
+            {
+                ["art"] = "marathon", ["d"] = d.DeepClone(), ["kauf"] = !tief, ["kurse"] = kurse,
+                ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
+            };
+            return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende);
+        }
+        finally { BoersenFortschritt.Fertig(balken); }
+    }
+
+    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende)
     {
         var selbst = Environment.ProcessPath ?? "dotnet";
         var info = new ProcessStartInfo { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
         // taskset setzt die CPU, bevor .NET anläuft: Erst dadurch legt es seinen Speicher auf deren Knoten an.
-        var cpus = Environment.GetEnvironmentVariable("BLUEPRINTHUB_TIEF_CPUS")
-            ?? (File.Exists(KnotenDatei) ? (await File.ReadAllTextAsync(KnotenDatei, ende)).Trim() : "");
+        var cpus = (knoten == KnotenDatei ? Environment.GetEnvironmentVariable("BLUEPRINTHUB_TIEF_CPUS") : null)
+            ?? (File.Exists(knoten) ? (await File.ReadAllTextAsync(knoten, ende)).Trim() : "");
         if (cpus.Length > 0 && File.Exists("/usr/bin/taskset") && File.Exists("/usr/bin/nice"))
         {
             info.FileName = "/usr/bin/taskset";
@@ -96,7 +112,7 @@ internal static class BoersenTief
                 else if (zeile.StartsWith("E ")) ergebnis = JsonNode.Parse(zeile[2..]);
                 else if (zeile.StartsWith("X ")) throw new BoersenFehler(zeile[2..]);
             }
-            return ergebnis ?? throw new BoersenFehler("Das Tiefentraining ist abgebrochen – bitte noch einmal starten");
+            return ergebnis ?? throw new BoersenFehler("Die Rechnung ist abgebrochen – bitte noch einmal starten");
         }
         finally
         {
@@ -112,18 +128,51 @@ internal static class BoersenTief
         "automatik" => s.TrainingAutomatikAsync(nutzer, d),
         "korbtraining" => s.KorbTrainingAsync(nutzer, d),
         "korbautomatik" => s.KorbAutomatikAsync(nutzer, d),
+        "marathon" => MarathonAsync(s, nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 
     // ───────────────────────────── Im Rechenprogramm ─────────────────────────────
 
+    /// <summary>Feinere Raster als die übliche Weite 1, für Aktien, bei denen das Training das Halten nicht schlägt.</summary>
+    private static readonly double[] FeinereWeiten = [0.6, 0.35];
+
+    /// <summary>
+    /// Eine Aktie im Marathon: die Automatik einmal, und liegt sie nicht vor dem Halten, noch einmal mit feineren Rastern.
+    ///
+    /// <para>Zu jedem feineren Raster läuft eine Kontrolle mit normalem Raster und anderem Seed. Ohne sie wäre der Versuch
+    /// wertlos: Nachgerechnet werden nur schlechte Ergebnisse, und die sehen beim zweiten Mal schon durch Zufall besser aus.</para>
+    /// </summary>
+    private static async Task<object> MarathonAsync(BoersenSpiel s, string nutzer, JsonObject d)
+    {
+        var aus = new List<object>();
+        var seed = int.Parse(d["seed"]!.GetValue<string>());
+        async Task<double> Rechnen(string versuch, double weite, int samen)
+        {
+            var x = (JsonObject)d.DeepClone();
+            (x["rasterWeite"], x["seed"]) = (weite, samen.ToString());
+            var uhr = Stopwatch.StartNew();
+            var z = BoersenSpiel.ZeileLesen(await s.TrainingAutomatikAsync(nutzer, x), (string)d["symbol"]!, "", 0);
+            aus.Add(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) } });
+            return z.Unterschied;
+        }
+        if (await Rechnen("normal", 1, seed) > 0) return aus;
+        for (var i = 0; i < FeinereWeiten.Length; i++)
+        {
+            await Rechnen("fein", FeinereWeiten[i], seed);
+            await Rechnen("kontrolle", 1, seed + 1000 * (i + 1));
+        }
+        return aus;
+    }
+
     /// <summary>Liest einen Auftrag von der Eingabe, rechnet ihn und schreibt Fortschritt und Ergebnis hinaus.</summary>
     public static async Task ArbeiterAsync()
     {
-        An = true;
         MischLast.Kerne = Math.Clamp(Environment.ProcessorCount / 2, 1, 48);
         var aus = Console.Out;
         var auftrag = (JsonObject)JsonNode.Parse(await Console.In.ReadLineAsync() ?? "{}")!;
+        An = !(auftrag["kauf"]?.GetValue<bool>() ?? false);   // der Marathon rechnet hier auch das gewöhnliche Kauftraining
+        BoersenKurse.Ablage = auftrag["kurse"]?.GetValue<string>();
         // Schließt die Website die Leitung, ist niemand mehr da, der das Ergebnis haben will.
         _ = Task.Run(async () => { while (await Console.In.ReadLineAsync() is not null) { } Environment.Exit(1); });
         var spiel = BoersenSpiel.NurRechnen(Nutzer, auftrag["einstellungen"].Deserialize<BoersenEinstellungen>() ?? new());

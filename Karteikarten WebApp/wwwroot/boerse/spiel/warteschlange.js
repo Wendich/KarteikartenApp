@@ -100,6 +100,7 @@ window.warteschlange = o => {
       const k = o.kurz(r);
       e.stand = 'fertig'; e.kurz = k.text; e.gut = k.gut;
       voll.set(e.id, r);
+      if (voll.size > 15) voll.delete(voll.keys().next().value);   // jedes Ergebnis ist groß, sonst wird der Browser langsam
     } catch (f) {
       // Neustart des Servers: Der Auftrag kommt noch einmal dran, statt mit allen folgenden verloren zu gehen.
       const weg = f.unterbrochen || f instanceof TypeError;
@@ -119,7 +120,13 @@ window.warteschlange = o => {
   return {
     /// Eine Rechnung hinten anstellen: { name, text, anfrage }
     dazu(e, still = false) {
-      if (liste.length >= MAX) { toast('Warteschlange voll', `Mehr als ${MAX} Einträge gehen nicht – erst fertige entfernen.`, 'err'); return false; }
+      // Fertige zählen nicht mit: Der älteste fertige Eintrag macht Platz, sein Ergebnis steht weiter im Verlauf.
+      while (liste.length >= MAX) {
+        const i = liste.findIndex(x => x.stand === 'fertig');
+        if (i < 0) break;
+        voll.delete(liste[i].id); liste.splice(i, 1);
+      }
+      if (liste.length >= MAX) { toast('Warteschlange voll', `Mehr als ${MAX} Einträge gehen nicht – warte, bis eine fertig ist.`, 'err'); return false; }
       liste.push({ ...e, id: Math.random().toString(36).slice(2, 12) || 'a', stand: 'wartet' });
       if (!still) toast('In der Warteschlange', `${e.name}: ${e.text}`, 'ok');
       zeichnen();

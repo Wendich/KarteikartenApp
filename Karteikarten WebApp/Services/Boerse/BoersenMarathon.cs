@@ -1,0 +1,334 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Karteikarten_WebApp.Services.Boerse;
+
+/// <summary>
+/// Marathon: rechnet stundenlang im Automatikmodus eine Aktie nach der anderen, auf beiden CPUs zugleich
+/// (Kauftraining auf CPU 1, Tiefentraining auf CPU 2, je Rechnung ein eigenes Programm, siehe BoersenTief).
+///
+/// <para>Er läuft auf dem Server, nicht im Browser: Die Seite darf zu sein, und nach einem Neustart macht er von
+/// selbst weiter. Jedes Ergebnis steht sofort in einer Datei (eine Zeile je Rechnung), nicht im Browser-Verlauf.</para>
+///
+/// <para>Schlägt das Training das Halten nicht, folgen feinere Raster (BoersenTief.MarathonAsync). Sie stehen getrennt in der
+/// Auswertung: Wer nach jedem Minus neu rechnet und nur das Plus zählt, misst Glück.</para>
+///
+/// <para>Kauf- und Tiefentraining gehen dieselbe gemischte Liste in derselben Reihenfolge durch, damit sich beide
+/// vergleichen lassen. Oberfläche: wwwroot/boerse/spiel/marathon.js.</para>
+/// </summary>
+public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenMarathon> logger) : BackgroundService
+{
+    public sealed record Zeile(long Ts, string Symbol, string Name, bool Tief, string TaktName, double Jahre, double Pruef, double Halten,
+        double Lern, int Handel, double Gebuehr, double PWert, double Sekunden, int Seed, string? Fehler,
+        // normal, fein (feineres Raster) oder kontrolle (normales Raster, anderer Seed); die letzten beiden nur, wenn „normal“ das Halten nicht schlug
+        string Versuch = "normal", double Weite = 1, double Erster = 0);
+
+    /// <summary>Der laufende oder letzte Marathon. Steht als stand.json auf der Platte.</summary>
+    private sealed class Lauf
+    {
+        public string Nutzer { get; set; } = "";
+        public string Liste { get; set; } = "";
+        public string ListenName { get; set; } = "";
+        public long Beginn { get; set; }
+        public long Ende { get; set; }
+        public int Kauf { get; set; }
+        public int Tief { get; set; }
+        public double Grundstock { get; set; }
+        public int Seed { get; set; }
+        public int NrKauf { get; set; } = -1;
+        public int NrTief { get; set; } = -1;
+        public bool Aktiv { get; set; }
+    }
+    private sealed record Laufend(string Symbol, string Name, bool Tief, string TaktName, string Balken, long Seit);
+
+    /// <summary>Takt und Zeitraum wechseln ab: die Vorgabe des Trainings und der Tagestakt mit den meisten Kursen.</summary>
+    private static readonly (string Takt, double Jahre)[] Arten = [("12h", 1.5), ("1d", 5)];
+    private const int ZeilenHoechstens = 20_000;
+
+    private readonly string _ordner = konfiguration["Boerse:MarathonOrdner"] ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "blueprinthub", "marathon");
+    private readonly Lock _schloss = new();
+    private readonly SemaphoreSlim _start = new(0, 1);
+    private readonly ConcurrentDictionary<string, List<Zeile>> _zeilen = new();
+    private readonly ConcurrentDictionary<string, Laufend> _laufend = new();
+    private Lauf? _lauf;
+    private CancellationTokenSource? _stopp;
+    private DateTimeOffset _warteBis;
+    /// <summary>Aktie und Takt, deren Kurse schon auf der Platte liegen: Die rechnet er weiter, solange der Kursdienst bremst.</summary>
+    private readonly ConcurrentDictionary<(string Symbol, string Takt), (string Name, double Jahre)> _da = new();
+    private double _last;
+
+    private static long Jetzt => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    private string KursOrdner => Path.Combine(_ordner, "kurse");
+    private string StandDatei => Path.Combine(_ordner, "stand.json");
+    private string ZeilenDatei(string nutzer) => Path.Combine(_ordner,
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(nutzer)))[..16].ToLowerInvariant() + ".jsonl");
+
+    // ───────────────────────────── Für die Seite ─────────────────────────────
+
+    public object Starten(string nutzer, JsonObject d)
+    {
+        double Z(string feld, double sonst) => d[feld] is JsonValue w && w.TryGetValue<double>(out var x) && double.IsFinite(x) ? x : sonst;
+        var liste = d["liste"] is JsonValue l && l.TryGetValue<string>(out var t) ? t : "alle";
+        var (name, werte) = spiel.IndexLesen(liste);
+        if (werte.Count == 0) throw new BoersenFehler($"{name} enthält keine Wertpapiere");
+        var (kauf, tief) = ((int)Math.Clamp(Z("kauf", 2), 0, 2), (int)Math.Clamp(Z("tief", 2), 0, 2));
+        if (kauf + tief == 0) throw new BoersenFehler("Wähle Kauftraining, Tiefentraining oder beides");
+        lock (_schloss)
+        {
+            if (_lauf is { Aktiv: true }) throw new BoersenFehler(_lauf.Nutzer == nutzer ? "Der Marathon läuft schon" : "Gerade läuft schon ein Marathon eines anderen Spielers");
+            _lauf = new Lauf
+            {
+                Nutzer = nutzer, Liste = liste, ListenName = name, Beginn = Jetzt, Ende = Jetzt + (long)(Math.Clamp(Z("stunden", 5), 0.25, 24) * 3600),
+                Kauf = kauf, Tief = tief, Grundstock = Math.Clamp(Z("grundstock", 50), 0, 90), Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true,
+            };
+            Sichern();
+        }
+        if (_start.CurrentCount == 0) _start.Release();
+        return new { ok = true };
+    }
+
+    public object Stoppen(string nutzer)
+    {
+        lock (_schloss)
+        {
+            if (_lauf is not { Aktiv: true } || _lauf.Nutzer != nutzer) return new { ok = true };
+            _lauf.Aktiv = false;
+            _lauf.Ende = Jetzt;
+            Sichern();
+            _stopp?.Cancel();
+        }
+        return new { ok = true };
+    }
+
+    public object Leeren(string nutzer)
+    {
+        lock (_schloss)
+        {
+            if (_lauf is { Aktiv: true } && _lauf.Nutzer == nutzer) throw new BoersenFehler("Der Marathon läuft noch. Halte ihn erst an.");
+            Zeilen(nutzer).Clear();
+            File.Delete(ZeilenDatei(nutzer));
+        }
+        return new { ok = true };
+    }
+
+    /// <summary>Alle Ergebnisse, für die Datei zum Herunterladen.</summary>
+    public object Alle(string nutzer) { lock (_schloss) return new { zeilen = Zeilen(nutzer).ToArray() }; }
+
+    public object Stand(string nutzer, string? ordnung)
+    {
+        Zeile[] alle; Lauf? lauf;
+        lock (_schloss) (alle, lauf) = ([.. Zeilen(nutzer)], _lauf);
+        var meiner = lauf?.Nutzer == nutzer ? lauf : null;
+        var ganz = alle.Where(x => x.Fehler is null).ToArray();
+        var gut = ganz.Where(x => x.Versuch == "normal").ToArray();
+        var aktuell = meiner is null ? [] : gut.Where(x => x.Ts >= meiner.Beginn).ToArray();
+        // Tempo der letzten Viertelstunde; am Anfang der Zeit seit dem Start
+        var spanne = meiner is null ? 0 : Math.Min(900, Math.Max(1, Jetzt - meiner.Beginn));
+        var tempo = meiner is { Aktiv: true } ? aktuell.Count(x => x.Ts >= Jetzt - spanne) * 3600.0 / spanne : 0;
+        object Gruppe(string name, IEnumerable<Zeile> x)
+        {
+            var z = x.ToArray();
+            var diff = z.Select(y => y.Pruef - y.Halten).Order().ToArray();
+            return new
+            {
+                name, zahl = z.Length,
+                training = z.Length > 0 ? z.Average(y => y.Pruef) : 0, halten = z.Length > 0 ? z.Average(y => y.Halten) : 0,
+                mitte = diff.Length == 0 ? 0 : (diff[(diff.Length - 1) / 2] + diff[diff.Length / 2]) / 2,
+                besser = z.Length > 0 ? 100.0 * diff.Count(y => y > 0) / z.Length : 0,
+            };
+        }
+        var zeigen = ordnung == "unterschied" ? ganz.OrderByDescending(x => x.Pruef - x.Halten).Take(100) : alle.Reverse().Take(100);
+        return new
+        {
+            jetzt = Jetzt,
+            fremd = lauf is { Aktiv: true } && meiner is null,
+            lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock },
+            tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
+            warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
+            laufend = meiner is null ? [] : _laufend.Values.OrderBy(x => x.Tief).ThenBy(x => x.Balken)
+                .Select(x => new { x.Symbol, x.Name, x.Tief, x.TaktName, x.Seit, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray<object>(),
+            gesamt = alle.Length, fehler = alle.Length - ganz.Length,
+            // Feineres Raster gegen Kontrolle, beide an denselben Aktien, bei denen der erste Versuch hinter dem Halten lag
+            nach = ganz.Where(x => x.Versuch != "normal").GroupBy(x => (x.Versuch, x.Weite)).OrderByDescending(x => x.Key.Weite).ThenBy(x => x.Key.Versuch, StringComparer.Ordinal).Select(x => new
+            {
+                versuch = x.Key.Versuch, weite = x.Key.Weite, zahl = x.Count(), erster = x.Average(y => y.Erster),
+                unterschied = x.Average(y => y.Pruef - y.Halten), besser = 100.0 * x.Count(y => y.Pruef > y.Halten) / x.Count(),
+            }),
+            gruppen = new[]
+            {
+                Gruppe("Alle", gut), Gruppe("Kauftraining", gut.Where(x => !x.Tief)), Gruppe("Tiefentraining", gut.Where(x => x.Tief)),
+                Gruppe("Kurs gestiegen", gut.Where(x => x.Halten >= 0)), Gruppe("Kurs gefallen", gut.Where(x => x.Halten < 0)),
+            }.Concat(gut.GroupBy(x => x.TaktName).OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => Gruppe("Takt " + x.Key, x))),
+            zeilen = zeigen,
+        };
+    }
+
+    // ───────────────────────────── Die Arbeit ─────────────────────────────
+
+    protected override async Task ExecuteAsync(CancellationToken ende)
+    {
+        await Task.Yield();
+        try
+        {
+            if (File.Exists(StandDatei)) _lauf = JsonSerializer.Deserialize<Lauf>(await File.ReadAllTextAsync(StandDatei, ende));
+        }
+        catch (Exception ex) when (ex is JsonException or IOException) { logger.LogWarning(ex, "Marathon: gespeicherter Stand unlesbar"); }
+        _ = LastMessenAsync(ende);
+        try { if (Directory.Exists(KursOrdner)) foreach (var x in Directory.EnumerateFiles(KursOrdner)) if (File.GetLastWriteTimeUtc(x) < DateTime.UtcNow.AddDays(-2)) File.Delete(x); }
+        catch (IOException) { /* beim nächsten Start */ }
+        // Nach einem Neustart erst die Seite hochkommen lassen, dann weiterrechnen.
+        if (_lauf is { Aktiv: true }) { await Task.Delay(8000, ende); if (_start.CurrentCount == 0) _start.Release(); }
+        while (!ende.IsCancellationRequested)
+        {
+            await _start.WaitAsync(ende);
+            if (_lauf is not { Aktiv: true } lauf) continue;
+            try
+            {
+                using var stopp = CancellationTokenSource.CreateLinkedTokenSource(ende);
+                lock (_schloss) _stopp = stopp;
+                var (_, werte) = spiel.IndexLesen(lauf.Liste);
+                var wuerfel = new Random(lauf.Seed);
+                for (var i = werte.Count - 1; i > 0; i--) { var j = wuerfel.Next(i + 1); (werte[i], werte[j]) = (werte[j], werte[i]); }
+                await Task.WhenAll(Enumerable.Range(0, lauf.Kauf).Select(n => SpurAsync(lauf, werte, false, n, stopp.Token))
+                    .Concat(Enumerable.Range(0, lauf.Tief).Select(n => SpurAsync(lauf, werte, true, n, stopp.Token))));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Marathon abgebrochen"); }
+            lock (_schloss)
+            {
+                _stopp = null;
+                // Beim Herunterfahren bleibt er „aktiv“ stehen und macht nach dem Neustart weiter.
+                if (!ende.IsCancellationRequested) { lauf.Aktiv = false; Sichern(); }
+            }
+        }
+    }
+
+    /// <summary>Eine Spur: rechnet eine Aktie nach der anderen, bis die Zeit um ist.</summary>
+    private async Task SpurAsync(Lauf lauf, List<(string Symbol, string Name)> werte, bool tief, int nummer, CancellationToken ende)
+    {
+        var balken = $"marathon|{(tief ? "tief" : "kauf")}|{nummer}";
+        try
+        {
+            await Task.Delay(nummer * 3000 + (tief ? 1500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
+            while (Jetzt < lauf.Ende)
+            {
+                int nr;
+                lock (_schloss) { nr = tief ? ++lauf.NrTief : ++lauf.NrKauf; Sichern(); }
+                var (symbol, name) = werte[nr % werte.Count];
+                // Beim nächsten Durchgang durch die Liste bekommt jede Aktie den anderen Takt, danach einen neuen Seed.
+                var runde = nr / werte.Count;
+                var (takt, jahre) = Arten[(nr + runde) % Arten.Length];
+                var seed = 1 + runde / Arten.Length;
+                await RechnenAsync(lauf, symbol, name, tief, takt, jahre, seed, balken, ende);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RechnenAsync(Lauf lauf, string symbol, string name, bool tief, string takt, double jahre, int seed, string balken, CancellationToken ende)
+    {
+        var taktName = BoersenTakt.Lesen(takt).Name;
+        var d = new JsonObject
+        {
+            ["symbol"] = symbol, ["takt"] = takt, ["takte"] = false, ["jahre"] = jahre, ["start"] = 10000.0, ["einsatz"] = 10000.0, ["stufen"] = 4.0,
+            ["rasterWeite"] = 1.0, ["verkaufSuchen"] = true, ["kursStufen"] = "auto", ["quoteVon"] = 0.0, ["quoteBis"] = 5.0,
+            ["runden"] = 40.0, ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["grundstock"] = lauf.Grundstock,
+        };
+        for (var versuch = 0; ; versuch++)
+        {
+            if (_warteBis > DateTimeOffset.UtcNow)
+            {
+                // Solange der Kursdienst bremst: Aktien, deren Kurse schon da sind, mit neuem Seed.
+                var bekannt = _da.ToArray();
+                if (bekannt.Length == 0) { await Task.Delay(1000, ende); continue; }
+                var b = bekannt[Random.Shared.Next(bekannt.Length)];
+                (symbol, name, takt, jahre, seed) = (b.Key.Symbol, b.Value.Name, b.Key.Takt, b.Value.Jahre, Random.Shared.Next(100, 900));
+                taktName = BoersenTakt.Lesen(takt).Name;
+                (d["symbol"], d["takt"], d["jahre"], d["seed"]) = (symbol, takt, jahre, seed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            var beginn = DateTimeOffset.UtcNow;
+            _laufend[balken] = new Laufend(symbol, name, tief, taktName, balken, Jetzt);
+            try
+            {
+                var roh = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(lauf.Nutzer), d, KursOrdner, tief, balken, ende);
+                double? erster = null;
+                foreach (var r in roh.AsArray())
+                {
+                    var z = r!["zeile"].Deserialize<BoersenSpiel.ReihenZeile>(JsonSerializerOptions.Web)!;
+                    erster ??= z.Unterschied;
+                    Merken(lauf.Nutzer, new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
+                        (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value));
+                }
+                _da[(symbol, takt)] = (name, jahre);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Bremst der Kursdienst, warten alle Spuren kurz: Weiterfragen verlängerte nur die Sperre.
+                if (ex.Message.Contains("Kursdienst bremst") && versuch < 5) { _warteBis = DateTimeOffset.UtcNow.AddSeconds(60); continue; }
+                Merken(lauf.Nutzer, new Zeile(Jetzt, symbol, name, tief, taktName, jahre, 0, 0, 0, 0, 0, -1, (DateTimeOffset.UtcNow - beginn).TotalSeconds, seed,
+                    ex is BoersenFehler ? ex.Message : "Die Rechnung ist fehlgeschlagen"));
+                if (ex is not BoersenFehler) logger.LogWarning(ex, "Marathon: {Symbol} fehlgeschlagen", symbol);
+                await Task.Delay(1000, ende);
+                return;
+            }
+            finally { _laufend.TryRemove(balken, out _); }
+        }
+    }
+
+    // ───────────────────────────── Speichern ─────────────────────────────
+
+    private List<Zeile> Zeilen(string nutzer) => _zeilen.GetOrAdd(nutzer, n =>
+    {
+        var aus = new List<Zeile>();
+        if (File.Exists(ZeilenDatei(n)))
+            foreach (var z in File.ReadLines(ZeilenDatei(n)))
+                try { if (JsonSerializer.Deserialize<Zeile>(z) is { } x) aus.Add(x); }
+                catch (JsonException) { /* halbe letzte Zeile nach einem Absturz */ }
+        return aus.Count > ZeilenHoechstens ? aus[^ZeilenHoechstens..] : aus;
+    });
+
+    private void Merken(string nutzer, Zeile z)
+    {
+        lock (_schloss)
+        {
+            var alle = Zeilen(nutzer);
+            alle.Add(z);
+            if (alle.Count > ZeilenHoechstens) alle.RemoveRange(0, alle.Count - ZeilenHoechstens);
+            try { Directory.CreateDirectory(_ordner); File.AppendAllText(ZeilenDatei(nutzer), JsonSerializer.Serialize(z) + "\n"); }
+            catch (IOException ex) { logger.LogWarning(ex, "Marathon: Ergebnis nicht gespeichert"); }
+        }
+    }
+
+    private void Sichern()
+    {
+        try
+        {
+            Directory.CreateDirectory(_ordner);
+            File.WriteAllText(StandDatei + ".neu", JsonSerializer.Serialize(_lauf));
+            File.Move(StandDatei + ".neu", StandDatei, overwrite: true);
+        }
+        catch (IOException ex) { logger.LogWarning(ex, "Marathon: Stand nicht gespeichert"); }
+    }
+
+    /// <summary>Wie stark der ganze Server gerade rechnet, in Prozent aller Kerne.</summary>
+    private async Task LastMessenAsync(CancellationToken ende)
+    {
+        try
+        {
+            (double Frei, double Alles) vorher = default;
+            while (File.Exists("/proc/stat"))
+            {
+                var t = File.ReadLines("/proc/stat").First().Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Take(8).Select(double.Parse).ToArray();
+                var neu = (Frei: t[3] + t[4], Alles: t.Sum());
+                if (neu.Alles > vorher.Alles) _last = 100 * (1 - (neu.Frei - vorher.Frei) / (neu.Alles - vorher.Alles));
+                vorher = neu;
+                await Task.Delay(3000, ende);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+}

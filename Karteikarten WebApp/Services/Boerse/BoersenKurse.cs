@@ -402,8 +402,22 @@ public static partial class BoersenKurse
         var schluessel = $"{sym}|{intervall}|{(long)von}|{(long)bis}";
         var jetzt = Jetzt();
         if (VerlaufCache.TryGetValue(schluessel, out var c) && jetzt - c.Ts < ttl) return (c.Kerzen, c.Meta);
-        var d = await HoleJsonAsync($"{Basis}/v8/finance/chart/{Uri.EscapeDataString(sym)}"
-            + $"?interval={intervall}&period1={(long)von}&period2={(long)bis}&includePrePost=false");
+        // Der Marathon legt die Kurse ab: Derselbe Zeitraum wird dann nur einmal am Tag geholt.
+        var ablage = Ablage is { } o ? Path.Combine(o, string.Concat(schluessel.Select(z => char.IsLetterOrDigit(z) || z is '.' or '-' ? z : '_')) + ".json") : null;
+        JsonElement d;
+        if (ablage is not null && File.Exists(ablage)) d = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllBytesAsync(ablage));
+        else
+        {
+            d = await HoleJsonAsync($"{Basis}/v8/finance/chart/{Uri.EscapeDataString(sym)}"
+                + $"?interval={intervall}&period1={(long)von}&period2={(long)bis}&includePrePost=false");
+            if (ablage is not null)
+            {
+                Directory.CreateDirectory(Ablage!);
+                var neu = $"{ablage}.{Environment.ProcessId}";
+                await File.WriteAllTextAsync(neu, d.GetRawText());
+                File.Move(neu, ablage, overwrite: true);
+            }
+        }
         if (!d.TryGetProperty("chart", out var chart) || !chart.TryGetProperty("result", out var res)
             || res.ValueKind != JsonValueKind.Array || res.GetArrayLength() == 0)
             throw new ArgumentException($"Keine Kursdaten für {sym} in diesem Zeitraum");
@@ -415,6 +429,9 @@ public static partial class BoersenKurse
         if (VerlaufCache.Count > 60) VerlaufCache.Clear();
         return (kerzen, meta);
     }
+
+    /// <summary>Ordner für geholte Kurse; nur im Rechenprogramm des Marathons gesetzt.</summary>
+    internal static string? Ablage;
 
     private static readonly ConcurrentDictionary<string, (double Ts, List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufCache = new();
 

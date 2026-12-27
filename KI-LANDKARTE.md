@@ -1153,6 +1153,13 @@ deployen, dann mergen.
 - **Rechenlänge** (Können `runden`, Feld `#trRunden`): Runden nach dem ersten Schlagen des Haltens. Vorgabe Kauf 40
   (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
+- **Marathon** (`BoersenMarathon.cs`, `marathon.js`, Können `marathon`, Reiter „Marathon“): rechnet Stunden lang Aktie um Aktie in der
+  Automatik, bis zu 2 Kauf- (CPU 1) und 2 Tiefentrainings (CPU 2) zugleich, jede in einem eigenen Programm
+  (`BoersenTief.ImProgramm`, Auftrag `marathon`, mit `kauf` ohne Tief). Läuft ohne Browser und macht nach einem Neustart weiter.
+  Daten in `~/.local/share/blueprinthub/marathon` (`stand.json`, je Nutzer eine `.jsonl`, `kurse/` = Kurse des Tages). Bremst der
+  Kursdienst, rechnet er vorhandene Kurse mit neuem Seed. Liegt das Training nicht vor dem Halten, folgen feinere Raster (0,6 und
+  0,35) und je eine Kontrolle mit anderem Seed; beide stehen getrennt von der Gesamtzahl.
+- **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.
 - **Prüfstand** (`benchmarks/10-pruefstand`): `feld.py` rechnet Varianten für 40 Aktien und 10 Körbe in vier getrennten
   Prüfzeiträumen, `auswerten.py` vergleicht mit Halten, 200-Tage-Regel und Zufall. Probieren nur auf der Liste
   `entwicklung`; `bestaetigung` bekommt einmal, was dort gewinnt. Schalter: `BoersenVersuch` (auf der Website immer 0).
