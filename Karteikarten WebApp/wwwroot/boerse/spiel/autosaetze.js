@@ -302,13 +302,24 @@
   }
 
   const ohneHandel = 'Kein Handel: In diesem Abschnitt traf nie eine Kaufregel zu. Das Geld blieb liegen, deshalb 0 %.';
+  const MEISTER_START = 10000; // damit rechnet BoersenMeister.Anfrage
+  const wurde = (start, prozent) => start * (1 + prozent / 100);
+  const plusGeld = (x, w) => (x >= 0.005 ? '+' : '') + money(x, w);
+  /// Dieselben drei Karten wie im Kauf- und Tiefentraining: Endbetrag mit Gewinn, nur halten, Unterschied
+  const geldKarten = (start, plan, halten, w) => {
+    const gewinn = wurde(start, plan) - start, d = wurde(start, plan) - wurde(start, halten);
+    return karte('Aus ' + money(start, w) + ' wurden', money(start + gewinn, w), `${gewinn < 0 ? 'Verlust' : 'Gewinn'} ${plusGeld(gewinn, w)} (${proz(plan)})`, klasse(plan))
+      + karte('Nur halten hätte ergeben', money(wurde(start, halten), w), proz(halten), klasse(halten))
+      + karte('Unterschied zum Halten', plusGeld(d, w), `${proz(plan - halten)}, in Prozentpunkten`, klasse(plan - halten));
+  };
   /// Was der Meister aus dem Live auf dieser Zeitspanne geschafft hat
   function meisterZeigen(x) {
     if (!x.m) return `<div class="panel"><h2>Meister aus dem Live</h2><p class="neg">${esc(x.mFehler || 'Kein Ergebnis')}</p></div>`;
     const m = x.m;
     return `<div class="panel"><div class="panel-head"><h2>${esc(m.meister)}</h2><span class="muted">${esc(x.name || x.symbol)} · ${new Date(m.von * 1000).toLocaleDateString('de-DE')} bis ${new Date(m.bis * 1000).toLocaleDateString('de-DE')} · einmal gerechnet, Seed ${nf(0).format(m.seed)}</span></div>
-      <div class="probe-karten">${karte('Prüfteil – zählt', proz(m.pruef), `Rückschlag ${p1(m.rueckschlag)} %`, klasse(m.pruef))}
-        ${karte('Nur halten', proz(m.halten), 'im selben Abschnitt', klasse(m.halten))}${karte('Unterschied', proz(m.pruef - m.halten), 'Meister gegen Halten', klasse(m.pruef - m.halten))}
+      <h4 class="probe-h3">Prüfteil – diese Zahl zählt</h4>
+      <div class="probe-karten">${geldKarten(MEISTER_START, m.pruef, m.halten, base())}
+        ${karte('Größter Rückschlag', `${p1(m.rueckschlag)} %`, 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(m.handel), `Gebühren ${p1(m.gebuehren)} %`)}</div>
       ${m.handel ? '' : `<p class="muted">${ohneHandel}</p>`}
       <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen.</small></div>`;
@@ -326,6 +337,10 @@
     const plan = x => (mm ? x.m.pruef : e(x).pruefErtrag), halten = x => (mm ? x.m.halten : x.r.haltenPruef), handel = x => (mm ? x.m.handel : e(x).pruefHandel);
     const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
+    const w = (!mm && gut[0]?.r.waehrung) || base(), start = x => (mm ? MEISTER_START : x.r.ergebnis.start);
+    const ende = x => wurde(start(x), plan(x)), endeHalten = x => wurde(start(x), halten(x)), summe = f => gut.reduce((a, x) => a + f(x), 0);
+    // Betrag oben, Prozent darunter
+    const geld = (betrag, prozent) => `<td class="r ${klasse(prozent)}"><b>${betrag}</b><br><small>${proz(prozent)}</small></td>`;
     // Ohne Plan gibt es keine Zahl: Solche Zeilen stehen beim Sortieren unten. Der Durchschnitt zählt immer alle Aktien.
     const rang = x => (!hat(x) ? -Infinity : ord.nach === 'pruef' ? plan(x) : plan(x) - halten(x));
     const zeilen = A.ergebnisse.map((x, i) => ({ x, i })).reverse().filter(({ x }) => !ord.positiv || (hat(x) && plan(x) > 0));
@@ -336,15 +351,17 @@
       <div class="panel-head"><h2>Ergebnis des Pakets${mm ? ' mit dem Meister aus dem Live' : ''}</h2><span class="muted">${gerade
         ? `rechnet ${esc(gerade.name || gerade.symbol)} · ${A.ergebnisse.length} von ${papiere.length} fertig`
         : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}${versteckt ? ` · ${versteckt} ausgeblendet` : ''}</span></div>
+      ${gut.length > 1 ? `<div class="probe-karten" style="margin-bottom:10px">${geldKarten(summe(start), mittel(plan), mittel(halten), w)}
+        ${karte('Besser als Halten', `${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}`, `je Aktie ${money(start(gut[0]), w)} Startgeld`)}</div>` : ''}
       <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
         <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button></div>
-      <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th>
+      <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Endbetrag</th><th class="r">Nur halten</th>
           <th class="r">Unterschied</th><th class="r">Handel</th>${mm ? '<th class="r">Eigene Suche</th>' : ''}<th></th></tr>
         ${zeilen.map(({ x, i }) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
-          ${hat(x) ? `${zelle(plan(x))}${zelle(halten(x))}${zelle(plan(x) - halten(x))}<td class="r"${handel(x) ? '' : ` title="${ohneHandel}"`}>${handel(x) ? nf(0).format(handel(x)) : 'keiner'}</td>
+          ${hat(x) ? `${geld(money(ende(x), w), plan(x))}${geld(money(endeHalten(x), w), halten(x))}${geld(plusGeld(ende(x) - endeHalten(x), w), plan(x) - halten(x))}<td class="r"${handel(x) ? '' : ` title="${ohneHandel}"`}>${handel(x) ? nf(0).format(handel(x)) : 'keiner'}</td>
             ${mm ? (e(x) ? zelle(e(x).pruefErtrag) : '<td class="r">–</td>') : ''}<td class="r">${e(x) ? `<button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button>` : ''}</td>`
             : `<td colspan="${mm ? 6 : 5}" class="muted" style="white-space:normal">${esc((mm && x.mFehler) || x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
-        ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Durchschnitt aller ${gut.length}</b></td>${zelle(mittel(plan))}${zelle(mittel(halten))}${zelle(mittel(plan) - mittel(halten))}
+        ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Alle ${gut.length} zusammen</b></td>${geld(money(summe(ende), w), mittel(plan))}${geld(money(summe(endeHalten), w), mittel(halten))}${geld(plusGeld(summe(ende) - summe(endeHalten), w), mittel(plan) - mittel(halten))}
           <td colspan="${mm ? 3 : 2}" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
       <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-zeitspanne-ordnung', JSON.stringify(ord)); } catch { /* voll */ } paketZeigen(papiere, A.laeuft ? A.gerade : null); };
@@ -356,14 +373,24 @@
   /* Eine Vorlage: die Zahlen, die fertigen Sätze und die zwei Knöpfe darunter. */
   function vorlage(titel, v, id, empfohlen, r) {
     if (!v) return '';
-    const w = r.waehrung;
+    const w = r.waehrung, start = r.ergebnis.start;
     return `<h3 class="probe-h3">${empfohlen ? '★ ' : ''}${esc(titel)}</h3>
       <p class="muted" style="margin:0 0 6px">${esc(v.warum)}</p>
+      <h4 class="probe-h3">Prüfteil – diese Zahl zählt</h4>
       <div class="probe-karten">
-        ${karte('Prüfteil – zählt', proz(v.pruefErtrag),
-          `Rückschlag ${p1(v.pruefRueckschlag)} %, ${nf(0).format(v.pruefHandel)} Handel`, klasse(v.pruefErtrag))}
-        ${karte('Lernteil', proz(v.lernErtrag),
-          `Rückschlag ${p1(v.lernRueckschlag)} %, ${nf(0).format(v.lernHandel)} Handel`, klasse(v.lernErtrag))}
+        ${geldKarten(start, v.pruefErtrag, r.haltenPruef, w)}
+        ${karte('Größter Rückschlag', `${p1(v.pruefRueckschlag)} %`, 'zwischendurch im Minus')}
+        ${karte('Handel', nf(0).format(v.pruefHandel), 'Käufe und Verkäufe')}
+      </div>
+      ${v.pruefHandel ? '' : `<p class="muted" style="margin:8px 0 0">${ohneHandel}</p>`}
+      <h4 class="probe-h3">Lernteil – hier wurde ausgesucht</h4>
+      <div class="probe-karten">
+        ${geldKarten(start, v.lernErtrag, r.haltenLern, w)}
+        ${karte('Größter Rückschlag', `${p1(v.lernRueckschlag)} %`, 'zwischendurch im Minus')}
+        ${karte('Handel', nf(0).format(v.lernHandel), 'Käufe und Verkäufe')}
+      </div>
+      <h4 class="probe-h3">Der Plan</h4>
+      <div class="probe-karten">
         ${karte('Schlechtestes Drittel', proz(v.schlechtestesDrittel),
           'jedes Drittel des Lernteils einzeln', klasse(v.schlechtestesDrittel))}
         ${karte('Gewinnziel', p1(v.ziel) + ' %', v.verlust > 0 ? `Verlustgrenze ${p1(v.verlust)} %` : 'keine Verlustgrenze')}
@@ -374,7 +401,6 @@
           v.verkaufAnteil >= 100 ? 'immer der ganze Bestand' : 'ein Rest bleibt liegen')}
         ${v.schnell ? karte('Schnellverkauf', esc(v.schnell), 'nach einem raschen Anstieg') : ''}
       </div>
-      ${v.pruefHandel ? '' : `<p class="muted" style="margin:8px 0 0">${ohneHandel}</p>`}
       ${v.saetze?.length
         ? `<div class="satz-deutung" style="margin-top:8px">${v.saetze.map(x => `<div>${esc(x)}</div>`).join('')}</div>`
         : '<p class="muted" style="margin:8px 0 0">Keine Sätze – dieser Plan handelt gar nicht.</p>'}
