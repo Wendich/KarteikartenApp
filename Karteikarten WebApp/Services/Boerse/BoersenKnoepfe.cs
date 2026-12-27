@@ -27,6 +27,11 @@ public static class BoersenKnoepfe
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
+        # Tasten am Röhrenmonitor unter dem Spiel (monitor)
+        Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
+        Dunkler, Heller {Monitor} | Helligkeit des Bildes, der Browser merkt sie sich.
+        Vollbild {Monitor} | Zeigt das Spiel ohne Monitor auf dem ganzen Bildschirm.
+        Ein/Aus {Monitor} | Schaltet nur den Bildschirm ab. Das Spiel und alle Rechnungen laufen weiter.
         # Einstellungen (einstellungen)
         Fix pro Order | Fester Gebührenbetrag je Kauf und je Verkauf.
         Prozentual | Gebühr in Prozent vom Betrag der Order.

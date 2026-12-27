@@ -1,0 +1,202 @@
+/* Röhrenmonitor um das Börsenspiel (Pages/Boerse/Index.cshtml, js/roehrenmonitor.js).
+
+   Wichtig für das Vollbild ohne Browserhilfe (iPhone, boerse/spiel/vollbild.js): Dort bekommt der Rahmen position: fixed.
+   Kein Vorfahre darf deshalb transform, filter oder einen eigenen z-index haben, sonst bliebe das Spiel im Monitor stecken.
+   Maße in px, weil 1rem auf dieser Seite 27 px groß ist. */
+.roehre {
+    --beige: #cdc3a5;
+    --beige-hell: #e2dac1;
+    --beige-dunkel: #a2987b;
+    --aufdruck: #423c2b;
+    position: relative;
+}
+
+/* Das tiefe Gehäuse hinter der Front, mit Lüftungsschlitzen */
+.roehre-ruecken {
+    height: 22px;
+    margin: 0 7%;
+    clip-path: polygon(3% 0, 97% 0, 100% 100%, 0 100%);
+    background:
+        repeating-linear-gradient(90deg, #6f674f 0 3px, transparent 3px 11px) center 7px / 60% 9px no-repeat,
+        linear-gradient(#8d8468, var(--beige-dunkel));
+}
+
+.roehre-gehaeuse {
+    padding: 18px 24px 0;
+    border-radius: 16px 16px 20px 20px;
+    background: linear-gradient(170deg, var(--beige-hell), var(--beige) 35%, #bdb293);
+    box-shadow: inset 0 2px 0 #f2ecd9, inset 0 -4px 0 var(--beige-dunkel), 0 16px 30px -12px rgba(0, 0, 0, .65);
+}
+
+/* Schräge zwischen Gehäuse und Bildröhre: oben im Schatten, unten im Licht */
+.roehre-blende {
+    padding: 14px;
+    border-radius: 22px;
+    background: #1d1b17;
+    border: 3px solid;
+    border-color: #8f866b #b5ab8d #ece5cf #b5ab8d;
+}
+
+.roehre-schirm {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px / 18px;
+    background: #05070a;
+}
+
+.roehre .boerse-rahmen {
+    height: calc(100vh - 215px);
+    height: calc(100dvh - 215px);
+    min-height: 560px;
+    border-radius: 0;
+}
+
+/* Glas: Randschatten der gewölbten Röhre und ein schwacher Lichtschein. Klicks gehen hindurch. */
+.roehre-glas, .roehre-glas::before, .roehre-aus {
+    position: absolute;
+    inset: 0;
+}
+
+.roehre-glas {
+    pointer-events: none;
+    background:
+        linear-gradient(128deg, rgba(255, 255, 255, .055), transparent 26%),
+        rgba(0, 0, 0, var(--abdunkeln, 0));
+    box-shadow: inset 0 0 38px rgba(0, 0, 0, .5);
+}
+
+.roehre.zeilen .roehre-glas::before {
+    content: "";
+    background: repeating-linear-gradient(rgba(0, 0, 0, .13) 0 1px, transparent 1px 3px);
+}
+
+/* Ausgeschaltet: Das Bild fällt zu einem Strich und dann zu einem Punkt zusammen. */
+.roehre-aus {
+    display: none;
+    place-items: center;
+    cursor: pointer;
+    background: radial-gradient(ellipse at 35% 25%, #26302f, #0c1110 70%);
+}
+
+.roehre.aus .roehre-aus { display: grid; }
+.roehre.aus .boerse-rahmen { visibility: hidden; }
+
+.roehre-aus i {
+    width: 100%;
+    height: 100%;
+    background: #eaf6ff;
+    opacity: 0;
+}
+
+/* Bedienleiste */
+.roehre-leiste {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 11px 6px 15px;
+}
+
+.roehre-schild {
+    padding: 3px 10px;
+    border-radius: 3px;
+    background: linear-gradient(#4b4639, #2f2b22);
+    color: #e9e1c8;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 1px 0 #f2ecd9;
+}
+
+.roehre-tasten {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.roehre-tasten button {
+    min-width: 68px;
+    padding: 6px 11px;
+    border: 1px solid #7d7459;
+    border-radius: 4px;
+    background: linear-gradient(#eee7d2, #cfc5a8);
+    color: var(--aufdruck);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 #fffbee, 0 3px 0 #857b5f;
+}
+
+.roehre-tasten button:hover:not(:disabled) { background: linear-gradient(#f8f2e0, #d9d0b5); }
+
+/* Gedrückt oder eingerastet: Die Taste sitzt tiefer. */
+.roehre-tasten button:active:not(:disabled),
+.roehre-tasten button[aria-pressed="true"] {
+    position: relative;
+    top: 2px;
+    background: linear-gradient(#c5bb9d, #d8cfb4);
+    box-shadow: inset 0 2px 3px rgba(60, 52, 30, .45), 0 1px 0 #857b5f;
+}
+
+.roehre-tasten button:disabled { color: #7a7158; }
+
+.roehre-tasten button:focus-visible {
+    outline: 3px solid #1f5fae;
+    outline-offset: 2px;
+}
+
+.roehre-netz i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: #35d05e;
+    box-shadow: 0 0 7px #35d05e;
+}
+
+.roehre.aus .roehre-netz i {
+    background: #6b3a2c;
+    box-shadow: none;
+}
+
+/* Schwenkfuß */
+.roehre-fuss {
+    width: min(46%, 520px);
+    height: 34px;
+    margin: 0 auto;
+    clip-path: polygon(22% 0, 78% 0, 80% 45%, 98% 72%, 100% 100%, 0 100%, 2% 72%, 20% 45%);
+    background: linear-gradient(#7f765b, var(--beige) 48%, var(--beige-dunkel));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .roehre.aus .roehre-aus i { animation: roehre-aus .55s ease-out; }
+    .roehre.an .boerse-rahmen { animation: roehre-an .7s ease-out; }
+}
+
+@keyframes roehre-aus {
+    0% { opacity: .9; transform: none; }
+    45% { opacity: 1; transform: scale(1, .006); }
+    80% { opacity: 1; transform: scale(.01, .006); }
+    100% { opacity: 0; transform: scale(.002, .006); }
+}
+
+@keyframes roehre-an {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+
+/* Handy: schmales Gehäuse, damit für das Spiel genug Breite bleibt */
+@media (max-width: 767.98px) {
+    .roehre-ruecken { height: 12px; }
+    .roehre-gehaeuse { padding: 8px 7px 0; border-radius: 12px; }
+    .roehre-blende { padding: 5px; border-width: 2px; border-radius: 14px; }
+    .roehre-schirm { border-radius: 11px; }
+    .roehre-leiste { justify-content: center; padding: 9px 2px 13px; }
+    .roehre-schild { display: none; }
+    .roehre-tasten { justify-content: center; gap: 6px; }
+    .roehre-tasten button { min-width: 0; padding: 7px 8px; font-size: 12px; }
+    .roehre-fuss { height: 22px; }
+}
+
+/* Die Karos des Seitengrunds (site.css) sind sonst nur zu ahnen. Hinter dem Monitor sollen sie zu sehen sein. */
+html body { --bh-riss-leise: rgba(238, 244, 248, .085); }

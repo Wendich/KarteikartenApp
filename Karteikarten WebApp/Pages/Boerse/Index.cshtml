@@ -1,7 +1,34 @@
 @page
 @model Karteikarten_WebApp.Pages.Boerse.IndexModel
 @{ ViewData["Title"] = "Börsenspiel"; }
-<div class="container-fluid px-2 px-md-3 my-2">
-    <iframe id="boerse-rahmen" class="boerse-rahmen" src="~/boerse/spiel/index.html" title="Börsenspiel" allow="fullscreen" allowfullscreen></iframe>
-    <p class="text-muted small mt-1 mb-0">Spielgeld, echte Kurse von Yahoo Finance (teils ca. 15 Minuten verzögert). Keine Anlageberatung.</p>
+<link rel="stylesheet" href="~/css/roehrenmonitor.css" asp-append-version="true" />
+@* Das Spiel steckt in einem alten Röhrenmonitor, der auf dem karierten Seitengrund steht. Die Tasten bedient js/roehrenmonitor.js. *@
+<div class="container-fluid px-1 px-md-3 my-2">
+    <div class="roehre" id="roehre">
+        <div class="roehre-ruecken" aria-hidden="true"></div>
+        <div class="roehre-gehaeuse">
+            <div class="roehre-blende">
+                <div class="roehre-schirm">
+                    <iframe id="boerse-rahmen" class="boerse-rahmen" src="~/boerse/spiel/index.html" title="Börsenspiel" allow="fullscreen" allowfullscreen></iframe>
+                    <div class="roehre-glas" aria-hidden="true"></div>
+                    <div class="roehre-aus" id="roehre-aus" aria-hidden="true"><i></i></div>
+                </div>
+            </div>
+            <div class="roehre-leiste">
+                <span class="roehre-schild" aria-hidden="true">BlueprintHub</span>
+                <div class="roehre-tasten" role="group" aria-label="Tasten des Monitors">
+                    <button type="button" data-taste="zeilen" aria-pressed="true" title="Feine Bildzeilen wie bei einer Bildröhre">Zeilen</button>
+                    <button type="button" data-taste="dunkler" title="Bild dunkler">Dunkler</button>
+                    <button type="button" data-taste="heller" title="Bild heller">Heller</button>
+                    <button type="button" data-taste="vollbild" title="Das Spiel ohne Monitor auf dem ganzen Bildschirm">Vollbild</button>
+                    <button type="button" data-taste="netz" class="roehre-netz" aria-pressed="true" title="Monitor aus- und einschalten. Das Spiel läuft weiter."><i aria-hidden="true"></i>Ein/Aus</button>
+                </div>
+            </div>
+        </div>
+        <div class="roehre-fuss" aria-hidden="true"></div>
+    </div>
+    <p class="text-muted small mt-2 mb-0">Spielgeld, echte Kurse von Yahoo Finance (teils ca. 15 Minuten verzögert). Keine Anlageberatung.</p>
 </div>
+@section Scripts {
+    <script src="~/js/roehrenmonitor.js" asp-append-version="true"></script>
+}
