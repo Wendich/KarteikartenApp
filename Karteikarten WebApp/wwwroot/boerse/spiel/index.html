@@ -19,64 +19,84 @@
   </div>
 </header>
 
-<nav class="tabs" id="tabs">
-  <button data-view="overview">Depot</button>
-  <button data-view="trade">Handeln</button>
-  <button data-view="orders">Orders <span class="badge" id="openCount"></span></button>
-  <button data-view="watch">Watchlist</button>
-  <button data-view="tx">Transaktionen</button>
-  <button data-view="plans">Sparpläne</button>
-  <button data-view="training">Kauftraining</button>
-  <button data-view="tief" hidden>Tiefentraining</button>
-  <button data-view="marathon" hidden>Marathon</button>
-  <button data-view="massentest" hidden>Massentest</button>
-  <button data-view="live" hidden>Live</button>
-  <button data-view="kitraining" hidden>Live KI Training</button>
-  <!-- Diese zwei Reiter standen bis zum 25.12.2026 auf display:none und wurden erst von ihrem
-       Skript eingeblendet, sobald der Server die Fähigkeit meldet. Der Grund war ein Übergang:
-       wwwroot geht mit dem Merge sofort live, der Serverteil erst beim Deploy, und dazwischen
-       hätte hier ein Reiter gestanden, der nichts speichern kann.
-       Dieser Übergang ist lange vorbei, und die Konstruktion hatte einen Preis: Stolperte das
-       Skript aus irgendeinem Grund, blieb der Reiter unauffindbar – ohne Fehlermeldung, ohne
-       Hinweis. Ein Nutzer hat genau danach gesucht. Sie stehen deshalb jetzt von Anfang an da;
-       ausgeblendet werden sie nur noch, wenn der Server die Fähigkeit wirklich nicht meldet. -->
-  <button data-view="autosaetze" id="autoSaetzeTab">Auf Zeitspanne prüfen</button>
-  <button data-view="fonds" id="fondsTab" title="Aufgehobene Kauftrainings – nicht zu verwechseln mit Fonds als Wertpapier, die unter „Handeln“ gekauft werden">Eigene Fonds <span class="badge" id="fondsCount"></span> <span class="badge" id="agentCount" title="Offene Vorschläge"></span></button>
-  <button data-view="rank">Rangliste &amp; Gruppen</button>
-  <button data-view="krypto">Krypto</button>
-  <button data-view="stufe1">Stufe 1</button>
-  <button data-view="stufe2">Stufe 2</button>
-  <button data-view="stufe3">Stufe 3</button>
-  <button data-view="tops">Tops &amp; Flops</button>
+<!-- Zwei Zeilen: oben die Gruppen, darunter die Reiter der offenen Gruppe (app.js → reiterZeigen).
+     Reiter mit hidden blendet ihr Skript ein, sobald der Server die Fähigkeit meldet. -->
+<nav class="tabs" id="tabs" aria-label="Bereiche des Börsenspiels">
+  <div class="tab-haupt">
+    <button data-gruppe="depot">Mein Depot <span class="badge" id="openCountGruppe" title="Offene Orders"></span></button>
+    <button data-gruppe="markt">Handeln &amp; Märkte</button>
+    <button data-gruppe="ki">Training &amp; KI</button>
+    <button data-view="fonds" id="fondsTab" title="Aufgehobene Kauftrainings – nicht zu verwechseln mit Fonds als Wertpapier, die unter „Handeln“ gekauft werden">Eigene Fonds <span class="badge" id="fondsCount"></span> <span class="badge" id="agentCount" title="Offene Vorschläge"></span></button>
+    <button data-view="rank">Rangliste &amp; Gruppen</button>
+  </div>
+  <div class="tab-unter" data-teil="depot" hidden>
+    <button data-view="overview">Depot</button>
+    <button data-view="orders">Orders <span class="badge" id="openCount"></span></button>
+    <button data-view="tx">Transaktionen</button>
+    <button data-view="plans">Sparpläne</button>
+  </div>
+  <div class="tab-unter" data-teil="markt" hidden>
+    <button data-view="trade">Handeln</button>
+    <button data-view="watch">Watchlist</button>
+    <button data-view="krypto">Krypto</button>
+    <button data-view="stufe1">Stufe 1</button>
+    <button data-view="stufe2">Stufe 2</button>
+    <button data-view="stufe3">Stufe 3</button>
+    <button data-view="tops">Tops &amp; Flops</button>
+  </div>
+  <div class="tab-unter" data-teil="ki" hidden>
+    <button data-view="training">Kauftraining</button>
+    <button data-view="tief" hidden>Tiefentraining</button>
+    <button data-view="marathon" hidden>Marathon</button>
+    <button data-view="massentest" hidden>Massentest</button>
+    <button data-view="live" hidden>Live</button>
+    <button data-view="kitraining" hidden>Live KI Training</button>
+    <button data-view="autosaetze" id="autoSaetzeTab">Auf Zeitspanne prüfen</button>
+  </div>
 </nav>
 
 <main>
   <!-- DEPOT -->
   <section class="view" id="v-overview">
-    <div class="cards" id="cards"></div>
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Depotwert</h2>
-        <div class="seg small" id="histRange">
-          <button data-r="1">1T</button><button data-r="7">1W</button><button data-r="30">1M</button><button data-r="365">1J</button><button data-r="0" class="on">Alles</button>
+    <!-- Gefüllt von depot.js, die Aufteilung von extras.js -->
+    <div class="panel dk">
+      <div class="dk-kurve">
+        <div class="dk-kopf">
+          <div><h2>Gesamtwert</h2><div class="dk-wert" id="dkWert">…</div><div id="dkDelta">Dein Depot wird geladen.</div></div>
+          <div class="dk-heute" id="dkHeute" title="Wertänderung seit Börsenbeginn heute. Heute gekaufte Stücke zählen ab dem Kaufpreis, heute verkaufte bis zum Verkaufspreis. Ohne Gebühren."></div>
+        </div>
+        <div class="chart" id="histChart"></div>
+        <div class="seg small" id="histRange" role="group" aria-label="Zeitraum der Kurve">
+          <button type="button" data-r="1">1T</button><button type="button" data-r="7">1W</button><button type="button" data-r="30">1M</button><button type="button" data-r="365">1J</button><button type="button" data-r="0">Alles</button>
         </div>
       </div>
-      <div class="chart" id="histChart"></div>
+      <div class="dk-bilanz" id="dkBilanz"></div>
     </div>
-    <div class="panel">
-      <div class="panel-head">
-        <h2>Aufteilung</h2>
-        <div class="seg small" id="allocMode">
-          <button data-m="art" class="on">Art</button><button data-m="region">Börsenland</button><button data-m="wert">Einzelwerte</button>
+    <div class="dk-zwei">
+      <div class="panel" id="dkKartePanel" hidden>
+        <div class="panel-head">
+          <h2 title="Je größer die Fläche, desto mehr Geld steckt darin. Grün ist im Plus, Rot im Minus.">Depot-Karte</h2>
+          <div class="seg small" id="dkFarbe" role="group" aria-label="Farbe der Karte">
+            <button type="button" data-f="heute">Heute</button><button type="button" data-f="gesamt">Seit Kauf</button>
+          </div>
         </div>
+        <div class="dk-karte" id="dkKarte"></div>
       </div>
-      <div class="aufteilung" id="alloc"></div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Aufteilung</h2>
+          <div class="seg small" id="allocMode">
+            <button data-m="art" class="on">Art</button><button data-m="region">Börsenland</button><button data-m="wert">Einzelwerte</button>
+          </div>
+        </div>
+        <div class="aufteilung" id="alloc"></div>
+      </div>
     </div>
     <div class="panel">
-      <div class="panel-head"><h2>Positionen</h2><span class="muted" id="posInfo"></span></div>
-      <div class="table-wrap"><table class="tbl" id="posTable"></table></div>
+      <div class="panel-head"><h2>Positionen <span class="dk-zahl" id="posInfo"></span></h2>
+        <input class="dk-suche" id="posSuche" type="search" placeholder="Name, Kürzel oder Fonds" aria-label="Positionen filtern" autocomplete="off" hidden></div>
+      <div class="table-wrap"><table class="tbl dk-pos" id="posTable"></table></div>
     </div>
-    <!-- Laufende Fonds: wird nur gefüllt, wenn wirklich einer läuft (app.js → fondsZeile) -->
     <div id="fondsLauf"></div>
   </section>
 
@@ -350,6 +370,7 @@
 
      Wer hier von Hand ein „?v=…“ einträgt, macht es damit kaputt: Der reguläre Ausdruck in
      BoersenSeite trifft nur Verweise ohne Anhängsel und lässt den eigenen stehen. -->
+<script src="depot.js"></script>
 <script src="app.js"></script>
 <script src="eigeneindizes.js"></script>
 <script src="handelsbild.js"></script>

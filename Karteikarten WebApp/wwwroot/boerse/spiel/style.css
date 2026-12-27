@@ -25,11 +25,11 @@ code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 .brand img { width: 28px; height: 28px; }
 .kpis { display: flex; gap: 28px; flex: 1; overflow-x: auto; }
 .kpi { display: flex; flex-direction: column; white-space: nowrap; }
-.kpi .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.kpi .l { font-size: 12px; color: var(--muted); }
 .kpi .v { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .kpi .v small { font-size: 12px; font-weight: 500; margin-left: 4px; }
 
-.tabs { display: flex; gap: 4px; padding: 8px 24px 0; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 61px; z-index: 19; }
+.tabs { padding: 4px 24px 0; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 61px; z-index: 19; }
 .tabs button { background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 550; }
 .tabs button:hover { color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
@@ -81,7 +81,7 @@ html.vollbild main { max-width: none; }
 /* Tabellen */
 .table-wrap { overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.tbl th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .tbl td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl .r { text-align: right; }
@@ -104,7 +104,7 @@ html.vollbild main { max-width: none; }
 /* Charts */
 .chart { width: 100%; height: 260px; position: relative; }
 .chart.tall { height: 340px; }
-.chart svg { display: block; width: 100%; height: 100%; }
+.chart svg { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 .chart .nodata { display: flex; height: 100%; align-items: center; justify-content: center; color: var(--muted); }
 .chart-tip { position: absolute; pointer-events: none; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -140,7 +140,7 @@ html.vollbild main { max-width: none; }
 .mkt.open::before { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .holding { margin-top: 6px; font-size: 12.5px; }
 
-.ticket { position: sticky; top: 120px; }
+.ticket { position: sticky; top: 156px; }
 .field { display: block; margin-bottom: 14px; }
 .field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
 .field select, .field input, .attach select, .attach input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); outline: none; }
@@ -200,7 +200,8 @@ html.vollbild main { max-width: none; }
    ohne jeden sichtbaren Hinweis, dass dort noch etwas ist. Ein Nutzer hat deshalb den Reiter
    „Fonds“ nicht gefunden. Sie darf jetzt umbrechen: lieber zwei Zeilen als ein unsichtbarer
    Reiter. Das Rollen bleibt als Rückfall für sehr schmale Fenster. */
-.tabs { overflow-x: auto; flex-wrap: wrap; row-gap: 0; scrollbar-width: thin; }
+.tab-haupt, .tab-unter { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.tab-unter[hidden] { display: none; }
 .tabs button { white-space: nowrap; }
 .markt-kopf { margin: 0 2px 12px; font-size: 13px; }
 .markt-filter { width: 100%; max-width: 360px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; margin-bottom: 10px; }
@@ -614,3 +615,91 @@ body.asi-zieht iframe { pointer-events: none; }
 .asi-lauf { max-height: 38vh; overflow-y: auto; padding: 10px 14px; border-top: 1px solid var(--border); }
 .asi-ein { display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--border); }
 .asi-ein textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 40vh; font: inherit; }
+
+/* Reiter in zwei Zeilen (index.html, app.js → reiterZeigen) */
+.tab-haupt button { padding: 9px 14px; font-size: 15px; font-weight: 650; }
+.tab-haupt button.on[data-gruppe] { border-bottom-color: transparent; }
+.tab-haupt button.on > #openCountGruppe { display: none; }
+.tab-unter { border-top: 1px solid var(--border); }
+.tab-unter button { padding: 8px 14px; }
+:where(button, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabs button:focus-visible { outline-offset: -2px; }
+
+/* Depot (depot.js) */
+.dk { display: flex; flex-wrap: wrap; gap: 24px 32px; padding: 20px 22px; }
+.dk h2, .dk-ruhen h2 { font-size: 15px; margin: 0; }
+.dk-kurve { flex: 3 1 460px; min-width: 0; }
+.dk-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px 20px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.dk-kopf h2 { color: var(--muted); font-weight: 550; font-size: 14px; }
+.dk-wert { font-size: clamp(30px, 4.2vw, 46px); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; }
+.dk-heute { color: var(--muted); }
+.dk #histRange { margin-top: 8px; }
+.dk-bilanz { flex: 1 1 270px; min-width: 0; align-self: center; font-variant-numeric: tabular-nums; }
+.dk-bilanz dl { margin: 8px 0 0; }
+.dk-bilanz dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.dk-bilanz dt { color: var(--muted); }
+.dk-bilanz dd { margin: 0; text-align: right; font-weight: 600; }
+.dk-bilanz dd small { color: var(--muted); font-weight: 500; }
+.dk-bilanz .summe { border-top: 1px solid var(--muted); margin-top: 4px; padding-top: 8px; }
+.dk-bilanz .summe dt { color: var(--text); font-weight: 650; }
+.dk-balken { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; margin-top: 20px; }
+.dk-balken i { display: block; height: 100%; background: var(--accent); }
+
+.dk-zwei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 18px; }
+.dk-karte { position: relative; height: 300px; border-radius: 8px; overflow: hidden; }
+.kachel { position: absolute; border: 1px solid var(--panel); padding: 6px 8px; cursor: pointer; color: var(--text); text-align: left; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-start; font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.kachel b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.kachel span { flex: none; }
+.kachel.klein { font-size: 11.5px; padding: 3px 5px; }
+.kachel.leer { padding: 0; }
+.kachel.gross { font-size: 17px; padding: 12px 14px; }
+.kachel:hover { box-shadow: inset 0 0 0 2px var(--text); }
+.kachel:focus-visible { outline-offset: -3px; }
+
+.dk-zahl { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.dk-suche { width: min(100%, 260px); padding: 7px 10px; }
+.dk-name { display: block; background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left;
+  max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tr.click:hover .dk-name { color: var(--accent); }
+.dk-marke { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; background: var(--panel2); color: var(--text); }
+.dk-marke.warten { background: rgba(245,185,66,.16); color: var(--yellow); }
+.dk-sort { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.dk-sort:hover, th[aria-sort] .dk-sort { color: var(--text); }
+.dk-sort i { display: inline-block; width: 1.2em; font-style: normal; font-size: 9px; text-align: center; }
+.dk-sort i:empty { display: none; }
+.tbl td.ein { padding-left: 28px; }
+.dk-pos tfoot td { border-top: 1px solid var(--muted); border-bottom: 0; font-weight: 650; }
+.dk-pos .empty-row .btn { margin-top: 12px; }
+.btn.dk-kauf { color: var(--green); }
+.btn.dk-verkauf { color: var(--red); }
+.dk-fonds { display: flex; align-items: center; gap: 4px; }
+.dk-fonds .iconbtn { font-size: 14px; }
+.dk-fonds [aria-expanded=true] { transform: rotate(90deg); }
+.dk-ruhen summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; }
+.dk-ruhen summary::-webkit-details-marker { display: none; }
+.dk-ruhen summary::before { content: "▸"; color: var(--muted); }
+.dk-ruhen[open] summary::before { content: "▾"; }
+.dk-ruhen .table-wrap { margin-top: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dk-balken i, .weight i { transition: width .4s ease; }
+  .dk-fonds .iconbtn { transition: transform .15s; }
+}
+
+/* Schmale Bildschirme: Kopfzeile bricht um und rollt weg, Tabellen im Depot zeigen nur noch Name, Wert und Gewinn. */
+@media (max-width: 760px) {
+  .top { position: static; flex-wrap: wrap; gap: 10px 14px; padding: 10px 14px; }
+  .top .brand { flex: 1; }
+  .top .kpis { order: 3; flex: 1 0 100%; gap: 20px; }
+  .top-actions .btn { padding: 6px 9px; font-size: 12.5px; }
+  .tabs { top: 0; padding: 2px 8px 0; }
+  .tab-haupt button, .tab-unter button { padding: 8px 9px; font-size: 13.5px; }
+  main { padding: 12px 10px 50px; }
+  .panel { padding: 14px 12px; }
+  #v-overview .breit { display: none; }
+  #v-overview .tbl td, #v-overview .tbl th { padding-left: 6px; padding-right: 6px; }
+  #v-overview .dk-name { max-width: 40vw; }
+  #v-overview .tbl .sub { white-space: normal; }
+  .dk-karte { height: 260px; }
+  .dk-suche { width: 100%; }
+}

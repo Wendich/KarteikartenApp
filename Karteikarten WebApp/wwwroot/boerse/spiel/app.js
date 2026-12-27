@@ -135,7 +135,6 @@ let S = null;
 let view = TIEF ? 'training' : localStorage.getItem('boerse-view') || 'overview';
 if (view === 'agent') view = 'fonds';
 if (view === 'trainer2') view = 'tief';   // so hieß der Reiter bis zum 26.12.2026
-let histDays = 0;
 const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
 let seenTx = null;
 
@@ -184,7 +183,7 @@ function renderHeader() {
   ].map(([l, v]) => `<div class="kpi"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('')
     + (S.rateLimit ? `<div class="kpi"><span class="l">Kursdienst</span><span class="v" style="color:var(--yellow);font-size:13px">⏸ Pause ${S.rateLimit} s – zeige letzte Kurse</span></div>` : '');
   const n = S.orders.filter(o => o.status === 'open').length;
-  $('#openCount').textContent = n || '';
+  $('#openCount').textContent = $('#openCountGruppe').textContent = n || '';
   $('#unitAmtBtn').textContent = cs(base());
   if (window.agentBadge) window.agentBadge();   // Zahl der offenen Agenten-Vorschläge am Reiter
 }
@@ -207,17 +206,35 @@ function setView(v) {
   const wechsel = v !== view;
   if (wechsel) scrollPos[view] = window.scrollY;
   view = v; if (!TIEF) localStorage.setItem('boerse-view', v);
-  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  reiterZeigen(v);
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (S?.initialized) renderView();
   if (v === 'trade' && T.symbol && !T.quote && S?.initialized) openSymbol(T.symbol);
   if (window.marktAnzeigen) window.marktAnzeigen(v);   // Reiter Krypto / Stufe 1–3 / Tops & Flops (markt.js)
   if (wechsel) scrollWieder(scrollPos[v] || 0);
 }
+/* Die Reiter stehen in Gruppen: oben die Gruppen, darunter die Reiter der offenen Gruppe. „Eigene Fonds“ und „Rangliste“ sind
+   Reiter ohne Gruppe und stehen gleich oben. Ob es einen Reiter gibt, regelt weiter dessen eigenes Skript über hidden. */
+const gruppeVon = v => $(`#tabs [data-teil] [data-view="${v}"]`)?.closest('[data-teil]').dataset.teil;
+function reiterZeigen(v) {
+  const g = gruppeVon(v);
+  $$('#tabs button').forEach(b => {
+    const an = b.dataset.gruppe ? b.dataset.gruppe === g : b.dataset.view === v;
+    b.classList.toggle('on', an);
+    if (!b.dataset.gruppe) { if (an) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  });
+  $$('#tabs [data-teil]').forEach(z => { z.hidden = z.dataset.teil !== g; });
+  if (g === 'ki' && !TIEF) localStorage.setItem('boerse-ki-reiter', v);
+}
 // Klick auf einen Reiter: dieser Reiter so, wie man ihn verlassen hat. Nochmal „Handeln“ bei offenem Wert → zur Suche.
 $$('#tabs button').forEach(b => b.onclick = () => {
   NAV.length = 0;
-  if (b.dataset.view === 'trade' && view === 'trade' && T.symbol) handelStart();
+  if (b.dataset.gruppe) {
+    const g = b.dataset.gruppe, da = $$(`#tabs [data-teil="${g}"] button`).filter(x => !x.hidden && x.style.display !== 'none');
+    // Beim Training zurück zu dem, was zuletzt offen war; die anderen Gruppen beginnen vorn.
+    const zuletzt = g === 'ki' && gruppeVon(view) !== g && da.find(x => x.dataset.view === localStorage.getItem('boerse-ki-reiter'));
+    setView((zuletzt || da[0]).dataset.view);
+  } else if (b.dataset.view === 'trade' && view === 'trade' && T.symbol) handelStart();
   else setView(b.dataset.view);
 });
 
@@ -331,7 +348,8 @@ function lineChart(el, pts, opt = {}) {
     <circle class="cd" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2" visibility="hidden"/>
   </svg><div class="chart-tip hidden"></div>`;
   const svg = $('svg', el), tip = $('.chart-tip', el), cx = $('.cx', el), cd = $('.cd', el);
-  svg.onmousemove = e => {
+  // Zeiger statt Maus: So geht das Ablesen auch mit dem Finger.
+  svg.onpointermove = svg.onpointerdown = e => {
     const r = svg.getBoundingClientRect();
     const mx = (e.clientX - r.left) * W / r.width;
     let i = Math.round((mx - padL) / (W - padL - padR) * (pts.length - 1));
@@ -345,241 +363,12 @@ function lineChart(el, pts, opt = {}) {
     const tx = X(i) * r.width / W;
     tip.style.left = Math.min(Math.max(tx - tip.offsetWidth / 2, 0), r.width - tip.offsetWidth) + 'px';
     tip.style.top = '0px';
+    opt.bei?.(p);
   };
-  svg.onmouseleave = () => { tip.classList.add('hidden'); cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); };
+  svg.onpointerleave = svg.onpointercancel = () => { opt.bei?.(null); tip.classList.add('hidden'); cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); };
 }
 
-/* ───────── Depot ───────── */
-/* ───────── Was im Depot zu welchem Fonds gehört ─────────
-   Ein Fonds besitzt nichts: Seine Agenten kaufen auf deinen Namen, und im Depot steht eine
-   Position je Wertpapier – egal, wie viele Agenten daran beteiligt sind. Wer zwei Fonds auf
-   dasselbe Papier laufen lässt (seit 25.12.2026 erlaubt), sieht dort trotzdem eine Zeile.
-
-   Diese Zeilen sagen, welcher Teil davon zu welchem Fonds gehört. Gezählt wird, was seine Agenten
-   selbst führen (heldQty, heldCost) – das ist genau, denn jeder Agent weiß, was er gekauft und
-   bezahlt hat. Ein eigener Kurs für „Fonds 1“ wird **nicht** erfunden: Der Wert ist die Summe der
-   Stücke zum jeweiligen Börsenkurs, nichts anderes. */
-const FONDS_OFFEN = new Set((() => {
-  try { return JSON.parse(localStorage.getItem('boerse-fonds-offen') || '[]'); } catch { return []; }
-})());
-
-/* Dieselbe Münze gibt es beim Kursdienst in Euro und in Dollar (SOL-EUR, SOL-USD). Gekauft und verkauft wird je Kürzel, denn Agenten und Orders
-   hängen daran. Im Depot steht darüber eine Summenzeile. */
-const muenze = p => /^(.+)-(EUR|USD)$/.exec(p.symbol)?.[1] || null;
-const muenzName = p => p.name.replace(/ (EUR|USD)$/, '');
-function depotGruppen() {
-  const g = new Map();
-  for (const p of S.positions) { const k = muenze(p) || p.symbol; g.set(k, [...(g.get(k) || []), p]); }
-  return [...g.values()].sort((a, b) => b.reduce((s, p) => s + p.value, 0) - a.reduce((s, p) => s + p.value, 0));
-}
-
-function fondsBestandZeilen() {
-  const laufen = (S?.fonds || []).filter(f => f.laeuft);
-  if (!laufen.length) return '';
-  // In der Spielwährung: heldCost ist es auch. Mit dem Dollarkurs stünde bei Papieren in Dollar ein falscher Gewinn.
-  const kurs = sym => (S?.positions || []).find(p => p.symbol === sym)?.quote?.priceBase ?? null;
-  const gesamt = S?.positionsValue || 0;
-
-  return laufen.map(f => {
-    const ag = (S?.agents || []).filter(a => a.fondsId === f.id);
-    // Je Wertpapier zusammenzählen: Ein Fonds kann mehrere Agenten auf demselben Papier haben.
-    const je = new Map();
-    for (const a of ag) {
-      if (!(a.heldQty > 1e-9)) continue;
-      const v = je.get(a.symbol) || { name: a.name, qty: 0, cost: 0 };
-      v.qty += a.heldQty; v.cost += a.heldCost || 0;
-      je.set(a.symbol, v);
-    }
-    const stuecke = [...je.entries()];
-    const wert = stuecke.reduce((su, [sym, v]) => su + (kurs(sym) != null ? v.qty * kurs(sym) : v.cost), 0);
-    const einstand = stuecke.reduce((su, [, v]) => su + v.cost, 0);
-    const gv = wert - einstand;
-    const offen = FONDS_OFFEN.has(f.id);
-    const anteil = gesamt > 0 ? (wert / gesamt) * 100 : 0;
-
-    const kopf = `<tr class="click fonds-zeile" data-fbestand="${esc(f.id)}"
-        title="Anklicken: die Wertpapiere dieses Fonds ein- und ausklappen">
-      <td><div class="name">${offen ? '▾' : '▸'} ${esc(f.name)}</div>
-        <div class="sub">Eigener Fonds · ${ag.length} Agent${ag.length === 1 ? '' : 'en'} ·
-          ${stuecke.length} von ${(f.papiere || []).length} Papieren gekauft</div></td>
-      <td class="r muted">–</td>
-      <td class="r muted">–</td>
-      <td class="r muted">–</td>
-      <td class="r"><b>${money(wert)}</b></td>
-      <td><span class="weight"><i style="width:${Math.min(100, anteil).toFixed(1)}%"></i></span>${nf(1, 1).format(anteil)} %</td>
-      <td class="r ${cls(gv)}">${signed(gv)}<div class="sub ${cls(gv)}">${
-        einstand > 0 ? pct((gv / einstand) * 100) : '–'}</div></td>
-      <td></td></tr>`;
-
-    if (!offen) return kopf;
-    const unten = stuecke.length
-      ? stuecke.map(([sym, v]) => {
-        const k = kurs(sym);
-        const w = k != null ? v.qty * k : v.cost;
-        const g = w - v.cost;
-        return `<tr class="click fonds-unter" data-sym="${esc(sym)}">
-          <td style="padding-left:28px"><div class="name">${esc(v.name || sym)}</div>
-            <div class="sub">${esc(sym)} · gehört zu ${esc(f.name)}</div></td>
-          <td class="r">${qf(v.qty)}</td>
-          <td class="r">${money(v.qty > 0 ? v.cost / v.qty : 0)}</td>
-          <td class="r">${k == null ? '–' : px(k, base())}</td>
-          <td class="r">${money(w)}</td>
-          <td class="muted">–</td>
-          <td class="r ${cls(g)}">${signed(g)}</td>
-          <td></td></tr>`;
-      }).join('')
-      : `<tr class="fonds-unter"><td colspan="8" class="muted" style="padding-left:28px">
-          Noch nichts gekauft – die Agenten warten auf ein Kaufsignal ihrer Lerner.</td></tr>`;
-    return kopf + unten;
-  }).join('');
-}
-
-function renderOverview() {
-  const c = [
-    ['Gesamtwert', money(S.total), `Depot ${money(S.positionsValue)} · Cash ${money(S.cash)}`],
-    ['Gewinn / Verlust gesamt', `<span class="${cls(S.pnl)}">${signed(S.pnl)}</span>`, `<span class="${cls(S.pnl)}">${pct(S.pnlPct)}</span> auf ${money(S.netDeposits)} Einsatz`],
-    ['Heute', `<span class="${cls(S.dayChange)}">${signed(S.dayChange)}</span>`, `${pct(S.positionsValue ? S.dayChange / (S.positionsValue - S.dayChange) * 100 : 0)} auf das Depot`],
-    ['Unrealisiert', `<span class="${cls(S.unrealized)}">${signed(S.unrealized)}</span>`, 'offene Positionen'],
-    ['Realisiert', `<span class="${cls(S.realized)}">${signed(S.realized)}</span>`, `Gebühren bezahlt: ${money(S.fees)}`],
-    ['Dividenden', `<span class="${cls(S.dividendsTotal)}">${signed(S.dividendsTotal || 0)}</span>`, S.dividends?.length ? `${S.dividends.length} Ausschüttung${S.dividends.length > 1 ? 'en' : ''}, zuletzt ${dt(S.dividends[0].ts, false)}` : 'noch keine Ausschüttung'],
-    ['Verfügbares Geld', money(S.available), S.reserved > 0.005 ? `${money(S.reserved)} für offene Kauforders reserviert` : 'nichts reserviert'],
-  ];
-  $('#cards').innerHTML = c.map(([l, v, s]) => `<div class="card"><div class="l">${l}</div><div class="v">${v}</div><div class="s muted">${s}</div></div>`).join('');
-
-  let h = S.history;
-  if (histDays) { const from = S.now - histDays * 86400; h = h.filter(p => p[0] >= from); }
-  lineChart($('#histChart'), h, { fmtY: (v, d) => nf(Math.min(d, 2), Math.min(d, 2)).format(v) + ' ' + cs(base()), color: S.pnl >= 0 ? 'var(--green)' : 'var(--red)', empty: 'Der Verlauf wird alle 5 Minuten aufgezeichnet' });
-
-  const gruppen = depotGruppen();
-  $('#posInfo').textContent = gruppen.length ? `${gruppen.length} Position${gruppen.length > 1 ? 'en' : ''}` : '';
-
-  const zeile = (p, teil) => {
-    const q = p.quote || {};
-    return `<tr class="click${teil ? ' fonds-unter' : ''}" data-sym="${esc(p.symbol)}">
-      <td${teil ? ' style="padding-left:28px"' : ''}><div class="name">${esc(p.name)}</div><div class="sub">${esc(p.symbol)} · ${esc(q.exchange || '')}</div></td>
-      <td class="r">${qf(p.qty)}</td>
-      <td class="r">${money(p.avg)}</td>
-      <td class="r">${px(q.price, q.currency)}<div class="sub ${cls(q.changePct)}">${pct(q.changePct)}</div></td>
-      <td class="r"><b>${money(p.value)}</b></td>
-      <td><span class="weight"><i style="width:${Math.min(100, p.weight).toFixed(1)}%"></i></span>${nf(1, 1).format(p.weight)} %</td>
-      <td class="r ${cls(p.pnl)}">${signed(p.pnl)}<div class="sub ${cls(p.pnl)}">${pct(p.pnlPct)}</div></td>
-      <td><div class="acts"><button class="btn small buy" data-act="buy">Kaufen</button><button class="btn small sell" data-act="sell">Verkaufen</button></div></td>
-    </tr>`;
-  };
-  const rows = gruppen.map(g => {
-    if (g.length === 1) return zeile(g[0]);
-    const su = f => g.reduce((s, p) => s + p[f], 0), qty = su('qty'), cost = su('cost'), wert = su('value'), gv = wert - cost, anteil = su('weight');
-    return `<tr class="fonds-zeile"><td><div class="name">${esc(muenzName(g[0]))} zusammen</div><div class="sub">${g.map(p => esc(p.symbol)).join(' + ')}</div></td>
-      <td class="r"><b>${qf(qty)}</b></td><td class="r">${money(cost / qty)}</td><td class="r">${px(wert / qty, base())}</td><td class="r"><b>${money(wert)}</b></td>
-      <td><span class="weight"><i style="width:${Math.min(100, anteil).toFixed(1)}%"></i></span>${nf(1, 1).format(anteil)} %</td>
-      <td class="r ${cls(gv)}">${signed(gv)}<div class="sub ${cls(gv)}">${pct(cost ? gv / cost * 100 : 0)}</div></td><td></td></tr>${g.map(p => zeile(p, true)).join('')}`;
-  }).join('');
-  $('#posTable').innerHTML = `<tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Ø Einstand</th><th class="r">Kurs</th><th class="r">Wert</th><th>Anteil</th><th class="r">G/V</th><th></th></tr>`
-    + fondsBestandZeilen()
-    + (rows || `<tr class="empty-row"><td colspan="8">Noch keine Positionen – unter „Handeln“ das erste Wertpapier kaufen.</td></tr>`);
-  bindSymRows('#posTable');
-  $$('#posTable tr[data-fbestand]').forEach(tr => tr.onclick = () => {
-    const id = tr.dataset.fbestand;
-    if (FONDS_OFFEN.has(id)) FONDS_OFFEN.delete(id); else FONDS_OFFEN.add(id);
-    try { localStorage.setItem('boerse-fonds-offen', JSON.stringify([...FONDS_OFFEN])); } catch { /* egal */ }
-    renderOverview();
-  });
-  fondsZeile();
-}
-
-/* Fonds im Depot – zwei Tafeln.
-
-   Ein Fonds ist kein Wertpapier: In der Positionsliste darüber stehen die einzelnen Stücke, die
-   seine Agenten gekauft haben. Diese Tafeln sind die Klammer darum.
-
-   1. „Laufende Fonds“ – die gekauften, gefüllt aus den Agenten, die ihre Kennung tragen (fondsId).
-   2. „Aufgehobene Fonds“ – die, die nur gespeichert sind und (noch) nicht handeln. Die standen
-      früher allein im Reiter „Fonds“ und waren vom Depot aus nicht zu sehen; wer einen angelegt
-      hatte, fand ihn hier nicht wieder.
-
-   Ein Klick auf eine Zeile springt in den Reiter „Fonds“ zu genau diesem Fonds
-   (fonds.js → window.fondsOeffnen). */
-function fondsZeile() {
-  const ziel = $('#fondsLauf');
-  if (!ziel) return;
-  const alle = S?.fonds || [];
-  const laufen = alle.filter(f => f.laeuft);
-  const ruhen = alle.filter(f => !f.laeuft).slice().sort((a, b) => b.nummer - a.nummer);
-  if (!laufen.length && !ruhen.length) { ziel.innerHTML = ''; return; }
-  const zeilen = laufen.map(f => {
-    const ag = (S.agents || []).filter(a => a.fondsId === f.id);
-    let wert = 0, einstand = 0, gebucht = 0, drin = 0, warten = 0;
-    for (const a of ag) {
-      const k = S.quotes?.[a.symbol]?.priceBase ?? null;
-      if (a.heldQty > 0) { drin++; wert += k ? a.heldQty * k : a.heldCost; }
-      einstand += a.heldCost || 0;
-      gebucht += a.realized || 0;
-      warten += (a.pending || []).length;
-    }
-    const gv = wert - einstand + gebucht;
-    return `<tr class="click" data-fonds="${esc(f.id)}">
-      <td><div class="name">${esc(f.name)}</div>
-        <div class="sub">${ag.length} Agent${ag.length === 1 ? '' : 'en'} ·
-          ${f.modus === 'auto' ? 'handelt selbst' : 'schlägt nur vor'} · seit ${dt(f.gestartet, false)}</div></td>
-      <td class="r">${drin} / ${ag.length}<div class="sub">im Markt</div></td>
-      <td class="r">${money(f.einsatzLive)}<div class="sub">eingeplant</div></td>
-      <td class="r"><b>${money(wert)}</b><div class="sub">Einstand ${money(einstand)}</div></td>
-      <td class="r ${cls(gebucht)}">${signed(gebucht)}<div class="sub">abgerechnet</div></td>
-      <td class="r ${cls(gv)}"><b>${signed(gv)}</b></td>
-      <td class="r">${warten ? `<span class="neg">${warten} Vorschläge</span>` : '–'}</td>
-    </tr>`;
-  }).join('');
-  // Die aufgehobenen: Sie besitzen nichts und kosten nichts – gezeigt wird deshalb, was sie im
-  // Prüfteil geleistet haben, und zwar der Abstand zum bloßen Halten. Das ist die ehrliche Zahl.
-  // signed() schreibt Geld; hier geht es um Prozent – deshalb eine eigene kleine Schreibweise.
-  const proz = v => (v > 0 ? '+' : '') + nf(1, 1).format(v) + ' %';
-  const ruheZeilen = ruhen.map(f => {
-    const pr = f.pruefung;
-    const papiere = f.papiere || [];
-    const gegenHalten = pr ? pr.ertrag - pr.haltenErtrag : null;
-    return `<tr class="click" data-fonds="${esc(f.id)}">
-      <td><div class="name">${esc(f.name)}</div>
-        <div class="sub">${papiere.length === 1 ? esc(papiere[0].name || papiere[0].symbol)
-          : papiere.length + ' Wertpapiere'} · Takt ${esc(f.taktName || f.takt)} ·
-          aufgehoben ${dt(f.created, false)}</div></td>
-      <td class="r">${papiere.length}</td>
-      <td class="r">${money(f.start, f.waehrung)}<div class="sub">im Training</div></td>
-      <td class="r ${pr ? cls(pr.ertrag) : 'muted'}">${pr ? proz(pr.ertrag) : '–'}
-        <div class="sub">Prüfteil</div></td>
-      <td class="r ${gegenHalten === null ? 'muted' : cls(gegenHalten)}">${
-        gegenHalten === null ? '–' : proz(gegenHalten)}<div class="sub">gegen Halten</div></td>
-      <td class="r muted">${f.angelegt ? f.angelegt + '×' : '–'}<div class="sub">angelegt</div></td>
-    </tr>`;
-  }).join('');
-
-  ziel.innerHTML = `
-  ${laufen.length ? `<div class="panel">
-    <div class="panel-head"><h2>Laufende Fonds</h2>
-      <span class="muted">${laufen.length} Fonds · angelegt im Kauftraining</span></div>
-    <div class="table-wrap"><table class="tbl">
-      <tr><th>Fonds</th><th class="r">Papiere</th><th class="r">Geld</th><th class="r">im Depot</th>
-        <th class="r">abgerechnet</th><th class="r">G/V</th><th class="r">offen</th></tr>
-      ${zeilen}
-    </table></div>
-    <small class="hint">Ein Fonds besitzt nichts: Seine Agenten kaufen auf deinen Namen, die Stücke stehen
-      oben bei den Positionen. Diese Tafel fasst nur zusammen, was zu welchem Fonds gehört. Zum Anhalten
-      oder Nachsehen auf die Zeile klicken.</small>
-  </div>` : ''}
-  ${ruhen.length ? `<div class="panel">
-    <div class="panel-head"><h2>Aufgehobene Fonds</h2>
-      <span class="muted">${ruhen.length} gespeichert · handeln nicht</span></div>
-    <div class="table-wrap"><table class="tbl">
-      <tr><th>Fonds</th><th class="r">Papiere</th><th class="r">Startguthaben</th><th class="r">Prüfteil</th>
-        <th class="r">gegen Halten</th><th class="r">Agenten</th></tr>
-      ${ruheZeilen}
-    </table></div>
-    <small class="hint">Diese Fonds sind Aufzeichnungen aus dem Kauftraining: Sie besitzen nichts und
-      kaufen nichts, sie kosten also auch nichts. Die Zahlen sind <b>Prüfteil</b>-Zahlen aus der
-      Vergangenheit, kein Guthaben. Auf die Zeile klicken, um sie anzusehen, zu kaufen oder zu löschen.</small>
-  </div>` : ''}`;
-  $$('#fondsLauf tr[data-fonds]').forEach(tr => tr.onclick = () =>
-    (window.fondsOeffnen ? window.fondsOeffnen(tr.dataset.fonds) : setView('fonds')));
-}
+/* Der Reiter „Depot“ (renderOverview) liegt in depot.js. */
 function bindSymRows(sel) {
   $$(sel + ' tr[data-sym]').forEach(tr => tr.onclick = e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -587,10 +376,6 @@ function bindSymRows(sel) {
     openSymbol(tr.dataset.sym, act === 'sell' ? 'sell' : act === 'buy' ? 'buy' : undefined);
   });
 }
-$$('#histRange button').forEach(b => b.onclick = () => {
-  $$('#histRange button').forEach(x => x.classList.toggle('on', x === b));
-  histDays = +b.dataset.r; renderOverview();
-});
 
 /* ───────── Suche ───────── */
 let searchTimer = null, searchSel = -1, searchItems = [], searchLaeuft = false;
@@ -1336,4 +1121,4 @@ setInterval(async () => {
   } catch { }
 }, 10000);
 setInterval(() => { if (!document.hidden && view === 'trade' && T.range === '1d') loadChart(); }, 60000);
-window.addEventListener('resize', () => { if (view === 'overview' && S) renderOverview(); if (view === 'trade') drawPriceChart(); });
+window.addEventListener('resize', () => { if (view === 'overview' && S?.initialized) renderOverview(true); if (view === 'trade') drawPriceChart(); });

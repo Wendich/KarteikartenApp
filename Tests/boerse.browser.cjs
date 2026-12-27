@@ -4,6 +4,13 @@
 const { chromium, firefox } = require('playwright');
 const assert = require('node:assert/strict');
 
+/// Reiter öffnen: Steckt er in einer Gruppe, die gerade zu ist, erst die Gruppe anklicken.
+async function reiter(spiel, v) {
+    const knopf = spiel.locator(`#tabs button[data-view="${v}"]`);
+    if (!await knopf.isVisible()) await spiel.locator(`#tabs button[data-gruppe="${await knopf.evaluate(b => b.closest('[data-teil]').dataset.teil)}"]`).click();
+    await knopf.click();
+}
+
 (async () => {
     const base = process.env.TEST_URL || 'http://127.0.0.1:5311';
     const browser = process.env.TEST_BROWSER === 'firefox'
@@ -52,14 +59,14 @@ const assert = require('node:assert/strict');
         await spiel.locator('.toast', { hasText: 'Einstellungen gespeichert' }).waitFor();
 
         // SAP über die Schnellwahl öffnen und 2 Stück kaufen.
-        await spiel.locator('#tabs button[data-view="trade"]').click();
+        await reiter(spiel, 'trade');
         await spiel.locator('#quickPicks .chip', { hasText: 'SAP' }).click();
         await spiel.locator('#instHead h1').waitFor({ timeout: 30000 });
         await spiel.locator('#oQty').fill('2');
         await spiel.locator('#submitBtn').click();
         await spiel.locator('.toast', { hasText: 'Kauf ausgeführt' }).waitFor({ timeout: 30000 });
 
-        await spiel.locator('#tabs button[data-view="overview"]').click();
+        await reiter(spiel, 'overview');
         await spiel.locator('#posTable tr[data-sym="SAP.DE"]').waitFor();
         assert.match(await spiel.locator('#posTable tr[data-sym="SAP.DE"]').innerText(), /\b2\b/);
         console.log('OK: Kauf ausgeführt, Position im Depot.');
@@ -74,7 +81,7 @@ const assert = require('node:assert/strict');
 
         // Neue Reiter: Krypto, Stufe 1–3, Tops & Flops.
         const s2 = p.frameLocator('#boerse-rahmen');
-        await s2.locator('#tabs button[data-view="krypto"]').click();
+        await reiter(s2, 'krypto');
         await s2.locator('#kryptoTable tr[data-s="BTC-EUR"]').waitFor({ timeout: 30000 });
         assert.match(await s2.locator('#kryptoTable tr[data-s]').first().innerText(), /Bitcoin/, 'Bitcoin muss oben stehen.');
         assert.match(await s2.locator('#kryptoTable tr').first().innerText(), /Ø Monat[\s\S]*vor 9 M\./i);
@@ -84,10 +91,10 @@ const assert = require('node:assert/strict');
         await s2.locator('#submitBtn').click();
         await s2.locator('.toast', { hasText: 'Kauf ausgeführt' }).last().waitFor({ timeout: 30000 });
         console.log('OK: Bitcoin in Bruchteilen gekauft, obwohl Bruchstücke ausgeschaltet sind.');
-        await s2.locator('#tabs button[data-view="krypto"]').click();
+        await reiter(s2, 'krypto');
         console.log('OK: Krypto-Reiter nach Marktkapitalisierung.');
 
-        await s2.locator('#tabs button[data-view="stufe1"]').click();
+        await reiter(s2, 'stufe1');
         for (const name of ['DAX 40', 'S&P 500', 'Nasdaq 100', 'Dow Jones 30', 'Euro Stoxx 50'])
             await s2.locator('#v-stufe1 summary', { hasText: name }).waitFor();
         await s2.locator('#v-stufe1 details[data-id="dax"] summary').click();
@@ -104,26 +111,26 @@ const assert = require('node:assert/strict');
         await s2.locator('#btnBack').click();
         await s2.locator('#v-stufe1.on details[data-id="dax"][open] tr[data-s="SIE.DE"]').waitFor();
         // Nochmal „Handeln“ bei offenem Wert → zur Suche
-        await s2.locator('#tabs button[data-view="trade"]').click();
+        await reiter(s2, 'trade');
         await s2.locator('#instHead h1').waitFor({ timeout: 30000 });
-        await s2.locator('#tabs button[data-view="trade"]').click();
+        await reiter(s2, 'trade');
         await s2.locator('#tradeEmpty:not(.hidden)').waitFor();
         console.log('OK: Zurück-Knopf und erneuter Reiter-Klick.');
-        await s2.locator('#tabs button[data-view="orders"]').click();
+        await reiter(s2, 'orders');
         assert.match(await s2.locator('#pastOrders').innerText(), /Bezahlt .*€/, 'Info-Spalte bei ausgeführten Orders.');
         for (const [stufe, name] of [['stufe2', 'MDAX 50'], ['stufe3', 'Russell 2000']]) {
-            await s2.locator(`#tabs button[data-view="${stufe}"]`).click();
+            await reiter(s2, stufe);
             await s2.locator(`#v-${stufe} summary`, { hasText: name }).waitFor();
         }
 
-        await s2.locator('#tabs button[data-view="tops"]').click();
+        await reiter(s2, 'tops');
         await s2.locator('#topsInfo').filter({ hasText: /Aktien aus allen Indizes/ }).waitFor({ timeout: 30000 });
         const tops = await (await p.request.get(base + '/boerse/api/tops')).json();
         assert.ok(Array.isArray(tops.tops) && Array.isArray(tops.flops));
         console.log('OK: Tops & Flops antwortet (' + tops.anzahl + ' Aktien bisher geladen).');
 
         // Aufteilung im Depot (Kreisdiagramm)
-        await s2.locator('#tabs button[data-view="overview"]').click();
+        await reiter(s2, 'overview');
         await s2.locator('#alloc svg.donut').waitFor();
         const legende = await s2.locator('#alloc .legende').innerText();
         assert.match(legende, /Aktien/); assert.match(legende, /Krypto/); assert.match(legende, /Bargeld/);
@@ -131,11 +138,11 @@ const assert = require('node:assert/strict');
         assert.match(await s2.locator('#alloc .legende').innerText(), /Deutschland/);
         await s2.locator('#allocMode button[data-m="wert"]').click();
         assert.match(await s2.locator('#alloc .legende').innerText(), /SAP/);
-        assert.match(await s2.locator('#cards').innerText(), /Dividenden/);
+        assert.match(await s2.locator('#dkBilanz').innerText(), /Dividenden/);
         console.log('OK: Aufteilung nach Art, Börsenland und Einzelwerten; Dividenden-Karte.');
 
         // Sparplan über den Knopf am Wertpapier anlegen, sofort ausführen, pausieren
-        await s2.locator('#tabs button[data-view="trade"]').click();
+        await reiter(s2, 'trade');
         await s2.locator('#quickPicks .chip', { hasText: 'SAP' }).click();
         await s2.locator('#planBtn').click();
         await s2.locator('#plBetrag').fill('500');
@@ -158,7 +165,7 @@ const assert = require('node:assert/strict');
         console.log('OK: Sparplan angelegt, sofort für ' + planTx.total.toFixed(2) + ' € ausgeführt, pausiert.');
 
         // Rangliste: freiwillig mitmachen
-        await s2.locator('#tabs button[data-view="rank"]').click();
+        await reiter(s2, 'rank');
         await s2.locator('#rankJoin').click();
         await s2.locator('#rankTable tr.ich').waitFor({ timeout: 15000 });
         assert.match(await s2.locator('#rankTable tr.ich').innerText(), new RegExp('boerse-' + kennung));

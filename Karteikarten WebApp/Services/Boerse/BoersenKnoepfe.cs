@@ -24,6 +24,9 @@ public static class BoersenKnoepfe
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
+        Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
+        Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
+        Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Einstellungen (einstellungen)
         Fix pro Order | Fester Gebührenbetrag je Kauf und je Verkauf.
         Prozentual | Gebühr in Prozent vom Betrag der Order.
@@ -38,10 +41,16 @@ public static class BoersenKnoepfe
         Neues Spiel … | Fängt von vorn an, das alte Depot ist dann weg.
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
         # Depot (overview)
-        1T, 1W, 1M, 1J, Alles | Zeitraum der Kurve „Depotwert“.
+        1T, 1W, 1M, 1J, Alles {Depot} | Zeitraum der Kurve unter dem Gesamtwert. Der Gewinn darüber gilt für denselben Zeitraum. Mit der Maus auf der Kurve steht oben der Wert von damals.
+        So setzt es sich zusammen | Rechnung: eingezahlt, offene Positionen, Verkauftes und Dividenden ergeben den Gesamtwert. Darunter angelegtes und freies Geld.
+        Depot-Karte: Heute, Seit Kauf | Je größer die Fläche, desto mehr Geld steckt darin. Grün ist im Plus, Rot im Minus. Klick öffnet die Kursseite.
         Art, Börsenland, Einzelwerte | Wonach die Aufteilung des Depots gezeigt wird.
-        Kaufen und Verkaufen je Position | Öffnet die Order für dieses Wertpapier.
+        Spaltenköpfe der Positionen | Klick sortiert nach dieser Spalte, noch einmal klicken dreht um.
+        Name, Kürzel oder Fonds {Positionen filtern} | Suchfeld über den Positionen, erscheint ab 8 Positionen.
+        Kaufen und Verkaufen je Position | Öffnet die Order für dieses Wertpapier. Am Handy die Position antippen.
         Wertpapier anklicken | Öffnet die Kursseite.
+        Pfeil vor einem laufenden Fonds | Klappt seine Wertpapiere auf. Klick auf den Namen öffnet den Fonds.
+        Aufgehobene Fonds | Zugeklappte Liste am Ende, Klick klappt sie auf.
         # Handeln (trade)
         Wertpapier suchen | Suche nach Name, Kürzel oder ISIN. Findet auch ETFs, Fonds, Krypto und deine eigenen Fonds.
         ← Zurück | Zurück zum vorherigen Menü, auch mit der Esc-Taste.
