@@ -282,7 +282,7 @@
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
+    ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${window.laufVerlauf.html('live')}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
       ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
     ziel().querySelectorAll('[data-li-auf]').forEach(b => b.onclick = () => { const id = arenaId(st.arenen[+b.dataset.liAuf]); if (!offeneAktien.delete(id)) offeneAktien.add(id); zeichnen(); });
     ziel().querySelectorAll('[data-li-ansicht]').forEach(b => b.onclick = () => { ansicht = b.dataset.liAnsicht; zeichnen(); });
@@ -345,12 +345,32 @@
   }
 
   const frage = () => `liste=${encodeURIComponent(wahl.liste)}&zeit=${encodeURIComponent(zeitId())}&ordnung=${ord.nach}&wer=${ord.wer}${ord.positiv ? '&positiv=1' : ''}${kann('liveeinmal') && ord.einmal ? '&einmal=1' : ''}`;
+  window.laufVerlauf.anmelden('live', {
+    offen: 'Jede Zeile ist ein Vergleich. Gezählt wird, was der Meister dabei erreicht hat.',
+    async zeilen(k) {
+      const s = await api.get(`/api/live/stand?liste=${encodeURIComponent(k.einst.liste)}&zeit=${encodeURIComponent(k.einst.zeit)}&alle=1`);
+      return s.arenen.flatMap(a => a.letzte.filter(x => x.ts >= k.ts && x.ts <= (k.ende || Infinity))
+        .map(x => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name, info: a.taktName, ertrag: x.meister, halten: x.halten, handel: x.handelMeister })));
+    },
+    laden(k, d) {
+      if (st?.lauf?.aktiv) { toast('Ergebnis geladen', 'Die Einstellungen bleiben, wie sie sind, weil Live gerade läuft.', 'ok'); return; }
+      const { liste, name, takt, zeit, instanzen } = k.einst;
+      Object.assign(wahl, { takt, zeit, instanzen, ergebnis: null });
+      if (liste.startsWith('aktie:')) wahl.namen = Object.fromEntries(liste.slice(6).split(',').map(s => [s, d.zeilen.find(x => x.symbol === s)?.name || s]));
+      waehlen(liste, name);
+      toast('Geladen', 'Ergebnis und Einstellungen sind wieder da.', 'ok');
+    },
+  });
+
   async function holen() {
     if (holt) return;
     holt = true;
     try {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
       st = await api.get(`/api/live/stand?${frage()}`);
+      const l = st.lauf;
+      if (l) window.laufVerlauf.lauf('live', l, { titel: l.listenName || 'Live', takt: window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || '12 Stunden und 1 Tag im Wechsel', zeit: l.zeit ? zeitName(l.zeit) : l.liste.startsWith('aktie:') ? 'Letzte 8 Jahre' : 'Zeitspanne passend zum Takt',
+        einst: { liste: l.liste, name: l.listenName || '', takt: l.takt, zeit: l.zeit || '', instanzen: String(l.instanzen) } });
       if (offen && !ziel().contains(document.activeElement?.closest('select, input'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
     finally { holt = false; }

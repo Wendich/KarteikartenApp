@@ -138,6 +138,7 @@
           <button type="button" class="btn ghost" id="asHalt" hidden>Anhalten</button></div>
       </form>
     </div>
+    ${window.laufVerlauf.html('pruef')}
     <div id="asPaket"></div>
     <div id="asErgebnis"></div>`;
     window.autoPruefen.zeichnen();
@@ -283,6 +284,12 @@
     if (A.live && !live) toast('Ohne Meister', 'Er gilt nur für seinen Takt. Geprüft wird nur die eigene Suche.', 'err');
     A.mitMeister = !!live;
     A.laeuft = true; A.halt = false; A.ergebnisse = [];
+    const ts = Math.floor(Date.now() / 1000), kopf = {
+      id: `pruef-${Date.now()}`, typ: 'pruef', ts, fertig: true, takt: takte().find(x => x[0] === A.takt)?.[1] || A.takt,
+      titel: papiere.length <= 2 ? papiere.map(x => x.name || x.symbol).join(', ') : `${papiere[0].name || papiere[0].symbol} und ${papiere.length - 1} weitere`,
+      zeit: auftrag.vonDatum ? `${[auftrag.vonDatum, auftrag.bisDatum].map(x => x.split('-').reverse().join('.')).join(' bis ')}` : JAHRE.find(x => x[0] === A.jahre)?.[1] || '',
+      einst: { papiere, jahre: A.jahre, takt: A.takt, fondsTakt: A.fondsTakt, vonDatum: auftrag.vonDatum || '', bisDatum: auftrag.bisDatum || '', geld, raster: A.raster, ki: A.ki, sofort: A.sofort, live },
+    };
     $('#asStart').disabled = true;
     $('#asHalt').hidden = !paket; $('#asHalt').disabled = false;
     $('#asPaket').innerHTML = '';
@@ -303,6 +310,11 @@
             if (live) { $('#asPaket').innerHTML = meisterZeigen(e); window.handelsbild.zeigen($('#asBild-meister'), e.m?.diagramm); }
           }
         } catch (e) { A.ergebnisse.push({ ...p, fehler: e.message }); }
+        // Nach jeder Aktie: So geht auch ein halbes Paket beim Neuladen nicht verloren.
+        if (A.ergebnisse.some(x => x.r || x.m)) window.laufVerlauf.speichern(kopf, A.ergebnisse.map(x => {
+          const v = x.r?.ergebnis?.empfohlen, z = live ? x.m && [x.m.pruef, x.m.halten, x.m.handel] : v && [v.pruefErtrag, x.r.haltenPruef, v.pruefHandel];
+          return { symbol: x.symbol, name: x.name || x.symbol, ertrag: z?.[0], halten: z?.[1], handel: z?.[2] };
+        }), { ergebnisse: A.ergebnisse.slice(), mitMeister: !!live });
       }
       if (paket) paketZeigen(papiere, null);
     } finally {
@@ -583,6 +595,28 @@
     const was = neu.length > 1 ? `${neu.length} Aktien` : neu[0].name;
     toast('Übernommen', `${was}${woher ? ` ${woher}` : ''}${anmerkungen.length ? ' – ' + anmerkungen.join('; ') : ''}. Unten auf „Prüfen“ drücken.`, 'ok');
   };
+
+  /// Einen Eintrag aus dem Verlauf zurückholen: Formular und Ergebnis, ohne neu zu rechnen
+  window.laufVerlauf.anmelden('pruef', {
+    laden(k, { daten }) {
+      if (A.laeuft) { toast('Hier läuft noch eine Prüfung', 'Bitte warte, bis sie fertig ist, oder halte sie an.', 'err'); return false; }
+      const e = k.einst;
+      Object.assign(A, { ...e, papiere: e.papiere.slice(), ergebnisse: daten.ergebnisse, mitMeister: daten.mitMeister, ergebnis: null });
+      $('#asVon').value = A.vonDatum; $('#asBis').value = A.bisDatum; $('#asRaster').value = A.raster;
+      $('#asGeld').value = String(A.geld).replace('.', ',');
+      if ($('#asKi')) $('#asKi').checked = A.ki;
+      if ($('#asBremse')) $('#asBremse').checked = A.sofort;
+      waehlen();
+      $('#asPaket').innerHTML = ''; $('#asErgebnis').innerHTML = '';
+      const x = A.ergebnisse[0];
+      if (e.papiere.length > 1) { paketZeigen(e.papiere, null); $('#asPaket').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else {
+        if (daten.mitMeister) { $('#asPaket').innerHTML = meisterZeigen(x); window.handelsbild.zeigen($('#asBild-meister'), x.m?.diagramm); }
+        if (x.r) { A.ergebnis = x.r; zeigen(x.r); } else $('#asErgebnis').innerHTML = `<div class="panel"><p class="neg">${esc(x.fehler || 'Kein Ergebnis')}</p></div>`;
+      }
+      toast('Geladen', `Stand vom ${dt(k.ts)}. Mit „Prüfen“ rechnest du mit denselben Einstellungen neu.`, 'ok');
+    },
+  });
 
   window.autoSaetzeAnzeigen = v => {
     // Den Reiter gibt es erst, wenn der Server die wählbare Schrittweite kennt – wwwroot ist sofort

@@ -1226,6 +1226,8 @@ deployen, dann mergen.
 - **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Index-Reihe, Marathon, Live). Endet der Lauf, gehen seine Aktien von selbst
   durch „Auf Zeitspanne prüfen“ (Vorgabe 1,5 Stunden, 1,5 Jahre, wählbar nach Differenz positiv/negativ). Läuft im Browser, Stand in localStorage, Ergebnis oben im Reiter „Auf Zeitspanne prüfen“.
   1,5 Stunden gibt es so weit zurück nur bei Krypto von Binance; Aktien nehmen 2 Stunden.
+- **Verlauf ganzer Läufe** (`wwwroot/boerse/spiel/verlauf.js`): Tabelle in „Auf Zeitspanne prüfen“, Marathon und Live, sortierbar per Klick auf die Überschrift, „Laden“ holt Ergebnis und
+  Einstellungen zurück. Liegt in IndexedDB (`bh-verlauf`) des Browsers, höchstens 100 Prüfungen und je 50 Läufe. Marathon und Live werden bei jeder Standabfrage nachgetragen.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
   `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.

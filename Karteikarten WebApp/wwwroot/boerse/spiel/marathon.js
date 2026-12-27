@@ -196,7 +196,7 @@ window.bhTakt = (() => {
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    ziel().innerHTML = `<div class="panel ma">${tacho()}${window.autoPruefen.feld('marathon')}${kopf()}</div>${auswertung()}${verlauf()}`;
+    ziel().innerHTML = `<div class="panel ma">${tacho()}${window.autoPruefen.feld('marathon')}${kopf()}</div>${auswertung()}${verlauf()}${window.laufVerlauf.html('marathon')}`;
     ziel().querySelectorAll('[data-ma]').forEach(s => s.onchange = () => {
       wahl[s.dataset.ma] = s.value;
       const neu = s.dataset.ma === 'takt' || s.dataset.ma === 'kimix' || s.dataset.ma === 'liste' || s.dataset.ma === 'duelle';
@@ -233,8 +233,7 @@ window.bhTakt = (() => {
     tun('maPause', async () => {
       await api.post('/api/marathon/pausieren', {});
       // Die Felder zeigen, womit er gerade lief, nicht eine alte Auswahl aus diesem Browser.
-      const l = st.lauf;
-      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), duelle: l.duelle ? '1' : '0', kimix: l.kiMix ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
+      Object.assign(wahl, alsWahl(st.lauf));
     });
     tun('maWeiter', () => api.post('/api/marathon/fortsetzen', auswahl()));
     tun('maStopp', async () => { if (await fragen('Den Marathon abbrechen? Die Ergebnisse bleiben erhalten.')) await api.post('/api/marathon/stoppen', {}); });
@@ -249,6 +248,23 @@ window.bhTakt = (() => {
     });
   }
 
+  const alsWahl = l => ({ liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), duelle: l.duelle ? '1' : '0', kimix: l.kiMix ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
+  window.laufVerlauf.anmelden('marathon', {
+    offen: 'Gezählt wird je Aktie der erste Versuch, wie in der Auswertung oben. Spätere Versuche mitzuzählen hieße, Glück mitzuzählen.',
+    async zeilen(k) {
+      const z = (await api.get('/api/marathon/alle')).zeilen.filter(x => x.ts >= k.ts && x.ts <= (k.ende || Infinity) && !x.fehler), erste = z.filter(x => x.versuch === 'normal');
+      return (erste.length ? erste : z).map(x => ({ symbol: x.symbol, name: x.name, info: `${x.tief ? 'Tief' : 'Kauf'} · ${x.taktName} · ${nf(0, 1).format(x.jahre)} Jahre`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
+    },
+    laden(k) {
+      // Ein pausierter Marathon ginge sonst mit fremden Einstellungen weiter.
+      if (st?.lauf?.aktiv) { toast('Ergebnis geladen', 'Die Einstellungen bleiben, wie sie sind, weil gerade ein Marathon läuft.', 'ok'); return; }
+      Object.assign(wahl, k.einst);
+      try { localStorage.setItem('bh-marathon', JSON.stringify(wahl)); } catch { /* voll */ }
+      zeichnen();
+      toast('Geladen', 'Ergebnis und Einstellungen sind wieder da. Die Dauer stellst du oben selbst ein.', 'ok');
+    },
+  });
+
   async function holen() {
     if (holt) return;
     holt = true;
@@ -256,6 +272,8 @@ window.bhTakt = (() => {
       if (!indizes.length) indizes = (await api.get('/api/agent/reihe/indizes')).indizes || [];
       if (wahl.liste.startsWith('eigen-') && !indizes.some(i => i.id === wahl.liste)) wahl.liste = 'alle';   // gelöscht oder geändert
       st = await api.get(`/api/marathon/stand?ordnung=${ordnung}&bereich=${bereich}`);
+      const l = st.lauf;
+      if (l) window.laufVerlauf.lauf('marathon', l, { titel: l.listenName || 'Marathon', takt: window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || '12 Stunden und 1 Tag im Wechsel', zeit: +l.jahre ? window.bhTakt.zeitName(l.jahre) : 'Zeitspanne passend zum Takt', einst: alsWahl(l) });
       // Nicht neu zeichnen, während jemand eine Auswahlliste offen hat
       if (offen && !ziel().contains(document.activeElement?.closest('select'))) zeichnen();
     } catch { /* Neustart oder Aussetzer: beim nächsten Mal wieder */ }
