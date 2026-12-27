@@ -8,7 +8,7 @@
   const uhrzeit = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   let st = null, uhr = null, offen = false, holt = false, ordnung = 'neu', bereich = 'lauf', indizes = [];
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
-  const wahl = { stunden: '5', liste: 'alle', staerke: '2-2', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3' };
+  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
 
   function tacho() {
@@ -34,7 +34,7 @@
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
         ${feld('nachversuche', 'Nach einem Minus', [['1', 'Feinere Raster versuchen'], ['0', 'Weiter zur nächsten Aktie']])}
-        ${feld('staerke', 'Was rechnet', [['2-2', 'Beide CPUs voll: 2 Kauf + 2 Tief'], ['1-1', 'Halb: 1 Kauf + 1 Tief'], ['2-0', 'Nur Kauftraining'], ['0-2', 'Nur Tiefentraining']])}</div>
+        ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)']])}</div>
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.</p>`;
 

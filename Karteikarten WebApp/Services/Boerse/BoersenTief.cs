@@ -68,8 +68,8 @@ internal static class BoersenTief
         finally { BoersenFortschritt.Fertig(balken); }
     }
 
-    /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm: Kauftraining auf CPU 1, Tiefentraining auf CPU 2.</summary>
-    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, string balken, CancellationToken ende)
+    /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm auf den Kernen seines Platzes.</summary>
+    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende)
     {
         BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
         try
@@ -79,22 +79,50 @@ internal static class BoersenTief
                 ["art"] = "marathon", ["d"] = d.DeepClone(), ["kauf"] = !tief, ["kurse"] = kurse,
                 ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
             };
-            return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende);
+            return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
+                platz >= 0 && platz < MarathonPlaetze.Length ? MarathonPlaetze[platz] : null);
         }
         finally { BoersenFortschritt.Fertig(balken); }
     }
 
-    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende)
+    /// <summary>Kerne je Rechnung im Marathon und Kerne von CPU 1, die der Website bleiben.</summary>
+    private const int KerneJePlatz = 4, KerneFuerWebsite = 16;
+
+    /// <summary>
+    /// Die Plätze des Marathons, je vier Kerne: erst CPU 1 ohne die Kerne der Website, dann ganz CPU 2.
+    ///
+    /// <para>Gemessen am 27.12.2026 auf CPU 2 (Aktien je Stunde): Kauf 2 × 24 Kerne 1469, 4 × 12 2511, 6 × 8 3391, 8 × 6 3995, 12 × 4 4797,
+    /// 16 × 3 4665. Tief 2 × 24 1105, 6 × 8 2716, 12 × 4 4010. Viele kleine Rechnungen schlagen wenige große, weil jede
+    /// Rechnung Strecken hat, die nur ein Kern abarbeiten kann.</para>
+    /// </summary>
+    public static readonly string[] MarathonPlaetze = PlaetzeBauen();
+
+    private static string[] PlaetzeBauen()
+    {
+        try
+        {
+            string[] Knoten(string datei, int frei) => !File.Exists(datei) ? [] : File.ReadAllText(datei).Trim().Split(',')
+                .SelectMany(x => x.Split('-').Select(int.Parse).ToArray() is [var a, .. var r] ? Enumerable.Range(a, (r.Length > 0 ? r[0] : a) - a + 1) : [])
+                // Beide Hälften eines Kerns gehören zusammen; jeder Kern steht dadurch genau einmal da.
+                .Select(x => File.ReadAllText($"/sys/devices/system/cpu/cpu{x}/topology/thread_siblings_list").Trim()).Distinct()
+                .Skip(frei).Chunk(KerneJePlatz).Where(x => x.Length == KerneJePlatz).Select(x => string.Join(',', x)).ToArray();
+            return [.. Knoten(KnotenDatei.Replace("node1", "node0"), KerneFuerWebsite), .. Knoten(KnotenDatei, 0)];
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static async Task<JsonNode> Starten(JsonObject auftrag, string balken, string knoten, CancellationToken ende, string? kerne = null)
     {
         var selbst = Environment.ProcessPath ?? "dotnet";
         var info = new ProcessStartInfo { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
         // taskset setzt die CPU, bevor .NET anläuft: Erst dadurch legt es seinen Speicher auf deren Knoten an.
-        var cpus = (knoten == KnotenDatei ? Environment.GetEnvironmentVariable("BLUEPRINTHUB_TIEF_CPUS") : null)
+        var cpus = kerne ?? (knoten == KnotenDatei ? Environment.GetEnvironmentVariable("BLUEPRINTHUB_TIEF_CPUS") : null)
             ?? (File.Exists(knoten) ? (await File.ReadAllTextAsync(knoten, ende)).Trim() : "");
         if (cpus.Length > 0 && File.Exists("/usr/bin/taskset") && File.Exists("/usr/bin/nice"))
         {
             info.FileName = "/usr/bin/taskset";
-            foreach (var a in new[] { "--cpu-list", cpus, "/usr/bin/nice", "-n", "19", selbst }) info.ArgumentList.Add(a);
+            // Von Hand Gestartetes geht dem Marathon vor, beides dem Sprachmodell nach.
+            foreach (var a in new[] { "--cpu-list", cpus, "/usr/bin/nice", "-n", kerne is null ? "10" : "19", selbst }) info.ArgumentList.Add(a);
         }
         else info.FileName = selbst;
         if (Path.GetFileNameWithoutExtension(selbst) == "dotnet") info.ArgumentList.Add(typeof(BoersenTief).Assembly.Location);

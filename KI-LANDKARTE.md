@@ -1162,7 +1162,8 @@ deployen, dann mergen.
   (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Marathon** (`BoersenMarathon.cs`, `marathon.js`, Können `marathon`, Reiter „Marathon“): rechnet Stunden lang Aktie um Aktie in der
-  Automatik, bis zu 2 Kauf- (CPU 1) und 2 Tiefentrainings (CPU 2) zugleich, jede in einem eigenen Programm
+  Automatik, bis zu 20 kleine Rechnungen zugleich (voll: 8 Kauf auf CPU 1, 12 Tief auf CPU 2; je 4 Kerne, 16 Kerne von CPU 1 bleiben der
+  Website, `BoersenTief.MarathonPlaetze` samt Messwerten), jede in einem eigenen Programm
   (`BoersenTief.ImProgramm`, Auftrag `marathon`, mit `kauf` ohne Tief). Läuft ohne Browser und macht nach einem Neustart weiter.
   Daten in `~/.local/share/blueprinthub/marathon` (`stand.json`, je Nutzer eine `.jsonl`, `kurse/` = Kurse des Tages). Bremst der
   Kursdienst, rechnet er vorhandene Kurse mit neuem Seed. Einstellbar sind Dauer, Liste, Takt, Zeitspanne, Rechenlänge, Handelsquote,

@@ -8,7 +8,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 /// <summary>
 /// Marathon: rechnet stundenlang im Automatikmodus eine Aktie nach der anderen, auf beiden CPUs zugleich
-/// (Kauftraining auf CPU 1, Tiefentraining auf CPU 2, je Rechnung ein eigenes Programm, siehe BoersenTief).
+/// (viele kleine Rechnungen zugleich, je ein eigenes Programm auf vier Kernen, siehe BoersenTief.MarathonPlaetze).
 ///
 /// <para>Er läuft auf dem Server, nicht im Browser: Die Seite darf zu sein, und nach einem Neustart macht er von
 /// selbst weiter. Jedes Ergebnis steht sofort in einer Datei (eine Zeile je Rechnung), nicht im Browser-Verlauf.</para>
@@ -38,6 +38,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         public long Ende { get; set; }
         public int Kauf { get; set; }
         public int Tief { get; set; }
+        /// <summary>Kauf und Tief zählen kleine Rechnungen mit vier Kernen. Fehlt es, sind es noch die großen von früher.</summary>
+        public bool Klein { get; set; }
         public double Grundstock { get; set; }
         public int Seed { get; set; }
         public int NrKauf { get; set; } = -1;
@@ -95,7 +97,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         {
             if (_lauf is { Aktiv: true }) throw new BoersenFehler(_lauf.Nutzer != nutzer ? "Gerade läuft schon ein Marathon eines anderen Spielers"
                 : _lauf.Pausiert ? "Der Marathon ist pausiert. Setze ihn fort oder brich ihn ab." : "Der Marathon läuft schon");
-            var neu = new Lauf { Nutzer = nutzer, Beginn = Jetzt, Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 2, Tief = 2, Grundstock = 50 };
+            var neu = new Lauf { Nutzer = nutzer, Beginn = Jetzt, Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 8, Tief = 12, Klein = true, Grundstock = 50 };
             Einstellen(neu, d);
             neu.Ende = Jetzt + (long)(Math.Clamp(Z(d, "stunden", 5), 0.25, 24) * 3600);
             _lauf = neu;
@@ -114,7 +116,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         var liste = T(d, "liste", l.Liste.Length > 0 ? l.Liste : "alle");
         var (name, werte) = spiel.IndexLesen(liste);
         if (werte.Count == 0) throw new BoersenFehler($"{name} enthält keine Wertpapiere");
-        var (kauf, tief) = ((int)Math.Clamp(Z(d, "kauf", l.Kauf), 0, 2), (int)Math.Clamp(Z(d, "tief", l.Tief), 0, 2));
+        var (kauf, tief) = ((int)Math.Clamp(Z(d, "kauf", l.Kauf), 0, 20), (int)Math.Clamp(Z(d, "tief", l.Tief), 0, 20));
+        if (kauf + tief > 20) throw new BoersenFehler("Höchstens 20 Rechnungen gleichzeitig");
         if (kauf + tief == 0) throw new BoersenFehler("Wähle Kauftraining, Tiefentraining oder beides");
         var takt = T(d, "takt", l.Takt);
         if (takt != "wechsel" && !Takte.Any(x => x.Takt == takt)) throw new BoersenFehler("Diesen Takt gibt es im Marathon nicht");
@@ -289,6 +292,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         _ = LastMessenAsync(ende);
         try { if (Directory.Exists(KursOrdner)) foreach (var x in Directory.EnumerateFiles(KursOrdner)) if (File.GetLastWriteTimeUtc(x) < DateTime.UtcNow.AddDays(-2)) File.Delete(x); }
         catch (IOException) { /* beim nächsten Start */ }
+        // Ein Lauf von früher zählt noch bis zu 2 große Rechnungen je CPU: auf die kleinen umstellen.
+        if (_lauf is { Klein: false } alt)
+            (alt.Klein, alt.Kauf, alt.Tief) = (true, alt.Tief == 0 ? alt.Kauf * 10 : alt.Kauf * 4, alt.Kauf == 0 ? alt.Tief * 10 : alt.Tief * 6);
         // Nach einem Neustart erst die Seite hochkommen lassen, dann weiterrechnen.
         if (_lauf is { Aktiv: true, Pausiert: false }) { await Task.Delay(8000, ende); Wecken(); }
         while (!ende.IsCancellationRequested)
@@ -306,8 +312,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
                 var (_, werte) = spiel.IndexLesen(lauf.Liste);
                 var wuerfel = new Random(lauf.Seed);
                 for (var i = werte.Count - 1; i > 0; i--) { var j = wuerfel.Next(i + 1); (werte[i], werte[j]) = (werte[j], werte[i]); }
-                await Task.WhenAll(Enumerable.Range(0, lauf.Kauf).Select(n => SpurAsync(lauf, werte, false, n, stopp.Token))
-                    .Concat(Enumerable.Range(0, lauf.Tief).Select(n => SpurAsync(lauf, werte, true, n, stopp.Token))));
+                // Kauf füllt die Plätze von vorn (CPU 1), Tief von hinten (CPU 2, dort bleibt der Speicher). So treffen sie sich nie.
+                await Task.WhenAll(Enumerable.Range(0, lauf.Kauf).Select(n => SpurAsync(lauf, werte, false, n, n, stopp.Token))
+                    .Concat(Enumerable.Range(0, lauf.Tief).Select(n => SpurAsync(lauf, werte, true, n, BoersenTief.MarathonPlaetze.Length - 1 - n, stopp.Token))));
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Marathon abgebrochen"); }
             lock (_schloss)
@@ -321,12 +328,12 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
     }
 
     /// <summary>Eine Spur: rechnet eine Aktie nach der anderen, bis die Zeit um ist.</summary>
-    private async Task SpurAsync(Lauf lauf, List<(string Symbol, string Name)> werte, bool tief, int nummer, CancellationToken ende)
+    private async Task SpurAsync(Lauf lauf, List<(string Symbol, string Name)> werte, bool tief, int nummer, int platz, CancellationToken ende)
     {
         var balken = $"marathon|{(tief ? "tief" : "kauf")}|{nummer}";
         try
         {
-            await Task.Delay(nummer * 3000 + (tief ? 1500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
+            await Task.Delay(nummer * 1000 + (tief ? 500 : 0), ende);   // nicht alle im selben Augenblick beim Kursdienst
             while (Jetzt < lauf.Ende)
             {
                 int nr;
@@ -343,14 +350,14 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
                 var arten = Arten(lauf);
                 var (takt, jahre) = arten[(nr + runde) % arten.Length];
                 var seed = 1 + runde / arten.Length;
-                try { await RechnenAsync(lauf, symbol, name, tief, takt, jahre, seed, balken, ende); }
+                try { await RechnenAsync(lauf, symbol, name, tief, takt, jahre, seed, platz, balken, ende); }
                 catch (OperationCanceledException) { lock (_schloss) { offen.Add(nr); Sichern(); } throw; }
             }
         }
         catch (OperationCanceledException) { }
     }
 
-    private async Task RechnenAsync(Lauf lauf, string symbol, string name, bool tief, string takt, double jahre, int seed, string balken, CancellationToken ende)
+    private async Task RechnenAsync(Lauf lauf, string symbol, string name, bool tief, string takt, double jahre, int seed, int platz, string balken, CancellationToken ende)
     {
         var taktName = BoersenTakt.Lesen(takt).Name;
         var d = new JsonObject
@@ -376,7 +383,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
             _laufend[balken] = new Laufend(symbol, name, tief, taktName, balken, Jetzt);
             try
             {
-                var roh = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(lauf.Nutzer), d, KursOrdner, tief, balken, ende);
+                var roh = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(lauf.Nutzer), d, KursOrdner, tief, platz, balken, ende);
                 double? erster = null;
                 foreach (var r in roh.AsArray())
                 {
