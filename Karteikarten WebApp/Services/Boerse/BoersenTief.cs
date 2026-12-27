@@ -206,6 +206,7 @@ internal static class BoersenTief
     private static async Task<object> MarathonAsync(BoersenSpiel s, string nutzer, JsonObject d)
     {
         var zahl = 0;
+        double? kiErtrag = null, kiLage = null;
         var fertig = d["fertig"] as JsonArray ?? [];
         d.Remove("fertig");
         var seed = int.Parse(d["seed"]!.GetValue<string>());
@@ -222,8 +223,22 @@ internal static class BoersenTief
             var uhr = Stopwatch.StartNew();
             var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
             var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
-            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
+            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
             zahl++;
+        }
+        if (d["kiMix"]?.GetValue<bool>() == true)
+        {
+            // Jede Kombination mit demselben Seed und demselben Raster: Was sich ändert, kommt von der KI. Zuerst „normal“, das ist der Vergleich.
+            d.Remove("kiMix");
+            var allein = await s.KiTeilnehmerAsync(nutzer, (JsonObject)d.DeepClone());
+            (kiErtrag, kiLage) = (allein?.Ertrag, allein?.Lage);
+            foreach (var wissen in new[] { false, true })
+                foreach (var bremse in BoersenKi.Bremsen)
+                {
+                    d["ki"] = new JsonObject { ["wissen"] = wissen, ["bremse"] = bremse };
+                    await Rechnen(BoersenKi.Name(wissen, bremse), Weiten[0], seed, kurz);
+                }
+            return new { zahl };
         }
         await Rechnen("normal", Weiten[0], seed, kurz);
         // Acht Suchgebiete (SeedGebiet), je Bit: weite Notbremse, grobes Raster, viele Stufen. Die feinen Versuche wechseln Notbremse und Stufen

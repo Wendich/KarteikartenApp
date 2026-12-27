@@ -164,6 +164,8 @@ public sealed partial class BoersenSpiel
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
         grund ??= BoersenQAgent.Grundlagen(kerzen, messBis: von);
+        var bremse = BoersenKi.Bremse;
+        var ki = bremse == "aus" ? null : BoersenKi.Lage(kerzen);
         modelle ??= BoersenQAgent.Mitschieben(kerzen, grund, von, bis, q, GebuehrAnteil(s, einsatz),
             BoersenQAgent.NeuAlle(q.NeuAlle, bis - von, maxLernen));
         var geld = start;
@@ -260,9 +262,12 @@ public sealed partial class BoersenSpiel
                 }
                 var gesperrt = BoersenVersuch.Sperrt(grund, i);
                 sturm |= gesperrt;
+                var eigenerSturm = sturm;
+                var unruhe = ki is not null && bremse != "klein" && ki[i] >= BoersenKi.Unruhe;   // ohne Schätzung NaN, dann nie
+                sturm |= unruhe;
                 // Im Sturm aussteigen, wenn das gewählt wurde. Vor der Kaufprüfung, damit nicht
                 // im selben Takt verkauft und wieder gekauft wird.
-                if (sturm && (sturmRaus || gesperrt && BoersenVersuch.Raus) && haelt && i - letzterKauf >= mindestHalten)
+                if (sturm && (sturmRaus && eigenerSturm || gesperrt && BoersenVersuch.Raus || unruhe && bremse == "raus") && haelt && i - letzterKauf >= mindestHalten)
                 {
                     Verkaufen(100, "Sturmwarnung");
                     sturmAusstiege++;
@@ -291,6 +296,7 @@ public sealed partial class BoersenSpiel
                         // werden bei anderer Zahl umgelegt (BoersenStufen.Gewicht).
                         var stufenEinsatz = BoersenStufen.Einsatz(stufenProfil, stufe, einsatz, stufen,
                             kursAbhaengig ? BoersenStufen.Abstand(kerzen, i) : 0, kosten);
+                        if (bremse == "klein" && ki is not null && ki[i] > 1) stufenEinsatz *= Math.Max(0.2, 1 / ki[i]);
                         // Reicht das Geld nach einem Verlust nicht mehr für die volle Stufe, wird mit
                         // dem gekauft, was da ist – wie im Korb. Vorher fiel der Kauf ganz aus: Bei
                         // vollem Einsatz in einer Stufe war nach dem ersten Verlust für immer Schluss.
@@ -424,6 +430,7 @@ public sealed partial class BoersenSpiel
             grenze = kerzen.FindIndex(k => k.Ts >= ab);
             if (grenze < beginn + 40 || kerzen.Count - grenze < 4) throw new BoersenFehler("In diesem Abschnitt gibt es zu wenige Kurse");
         }
+        BoersenKi.Anhaengen(kerzen, sym, takt.Schluessel);
         return (kerzen, meta, beginn, grenze, hinweis);
     }
 
@@ -1997,6 +2004,7 @@ public sealed partial class BoersenSpiel
     public async Task<object> TrainingAsync(string nutzer, JsonObject d)
     {
         BoersenGrundwissen.Lesen(d);
+        BoersenKi.Lesen(d);
         EigeneStufen(d);
         var stellung = StellungLesen(d);
         // Der erste Schritt heißt, was er tut. Das Kursholen ist der längste Einzelposten vor dem

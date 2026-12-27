@@ -270,6 +270,7 @@ public partial class BoersenSpiel
     public async Task<object> TrainingAutomatikAsync(string nutzer, JsonObject d)
     {
         BoersenGrundwissen.Lesen(d);
+        BoersenKi.Lesen(d);
         EigeneStufen(d);
         var eigen = d["stufenBetraege"] is JsonArray ? Text(d, "stufenEigen") : null;
         // Feste Kauffreude und gewünschte Handelsquote gelten schon im Raster, sonst siegte dort etwas Unpassendes.

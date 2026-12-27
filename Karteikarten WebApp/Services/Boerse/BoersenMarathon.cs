@@ -26,7 +26,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // normal, fein (feineres Raster) oder lang. Bis zum 27.12.2026 auch wieder und kontrolle (normales Raster, anderer Seed); fein hatte da noch den Seed von „normal“
         // „wieder“ ist die Mehrfachprüfung: gleiche Einstellungen, anderer Seed, bei jeder Aktie
         // „lang“ rechnet dieselbe Aktie mit demselben Seed noch einmal, nur mit viel mehr Runden
-        string Versuch = "normal", double Weite = 1, double Erster = 0);
+        string Versuch = "normal", double Weite = 1, double Erster = 0,
+        // Nur bei „KI in allen Kombinationen“: was die KI allein gemacht hätte, ihre Erwartung vor dem Prüfteil und die Fassung ihres Meisters
+        double? KiErtrag = null, double? KiLage = null, string? KiFassung = null);
 
     /// <summary>Ein fertiger Versuch einer Aktie, die noch weitere vor sich hat.</summary>
     public sealed record Halb(string Versuch, double Weite, int Seed, double Unterschied);
@@ -56,6 +58,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         public double Quote { get; set; } = 5;
         /// <summary>Jede zweite Instanz rechnet Duelle „Meister gegen Herausforderer“ (BoersenMeister).</summary>
         public bool Duelle { get; set; }
+        /// <summary>Jede Aktie mit allen Kombinationen der KI-Schalter (BoersenKi) statt mit drei Rastern.</summary>
+        public bool KiMix { get; set; }
         /// <summary>Angehalten mit dem Knopf „Pause“; Rest = Sekunden, die dann noch übrig waren.</summary>
         public bool Pausiert { get; set; }
         public long Rest { get; set; }
@@ -124,6 +128,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var start = z.Ts - (long)z.Sekunden;
         var frage = Frage(z.Symbol, takt, z.Jahre, lauf?.Quote ?? 5, lauf?.Grundstock ?? 0, z.Seed);
         (frage["rasterWeite"], frage["runden"], frage["bisTs"]) = (z.Weite, z.Versuch == "lang" || lauf?.Laenge == "lang" ? lang : 40, start - start % 86400);
+        if (z.Versuch.Split('-') is ["ki", var wissen, var bremse]) frage["ki"] = new JsonObject { ["wissen"] = wissen == "1", ["bremse"] = bremse };
         var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), frage, KursOrdner, z.Tief, -1, $"marathon|{wofuer}|{nutzer}", ende, "nachrechnen");
         // Kommt etwas anderes heraus, lief der alte Marathon mit anderen Einstellungen. Dann stünden fremde Zahlen da.
         if (Math.Abs((double)r["pruef"]! - z.Pruef) > 0.5)
@@ -171,6 +176,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     public async Task<object> AlsFondsAsync(string nutzer, JsonObject d, CancellationToken ende)
     {
         var (z, lauf) = Finden(nutzer, d);
+        if (z.Versuch.StartsWith("ki-")) throw new BoersenFehler("Mit KI gerechnete Ergebnisse gibt es nicht als Fonds. Agenten haben die Schätzungen der KI nicht.");
         JsonObject? fonds = null;
         if (File.Exists(FondsDatei(nutzer)))
             foreach (var x in File.ReadLines(FondsDatei(nutzer)))
@@ -235,10 +241,18 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
         // Halbe Aktien passen nur zu denselben Einstellungen.
         if (vorher != (l.Liste, l.Takt, l.Laenge, l.Jahre, l.Quote, l.Grundstock)) l.Halbe.Clear();
+        var mix = Z(d, "kiMix", l.KiMix ? 1 : 0) > 0;
+        // Mit KI gilt eine kürzere Liste, die alten Nummern passen dann nicht mehr.
+        if (mix != l.KiMix) { (l.NrKauf, l.NrTief) = (-1, -1); l.OffenKauf.Clear(); l.OffenTief.Clear(); l.Halbe.Clear(); }
+        l.KiMix = mix;
+        if (mix && Kennt(werte).Count == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI keine Aktie. Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600.");
         l.Duelle = Z(d, "duelle", l.Duelle ? 1 : 0) > 0;
         if (l.Duelle && werte.Count < BoersenMeister.Mindestens) throw new BoersenFehler($"„Meister gegen Herausforderer“ braucht eine Liste mit mindestens {BoersenMeister.Mindestens} Aktien");
         if (l.Duelle && kauf + tief < 2) throw new BoersenFehler("„Meister gegen Herausforderer“ braucht mindestens zwei Instanzen");
     }
+
+    /// <summary>Nur die Aktien, für die Schätzungen der KI da sind.</summary>
+    private static List<(string Symbol, string Name)> Kennt(List<(string Symbol, string Name)> werte) => [.. werte.Where(x => KiTraining.Schaetzung(x.Symbol) is not null)];
 
     private void Wecken() { if (_start.CurrentCount == 0) try { _start.Release(); } catch (SemaphoreFullException) { /* schon geweckt */ } }
 
@@ -361,7 +375,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             jetzt = Jetzt,
             fremd = lauf is { Aktiv: true } && meiner is null,
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
-                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Duelle,
+                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Duelle, meiner.KiMix,
                 arten = Arten(meiner).Select(x => new { takt = BoersenTakt.Lesen(x.Takt).Name, x.Jahre }) },
             tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
@@ -380,6 +394,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 var plus = BoersenMeister.Messen([.. raster.Select(x => Abstand(x[i]) - Abstand(x[0]))]);
                 return new { weite = raster[0][i].Weite, zahl = raster.Length, unterschied = raster.Average(x => Abstand(x[i])), besser = 100.0 * raster.Count(x => Abstand(x[i]) > 0) / raster.Length, plus = plus.Mittel, fehler = plus.Fehler };
             }).ToArray(),
+            ki = KiTafel(bloecke),
             gruppen = new[]
             {
                 Gruppe("Alle", gut), Gruppe("Kauftraining", gut.Where(x => !x.Tief)), Gruppe("Tiefentraining", gut.Where(x => x.Tief)),
@@ -388,6 +403,43 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 .Select(x => Gruppe($"{x.Key.TaktName}, {x.Key.Jahre.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} Jahre", x))),
             zeilen = zeigen,
         };
+    }
+
+    /// <summary>
+    /// Alle Kombinationen der KI-Schalter nebeneinander, an denselben Aktien: Wissen × Bremse × Aktienauswahl, für beide Trainings getrennt, dazu die KI allein.
+    /// Die Auswahl „nur ruhige“ nimmt Aktien, bei denen die KI am letzten Tag <b>vor</b> dem Prüfteil weniger Unruhe erwartete als üblich.
+    /// </summary>
+    private static object? KiTafel(List<List<Zeile>> bloecke)
+    {
+        var namen = new[] { false, true }.SelectMany(w => BoersenKi.Bremsen.Select(b => (Wissen: w, Bremse: b, Name: BoersenKi.Name(w, b)))).ToArray();
+        // Nur Aktien mit allen acht Kombinationen und nur die neueste Fassung der KI, sonst vergliche man zwei verschiedene
+        var alle = bloecke.Where(x => x[^1].KiFassung is not null).ToArray();
+        if (alle.Length == 0) return null;
+        var fassung = alle[^1][0].KiFassung;
+        // Ohne Ertrag der KI begann der Prüfteil vor 2024: Diese Kurse kannte sie schon, der Vergleich wäre geschönt
+        var neue = alle.Where(x => x[0].KiFassung == fassung).ToArray();
+        var fertig = neue.Where(x => x[0].KiErtrag is not null).Select(x => (Erste: x[0], Je: x.Where(y => y.Fehler is null && y.KiFassung == fassung).GroupBy(y => y.Versuch).ToDictionary(y => y.Key, y => y.First())))
+            .Where(x => namen.All(n => x.Je.ContainsKey(n.Name))).ToArray();
+        static double Kappen(double x) => Math.Clamp(x, -50, 50);
+        static double Abstand(Zeile x) => x.Pruef - x.Halten;
+        var gruppen = new List<object>();
+        foreach (var tief in new[] { false, true })
+            foreach (var ruhig in new[] { false, true })
+            {
+                var z = fertig.Where(x => x.Erste.Tief == tief && (!ruhig || x.Erste.KiLage < 1)).ToArray();
+                if (z.Length == 0) continue;
+                // Eine Aktie kann mehrmals drankommen (anderer Takt oder Seed): Sie zählt im Fehler nur einmal
+                (double Mittel, double Fehler) Gegen(Func<Dictionary<string, Zeile>, double> was) => BoersenMeister.Messen([.. z.GroupBy(x => x.Erste.Symbol).Select(g => g.Average(x => Kappen(was(x.Je)) - Kappen(Abstand(x.Je["normal"]))))]);
+                object Zeigen(string art, bool wissen, string bremse, Func<Dictionary<string, Zeile>, double> was)
+                {
+                    var (mittel, fehler) = Gegen(was);
+                    return new { art, wissen, bremse, abstand = z.Average(x => was(x.Je)), besser = 100.0 * z.Count(x => was(x.Je) > 0) / z.Length, plus = mittel, fehler };
+                }
+                var zeilen = namen.Select(n => Zeigen(n.Name == "normal" ? "ohne" : "mit", n.Wissen, n.Bremse, je => Abstand(je[n.Name]))).ToList();
+                zeilen.Add(Zeigen("allein", false, "", je => je["normal"].KiErtrag!.Value - je["normal"].Halten));
+                gruppen.Add(new { tief, ruhig, zahl = z.Length, aktien = z.Select(x => x.Erste.Symbol).Distinct().Count(), halten = z.Average(x => x.Je["normal"].Halten), zeilen });
+            }
+        return new { fassung, zahl = fertig.Length, offen = neue.Count(x => x[0].KiErtrag is not null) - fertig.Length, alt = neue.Count(x => x[0].KiErtrag is null), gruppen };
     }
 
     // ───────────────────────────── Die Arbeit ─────────────────────────────
@@ -420,6 +472,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             try
             {
                 var (_, werte) = spiel.IndexLesen(lauf.Liste);
+                if (lauf.KiMix) werte = Kennt(werte);
+                if (werte.Count == 0) throw new BoersenFehler("Die Schätzungen der KI fehlen");
                 var wuerfel = new Random(lauf.Seed);
                 for (var i = werte.Count - 1; i > 0; i--) { var j = wuerfel.Next(i + 1); (werte[i], werte[j]) = (werte[j], werte[i]); }
                 // Kauf füllt die Plätze von vorn (CPU 1), Tief von hinten (CPU 2, dort bleibt der Speicher). So treffen sie sich nie.
@@ -481,6 +535,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var taktName = BoersenTakt.Lesen(takt).Name;
         var d = Frage(symbol, takt, jahre, lauf.Quote, lauf.Grundstock, seed);
         d["laenge"] = lauf.Laenge;
+        if (lauf.KiMix) d["kiMix"] = true;
+        var fassung = lauf.KiMix ? KiTraining.SchaetzungVon()?["nr"]?.ToString() : null;
         for (var versuch = 0; ; versuch++)
         {
             if (_warteBis > DateTimeOffset.UtcNow)
@@ -506,7 +562,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                     var z = r["zeile"].Deserialize<BoersenSpiel.ReihenZeile>(JsonSerializerOptions.Web)!;
                     erster ??= z.Unterschied;
                     var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
-                        (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value);
+                        (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value,
+                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung);
                     Merken(lauf.Nutzer, neu, r["fonds"]);
                     BildSichern(lauf.Nutzer, neu, r["diagramm"]);
                     if (eigene) lock (_schloss) { fertig.Add(new(neu.Versuch, neu.Weite, neu.Seed, z.Unterschied)); Sichern(); }

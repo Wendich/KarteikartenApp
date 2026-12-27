@@ -335,10 +335,12 @@ public static class BoersenQAgent
         var grenzen = new BoersenGrenzen(trend1, trend2, vola1, vola2, gewinnGrenze,
             fest ? 0 : weite, schwankung, fest, fein, wissenWunsch ?? BoersenGrundwissen.An);
 
+        var ki = BoersenKi.Wissen && !fest ? BoersenKi.Lage(k) : null;
         for (var i = 0; i < k.Count; i++)
         {
             var m = merkmale[i];
             if (m.Length == 0) { klassen[i] = -1; continue; }
+            if (ki is not null) m = BoersenKi.Merkmale(m, ki[i], grenzen);
             // Die Lage in der Spanne ist schon maßstabsfrei (0 bis 100 Prozent der 60-Takte-Spanne)
             // und bleibt deshalb unverändert – siehe BoersenGrenzen.Klasse.
             klassen[i] = grenzen.Klasse(m, fein && UeberSchnitt(k, i));

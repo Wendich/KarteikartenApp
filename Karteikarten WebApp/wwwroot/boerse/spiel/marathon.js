@@ -28,7 +28,7 @@ window.bhTakt = (() => {
   let st = null, uhr = null, offen = false, holt = false, ordnung = 'neu', bereich = 'lauf', indizes = [];
   const anlegen = new Set();   // Zeilen, aus denen gerade ein Fonds wird (ältere rechnet der Server dafür nach)
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
-  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', duelle: '1' };
+  const wahl = { stunden: '5', liste: 'alle', staerke: '8-12', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', duelle: '1', kimix: '0' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
   // Bis zum 27.12.2026 hieß „Voll“ hier „2-2“ (wenige große Rechnungen). Gemerkt lief das unbemerkt mit 4 statt 20 Instanzen weiter.
   if (!['8-12', '4-6', '20-0', '0-20'].includes(wahl.staerke)) wahl.staerke = '8-12';
@@ -55,10 +55,13 @@ window.bhTakt = (() => {
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
         ${kann('live') ? feld('duelle', 'Dazulernen', [['1', 'Meister gegen Herausforderer (halbe Kraft)'], ['0', 'Aus']]) : ''}
+        ${kann('kimix') ? feld('kimix', 'KI', [['0', 'Aus'], ['1', 'In allen Kombinationen prüfen']]) : ''}
         ${feld('staerke', 'Was rechnet', [['8-12', 'Voll: 8 Kauf + 12 Tief'], ['4-6', 'Halb: 4 Kauf + 6 Tief'], ['20-0', 'Nur Kauftraining (20 zugleich)'], ['0-20', 'Nur Tiefentraining (20 zugleich)']])}</div>
       <p class="muted" style="text-align:center">Kursdaten in Stunden gibt es nur für rund zwei Jahre, 4- und 12-Stunden-Takte werden deshalb gekürzt.
         „Lang“ rechnet beim Kauftraining 800 statt 40 Runden, beim Tiefentraining 3.000 statt 40.
-        Jede Aktie bekommt drei Versuche: normales, feines und sehr feines Raster, jeder sucht in einem anderen Gebiet.</p>`;
+        ${kann('kimix') && wahl.kimix === '1' ? `Mit KI wird jede Aktie achtmal gerechnet, immer mit demselben Seed: mit und ohne KI-Schätzung als Wissen, dazu vier Arten, bei Unruhe zu bremsen.
+          Es treten nur Aktien an, die die KI kennt. Der Prüfteil sollte nach Januar 2024 beginnen, davor kannte sie die Kurse schon.`
+          : 'Jede Aktie bekommt drei Versuche: normales, feines und sehr feines Raster, jeder sucht in einem anderen Gebiet.'}</p>`;
 
   function kopf() {
     const l = st.lauf;
@@ -71,7 +74,7 @@ window.bhTakt = (() => {
         <div class="card"><div class="l">Trainings gerechnet</div><div class="v">${nf(0).format(st.laeufe)}</div></div>
         <div class="card"><div class="l">Auslastung des Servers</div><div class="v">${nf(0).format(st.last)} %</div></div>
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
-      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 2).format(x.jahre)} Jahre`).join(' und ')} · 3 Versuche je Aktie · rechnet ${LAENGE[l.laenge] || ''}
+      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 2).format(x.jahre)} Jahre`).join(' und ')} · ${l.kiMix ? '8 KI-Kombinationen' : '3 Versuche'} je Aktie · rechnet ${LAENGE[l.laenge] || ''}
         · Handel ${l.quote > 0 ? `bis ${nf(0).format(l.quote)} je 100 Takte` : 'ohne Grenze'} · Grundstock ${l.grundstock > 0 ? `${nf(0).format(l.grundstock)} %` : 'aus'}</p>
       ${l.duelle ? `<p class="muted" style="text-align:center">Jede zweite Instanz rechnet Meister gegen Herausforderer. <button type="button" class="btn ghost small" id="maLive">Live ansehen</button></p>` : ''}
       ${st.warten > 0 ? `<p class="muted">Der Kursdienst bremst. Bis dahin rechnet der Marathon mit den Kursen, die schon da sind.</p>` : ''}
@@ -97,13 +100,32 @@ window.bhTakt = (() => {
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.training - x.halten)}"><b>${proz(x.training - x.halten)}</b></td>
           <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${mehrfach()}${langesRechnen()}${rasterTafel()}`;
+      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${kiTafel()}${mehrfach()}${langesRechnen()}${rasterTafel()}`;
   }
 
   function bereichWahl() {
     if (!st.lauf || !st.gesamt) return '';
     const k = (id, t) => `<button type="button" class="btn ghost small${bereich === id ? ' gewaehlt' : ''}" data-ma-bereich="${id}">${t}</button>`;
     return `<div class="btns" style="margin:0 0 10px">${k('lauf', 'Nur dieser Marathon')}${k('alle', 'Alle bisherigen')}</div>`;
+  }
+
+  const BREMSE = { aus: 'keine Bremse', klein: 'kauft kleiner bei Unruhe', kein: 'kauft nicht bei Unruhe', raus: 'verkauft bei Unruhe' };
+  const kiName = v => { const [, w, b] = v.split('-'); return ` · KI: ${[w === '1' ? 'als Wissen' : '', b === 'aus' ? '' : BREMSE[b]].filter(Boolean).join(', ')}`; };
+  function kiTafel() {
+    const k = st.ki;
+    if (!k) return '';
+    // Je Training treten 16 Fassungen an. Zwei Fehlerbreiten schafft dabei leicht eine durch Glück, deshalb erst ab drei.
+    const sicher = (z, g) => z.art !== 'ohne' && g.aktien >= 30 && Math.abs(z.plus) > 3 * z.fehler;
+    const gut = k.gruppen.flatMap(g => g.zeilen.filter(z => sicher(z, g) && z.plus > 0).map(z => ({ g, z })));
+    const wer = z => (z.art === 'ohne' ? 'Ohne KI' : z.art === 'allein' ? 'KI allein, ohne Training' : [z.wissen ? 'KI als Wissen' : '', z.bremse === 'aus' ? '' : BREMSE[z.bremse]].filter(Boolean).join(' + '));
+    return `<div class="panel"><div class="panel-head"><h2>KI in allen Kombinationen</h2><span class="muted">${nf(0).format(k.zahl)} fertige Läufe${k.offen > 0 ? `, ${nf(0).format(k.offen)} noch nicht vollständig` : ''}${k.alt > 0 ? `, ${nf(0).format(k.alt)} nicht gewertet, weil die KI die Kurse schon kannte` : ''} · Meister in Fassung ${esc(k.fassung)}</span></div>
+      ${!k.zahl ? '<p class="muted">Die Tabelle erscheint, sobald eine Aktie mit allen acht Kombinationen fertig ist.</p>' : `<p style="margin-top:0"><b>${gut.length ? `${gut.length === 1 ? 'Eine Kombination hilft' : `${gut.length} Kombinationen helfen`} nachweisbar.` : k.gruppen.some(g => g.aktien >= 30) ? 'Bisher hilft keine Kombination nachweisbar.' : 'Noch zu wenige Aktien für ein Urteil, nötig sind mindestens 30 je Tabelle.'}</b></p>
+      ${k.gruppen.map(g => `<h3 class="probe-h3">${g.tief ? 'Tiefentraining' : 'Kauftraining'}, ${g.ruhig ? 'nur Aktien, bei denen die KI Ruhe erwartete' : 'alle Aktien'} <span class="muted">(${nf(0).format(g.aktien)} Aktien, Halten ${proz(g.halten)})</span></h3>
+        <div class="table-wrap"><table class="tbl"><tr><th>Fassung</th><th class="r">Abstand zum Halten</th><th class="r">Besser als Halten</th><th class="r">Gegen „Ohne KI“</th></tr>
+        ${[...g.zeilen].sort((a, b) => (a.art === 'ohne' ? -1 : b.art === 'ohne' ? 1 : b.plus - a.plus)).map(z => `<tr><td><b>${wer(z)}</b></td><td class="r ${klasse(z.abstand)}">${proz(z.abstand)}</td><td class="r">${nf(0).format(z.besser)} %</td>
+          <td class="r ${sicher(z, g) ? klasse(z.plus) : ''}">${z.art === 'ohne' ? '–' : `${sicher(z, g) ? '<b>' : ''}${proz(z.plus)}${sicher(z, g) ? '</b>' : ''} <span class="muted">± ${nf(1, 1).format(3 * z.fehler)}</span>`}</td></tr>`).join('')}</table></div>`).join('')}
+      <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±. Sie ist hier strenger als sonst, weil viele Fassungen antreten und eine davon leicht durch Glück vorn liegt.
+        Als Fonds gibt es diese Ergebnisse nicht.</small>`}</div>`;
   }
 
   function mehrfach() {
@@ -141,10 +163,10 @@ window.bhTakt = (() => {
   const ART = { normal: '', wieder: ' · anderer Seed', lang: ' · lang', kontrolle: ' · Kontrolle' };
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : dt(z.ts)}</td>
       <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
-      <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
+      <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : z.versuch.startsWith('ki-') ? kiName(z.versuch) : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
       ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
       <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r">${nf(0).format(z.handel)}</td>`}
-      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-w="${TAKT[z.taktName] || ''}|${z.jahre}">Live verbessern</button>` : ''}${kann('marathonfonds') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}${z.fehler || !kann('handelsbild') ? '' : ` <button type="button" class="btn ghost small" data-ma-bild="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}" data-n="${esc(z.name || z.symbol)}" title="Rechnet dieses Ergebnis nach und zeigt, wann wie viel verkauft wurde">Diagramm</button>`}</td></tr>`;
+      <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-w="${TAKT[z.taktName] || ''}|${z.jahre}">Live verbessern</button>` : ''}${kann('marathonfonds') && !z.versuch.startsWith('ki-') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}${z.fehler || !kann('handelsbild') ? '' : ` <button type="button" class="btn ghost small" data-ma-bild="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}" data-n="${esc(z.name || z.symbol)}" title="Rechnet dieses Ergebnis nach und zeigt, wann wie viel verkauft wurde">Diagramm</button>`}</td></tr>`;
 
   function verlauf() {
     if (!st.zeilen.length) return st.lauf?.aktiv && !st.lauf.pausiert ? `<div class="panel"><div class="panel-head"><h2>Verlauf</h2></div>
@@ -170,7 +192,7 @@ window.bhTakt = (() => {
     ziel().innerHTML = `<div class="panel ma">${tacho()}${kopf()}</div>${auswertung()}${verlauf()}`;
     ziel().querySelectorAll('[data-ma]').forEach(s => s.onchange = () => {
       wahl[s.dataset.ma] = s.value;
-      const neu = s.dataset.ma === 'takt';
+      const neu = s.dataset.ma === 'takt' || s.dataset.ma === 'kimix';
       if (neu && wahl.jahre !== '0' && !window.bhTakt.spannen(wahl.takt).includes(wahl.jahre)) wahl.jahre = '0';   // die Spanne passt nicht zum neuen Takt
       try { localStorage.setItem('bh-marathon', JSON.stringify(wahl)); } catch { /* voll */ }
       if (neu) { s.blur(); zeichnen(); }
@@ -197,7 +219,7 @@ window.bhTakt = (() => {
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     const auswahl = () => {
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
-      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: +wahl.duelle };
+      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, duelle: +wahl.duelle, kiMix: +wahl.kimix };
     };
     if ($('#maLive')) $('#maLive').onclick = () => window.liveWie(st.lauf);
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
@@ -205,7 +227,7 @@ window.bhTakt = (() => {
       await api.post('/api/marathon/pausieren', {});
       // Die Felder zeigen, womit er gerade lief, nicht eine alte Auswahl aus diesem Browser.
       const l = st.lauf;
-      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), duelle: l.duelle ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
+      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), duelle: l.duelle ? '1' : '0', kimix: l.kiMix ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
     });
     tun('maWeiter', () => api.post('/api/marathon/fortsetzen', auswahl()));
     tun('maStopp', async () => { if (await fragen('Den Marathon abbrechen? Die Ergebnisse bleiben erhalten.')) await api.post('/api/marathon/stoppen', {}); });

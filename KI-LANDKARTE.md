@@ -1214,6 +1214,10 @@ deployen, dann mergen.
 - **KI-Marathon** (`KiMarathon.cs`, `kimarathon.js`, Können `kimarathon`, Routen `/ki/marathon` und `/ki/marathon/diagramm`): Spielgeld auf alten Tageskursen ab 2024, je Aktie
   für sich, aus denselben abgelegten Schätzungen. Fünf Regeln (`KiRegeln`), Vergleich mit Halten und mit Halten bei gleich viel Geld im Markt.
   Ergebnis 27.12.2026 mit Meister 7, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
+- **KI in Kauf- und Tiefentraining, nur im Marathon** (`BoersenKi.cs`, Können `kimix`, Feld „KI“, `Lauf.KiMix`): jede Aktie achtmal mit demselben Seed, Wissen
+  (die KI-Erwartung ersetzt die Schwankung im Kursbild) × Bremse (aus, klein, kein, raus ab 1,3facher Unruhe). Dazu die KI allein (`KiTeilnehmerAsync`) und die
+  Auswahl „nur ruhige Aktien“, die ohne neue Rechnung aus `KiLage` kommt. Zeilen heißen `ki-0-klein` usw., Tabelle `KiTafel` in BoersenMarathon.cs. Gewertet wird nur,
+  wenn der Prüfteil ab 2024 beginnt, und nur die neueste Fassung des Meisters. Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
 - **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
   (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.
