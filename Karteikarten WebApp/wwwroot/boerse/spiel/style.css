@@ -7,6 +7,9 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; }
 button, input, select { font: inherit; color: inherit; }
+/* Ohne eigene Farbe nimmt der Browser Weiß, und die helle Schrift ist nicht zu lesen. Gilt auch für die aufgeklappte Liste. */
+select, option { background-color: var(--panel2); color: var(--text); }
+select { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .pos { color: var(--green); }
