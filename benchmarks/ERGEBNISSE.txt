@@ -140,7 +140,8 @@ Länger im Markt, Abstand zu denselben Rechnungen ohne:
     60 Tage halten                  +1,2 ±1,3
     120 Tage halten                 +2,6 ±1,7   in allen vier Zeiträumen vorn
     60 Tage und ohne Handelsgrenze  +1,1 ±1,7
-  → Nicht gesichert, nicht als Vorgabe eingebaut. Die Haltedauer probieren die Trainer und Live schon durch.
+    120 Tage an 40 neuen Aktien     −1,1 ±1,4   → nicht bestätigt
+  → Nicht als Vorgabe eingebaut. Die Haltedauer probieren die Trainer und Live schon durch.
 
 KI als Sturmwarnung (Schwankungs-KI bestimmt den Einstieg), 168 Fälle, 2 Jahre, Abstand zu ohne:
     kleiner kaufen, wenn sie Unruhe erwartet   −0,8 ±1,4   größter Rückschlag 20,7 statt 22,5 %
