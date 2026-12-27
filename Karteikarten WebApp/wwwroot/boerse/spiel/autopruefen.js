@@ -11,7 +11,7 @@ window.autoPruefen = (() => {
   const WAHL = 'bh-autopruefen', LAEUFE = 'bh-autopruefen-laeufe', MAX_AKTIEN = 100, MAX_LAEUFE = 10;
   const NAME = { kauf: 'Kauftraining', tief: 'Tiefentraining', reihe: 'Index-Reihe', marathon: 'Marathon', live: 'Live' };
   const TAKTE = [['60m', '1 Stunde'], ['90m', '1,5 Stunden'], ['2h', '2 Stunden'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag']];
-  const JAHRE = [['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
+  const TAG = 1 / 365, JAHRE = [[String(30 * TAG), '30 Tage'], [String(91 * TAG), '3 Monate'], ['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
   const DIFFERENZ = [['beide', 'positive und negative'], ['positiv', 'nur positive'], ['negativ', 'nur negative']];
   const haupt = () => (TIEF ? window.parent : window);
   const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } };
@@ -25,16 +25,17 @@ window.autoPruefen = (() => {
 
   /* ───────── Der Haken neben dem Startknopf ───────── */
   const auswahl = (id, titel, werte, w) => `<label>${titel} <select data-ap="${id}">${werte.map(([k, t]) => `<option value="${k}"${String(w[id]) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
-  function feld(typ) {
+  /// beginn: welcher Lauf gerade gezeigt wird. Nur mit ihm gibt es „Jetzt auswerten“.
+  function feld(typ, beginn = 0) {
     if (!kann('autosaetze')) return '';
     const w = wahl(), an = !!w.an[typ];
-    return `<div class="ap" data-ap-feld="${typ}"><label class="ap-haken"><input type="checkbox" data-ap-an="${typ}"${an ? ' checked' : ''}> <b>Danach automatisch auf Zeitspanne prüfen</b></label>
-      ${an ? `<div class="ap-wahl">${auswahl('takt', 'Takt', TAKTE, w)}${auswahl('jahre', 'Zeitspanne', JAHRE, w)}${auswahl('differenz', 'Differenz zum Halten', DIFFERENZ, w)}</div>
-        <small class="muted">${w.takt === '90m' ? '1,5 Stunden gibt es nur für viele Kryptowährungen über so lange Zeit. Aktien rechnen mit 2 Stunden. ' : ''}${typ === 'live' ? 'Startet, sobald du Live abbrichst. ' : ''}${
-          typ === 'kauf' || typ === 'tief' ? 'Diese Seite muss offen bleiben.' : 'Ist die Seite dann zu, geht es beim nächsten Öffnen los.'}</small>` : ''}
-      ${laeufe().length ? '<button type="button" class="btn ghost small" data-ap-zeigen>Ergebnisse ansehen</button>' : ''}</div>`;
+    return `<div class="ap" data-ap-feld="${typ}" data-ap-beginn="${beginn}"><label class="ap-haken"><input type="checkbox" data-ap-an="${typ}"${an ? ' checked' : ''}> <b>Danach automatisch auf Zeitspanne prüfen</b></label>
+      ${an || beginn ? `<div class="ap-wahl">${auswahl('takt', 'Takt', TAKTE, w)}${auswahl('jahre', 'Zeitspanne', JAHRE, w)}${auswahl('differenz', 'Differenz zum Halten', DIFFERENZ, w)}</div>
+        <small class="muted">${w.takt === '90m' ? '1,5 Stunden gibt es nur für viele Kryptowährungen über so lange Zeit. Aktien rechnen mit 2 Stunden. ' : ''}${+w.jahre < 0.5 ? 'So kurze Zeiträume sagen wenig, bei Aktien fehlen mit 4 Stunden und mehr oft die Kurse. ' : ''}${typ === 'live' && an ? 'Startet von selbst, sobald du Live abbrichst. ' : ''}${
+          !an ? '' : typ === 'kauf' || typ === 'tief' ? 'Diese Seite muss offen bleiben.' : 'Ist die Seite dann zu, geht es beim nächsten Öffnen los.'}</small>` : ''}
+      ${beginn ? `<button type="button" class="btn small" data-ap-jetzt title="Nimmt die Aktien, die bis jetzt ein Ergebnis haben. Der Lauf rechnet weiter.">Jetzt auswerten</button> ` : ''}${laeufe().length ? '<button type="button" class="btn ghost small" data-ap-zeigen>Ergebnisse ansehen</button>' : ''}</div>`;
   }
-  const felderNeu = () => document.querySelectorAll('[data-ap-feld]').forEach(e => { e.outerHTML = feld(e.dataset.apFeld); });
+  const felderNeu = () => document.querySelectorAll('[data-ap-feld]').forEach(e => { e.outerHTML = feld(e.dataset.apFeld, +e.dataset.apBeginn); });
 
   document.addEventListener('change', async e => {
     const { ap, apAn } = e.target.dataset || {};
@@ -54,6 +55,20 @@ window.autoPruefen = (() => {
     felderNeu();
   }, true);
   document.addEventListener('click', e => { if (e.target.closest?.('[data-ap-zeigen]')) { e.preventDefault(); haupt().setView('autosaetze'); haupt().scrollTo(0, 0); } });
+
+  /// „Jetzt auswerten“: dieselbe Prüfung wie am Ende, nur mit den Ergebnissen bis jetzt
+  document.addEventListener('click', async e => {
+    const b = e.target.closest?.('[data-ap-jetzt]');
+    if (!b) return;
+    const { apFeld: typ, apBeginn } = b.closest('[data-ap-feld]').dataset;
+    b.disabled = true;
+    try {
+      const l = (await STAND[typ]()).find(x => x?.beginn === +apBeginn);
+      if (!l) throw new Error('Diesen Lauf gibt es nicht mehr.');
+      if (dazu(typ, `${l.listenName || ''}${l.aktiv ? ' (Zwischenstand)' : ''}`, await ZEILEN[typ](l))) { setView('autosaetze'); window.scrollTo(0, 0); }
+    } catch (f) { toast('Nicht ausgewertet', f.message, 'err'); }
+    b.disabled = false;
+  });
 
   /* ───────── Ein Lauf ist zu Ende ───────── */
   /// Beginn der Läufe, die schon abgefertigt sind. Marathon und Live können zwei zugleich haben.
@@ -84,12 +99,13 @@ window.autoPruefen = (() => {
     const passend = p.length;
     // „beide“ mit zu vielen Aktien: vom oberen und vom unteren Ende gleich viele
     if (passend > MAX_AKTIEN) p = w.differenz === 'beide' ? [...p.slice(0, MAX_AKTIEN / 2), ...p.slice(-MAX_AKTIEN / 2)] : p.slice(0, MAX_AKTIEN);
-    if (!p.length) { toast(`${NAME[typ]}: nichts zu prüfen`, alle ? `Keine der ${alle} Aktien hatte eine ${w.differenz === 'positiv' ? 'positive' : 'negative'} Differenz zum Halten.` : 'Der Lauf hatte kein Ergebnis.', 'ok'); return; }
+    if (!p.length) { toast(`${NAME[typ]}: nichts zu prüfen`, alle ? `Keine der ${alle} Aktien hatte eine ${w.differenz === 'positiv' ? 'positive' : 'negative'} Differenz zum Halten.` : 'Der Lauf hat noch kein Ergebnis.', 'ok'); return false; }
     const neu = { id: Math.random().toString(36).slice(2), typ, titel, ts: Math.floor(Date.now() / 1000), takt: w.takt, jahre: +w.jahre, differenz: w.differenz, geld: +localStorage.getItem('bh-zeitspanne-geld') || 10000, alle, passend, papiere: p, ergebnisse: [], fertig: false };
-    if (!schreiben(LAEUFE, [neu, ...laeufe()].slice(0, MAX_LAEUFE))) { toast('Nicht geprüft', 'Der Speicher des Browsers ist voll.', 'err'); return; }
+    if (!schreiben(LAEUFE, [neu, ...laeufe()].slice(0, MAX_LAEUFE))) { toast('Nicht geprüft', 'Der Speicher des Browsers ist voll.', 'err'); return false; }
     offen = neu.id;
     toast('Wird automatisch geprüft', `${NAME[typ]}: ${p.length} ${p.length === 1 ? 'Aktie' : 'Aktien'}. Das Ergebnis steht im Reiter „Auf Zeitspanne prüfen“.`, 'ok');
     zeichnen(); felderNeu(); rechnen();
+    return true;
   }
 
   async function nachsehen() {
@@ -125,7 +141,9 @@ window.autoPruefen = (() => {
   const schlaf = s => new Promise(f => setTimeout(f, s * 1000));
   /// Halbe Stunden reichen beim Kursdienst nur 55 Tage zurück. Nur Binance (Euro-Paare) hat mehr, sonst gilt der nächste Stundentakt.
   async function eine(l, p) {
-    const holen = takt => api.post('/api/agent/antrainieren', { art: 'mix', symbol: p.symbol, jahre: l.jahre, takt, vonDatum: null, bisDatum: null, startgeld: l.geld, ki: false, bremseSofort: false,
+    // Unter einem halben Jahr rechnet der Server nur mit genauen Tagen
+    const tag = t => new Date(t).toISOString().slice(0, 10), heute = Date.now(), kurz = l.jahre < 0.5 ? { vonDatum: tag(heute - l.jahre * 365 * 86400000), bisDatum: tag(heute) } : { vonDatum: null, bisDatum: null };
+    const holen = takt => api.post('/api/agent/antrainieren', { art: 'mix', symbol: p.symbol, jahre: Math.max(0.5, l.jahre), takt, ...kurz, startgeld: l.geld, ki: false, bremseSofort: false,
       amount: l.geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: null });
     if (l.takt !== '90m') return holen(l.takt);
     if (!p.symbol.endsWith('-EUR')) return holen('2h');

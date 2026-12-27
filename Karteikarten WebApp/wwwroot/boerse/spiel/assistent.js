@@ -309,7 +309,7 @@
   async function fragen_() {
     denkt++; zeichnen();
     try {
-      const zusammen = chat.at(-1)?.rolle === 'auftrag', r = await api.post('/api/assistent', { verlauf: fuerModell() });
+      const zusammen = chat.at(-1)?.rolle === 'auftrag', r = await api.post('/api/assistent', { verlauf: fuerModell(), reiter: view });
       const bekannt = zusammen ? [] : r.auftrag.filter(s => SCHRITTE[s.typ]), { schritte, fehlt } = await pruefeAktien(bekannt);
       const auftrag = structuredClone(schritte), text = r.antwort + (fehlt.length ? `\n\nNicht gefunden und deshalb weggelassen: ${fehlt.join(', ')}.` : '');
       const sofort = schritte.length > 0 && schritte.every(s => SCHRITTE[s.typ].sofort);

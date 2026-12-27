@@ -60,10 +60,14 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         DIE REITER (Name für „oeffnen“)
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Tiefentraining (tief): dasselbe gründlicher.
-        Marathon (marathon): viele Aktien nacheinander, auch ohne offenen Browser; pausieren, fortsetzen, abbrechen. Live (live): Meister gegen Herausforderer.
+        Marathon (marathon): viele Aktien nacheinander, auch ohne offenen Browser; pausieren, fortsetzen, abbrechen. Live (live): Meister gegen Herausforderer; „Alle anhalten“ und „Weiter“, einzelne Rechenstränge abbrechen (Knopf in der Zeile unter „Verlauf“). „Jetzt auswerten“ in Marathon und Live prüft die bisherigen Aktien sofort auf der eingestellten Zeitspanne, der Lauf rechnet dabei weiter.
         Auf Zeitspanne prüfen (autosaetze): sucht einen Plan aus festen Sätzen und prüft ihn. Live KI Training (kitraining): eine KI, die schätzt, wie stark Kurse schwanken, nicht ob sie steigen; Handelsvorteil bisher keiner. Rechnet sie auf der Grafikkarte, ist dieser Chat so lange aus.
         Eigene Fonds (fonds): gespeicherte Pläne. Rangliste (rank). Krypto (krypto). Stufe 1 bis 3 (stufe1, stufe2, stufe3): Aktienlisten. Tops & Flops (tops).
         Marathon, Live und Auf Zeitspanne prüfen haben unten einen Verlauf: Klick auf eine Überschrift sortiert, „Laden“ holt Ergebnis und Einstellungen zurück. Marathon und Live nehmen einen zweiten Lauf dazu, beide teilen sich dann die Rechenleistung.
+
+        KNÖPFE
+        - Unten steht eine Liste aller Knöpfe nach Ort. Zu einer Frage bekommst du passende Beschreibungen aus der KNOPFLISTE mitgeschickt. Erklär Knöpfe nur daraus, nenne den genauen Namen und den Ort.
+        - Steht ein Knopf dort nicht, sag, dass du ihn nicht kennst, und frag, wo er steht. Erfinde nichts und erwähne die Knopfliste nicht, der Nutzer sieht sie nicht.
 
         RECHENREGELN
         - Jede Zeitspanne wird geteilt: zwei Drittel Lernteil (hier wird gesucht), ein Drittel Prüfteil (wird einmal gerechnet, nie zum Suchen benutzt). Nur der Prüfteil zählt.
@@ -115,6 +119,11 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         if (verlauf.Count == 0 || verlauf[^1].Rolle != "user") throw new BoersenFehler("Schreib zuerst eine Frage.");
 
         if (!await Bremse.WaitAsync(TimeSpan.FromSeconds(15), abbruch)) throw new BoersenFehler("Das Sprachmodell ist gerade belegt. Versuch es gleich noch einmal.");
+        // Die Knopfbeschreibungen kommen an die letzte Nachricht. Vorn bleibt alles gleich, dann muss das Modell es nicht jedes Mal neu lesen.
+        var frage = verlauf[^1].Inhalt;
+        var reiter = d["reiter"] is JsonValue rv && rv.TryGetValue<string>(out var rt) && rt.Length <= 20 ? rt : "";
+        if (!frage.StartsWith("DATEN", StringComparison.Ordinal) && BoersenKnoepfe.Passend(frage, reiter) is { Length: > 0 } knoepfe)
+            verlauf[^1] = ("user", $"{frage}\n\nKNOPFLISTE, zum Nachschlagen (offener Reiter: {reiter}):{knoepfe}");
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         void Festhalten(AiAntwort? a, string? fehler) => mitschrift.Festhalten(nutzer, Modellmitschrift.DienstBoersenassistent, LokaleKi.Kennung, Modell,
             a?.TokensEin ?? 0, a?.TokensAus ?? 0, uhr.ElapsedMilliseconds, fehler is null, fehler ?? "");
@@ -123,7 +132,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         try
         {
             var heute = DateTime.Now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
-            var a = await AiClient.SendeAsync(LokaleKi.Kennung, lokal.BaseUrl, lokal.ApiKey, Modell, verlauf, $"{Wissen}\nHeute ist {heute}.",
+            var a = await AiClient.SendeAsync(LokaleKi.Kennung, lokal.BaseUrl, lokal.ApiKey, Modell, verlauf, $"{Wissen}\nALLE KNÖPFE NACH ORT\n{BoersenKnoepfe.Namen}\n\nHeute ist {heute}.",
                 new AiParameter { DenkAufwand = "aus", Temperatur = 0.2, MaxTokens = 3000, JsonSchema = SchemaFertig, Abbruch = frist.Token });
             JsonObject? j = null;
             try { j = JsonNode.Parse(a.Text) as JsonObject; } catch (JsonException) { /* abgeschnitten */ }

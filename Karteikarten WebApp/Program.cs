@@ -1752,6 +1752,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/live/pruefen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) =>
         BoerseLang(c, async n => await m.PruefenAsync(n, await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/live/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Stoppen(n, await BoerseDaten(c))));
+    boerse.MapPost("/live/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Pausieren(n, await BoerseDaten(c))));
+    boerse.MapPost("/live/fortsetzen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Fortsetzen(n, await BoerseDaten(c))));
+    boerse.MapPost("/live/strang", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.StrangAbbrechen(n, await BoerseDaten(c))));
     boerse.MapPost("/live/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMeister m) => BoerseAusfuehren(c, async n => m.Leeren(n, await BoerseDaten(c))));
     // ── Live KI Training auf der Grafikkarte, entweder das oder das Sprachmodell (KiTraining.cs) ──
     boerse.MapGet("/ki/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Stand(n))));

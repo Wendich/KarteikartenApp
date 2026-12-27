@@ -1151,6 +1151,8 @@ deployen, dann mergen.
   zusammenstellt und Ergebnisse zusammenfasst. Das eigene Sprachmodell füllt nur ein festes Formular aus (`Schema` → `AiParameter.JsonSchema`), ausgeführt wird im Browser,
   und zwar nur, was in `SCHRITTE` steht. **Absicht des Nutzers: Es darf sich nicht selbst umprogrammieren.** Kein Schritt führt Code aus, ändert Einstellungen oder bewegt Geld.
   Neue Schritte in `Schema`, `Wissen` und `SCHRITTE` zugleich eintragen. **Ändert sich ein Reiter, Takt, Raster oder eine Rechenregel, gehört das auch in `Wissen`.**
+  **Alle Knöpfe** mit Ort und Beschreibung stehen in `BoersenKnoepfe.cs`: Wer einen Knopf hinzufügt, umbenennt oder entfernt, ändert dort die Zeile. Alle Namen gehen immer mit,
+  Beschreibungen nur passend zur Frage (`Passend`), weil das Modell nur rund 200 Tokens je Sekunde liest.
   Der Auftrag liegt in `localStorage` (`bh-assistent-auftrag`) und geht nach dem Neuladen weiter. Zahlen rechnet `kurzfassung()` aus, das Modell formuliert nur.
   Modell: das Standardmodell, anders über `Boersenassistent:Modell`. Bei einem Trainingslauf auf der Grafikkarte antwortet der Chat nicht.
 - **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
@@ -1172,6 +1174,8 @@ deployen, dann mergen.
   einen eigenen Meister, neue beginnen beim Meister von „alle“), Stand in `marathon/meister.json`. Verlauf (letzte 1000 Vergleiche je Arena) sortiert der Server: `/live/stand?ordnung=&wer=&positiv=`; Übergabe an „Auf Zeitspanne prüfen“ mit genauem Endtag. Ein Herausforderer ändert 1–2 Stellschrauben
   Den nächsten Herausforderer schlägt `BoersenMeister.Vorschlagen` vor (rechnet alle Duelle zusammen, ändert 1 bis 5 Schrauben, meidet Ähnliches). `/live/pruefen` rechnet den Meister auf einer
   gewünschten Zeitspanne; „Auf Zeitspanne prüfen“ (`autosaetze.js`, `A.live`) ruft das neben der eigenen Satzsuche auf. Deren Pläne messen den Rückgang seit 27.12.2026 am 52-Wochen-Hoch.
+- **Live anhalten** (Können `livestrang`): `/live/pausieren`, `/live/fortsetzen` (`alle` schaltet abgebrochene Stränge wieder ein), `/live/strang` bricht einen Rechenstrang ab (`Lauf.Aus`, seine Aktie
+  bleibt für andere offen). „Jetzt auswerten“ (`autopruefen.js`, `data-ap-jetzt`) prüft in Marathon und Live die bisherigen Aktien, ohne den Lauf zu beenden.
 - **Kauffreude:** `KaufFreuden` (kurz, für Raster und Kreuzungen) und `KaufFreudenFein` (60 / tief 400 Werte an 5 / 10 Einstellungen) stehen in `BoersenSpielKorb.cs`. Marathon und Live benutzen Kauf- und Tiefentraining, Änderungen dort wirken also überall.
 - **Kaufsätze neben dem Q-Lerner** (`BoersenKaufSatz.cs`): 10 im Kauf-, 25 im Tiefentraining, `d["kaufSaetze"]=false` schaltet sie aus. Training, Korb und echter Agent
   (`BoersenAgent.KaufSatz`, bei Fonds je Papier) fragen `Anwenden`. Im Training stehen sie als Vielfache der üblichen Bewegung, bei Fonds und Agent mit fertiger Prozentzahl (negative Stärke).

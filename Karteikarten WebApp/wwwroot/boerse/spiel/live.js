@@ -128,16 +128,19 @@
   const dazuFormular = () => `<div class="zl-form"><h3>Zweites Live dazunehmen</h3>
       <p class="muted">Es rechnet neben dem laufenden. Bei voller Stärke bekommt jedes die Hälfte der Rechenleistung, das laufende wird also etwa halb so schnell. Angefangene Vergleiche rechnet es vorher noch fertig.</p>
       ${formular()}${ergebnisHinweis()}<div class="btns"><button type="button" class="btn primary" id="liDazu">Dazu starten</button></div></div>`;
-  const LI_NAME = l => `${l.listenName}, ${window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || 'Takt im Wechsel'}`;
+  const LI_NAME = l => `${l.listenName}, ${window.bhTakt.namen.find(x => x[0] === l.takt)?.[1] || 'Takt im Wechsel'}${l.pausiert ? ' (angehalten)' : ''}`;
 
   function kopf() {
     const l = st.lauf;
-    if (l?.aktiv) return `<div class="panel"><div class="panel-head"><h2><i class="li-punkt"></i>Live</h2>
-        <span class="muted">läuft seit ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.instanzen} Instanzen</span></div>
+    if (l?.aktiv) return `<div class="panel"><div class="panel-head"><h2>${l.pausiert ? '' : '<i class="li-punkt"></i>'}Live</h2>
+        <span class="muted">${l.pausiert ? '<b>angehalten</b> · begonnen vor' : 'läuft seit'} ${dauer(st.jetzt - l.beginn)} · ${esc(l.listenName)}${st.arenen[0]?.zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''} · ${l.aus ? `${l.instanzen - l.aus} von ${l.instanzen}` : l.instanzen} Instanzen</span></div>
       ${window.laufVerlauf.umschalter(st, LI_NAME, dazu)}${dazu ? dazuFormular() : ''}
       ${st.warten > 0 ? '<p class="muted">Der Kursdienst bremst. Bis dahin geht es mit den Kursen weiter, die schon da sind.</p>' : ''}
       ${l.hinweis ? `<p class="muted">${esc(l.hinweis)}</p>` : ''}
-      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Abbrechen</button>${window.autoPruefen.feld('live')}</div></div>`;
+      ${l.pausiert ? '<p class="muted">Es rechnet nichts. Meister, Duelle und fertige Vergleiche sind gespeichert.</p>' : ''}
+      ${kann('livestrang') ? `<div class="btns">${l.pausiert ? '<button type="button" class="btn primary" id="liWeiter">Weiter</button>' : '<button type="button" class="btn" id="liPause" title="Angefangene Vergleiche verfallen, alles Fertige bleibt">Alle anhalten</button>'}
+        ${l.aus ? `<button type="button" class="btn ghost" id="liAlleAn">${l.aus === 1 ? 'Den abgebrochenen Strang' : `Die ${l.aus} abgebrochenen Stränge`} wieder starten</button>` : ''}</div>` : ''}
+      <div class="btns"><button type="button" class="btn ghost" id="liStopp">Live beenden</button>${window.autoPruefen.feld('live', l.beginn)}</div></div>`;
     const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
     const nebenbei = st.arenen.some(a => a.laufend.length);
     return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
@@ -146,7 +149,7 @@
         Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
         ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
       ${formular()}
-      <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>${window.autoPruefen.feld('live')}
+      <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>${window.autoPruefen.feld('live', l?.beginn || 0)}
         <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
       ${ergebnisHinweis()}
@@ -247,14 +250,14 @@
     const k = (id, t) => `<button type="button" class="btn ghost small${ansicht === id ? ' gewaehlt' : ''}" data-li-ansicht="${id}">${t}</button>`;
     const vergleiche = () => {
       const z = gezeigt = jeAktie(alle('letzte'));
-      const l = jeAktie(st.arenen.flatMap(a => a.laufend.map(x => ({ a, x }))));
+      const l = st.arenen.flatMap(a => a.laufend.map(x => ({ a, x })));   // alle, sonst ließe sich nicht jeder Strang abbrechen
       return !z.length && !l.length ? `<p class="muted">${ord.positiv ? 'Keine Zeile ist im Plus.' : 'Noch nichts gerechnet.'}</p>`
         : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th>Stand</th><th></th></tr>
         ${l.map(({ a, x }) => {
           const halb = x.meister != null, p = Math.max(0, Math.min(100, x.stand?.prozent || 0));
           return `<tr class="fonds-unter"><td class="muted">seit ${dauer(st.jetzt - x.seit)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${a.duell?.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${halb ? proz(x.meister) : `${nf(0).format(p)} %<br><small class="muted">rechnet</small>`}</td><td class="r">${halb ? `${nf(0).format(p)} %<br><small class="muted">rechnet</small>` : '<span class="muted">wartet</span>'}</td>
-          <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td></td></tr>`;
+          <td class="r ${klasse(x.halten)}">${halb ? proz(x.halten) : '–'}</td><td class="r">–</td><td><i class="li-punkt"></i>live<div class="ma-balken"><i style="width:${(halb ? 50 : 0) + p / 2}%"></i></div></td><td class="r">${x.strang ? `<button type="button" class="btn ghost small" data-li-strang="${esc(x.strang)}" data-n="${esc(x.name)}" title="Bricht diesen Rechenstrang ab. Er bleibt aus, bis du ihn oben wieder startest.">Abbrechen</button>` : ''}</td></tr>`;
         }).join('')}
         ${z.map(({ a, x }, i) => `<tr><td class="muted">${dt(x.ts)}${takt(a)}</td><td>${zeilenName(a, x)}</td><td class="r">${x.nr || '–'}</td>
           <td class="r ${klasse(x.meister)}">${proz(x.meister)}${handel(x.handelMeister)}</td><td class="r ${klasse(x.gegner)}">${proz(x.gegner)}${handel(x.handelGegner)}</td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(wert(x) - x.halten)}"><b>${proz(wert(x) - x.halten)}</b></td>
@@ -360,7 +363,18 @@
       toast('Zweites Live gestartet', 'Beide teilen sich jetzt die Rechenleistung.', 'ok');
     });
     if ($('#liOhne')) $('#liOhne').onclick = () => { wahl.ergebnis = null; merken(); zeichnen(); };
-    tun('liStopp', async () => { const l = st.lauf; if (await fragen(`Live „${l.listenName}“ abbrechen? Meister und Duelle bleiben erhalten.`)) await api.post('/api/live/stoppen', { lauf: l.beginn }); });
+    if ($('#liPause')) tun('liPause', () => api.post('/api/live/pausieren', { lauf: st.lauf.beginn }));
+    if ($('#liWeiter')) tun('liWeiter', () => api.post('/api/live/fortsetzen', { lauf: st.lauf.beginn }));
+    if ($('#liAlleAn')) tun('liAlleAn', () => api.post('/api/live/fortsetzen', { lauf: st.lauf.beginn, alle: 1 }));
+    ziel().querySelectorAll('[data-li-strang]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await api.post('/api/live/strang', { strang: b.dataset.liStrang });
+        toast(r.schonFertig ? 'Schon fertig' : 'Strang abgebrochen', r.schonFertig ? `${b.dataset.n} war gerade fertig geworden.` : 'Er bleibt aus. Oben startest du ihn wieder.', 'ok');
+      } catch (e) { toast('Nicht abgebrochen', e.message, 'err'); }
+      holen();
+    });
+    tun('liStopp', async () => { const l = st.lauf; if (await fragen(`Live „${l.listenName}“ beenden? Meister und Duelle bleiben erhalten.`)) await api.post('/api/live/stoppen', { lauf: l.beginn }); });
     tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste und Zeitspanne vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste, zeit: zeitId() }); });
   }
 
