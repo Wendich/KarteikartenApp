@@ -27,6 +27,8 @@
   const A = { geld: +localStorage.getItem('bh-zeitspanne-geld') || 10000, papiere: [], ergebnisse: [], halt: false, jahre: 2, takt: '1d', raster: '', laeuft: false, ergebnis: null,
     // Aus dem Live übernommen: { liste, takt, zeit, name }. Dann rechnet sein Meister jede Aktie mit.
     live: null,
+    // Die trainierte KI aus „Live KI Training“ rechnet dieselbe Zeit mit
+    ki: localStorage.getItem('bh-zeitspanne-ki') !== '0',
     // Eigener Zeitraum mit Datum. Beide leer = aus, dann gelten die festen Stufen oben.
     vonDatum: '', bisDatum: '',
     // Takt eines übernommenen Fonds, den die feste Liste nicht hat (z. B. „4d“ oder „7h“) – bekommt
@@ -127,6 +129,8 @@
               gewähltes feineres wird nur genommen, solange es nicht ausufert.</small></label>
         </div>
 
+        ${kann('kipruefen') ? `<label class="as-ki"><input type="checkbox" id="asKi"${A.ki ? ' checked' : ''}> <span><b>Die trainierte KI mitprüfen</b><br>
+          <small class="muted">Aus „Live KI Training“. Rechnet sie mit unruhigen Wochen, ist weniger Geld im Markt.</small></span></label>` : ''}
         <div class="btns"><button class="btn big" id="asStart">Prüfen</button>
           <button type="button" class="btn ghost" id="asHalt" hidden>Anhalten</button></div>
       </form>
@@ -256,6 +260,9 @@
     const geld = parseNum($('#asGeld').value);
     if (!(geld >= 100)) { toast('Betrag fehlt', 'Mindestens 100', 'err'); return; }
     A.geld = geld;
+    if ($('#asKi')) A.ki = $('#asKi').checked;
+    const ki = A.ki && kann('kipruefen');
+    try { localStorage.setItem('bh-zeitspanne-ki', A.ki ? '1' : '0'); } catch { /* voll */ }
     try { localStorage.setItem('bh-zeitspanne-geld', geld); } catch { /* voll */ }
     const papiere = A.papiere.slice();
     const paket = papiere.length > 1;
@@ -264,7 +271,7 @@
       art: 'mix', jahre: A.jahre, takt: A.takt,
       vonDatum: eigenerZeitraum() ? A.vonDatum : null,
       bisDatum: eigenerZeitraum() ? A.bisDatum : null,
-      startgeld: geld, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
+      startgeld: geld, ki, amount: geld / 8, maxSteps: 4, verkaufAnteil: 100, raster: A.raster || null,
     };
     // Der Meister kennt nur seinen eigenen Takt.
     const live = A.live && A.live.takt === A.takt ? A.live : null;
@@ -324,6 +331,23 @@
       <small class="hint">Das ist die Einstellung aus dem Live. Die Vorschläge darunter sind eine eigene Suche nach Sätzen für einen Agenten. Der Zufallsstart ist ein anderer als im Live, die Zahl kann darum abweichen. Beim Wiederholen bleibt sie gleich.</small></div>`;
   }
 
+  /// Die trainierte KI auf dem Prüfteil: nur sie, ohne die Sätze darunter
+  function kiZeigen(r) {
+    const k = r.ki;
+    if (!k) return '';
+    if (k.fehler) return `<div class="panel"><h2>Die trainierte KI</h2><p class="muted" style="margin-bottom:0">${esc(k.fehler)}</p></div>`;
+    const w = r.waehrung, start = r.start, datum = t => new Date(t * 1000).toLocaleDateString('de-DE'), weniger = k.haltenRueckschlag - k.rueckschlag;
+    return `<div class="panel"><div class="panel-head"><h2>Die trainierte KI</h2><span class="muted">${datum(k.von)} bis ${datum(k.bis)}${k.fassung ? ` · Meister Fassung ${nf(0).format(k.fassung.nr)}` : ''}</span></div>
+      <p style="margin-top:0"><b>${k.ertrag > k.halten ? 'Mehr als mit Halten' : 'Weniger als mit Halten'}, ${(k.ertrag > k.halten) === (weniger > .5) ? 'und' : 'aber'} der größte Rückschlag war ${Math.abs(weniger) <= .5 ? 'etwa gleich' : weniger > 0 ? `um ${p1(weniger)} Punkte kleiner` : `um ${p1(-weniger)} Punkte größer`}.</b></p>
+      ${k.bekannt ? '<p class="neg"><b>Mit Vorsicht:</b> Ein Teil dieser Zeit liegt vor 2024. Daran wurde die KI ausgesucht, die Zahl ist also geschönt.</p>' : ''}
+      <div class="probe-karten">${geldKarten(start, k.ertrag, k.halten, w)}
+        ${karte('Größter Rückschlag', `${p1(k.rueckschlag)} %`, `nur halten ${p1(k.haltenRueckschlag)} %`)}
+        ${karte('Geld im Markt', `${nf(0).format(k.imMarkt)} %`, 'im Durchschnitt')}
+        ${karte('Handel', nf(0).format(k.handel), `Gebühren ${money(k.gebuehren, w)}`)}</div>
+      ${window.handelsbild.platz(k.diagramm, 'asBild-ki')}
+      <small class="hint">Sie schätzt nur, wie stark der Kurs schwankt, nicht ob er steigt. Einmal je Woche wird nachgesehen und erst ab 10 Punkten Unterschied gehandelt. Gerechnet auf demselben letzten Drittel wie die Vorschläge.</small></div>`;
+  }
+
   // Sortieren wie im Verlauf von Kauftraining und Live
   const ord = { nach: 'neu', positiv: false };
   try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-zeitspanne-ordnung') || '{}')); } catch { /* Vorgaben */ }
@@ -334,6 +358,8 @@
     const mm = A.mitMeister, e = x => x.r?.ergebnis?.empfohlen, hat = x => !!(mm ? x.m : e(x));
     const gut = A.ergebnisse.filter(hat);
     const plan = x => (mm ? x.m.pruef : e(x).pruefErtrag), halten = x => (mm ? x.m.halten : x.r.haltenPruef), handel = x => (mm ? x.m.handel : e(x).pruefHandel);
+    const ki = x => (x.r?.ki && !x.r.ki.fehler ? x.r.ki : null), mitKi = A.ergebnisse.filter(ki), kk = A.ergebnisse.some(x => x.r?.ki);
+    const kiSchnitt = f => mitKi.reduce((a, x) => a + ki(x)[f], 0) / Math.max(1, mitKi.length);
     const mittel = f => gut.reduce((a, x) => a + f(x), 0) / Math.max(1, gut.length);
     const zelle = x => `<td class="r ${klasse(x)}">${proz(x)}</td>`;
     const w = (!mm && gut[0]?.r.waehrung) || base(), start = x => (mm ? x.geld : x.r.ergebnis.start);
@@ -355,13 +381,15 @@
       <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
         <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-as-positiv title="Nur Aktien mit positivem Prüfteil">Nur positive</button></div>
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Endbetrag</th><th class="r">Nur halten</th>
-          <th class="r">Unterschied</th><th class="r">Handel</th>${mm ? '<th class="r">Eigene Suche</th>' : ''}<th></th></tr>
+          <th class="r">Unterschied</th><th class="r">Handel</th>${mm ? '<th class="r">Eigene Suche</th>' : ''}${kk ? '<th class="r">Trainierte KI</th>' : ''}<th></th></tr>
         ${zeilen.map(({ x, i }) => `<tr><td><b>${esc(x.name || x.symbol)}</b><br><span class="muted">${esc(x.symbol)}</span></td>
           ${hat(x) ? `${geld(money(ende(x), w), plan(x))}${geld(money(endeHalten(x), w), halten(x))}${geld(plusGeld(ende(x) - endeHalten(x), w), plan(x) - halten(x))}<td class="r"${handel(x) ? '' : ` title="${ohneHandel}"`}>${handel(x) ? nf(0).format(handel(x)) : 'keiner'}</td>
-            ${mm ? (e(x) ? zelle(e(x).pruefErtrag) : '<td class="r">–</td>') : ''}<td class="r">${e(x) ? `<button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button>` : ''}</td>`
-            : `<td colspan="${mm ? 6 : 5}" class="muted" style="white-space:normal">${esc((mm && x.mFehler) || x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
+            ${mm ? (e(x) ? zelle(e(x).pruefErtrag) : '<td class="r">–</td>') : ''}${kk ? (ki(x) ? geld(money(wurde(x.r.start, ki(x).ertrag), w), ki(x).ertrag) : `<td class="r" title="${esc(x.r?.ki?.fehler || '')}">–</td>`) : ''}<td class="r">${e(x) ? `<button type="button" class="btn ghost small" data-as-einzel="${i}">Plan ansehen</button>` : ''}</td>`
+            : `<td colspan="${(mm ? 6 : 5) + (kk ? 1 : 0)}" class="muted" style="white-space:normal">${esc((mm && x.mFehler) || x.fehler || 'Kein Plan gefunden')}</td>`}</tr>`).join('')}
         ${gut.length > 1 ? `<tr class="gewaehlt"><td><b>Alle ${gut.length} zusammen</b></td>${geld(money(summe(ende), w), mittel(plan))}${geld(money(summe(endeHalten), w), mittel(halten))}${geld(plusGeld(summe(ende) - summe(endeHalten), w), mittel(plan) - mittel(halten))}
-          <td colspan="${mm ? 3 : 2}" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
+          <td colspan="${(mm ? 3 : 2) + (kk ? 1 : 0)}" class="muted">besser als Halten: ${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}</td></tr>` : ''}</table></div>
+      ${mitKi.length ? `<p><b>Die trainierte KI</b> kam bei ${mitKi.length} ${mitKi.length === 1 ? 'Aktie' : 'Aktien'} im Schnitt auf <b class="${klasse(kiSchnitt('ertrag'))}">${proz(kiSchnitt('ertrag'))}</b>, Halten auf ${proz(kiSchnitt('halten'))}.
+        Größter Rückschlag im Schnitt ${p1(kiSchnitt('rueckschlag'))} % statt ${p1(kiSchnitt('haltenRueckschlag'))} %.${mitKi.some(x => ki(x).bekannt) ? ' Ein Teil der Zeit liegt vor 2024 und ist deshalb geschönt.' : ''}</p>` : ''}
       <small class="hint">Alle Zahlen stammen aus dem letzten Drittel der Zeitspanne, das die Suche nicht gesehen hat.</small></div>`;
     const ordnen = neu => { Object.assign(ord, neu); try { localStorage.setItem('bh-zeitspanne-ordnung', JSON.stringify(ord)); } catch { /* voll */ } paketZeigen(papiere, A.laeuft ? A.gerade : null); };
     $$('#asPaket [data-as-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.asOrd }));
@@ -412,7 +440,7 @@
   function zeigen(r) {
     const e = r.ergebnis;
     const g = e.gleich || {};
-    $('#asErgebnis').innerHTML = `
+    $('#asErgebnis').innerHTML = `${kiZeigen(r)}
     <div class="panel">
       <div class="panel-head"><h2>Vorschläge für ${esc(r.name || r.symbol)}</h2>
         <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
@@ -463,6 +491,7 @@
         Die ehrliche Zahl steht oben bei den Vorlagen unter „Prüfteil“.</small>
     </div>`;
 
+    window.handelsbild.zeigen($('#asBild-ki'), r.ki?.diagramm, { waehrung: r.waehrung });
     for (const [id, v] of [['empfohlen', e.empfohlen], ['beste', e.besteErtrag], ['ruhig', e.ruhigste]]) window.handelsbild.zeigen($('#asBild-' + id), v?.diagramm, { waehrung: r.waehrung });
     $$('#asErgebnis [data-as-agent]').forEach(b => b.onclick = () => anlegen(b.dataset.asAgent));
     $('#asErgebnis').scrollIntoView({ behavior: 'smooth', block: 'start' });

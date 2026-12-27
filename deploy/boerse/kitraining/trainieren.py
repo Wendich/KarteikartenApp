@@ -63,17 +63,97 @@ def mittel(x, n):
     return (c[i] - c[a]) / (i - a)
 
 
+# Zusätzliche Eingaben, einzeln schaltbar (KI_EXTRA="vix,zins"). Gemessen am 27.12.2026: Zinsen, Öl und Dollar helfen nicht, ähnliche Aktien
+# („gleiche“) in den Auswahljahren auch nicht. Voreingestellt ist die Auswahl, die dort vorn lag und sich an nie gesehenen Aktien bestätigt hat.
+REIHEN = {"vix": ("^VIX", "^VIX3M"), "zins": ("^TNX",), "oel": ("CL=F",), "dollar": ("EURUSD=X",)}
+EXTRA = [x for x in os.environ.get("KI_EXTRA", "vix,volumen,termine").split(",") if x]
+
+
+def reihen(name):
+    """Angstindex, Zinsen, Öl oder Dollar als Merkmale je Kalendertag. Gilt am Tag selbst; wer wann was wissen darf, regelt laden()."""
+    roh = []
+    for s in REIHEN[name]:
+        k = np.fromfile(f"{KURSE}/{s}.v6").reshape(-1, 6)
+        k = k[k[:, 4] != 0]
+        roh.append((k[:, 0].astype(int), k[:, 4]))
+    t, w = roh[0]
+    hinter = lambda x, n: x - x[np.maximum(np.arange(len(x)) - n, 0)]
+    if name == "vix":
+        a = np.log(w / 100 / math.sqrt(252))
+        gibt = t >= roh[1][0][0]   # den Dreimonatswert gibt es erst seit 2006; fehlt er an einem Tag, gilt der letzte bekannte
+        drei = roh[1][1][np.maximum(np.searchsorted(roh[1][0], t, "right") - 1, 0)]
+        m = [a + 4.6, hinter(a, 1) * 5, hinter(a, 5) * 3, a - mittel(a, 20), np.where(gibt, np.log(drei / w), 0) * 3]
+    elif name == "zins":
+        x = np.diff(w, prepend=w[0])
+        m = [np.log(np.sqrt(mittel(x * x, 20)) + 1e-3) + 3, hinter(w, 20), w / 3 - 1]
+    else:
+        x = np.clip(np.diff(np.log(np.maximum(w, 1)) if name == "oel" else np.log(w), prepend=0), -.3, .3)   # Öl war 2020 einen Tag lang negativ
+        x[0] = 0
+        v = np.sqrt(mittel(x * x, 20)) + 1e-4
+        m = [np.log(v) + (4 if name == "oel" else 5.2), np.clip(np.convolve(x, np.ones(5))[:len(x)] / v / 2.2, -5, 5)]
+    voll = np.zeros((40000, len(m)))
+    voll[t] = np.stack(m, 1)
+    gut = np.zeros(40000, int); gut[t] = t
+    return voll[np.maximum.accumulate(gut)]
+
+
+def verwandte(roh, markt_r, zahl=8):
+    """Statt einer Branchenliste: Welche acht Aktien derselben Region bewegten sich in den Lernjahren am ähnlichsten, wenn der Gesamtmarkt
+    abgezogen ist? Je Aktie und Tag: ihre mittlere Bewegung und wie unruhig sie gemessen an ihrem eigenen Alltag sind."""
+    aus = [None] * len(roh)
+    for reg in {region(x[0]) for x in roh}:
+        nr = [i for i, x in enumerate(roh) if region(x[0]) == reg]
+        ab, ende = min(roh[i][1][0] for i in nr), max(roh[i][1][-1] for i in nr) + 1
+        R, U = (np.full((ende - ab, len(nr)), np.nan, np.float32) for _ in range(2))
+        for j, i in enumerate(nr):
+            d, x = roh[i][1] - ab, roh[i][3]
+            R[d, j] = x
+            U[d, j] = np.minimum(x * x / (mittel(x * x, 250) + 1e-7), 60)
+        m = slice(max(0, LERN_BIS - ab - 2200), max(1, LERN_BIS - ab + 1))
+        Z = R[m] - markt_r[reg][ab:ende][m][:, None]
+        da = ~np.isnan(Z)
+        Z = np.where(da, Z, 0)
+        Z = Z / (np.sqrt((Z ** 2).sum(0) / np.maximum(da.sum(0), 1)) + 1e-9)
+        gemeinsam = da.astype(np.float32).T @ da.astype(np.float32)
+        K = np.where(gemeinsam >= 250, (Z.T @ Z) / np.maximum(gemeinsam, 1), -9)
+        np.fill_diagonal(K, -9)
+        for j, i in enumerate(nr):
+            p = np.argsort(-K[j])[:zahl]
+            p = p[K[j][p] > .05]
+            d = roh[i][1] - ab
+            if len(p) < 3:   # zu jung oder ohne Verwandte: die ganze Region
+                p = np.arange(len(nr))
+            with np.errstate(all="ignore"):
+                g = ~np.isnan(R[d][:, p])
+                n = np.maximum(g.sum(1), 1)
+                aus[i] = (np.where(g, R[d][:, p], 0).sum(1) / n, np.where(g.any(1), np.where(g, U[d][:, p], 0).sum(1) / n, 1.0))
+    return aus
+
+
+def termine(r, v60):
+    """Quartalszahlen kommen alle drei Monate um dieselbe Zeit. Sprang der Kurs vor einem, zwei, drei, vier Quartalen in dem Fenster, das jetzt
+    bevorsteht? Alles liegt mindestens 40 Handelstage zurück."""
+    n, u = len(r), np.minimum(np.abs(r) / np.concatenate([np.exp(v60[:1]), np.exp(v60[:-1])]), 8)
+    def fenster(lag, von, bis):   # höchster Ausschlag an den Tagen i-lag+von … i-lag+bis
+        a = np.stack([np.concatenate([np.zeros(lag - k), u])[:n] for k in range(von, bis + 1)])
+        return a.max(0)
+    kurz, lang = [fenster(x, -1, 7) for x in (63, 126, 189, 252)], [fenster(x, 1, 20) for x in (63, 126, 189, 252)]
+    i = np.arange(n)
+    letzter = np.maximum.accumulate(np.where(u > 4, i, -200))
+    return np.stack([kurz[0] / 3 - 1, kurz[3] / 3 - 1, sum(kurz) / 12 - 1, lang[3] / 3 - 1, sum(lang) / 12 - 1, np.minimum(i - letzter, 130) / 63 - 1], 1)
+
+
 def laden():
     """Kurse zu Merkmalen. Alles an einem Tag stammt aus diesem Tag oder von früher."""
     roh = []
     for f in sorted(os.listdir(KURSE)):
-        if not f.endswith(".f64"):
+        if not f.endswith(".v6") or f[0] == "^" or "=" in f:
             continue
-        k = np.fromfile(f"{KURSE}/{f}").reshape(-1, 5)
-        k = k[(k[:, 1:] > 0).all(1)]
+        k = np.fromfile(f"{KURSE}/{f}").reshape(-1, 6)
+        k = k[(k[:, 1:5] > 0).all(1)]
         if len(k) < VORLAUF + FENSTER + 50:
             continue
-        d, o, h, l, c = k[:, 0].astype(int), *k[:, 1:].T
+        d, o, h, l, c, um = k[:, 0].astype(int), *k[:, 1:].T
         r = np.clip(np.diff(np.log(c), prepend=np.log(c[0])), -.5, .5)
         if (r == 0).mean() > .25:
             continue   # kaum gehandelt
@@ -82,16 +162,17 @@ def laden():
         lu = np.concatenate([[0.0], lu])
         if GEGENPROBE:
             p = np.random.default_rng(len(roh)).permutation(len(r))
-            r, sp, lu = r[p], sp[p], lu[p]
-        roh.append((f[:-4], d, c, r, sp, lu))
+            r, sp, lu, um = r[p], sp[p], lu[p], um[p]
+        roh.append((f[:-3], d, c, r, sp, lu, um))
     maerkte = {}
-    for s, d, c, r, sp, lu in roh:
+    for s, d, c, r, sp, lu, um in roh:
         summe, zahl = maerkte.setdefault(region(s), (np.zeros(40000), np.zeros(40000)))
         np.add.at(summe, d, r); np.add.at(zahl, d, 1)
-    markt = {}
+    markt, markt_r = {}, {}
     for m, (summe, zahl) in maerkte.items():
         t = np.nonzero(zahl >= max(3, zahl.max() * .2))[0]
         r = summe[t] / zahl[t]
+        markt_r[m] = np.zeros(40000, np.float32); markt_r[m][t] = r
         p = np.cumsum(r)
         s5, s20, s250 = (np.log(np.sqrt(mittel(r * r, n)) + 1e-4) for n in (5, 20, 250))
         w = np.stack([np.clip(r / np.exp(s20), -6, 6), s5 + 4.6, s20 + 4.6, s5 - s250,
@@ -100,8 +181,15 @@ def laden():
         voll[t] = w
         gut = np.zeros(40000, int); gut[t] = t
         markt[m] = voll[np.maximum.accumulate(gut)]
+    # New York schließt nach allen anderen Börsen: Angstindex und Zinsen desselben Tages kennen am Abend nur dortige Aktien, alle anderen den
+    # Vortag. Öl und Währungen laufen noch weiter, da gilt für alle der Vortag.
+    vortag = lambda w: np.concatenate([w[:1], w[:-1]])
+    heute = {x: reihen(x) for x in EXTRA if x in REIHEN}
+    fuer = lambda us: np.concatenate([np.zeros((40000, 0)), *(w if us and x in ("vix", "zins") else vortag(w) for x, w in heute.items())], 1)
+    aussen = {True: fuer(True), False: fuer(False)}
+    nah = verwandte(roh, markt_r) if "gleiche" in EXTRA else None
     X, H, Y, info, ab = [], [], [], [], 0
-    for nr, (s, d, c, r, sp, lu) in enumerate(roh):
+    for nr, (s, d, c, r, sp, lu, um) in enumerate(roh):
         n = len(r)
         v = {k: np.log(np.sqrt(mittel(r * r, k)) + 1e-4) for k in (5, 10, 20, 60, 120, 250)}
         sl = {k: np.log(np.sqrt(mittel(sp * sp, k) / 2.77) + 1e-4) for k in (5, 20, 60)}
@@ -116,8 +204,19 @@ def laden():
         x = np.stack([np.clip(r / e, -8, 8), np.log(np.abs(r) + 1e-3) - v[60], np.log(sp + 1e-3) - v[60], np.clip(lu / e, -8, 8),
                       *(np.clip((p - mittel(p, k)) / (e * math.sqrt(k)), -5, 5) for k in (5, 10, 20, 50, 100, 200)),
                       v[5] - v[250], v[20] - v[250], v[60] - v[250], v[20] + 4.2, v[250] + 4.2, lang - v[250], ab_[60] - v[60], wz[250] - v[250]], 1)
-        X.append(np.concatenate([x, m], 1).astype(np.float32))
-        H.append(np.stack([*(v[k] + 4.2 for k in v), *(sl[k] + 4.2 for k in sl), *(x + 4.2 for x in (*ab_.values(), *wz.values(), lang)), m[:, 1], m[:, 2], np.ones(n)], 1).astype(np.float32))
+        z = aussen[region(s) == "US"][d]
+        if "volumen" in EXTRA:
+            u = np.log(np.where(um > 0, um, np.nan))
+            gut = np.maximum.accumulate(np.where(np.isnan(u), 0, np.arange(n)))   # ohne Angabe gilt der letzte bekannte Umsatz
+            u = np.nan_to_num(u[gut], nan=0.0)
+            z = np.concatenate([z, np.clip(np.stack([u - mittel(u, 20), mittel(u, 5) - mittel(u, 60), mittel(u, 20) - mittel(u, 250)], 1), -4, 4)], 1)
+        if nah:
+            pr, pu = nah[nr]
+            z = np.concatenate([z, np.stack([np.clip(pr / e, -5, 5), *(np.log(mittel(pu, k) + .05) for k in (1, 5, 20))], 1)], 1)
+        if "termine" in EXTRA:
+            z = np.concatenate([z, termine(r, v[60])], 1)
+        X.append(np.concatenate([x, m, z], 1).astype(np.float32))
+        H.append(np.stack([*(v[k] + 4.2 for k in v), *(sl[k] + 4.2 for k in sl), *(x + 4.2 for x in (*ab_.values(), *wz.values(), lang)), m[:, 1], m[:, 2], *z.T, np.ones(n)], 1).astype(np.float32))
         c2, cs = np.concatenate([[0.0], np.cumsum(r * r)]), np.concatenate([[0.0], np.cumsum(r)])
         y = np.full((n, 4), np.nan, np.float32)
         for j, h in enumerate(HORIZONTE):
@@ -282,6 +381,24 @@ def handeln(netz, d):
 VERSATZ = [0.0]
 
 
+def tagesschaetzungen(netz, d, kennung):
+    """Was der Meister an jedem Tag seit Mitte 2023 geschätzt hätte, für „Auf Zeitspanne prüfen“ (KiPruefung.cs). Je Aktie Zeilen aus
+    Tag, Lage (1 = so unruhig wie im Jahr davor üblich) und Schwankung im Jahr. Bricht bei „halt“ ab, der nächste Start holt es nach."""
+    ziel = f"{STAND}/schaetzung"
+    os.makedirs(ziel, exist_ok=True)
+    for k in d.info:
+        if soll_halten():
+            return False
+        i, v, _ = alle_schaetzen(netz, d, k, tag(2023, 7))
+        if not len(i):
+            continue
+        ueb = np.array([np.median(k["v20"][max(0, t - 250):t + 1]) for t in i])
+        np.stack([k["d"][i], np.exp(v[:, 1] - VERSATZ[0] - ueb), np.exp(v[:, 1]) * math.sqrt(252) * 100], 1).astype(np.float64).tofile(f"{ziel}/{k['symbol']}.neu")
+        os.replace(f"{ziel}/{k['symbol']}.neu", f"{ziel}/{k['symbol']}.f64")
+    schreiben("schaetzung.json", kennung)
+    return True
+
+
 def prognosen(netz, d, namen):
     aus, neu = [], max(k["d"][-1] for k in d.info)
     for k in d.info:
@@ -319,9 +436,14 @@ class Lauf:
         s.d = d
         s.st = dict(nr=0, schritte=0, sekunden=0.0, beispiele=0, meister=None, verlauf=[])
         s.netz = None
+        s.eingaben = f"{d.F}:{d.H.shape[1]}:{','.join(EXTRA)}"
         for f in ("stand.pt", "stand.vorher.pt"):
             try:
-                g = torch.load(f"{STAND}/{f}", map_location=G, weights_only=False)
+                g = torch.load(f"{STAND}/{f}", map_location=G, weights_only=True)   # nur Zahlen, nie Programmcode (der Stand kann von einem gemieteten Rechner kommen)
+                if g.get("eingaben", "") != s.eingaben:   # andere Eingaben: Die Gewichte passen nicht mehr. Aufheben, neu lernen.
+                    os.replace(f"{STAND}/{f}", f"{STAND}/{f}.alt-{int(time.time())}")
+                    print(f"{f} hatte andere Eingaben, aufgehoben. Es geht neu los.", flush=True)
+                    continue
                 s.st = g["st"]
                 s.bauen(g["netz"], g["opt"], g["ruhig"])
                 print(f"Weiter mit {f}: Herausforderer {s.st['nr']}, Schritt {s.st['lauf']['schritt']}", flush=True)
@@ -359,7 +481,7 @@ class Lauf:
             s.ruhig = {k: v.clone() for k, v in vor["gewichte"].items()}
 
     def sichern(s):
-        torch.save(dict(st=s.st, netz=s.netz.state_dict(), opt=s.opt.state_dict(), ruhig=s.ruhig), f"{STAND}/stand.pt.neu")
+        torch.save(dict(st=s.st, netz=s.netz.state_dict(), opt=s.opt.state_dict(), ruhig=s.ruhig, eingaben=s.eingaben), f"{STAND}/stand.pt.neu")
         with open(f"{STAND}/stand.pt.neu", "rb+") as f:
             os.fsync(f.fileno())
         if os.path.exists(f"{STAND}/stand.pt"):
@@ -390,13 +512,14 @@ class Lauf:
         except (OSError, ValueError):
             pass
         prognosen(n, s.d, namen)
+        m["tage"] = tagesschaetzungen(n, s.d, dict(nr=m["nr"], ts=time.time(), kurse=s.d.stempel, netze=len(m["mitglieder"])))
 
     def anzeigen(s, phase, tempo=0.0):
         l, m = s.st["lauf"], s.st["meister"]
         ohne = lambda x: {k: [ohne(y) for y in v] if k == "mitglieder" else v for k, v in x.items() if k != "gewichte"}
         schreiben("anzeige.json", dict(ts=time.time(), phase=phase, nr=s.st["nr"], schritte=s.st["schritte"], sekunden=round(s.st["sekunden"]), beispiele=s.st["beispiele"],
                                        tempo=round(tempo), geduld=GEDULD, lauf=ohne(l), gewichte=sum(p.numel() for p in s.netz.parameters()), meister=m and ohne(m),
-                                       verlauf=s.st["verlauf"][-200:], aktien=len(s.d.info), fremde=sum(k["fremd"] for k in s.d.info), lernbeispiele=len(s.d.lern), kurse=s.d.stempel))
+                                       verlauf=s.st["verlauf"][-200:], aktien=len(s.d.info), fremde=sum(k["fremd"] for k in s.d.info), lernbeispiele=len(s.d.lern), extra=EXTRA, kurse=s.d.stempel))
 
     def abschluss(s):
         """Der Herausforderer lernt nichts mehr dazu: gegen den Meister."""
@@ -417,8 +540,8 @@ class Lauf:
         s.sichern()
 
     def rechnen(s):
-        if s.st["meister"] and s.st["meister"].get("kurse") != s.d.stempel:
-            s.anzeigen("Neue Kurse: Der Meister schätzt neu")
+        if s.st["meister"] and (s.st["meister"].get("kurse") != s.d.stempel or not s.st["meister"].get("tage")):
+            s.anzeigen("Der Meister schätzt neu")
             s.meister_zeigen()
         gesichert = gezeigt = uhr = time.time()
         n = 0

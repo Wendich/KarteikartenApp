@@ -260,6 +260,7 @@ public sealed partial class BoersenSpiel
             start, einsatz = Math.Round(betrag, 2), stufen, verkaufAnteil,
             haltenLern = Proz(haltenLern, start), haltenPruef = Proz(haltenPruef, start),
             hinweis, ergebnis,
+            ki = d["ki"]?.GetValue<bool>() == true ? KiPruefen(s, sym, meta.Name, kerzen, grenze, start, takt) : null,
         };
 
         // ── Sätze: Gewinnziel × Nachkauf-Abstand × Verlustgrenze ──

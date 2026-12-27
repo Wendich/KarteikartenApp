@@ -1195,6 +1195,14 @@ deployen, dann mergen.
   und an 15 % nie gesehenen Aktien. Läuft als eigener Dienst `blueprinthub-kitraining` (systemd-run) und überlebt deshalb einen Deploy.
   Alles in `~/.local/share/blueprinthub/kitraining` (stand.pt jede Minute, `halt` = sichern und aufhören, `wunsch.json` = soll laufen).
   Musik bekommt die Karte über `PlatzMachenAsync` und gibt sie danach zurück. Starten und Pausieren dürfen nur die Betreiberkonten.
+  Eingaben sind in `EXTRA` (trainieren.py) schaltbar, an sind vix, volumen und termine; ändert sich die Auswahl, fängt das Lernen neu an und der alte Stand wird als
+  `stand.pt.alt-…` aufgehoben. Kurse liegen als `.v6` (Tag, Eröffnung, Hoch, Tief, Schluss, Umsatz). Der Tag wird mit plus 3 Stunden
+  gebildet, sonst sähe die KI bei Währungen in die Zukunft. `eingaben_messen.py` misst, ob eine Eingabe hilft.
+- **Live KI Training auf einem Mietrechner**: `deploy/boerse/kitraining/vast.sh` (verbinden, hin, start, test, stand, halt, her). Ein Stand von
+  dort geht immer erst durch `stand_pruefen.py` und wird nur mit `weights_only=True` geladen. Nie auf beiden Rechnern zugleich weiterlernen.
+- **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
+  geschrieben von `tagesschaetzungen` in trainieren.py). Dieselbe Regel wie der Geldtest: einmal je Woche, umschichten ab 10 Punkten.
+- **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
 - **Auf Zeitspanne prüfen, fester Betrag** (27.12.2026): Mit `startgeld` hat jeder Plan denselben Gesamtbetrag, geteilt durch seine Stufen
   (`MischVorschlag(fest)`); auch der Meister aus Live rechnet damit. Sein Seed hängt dort nur an Aktie und Takt, die Zahl bleibt also gleich.
 - **Auswertung aufklappbar**: `klappbar` in training.js macht nach dem Zeichnen aus jedem `.probe-kopf` (fette Überschrift zuerst) und jeder

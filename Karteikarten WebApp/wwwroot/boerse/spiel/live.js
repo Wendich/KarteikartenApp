@@ -173,7 +173,8 @@
   /// Alles, was gerechnet wurde, über alle gezeigten Takte: entschiedene Duelle oder jeder einzelne Vergleich.
   let ansicht = 'vergleiche';
   // Wie im Kauftraining. Geordnet wird auf dem Server über alles Gespeicherte; hier nur noch über die Takte hinweg.
-  const ord = { nach: 'neu', wer: 'meister', positiv: false };
+  const ord = { nach: 'neu', wer: 'meister', positiv: false, einmal: true };
+  const einmal = () => kann('liveeinmal') && ord.einmal && !st?.arenen.some(einzeln);
   try { Object.assign(ord, JSON.parse(localStorage.getItem('bh-live-ordnung') || '{}')); } catch { /* Vorgaben */ }
   const wert = x => (ord.wer === 'gegner' ? x.gegner : x.meister);
   const TAG = 86400, PAKET = 20;
@@ -219,10 +220,12 @@
     const rang = was => (ord.nach === 'neu' ? q => q.x.ts : was === 'verlauf' ? q => q.x.vorsprung : ord.nach === 'pruef' ? q => wert(q.x) : q => wert(q.x) - q.x.halten);
     const alle = was => st.arenen.flatMap(a => a[was].map(x => ({ a, x }))).filter(q => !ord.positiv || (was === 'verlauf' ? q.x.vorsprung : wert(q.x)) > 0)
       .sort((p, q) => rang(was)(q) - rang(was)(p)).slice(0, 100);
+    /// Jede Aktie nur einmal, auch über zwei Takte hinweg: die oberste Zeile der gewählten Reihenfolge bleibt.
+    const jeAktie = z => { const da = new Set(); return !einmal() ? z : z.filter(({ a, x }) => { const s = papier(a, x).symbol; return !da.has(s) && da.add(s); }); };
     const k = (id, t) => `<button type="button" class="btn ghost small${ansicht === id ? ' gewaehlt' : ''}" data-li-ansicht="${id}">${t}</button>`;
     const vergleiche = () => {
-      const z = gezeigt = alle('letzte');
-      const l = st.arenen.flatMap(a => a.laufend.map(x => ({ a, x })));
+      const z = gezeigt = jeAktie(alle('letzte'));
+      const l = jeAktie(st.arenen.flatMap(a => a.laufend.map(x => ({ a, x }))));
       return !z.length && !l.length ? `<p class="muted">${ord.positiv ? 'Keine Zeile ist im Plus.' : 'Noch nichts gerechnet.'}</p>`
         : `<div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Was</th><th class="r">Duell</th><th class="r">Meister</th><th class="r">Herausforderer</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th>Stand</th><th></th></tr>
         ${l.map(({ a, x }) => {
@@ -255,7 +258,9 @@
       <div class="btns" style="margin-bottom:8px">${k('vergleiche', 'Einzelne Vergleiche')}${k('duelle', `Entschiedene Duelle (${nf(0).format(st.arenen.reduce((s, a) => s + a.duelle, 0))})`)}</div>
       <div class="btns" style="margin-bottom:8px">${s('neu', 'Neueste zuerst', 'Zuletzt gerechnet zuerst')}${duell ? s('unterschied', 'Vorsprung ↓', 'Größter Vorsprung des Herausforderers zuerst')
         : s('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst') + s('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
-        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-li-positiv>Nur positive</button></div>
+        <button type="button" class="btn ghost small${ord.positiv ? ' gewaehlt' : ''}" data-li-positiv>Nur positive</button>
+        ${!duell && kann('liveeinmal') && !st.arenen.some(einzeln) ? `<button type="button" class="btn ghost small${ord.einmal ? ' gewaehlt' : ''}" data-li-einmal title="Aus: jeder Lauf bekommt eine eigene Zeile">Jede Aktie nur einmal</button>` : ''}</div>
+      ${!duell && einmal() && ord.nach !== 'neu' ? '<small class="hint">Gezeigt wird je Aktie ihr bester Lauf. Der Beste aus vielen Läufen hatte oft auch Glück.</small>' : ''}
       ${duell ? '' : `<div class="btns" style="margin-bottom:8px"><span class="muted">Es zählt das Ergebnis vom</span>${w('meister', 'Meister')}${w('gegner', 'Herausforderer')}</div>`}
       ${pk ? `<div class="btns" style="margin-bottom:8px"><button type="button" class="btn ghost" id="liPaket">${pk.papiere.length === 1 ? esc(pk.papiere[0].name) : `Die obersten ${pk.papiere.length} Aktien`} auf Zeitspanne prüfen</button>${einzeln(pk.a) ? fondsKnopf(pk.a, pk.papiere[0]) : ''}${kann('livezeit') ? ' <button type="button" class="btn ghost" id="liCsv">Alle als CSV speichern</button>' : ''}</div>
       <small class="hint">${kann('livepruefen') ? 'Übertragen werden Aktie, Takt, Zeitraum und die Einstellung des Meisters. Daneben sucht die Prüfung eigene Sätze für einen Agenten.' : 'Übertragen werden Aktie, Takt und Zeitraum.'}</small>` : ''}
@@ -273,6 +278,7 @@
     ziel().querySelectorAll('[data-li-ord]').forEach(b => b.onclick = () => ordnen({ nach: b.dataset.liOrd }));
     ziel().querySelectorAll('[data-li-wer]').forEach(b => b.onclick = () => ordnen({ wer: b.dataset.liWer }));
     ziel().querySelectorAll('[data-li-positiv]').forEach(b => b.onclick = () => ordnen({ positiv: !ord.positiv }));
+    ziel().querySelectorAll('[data-li-einmal]').forEach(b => b.onclick = () => ordnen({ einmal: !ord.einmal }));
     const zeilen = gezeigt;
     ziel().querySelectorAll('[data-li-pruef]').forEach(b => b.onclick = () => { const { a, x } = zeilen[+b.dataset.liPruef]; pruefen(a, [papier(a, x)], zeitspanne(a, x)); });
     ziel().querySelectorAll('[data-li-bild]').forEach(b => b.onclick = () => {
@@ -306,7 +312,7 @@
     if ($('#liSuche')) $('#liSuche').oninput = e => suchen(e.target.value);
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     tun('liCsv', async () => {
-      const s = await api.get(`/api/live/stand?${frage()}&alle=1`), k = v => String(v ?? '').replace('.', ',');
+      const s = await api.get(`/api/live/stand?${frage().replace('&einmal=1', '')}&alle=1`), k = v => String(v ?? '').replace('.', ',');
       const text = [['Gerechnet', 'Kürzel', 'Name', 'Takt', 'Zeitspanne', 'Duell', 'Meister %', 'Herausforderer %', 'Nur halten %', 'Handel Meister', 'Handel Herausforderer', 'Jahre', 'Endet Tage zurück'],
         ...s.arenen.flatMap(a => a.letzte.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol.split('@')[0], x.name, a.taktName, a.zeitText, x.nr || '', k(x.meister), k(x.gegner), k(x.halten), x.handelMeister >= 0 ? x.handelMeister : '', x.handelGegner >= 0 ? x.handelGegner : '', k(x.jahre || a.jahre), x.zurueck >= 0 ? x.zurueck : '']))]
         .map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(';')).join('\r\n');
@@ -325,7 +331,7 @@
     tun('liLeer', async () => { if (await fragen('Meister und Duelle dieser Aktienliste und Zeitspanne vergessen und von vorn beginnen?')) await api.post('/api/live/leeren', { liste: wahl.liste, zeit: zeitId() }); });
   }
 
-  const frage = () => `liste=${encodeURIComponent(wahl.liste)}&zeit=${encodeURIComponent(zeitId())}&ordnung=${ord.nach}&wer=${ord.wer}${ord.positiv ? '&positiv=1' : ''}`;
+  const frage = () => `liste=${encodeURIComponent(wahl.liste)}&zeit=${encodeURIComponent(zeitId())}&ordnung=${ord.nach}&wer=${ord.wer}${ord.positiv ? '&positiv=1' : ''}${kann('liveeinmal') && ord.einmal ? '&einmal=1' : ''}`;
   async function holen() {
     if (holt) return;
     holt = true;

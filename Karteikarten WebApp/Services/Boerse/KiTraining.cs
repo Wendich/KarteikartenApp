@@ -19,6 +19,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     private const string Dienst = "blueprinthub-kitraining";
     /// <summary>USA und Europa. Weitere Börsen brächten mehr Kurse, schließen aber zu anderen Zeiten.</summary>
     private static readonly string[] Listen = ["dax", "mdax", "tecdax", "sdax", "sp500", "ndx", "stoxx600"];
+    /// <summary>Angstindex, Zinsen, Öl und Dollar: dieselben Kürzel wie REIHEN in trainieren.py.</summary>
+    private static readonly string[] Reihen = ["^VIX", "^VIX3M", "^TNX", "CL=F", "EURUSD=X"];
     private static string Datei(string name) => Path.Combine(Ordner, name);
     private static string KursOrdner => Datei("kurse");
 
@@ -65,6 +67,18 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         kurse = Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0,
         anzeige = Lesen("anzeige.json"),
     };
+
+    /// <summary>Tag, Lage und Schwankung im Jahr, hintereinander, für jeden Tag seit Mitte 2023; null, wenn die KI die Aktie nicht kennt.</summary>
+    internal static double[]? Schaetzung(string symbol)
+    {
+        // Kürzel kommen aus der Anfrage: nur Namen, die auch eine Datei dieses Ordners sind
+        var pfad = Path.Combine(Datei("schaetzung"), symbol + ".f64");
+        if (symbol.AsSpan().IndexOfAny('/', '\\') >= 0 || !File.Exists(pfad)) return null;
+        var roh = File.ReadAllBytes(pfad);
+        return roh.Length < 24 ? null : System.Runtime.InteropServices.MemoryMarshal.Cast<byte, double>(roh).ToArray();
+    }
+
+    internal static JsonNode? SchaetzungVon() => Lesen("schaetzung.json");
 
     public object? Prognosen() => Lesen("prognosen.json");
 
@@ -143,14 +157,16 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
             return;
         }
         // Einmal am Tag frische Kurse. Das laufende Training nimmt sie sich beim nächsten Herausforderer.
-        var alter = BoersenKurse.Jetzt() - (Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0);
+        // Vor dem 27.12.2026 lagen die Kurse ohne Umsatz in .f64. „fassung“ steht erst da, wenn alle neuen geholt sind.
+        var neu = Lesen("kurse/kurse.json")?["fassung"]?.GetValue<int>() == 6;
+        var alter = neu ? BoersenKurse.Jetzt() - (Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0) : double.MaxValue;
         if (alter > 24 * 3600 && _holt is not { IsCompleted: false } && BoersenKurse.Jetzt() >= _naechsterKursversuch)
         {
             _naechsterKursversuch = BoersenKurse.Jetzt() + 3600;
             _holt = KurseHolenAsync(ende);
         }
         if (karte is not null || Volatile.Read(ref _gaeste) > 0) return;
-        if (!File.Exists(Datei("kurse/kurse.json")))
+        if (!neu)
         {
             if (_holt is { IsCompleted: true }) throw new InvalidOperationException("Der Kursdienst liefert gerade nichts. Bitte später noch einmal.");
             return;   // beim ersten Mal auf die Kurse warten, so lange bleibt das Sprachmodell da
@@ -188,7 +204,28 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         if (p.ExitCode != 0) throw new InvalidOperationException((await err).Trim());
     }
 
-    /// <summary>Tageskurse seit 2005 als Zahlenreihen (Tag, Eröffnung, Hoch, Tief, Schluss) für trainieren.py. Fehlt eine Aktie, bleibt ihre alte Datei.</summary>
+    /// <summary>Eine Kursreihe seit 2005 als Zahlen: Tag, Eröffnung, Hoch, Tief, Schluss, Umsatz.</summary>
+    private static async Task ReiheAsync(string symbol, double jetzt, double bisTag, CancellationToken ende)
+    {
+        var d = await BoersenKurse.HoleJsonAsync($"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(symbol)}?interval=1d&period1=1104537600&period2={(long)jetzt}&includePrePost=false");
+        var r = d.GetProperty("chart").GetProperty("result")[0];
+        if (!r.TryGetProperty("timestamp", out var ts)) throw new ArgumentException($"Keine Kurse für {symbol}");
+        var q = r.GetProperty("indicators").GetProperty("quote")[0];
+        double? Wert(string feld, int i) => q.TryGetProperty(feld, out var a) && a.ValueKind == JsonValueKind.Array && i < a.GetArrayLength() && a[i].ValueKind == JsonValueKind.Number ? a[i].GetDouble() : null;
+        var ziel = Path.Combine(KursOrdner, symbol + ".v6");
+        await using (var s = new BinaryWriter(File.Create(ziel + ".neu")))
+            for (var i = 0; i < ts.GetArrayLength(); i++)
+            {
+                // Plus drei Stunden: Der Tag einer Währung beginnt im Sommer schon um 23 Uhr des Vortags. Ohne das sähe die KI einen Tag in die Zukunft.
+                var tag = Math.Floor((ts[i].GetDouble() + 10800) / 86400);
+                if (tag >= bisTag || Wert("open", i) is not { } o || Wert("high", i) is not { } h || Wert("low", i) is not { } l || Wert("close", i) is not { } c) continue;
+                foreach (var x in (double[])[tag, o, h, l, c, Wert("volume", i) ?? 0]) s.Write(x);
+            }
+        ende.ThrowIfCancellationRequested();
+        File.Move(ziel + ".neu", ziel, true);
+    }
+
+    /// <summary>Tageskurse seit 2005 für trainieren.py. Fehlt eine Aktie, bleibt ihre alte Datei.</summary>
     private async Task KurseHolenAsync(CancellationToken ende)
     {
         try
@@ -203,17 +240,14 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
             // Der heutige Tag zählt erst, wenn auch in New York Schluss ist.
             var bisTag = Math.Floor(jetzt / 86400) + (DateTime.UtcNow.Hour >= 22 ? 1 : 0);
             var gut = 0;
+            // Ohne diese fünf rechnet das Training nicht; fehlt eine, bleiben die alten Kurse.
+            foreach (var r in Reihen) await ReiheAsync(r, jetzt, bisTag, ende);
             await Parallel.ForEachAsync(werte.Keys, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ende }, async (symbol, ab) =>
             {
                 for (var versuch = 0; versuch < 3; versuch++)
                     try
                     {
-                        var (kerzen, _) = await BoersenKurse.VerlaufAsync(symbol, 1104537600, Math.Floor(jetzt), "1d");
-                        var ziel = Path.Combine(KursOrdner, symbol + ".f64");
-                        await using (var s = new BinaryWriter(File.Create(ziel + ".neu")))
-                            foreach (var k in kerzen.Where(k => !k.Pseudo && Math.Floor(k.Ts / 86400) < bisTag))
-                                foreach (var x in (double[])[Math.Floor(k.Ts / 86400), k.Open, k.High, k.Low, k.Close]) s.Write(x);
-                        File.Move(ziel + ".neu", ziel, true);
+                        await ReiheAsync(symbol, jetzt, bisTag, ab);
                         Interlocked.Increment(ref gut);
                         await Task.Delay(400, ab);
                         break;
@@ -224,7 +258,7 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
                 Interlocked.Increment(ref _geholt);
             });
             // Nur eine fast vollständige Runde gilt als neuer Stand.
-            if (gut >= werte.Count * 0.8 && gut > 0) Schreiben("kurse/kurse.json", new { ts = BoersenKurse.Jetzt(), zahl = gut, namen = werte });
+            if (gut >= werte.Count * 0.8 && gut > 0) Schreiben("kurse/kurse.json", new { fassung = 6, ts = BoersenKurse.Jetzt(), zahl = gut, namen = werte });
             else logger.LogWarning("Live KI Training: nur {Gut} von {Alle} Aktien geholt, die alten Kurse bleiben", gut, werte.Count);
         }
         catch (OperationCanceledException) { /* Neustart */ }

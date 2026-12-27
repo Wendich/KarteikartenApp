@@ -524,3 +524,6 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .ki-kurve polyline { stroke: var(--accent); stroke-width: 2; }
 .ki-kurve .null { stroke: var(--border); }
 .ki-kurve .meister { stroke: #2ebd85; stroke-dasharray: 6 5; }
+
+.as-ki { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; cursor: pointer; }
+.as-ki input { margin-top: 4px; }

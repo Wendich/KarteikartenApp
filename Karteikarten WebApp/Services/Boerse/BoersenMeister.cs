@@ -646,13 +646,15 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     /// <param name="liste">Welche Liste die Seite gerade ausgewählt hat. Läuft etwas, gilt dessen Liste.</param>
     /// <param name="ordnung">Wie der Verlauf geordnet ist: neu, pruef (Wertsteigerung) oder unterschied (Abstand zum Halten).</param>
     /// <param name="wer">Wessen Ergebnis dabei zählt: meister oder gegner.</param>
-    public object Stand(string nutzer, string? liste = null, string? ordnung = null, string? wer = null, bool positiv = false, string? zeit = null, bool alle = false)
+    /// <param name="einmal">Je Aktie nur die oberste Zeile dieser Ordnung. Nicht bei einer einzelnen Aktie, dort sind die Zeilen ihre Zeitabschnitte.</param>
+    public object Stand(string nutzer, string? liste = null, string? ordnung = null, string? wer = null, bool positiv = false, string? zeit = null, bool alle = false, bool einmal = false)
     {
         double Wert(Paar p) => wer == "gegner" ? p.Gegner : p.Meister;
         IEnumerable<Paar> Geordnet(Arena a)
         {
             var z = a.Letzte.AsEnumerable().Reverse().Where(x => !positiv || Wert(x) > 0);
-            return ordnung == "pruef" ? z.OrderByDescending(Wert) : ordnung == "unterschied" ? z.OrderByDescending(x => Wert(x) - x.Halten) : z;
+            z = ordnung == "pruef" ? z.OrderByDescending(Wert) : ordnung == "unterschied" ? z.OrderByDescending(x => Wert(x) - x.Halten) : z;
+            return einmal && (!a.Liste.StartsWith(Aktie) || Teile(liste ?? "alle").Length > 1) ? z.DistinctBy(x => x.Symbol.Split('@')[0]) : z;
         }
         IEnumerable<Duell> Duelle(Arena a)
         {

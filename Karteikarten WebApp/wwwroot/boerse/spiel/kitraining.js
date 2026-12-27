@@ -23,6 +23,7 @@
     const a = st.anzeige, [was, text] = zustand(), lernt = st.aktiv && was === 'Lernt';
     return `<div class="panel"><div class="panel-head"><h2>Live KI Training</h2><span class="muted">Radeon VII</span></div>
       <p class="muted" style="margin-top:0">Eine KI lernt aus den Kursen von rund 1.200 Aktien seit 2005, wie stark ein Kurs in den nächsten 5 und 20 Tagen schwankt.
+        Dazu kennt sie das Handelsvolumen, den Angstindex VIX und Kurssprünge zur Zeit früherer Quartalszahlen.
         <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
       ${st.fehler ? `<p class="neg" style="font-weight:600">${esc(st.fehler)}</p>` : ''}
       <div class="ki-stand" role="status"><b>${esc(was)}</b>${text ? `<span class="muted">${esc(text)}</span>` : ''}</div>
