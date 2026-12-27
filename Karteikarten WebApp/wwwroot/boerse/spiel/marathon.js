@@ -105,14 +105,15 @@ window.bhTakt = (() => {
   function auswertung() {
     const g = st.gruppen.filter(x => x.zahl > 0);
     if (!g.length) return bereichWahl();
+    const mitFair = g.some(x => Number.isFinite(x.fair));
     return `${bereichWahl()}<div class="panel"><div class="panel-head"><h2>Auswertung</h2><span class="muted">${nf(0).format(g[0].zahl)} Aktien gerechnet${
         st.fehler ? ` · ${nf(0).format(st.fehler)} ohne Ergebnis` : ''}</span></div>
       <div class="table-wrap"><table class="tbl"><tr><th></th><th class="r">Läufe</th><th class="r">Training</th><th class="r">Nur halten</th><th class="r">Unterschied</th>
-        <th class="r" title="Die Hälfte der Läufe liegt darüber, die Hälfte darunter">Mittlerer Lauf</th><th class="r">Besser als Halten</th></tr>
+        <th class="r" title="Die Hälfte der Läufe liegt darüber, die Hälfte darunter">Mittlerer Lauf</th><th class="r">Besser als Halten</th>${mitFair ? '<th class="r">Gegen gleich viel</th>' : ''}</tr>
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.training - x.halten)}"><b>${proz(x.training - x.halten)}</b></td>
-          <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${kiTafel()}${mehrfach()}${langesRechnen()}${rasterTafel()}`;
+          <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td>${mitFair ? `<td class="r ${klasse(x.fair)}"${x.fairZahl ? ` title="Aus ${nf(0).format(x.fairZahl)} Läufen"` : ''}>${Number.isFinite(x.fair) ? proz(x.fair) : '–'}</td>` : ''}</tr>`).join('')}</table></div>
+      <small class="hint">${mitFair ? '„Gegen gleich viel“ vergleicht mit Halten bei gleich viel Geld im Markt. Nur das zeigt, ob gutes Kaufen und Verkaufen etwas brachte. ' : ''}Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${kiTafel()}${mehrfach()}${langesRechnen()}${rasterTafel()}`;
   }
 
   function bereichWahl() {
@@ -179,8 +180,8 @@ window.bhTakt = (() => {
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : `${z.fehler ? '' : window.papierWahl.kasten('marathon', papier(z))}${dt(z.ts)}`}</td>
       <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : z.versuch.startsWith('ki-') ? kiName(z.versuch) : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
-      ${z.fehler ? `<td colspan="4" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
-      <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r">${nf(0).format(z.handel)}</td>`}
+      ${z.fehler ? `<td colspan="5" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
+      <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td><td class="r ${klasse(z.fair)}">${Number.isFinite(z.fair) ? proz(z.fair) : '–'}</td><td class="r">${nf(0).format(z.handel)}</td>`}
       <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-w="${TAKT[z.taktName] || ''}|${z.jahre}">Live verbessern</button>` : ''}${kann('marathonfonds') && !z.versuch.startsWith('ki-') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}${z.fehler || !kann('handelsbild') ? '' : ` <button type="button" class="btn ghost small" data-ma-bild="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}" data-n="${esc(z.name || z.symbol)}" title="Rechnet dieses Ergebnis nach und zeigt, wann wie viel verkauft wurde">Diagramm</button>`}</td></tr>`;
 
   function verlauf() {
@@ -189,10 +190,10 @@ window.bhTakt = (() => {
         ? ' Langes Rechnen im 4-Stunden-Takt braucht dafür einige Minuten, im Tiefentraining auch mehr als zehn.' : ''}${st.gesamt ? ' Frühere Ergebnisse stehen unter „Alle bisherigen“.' : ''}</p></div>` : '';
     const k = (id, t) => `<button type="button" class="btn ghost small${ordnung === id ? ' gewaehlt' : ''}" data-ma-ord="${id}">${t}</button>`;
     return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server und muss nicht geleert werden</span></div>
-      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}${window.papierWahl.oberste('marathon', 'Marathon', st.zeilen.filter(x => !x.erste.fehler).map(x => papier(x.erste)), true)}</div>
+      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}${k('fair', 'Gegen gleich viel ↓')}${window.papierWahl.oberste('marathon', 'Marathon', st.zeilen.filter(x => !x.erste.fehler).map(x => papier(x.erste)), true)}</div>
       ${window.papierWahl.leiste('marathon', 'Marathon', true)}
       <p class="muted" style="margin:0 0 8px">Gezeigt wird der beste Versuch je Aktie. Die Auswertung oben zählt immer den ersten: Wer hinterher den besten heraussucht, zählt Glück mit.</p>
-      <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Handel</th><th></th></tr>
+      <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Gegen gleich viel</th><th class="r">Handel</th><th></th></tr>
         ${st.zeilen.map(({ erste: z, weitere }) => {
           const id = `${z.symbol}|${z.tief}|${z.ts}`, zu = !auf_.has(id);
           return zeile(z, weitere.length ? `<button type="button" class="btn ghost small" data-ma-auf="${esc(id)}" aria-expanded="${!zu}">${zu ? '▸' : '▾'} bester von ${weitere.length + 1} Versuchen</button>` : '')

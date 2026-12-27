@@ -312,12 +312,25 @@ internal static class BoersenTief
     {
         BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
         BoersenSpiel.MessPruefTage = d["pruefTage"]?.GetValue<int>() ?? 0;
-        var voll = d["voll"]?.GetValue<bool>() == true;
-        foreach (var x in new[] { "bisTs", "pruefTage", "voll" }) d.Remove(x);
+        BoersenSpiel.MessWegMerken = true;
+        var (voll, teile) = (d["voll"]?.GetValue<bool>() == true, d["teile"]?.GetValue<int>() ?? 1);
+        foreach (var x in new[] { "bisTs", "pruefTage", "voll", "teile" }) d.Remove(x);
         var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
         var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         var t = roh["training"]!;
-        return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
+        return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fair = z.Fair, teile = Teile(BoersenSpiel.MessWeg ?? [], teile), fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
+    }
+
+    /// <summary>Den Prüfteil in gleich lange Stücke: je Stück, was der Lerner machte, was Halten brachte (Prozent) und welcher Teil seines Geldes im
+    /// Mittel im Markt war. Ohne Grundstock, der ist einfaches Halten und lässt sich danach dazurechnen.</summary>
+    private static double[][] Teile(List<(double Ts, double Wert, double Anteil, double Kurs)> weg, int zahl)
+    {
+        if (weg.Count < 2 * zahl || zahl < 1) return [];
+        return [.. Enumerable.Range(0, zahl).Select(n =>
+        {
+            var (a, b) = (n * (weg.Count - 1) / zahl, (n + 1) * (weg.Count - 1) / zahl);
+            return new[] { (weg[b].Wert / weg[a].Wert - 1) * 100, (weg[b].Kurs / weg[a].Kurs - 1) * 100, weg.Skip(a).Take(b - a).Average(x => x.Anteil) };
+        })];
     }
 
     /// <summary>Eine Aktie mit dem Meister aus dem Live-Modus, fertig für einen Fonds.</summary>

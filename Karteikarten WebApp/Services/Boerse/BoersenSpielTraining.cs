@@ -450,6 +450,9 @@ public sealed partial class BoersenSpiel
     internal static DateTimeOffset? MessEnde;
     /// <summary>Nur im eigenen Programm eines Live-Duells an einer einzelnen Aktie: Der Prüfteil sind genau die letzten so vielen Tage statt eines Drittels.</summary>
     internal static int MessPruefTage;
+    /// <summary>Nur im Rechenprogramm des Massentests: Der Prüfteil Takt für Takt. Wert ist nur das Geld des Lerners, Anteil dessen Teil im Markt.</summary>
+    internal static bool MessWegMerken;
+    internal static List<(double Ts, double Wert, double Anteil, double Kurs)>? MessWeg;
 
     /// <summary>
     /// Dieselben Kurse, noch <b>ungebündelt</b>: Der Korb muss die Reihen mehrerer Papiere erst
@@ -2172,6 +2175,8 @@ public sealed partial class BoersenSpiel
             pruefModelle, bremse.Bezug, profil, mitnahme.Prozent, mitnahme.Anteil, halten,
             sturm.Faktor, sturm.Raus, pruefSpannen, verlauf: pruefVerlauf, anteile: pruefAnteile, satzTrifft: satzAn, satzNur: satzNur, buch: buch);
 
+        if (MessWegMerken) MessWeg = [.. pruefVerlauf.Select(x => (kerzen[x.Takt].Ts, x.Wert, pruefAnteile[x.Takt - grenze], kerzen[x.Takt].Close))];
+
         // ── A: Der Zufalls-Gegenspieler mit gleicher Marktzeit (BoersenSpielProbe.cs) ──
         var zufall = ZufallsVergleich(kerzen, grenze, kerzen.Count, start, pruefAnteile, pruefSpannen, pruef.Gebuehren, pruef.Endwert);
 
@@ -2250,6 +2255,7 @@ public sealed partial class BoersenSpiel
             : (beste.Lauf.Endwert, beste.Lauf.Halten, beste.Lauf.Rueckschlag, 0, 0);
         var pruefGanz = mitKern ? MitGrundstock(pruef, pruefVerlauf, grenze, kerzen.Count)
             : (pruef.Endwert, pruef.Halten, pruef.Rueckschlag, 0, 0);
+        double ImMarkt() => (Math.Max(0, kernGeld) + start * pruefAnteile.DefaultIfEmpty().Average()) / g.StartGanz;
         object TeileZeigen(TrainingLauf l, double kernEnde) => new
         {
             kernEnde = Math.Round(kernEnde, 2), kernErtrag = Proz(kernEnde, kernGeld),
@@ -2594,6 +2600,8 @@ public sealed partial class BoersenSpiel
             {
                 endwert = pruefGanz.Item1, ertrag = Proz(pruefGanz.Item1, g.StartGanz),
                 halten = pruefGanz.Item2, haltenErtrag = Proz(pruefGanz.Item2, g.StartGanz),
+                // Halten mit genau so viel Geld im Markt, wie der Lerner im Mittel hatte (samt Grundstock). Nur was darüber liegt, kam vom Kaufen und Verkaufen.
+                imMarkt = ImMarkt(), gleichViel = Proz(pruefGanz.Item2, g.StartGanz) * ImMarkt(),
                 rueckschlag = pruefGanz.Item3, kaeufe = pruef.Kaeufe,
                 verkaeufe = pruef.Verkaeufe, notbremsen = pruef.Notbremsen, lagen = pruef.Lagen,
                 mitnahmen = pruef.Mitnahmen,

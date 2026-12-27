@@ -166,6 +166,10 @@ public static class BoersenKnoepfe
         Weiter verbessern | Verbessert einen fertigen Massentest weiter, mit so vielen Durchläufen wie eingestellt.
         Neuer Massentest | Öffnet das Formular mit der bisherigen Auswahl, für einen anderen Takt, eine andere Zeitspanne oder andere Aktien.
         Besser als Halten / Schlechter | Filtert die Liste. Oben steht immer die größte Differenz aus Wertsteigerung minus Halten.
+        Wie viele davon | Prüft mehrere aufeinanderfolgende Zeiträume einzeln und zeigt den Durchschnitt. Keiner davon wird zum Verbessern benutzt.
+        Zusätzlich 4 Monate prüfen | Prüft jede Aktie außerdem über die letzten 4 Monate am Stück im Takt 4 Stunden, mit eigener Spalte „4 Monate“ und einem Satz in der Auswertung.
+        Von selbst aufhören {Massentest} | Eine Aktie ist fertig, wenn drei Durchläufe hintereinander nichts Besseres fanden.
+        Sortieren nach {Massentest} | Differenz, Name, Wertsteigerung, nur halten, gegen gleich viel gehalten, KI, Handel und mehr. Geht auch mit einem Klick auf die Spaltenüberschrift, ein zweiter dreht die Richtung um.
         Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.
         # Live (live)
         Live starten | Sucht ohne Ende die beste Einstellung, bis du beendest.

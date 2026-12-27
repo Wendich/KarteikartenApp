@@ -10,6 +10,9 @@ button, input, select { font: inherit; color: inherit; }
 /* Ohne eigene Farbe nimmt der Browser Weiß, und die helle Schrift ist nicht zu lesen. Gilt auch für die aufgeklappte Liste. */
 select, option { background-color: var(--panel2); color: var(--text); }
 select { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+/* Dasselbe gilt für Eingabefelder. :where zählt nichts, jede eigene Regel weiter unten geht also vor. */
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), textarea) { background-color: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+::placeholder { color: var(--muted); opacity: 1; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .pos { color: var(--green); }
@@ -491,6 +494,8 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
 .mt-wert button { background: none; border: 0; padding: 2px 8px; cursor: pointer; color: var(--muted); }
 .mt-wert button:hover, .mt-wert button:focus-visible { color: var(--text); }
 .mt-vorn > td { background: var(--green-bg); }
+.mt-kopf { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.mt-kopf:hover, .mt-kopf:focus-visible, th[aria-sort] .mt-kopf { color: var(--text); }
 .mt-weg { width: 70px; height: 24px; display: block; }
 .mt-weg line { stroke: var(--muted); stroke-dasharray: 3 3; opacity: .6; }
 .mt-weg polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }

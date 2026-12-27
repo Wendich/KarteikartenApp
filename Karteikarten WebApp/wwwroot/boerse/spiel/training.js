@@ -1809,6 +1809,7 @@
           proz(a.ertrag), klasse(a.ertrag))}
         ${karte('Nur halten hätte ergeben', money(a.halten, r.waehrung), proz(a.haltenErtrag), klasse(a.haltenErtrag))}
         ${karte('Unterschied zum Halten', proz(a.ertrag - a.haltenErtrag), 'Prozentpunkte', klasse(a.ertrag - a.haltenErtrag))}
+        ${Number.isFinite(a.gleichViel) ? karte('Gegen gleich viel gehalten', proz(a.ertrag - a.gleichViel), `Im Schnitt waren ${nf(0).format(a.imMarkt * 100)} % des Geldes im Markt. So viel brachte das Kaufen und Verkaufen selbst.`, klasse(a.ertrag - a.gleichViel)) : ''}
         ${karte('Größter Rückschlag', p1(a.rueckschlag) + ' %', 'zwischendurch im Minus')}
         ${karte('Handel', nf(0).format(a.kaeufe + a.verkaeufe), `${a.kaeufe} Käufe, ${a.verkaeufe} Verkäufe`)}
         ${a.takte ? karte('Handelsquote', p1(a.quote) + ' je 100 Takte',

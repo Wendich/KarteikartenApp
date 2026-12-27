@@ -39,7 +39,30 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         public string? Ki { get; set; }
         [JsonIgnore] public bool Laeuft { get; set; }
     }
-    public sealed record Ergebnis(Versuch V, double Pruef, double Halten, int Handel) { [JsonIgnore] public double Diff => Pruef - Halten; }
+    public sealed record Ergebnis(Versuch V, double Pruef, double Halten, int Handel)
+    {
+        [JsonIgnore] public double Diff => Pruef - Halten;
+        /// <summary>Abstand zum Halten in den einzelnen Zeiträumen; bei einer Prüfung der neueste zuerst, sonst Sechstel des Prüfteils der Zeit nach.</summary>
+        public double[]? Einzeln { get; init; }
+        /// <summary>Abstand zu „genauso viel Geld im Markt, aber einfach gehalten“: Nur das ist Können, der Rest ist ein kleinerer Einsatz.</summary>
+        public double? Fair { get; init; }
+        /// <summary>Welcher Teil des Geldes im Mittel im Markt war, 0 bis 1.</summary>
+        public double? ImMarkt { get; init; }
+        /// <summary>Dieselbe Einstellung zusätzlich im 4-Stunden-Takt über die letzten vier Monate am Stück. Zählt nicht in den Durchschnitt.</summary>
+        public Ergebnis? Vier { get; init; }
+    }
+    private const int VierTage = 122;
+    private const string VierTakt = "4h";
+    /// <summary>Eine laufende Prüfung: dieselbe Einstellung in mehreren aufeinanderfolgenden Zeiträumen, jeder eine eigene Rechnung (0 = der neueste).</summary>
+    public sealed class Pruefplan
+    {
+        public Versuch V { get; set; } = new();
+        public List<int> Offen { get; set; } = [];
+        public Dictionary<int, Ergebnis> Fertig { get; set; } = [];
+        public int Pannen { get; set; }
+        [JsonIgnore] public HashSet<int> Laeuft { get; } = [];
+        [JsonIgnore] public bool Frei => Offen.Any(x => !Laeuft.Contains(x));
+    }
     /// <summary>Was die KI bei einer Aktie macht, neben der normalen Wertung.</summary>
     public sealed class KiTeil
     {
@@ -50,13 +73,11 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         public List<Versuch> Offen { get; set; } = [];
         public Ergebnis? Beste { get; set; }
         public Ergebnis? Pruefung { get; set; }
-        public bool PruefenNoetig { get; set; }
-        public int PruefPannen { get; set; }
+        public Pruefplan? Plan { get; set; }
         /// <summary>Kennt die KI die Aktie nicht, rechnet sie hier nicht mit.</summary>
         public string? Fehler { get; set; }
-        [JsonIgnore] public bool Prueft { get; set; }
-        [JsonIgnore] public bool Leer => Offen.Count == 0 && !PruefenNoetig;   // Nachholen gilt nur, solange noch etwas rechnet
-        [JsonIgnore] public bool Frei => PruefenNoetig ? !Prueft : Offen.Any(o => !o.Laeuft);
+        [JsonIgnore] public bool Leer => Offen.Count == 0 && Plan is null;   // Nachholen gilt nur, solange noch etwas rechnet
+        [JsonIgnore] public bool Frei => Plan is { } p ? p.Frei : Offen.Any(o => !o.Laeuft);
     }
     public sealed class Wert
     {
@@ -69,8 +90,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         /// <summary>Beste Einstellung bisher, gemessen vor den Prüftagen.</summary>
         public Ergebnis? Beste { get; set; }
         public double? Anfang { get; set; }
-        public bool PruefenNoetig { get; set; }
-        public int PruefPannen { get; set; }
+        public Pruefplan? Plan { get; set; }
         /// <summary>Die letzte Prüfung der besten Einstellung.</summary>
         public Ergebnis? Pruefung { get; set; }
         /// <summary>Abstand zum Halten in der Prüfung, je Durchlauf.</summary>
@@ -79,8 +99,9 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         public int Verbessert { get; set; }
         public string? Fehler { get; set; }
         public bool Fertig { get; set; }
-        [JsonIgnore] public bool Prueft { get; set; }
-        [JsonIgnore] public bool Frei => !Fertig && (PruefenNoetig ? !Prueft : Offen.Any(o => !o.Laeuft));
+        /// <summary>So viele Durchläufe hintereinander ohne etwas Besseres.</summary>
+        public int OhneNeues { get; set; }
+        [JsonIgnore] public bool Frei => !Fertig && (Plan is { } p ? p.Frei : Offen.Any(o => !o.Laeuft));
         [JsonIgnore] public bool Vorbei => Fertig && Ki.Leer;
     }
     public sealed class Lauf
@@ -97,7 +118,15 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         public long Bis { get; set; }
         public string Takt { get; set; } = "1d";
         public double Jahre { get; set; } = 5;
+        /// <summary>So lang ist ein Prüfzeitraum, und so viele davon werden hintereinander einzeln geprüft. Vor dem Abend des 27.12.2026 immer nur einer.</summary>
         public int Tage { get; set; } = 91;
+        public int Teile { get; set; } = 1;
+        /// <summary>Nach so vielen Durchläufen ohne Verbesserung ist eine Aktie fertig, 0 = nie vorzeitig.</summary>
+        public int Geduld { get; set; }
+        /// <summary>Jede Aktie zusätzlich über vier Monate im 4-Stunden-Takt prüfen. In Läufen von vor dem Umbau aus.</summary>
+        public bool MitVier { get; set; }
+        /// <summary>So viele Tage vor dem Ende hören alle Versuche auf: Kein Prüfzeitraum darf beim Verbessern vorkommen, auch die vier Monate nicht.</summary>
+        [JsonIgnore] public int PruefTage => Math.Max(Tage * Teile, MitVier ? VierTage : 0);
         public int Runden { get; set; } = 5;
         public int JeRunde { get; set; } = 3;
         public int Instanzen { get; set; } = 10;
@@ -156,7 +185,9 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         var tage = (int)Z(d, "tage", 30);
         if (!Zeitspannen.Contains(tage)) throw new BoersenFehler("Diese Zeitspanne gibt es im Massentest nicht");
         // Stundenkurse reichen rund zwei Jahre zurück. Davon gehen die Prüftage ab, und der Rest muss zum Lernen reichen.
-        if (takt.EndsWith('h') && tage > 182) throw new BoersenFehler("In Stunden-Takten reichen die Kurse nur für Prüfungen bis 6 Monate. Nimm den Takt „1 Tag“ oder eine kürzere Zeitspanne.");
+        var teile = (int)Math.Clamp(Z(d, "teile", 6), 1, 12);
+        if (!takt.EndsWith('h') && tage * teile > 1095) throw new BoersenFehler("Zusammen dürfen die Prüfzeiträume höchstens 3 Jahre lang sein");
+        if (takt.EndsWith('h') && tage * teile > 182) throw new BoersenFehler("In Stunden-Takten reichen die Kurse nur für Prüfungen bis 6 Monate. Nimm den Takt „1 Tag“ oder eine kürzere Zeitspanne.");
         lock (_schloss)
         {
             if (!_bereit) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
@@ -164,7 +195,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             var instanzen = (int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen);
             var neu = new Lauf
             {
-                Nutzer = nutzer, Titel = titel, Beginn = Math.Max(Jetzt, _laeufe.Select(x => x.Beginn + 1).DefaultIfEmpty().Max()), Takt = takt, Tage = tage, Jahre = takt.EndsWith('h') ? 1.5 : 5,
+                Nutzer = nutzer, Titel = titel, Beginn = Math.Max(Jetzt, _laeufe.Select(x => x.Beginn + 1).DefaultIfEmpty().Max()), Takt = takt, Tage = tage, Teile = teile, MitVier = d["vier"] is not JsonValue mv || !mv.TryGetValue<bool>(out var vierAn) || vierAn, Geduld = (int)Math.Clamp(Z(d, "geduld", 3), 0, 50), Jahre = takt.EndsWith('h') ? 1.5 : 5,
                 Bis = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds(), Runden = (int)Math.Clamp(Z(d, "runden", 5), 1, 100), Instanzen = instanzen,
                 JeRunde = Versuche(instanzen, werte.Count), Seed = Random.Shared.Next(1, 100_000), Aktiv = true, Stunden = Math.Clamp(Z(d, "stunden", 0), 0, 168), MitKi = d["ki"] is not JsonValue ki || !ki.TryGetValue<bool>(out var an) || an,
             };
@@ -209,14 +240,16 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             var vorbei = l.Werte.All(x => x.Vorbei);
             var runden = d["runden"] is not null ? (int)Math.Clamp(Z(d, "runden", l.Runden), 1, MaxRunden) : vorbei ? Math.Min(MaxRunden, l.Runden + (int)Math.Clamp(Z(d, "mehr", 5), 1, 50)) : l.Runden;
             if (vorbei && !l.Werte.Any(x => x.Beste is not null && x.Runde < runden)) throw new BoersenFehler("Diese Durchläufe sind schon fertig. Stell mehr ein.");
-            l.Runden = runden;
+            var (vorher, geduld) = (l.Runden, (int)Math.Clamp(Z(d, "geduld", l.Geduld), 0, 50));
+            (l.Runden, l.Geduld) = (runden, geduld);
             if (d["instanzen"] is not null) (l.Instanzen, l.JeRunde) = ((int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen), Versuche((int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen), l.Werte.Count));
             if (d["ki"] is JsonValue ki && ki.TryGetValue<bool>(out var an))
             {
                 l.MitKi = an;
-                if (!an) foreach (var w in l.Werte) { w.Ki.Offen.Clear(); (w.Ki.PruefenNoetig, w.Ki.Nachholen) = (false, false); }
+                if (!an) foreach (var w in l.Werte) { w.Ki.Offen.Clear(); (w.Ki.Plan, w.Ki.Nachholen) = (null, false); }
             }
-            foreach (var w in l.Werte.Where(x => x is { Fertig: true, Beste: not null } && x.Runde < l.Runden)) { w.Fertig = false; NaechsteRunde(l, w); }
+            // Wer in einer Pause schon von selbst fertig war, bleibt es. Wieder dran kommt er nur, wenn alle fertig sind oder „Nein, alle Durchläufe“ gewählt wurde.
+            foreach (var w in l.Werte.Where(x => x is { Fertig: true, Beste: not null } && x.Runde < l.Runden && (vorbei || geduld == 0 || x.Runde >= vorher))) { (w.Fertig, w.OhneNeues) = (false, 0); NaechsteRunde(l, w); }
             l.Stunden = Math.Clamp(Z(d, "stunden", l.Stunden), 0, 168);
             l.Schluss = SchlussVon(l);
             l.Aktiv = true;
@@ -255,14 +288,15 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
                 laufend = l is not null && l == _aktiv ? _laufend.Values.OrderBy(x => x.Balken).Select(x => new { x.Symbol, x.Name, x.Was, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray() : null,
                 lauf = l is null ? null : new
                 {
-                    l.Beginn, l.Ende, l.Titel, l.Takt, taktName = BoersenTakt.Lesen(l.Takt).Name, l.Jahre, l.Tage, l.Runden, l.JeRunde, l.Instanzen, l.Aktiv, l.Bis, l.Rechenzeit,
+                    l.Beginn, l.Ende, l.Titel, l.Takt, taktName = BoersenTakt.Lesen(l.Takt).Name, l.Jahre, l.Tage, l.Teile, vier = l.MitVier, l.Geduld, l.Runden, l.JeRunde, l.Instanzen, l.Aktiv, l.Bis, l.Rechenzeit,
                     fertig = l.Werte.All(x => x.Vorbei), l.MitKi, l.Stunden, l.Schluss, prozent = l.Werte.Count == 0 ? 0 : Math.Min(l.Werte.All(x => x.Vorbei) ? 100 : 99, 100 * l.Werte.Average(Schritte)),
                     durchlauf = l.Werte.Where(x => !x.Fertig).Select(x => x.Runde).DefaultIfEmpty(l.Runden).Min(),
                     werte = l.Werte.Select(w => new
                     {
                         w.Symbol, w.Name, w.Runde, w.Versuche, w.Verbessert, w.Fehler, w.Fertig, w.Weg, w.Anfang, tief = w.Pruefung?.V.Tief ?? w.Beste?.V.Tief,
-                        vorher = w.Beste?.Diff, ertrag = w.Pruefung?.Pruef, halten = w.Pruefung?.Halten, handel = w.Pruefung?.Handel,
-                        ki = w.Ki.Pruefung is { } kp ? new { ertrag = kp.Pruef, halten = kp.Halten, handel = kp.Handel, art = kp.V.Ki } : null, kiFehler = w.Ki.Fehler,
+                        vorher = w.Beste?.Diff, ertrag = w.Pruefung?.Pruef, halten = w.Pruefung?.Halten, handel = w.Pruefung?.Handel, einzeln = w.Pruefung?.Einzeln, fair = w.Pruefung?.Fair, imMarkt = w.Pruefung?.ImMarkt,
+                        vier = w.Pruefung?.Vier is { } m4 ? new { ertrag = m4.Pruef, halten = m4.Halten, handel = m4.Handel, fair = m4.Fair } : null,
+                        ki = w.Ki.Pruefung is { } kp ? new { ertrag = kp.Pruef, halten = kp.Halten, handel = kp.Handel, fair = kp.Fair, art = kp.V.Ki } : null, kiFehler = w.Ki.Fehler,
                     }).ToArray(),
                 },
             };
@@ -279,7 +313,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             w = l.Werte.FirstOrDefault(x => x.Symbol == T(d, "symbol", "")) ?? throw new BoersenFehler("Diese Aktie ist nicht in diesem Massentest");
             p = w.Pruefung ?? throw new BoersenFehler("Diese Aktie ist noch nicht geprüft");
         }
-        var r = await RufenAsync(l, w, p.V, true, true, -1, $"massentest|einzeln|{nutzer}|{w.Symbol}", ende);
+        var r = await RufenAsync(l, w, p.V, 0, true, -1, $"massentest|einzeln|{nutzer}|{w.Symbol}", ende);
         if (!fonds) return new { diagramm = r["diagramm"], grundstock = r["grundstock"], pruef = (double)r["pruef"]!, w.Name, w.Symbol };
         if (r["fonds"] is not JsonObject regeln) throw new BoersenFehler("Zu diesem Ergebnis gibt es keine Regeln");
         return Z(d, "nurRegeln", 0) > 0 ? new { fonds = regeln, ersetzt = false } : await spiel.FondsAsync(nutzer, regeln);
@@ -314,7 +348,13 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     /// <summary>Nur unter _schloss.</summary>
     private void Los(Lauf l)
     {
-        foreach (var w in l.Werte) { w.Prueft = w.Ki.Prueft = false; foreach (var v in w.Offen.Concat(w.Ki.Offen)) v.Laeuft = false; }
+        foreach (var w in l.Werte)
+        {
+            foreach (var v in w.Offen.Concat(w.Ki.Offen)) v.Laeuft = false;
+            w.Plan?.Laeuft.Clear(); w.Ki.Plan?.Laeuft.Clear();
+            // Ein Lauf von vor dem Umbau, der gerade bei der Prüfung war: Ohne Plan stünde diese Aktie für immer.
+            if (w is { Fertig: false, Plan: null, Beste: not null, Offen.Count: 0 }) w.Plan = PlanFuer(l, w.Beste.V);
+        }
         _aktiv = l;
         Sichern(l);
         var stopp = _stopp = CancellationTokenSource.CreateLinkedTokenSource(_ende);
@@ -340,7 +380,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         {
             ende.ThrowIfCancellationRequested();
             if (_warteBis > DateTimeOffset.UtcNow) { await Task.Delay(1000, ende); continue; }
-            Wert? w; Versuch? v = null; var ki = false;
+            Wert? w; Versuch? v = null; var ki = false; var teil = -1; Pruefplan? plan = null;
             lock (_schloss)
             {
                 if (l.Werte.All(x => x.Vorbei)) return;
@@ -349,22 +389,25 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
                 w = l.Werte.Where(x => x.Frei).MinBy(x => x.Runde);
                 // Die KI kommt nach allen normalen Rechnungen ihres Durchlaufs und vor dem nächsten.
                 if (l.Werte.Where(x => x.Ki.Frei).MinBy(x => x.Ki.Runde) is { } k && (w is null || k.Ki.Runde < w.Runde)) (w, ki) = (k, true);
-                if (ki) { if (w!.Ki.PruefenNoetig) w.Ki.Prueft = true; else (v = w.Ki.Offen.First(o => !o.Laeuft)).Laeuft = true; }
-                else if (w is { PruefenNoetig: true }) w.Prueft = true;
-                else if (w is not null) (v = w.Offen.First(o => !o.Laeuft)).Laeuft = true;
+                if (w is not null)
+                {
+                    plan = ki ? w.Ki.Plan : w.Plan;
+                    if (plan is not null) plan.Laeuft.Add(teil = plan.Offen.First(x => !plan.Laeuft.Contains(x)));
+                    else (v = (ki ? w.Ki.Offen : w.Offen).First(o => !o.Laeuft)).Laeuft = true;
+                }
             }
             if (w is null) { await Task.Delay(500, ende); continue; }   // die letzten Rechnungen dieses Durchlaufs laufen noch
-            var was = v ?? (ki ? w.Ki.Beste! : w.Beste!).V;
+            var was = v ?? plan!.V;
             var tief = was.Tief;
             var balken = $"massentest|{nummer:00}";
-            _laufend[balken] = new(w.Symbol, w.Name, ki ? v is null ? "Prüfung mit KI" : "Versuch mit KI" : v is null ? "Prüfung" : w.Runde == 0 ? tief ? "Tiefentraining" : "Kauftraining" : $"Verbesserung {w.Runde}", balken, Jetzt);
+            _laufend[balken] = new(w.Symbol, w.Name, (v is null && teil == l.Teile ? "Prüfung über 4 Monate" : v is null && l.Teile > 1 ? $"Prüfung {teil + 1} von {l.Teile}" : v is null ? "Prüfung" : ki ? "Versuch" : "") is { Length: > 0 } text ? text + (ki ? " mit KI" : "") : w.Runde == 0 ? tief ? "Tiefentraining" : "Kauftraining" : $"Verbesserung {w.Runde}", balken, Jetzt);
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             Ergebnis? e = null; string? fehler = null; var nochmal = false;
             try
             {
                 var platz = tief ? BoersenTief.MarathonPlaetze.Length - 1 - nummer : nummer;
-                var r = await RufenAsync(l, w, was, v is null, false, platz, balken, ende);
-                e = new(was, (double)r["pruef"]!, (double)r["halten"]!, (int)r["handel"]!);
+                var r = await RufenAsync(l, w, was, teil, false, platz, balken, ende);
+                e = Lesen(was, r, v is not null);
                 if (w.Name == w.Symbol && (string?)r["name"] is { Length: > 0 } name) w.Name = name;
             }
             catch (OperationCanceledException) { throw; }
@@ -375,20 +418,51 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
                 // Bremst der Kursdienst, warten alle kurz. Ist das Rechenprogramm selbst abgestürzt, hilft ein zweiter Start.
                 var bremst = fehler.Contains("Kursdienst");
                 if (bremst) _warteBis = DateTimeOffset.UtcNow.AddSeconds(60);
-                var pannen = v is not null ? ++v.Pannen : ki ? ++w.Ki.PruefPannen : ++w.PruefPannen;
-                nochmal = bremst ? pannen < 6 : fehler.Contains("abgebrochen") && pannen < 3;
+                var pannen = v is not null ? ++v.Pannen : ++plan!.Pannen;
+                nochmal = bremst ? pannen < 6 + l.Teile : fehler.Contains("abgebrochen") && pannen < 3;
             }
             finally { _laufend.TryRemove(balken, out _); }
             lock (_schloss)
             {
                 l.Rechenzeit += uhr.Elapsed.TotalSeconds;
-                if (nochmal) { if (v is not null) v.Laeuft = false; else if (ki) w.Ki.Prueft = false; else w.Prueft = false; }
-                else if (ki) { KiFertig(w.Ki, v, e, fehler); if (w.Ki is { Leer: true, Nachholen: true }) KiRunde(l, w); }
-                else if (v is null) { (w.Prueft, w.PruefenNoetig, w.PruefPannen) = (false, false, 0); if (e is not null) w.Pruefung = e; w.Fehler = fehler; RundeZuEnde(l, w); }
+                if (nochmal) { if (v is not null) v.Laeuft = false; else plan!.Laeuft.Remove(teil); }
+                else if (v is null && !TeilFertig(plan!, teil, e)) { /* die anderen Zeiträume rechnen noch */ }
+                else if (ki) { KiFertig(l, w.Ki, v, v is null ? Zusammen(l, plan!) : e, fehler); if (w.Ki is { Leer: true, Nachholen: true }) KiRunde(l, w); }
+                else if (v is null) { w.Plan = null; if (Zusammen(l, plan!) is { } z) (w.Pruefung, w.Fehler) = (z, null); else w.Fehler = fehler; RundeZuEnde(l, w); }
                 else VersuchFertig(l, w, v, e, fehler);
                 Sichern(l);
             }
         }
+    }
+
+    /// <summary>Die Nummer nach dem letzten Zeitraum (= Teile) steht für die vier Monate. Die KI rechnet sie nicht mit.</summary>
+    private static Pruefplan PlanFuer(Lauf l, Versuch v) => new() { V = v, Offen = [.. Enumerable.Range(0, l.Teile + (l.MitVier && v.Ki is null ? 1 : 0))] };
+
+    /// <summary>true, wenn damit alle Zeiträume dieser Prüfung durch sind.</summary>
+    private static bool TeilFertig(Pruefplan p, int teil, Ergebnis? e)
+    {
+        p.Laeuft.Remove(teil); p.Offen.Remove(teil);
+        if (e is not null) p.Fertig[teil] = e;
+        return p.Offen.Count == 0;
+    }
+
+    /// <summary>Der Durchschnitt über alle Zeiträume. Fiel einer aus, zählen die übrigen.</summary>
+    private static Ergebnis? Zusammen(Lauf l, Pruefplan p)
+    {
+        var vier = p.Fertig.GetValueOrDefault(l.Teile);
+        if (p.Fertig.Count == (vier is null ? 0 : 1)) return null;
+        var z = p.Fertig.Where(x => x.Key < l.Teile).OrderBy(x => x.Key).Select(x => x.Value).ToArray();
+        return new(p.V, z.Average(x => x.Pruef), z.Average(x => x.Halten), z.Sum(x => x.Handel))
+        { Einzeln = [.. z.Select(x => x.Diff)], Fair = z.Average(x => x.Fair), ImMarkt = z.Average(x => x.ImMarkt), Vier = vier };
+    }
+
+    private static Ergebnis Lesen(Versuch v, JsonNode r, bool versuch)
+    {
+        var (pruef, halten, stock) = ((double)r["pruef"]!, (double)r["halten"]!, v.Grundstock / 100);
+        var teile = r["teile"]!.AsArray().Select(x => (Lerner: (double)x![0]!, Halten: (double)x[1]!, Anteil: (double)x[2]!)).ToArray();
+        double? markt = teile.Length == 0 ? null : stock + (1 - stock) * teile.Average(x => x.Anteil);
+        // Der Grundstock ist selbst Halten, deshalb zählt vom Abstand nur der Teil des Lerners.
+        return new(v, pruef, halten, (int)r["handel"]!) { Einzeln = versuch ? [.. teile.Select(x => (1 - stock) * (x.Lerner - x.Halten))] : null, ImMarkt = markt, Fair = (double?)r["fair"] };
     }
 
     private static void VersuchFertig(Lauf l, Wert w, Versuch v, Ergebnis? e, string? fehler)
@@ -399,21 +473,22 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         {
             if (w.Runde > 0) w.Verbessert++;
             w.Beste = e;
-            w.PruefenNoetig = false;
+            w.OhneNeues = -1;   // RundeZuEnde zählt gleich eins dazu
         }
         if (w.Offen.Count > 0) return;
         if (w.Beste is null) { (w.Fehler, w.Fertig) = (fehler ?? "Kein Ergebnis", true); return; }
         if (w.Runde == 0) w.Anfang = w.Beste.Diff;
         // Dieselbe Einstellung ergäbe auf denselben Tagen dieselbe Zahl: dann gilt die letzte Prüfung weiter.
-        if (w.Pruefung is null || !ReferenceEquals(w.Pruefung.V, w.Beste.V) && JsonSerializer.Serialize(w.Pruefung.V) != JsonSerializer.Serialize(w.Beste.V)) w.PruefenNoetig = true;
+        if (w.Pruefung is null || !ReferenceEquals(w.Pruefung.V, w.Beste.V) && JsonSerializer.Serialize(w.Pruefung.V) != JsonSerializer.Serialize(w.Beste.V)) w.Plan = PlanFuer(l, w.Beste.V);
         else RundeZuEnde(l, w);
     }
 
     private static void RundeZuEnde(Lauf l, Wert w)
     {
         w.Weg.Add(w.Pruefung?.Diff);
-        if (l.MitKi && w.Beste is not null && (w.Runde % 2 == 0 || w.Runde >= l.Runden)) KiRunde(l, w);
-        if (w.Runde >= l.Runden) w.Fertig = true; else NaechsteRunde(l, w);
+        if (l.MitKi && w.Beste is not null && (w.Runde % 2 == 0 || w.Runde >= l.Runden || l.Geduld > 0 && w.OhneNeues + 1 >= l.Geduld)) KiRunde(l, w);
+        w.OhneNeues++;
+        if (w.Runde >= l.Runden || l.Geduld > 0 && w.OhneNeues >= l.Geduld) w.Fertig = true; else NaechsteRunde(l, w);
     }
 
     /// <summary>Die KI bekommt die gerade beste Einstellung: zuerst mit ihrer bisher besten Kombination, dann mit den nächsten der Reihe.</summary>
@@ -432,18 +507,18 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         k.Offen = [.. k.Offen.DistinctBy(x => x.Ki)];
     }
 
-    private static void KiFertig(KiTeil k, Versuch? v, Ergebnis? e, string? fehler)
+    private static void KiFertig(Lauf l, KiTeil k, Versuch? v, Ergebnis? e, string? fehler)
     {
         if (v is null)
         {
-            (k.Prueft, k.PruefenNoetig, k.PruefPannen) = (false, false, 0);
+            k.Plan = null;
             if (e is not null) k.Pruefung = e;
             return;
         }
         k.Offen.Remove(v);
         if (e is not null && (k.Beste is null || e.Diff > k.Beste.Diff + Vorsprung)) k.Beste = e;
         if (fehler?.Contains("kennt diese Aktie nicht") == true) { k.Fehler = fehler; k.Offen.RemoveAll(x => !x.Laeuft); }
-        if (k.Offen.Count == 0 && k.Beste is not null && (k.Pruefung is null || JsonSerializer.Serialize(k.Pruefung.V) != JsonSerializer.Serialize(k.Beste.V))) k.PruefenNoetig = true;
+        if (k.Offen.Count == 0 && k.Beste is not null && (k.Pruefung is null || JsonSerializer.Serialize(k.Pruefung.V) != JsonSerializer.Serialize(k.Beste.V))) k.Plan = PlanFuer(l, k.Beste.V);
     }
 
     /// <summary>Neue Versuche rund um die beste Einstellung: ein bis zwei Stellschrauben anders, dazu immer ein anderes Suchgebiet (Seed).</summary>
@@ -451,17 +526,17 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     {
         w.Runde++;
         var b = w.Beste!.V;
-        var wuerfel = new Random(HashCode.Combine(l.Seed, w.Runde, l.Werte.IndexOf(w)));
+        var wuerfel = new Random(unchecked((l.Seed * 397 + w.Runde) * 397 + l.Werte.IndexOf(w)));   // nicht HashCode.Combine, das ist nach jedem Neustart anders
         T Aus<T>(params T[] x) => x[wuerfel.Next(x.Length)];
         w.Offen = [.. Enumerable.Range(0, l.JeRunde).Select(i =>
         {
             var v = new Versuch { Tief = b.Tief, Weite = b.Weite, Quote = b.Quote, Grundstock = b.Grundstock, Seed = wuerfel.Next(1, 900_000) };
-            if (i == 0) v.Weite = Aus(0.6, 0.35);                    // das feinere Raster war im Marathon die nützlichste Änderung
+            if (i == 0) v.Weite = b.Weite == 1 ? 0.6 : 1;            // jedes Mal ein anderes Raster; 0,35 war an 154 Marathon-Aktien 4,8 Punkte (±3,7) schlechter als 1
             else if (i == 1) v.Tief = !b.Tief;                       // der andere Trainer bekommt in jedem Durchlauf eine Gelegenheit
             else for (var n = wuerfel.Next(1, 3); n > 0; n--)
                 switch (wuerfel.Next(3))
                 {
-                    case 0: v.Weite = Aus(1, 0.8, 0.6, 0.45, 0.35); break;
+                    case 0: v.Weite = Aus(1, 0.8, 0.6); break;
                     case 1: v.Quote = Aus(2.5, 5, 10, 15, 0); break;
                     default: v.Grundstock = Aus(0.0, 25, 50, 75); break;
                 }
@@ -469,12 +544,17 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         })];
     }
 
-    private async Task<JsonNode> RufenAsync(Lauf l, Wert w, Versuch v, bool pruefung, bool voll, int platz, string balken, CancellationToken ende)
+    /// <summary><paramref name="teil"/>: welcher Prüfzeitraum (0 = der neueste), −1 = ein Versuch, der vor allen Prüfzeiträumen endet.</summary>
+    private async Task<JsonNode> RufenAsync(Lauf l, Wert w, Versuch v, int teil, bool voll, int platz, string balken, CancellationToken ende)
     {
         // Die Prüfung lernt aus gleich vielen Jahren und bekommt die Prüftage obendrauf.
-        var d = BoersenMarathon.Frage(w.Symbol, l.Takt, pruefung ? l.Jahre + l.Tage / 365.0 : l.Jahre, v.Quote, v.Grundstock, v.Seed);
-        (d["rasterWeite"], d["runden"], d["bisTs"], d["voll"]) = (v.Weite, 40.0, pruefung ? l.Bis : l.Bis - l.Tage * 86400L, voll);
-        if (pruefung) d["pruefTage"] = l.Tage;
+        // Die vier Monate laufen im 4-Stunden-Takt, und dafür reichen die Kurse nur zum Lernen aus anderthalb Jahren.
+        var (pruefung, vier) = (teil >= 0, teil == l.Teile);
+        var (takt, jahre, tage) = vier ? (VierTakt, 1.5, VierTage) : (l.Takt, l.Jahre, l.Tage);
+        var d = BoersenMarathon.Frage(w.Symbol, takt, pruefung ? jahre + tage / 365.0 : jahre, v.Quote, v.Grundstock, v.Seed);
+        (d["rasterWeite"], d["runden"], d["bisTs"], d["voll"]) = (v.Weite, 40.0, l.Bis - (vier ? 0 : pruefung ? teil * l.Tage : l.PruefTage) * 86400L, voll);
+        d["teile"] = pruefung ? 1 : 6;
+        if (pruefung) d["pruefTage"] = tage;
         if (v.Ki?.Split('-') is [var wissen, var bremse]) d["ki"] = new JsonObject { ["wissen"] = wissen == "1", ["bremse"] = bremse };
         return await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(l.Nutzer), d, KursOrdner, v.Tief, platz, balken, ende, "massentest");
     }

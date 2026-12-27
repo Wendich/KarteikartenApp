@@ -49,7 +49,9 @@ public sealed partial class BoersenSpiel
         string Takt,
         string TaktName,
         double Sekunden,
-        string? Fehler);
+        string? Fehler,
+        /// <summary>Abstand zu „genauso viel Geld im Markt, aber einfach gehalten“, in Punkten.</summary>
+        double? Fair = null);
 
     private sealed class ReihenStand
     {
@@ -291,7 +293,8 @@ public sealed partial class BoersenSpiel
             Takt: t["takt"]?.GetValue<string>() ?? "",
             TaktName: t["taktName"]?.GetValue<string>() ?? "",
             Sekunden: Math.Round(sekunden, 1),
-            Fehler: null);
+            Fehler: null,
+            Fair: p?["gleichViel"] is { } gleich ? pruef - gleich.GetValue<double>() : null);
     }
 
     /// <summary>Der Stand einer Reihe – von der Oberfläche alle paar Sekunden abgeholt.</summary>
