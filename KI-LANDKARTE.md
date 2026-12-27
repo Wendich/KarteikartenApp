@@ -1169,6 +1169,8 @@ deployen, dann mergen.
   Grundstock, Nachversuche und CPUs. „Pause“ (Können `marathonpause`) bricht die laufenden Programme ab, merkt sich Restzeit und angefangene
   Aktien (`OffenKauf`/`OffenTief`); „Fortsetzen“ nimmt geänderte Einstellungen an. Rechenlänge „beides“ (Vorgabe) rechnet jede Aktie kurz (40 Runden)
   und mit demselben Seed lang (Kauf 800, Tief 3000 wie von Hand; Zeilen `lang`). Die Seite zeigt eine Zeile je Aktie, weitere Versuche aufklappbar:
+  „Versuche je Aktie“ (1 bis 10, Zeilen `wieder`) rechnet jede Aktie mit weiteren Seeds. Vorn steht im Verlauf der beste Versuch nach dem
+  Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten, eine eigene Tabelle zeigt, ob Auswählen nach dem Lernteil hilft.
   Einzeln aufgelistet sahen die fünf Zeilen nach einem Minus wie gute und schlechte „Phasen“ aus. Liegt das Training nicht vor dem Halten, folgen feinere Raster (0,6 und
   0,35) und je eine Kontrolle mit anderem Seed; beide stehen getrennt von der Gesamtzahl.
 - **Verlauf und Warteschlange** im Browser: höchstens 1000 bzw. 50 Einträge; fertige machen in der Schlange von selbst Platz.

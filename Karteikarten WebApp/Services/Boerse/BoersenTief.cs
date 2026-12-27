@@ -162,6 +162,7 @@ internal static class BoersenTief
             return z.Unterschied;
         }
         var erster = await Rechnen("normal", 1, seed, kurz);
+        for (var i = 1; i < (d["versuche"]?.GetValue<int>() ?? 1); i++) await Rechnen("wieder", 1, seed + 10_000 * i, kurz);
         // Bei jeder Aktie, nicht nur nach einem Minus: Sonst wäre es kein fairer Vergleich mit dem kurzen Lauf.
         if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
         if (erster > 0 || !d["nachversuche"]!.GetValue<bool>()) return aus;

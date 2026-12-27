@@ -8,7 +8,7 @@
   const uhrzeit = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   let st = null, uhr = null, offen = false, holt = false, ordnung = 'neu', bereich = 'lauf', indizes = [];
   const auf_ = new Set();   // aufgeklappte Aktien im Verlauf
-  const wahl = { stunden: '5', liste: 'alle', staerke: '2-2', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1' };
+  const wahl = { stunden: '5', liste: 'alle', staerke: '2-2', grundstock: '50', takt: 'wechsel', jahre: '0', laenge: 'beides', quote: '5', nachversuche: '1', versuche: '3' };
   try { Object.assign(wahl, JSON.parse(localStorage.getItem('bh-marathon') || '{}')); } catch { /* Vorgaben */ }
 
   function tacho() {
@@ -29,6 +29,7 @@
         ${feld('liste', 'Aktien', [['alle', 'Alle Indizes gemischt'], ...indizes.map(i => [i.id, `${i.name} – ${i.anzahl}`])])}
         ${feld('takt', 'Takt', [['wechsel', '12 Stunden und 1 Tag im Wechsel'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag'], ['2d', '2 Tage'], ['1wk', '1 Woche']])}
         ${feld('jahre', 'Zeitspanne', [['0', 'Passend zum Takt'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre'], ['5', '5 Jahre'], ['10', '10 Jahre']])}
+        ${feld('versuche', 'Versuche je Aktie', [['1', '1 Versuch'], ['3', '3 Versuche'], ['5', '5 Versuche'], ['10', '10 Versuche']])}
         ${feld('laenge', 'Rechenlänge', [['beides', 'Kurz und lang vergleichen'], ['kurz', 'Nur kurz (viele Aktien)'], ['lang', 'Nur lang (wenige Aktien)']])}
         ${feld('quote', 'Wie oft handeln', [['5', 'Selten (bis 5 je 100 Takte)'], ['15', 'Mittel (bis 15)'], ['0', 'Egal']])}
         ${feld('grundstock', 'Grundstock halten', [['0', 'aus'], ['50', '50 %'], ['75', '75 %']])}
@@ -48,7 +49,7 @@
         <div class="card"><div class="l">Trainings gerechnet</div><div class="v">${nf(0).format(st.laeufe)}</div></div>
         <div class="card"><div class="l">Auslastung des Servers</div><div class="v">${nf(0).format(st.last)} %</div></div>
         <div class="card"><div class="l">Ende</div><div class="v">${new Date(l.ende * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div><div class="s muted">${esc(l.listenName)}</div></div></div>
-      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · rechnet ${LAENGE[l.laenge] || ''}
+      <p class="muted" style="text-align:center">${l.arten.map(x => `${esc(x.takt)} über ${nf(0, 1).format(x.jahre)} Jahre`).join(' und ')} · ${l.versuche > 1 ? `${l.versuche} Versuche je Aktie` : '1 Versuch je Aktie'} · rechnet ${LAENGE[l.laenge] || ''}
         · Handel ${l.quote > 0 ? `bis ${nf(0).format(l.quote)} je 100 Takte` : 'ohne Grenze'} · Grundstock ${l.grundstock > 0 ? `${nf(0).format(l.grundstock)} %` : 'aus'}</p>
       ${st.warten > 0 ? `<p class="muted">Der Kursdienst bremst. Bis dahin rechnet der Marathon mit den Kursen, die schon da sind.</p>` : ''}
       <div class="ma-laufend">${st.laufend.map(x => `<div><b>${esc(x.name || x.symbol)}</b>
@@ -73,13 +74,25 @@
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.training - x.halten)}"><b>${proz(x.training - x.halten)}</b></td>
           <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td></tr>`).join('')}</table></div>
-      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und Nachversuche stehen darunter getrennt.</small></div>${langesRechnen()}${nachversuche()}`;
+      <small class="hint">Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und Nachversuche stehen darunter getrennt.</small></div>${mehrfach()}${langesRechnen()}${nachversuche()}`;
   }
 
   function bereichWahl() {
     if (!st.lauf || !st.gesamt) return '';
     const k = (id, t) => `<button type="button" class="btn ghost small${bereich === id ? ' gewaehlt' : ''}" data-ma-bereich="${id}">${t}</button>`;
     return `<div class="btns" style="margin:0 0 10px">${k('lauf', 'Nur dieser Marathon')}${k('alle', 'Alle bisherigen')}</div>`;
+  }
+
+  function mehrfach() {
+    const m = st.mehrfach;
+    if (!m) return '';
+    const z = (name, x, text) => `<tr><td><b>${name}</b><br><span class="muted">${text}</span></td><td class="r ${klasse(x)}"><b>${proz(x)}</b></td></tr>`;
+    return `<div class="panel"><div class="panel-head"><h2>Hilft es, den besten Versuch zu nehmen?</h2><span class="muted">${nf(0).format(m.zahl)} Aktien, im Schnitt ${nf(0, 1).format(m.versuche)} Versuche</span></div>
+      <div class="table-wrap"><table class="tbl"><tr><th>Welcher Versuch zählt</th><th class="r">Abstand zum Halten</th></tr>
+        ${z('Der erste', m.erster, 'ohne Auswahl')}
+        ${z('Der beste im Lernteil', m.lernteil, 'so könntest du wirklich auswählen, denn der Lernteil ist vorher bekannt')}
+        ${z('Der beste im Prüfteil', m.bester, 'steht so im Verlauf, lässt sich aber erst hinterher wissen')}</table></div>
+      <small class="hint">Liegt nur die letzte Zeile vorn, war es Glück.</small></div>`;
   }
 
   function langesRechnen() {
@@ -101,7 +114,7 @@
   }
 
   const TAKT = { '4 Stunden': '4h', '12 Stunden': '12h', '1 Tag': '1d', '2 Tage': '2d', '1 Woche': '1wk' };
-  const ART = { normal: '', lang: ' · lang', kontrolle: ' · Kontrolle' };
+  const ART = { normal: '', wieder: ' · anderer Seed', lang: ' · lang', kontrolle: ' · Kontrolle' };
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? '' : dt(z.ts)}</td>
       <td>${unter ? `<span class="muted">↳ ${z.versuch === 'normal' ? 'erster Versuch' : 'weiterer Versuch'}</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
@@ -141,14 +154,14 @@
     const tun = (id, was) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await was(); } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); } await holen(); }; };
     const auswahl = () => {
       const [kauf, tief] = wahl.staerke.split('-').map(Number);
-      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, nachversuche: +wahl.nachversuche };
+      return { stunden: +wahl.stunden, liste: wahl.liste, kauf, tief, grundstock: +wahl.grundstock, takt: wahl.takt, jahre: +wahl.jahre, laenge: wahl.laenge, quote: +wahl.quote, nachversuche: +wahl.nachversuche, versuche: +wahl.versuche };
     };
     tun('maStart', () => { bereich = 'lauf'; return api.post('/api/marathon/starten', auswahl()); });
     tun('maPause', async () => {
       await api.post('/api/marathon/pausieren', {});
       // Die Felder zeigen, womit er gerade lief, nicht eine alte Auswahl aus diesem Browser.
       const l = st.lauf;
-      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), nachversuche: l.nachversuche ? '1' : '0', staerke: `${l.kauf}-${l.tief}` });
+      Object.assign(wahl, { liste: l.liste, takt: l.takt, jahre: String(l.jahre), laenge: l.laenge, quote: String(l.quote), grundstock: String(l.grundstock), nachversuche: l.nachversuche ? '1' : '0', versuche: String(l.versuche || 1), staerke: `${l.kauf}-${l.tief}` });
     });
     tun('maWeiter', () => api.post('/api/marathon/fortsetzen', auswahl()));
     tun('maStopp', async () => { if (await fragen('Den Marathon abbrechen? Die Ergebnisse bleiben erhalten.')) await api.post('/api/marathon/stoppen', {}); });

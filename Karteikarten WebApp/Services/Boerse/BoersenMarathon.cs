@@ -24,6 +24,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
     public sealed record Zeile(long Ts, string Symbol, string Name, bool Tief, string TaktName, double Jahre, double Pruef, double Halten,
         double Lern, int Handel, double Gebuehr, double PWert, double Sekunden, int Seed, string? Fehler,
         // normal, fein (feineres Raster) oder kontrolle (normales Raster, anderer Seed); die letzten beiden nur, wenn „normal“ das Halten nicht schlug
+        // „wieder“ ist die Mehrfachprüfung: gleiche Einstellungen, anderer Seed, bei jeder Aktie
         // „lang“ rechnet dieselbe Aktie mit demselben Seed noch einmal, nur mit viel mehr Runden
         string Versuch = "normal", double Weite = 1, double Erster = 0);
 
@@ -49,6 +50,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         public string Laenge { get; set; } = "beides";
         public double Quote { get; set; } = 5;
         public bool Nachversuche { get; set; } = true;
+        /// <summary>So oft wird jede Aktie gerechnet, jedes Mal mit anderem Seed.</summary>
+        public int Versuche { get; set; } = 1;
         /// <summary>Angehalten mit dem Knopf „Pause“; Rest = Sekunden, die dann noch übrig waren.</summary>
         public bool Pausiert { get; set; }
         public long Rest { get; set; }
@@ -123,6 +126,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         l.Jahre = Z(d, "jahre", l.Jahre) is > 0 and var j ? Math.Clamp(j, 0.5, 10) : 0;
         l.Grundstock = Math.Clamp(Z(d, "grundstock", l.Grundstock), 0, 90);
         l.Quote = Math.Clamp(Z(d, "quote", l.Quote), 0, 100);
+        l.Versuche = (int)Math.Clamp(Z(d, "versuche", l.Versuche), 1, 10);
         l.Nachversuche = Z(d, "nachversuche", l.Nachversuche ? 1 : 0) > 0;
     }
 
@@ -234,13 +238,15 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
                 besser = 100.0 * plus.Count(y => y > 0.05) / z.Length, schlechter = 100.0 * plus.Count(y => y < -0.05) / z.Length,
             };
         }
+        // Mehrfachprüfung: Was bringt es, den besten Versuch zu nehmen? Nach dem Lernteil gewählt ist ehrlich, nach dem Prüfteil nur im Nachhinein möglich.
+        var mehrfach = bloecke.Select(x => x.Where(y => y.Fehler is null && y.Versuch is "normal" or "wieder").ToArray()).Where(x => x.Length > 1).ToArray();
         var langZeilen = ganz.Where(x => x.Versuch == "lang").ToArray();
         return new
         {
             jetzt = Jetzt,
             fremd = lauf is { Aktiv: true } && meiner is null,
             lauf = meiner is null ? null : new { meiner.Aktiv, meiner.Beginn, meiner.Ende, meiner.ListenName, meiner.Kauf, meiner.Tief, meiner.Grundstock,
-                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Nachversuche,
+                meiner.Pausiert, meiner.Rest, meiner.Liste, meiner.Takt, meiner.Jahre, meiner.Laenge, meiner.Quote, meiner.Nachversuche, meiner.Versuche,
                 arten = Arten(meiner).Select(x => new { takt = BoersenTakt.Lesen(x.Takt).Name, x.Jahre }) },
             tempo, last = _last, fertig = aktuell.Length, laeufe = meiner is null ? 0 : ganz.Count(x => x.Ts >= meiner.Beginn),
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
@@ -249,6 +255,12 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
             gesamt, zahl = bloecke.Count, fehler = alle.Length - ganz.Length,
             // Feineres Raster gegen Kontrolle, beide an denselben Aktien, bei denen der erste Versuch hinter dem Halten lag
             lang = new[] { Lang("Kauftraining", langZeilen.Where(x => !x.Tief)), Lang("Tiefentraining", langZeilen.Where(x => x.Tief)) }.Where(x => x is not null),
+            mehrfach = mehrfach.Length == 0 ? null : new
+            {
+                zahl = mehrfach.Length, versuche = mehrfach.Average(x => x.Length), erster = mehrfach.Average(x => Abstand(x[0])),
+                lernteil = mehrfach.Average(x => Abstand(x.MaxBy(y => y.Lern)!)), bester = mehrfach.Average(x => x.Max(Abstand)),
+                schnitt = mehrfach.Average(x => x.Average(Abstand)),
+            },
             nach = ganz.Where(x => x.Versuch is "fein" or "kontrolle").GroupBy(x => (x.Versuch, x.Weite)).OrderByDescending(x => x.Key.Weite).ThenBy(x => x.Key.Versuch, StringComparer.Ordinal).Select(x => new
             {
                 versuch = x.Key.Versuch, weite = x.Key.Weite, zahl = x.Count(), erster = x.Average(y => y.Erster),
@@ -345,7 +357,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, IConfiguration konfigura
         {
             ["symbol"] = symbol, ["takt"] = takt, ["takte"] = false, ["jahre"] = jahre, ["start"] = 10000.0, ["einsatz"] = 10000.0, ["stufen"] = 4.0,
             ["rasterWeite"] = 1.0, ["verkaufSuchen"] = true, ["kursStufen"] = "auto", ["quoteVon"] = 0.0, ["quoteBis"] = lauf.Quote,
-            ["laenge"] = lauf.Laenge, ["nachversuche"] = lauf.Nachversuche, ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["grundstock"] = lauf.Grundstock,
+            ["laenge"] = lauf.Laenge, ["nachversuche"] = lauf.Nachversuche, ["versuche"] = lauf.Versuche, ["seed"] = seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["grundstock"] = lauf.Grundstock,
         };
         for (var versuch = 0; ; versuch++)
         {
