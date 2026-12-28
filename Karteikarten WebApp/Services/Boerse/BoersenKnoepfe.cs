@@ -51,6 +51,7 @@ public static class BoersenKnoepfe
         Aktie suchen {Kaufsätze} | Wählt die eine Aktie, für die gesucht wird. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit bisherigen Aktien und deinen größten Werten, Klick wechselt dorthin.
         1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
+        Alle deine Werte {Kaufsätze} | Der beste Satz jedes Profils bei jedem Depotwert, mit Schnitt. Klick auf eine Zeile wechselt zu dieser Aktie.
         Beste Kaufsätze | Klick auf eine Zeile zeigt diesen Satz mit seinen Käufen im Kursbild.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
