@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-/// <summary>Eine Bedingung eines Kaufsatzes. Die Stärke ist ein Vielfaches der üblichen Bewegung der Aktie, bei „ruhig“ und „unruhig“ der üblichen Schwankung.</summary>
+/// <summary>Eine Bedingung eines Kaufsatzes. Die Stärke ist ein Vielfaches der üblichen Bewegung der Aktie, bei „ruhig“ und „unruhig“ der üblichen Schwankung.
+/// Bei „wochentag“ (1 = Montag), „monat“ (Drittel), „serieab“ und „serieauf“ (Tage in Folge) ist sie die Zahl selbst, und „Tage“ zählt nicht.</summary>
 public sealed record SuchBedingung(string Art, double Staerke, int Tage);
 
 /// <summary>Ein Kaufsatz der Dauersuche: ein bis drei Bedingungen, die alle zutreffen müssen, der Kaufbetrag und die Pause danach. Verkauft wird nie.
@@ -14,49 +15,62 @@ public sealed record SuchSatz(SuchBedingung[] Wenn, double Teil, double Pause)
     [JsonIgnore] public string Mischung => string.Join('+', Wenn.Select(b => b.Art).Order());
 }
 
-/// <summary>Ein Profil der Dauersuche: welche Bedingungen es mischen darf und wonach es den besten Satz aussucht.</summary>
-internal sealed record SuchProfil(string Name, string Info, string[] Arten, double TeilVon, double TeilBis, double MinImMarkt, bool Vorsicht)
+/// <summary>Ein Profil der Dauersuche: welche Bedingungen es mischen darf und wonach es den besten Satz aussucht. Mindestens eine Bedingung muss aus dem Kern sein,
+/// sonst kaufte „Rücksetzer“ auch an Tagen, an denen gar nichts gefallen ist.</summary>
+internal sealed record SuchProfil(string Name, string Info, string[] Kern, string[] Dazu, double TeilVon, double TeilBis, double MinImMarkt, bool Vorsicht)
 {
-    private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "ruhig", "unruhig"];
+    private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "ruhig", "unruhig", "serieab", "serieauf", "wochentag", "monat"];
+    private static readonly string[] Neben = ["ruhig", "unruhig", "wochentag", "monat"];
     public static readonly SuchProfil[] Liste =
     [
-        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, 0.05, 0.2, 0.15, true),
-        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "ruhig", "unruhig"], 0.1, 0.5, 0.2, false),
-        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, 0.1, 0.4, 0.3, false),
-        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "ruhig", "unruhig"], 0.1, 0.5, 0.2, false),
-        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, 0.5, 1, 0.45, false),
+        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, [], 0.05, 0.2, 0.15, true),
+        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab"], Neben, 0.1, 0.5, 0.2, false),
+        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, [], 0.1, 0.4, 0.3, false),
+        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf"], Neben, 0.1, 0.5, 0.2, false),
+        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, [], 0.5, 1, 0.45, false),
     ];
-    private static readonly double[] Pausen = [0, 0.5, 1, 2, 3, 5, 7, 10, 14, 21];
+    private static readonly double[] Pausen = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 17, 21, 30];
+    private readonly string[] _arten = [.. Kern, .. Dazu];
+    public bool Passt(SuchSatz s) => s.Wenn.Any(b => Kern.Contains(b.Art));
 
     public SuchSatz Wuerfeln(Random z)
     {
         var n = z.Next(10) switch { < 3 => 1, < 7 => 2, _ => 3 };
-        return new([.. Enumerable.Range(0, n).Select(_ => Eine(z)).DistinctBy(b => b.Art)], Teil(z), Pausen[z.Next(Pausen.Length)]);
+        return new([.. Enumerable.Range(0, n).Select(i => Eine(z, i == 0 ? Kern : _arten)).DistinctBy(b => b.Art)], Teil(z), Pausen[z.Next(Pausen.Length)]);
     }
 
     /// <summary>Ein Nachbar eines guten Satzes: eine oder zwei Stellen verändert.</summary>
     public SuchSatz Abwandeln(SuchSatz s, Random z)
     {
+        var vorher = s;
         for (var n = z.Next(1, 3); n > 0; n--)
         {
             var i = z.Next(s.Wenn.Length);
             SuchBedingung[] Mit(SuchBedingung b) => [.. s.Wenn.Select((x, j) => j == i ? b : x)];
             s = z.Next(7) switch
             {
-                0 or 1 => s with { Wenn = Mit(s.Wenn[i] with { Staerke = Stufe(s.Wenn[i].Staerke + z.NextDouble() - 0.5) }) },
+                0 or 1 => s with { Wenn = Mit(s.Wenn[i] with { Staerke = Staerke(s.Wenn[i].Art, z, s.Wenn[i].Staerke) }) },
                 2 => s with { Wenn = Mit(s.Wenn[i] with { Tage = SuchMarkt.TageListe[z.Next(SuchMarkt.TageListe.Length)] }) },
                 3 => s with { Teil = Teil(z) },
                 4 => s with { Pause = Pausen[z.Next(Pausen.Length)] },
                 5 when s.Wenn.Length > 1 => s with { Wenn = [.. s.Wenn.Where((_, j) => j != i)] },
-                _ => Eine(z) is var b && s.Wenn.Length < 3 && s.Wenn.All(x => x.Art != b.Art) ? s with { Wenn = [.. s.Wenn, b] } : s,
+                _ => Eine(z, _arten) is var b && s.Wenn.Length < 3 && s.Wenn.All(x => x.Art != b.Art) ? s with { Wenn = [.. s.Wenn, b] } : s,
             };
         }
-        return s;
+        return Passt(s) ? s : vorher;
     }
 
-    private SuchBedingung Eine(Random z) => new(Arten[z.Next(Arten.Length)], Stufe(z.NextDouble() * 3), SuchMarkt.TageListe[z.Next(SuchMarkt.TageListe.Length)]);
+    private static SuchBedingung Eine(Random z, string[] arten) => arten[z.Next(arten.Length)] is var a ? new(a, Staerke(a, z, null), SuchMarkt.TageListe[z.Next(SuchMarkt.TageListe.Length)]) : null!;
+    /// <summary>Eine neue Stärke, oder mit <paramref name="alt"/> eine in deren Nähe.</summary>
+    private static double Staerke(string art, Random z, double? alt) => art switch
+    {
+        "wochentag" => z.Next(1, 8),
+        "monat" => z.Next(1, 4),
+        "serieab" or "serieauf" => z.Next(2, 8),
+        _ => Stufe(alt is { } x ? x + (z.NextDouble() - 0.5) * (z.Next(2) == 0 ? 1 : 0.2) : z.NextDouble() * 3),
+    };
     private double Teil(Random z) => Math.Round(TeilVon + z.NextDouble() * (TeilBis - TeilVon), 2);
-    private static double Stufe(double x) => Math.Clamp(Math.Round(x, 1), 0.1, 4);
+    private static double Stufe(double x) => Math.Clamp(Math.Round(x * 50) / 50, 0.1, 4);
 }
 
 /// <summary>
@@ -71,7 +85,7 @@ internal sealed class SuchMarkt
     public const int LernTage = 3652, Vorlauf = 370;
     /// <summary>Alle sieben Tage beginnt beim Lernen ein neuer Zeitraum.</summary>
     private const int Schritt = 7;
-    public static readonly int[] TageListe = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 90, 120, 200, 365];
+    public static readonly int[] TageListe = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 17, 21, 25, 30, 37, 45, 60, 75, 90, 120, 150, 200, 250, 300, 365];
 
     public Kerze[] K { get; }
     public int FeinAb { get; }
@@ -79,6 +93,8 @@ internal sealed class SuchMarkt
     public (int Von, int Bis)[] Fenster { get; }
     public (int Von, int Bis) Pruefung { get; }
     private readonly double[] _bewegung;
+    /// <summary>Wochentag (1 = Montag), Drittel des Monats und Tage in Folge gefallen (negativ) oder gestiegen, je Kerze.</summary>
+    private readonly int[] _wochentag, _drittel, _serie;
     private readonly int[][] _ab;
     private readonly double[][] _schnitt, _hoch, _tief, _unruhe;
 
@@ -97,6 +113,18 @@ internal sealed class SuchMarkt
             summe[i + 1] = summe[i] + K[i].Close;
             var r = i > 0 ? Math.Log(K[i].Close / K[i - 1].Close) : 0;
             quadrat[i + 1] = quadrat[i] + r * r;
+        }
+        (_wochentag, _drittel, _serie) = (new int[n], new int[n], new int[n]);
+        for (int i = 0, vortag = -1; i < n; i++)
+        {
+            var z = DateTimeOffset.FromUnixTimeSeconds((long)K[i].Ts).UtcDateTime;
+            _wochentag[i] = z.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)z.DayOfWeek;
+            _drittel[i] = z.Day <= 10 ? 1 : z.Day <= 20 ? 2 : 3;
+            // Gezählt werden Tage und nicht Kerzen: Sonst hieße „dreimal gefallen“ früher drei Tage und heute zwölf Stunden. Der laufende Tag zählt mit seinem jetzigen Stand.
+            if (i > 0 && Math.Floor(K[i].Ts / Tag) != Math.Floor(K[i - 1].Ts / Tag)) vortag = i - 1;
+            if (vortag < 0) continue;
+            var (richtung, davor) = (K[i].Close.CompareTo(K[vortag].Close), _serie[vortag]);
+            _serie[i] = richtung == 0 ? 0 : Math.Sign(davor) == richtung ? davor + richtung : richtung;
         }
         var m = TageListe.Length;
         (_ab, _schnitt, _hoch, _tief, _unruhe) = (new int[m][], new double[m][], new double[m][], new double[m][], new double[m][]);
@@ -189,6 +217,10 @@ internal sealed class SuchMarkt
                 case "ausbruch": for (var i = 0; i < n; i++) ja[i] &= K[i].Close >= hoch[i]; break;
                 case "boden": for (var i = 0; i < n; i++) ja[i] &= K[i].Close <= tief[i]; break;
                 case "ruhig": for (var i = 0; i < n; i++) ja[i] &= unruhe[i] <= jahr[i] * ruhe; break;
+                case "wochentag": for (var i = 0; i < n; i++) ja[i] &= _wochentag[i] == (int)b.Staerke; break;
+                case "monat": for (var i = 0; i < n; i++) ja[i] &= _drittel[i] == (int)b.Staerke; break;
+                case "serieab": for (var i = 0; i < n; i++) ja[i] &= _serie[i] <= -(int)b.Staerke; break;
+                case "serieauf": for (var i = 0; i < n; i++) ja[i] &= _serie[i] >= (int)b.Staerke; break;
                 default: for (var i = 0; i < n; i++) ja[i] &= unruhe[i] >= jahr[i] * ruhe; break;
             }
         }
@@ -240,6 +272,10 @@ internal sealed class SuchMarkt
                 "tief" => $"der Kurs mindestens {p} % über seinem tiefsten Stand aus {b.Tage} {(b.Tage == 1 ? "Tag" : "Tagen")} liegt",
                 "ausbruch" => $"der Kurs so hoch steht wie {t} nicht",
                 "boden" => $"der Kurs so tief steht wie {t} nicht",
+                "wochentag" => $"{De.DateTimeFormat.DayNames[(int)b.Staerke % 7]} ist",
+                "monat" => $"der Monat {(b.Staerke == 1 ? "am Anfang (1. bis 10.)" : b.Staerke == 2 ? "in der Mitte (11. bis 20.)" : "am Ende (ab dem 21.)")} steht",
+                "serieab" => $"der Kurs mindestens {b.Staerke:0} Tage in Folge gefallen ist",
+                "serieauf" => $"der Kurs mindestens {b.Staerke:0} Tage in Folge gestiegen ist",
                 "ruhig" => $"die Aktie {t} höchstens {(Ruhe(b) * 100).ToString("0", De)} % so stark schwankte wie üblich",
                 _ => $"die Aktie {t} mindestens {(Ruhe(b) * 100).ToString("0", De)} % so stark schwankte wie üblich",
             };

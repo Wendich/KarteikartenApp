@@ -832,6 +832,7 @@ deployen, dann mergen.
 - **Reiter „Live KI Kaufsätze“** (28.12.2026, Können `kaufsuche`, ganz links, ohne Gruppe): `BoersenKaufsuche.cs` (Dienst, `GET /kaufsuche`, `POST /kaufsuche/aktie`), `BoersenKaufsucheSatz.cs` (Sätze, Profile, Rechnung), `kaufsuche.js`.
   Läuft immer und hat auf Wunsch keinen Schalter; unabhängig von „Training & KI“ (keine Rechenplätze, kein `BoersenKaufSatz`). Eine Aktie je Konto, fünf Profile, je Runde (10 s) gleich viele Sätze (`JeRunde`). Sagt keine Kurse voraus.
   Gelernt wird aus 10 Jahren ohne die letzten 61 Tage (jede Woche ein Zeitraum von 61 Tagen mit neuem Startgeld, Note = Abstand zu „gleich viel gehalten“), geprüft an den letzten 61 Tagen im 4-Stunden-Takt.
+  Nach `JeSuche` Sätzen (rund 5 Minuten) fängt jedes Profil ganz von vorn an; der Sieger kommt nach `Fertig`, `Beste` sammelt über alle Suchen. Jeder Satz braucht eine Bedingung aus `Kern` des Profils.
   Stundenkurse reichen nur rund zwei Jahre zurück, davor sind es Tageskerzen. Je Konto eine Datei in `~/.local/share/blueprinthub/kaufsuche` (`Boerse:KaufsucheOrdner`). Dazu der Kreis „Was du besitzt“.
 - Reiterleiste: Gruppen `data-gruppe` oben, ihre Reiter in `[data-teil]` darunter (`index.html`, `app.js` → `reiterZeigen`). Ein neuer Reiter gehört in eine Gruppe.
 - Reiter Krypto / Stufe 1–3 / Tops & Flops: Oberfläche `wwwroot/boerse/spiel/markt.js`; Index-Mitglieder in `indizes.json`

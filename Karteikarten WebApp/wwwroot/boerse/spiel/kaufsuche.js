@@ -18,7 +18,7 @@
       <p class="pg-text" id="ksText"></p>
       <div class="ks-wahl"><label class="field" style="position:relative"><span>Aktie suchen</span><input id="ksSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="ksTreffer" class="ks-treffer"></div></label>
         <div class="chips ks-chips" id="ksChips"></div></div></div>
-      <div id="ksProfile"></div><div id="ksSatz"></div><div id="ksListe"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
+      <div id="ksProfile"></div><div id="ksLauf"></div><div id="ksSatz"></div><div id="ksListe"></div><div id="ksSuchen"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
   function chips() {
     const da = st?.andere || [], weg = new Set(da.map(x => x.symbol));
     const liste = [...da, ...depotEintraege().filter(e => e.wert > 0).sort((a, b) => b.wert - a.wert).map(e => ({ symbol: e.teile[0].symbol, name: e.name })).filter(x => !weg.has(x.symbol))].slice(0, 12);
@@ -50,10 +50,31 @@
         return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === wahl ? 'on' : ''}" aria-pressed="${i === wahl}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}</span>
           ${!b ? '<b>sucht noch</b>' : `${b.pruefen.kaeufe.length ? `<b class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)} Punkte</b><span>Ertrag ${p1(b.pruefen.ertrag)}, Kurs ${p1(b.pruefen.halten)}</span>` : `<b class="muted">kein Kauf</b><span>Kurs ${p1(b.pruefen.halten)}</span>`}
             <span class="muted">${b.pruefen.kaeufe.length} ${b.pruefen.kaeufe.length === 1 ? 'Kauf' : 'Käufe'}${b.jetzt ? ' · <span class="ks-jetzt">trifft jetzt zu</span>' : ''}</span>`}
-          <small class="muted">${nf(0).format(st.versuche[i])} probiert</small></button>`;
+          <small class="muted">${nf(0).format(st.versuche[i])} probiert${st.laufend ? `, Suche ${st.laufend[i].nr}` : ''}${b ? `<br>neuer Bester ${wann(p.seit)}` : ''}</small></button>`;
       }).join('')}</div></div>`;
   }
   const gehalten = () => { const k = st.kurve; return st.profile.find(p => p.saetze.length)?.saetze[0].pruefen.halten ?? (k.at(-1)[1] / k[0][1] - 1) * 100; };
+
+  /* ───────── Was gerade läuft ───────── */
+  function lauf() {
+    const l = st.laufend?.[wahl], p = profilJetzt();
+    if (!l) return '';
+    const rest = Math.max(1, Math.round((1 - l.anteil) * st.jeSuche / st.jeRunde * st.pause / 60)), art = p.vorsicht ? ' im schlechtesten Viertel' : '';
+    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${punkte(x)} Punkte</b>${art}` : '<span class="muted">kauft zu selten, verworfen</span>');
+    return `<div class="panel"><div class="panel-head"><h2>Das läuft gerade: Profil ${wahl + 1}, Suche ${l.nr}</h2><span class="muted">Frischer Anfang in etwa ${rest} Min</span></div>
+      <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
+      <dl class="ks-lauf">
+        ${l.zuletzt ? `<div><dt>Zuletzt probiert</dt><dd>${esc(l.zuletzt.text)} ${erg(l.zuletzt.note)}</dd></div>` : ''}
+        ${l.bester ? `<div><dt>Bester dieser Suche</dt><dd>${esc(l.bester.text)} ${erg(l.bester.note)}</dd></div>` : ''}
+        ${p.saetze[0] ? `<div><dt>Bester von allen</dt><dd>${erg(p.saetze[0].note)}, gefunden ${wann(p.seit)}. Er steht darunter.</dd></div>` : ''}
+      </dl></div>`;
+  }
+  function suchenListe() {
+    const p = profilJetzt(), l = p.suchen || [];
+    return `<div class="panel"><div class="panel-head"><h2>Die letzten Suchen von Profil ${wahl + 1}</h2><span class="muted">Jede fängt ganz von vorn an, nach ${nf(0).format(st.jeSuche)} Sätzen kommt die nächste</span></div>
+      ${l.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Suche</th><th>Bester Satz dieser Suche</th><th class="r">Gelernt</th><th class="r">Geprüft: bereinigt</th></tr></thead><tbody>${l.map(x => `<tr><td>Nr. ${x.nr}<div class="sub">${wann(x.ts)}</div></td>
+        <td class="ks-text">${esc(x.text)}</td><td class="r ${farbe(x.note)}">${punkte(x.note)}</td><td class="r ${x.kaeufe ? farbe(x.fair) : ''}">${x.kaeufe ? punkte(x.fair) : 'kein Kauf'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Die erste Suche läuft noch.</p>'}</div>`;
+  }
 
   /* ───────── Ein Satz: Zahlen und Käufe ───────── */
   function satzTafel() {
@@ -162,12 +183,12 @@
     setzen('#ksText', da ? `Welche Kaufsätze passen zu <b>${esc(st.name)}</b>? Alle ${st.pause} Sekunden probiert jedes Profil ${nf(0).format(st.jeRunde)} aus. Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, geprüft wird an genau diesen zwei Monaten.`
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
     setzen('#ksChips', chips()); setzen('#ksBesitz', kreis());
-    if (!da) { for (const x of ['#ksProfile', '#ksSatz', '#ksListe', '#ksEnde']) setzen(x, ''); return; }
+    if (!da) { for (const x of ['#ksProfile', '#ksLauf', '#ksSatz', '#ksListe', '#ksSuchen', '#ksEnde']) setzen(x, ''); return; }
     if (!st.profile[wahl]) wahl = 2;
-    setzen('#ksProfile', profile());
+    setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
     // Wer gerade mit der Maus im Bild steht, soll seine Stelle nicht verlieren.
     if (!$('#ksBild .chart-tip:not(.hidden)')) { setzen('#ksSatz', satzTafel()); bild(); }
-    setzen('#ksListe', liste()); setzen('#ksEnde', ende());
+    setzen('#ksListe', liste()); setzen('#ksSuchen', st.laufend ? suchenListe() : ''); setzen('#ksEnde', ende());
   }
   ziel().addEventListener('input', e => { if (e.target.id === 'ksSuche') suchen(e.target.value); });
   ziel().addEventListener('keydown', e => { if (e.target.id === 'ksSuche' && e.key === 'Enter') { e.preventDefault(); $('#ksTreffer button')?.click(); } });

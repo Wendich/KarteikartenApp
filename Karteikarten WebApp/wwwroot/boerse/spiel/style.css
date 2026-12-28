@@ -748,6 +748,12 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-treffer > * { display: block; width: 100%; padding: 8px 12px; text-align: left; background: none; border: 0; }
 .ks-treffer button { cursor: pointer; }
 .ks-treffer button:hover, .ks-treffer button:focus-visible { background: var(--panel2); }
+.ks-balken { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-bottom: 14px; }
+.ks-balken i { display: block; height: 100%; background: var(--accent); }
+.ks-lauf { display: grid; gap: 10px; margin: 0; }
+.ks-lauf > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 4px 16px; }
+.ks-lauf dt { color: var(--muted); }
+.ks-lauf dd { margin: 0; }
 .ks-jetzt { color: var(--green); font-size: inherit !important; }
 .ks-zahlen { max-width: 720px; }
 .tbl td.ks-text { white-space: normal; min-width: 300px; line-height: 1.4; }
@@ -766,5 +772,5 @@ tr.click:hover .dk-name { color: var(--accent); }
 @media (max-width: 900px) {
   .pg-besitz { grid-template-columns: minmax(0, 1fr); }
   .pg-bild { height: 280px; }
-  .ks-wahl { grid-template-columns: minmax(0, 1fr); }
+  .ks-wahl, .ks-lauf > div { grid-template-columns: minmax(0, 1fr); }
   }
