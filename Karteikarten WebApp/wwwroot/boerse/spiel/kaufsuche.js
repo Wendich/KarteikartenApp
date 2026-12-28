@@ -1,25 +1,26 @@
 'use strict';
 /* Börsenspiel – Reiter „Live KI Kaufsätze“ (Services/Boerse/BoersenKaufsuche.cs): Für bis zu sechs gewählte Aktien, nebeneinander verglichen, probieren fünf Profile auf dem Server ohne Pause
-   massenhaft Kaufsätze aus. Gelernt wird aus zehn Jahren ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
-   Die Seite zeigt nur den Stand und holt ihn alle zehn Sekunden neu; einen Schalter gibt es absichtlich nicht. Farben sind für Farbenblinde geprüft. */
+   massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus; gezeigt wird je Aktie das beste. Gelernt wird aus zehn Jahren ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
+   Die Seite zeigt nur den Stand und holt ihn alle zehn Sekunden neu; anhalten lässt sich die Suche mit dem Pausenknopf. Farben sind für Farbenblinde geprüft. */
 (() => {
   const FARBE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
   const TAG = 86400, SICHTBAR = 7;
   /// alles = Antwort des Servers. st = dasselbe mit den Werten der Aktie, deren Einzelheiten unten stehen (fokus). wunsch = neue Auswahl, bis der Server sie zeigt.
-  let alles = null, wunsch = null, fokus = '', st = null, offen = false, holt = false, uhr = 0, fehler = '', wahl = +(localStorage.getItem('boerse-kaufsuche-profil') || 2), satz = '', stueck = null, alle = false, suchUhr = 0, suchNr = 0;
+  let alles = null, wunsch = null, pause = null, fokus = '', st = null, offen = false, holt = false, uhr = 0, fehler = '', wahl = -1, stueck = null, alle = false, suchUhr = 0, suchNr = 0;
   const ziel = () => $('#v-kaufsuche'), zahl = Number.isFinite;
   const eur = x => money(x, base(), 0), p1 = x => (zahl(x) ? `${x > 0.049 ? '+' : ''}${nf(1, 1).format(x)} %` : '–'), punkte = x => `${x > 0.049 ? '+' : ''}${nf(1, 1).format(Math.abs(x) < .05 ? 0 : x)}`, farbe = x => (Math.abs(x) < .05 ? '' : cls(x));
   const datum = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
   const wann = ts => { const s = Math.max(0, st.jetzt - ts); return s < 90 ? 'gerade eben' : s < 5400 ? `vor ${Math.round(s / 60)} Min` : s < 2 * TAG ? `vor ${Math.round(s / 3600)} Std` : `vor ${Math.round(s / TAG)} Tagen`; };
-  const profilJetzt = () => st.profile[wahl], satzJetzt = () => profilJetzt().saetze.find(x => x.text === satz) || profilJetzt().saetze[0];
+  /// wahl = −1: das Profil mit dem besten Paket, sonst das angeklickte.
+  const nummer = () => (wahl >= 0 ? wahl : Math.max(0, st.sieger)), profilJetzt = () => st.profile[nummer()], paketJetzt = () => profilJetzt().paket, siegerPaket = a => a.profile[a.sieger]?.paket;
 
   /* ───────── Aktie wählen ───────── */
   /// Steht einmal fest da und wird nicht neu gezeichnet, sonst verlöre man beim Tippen alle zehn Sekunden das Feld.
-  const rahmen = () => `<div class="panel"><div class="panel-head"><h2 id="ksTitel">Live KI Kaufsätze</h2><span class="pg-live" id="ksLive" role="status"></span></div>
+  const rahmen = () => `<div class="panel"><div class="panel-head"><h2 id="ksTitel">Live KI Kaufsätze</h2><span class="ks-kopf"><span class="pg-live" id="ksLive" role="status"></span><button type="button" class="btn small" id="ksPause" hidden></button></span></div>
       <p class="pg-text" id="ksText"></p>
       <div class="ks-wahl"><label class="field" style="position:relative"><span>Aktie dazunehmen</span><input id="ksSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="ksTreffer" class="ks-treffer"></div></label>
         <div class="chips ks-chips" id="ksChips"></div></div></div>
-      <div id="ksVergleich"></div>      <div id="ksProfile"></div><div id="ksLauf"></div><div id="ksSatz"></div><div id="ksListe"></div><div id="ksSuchen"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
+      <div id="ksVergleich"></div>      <div id="ksSatz"></div><div id="ksProfile"></div><div id="ksLauf"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
   const auswahl = () => wunsch?.liste || (alles?.aktien || []).map(x => ({ symbol: x.symbol, name: x.name }));
   const hoechstens = () => alles?.hoechstens || 6;
   function chips() {
@@ -31,7 +32,7 @@
   async function waehlen(symbol, name, bleibt) {
     const vorher = auswahl(), drin = vorher.some(x => x.symbol === symbol);
     $('#ksSuche').value = ''; $('#ksTreffer').innerHTML = '';
-    if (bleibt || !drin) { fokus = symbol; satz = ''; }
+    if (bleibt || !drin) { fokus = symbol; wahl = -1; }
     if (drin && bleibt) { sicht(); zeichnen(); return; }
     if (drin && vorher.length === 1) return toast('Live KI Kaufsätze', 'Eine Aktie muss ausgewählt bleiben. Nimm erst eine andere dazu.', 'err');
     if (!drin && vorher.length >= hoechstens()) return toast('Live KI Kaufsätze', `Höchstens ${hoechstens()} Aktien nebeneinander. Nimm erst eine heraus.`, 'err');
@@ -44,9 +45,17 @@
   function sicht() {
     if (!alles) { st = null; return; }
     const l = auswahl();
-    if (!l.some(x => x.symbol === fokus)) { fokus = l[0]?.symbol || ''; satz = ''; }
+    if (!l.some(x => x.symbol === fokus)) { fokus = l[0]?.symbol || ''; wahl = -1; }
     const a = (alles.aktien || []).find(x => x.symbol === fokus) || { ...l.find(x => x.symbol === fokus), bereit: false, hinweis: alles.hinweis || 'Die Kurse werden geholt.' };
     st = { ...alles, ...a };
+  }
+  /// pause = eben geklickt, bis der Server es zeigt
+  const ruht = () => pause?.an ?? !!alles?.pausiert;
+  async function pausieren() {
+    const meine = pause = { an: !ruht(), bis: Date.now() + 20000 };
+    zeichnen();
+    try { await api.post('/api/kaufsuche/pause', { an: meine.an }); setTimeout(holen, 2500); }
+    catch (e) { if (pause === meine) pause = null; zeichnen(); toast('Live KI Kaufsätze', e.message, 'err'); }
   }
   function suchen(q) {
     clearTimeout(suchUhr);
@@ -63,25 +72,22 @@
   /* ───────── Vergleich ───────── */
   const verglichen = () => auswahl().map((x, i) => ({ ...x, farbe: FARBE[i], ...((alles.aktien || []).find(y => y.symbol === x.symbol) || { bereit: false, hinweis: 'Die Kurse werden geholt.' }) }));
   /// Wie in der Prüfung: ab dem ersten möglichen Kauf, sonst stünden oben und unten verschiedene Zahlen.
-  const kursPlus = a => a.profile.find(p => p.saetze.length)?.saetze[0].pruefen.halten ?? (a.kurve.at(-1)[1] / a.kurve[0][1] - 1) * 100;
+  const kursPlus = a => siegerPaket(a)?.pruefen.halten ?? (a.kurve.at(-1)[1] / a.kurve[0][1] - 1) * 100;
+  const signal = j => (j ? `<span class="ks-signal ${j === 'kaufen' ? 'pos' : 'neg'}">Jetzt: ${j}</span>` : '<span class="muted">Jetzt: nichts tun</span>');
+  const anzahl = (n, e, m) => `${n} ${n === 1 ? e : m}`;
+  const saetze = (l, zahlen) => `<ol class="ks-saetze">${l.map(x => `<li>${esc(x.text)}${x.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}${zahlen ? `<small class="muted">${x.geprueft ? `${x.geprueft}-mal in den letzten zwei Monaten` : 'in den letzten zwei Monaten nicht gebraucht'}</small>` : ''}</li>`).join('')}</ol>`;
   function vergleich() {
-    const l = verglichen(), da = l.filter(a => a.bereit), namen = da[0]?.profile || [];
-    const zelle = (a, i, beste) => {
-      const b = a.profile[i].saetze[0];
-      if (!b) return '<td class="muted">sucht noch</td>';
-      const k = b.pruefen.kaeufe.length;
-      return `<td class="${a.symbol === fokus && i === wahl ? 'ks-hier' : ''}"><button type="button" class="ks-zelle" data-fokus="${esc(a.symbol)}" data-profil="${i}" data-fk="vg-${i}-${esc(a.symbol)}">
-        <span>${k ? `<b class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)} Punkte</b>` : '<b class="muted">kein Kauf</b>'}${beste === a ? ' <span class="ks-beste">am besten</span>' : ''}</span>
-        <span>${esc(b.text)}</span><small class="muted">${k ? `Ertrag ${p1(b.pruefen.ertrag)}, ${k} ${k === 1 ? 'Kauf' : 'Käufe'}` : 'traf in zwei Monaten nie zu'}${b.jetzt ? ' · <span class="ks-jetzt">trifft jetzt zu</span>' : ''}</small></button></td>`;
-    };
+    const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).pruefen.fair > siegerPaket(x).pruefen.fair ? y : x)) : null;
+    const reihe = (name, f) => `<tr><th scope="row">${name}</th>${l.map(a => `<td class="${a.symbol === fokus ? 'ks-hier' : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
     return `<div class="panel"><div class="panel-head"><h2>${l.length} Aktien im Vergleich</h2><span class="muted">Geprüft an den letzten zwei Monaten</span></div>
-      ${da.length ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
-      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th>Profil</th>${l.map(a => `<th><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}<div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
-        ${namen.map((p, i) => {
-          const mit = da.filter(a => a.profile[i].saetze[0]?.pruefen.kaeufe.length), fair = a => a.profile[i].saetze[0].pruefen.fair, beste = mit.length > 1 ? mit.reduce((x, y) => (fair(y) > fair(x) ? y : x)) : null;
-          return `<tr><th scope="row">${i + 1} ${esc(p.name)}</th>${l.map(a => (a.bereit ? zelle(a, i, beste) : '<td class="muted">–</td>')).join('')}</tr>`;
-        }).join('')}</tbody></table></div>
-      <p class="hint">Die Punkte sind um den Kurs bereinigt, deshalb lassen sich steigende und fallende Aktien vergleichen. Klick auf ein Feld zeigt darunter die Einzelheiten.</p></div>`;
+      ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
+      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th><button type="button" class="pg-link" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}"><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</button><div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
+        ${reihe('Ertrag', (q, a) => `<b class="ks-gross ${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
+        ${reihe('Bereinigt', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${punkte(q.pruefen.fair)} Punkte</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
+        ${reihe('Kaufen, wenn', q => saetze(q.kauf))}
+        ${reihe('Verkaufen, wenn', q => saetze(q.verkauf))}
+        ${reihe('Gerade', q => signal(q.jetzt))}</tbody></table></div>
+      <p class="hint">Klick auf einen Namen zeigt darunter die Einzelheiten dieser Aktie.</p></div>`;
   }
   function vergleichBild() {
     const el = $('#ksVbild'), l = alles?.aktien ? verglichen().filter(a => a.bereit && a.kurve.length > 1).map(a => { const start = a.kurve.at(-1)[1] / (1 + kursPlus(a) / 100); return { ...a, k: a.kurve.map(p => [p[0], (p[1] / start - 1) * 100]) }; }) : [];
@@ -106,109 +112,87 @@
     svg.onpointerleave = svg.onpointercancel = () => { tip.classList.add('hidden'); cx.setAttribute('visibility', 'hidden'); };
   }
 
-  /* ───────── Profile ───────── */
-  function profile() {
-    return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: fünf Profile, geprüft an den letzten zwei Monaten</h2><span class="muted">Kurs in dieser Zeit: <b class="${farbe(gehalten())}">${p1(gehalten())}</b></span></div>
-      <p class="pg-text">Die große Zahl ist <b>um den Kurs bereinigt</b>: Plus heißt, der Kaufsatz war besser als genauso viel Geld, das die ganze Zeit in der Aktie lag, auch wenn der Kurs gefallen ist.</p>
-      <div class="pg-profile" role="group" aria-label="Profil wählen">${st.profile.map((p, i) => {
-        const b = p.saetze[0];
-        return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === wahl ? 'on' : ''}" aria-pressed="${i === wahl}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}</span>
-          ${!b ? '<b>sucht noch</b>' : `${b.pruefen.kaeufe.length ? `<b class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)} Punkte</b><span>Ertrag ${p1(b.pruefen.ertrag)}, Kurs ${p1(b.pruefen.halten)}</span>` : `<b class="muted">kein Kauf</b><span>Kurs ${p1(b.pruefen.halten)}</span>`}
-            <span class="muted">${b.pruefen.kaeufe.length} ${b.pruefen.kaeufe.length === 1 ? 'Kauf' : 'Käufe'}${b.jetzt ? ' · <span class="ks-jetzt">trifft jetzt zu</span>' : ''}</span>`}
-          <small class="muted">${nf(0).format(st.versuche[i])} probiert${st.laufend ? `, Suche ${st.laufend[i].nr}` : ''}${b ? `<br>neuer Bester ${wann(p.seit)}` : ''}</small></button>`;
-      }).join('')}</div></div>`;
-  }
-  const gehalten = () => { const k = st.kurve; return st.profile.find(p => p.saetze.length)?.saetze[0].pruefen.halten ?? (k.at(-1)[1] / k[0][1] - 1) * 100; };
-
-  /* ───────── Was gerade läuft ───────── */
-  function lauf() {
-    const l = st.laufend?.[wahl], p = profilJetzt();
-    if (!l) return '';
-    const rest = st.sucheDauer === undefined ? Math.max(1, Math.round((1 - l.anteil) * st.jeSuche / st.jeRunde * st.pause / 60)) : Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' im schlechtesten Viertel' : '';
-    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${punkte(x)} Punkte</b>${art}` : '<span class="muted">kauft zu selten, verworfen</span>');
-    return `<div class="panel"><div class="panel-head"><h2>Das läuft gerade: Profil ${wahl + 1}, Suche ${l.nr}</h2><span class="muted">${st.sucheDauer === 0 ? '' : `Frischer Anfang in etwa ${rest} Min`}</span></div>
-      <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
-      <dl class="ks-lauf">
-        ${l.zuletzt ? `<div><dt>Zuletzt probiert</dt><dd>${esc(l.zuletzt.text)} ${erg(l.zuletzt.note)}</dd></div>` : ''}
-        ${l.bester ? `<div><dt>Bester dieser Suche</dt><dd>${esc(l.bester.text)} ${erg(l.bester.note)}</dd></div>` : ''}
-        ${p.saetze[0] ? `<div><dt>Bester von allen</dt><dd>${erg(p.saetze[0].note)}, gefunden ${wann(p.seit)}. Er steht darunter.</dd></div>` : ''}
-      </dl></div>`;
-  }
-  function suchenListe() {
-    const p = profilJetzt(), l = p.suchen || [];
-    return `<div class="panel"><div class="panel-head"><h2>Die letzten Suchen von Profil ${wahl + 1}</h2><span class="muted">Jede fängt ganz von vorn an, nach ${nf(0).format(st.jeSuche)} Sätzen kommt die nächste</span></div>
-      ${l.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Suche</th><th>Bester Satz dieser Suche</th><th class="r">Gelernt</th><th class="r">Geprüft: bereinigt</th></tr></thead><tbody>${l.map(x => `<tr><td>Nr. ${x.nr}<div class="sub">${wann(x.ts)}</div></td>
-        <td class="ks-text">${esc(x.text)}</td><td class="r ${farbe(x.note)}">${punkte(x.note)}</td><td class="r ${x.kaeufe ? farbe(x.fair) : ''}">${x.kaeufe ? punkte(x.fair) : 'kein Kauf'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Die erste Suche läuft noch.</p>'}</div>`;
-  }
-
-  /* ───────── Ein Satz: Zahlen und Käufe ───────── */
+  /* ───────── Die sechs Sätze einer Aktie ───────── */
   function satzTafel() {
-    const p = profilJetzt(), s = satzJetzt();
-    if (!s) return `<div class="panel"><h2 style="margin-top:0">${esc(p.name)}</h2><p class="muted">Dieses Profil hat noch keinen passenden Kaufsatz gefunden und sucht weiter.</p></div>`;
+    const p = profilJetzt(), s = paketJetzt();
+    if (!s) return `<div class="panel"><h2 style="margin-top:0">${esc(st.name)}</h2><p class="muted">${wahl >= 0 ? `Das Profil „${esc(p.name)}“ hat` : 'Die Suche hat'} hier noch kein brauchbares Paket gefunden${ruht() ? '. Die Suche ist gerade pausiert.' : ' und probiert weiter.'}</p></div>`;
     const l = s.lernen, q = s.pruefen, zeile = (n, a, b, hilfe, f = p1) => `<tr><td title="${esc(hilfe)}">${n}</td><td class="r">${f(a)}</td><td class="r"><b>${f(b)}</b></td></tr>`;
     const bunt = x => `<span class="${farbe(x)}">${p1(x)}</span>`;
-    return `<div class="panel"><div class="panel-head"><h2>Profil ${wahl + 1}: ${esc(p.name)}${s === p.saetze[0] ? ', bester Satz' : `, Satz ${p.saetze.indexOf(s) + 1}`}</h2><span class="muted">${s.jetzt ? '<b class="ks-jetzt">Trifft jetzt gerade zu</b>' : 'Trifft gerade nicht zu'}</span></div>
-      <p class="pg-satz">${esc(s.text)}</p>
+    return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: ${nummer() === st.sieger ? 'die besten sechs Sätze' : `die sechs Sätze von „${esc(p.name)}“`}</h2>${signal(s.jetzt)}</div>
+      <div class="ks-sechs"><div><h3>Kaufen, wenn …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn …</h3>${saetze(s.verkauf, true)}</div></div>
+      <p class="pg-text">Einer der Sätze genügt. ${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.</p>
       <div class="chart pg-bild" id="ksBild"></div>
-      <p class="hint">Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}. Jedes Dreieck ist ein Kauf dieses Satzes.</p>
+      <p class="hint"><span class="ks-dreieck" style="color:${FARBE[1]}">▲</span> Kauf <span class="ks-dreieck" style="color:${FARBE[2]}">▼</span> Verkauf. Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}.</p>
       <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">Gelernt<div class="sub">Schnitt aus ${nf(0).format(st.zeitraeume)} Zeiträumen</div></th><th class="r">Geprüft<div class="sub">letzte zwei Monate</div></th></tr></thead><tbody>
-        ${zeile('Ertrag mit diesem Satz', l.ertrag, q.ertrag, `Startgeld ${eur(st.startgeld)}, nur Käufe, am Ende zum Kurs bewertet, Gebühren abgezogen`, bunt)}
-        ${zeile('Sofort alles gekauft', l.halten, q.halten, 'Das ganze Startgeld am ersten Tag, ohne Gebühren', bunt)}
+        ${zeile('Ertrag mit diesen Sätzen', l.ertrag, q.ertrag, `Startgeld ${eur(st.startgeld)}, am Ende zum Kurs bewertet, Gebühren abgezogen`, bunt)}
+        ${zeile('Sofort alles gekauft und gehalten', l.halten, q.halten, 'Das ganze Startgeld am ersten Tag, ohne Gebühren', bunt)}
         ${zeile('Geld angelegt', l.imMarkt, q.imMarkt, 'So viel vom Startgeld steckte im Mittel in der Aktie', x => `${nf(0).format(x)} %`)}
-        ${zeile('<b>Bereinigt: Vorsprung durch den Zeitpunkt</b>', l.fair, q.fair, 'Punkte mehr als mit genauso viel Geld, das die ganze Zeit in der Aktie lag. Danach wird ausgesucht.', x => `<span class="${farbe(x)}">${punkte(x)} Punkte</span>`)}
-      </tbody></table></div></div>`;
+        ${zeile('<b>Bereinigt</b>', l.fair, q.fair, 'Punkte mehr als mit immer gleich viel Geld in der Aktie', x => `<span class="${farbe(x)}">${punkte(x)} Punkte</span>`)}
+      </tbody></table></div>
+      <p class="hint">Bereinigt heißt: mehr oder weniger, als wenn immer ${nf(0).format(l.imMarkt)} % des Geldes in der Aktie gelegen hätten. So viel legen diese Sätze im Schnitt an. Danach wird ausgesucht, damit nicht einfach gewinnt, wer am meisten kauft.</p></div>`;
   }
   function bild() {
-    const el = $('#ksBild'), k = st.kurve, s = satzJetzt();
+    const el = $('#ksBild'), k = st.kurve, s = paketJetzt();
     if (!el || !s || k.length < 2) return;
-    const B = el.clientWidth || 700, H = el.clientHeight || 320, rechts = 70, oben = 14, unten = 24, a = k[0][0], e = k.at(-1)[0];
-    const w = k.map(x => x[1]).concat(s.pruefen.kaeufe.map(x => x.kurs)); let lo = Math.min(...w), hi = Math.max(...w); const luft = (hi - lo || hi * .02) * .1; lo -= luft; hi += luft;
+    const handel = s.pruefen.handel, B = el.clientWidth || 700, H = el.clientHeight || 320, rechts = 70, oben = 18, unten = 28, a = k[0][0], e = k.at(-1)[0];
+    const w = k.map(x => x[1]).concat(handel.map(x => x.kurs)); let lo = Math.min(...w), hi = Math.max(...w); const luft = (hi - lo || hi * .02) * .1; lo -= luft; hi += luft;
     const X = t => 8 + (t - a) / (e - a) * (B - rechts - 8), Y = v => oben + (hi - v) / (hi - lo) * (H - oben - unten);
     let g = '';
     for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, t = a + (e - a) * i / 4; g += `<line x1="8" x2="${B - rechts}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${B - rechts + 8}" y="${Y(v) + 4}" fill="var(--muted)" font-size="11">${px(v)}</text>
       <text x="${X(t)}" y="${H - 6}" fill="var(--muted)" font-size="11" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}</text>`; }
-    el.innerHTML = `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Kurs der letzten zwei Monate mit ${s.pruefen.kaeufe.length} Käufen">${g}
+    // Käufe zeigen von unten auf den Kurs, Verkäufe von oben
+    const marke = c => { const x = X(c.ts).toFixed(1), y = Y(c.kurs); return c.kauf ? `<path d="M${x} ${(y + 3).toFixed(1)}l7 13h-14Z" fill="${FARBE[1]}" stroke="var(--panel)" stroke-width="1.5"/>` : `<path d="M${x} ${(y - 3).toFixed(1)}l7 -13h-14Z" fill="${FARBE[2]}" stroke="var(--panel)" stroke-width="1.5"/>`; };
+    el.innerHTML = `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="Kurs der letzten zwei Monate mit ${anzahl(handel.filter(h => h.kauf).length, 'Kauf', 'Käufen')} und ${anzahl(handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufen')}">${g}
       <path d="${k.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('')}" fill="none" stroke="${FARBE[0]}" stroke-width="2" stroke-linejoin="round"/>
-      <line class="cx" y1="${oben}" y2="${H - unten}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>
-      ${s.pruefen.kaeufe.map(c => { const x = X(c.ts), y = Y(c.kurs); return `<path d="M${x.toFixed(1)} ${(y + 3).toFixed(1)}l7 13h-14Z" fill="${FARBE[1]}" stroke="var(--panel)" stroke-width="1.5"/>`; }).join('')}</svg><div class="chart-tip hidden"></div>`;
+      <line class="cx" y1="${oben}" y2="${H - unten}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/>${handel.map(marke).join('')}</svg><div class="chart-tip hidden"></div>`;
     const svg = $('svg', el), tip = $('.chart-tip', el), cx = $('.cx', el);
     svg.onpointermove = svg.onpointerdown = ev => {
       const r = svg.getBoundingClientRect(), t = a + ((ev.clientX - r.left) * B / r.width - 8) / (B - rechts - 8) * (e - a);
-      const p = k.reduce((x, y) => (Math.abs(y[0] - t) < Math.abs(x[0] - t) ? y : x)), x = X(p[0]) * r.width / B, da = s.pruefen.kaeufe.filter(c => Math.abs(X(c.ts) - X(p[0])) < 8);
-      tip.innerHTML = `${dt(p[0])}<br><b>${px(p[1])}</b> <span class="${cls(p[1] - k[0][1])}">${pct((p[1] / k[0][1] - 1) * 100)}</span>${da.map(c => `<br>Kauf für ${eur(c.betrag)} zu ${px(c.kurs)}`).join('')}`;
+      const p = k.reduce((x, y) => (Math.abs(y[0] - t) < Math.abs(x[0] - t) ? y : x)), x = X(p[0]) * r.width / B, da = handel.filter(c => Math.abs(X(c.ts) - X(p[0])) < 8);
+      tip.innerHTML = `${dt(p[0])}<br><b>${px(p[1])}</b> <span class="${cls(p[1] - k[0][1])}">${pct((p[1] / k[0][1] - 1) * 100)}</span>${da.map(c => `<br><b>${c.kauf ? 'Kauf' : 'Verkauf'}</b> für ${eur(c.betrag)} zu ${px(c.kurs)}<br>weil ${esc((c.kauf ? s.kauf : s.verkauf)[c.satz].text)}`).join('')}`;
       cx.setAttribute('x1', X(p[0])); cx.setAttribute('x2', X(p[0])); cx.setAttribute('visibility', 'visible'); tip.classList.remove('hidden');
       tip.style.left = `${x > r.width / 2 ? Math.max(0, x - tip.offsetWidth - 12) : x + 12}px`; tip.style.top = '4px';
     };
     svg.onpointerleave = svg.onpointercancel = () => { tip.classList.add('hidden'); cx.setAttribute('visibility', 'hidden'); };
   }
 
-  /* ───────── Bestenliste ───────── */
-  function liste() {
-    const p = profilJetzt(), an = satzJetzt();
-    if (!p.saetze.length) return '';
-    return `<div class="panel"><div class="panel-head"><h2>Beste Kaufsätze von Profil ${wahl + 1}</h2><span class="muted">Bester gefunden ${wann(p.seit)}</span></div>
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>Kaufsatz</th><th class="r" title="${p.vorsicht ? 'Vorsprung im schlechtesten Viertel der Zeiträume' : 'Mittlerer Vorsprung durch den Zeitpunkt'}. Danach ist sortiert.">Gelernt${p.vorsicht ? ', schlechtestes Viertel' : ''}</th><th class="r">Geprüft: bereinigt</th><th class="r">Geprüft: Ertrag</th><th class="r">Käufe</th></tr></thead><tbody>
-        ${p.saetze.map((s, i) => `<tr class="click${s === an ? ' pg-an' : ''}" data-satz="${i}"><td class="ks-text"><button type="button" class="pg-link" data-fk="satz${i}">${esc(s.text)}</button>${s.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}</td>
-          <td class="r ${farbe(s.note)}">${punkte(s.note)}</td><td class="r ${farbe(s.pruefen.fair)}">${s.pruefen.kaeufe.length ? punkte(s.pruefen.fair) : '–'}</td><td class="r ${farbe(s.pruefen.ertrag)}">${p1(s.pruefen.ertrag)}</td><td class="r">${s.pruefen.kaeufe.length}</td></tr>`).join('')}</tbody></table></div></div>`;
+  /* ───────── Wer sucht ───────── */
+  function profile() {
+    return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: fünf Profile suchen um die Wette</h2><span class="muted">Oben steht das Paket, das beim Lernen am besten war. Klick zeigt ein anderes.</span></div>
+      <div class="pg-profile" role="group" aria-label="Profil wählen">${st.profile.map((p, i) => {
+        const b = p.paket;
+        return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === nummer() ? 'on' : ''}" aria-pressed="${i === nummer()}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}${i === st.sieger ? ' <span class="ks-beste">bestes</span>' : ''}</span>
+          ${b ? `<b class="${farbe(b.lernen.fair)}">${punkte(b.lernen.fair)} Punkte</b><span>gelernt, geprüft <span class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)}</span></span>` : `<b>${ruht() ? 'noch nichts' : 'sucht noch'}</b>`}
+          <small class="muted">${nf(0).format(st.versuche[i])} probiert, Suche ${st.laufend[i].nr}${b ? `<br>neuer Bester ${wann(p.seit)}` : ''}</small></button>`;
+      }).join('')}</div></div>`;
   }
-  /// Der beste Satz jedes Profils bei jeder Aktie: Erst viele Aktien zeigen, ob ein Profil etwas kann oder bei einer nur Glück hatte.
+  function lauf() {
+    const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' im schlechtesten Viertel' : '';
+    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${punkte(x)} Punkte</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>');
+    return `<div class="panel"><div class="panel-head"><h2>${ruht() ? `Pausiert: „${esc(p.name)}“` : `Das probiert „${esc(p.name)}“ gerade`}</h2><span class="muted">${st.sucheDauer && !ruht() ? `Frischer Anfang in etwa ${rest} Min` : ''}</span></div>
+      <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
+      <dl class="ks-lauf">
+        ${l.zuletzt ? `<div><dt>Zuletzt probiert</dt><dd>${erg(l.zuletzt.note)}<br>Kaufen, wenn ${l.zuletzt.kauf.map(esc).join(' <b>oder</b> ')}.<br>Verkaufen, wenn ${l.zuletzt.verkauf.map(esc).join(' <b>oder</b> ')}.</dd></div>` : ''}
+        ${zahl(l.bester) ? `<div><dt>Bestes dieser Suche</dt><dd>${erg(l.bester)}</dd></div>` : ''}
+        ${p.paket ? `<div><dt>Bestes von allen</dt><dd>${erg(p.paket.note)}, gefunden ${wann(p.seit)}</dd></div>` : ''}
+      </dl></div>`;
+  }
+
+  /* ───────── Alle Werte ───────── */
+  /// Das beste Paket jeder Aktie an den zwei Prüfmonaten: Erst viele Aktien zeigen, ob die Suche etwas kann oder bei einer nur Glück hatte.
   function alleWerte() {
-    const l = st.uebersicht, da = l.filter(x => x.profile), zelle = c => (!c ? '<td class="r">–</td>' : `<td class="r ${c.kaeufe ? farbe(c.fair) : 'muted'}">${c.kaeufe ? punkte(c.fair) : 'kein Kauf'}${c.jetzt ? '<div class="sub ks-jetzt">trifft jetzt zu</div>' : ''}</td>`);
-    const spalte = i => da.map(x => x.profile[i]).filter(c => c?.kaeufe);
-    return `<div class="panel"><div class="panel-head"><h2>Alle deine Werte: geprüft an den letzten zwei Monaten</h2><span class="muted">Klick auf eine Zeile nimmt die Aktie in den Vergleich</span></div>
-      <p class="pg-text">Bereinigte Punkte des besten Satzes je Profil. Die ausgewählten Aktien sind öfter dran, dazwischen kommen die anderen reihum.${da.length < l.length ? ` Bisher sind ${da.length} von ${l.length} fertig.` : ''}</p>
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th class="r">Kurs</th>${st.profile.map((p, i) => `<th class="r">${i + 1} ${esc(p.name)}</th>`).join('')}</tr></thead><tbody>
+    const l = st.uebersicht, da = l.filter(x => zahl(x.fair)), schnitt = f => da.reduce((s, x) => s + f(x), 0) / da.length, plus = da.filter(x => x.fair > 0).length;
+    const z = (x, t = p1(x)) => `<td class="r ${farbe(x)}">${t}</td>`;
+    return `<div class="panel"><div class="panel-head"><h2>Alle deine Werte: Halten die Sätze, was sie versprechen?</h2><span class="muted">Klick auf eine Zeile nimmt die Aktie in den Vergleich</span></div>
+      ${da.length > 1 ? `<p class="pg-text">In den letzten zwei Monaten war das beste Paket bei <b>${plus} von ${da.length}</b> Werten bereinigt im Plus. Bei reinem Zufall wäre es ungefähr die Hälfte. Viele deiner Werte bewegen sich ähnlich, auch ein gutes Ergebnis kann also Glück sein.${da.length < l.length ? ` ${l.length - da.length} Werte ${ruht() ? 'fehlen noch' : 'kommen noch dran'}.` : ''}</p>` : ''}
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th>Bestes Profil</th><th class="r">Kurs</th><th class="r">Ertrag</th><th class="r" title="Punkte beim Lernen, danach wurde ausgesucht">Gelernt</th><th class="r">Geprüft: bereinigt</th><th class="r">Käufe / Verkäufe</th><th>Gerade</th></tr></thead><tbody>
         ${l.map(x => `<tr class="click${auswahl().some(y => y.symbol === x.symbol) ? ' pg-an' : ''}" data-dazu="${esc(x.symbol)}" data-name="${esc(x.name)}"><td><button type="button" class="pg-link" data-fk="alle-${esc(x.symbol)}">${esc(x.name)}</button></td>${
-          x.profile ? `<td class="r ${farbe(x.halten)}">${p1(x.halten)}</td>${x.profile.map(zelle).join('')}` : `<td colspan="6" class="muted">${esc(x.hinweis || 'kommt noch dran')}</td>`}</tr>`).join('')}</tbody>
-        ${da.length > 1 ? `<tfoot><tr><td><b>Schnitt</b></td><td class="r">${p1(da.reduce((s, x) => s + x.halten, 0) / da.length)}</td>${st.profile.map((_, i) => { const c = spalte(i), m = c.reduce((s, x) => s + x.fair, 0) / c.length; return c.length ? `<td class="r"><b class="${farbe(m)}">${punkte(m)}</b><div class="sub">${c.filter(x => x.fair > 0).length} von ${c.length} im Plus</div></td>` : '<td class="r">–</td>'; }).join('')}</tr></tfoot>` : ''}</table></div></div>`;
+          zahl(x.fair) ? `<td>${esc(x.profil)}</td>${z(x.halten)}${z(x.ertrag)}${z(x.gelernt, punkte(x.gelernt))}${z(x.fair, punkte(x.fair))}<td class="r">${x.kaeufe} / ${x.verkaeufe}</td><td>${signal(x.jetzt)}</td>` : `<td colspan="7" class="muted">${esc(x.hinweis || (ruht() ? 'noch nichts gefunden, Suche pausiert' : 'kommt noch dran'))}</td>`}</tr>`).join('')}</tbody>
+        ${da.length > 1 ? `<tfoot><tr><td><b>Schnitt</b></td><td></td>${z(schnitt(x => x.halten))}${z(schnitt(x => x.ertrag))}${z(schnitt(x => x.gelernt), punkte(schnitt(x => x.gelernt)))}${z(schnitt(x => x.fair), punkte(schnitt(x => x.fair)))}<td></td><td></td></tr></tfoot>` : ''}</table></div></div>`;
   }
   function ende() {
-    const l = st.profile.flatMap(p => p.saetze), mit = l.filter(s => s.pruefen.kaeufe.length), gut = mit.filter(s => s.pruefen.fair > 0).length;
-    return `<div class="panel"><div class="panel-head"><h2>Halten die gelernten Sätze, was sie versprechen?</h2><span class="muted">Aktualisiert sich von selbst</span></div>
-      <p class="pg-text"><b>${gut} von ${mit.length}</b> der besten Sätze, die in den letzten zwei Monaten gekauft haben, waren dort besser als genauso viel Geld, das einfach in der Aktie lag.
-        ${mit.length ? `Bei reinem Zufall wäre es ungefähr die Hälfte.` : ''} Zwei Monate einer einzigen Aktie sind wenig: Auch viele gute Sätze können Glück sein, weil sie oft an denselben Tagen kaufen.</p>
-      <p class="hint">Gelernt aus Kursen vom ${datum(st.lernVon)} bis ${datum(st.lernBis)}. ${st.feinAb ? `4-Stunden-Kurse gibt es erst ab ${datum(st.feinAb)}, davor sind es Tageskurse.` : 'Für dieses Papier gibt es nur Tageskurse.'}
-        Jeder Satz hat höchstens zwei Bedingungen mit runden Zahlen und muss in mindestens der Hälfte aller Zeiträume gekauft haben, damit er nicht nur zu wenigen alten Tagen passt. Verkauft wird nie, dein Depot bleibt unberührt. Dividenden zählen nicht mit.</p></div>`;
+    return `<p class="hint">Gelernt aus Kursen vom ${datum(st.lernVon)} bis ${datum(st.lernBis)}. ${st.feinAb ? `4-Stunden-Kurse gibt es erst ab ${datum(st.feinAb)}, davor sind es Tageskurse.` : 'Für dieses Papier gibt es nur Tageskurse.'}
+      Ein Paket zählt nur, wenn es in mindestens der Hälfte aller Zeiträume kauft und jeder der sechs Sätze gebraucht wird. Dein Depot bleibt unberührt. Dividenden zählen nicht mit.</p>`;
   }
 
   /* ───────── Kreis: was man besitzt ───────── */
@@ -253,29 +237,29 @@
   function zeichnen() {
     if (!S?.initialized) return;
     if (!$('#ksChips')) ziel().innerHTML = rahmen();
-    const da = !!st?.bereit, l = alles ? auswahl() : [], summe = (alles?.aktien || []).flatMap(x => x.versuche || []).reduce((a, b) => a + b, 0);
+    const da = !!st?.bereit && Array.isArray(st.laufend) && 'sieger' in st, l = alles ? auswahl() : [], summe = (alles?.aktien || []).flatMap(x => x.versuche || []).reduce((a, b) => a + b, 0);
     setzen('#ksTitel', l.length ? `Live KI Kaufsätze: ${l.length > 1 ? `${l.length} Aktien` : esc(l[0].name)}` : 'Live KI Kaufsätze');
-    setzen('#ksLive', summe ? `<i></i>Läuft immer · ${nf(0).format(summe)} Kaufsätze probiert` : '');
-    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${st.tempo ? `${st.instanzen} Instanzen, eine je Profil, probieren ohne Pause rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Sätze je Sekunde.` : `Alle ${st.pause} Sekunden probiert jedes Profil ${nf(0).format(st.jeRunde)} aus.`} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, geprüft wird an genau diesen zwei Monaten.`
+    setzen('#ksLive', summe ? `<i${ruht() ? ' class="aus"' : ''}></i>${ruht() ? 'Pausiert' : 'Läuft'} · ${nf(0).format(summe)} Pakete probiert` : '');
+    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${ruht() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : st.tempo ? `${st.instanzen} Instanzen, eine je Profil, probieren ohne Pause rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Pakete je Sekunde, jedes mit drei Kauf- und drei Verkaufssätzen.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, geprüft wird an genau diesen zwei Monaten.`
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
+    const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = ruht() ? '▶ Weitersuchen' : '⏸ Pausieren';
     setzen('#ksChips', chips()); setzen('#ksBesitz', kreis());
     if (!$('#ksVbild .chart-tip:not(.hidden)')) { setzen('#ksVergleich', l.length > 1 ? vergleich() : ''); vergleichBild(); }
-    if (!da) { for (const x of ['#ksProfile', '#ksLauf', '#ksSatz', '#ksListe', '#ksSuchen', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
-    if (!st.profile[wahl]) wahl = 2;
+    if (!da) { for (const x of ['#ksSatz', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
     setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
     // Wer gerade mit der Maus im Bild steht, soll seine Stelle nicht verlieren.
     if (!$('#ksBild .chart-tip:not(.hidden)')) { setzen('#ksSatz', satzTafel()); bild(); }
-    setzen('#ksListe', liste()); setzen('#ksSuchen', st.laufend ? suchenListe() : ''); setzen('#ksAlle', st.uebersicht ? alleWerte() : ''); setzen('#ksEnde', ende());
+    setzen('#ksAlle', alleWerte()); setzen('#ksEnde', ende());
   }
   ziel().addEventListener('input', e => { if (e.target.id === 'ksSuche') suchen(e.target.value); });
   ziel().addEventListener('keydown', e => { if (e.target.id === 'ksSuche' && e.key === 'Enter') { e.preventDefault(); $('#ksTreffer button')?.click(); } });
   ziel().addEventListener('click', e => {
-    const n = q => e.target.closest(q), a = n('[data-aktie]'), d = n('[data-dazu]'), f = n('[data-fokus]'), b = n('[data-pg]'), z = n('[data-satz]'), sym = n('[data-sym]'), t = n('[data-stueck], [data-zeile]');
-    if (a) waehlen(a.dataset.aktie, a.dataset.name, !!n('#ksTreffer'));
+    const n = q => e.target.closest(q), a = n('[data-aktie]'), d = n('[data-dazu]'), f = n('[data-fokus]'), b = n('[data-pg]'), sym = n('[data-sym]'), t = n('[data-stueck], [data-zeile]');
+    if (n('#ksPause')) pausieren();
+    else if (a) waehlen(a.dataset.aktie, a.dataset.name, !!n('#ksTreffer'));
     else if (d) waehlen(d.dataset.dazu, d.dataset.name, true);
-    else if (f) { fokus = f.dataset.fokus; satz = ''; wahl = +f.dataset.profil; localStorage.setItem('boerse-kaufsuche-profil', wahl); sicht(); zeichnen(); $('#ksProfile').scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }
-    else if (b) { wahl = +b.dataset.pg; satz = ''; localStorage.setItem('boerse-kaufsuche-profil', wahl); zeichnen(); }
-    else if (z) { satz = profilJetzt().saetze[+z.dataset.satz].text; zeichnen(); }
+    else if (f) { fokus = f.dataset.fokus; wahl = -1; sicht(); zeichnen(); $('#ksSatz').scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }
+    else if (b) { wahl = +b.dataset.pg; zeichnen(); }
     else if (sym) openSymbol(sym.dataset.sym);
     else if (n('#pgAlle')) { alle = !alle; zeichnen(); }
     else if (t) { const id = t.dataset.stueck || t.dataset.zeile; stueck = stueck === id ? null : id; zeichnen(); }
@@ -288,6 +272,7 @@
       const neu = await api.get('/api/kaufsuche');
       alles = neu.aktien ? neu : { aktien: alles?.aktien, uebersicht: alles?.uebersicht, andere: alles?.andere, hinweis: neu.hinweis };
       if (wunsch && (Date.now() > wunsch.bis || wunsch.liste.map(x => x.symbol).join() === (alles.aktien || []).map(x => x.symbol).join())) wunsch = null;
+      if (pause && (Date.now() > pause.bis || pause.an === !!alles.pausiert)) pause = null;
       fehler = ''; sicht();
     }
     catch (e) { if (!st) fehler = e.message; }   // mit einem alten Stand einfach weiter, es kommt gleich der nächste Versuch

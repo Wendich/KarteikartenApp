@@ -1,83 +1,95 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-/// <summary>Eine Bedingung eines Kaufsatzes. Die Zahl ist ein runder Prozentwert, bei „serieab“ und „serieauf“ die Zahl der Tage in Folge.</summary>
+/// <summary>Ein Satz: „Kaufen (oder verkaufen), wenn …“. Die Zahl ist ein runder Prozentwert, bei „serieab“ und „serieauf“ die Zahl der Tage in Folge.
+/// „gewinn“, „verlust“ (gegen den eigenen Kaufpreis) und „dauer“ (Tage seit dem ersten Kauf) gibt es nur beim Verkaufen.</summary>
 public sealed record SuchBedingung(string Art, double Zahl, int Tage);
 
-/// <summary>Ein Kaufsatz der Dauersuche: eine oder zwei Bedingungen, der Kaufbetrag und die Pause danach. Verkauft wird nie.
+/// <summary>Ein Versuch der Dauersuche: drei Kaufsätze und drei Verkaufssätze. Trifft einer davon zu, wird gekauft oder alles verkauft; Verkaufen geht vor.
 /// Hat nichts mit den Kaufsätzen des Trainings zu tun (BoersenKaufSatz).</summary>
-public sealed record SuchSatz(SuchBedingung[] Wenn, double Teil, double Pause)
+public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, double Teil, double Pause)
 {
-    /// <summary>Welche Arten von Bedingungen vorkommen. Die Bestenliste behält je Mischung nur den besten Satz, sonst stünde dort zwölfmal fast derselbe.</summary>
-    [JsonIgnore] public string Mischung => string.Join('+', Wenn.Select(b => b.Art).Order());
+    /// <summary>Welche Arten von Sätzen vorkommen. Die Bestenliste behält je Mischung nur das beste Paket, sonst wären alle Vorlagen fast gleich.</summary>
+    [JsonIgnore] public string Mischung => string.Join('+', Kauf.Select(b => b.Art).Order()) + "/" + string.Join('+', Verkauf.Select(b => b.Art).Order());
 }
 
 /// <summary>
-/// Ein Profil der Dauersuche: welche Bedingungen es mischen darf und wonach es den besten Satz aussucht. Mindestens eine Bedingung muss aus dem Kern sein.
-/// <para><b>Absichtlich grob:</b> Bis zum 29.12.2026 gab es drei Bedingungen, krumme Prozentzahlen und Schwankungsregeln. Heraus kamen Sätze, die nur zu wenigen alten
-/// Tagen passten. Jetzt höchstens zwei Bedingungen, nur runde Zahlen, und jeder Satz muss in mindestens der Hälfte aller Zeiträume kaufen.</para>
+/// Ein Profil der Dauersuche: welche Kaufsätze es mischen darf, wie viel es je Kauf ausgibt und wonach es das beste Paket aussucht. Verkaufen dürfen alle gleich.
+/// <para><b>Absichtlich grob:</b> immer genau drei Kauf- und drei Verkaufssätze mit je einer Bedingung und runden Zahlen (Wunsch vom 29.12.2026). Vorher gab es viele
+/// einzelne Sätze, davor krumme Zahlen mit bis zu drei Bedingungen; die passten nur zu wenigen alten Tagen.</para>
 /// </summary>
-internal sealed record SuchProfil(string Name, string Info, string[] Kern, string[] Dazu, double[] Teile, double MinImMarkt, bool Vorsicht)
+internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht)
 {
+    public const int JeSeite = 3;
     private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "serieab", "serieauf"];
+    private static readonly string[] Raus = ["gewinn", "verlust", "dauer", "fall", "stieg", "unter", "ueber", "hoch", "ausbruch", "boden"];
     public static readonly SuchProfil[] Liste =
     [
-        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, [], [0.1, 0.2], 0.15, true),
-        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab"], ["ueber"], [0.2, 0.25, 0.5], 0.2, false),
-        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, [], [0.2, 0.25], 0.25, false),
-        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf"], [], [0.2, 0.25, 0.5], 0.2, false),
-        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, [], [0.5, 1], 0.4, false),
+        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, [0.1, 0.2], 0.1, true),
+        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab"], [0.2, 0.25, 0.5], 0.15, false),
+        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, [0.2, 0.25], 0.2, false),
+        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf"], [0.2, 0.25, 0.5], 0.15, false),
+        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, [0.5, 1], 0.3, false),
     ];
-    private static readonly double[] Pausen = [1, 3, 7, 14, 30];
-    private static readonly double[] Prozente = [1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50];
+    private static readonly double[] Pausen = [1, 3, 7, 14];
+    private static readonly double[] Prozente = [3, 5, 10, 15, 20, 30];
     private static readonly double[] Folge = [2, 3, 4, 5];
     /// <summary>„Vom Hoch aus einem Tag“ oder „Schnitt aus drei Tagen“ sagt nichts: Diese Arten gibt es erst ab einer Woche.</summary>
     private static readonly int[] Lang = [.. SuchMarkt.TageListe.Where(t => t >= 7)];
-    private readonly string[] _arten = [.. Kern, .. Dazu];
-
-    private static double[] Zahlen(string art) => art switch { "serieab" or "serieauf" => Folge, "ausbruch" or "boden" => [0], "unter" or "ueber" => [0, .. Prozente], _ => Prozente };
-    private static int[] TageVon(string art) => art switch { "serieab" or "serieauf" => [1], "fall" or "stieg" => SuchMarkt.TageListe, _ => Lang };
-    private static readonly Dictionary<string, (double[] Zahlen, int[] Tage)> Auswahl = Alle.ToDictionary(a => a, a => (Zahlen(a), TageVon(a)));
-
-    public bool Passt(SuchSatz s) => s.Wenn.Any(b => Kern.Contains(b.Art));
-
-    public SuchSatz Wuerfeln(Random z)
+    private static readonly Dictionary<string, (double[] Zahlen, int[] Tage)> Auswahl = Alle.Union(Raus).ToDictionary(a => a, a => a switch
     {
-        var b = Eine(z, Kern);
-        SuchBedingung[] wenn = z.Next(2) == 0 && Eine(z, _arten) is var c && c.Art != b.Art ? [b, c] : [b];
-        return new(wenn, Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)]);
+        "serieab" or "serieauf" => (Folge, new[] { 1 }),
+        "gewinn" or "verlust" => (Prozente, new[] { 1 }),
+        "dauer" => (new double[] { 0 }, new[] { 7, 14, 30 }),
+        "ausbruch" or "boden" => (new double[] { 0 }, Lang),
+        "unter" or "ueber" => (new double[] { 0, 5, 10 }, Lang),
+        "fall" or "stieg" => (Prozente, SuchMarkt.TageListe),
+        _ => (Prozente, Lang),
+    });
+
+    /// <summary>Drei und drei, jede Art nur einmal: Ein Paket, das bei derselben Sache kauft und verkauft, widerspräche sich.</summary>
+    public bool Passt(SuchPaket s) => s.Kauf.Length == JeSeite && s.Verkauf.Length == JeSeite && s.Kauf.All(b => Kern.Contains(b.Art)) && s.Kauf.Concat(s.Verkauf).DistinctBy(b => b.Art).Count() == 2 * JeSeite;
+
+    public SuchPaket Wuerfeln(Random z)
+    {
+        var kauf = Kern.ToArray();
+        z.Shuffle(kauf);
+        var raus = Raus.Where(a => !kauf.AsSpan(0, JeSeite).Contains(a)).ToArray();
+        z.Shuffle(raus);
+        return new([.. kauf.Take(JeSeite).Select(a => Eine(a, z))], [.. raus.Take(JeSeite).Select(a => Eine(a, z))], Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)]);
     }
 
-    /// <summary>Ein Nachbar eines guten Satzes: eine oder zwei Stellen eine Stufe verändert.</summary>
-    public SuchSatz Abwandeln(SuchSatz s, Random z)
+    /// <summary>Ein Nachbar eines guten Pakets: eine oder zwei Stellen verändert.</summary>
+    public SuchPaket Abwandeln(SuchPaket s, Random z)
     {
         var vorher = s;
         for (var n = z.Next(1, 3); n > 0; n--)
         {
-            var i = z.Next(s.Wenn.Length);
-            var b = s.Wenn[i];
-            SuchBedingung[] Mit(SuchBedingung neu) => [.. s.Wenn.Select((x, j) => j == i ? neu : x)];
+            var (kaufen, i) = (z.Next(2) == 0, z.Next(JeSeite));
+            var b = (kaufen ? s.Kauf : s.Verkauf)[i];
+            SuchPaket Mit(SuchBedingung neu)
+            {
+                SuchBedingung[] seite = [.. (kaufen ? s.Kauf : s.Verkauf)];
+                seite[i] = neu;
+                return kaufen ? s with { Kauf = seite } : s with { Verkauf = seite };
+            }
             s = z.Next(6) switch
             {
-                0 or 1 => s with { Wenn = Mit(b with { Zahl = Daneben(Auswahl[b.Art].Zahlen, b.Zahl, z) }) },
-                2 => s with { Wenn = Mit(b with { Tage = Daneben(Auswahl[b.Art].Tage, b.Tage, z) }) },
+                0 or 1 => Mit(b with { Zahl = Daneben(Auswahl[b.Art].Zahlen, b.Zahl, z) }),
+                2 => Mit(b with { Tage = Daneben(Auswahl[b.Art].Tage, b.Tage, z) }),
                 3 => s with { Teil = Teile[z.Next(Teile.Length)] },
                 4 => s with { Pause = Daneben(Pausen, s.Pause, z) },
-                _ => s.Wenn.Length > 1 ? s with { Wenn = [s.Wenn[1 - i]] } : Eine(z, _arten) is var c && c.Art != b.Art ? s with { Wenn = [b, c] } : s,
+                _ => (kaufen ? Kern : Raus) is var arten ? Mit(Eine(arten[z.Next(arten.Length)], z)) : s,
             };
         }
         return Passt(s) ? s : vorher;
     }
 
     private static T Daneben<T>(T[] liste, T wert, Random z) => liste[Math.Clamp(Array.IndexOf(liste, wert) + (z.Next(2) == 0 ? -1 : 1), 0, liste.Length - 1)];
-    private static SuchBedingung Eine(Random z, string[] arten)
-    {
-        var art = arten[z.Next(arten.Length)];
-        var (zahlen, tage) = Auswahl[art];
-        return new(art, zahlen[z.Next(zahlen.Length)], tage[z.Next(tage.Length)]);
-    }
+    private static SuchBedingung Eine(string art, Random z) => Auswahl[art] is var (zahlen, tage) ? new(art, zahlen[z.Next(zahlen.Length)], tage[z.Next(tage.Length)]) : null!;
 }
 
 /// <summary>
@@ -183,85 +195,143 @@ internal sealed class SuchMarkt
         return aus;
     }
 
-    /// <summary>
-    /// Je Kerze die nächste ab ihr, an der alle Bedingungen zutreffen. Jede Kerze wird nur aus Kursen bis zu ihr beurteilt.
-    /// </summary>
-    public int[] Naechste(SuchSatz s, int[]? platz = null)
+    /// <summary>Wo ein Satz zutrifft, je Kerze und nur aus Kursen bis zu ihr. Es gibt nur ein paar hundert verschiedene Sätze, deshalb wird jeder einmal gerechnet.
+    /// null bei „gewinn“, „verlust“ und „dauer“: Die hängen am eigenen Kauf.</summary>
+    public bool[]? Trifft(SuchBedingung b) => b.Art is "gewinn" or "verlust" or "dauer" ? null : _trifft.GetOrAdd(b, Rechnen);
+    private readonly ConcurrentDictionary<SuchBedingung, bool[]> _trifft = new();
+    private bool[] Rechnen(SuchBedingung b)
     {
-        var n = K.Length;
-        var aus = platz ?? new int[n + 1];
-        Span<bool> ja = n <= 16384 ? stackalloc bool[n] : new bool[n];
-        ja.Fill(true);
-        foreach (var b in s.Wenn)
+        var ja = new bool[K.Length];
+        var t = Array.IndexOf(TageListe, b.Tage);
+        var (ab, schnitt, hoch, tief, f, tage) = (_ab[t], _schnitt[t], _hoch[t], _tief[t], b.Zahl / 100, (int)b.Zahl);
+        for (var i = 0; i < ja.Length; i++)
         {
-            var t = Array.IndexOf(TageListe, b.Tage);
-            var (ab, schnitt, hoch, tief, f, tage) = (_ab[t], _schnitt[t], _hoch[t], _tief[t], b.Zahl / 100, (int)b.Zahl);
-            switch (b.Art)
+            var c = K[i].Close;
+            ja[i] = b.Art switch
             {
-                case "fall": for (var i = 0; i < n; i++) ja[i] &= ab[i] >= 0 && K[i].Close <= K[ab[i]].Close * (1 - f); break;
-                case "stieg": for (var i = 0; i < n; i++) ja[i] &= ab[i] >= 0 && K[i].Close >= K[ab[i]].Close * (1 + f); break;
-                case "unter": for (var i = 0; i < n; i++) ja[i] &= K[i].Close <= schnitt[i] * (1 - f); break;
-                case "ueber": for (var i = 0; i < n; i++) ja[i] &= K[i].Close >= schnitt[i] * (1 + f); break;
-                case "hoch": for (var i = 0; i < n; i++) ja[i] &= K[i].Close <= hoch[i] * (1 - f); break;
-                case "tief": for (var i = 0; i < n; i++) ja[i] &= K[i].Close >= tief[i] * (1 + f); break;
-                case "ausbruch": for (var i = 0; i < n; i++) ja[i] &= K[i].Close >= hoch[i]; break;
-                case "boden": for (var i = 0; i < n; i++) ja[i] &= K[i].Close <= tief[i]; break;
-                case "serieab": for (var i = 0; i < n; i++) ja[i] &= _serie[i] <= -tage; break;
-                default: for (var i = 0; i < n; i++) ja[i] &= _serie[i] >= tage; break;
-            }
+                "fall" => ab[i] >= 0 && c <= K[ab[i]].Close * (1 - f),
+                "stieg" => ab[i] >= 0 && c >= K[ab[i]].Close * (1 + f),
+                "unter" => c <= schnitt[i] * (1 - f),
+                "ueber" => c >= schnitt[i] * (1 + f),
+                "hoch" => c <= hoch[i] * (1 - f),
+                "tief" => c >= tief[i] * (1 + f),
+                "ausbruch" => c >= hoch[i],
+                "boden" => c <= tief[i],
+                "serieab" => _serie[i] <= -tage,
+                "serieauf" => _serie[i] >= tage,
+                _ => throw new ArgumentException(b.Art),
+            };
         }
-        aus[n] = n;
-        for (var i = n - 1; i >= 0; i--) aus[i] = ja[i] ? i : aus[i + 1];
-        return aus;
+        return ja;
     }
 
-    public sealed record Kauf(double Ts, double Kurs, double Betrag);
+    /// <summary>Ein Paket, fertig zum Spielen: je Kerze, ob ein Verkaufssatz zutrifft, und die nächste, an der gekauft würde.</summary>
+    public sealed class Plan(int n)
+    {
+        public SuchPaket P = null!;
+        public readonly bool[] Raus = new bool[n];
+        /// <summary>Gekauft wird nur, wenn nicht zugleich ein Verkaufssatz zutrifft: Sonst ginge es sofort wieder hinaus.</summary>
+        public readonly int[] Rein = new int[n + 1];
+        public bool[][] Kauf = [];
+        public bool[]?[] Verkauf = [];
+        public double Gewinn, Verlust, Dauer;
+    }
+    public Plan Planen(SuchPaket p, Plan? platz = null)
+    {
+        var n = K.Length;
+        var x = platz is { } a && a.Raus.Length == n ? a : new Plan(n);
+        (x.P, x.Kauf, x.Verkauf) = (p, [.. p.Kauf.Select(b => Trifft(b)!)], [.. p.Verkauf.Select(Trifft)]);
+        (x.Gewinn, x.Verlust, x.Dauer) = (double.MaxValue, double.MaxValue, double.MaxValue);
+        foreach (var b in p.Verkauf)
+            if (b.Art == "gewinn") x.Gewinn = b.Zahl / 100; else if (b.Art == "verlust") x.Verlust = b.Zahl / 100; else if (b.Art == "dauer") x.Dauer = b.Tage * Tag;
+        Array.Clear(x.Raus);
+        foreach (var v in x.Verkauf)
+            if (v is not null) for (var i = 0; i < n; i++) x.Raus[i] |= v[i];
+        x.Rein[n] = n;
+        for (var i = n - 1; i >= 0; i--)
+        {
+            var ja = false;
+            if (!x.Raus[i]) foreach (var k in x.Kauf) ja |= k[i];
+            x.Rein[i] = ja ? i : x.Rein[i + 1];
+        }
+        return x;
+    }
+
+    /// <summary>Ein Kauf oder Verkauf. Satz = Nummer des Satzes, der ihn ausgelöst hat (treffen mehrere zu, der erste).</summary>
+    public sealed record Handel(double Ts, double Kurs, double Betrag, bool Kauf, int Satz);
 
     /// <summary>
-    /// Ein Zeitraum mit Startgeld: Trifft der Satz am Ende einer Kerze zu, wird zur Eröffnung der <b>nächsten</b> gekauft. Gibt Ertrag, „sofort alles gekauft“
-    /// und den mittleren Anteil des Geldes in der Aktie zurück, alles als Bruchteil.
+    /// Ein Zeitraum mit Startgeld: Trifft ein Satz am Ende einer Kerze zu, wird zur Eröffnung der <b>nächsten</b> gehandelt. Verkauft wird immer alles. Gibt Ertrag,
+    /// „sofort alles gekauft“ und den mittleren Anteil des Startgeldes in der Aktie zurück, alles als Bruchteil. <paramref name="genutzt"/> zählt je Satz seine Einsätze.
     /// </summary>
-    public (double Ertrag, double Halten, double ImMarkt) Spielen(SuchSatz s, int[] naechste, (int Von, int Bis) f, double start, Func<double, double> gebuehr, List<Kauf>? buch = null)
+    public (double Ertrag, double Halten, double ImMarkt) Spielen(Plan p, (int Von, int Bis) f, double start, Func<double, double> gebuehr, Span<int> genutzt, List<Handel>? buch = null)
     {
-        double geld = start, menge = 0, anteil = 0, dauer = K[f.Bis].Ts - K[f.Von].Ts;
-        for (var i = naechste[f.Von]; i < f.Bis; i = naechste[i])
+        double geld = start, menge = 0, einsatz = 0, zeit = 0, frei = 0, seit = 0, ziel = 0, stopp = 0, ende = K[f.Bis].Ts;
+        for (var i = f.Von; i < f.Bis; i++)
         {
-            var betrag = Math.Min(start * s.Teil, geld);
+            if (menge == 0)
+            {
+                while (i < f.Bis && K[i].Ts < frei) i++;
+                if (i >= f.Bis || (i = p.Rein[i]) >= f.Bis) break;
+            }
+            else
+            {
+                var c = K[i].Close;
+                if (p.Raus[i] || c >= ziel || c <= stopp || K[i].Ts - seit >= p.Dauer)
+                {
+                    var welcher = 0;
+                    for (; welcher < p.Verkauf.Length - 1; welcher++)
+                        if (p.Verkauf[welcher] is { } v ? v[i] : p.P.Verkauf[welcher].Art switch { "gewinn" => c >= ziel, "verlust" => c <= stopp, _ => K[i].Ts - seit >= p.Dauer }) break;
+                    genutzt[p.Kauf.Length + welcher]++;
+                    var (o, wert) = (K[i + 1], menge * K[i + 1].Open);
+                    geld += wert - gebuehr(wert);
+                    zeit -= einsatz * (ende - o.Ts);
+                    buch?.Add(new(o.Ts, o.Open, wert, false, welcher));
+                    (menge, einsatz, frei) = (0, 0, o.Ts + p.P.Pause * Tag);
+                    continue;
+                }
+                if (K[i].Ts < frei || p.Rein[i] != i) continue;
+            }
+            var betrag = Math.Min(start * p.P.Teil, geld);
             var g = gebuehr(betrag);
-            if (betrag < 25 || betrag <= 10 * g) break;
+            if (betrag < 25 || betrag <= 10 * g) { if (menge == 0) break; continue; }
             var k = K[i + 1];
+            var satz = 0;
+            while (satz < p.Kauf.Length - 1 && !p.Kauf[satz][i]) satz++;
+            genutzt[satz]++;
+            if (menge == 0) seit = k.Ts;
             menge += (betrag - g) / k.Open;
             geld -= betrag;
-            anteil += betrag / start * (K[f.Bis].Ts - k.Ts) / dauer;
-            buch?.Add(new(k.Ts, k.Open, betrag));
-            // Pause; mindestens bis zur Kerze des Kaufs
-            i++;
-            while (i < f.Bis && K[i].Ts < k.Ts + s.Pause * Tag) i++;
+            einsatz += betrag;
+            zeit += betrag * (ende - k.Ts);
+            frei = k.Ts + p.P.Pause * Tag;
+            (ziel, stopp) = (p.Gewinn == double.MaxValue ? double.MaxValue : einsatz / menge * (1 + p.Gewinn), p.Verlust == double.MaxValue ? 0 : einsatz / menge * (1 - p.Verlust));
+            buch?.Add(new(k.Ts, k.Open, betrag, true, satz));
         }
-        return ((geld + menge * K[f.Bis].Close) / start - 1, K[f.Bis].Close / K[f.Von + 1].Open - 1, anteil);
+        return ((geld + menge * K[f.Bis].Close) / start - 1, K[f.Bis].Close / K[f.Von + 1].Open - 1, zeit / start / (ende - K[f.Von].Ts));
     }
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
-    /// <summary>Der Satz in Worten.</summary>
-    public static string Text(SuchSatz s)
+    /// <summary>Ein Satz in Worten, ohne „Kaufen, wenn“ davor.</summary>
+    public static string Text(SuchBedingung b)
     {
-        static string Eine(SuchBedingung b)
+        var (p, t) = (b.Zahl.ToString("0", De), b.Tage == 1 ? "an einem Tag" : $"in {b.Tage} Tagen");
+        return b.Art switch
         {
-            var (p, t) = (b.Zahl.ToString("0", De), b.Tage == 1 ? "an einem Tag" : $"in {b.Tage} Tagen");
-            return b.Art switch
-            {
-                "fall" => $"der Kurs {t} um mindestens {p} % gefallen ist",
-                "stieg" => $"der Kurs {t} um mindestens {p} % gestiegen ist",
-                "unter" => b.Zahl == 0 ? $"der Kurs unter seinem {b.Tage}-Tage-Schnitt liegt" : $"der Kurs mindestens {p} % unter seinem {b.Tage}-Tage-Schnitt liegt",
-                "ueber" => b.Zahl == 0 ? $"der Kurs über seinem {b.Tage}-Tage-Schnitt liegt" : $"der Kurs mindestens {p} % über seinem {b.Tage}-Tage-Schnitt liegt",
-                "hoch" => $"der Kurs mindestens {p} % unter dem Hoch der letzten {b.Tage} Tage liegt",
-                "tief" => $"der Kurs mindestens {p} % über dem Tief der letzten {b.Tage} Tage liegt",
-                "ausbruch" => $"der Kurs den höchsten Stand seit {b.Tage} Tagen erreicht",
-                "boden" => $"der Kurs den tiefsten Stand seit {b.Tage} Tagen erreicht",
-                "serieab" => $"der Kurs {p} Tage in Folge gefallen ist",
-                _ => $"der Kurs {p} Tage in Folge gestiegen ist",
-            };
-        }
-        return $"Kaufen, wenn {string.Join(" und ", s.Wenn.Select(Eine))}. Je Kauf {(s.Teil * 100).ToString("0", De)} % des Startgeldes, danach {s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")} Pause.";
+            "fall" => $"der Kurs {t} um mindestens {p} % gefallen ist",
+            "stieg" => $"der Kurs {t} um mindestens {p} % gestiegen ist",
+            "unter" => b.Zahl == 0 ? $"der Kurs unter seinem {b.Tage}-Tage-Schnitt liegt" : $"der Kurs mindestens {p} % unter seinem {b.Tage}-Tage-Schnitt liegt",
+            "ueber" => b.Zahl == 0 ? $"der Kurs über seinem {b.Tage}-Tage-Schnitt liegt" : $"der Kurs mindestens {p} % über seinem {b.Tage}-Tage-Schnitt liegt",
+            "hoch" => $"der Kurs mindestens {p} % unter dem Hoch der letzten {b.Tage} Tage liegt",
+            "tief" => $"der Kurs mindestens {p} % über dem Tief der letzten {b.Tage} Tage liegt",
+            "ausbruch" => $"der Kurs den höchsten Stand seit {b.Tage} Tagen erreicht",
+            "boden" => $"der Kurs den tiefsten Stand seit {b.Tage} Tagen erreicht",
+            "serieab" => $"der Kurs {p} Tage in Folge gefallen ist",
+            "serieauf" => $"der Kurs {p} Tage in Folge gestiegen ist",
+            "gewinn" => $"der Kurs {p} % über dem Kaufpreis liegt",
+            "verlust" => $"der Kurs {p} % unter dem Kaufpreis liegt",
+            _ => $"seit dem ersten Kauf {b.Tage} Tage vergangen sind",
+        };
     }
+    public static string Betrag(SuchPaket s) => $"Je Kauf {(s.Teil * 100).ToString("0", De)} % des Startgeldes, nach jedem Handel {s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")} Pause. Verkauft wird immer alles.";
 }

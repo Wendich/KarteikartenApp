@@ -24,7 +24,7 @@ public static class BoersenKnoepfe
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Live KI Kaufsätze | Reiter ganz links: Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause Kaufsätze aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft immer, lässt sich nicht ausschalten.
+        Live KI Kaufsätze | Reiter ganz links: Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause Pakete aus drei Kauf- und drei Verkaufssätzen aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft von selbst, bis man auf Pausieren klickt.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
@@ -48,12 +48,12 @@ public static class BoersenKnoepfe
         Neues Spiel … | Fängt von vorn an, das alte Depot ist dann weg.
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
         # Live KI Kaufsätze (kaufsuche)
+        Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
-        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit dem besten Satz jedes Profils. Klick auf ein Feld zeigt die Einzelheiten.
+        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen zeigt die Einzelheiten.
         1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
-        Alle deine Werte {Kaufsätze} | Der beste Satz jedes Profils bei jedem Depotwert, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
-        Beste Kaufsätze | Klick auf eine Zeile zeigt diesen Satz mit seinen Käufen im Kursbild.
+        Alle deine Werte {Kaufsätze} | Das beste Paket jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
         # Depot (overview)

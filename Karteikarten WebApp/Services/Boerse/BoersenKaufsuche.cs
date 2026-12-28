@@ -30,44 +30,44 @@ public sealed partial class BoersenSpiel
 }
 
 /// <summary>
-/// Reiter „Live KI Kaufsätze“ (kaufsuche.js): Für eine Aktie, die der Nutzer wählt, probieren fünf Profile ohne Pause massenhaft Kaufsätze aus. Läuft immer,
-/// es gibt auf Wunsch keinen Schalter. Benutzt weder die Trainings noch deren Rechenplätze oder Ergebnisse. Sagt keine Kurse voraus.
+/// Reiter „Live KI Kaufsätze“ (kaufsuche.js): Für eine Aktie, die der Nutzer wählt, probieren fünf Profile ohne Pause massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus. Gezeigt wird je Aktie das beste. Läuft von selbst,
+/// bis der Nutzer sie anhält (Pausenknopf seit 29.12.2026). Benutzt weder die Trainings noch deren Rechenplätze oder Ergebnisse. Sagt keine Kurse voraus.
 ///
 /// <para><b>Lernen:</b> die letzten zehn Jahre ohne die letzten zwei Monate. Jede Woche beginnt darin ein Zeitraum von zwei Monaten mit neuem Startgeld, denn genau so
-/// lang ist auch die Prüfung. Die Note ist der mittlere Abstand zu „gleich viel Geld die ganze Zeit gehalten“: Sonst gewänne immer, wer am schnellsten kauft.</para>
+/// lang ist auch die Prüfung. Die Note ist der mittlere Ertrag minus dem, was „immer gleich viel Geld gehalten“ gebracht hätte: Sonst gewänne immer, wer am schnellsten kauft.</para>
+///
+/// <para><b>Falle (bis 29.12.2026 falsch):</b> „Gleich viel“ ist der mittlere Anteil über <b>alle</b> Lernzeiträume, nie der des einzelnen Zeitraums. Wer nach einem Rutsch kauft,
+/// hat gerade in fallenden Zeiträumen viel angelegt; mit deren eigenem Anteil verglichen, bekam er selbst bei zufällig gemischten Kursen 2 bis 3 Punkte geschenkt.</para>
 ///
 /// <para><b>Prüfen:</b> die letzten zwei Monate im 4-Stunden-Takt. Nach ihnen wird nie ausgesucht, sie werden nur gezeigt.</para>
 ///
 /// <para><b>Fünf Instanzen, gleicher Anteil:</b> Jedes Profil hat seinen eigenen Faden, alle rechnen ohne Pause. In jeder Runde probiert jedes genau <see cref="JeRunde"/>
-/// Sätze, erst danach geht es weiter. Die gewählten Aktien (höchstens sechs, nebeneinander verglichen) sind bevorzugt dran, dazwischen reihum die Werte aus dem Depot.</para>
+/// Pakete, erst danach geht es weiter. Die gewählten Aktien (höchstens sechs, nebeneinander verglichen) sind bevorzugt dran, dazwischen reihum die Werte aus dem Depot.</para>
 /// </summary>
 public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenKaufsuche> logger) : BackgroundService
 {
-    public const int JeRunde = 100_000;
+    public const int JeRunde = 40_000;
     /// <summary>Eine Runde besteht aus Stücken: Nur dazwischen wird abgebrochen, so bleibt der Anteil auch beim Wechsel der Aktie gleich.</summary>
-    private const int Stueck = 20_000;
-    /// <summary>Nach so vielen Sätzen fängt ein Profil bei einer Aktie ganz von vorn an, ohne die bisher besten als Vorlage.</summary>
-    public const int JeSuche = 500_000;
-    private const int Pause = 10, Beste = 15, Suchen = 12, HoechstensAktien = 60, HoechstensDepot = 30, HoechstensAuswahl = 6, MindestFenster = 40;
+    private const int Stueck = 8_000;
+    /// <summary>Nach so vielen Paketen fängt ein Profil bei einer Aktie ganz von vorn an, ohne die bisher besten als Vorlage.</summary>
+    public const int JeSuche = 400_000;
+    private const int Pause = 10, Vorlagen = 15, HoechstensAktien = 60, HoechstensDepot = 30, HoechstensAuswahl = 6, MindestFenster = 40;
     private const double Startgeld = 10000, NeueKurse = 1800, NeueKurseReihum = 3 * 3600, Tag = 86400;
 
-    public sealed class Kandidat { public SuchSatz Satz { get; set; } = null!; public double Note { get; set; } }
+    public sealed class Kandidat { public SuchPaket Paket { get; set; } = null!; public double Note { get; set; } }
     public sealed class ProfilStand
     {
         public long Versuche { get; set; }
         public long Seit { get; set; }
-        /// <summary>Die Besten aus allen Suchen.</summary>
-        public List<Kandidat> Beste { get; set; } = [];
+        /// <summary>Das Beste aus allen Suchen.</summary>
+        public Kandidat? Bester { get; set; }
         /// <summary>Die laufende Suche: Nummer, Versuche und ihre eigenen Besten. Nur diese dienen als Vorlage für Varianten.</summary>
         public int Nr { get; set; } = 1;
         public int InSuche { get; set; }
         public List<Kandidat> Laufend { get; set; } = [];
-        /// <summary>Der Sieger jeder der letzten Suchen, der neueste zuerst.</summary>
-        public List<Ergebnis> Fertig { get; set; } = [];
-        [System.Text.Json.Serialization.JsonIgnore] public SuchSatz? Zuletzt;
+        [System.Text.Json.Serialization.JsonIgnore] public SuchPaket? Zuletzt;
         [System.Text.Json.Serialization.JsonIgnore] public double? ZuletztNote;
     }
-    public sealed class Ergebnis { public int Nr { get; set; } public long Ts { get; set; } public SuchSatz Satz { get; set; } = null!; public double Note { get; set; } }
     public sealed class Aktie
     {
         public string Symbol { get; set; } = "";
@@ -78,11 +78,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     public sealed class Ablage
     {
         public string Nutzer { get; set; } = "";
-        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 2 = einfache Sätze mit runden Zahlen (29.12.2026).</summary>
+        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 3 = Pakete aus drei Kauf- und drei Verkaufssätzen, Note berichtigt (29.12.2026).</summary>
         public int Fassung { get; set; }
         public string Gewaehlt { get; set; } = "";
         /// <summary>Die nebeneinander verglichenen Aktien, in der Reihenfolge der Auswahl. Bis zum 29.12.2026 nur <see cref="Gewaehlt"/>.</summary>
         public List<string> Auswahl { get; set; } = [];
+        public bool Pausiert { get; set; }
         public List<Aktie> Aktien { get; set; } = [];
     }
     /// <summary>Eine Aktie, an der gerechnet wird, mit allem, was nicht auf die Platte muss.</summary>
@@ -93,6 +94,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         public double KurseTs, NaechsterVersuch;
         public string Hinweis = "";
         public object[]? Profile;
+        /// <summary>Das Profil, dessen Paket beim Lernen am besten war; −1, solange keines etwas gefunden hat.</summary>
+        public int Sieger = -1;
         public object? Kurve, Kurz;
         /// <summary>Wann sie zuletzt dran war und wie viele Sekunden im Mittel dazwischen liegen.</summary>
         public double Dran, Abstand;
@@ -106,6 +109,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         public int Reihum, ReihumAuswahl, Bevorzugt;
         public double Tempo;
         public long GespeichertTs;
+        /// <summary>Setzt der Nutzer. Es wird nichts mehr probiert, Kurse und Ergebnisse bleiben aber frisch.</summary>
+        public volatile bool Pausiert;
         public volatile object? Antwort;
         public volatile (string Symbol, string Name)[]? Wunsch;
     }
@@ -116,7 +121,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     private readonly SemaphoreSlim _wecker = new(0, 1);
     /// <summary>Je Profil ein Faden mit eigenem Zufall und eigenem Speicher.</summary>
     private readonly Random[] _zufall = [.. SuchProfil.Liste.Select(_ => new Random())];
-    private readonly int[][] _platz = [.. SuchProfil.Liste.Select(_ => Array.Empty<int>())];
+    private readonly SuchMarkt.Plan?[] _platz = new SuchMarkt.Plan?[SuchProfil.Liste.Length];
 
     private static long Jetzt => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     private string Datei(string nutzer) => Path.Combine(_ordner, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(nutzer)))[..24].ToLowerInvariant() + ".json");
@@ -133,6 +138,16 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (neu.Length > HoechstensAuswahl) throw new BoersenFehler($"Höchstens {HoechstensAuswahl} Aktien nebeneinander");
         if (!_konten.TryGetValue(nutzer, out var k)) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
         k.Wunsch = neu;
+        try { _wecker.Release(); } catch (SemaphoreFullException) { /* ist schon geweckt */ }
+        return new { ok = true };
+    }
+
+    /// <param name="d">„an“: true hält die Suche an, false lässt sie weiterlaufen</param>
+    public object Pausieren(string nutzer, JsonObject d)
+    {
+        if (d["an"] is not JsonValue v || !v.TryGetValue<bool>(out var an)) throw new BoersenFehler("Es fehlt, ob pausiert werden soll");
+        if (!_konten.TryGetValue(nutzer, out var k)) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
+        k.Pausiert = an;
         try { _wecker.Release(); } catch (SemaphoreFullException) { /* ist schon geweckt */ }
         return new { ok = true };
     }
@@ -169,7 +184,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         foreach (var d in konten)
         {
             ende.ThrowIfCancellationRequested();
-            var k = _konten.GetOrAdd(d.Nutzer, _ => new Konto { A = Laden(d.Nutzer) });
+            var k = _konten.GetOrAdd(d.Nutzer, _ => Laden(d.Nutzer) is var a ? new Konto { A = a, Pausiert = a.Pausiert } : null!);
             try { gerechnet |= await KontoAsync(k, d, ende); }
             catch (Exception ex) when (!ende.IsCancellationRequested) { logger.LogError(ex, "Kaufsatz-Suche: ein Konto übersprungen"); }
         }
@@ -182,7 +197,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         {
             if (File.Exists(Datei(nutzer)) && JsonSerializer.Deserialize<Ablage>(File.ReadAllBytes(Datei(nutzer))) is { } a && a.Nutzer == nutzer)
             {
-                if (a.Fassung != Fassung) return new Ablage { Nutzer = nutzer, Fassung = Fassung, Gewaehlt = a.Gewaehlt, Auswahl = a.Auswahl, Aktien = [.. a.Aktien.Where(x => x.Symbol == a.Gewaehlt).Select(x => Neu(x.Symbol, x.Name))] };
+                if (a.Fassung != Fassung) return new Ablage { Nutzer = nutzer, Fassung = Fassung, Gewaehlt = a.Gewaehlt, Auswahl = a.Auswahl, Pausiert = a.Pausiert, Aktien = [.. a.Aktien.Where(x => x.Symbol == a.Gewaehlt).Select(x => Neu(x.Symbol, x.Name))] };
                 a.Aktien.RemoveAll(x => x.Profile.Count != SuchProfil.Liste.Length);
                 return a;
             }
@@ -190,7 +205,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { logger.LogWarning(ex, "Kaufsatz-Suche: Datei nicht lesbar, es geht von vorn los"); }
         return new Ablage { Nutzer = nutzer, Fassung = Fassung };
     }
-    private const int Fassung = 2;
+    private const int Fassung = 3;
     private static Aktie Neu(string symbol, string name) => new() { Symbol = symbol, Name = name, Profile = [.. SuchProfil.Liste.Select(_ => new ProfilStand())] };
 
     private void Speichern(Konto k)
@@ -237,6 +252,23 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         foreach (var weg in k.Werke.Values.Where(w => !gewaehlt.Contains(w) && !depot.Contains(w)).ToArray()) k.Werke.Remove(weg.A.Symbol);
         foreach (var weg in k.A.Aktien.Where(x => !k.Werke.ContainsKey(x.Symbol)).OrderByDescending(x => x.Zuletzt).Skip(Math.Max(0, HoechstensAktien - k.Werke.Count)).ToArray()) k.A.Aktien.Remove(weg);
 
+        var alle = gewaehlt.Where(x => !depot.Contains(x)).Concat(depot).ToArray();
+        if (k.A.Pausiert != k.Pausiert) (k.A.Pausiert, k.GespeichertTs) = (k.Pausiert, 0);
+        if (k.A.Pausiert)
+        {
+            Melden(k, Antworten(k, gewaehlt, alle));
+            foreach (var x in gewaehlt.Concat(depot).Distinct())
+            {
+                if (k.Wunsch is not null || !k.Pausiert || ende.IsCancellationRequested) break;
+                if (await KurseAsync(x, gewaehlt.Contains(x) ? NeueKurse : NeueKurseReihum, d.Gebuehr) && x.Profile is null) { Auswerten(x, x.Markt!, d.Gebuehr); Melden(k, Antworten(k, gewaehlt, alle)); }
+            }
+            Melden(k, Antworten(k, gewaehlt, alle));
+            if (k.GespeichertTs == 0) Speichern(k);
+            // Beim Weitermachen zählt die Pause nicht als Abstand zwischen zwei Runden.
+            foreach (var x in alle) x.Dran = 0;
+            return false;
+        }
+
         // Bis zu drei Runden für die Auswahl, dann eine für den nächsten Wert aus dem Depot
         var andere = depot.Where(w => !gewaehlt.Contains(w)).ToArray();
         Werk? w = null;
@@ -253,13 +285,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             var (neu, fertig) = (w.Profile is null, 0);
-            while (fertig < JeRunde && k.Wunsch is null && !ende.IsCancellationRequested)
+            while (fertig < JeRunde && k.Wunsch is null && !k.Pausiert && !ende.IsCancellationRequested)
             {
                 var anders = await Task.WhenAll(SuchProfil.Liste.Select((p, i) => Task.Factory.StartNew(() =>
                 {
-                    if (_platz[i].Length < markt.K.Length + 1) _platz[i] = new int[markt.K.Length + 1];
                     var etwas = false;
-                    for (var n = 0; n < Stueck; n++) etwas |= Probieren(w.A.Profile[i], markt, p, d.Gebuehr, _zufall[i], _platz[i]);
+                    for (var n = 0; n < Stueck; n++) etwas |= Probieren(w.A.Profile[i], markt, p, d.Gebuehr, _zufall[i], ref _platz[i]);
                     return etwas;
                 }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
                 neu |= anders.Any(x => x);
@@ -271,7 +302,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             if (w.Dran > 0) w.Abstand = w.Abstand > 0 ? 0.7 * w.Abstand + 0.3 * (jetzt - w.Dran) : jetzt - w.Dran;
             (w.Dran, w.A.Zuletzt) = (jetzt, (long)jetzt);
         }
-        Melden(k, Antworten(k, gewaehlt, [.. gewaehlt.Where(x => !depot.Contains(x)), .. depot]));
+        Melden(k, Antworten(k, gewaehlt, alle));
         if (Jetzt - k.GespeichertTs > 120) Speichern(k);
         return w is not null;
     }
@@ -281,7 +312,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
 
     private static object Antworten(Konto k, Werk[] gewaehlt, Werk[] alle) => new
     {
-        bereit = true, jetzt = Jetzt, startgeld = Startgeld, tempo = k.Tempo, instanzen = SuchProfil.Liste.Length, jeSuche = JeSuche, hoechstens = HoechstensAuswahl,
+        bereit = true, pausiert = k.Pausiert, jetzt = Jetzt, startgeld = Startgeld, tempo = k.Tempo, instanzen = SuchProfil.Liste.Length, jeSuche = JeSuche, hoechstens = HoechstensAuswahl,
         aktien = gewaehlt.Select(EineAktie).ToArray(),
         uebersicht = alle.Select(x => x.Kurz ?? new { symbol = x.A.Symbol, name = x.A.Name, hinweis = x.Hinweis }).ToArray(),
         andere = k.A.Aktien.Where(x => !k.Werke.ContainsKey(x.Symbol)).OrderByDescending(x => x.Zuletzt).Select(x => new { symbol = x.Symbol, name = x.Name }).ToArray(),
@@ -293,13 +324,13 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (w.Markt is not { } markt || w.Profile is null) return new { bereit = false, symbol = a.Symbol, name = a.Name, hinweis = w.Hinweis.Length > 0 ? w.Hinweis : "Die Kurse werden geholt." };
         return new
         {
-            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, kurve = w.Kurve,
+            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, kurve = w.Kurve,
             lernVon = markt.K[markt.Fenster[0].Von].Ts, lernBis = markt.K[markt.Fenster[^1].Bis].Ts, feinAb = markt.FeinAb < markt.K.Length ? markt.K[markt.FeinAb].Ts : (double?)null, zeitraeume = markt.Fenster.Length,
             sucheDauer = w.Abstand * JeSuche / JeRunde,
             laufend = a.Profile.Select(p => new
             {
-                nr = p.Nr, anteil = p.InSuche / (double)JeSuche, bester = p.Laufend.Count > 0 ? new { text = SuchMarkt.Text(p.Laufend[0].Satz), note = p.Laufend[0].Note } : null,
-                zuletzt = p.Zuletzt is { } z ? new { text = SuchMarkt.Text(z), note = p.ZuletztNote } : null,
+                nr = p.Nr, anteil = p.InSuche / (double)JeSuche, bester = p.Laufend.Count > 0 ? p.Laufend[0].Note : (double?)null,
+                zuletzt = p.Zuletzt is { } z ? new { kauf = z.Kauf.Select(SuchMarkt.Text).ToArray(), verkauf = z.Verkauf.Select(SuchMarkt.Text).ToArray(), note = p.ZuletztNote } : null,
             }).ToArray(),
         };
     }
@@ -329,18 +360,15 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             return w.Markt is not null;
         }
         (w.Markt, w.KurseTs, w.Hinweis, w.Profile) = (m, jetzt, "", null);
-        if (_platz[0].Length < m.K.Length + 1) _platz[0] = new int[m.K.Length + 1];
         // Neue Kurse, neue Noten
         for (var i = 0; i < SuchProfil.Liste.Length; i++)
         {
             var (p, st) = (SuchProfil.Liste[i], w.A.Profile[i]);
-            foreach (var b in new[] { st.Beste, st.Laufend })
-            {
-                foreach (var x in b) x.Note = p.Passt(x.Satz) && Bewerten(m, p, x.Satz, gebuehr, _platz[0]) is { } note ? note : double.MinValue;
-                b.RemoveAll(x => x.Note == double.MinValue);
-                b.Sort((x, y) => y.Note.CompareTo(x.Note));
-            }
-            foreach (var x in st.Fertig) x.Note = Bewerten(m, p, x.Satz, gebuehr, _platz[0]) ?? x.Note;
+            double? Neu(SuchPaket x) => p.Passt(x) ? Bewerten(m, p, x, gebuehr, ref _platz[0]) : null;
+            foreach (var x in st.Laufend) x.Note = Neu(x.Paket) ?? double.MinValue;
+            st.Laufend.RemoveAll(x => x.Note == double.MinValue);
+            st.Laufend.Sort((x, y) => y.Note.CompareTo(x.Note));
+            if (st.Bester is { } b) st.Bester = Neu(b.Paket) is { } note ? new Kandidat { Paket = b.Paket, Note = note } : null;
         }
         return true;
     }
@@ -356,108 +384,106 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         return new SuchMarkt(tage, stunden);
     }
 
-    /// <summary>Mittlerer Abstand zu „gleich viel Geld gehalten“ in Prozentpunkten je Zeitraum, nur aus der Lernzeit. null, wenn der Satz zu selten kauft: Er muss in
-    /// mindestens der Hälfte aller Zeiträume zutreffen. Eine zweite Bedingung kostet ein Zehntel der Note, sie muss sich also lohnen.</summary>
-    private static double? Bewerten(SuchMarkt m, SuchProfil p, SuchSatz s, Func<double, double> gebuehr, int[] platz)
+    /// <summary>Punkte je Zeitraum, nur aus der Lernzeit: Ertrag minus „immer so viel gehalten, wie dieses Paket im Mittel anlegt“. null, wenn es zu selten kauft (in weniger
+    /// als der Hälfte der Zeiträume) oder einer der sechs Sätze fast nie gebraucht wird: Der stünde nur zur Zierde da.</summary>
+    private static double? Bewerten(SuchMarkt m, SuchProfil p, SuchPaket s, Func<double, double> gebuehr, ref SuchMarkt.Plan? platz)
     {
-        var naechste = m.Naechste(s, platz);
+        var plan = platz = m.Planen(s, platz);
         var n = m.Fenster.Length;
-        Span<double> werte = stackalloc double[n];
-        double imMarkt = 0, summe = 0;
+        Span<double> ertrag = stackalloc double[n], halten = stackalloc double[n];
+        Span<int> genutzt = stackalloc int[2 * SuchProfil.JeSeite];
+        genutzt.Clear();
+        double imMarkt = 0, summeE = 0, summeH = 0;
         var gekauft = 0;
         for (var i = 0; i < n; i++)
         {
-            var (e, h, anteil) = m.Spielen(s, naechste, m.Fenster[i], Startgeld, gebuehr);
-            werte[i] = (e - anteil * h) * 100;
-            summe += werte[i];
-            imMarkt += anteil;
+            (ertrag[i], halten[i], var anteil) = m.Spielen(plan, m.Fenster[i], Startgeld, gebuehr, genutzt);
+            summeE += ertrag[i]; summeH += halten[i]; imMarkt += anteil;
             if (anteil > 0) gekauft++;
         }
-        if (gekauft * 2 < n || imMarkt / n < p.MinImMarkt) return null;
-        double Note(double x) => s.Wenn.Length > 1 ? x - 0.1 * Math.Abs(x) : x;
-        if (!p.Vorsicht) return Note(summe / n);
-        werte.Sort();
-        summe = 0;
-        foreach (var w in werte[..(n / 4)]) summe += w;
-        return Note(summe / (n / 4));
+        imMarkt /= n;
+        if (gekauft * 2 < n || imMarkt < p.MinImMarkt) return null;
+        foreach (var g in genutzt) if (g * 20 < n) return null;
+        if (!p.Vorsicht) return (summeE - imMarkt * summeH) / n * 100;
+        for (var i = 0; i < n; i++) ertrag[i] -= imMarkt * halten[i];
+        ertrag.Sort();
+        double summe = 0;
+        foreach (var w in ertrag[..(n / 4)]) summe += w;
+        return summe / (n / 4) * 100;
     }
 
-    /// <summary>Ein neuer Versuch eines Profils. true, wenn sich die Bestenliste geändert hat oder eine Suche fertig ist.</summary>
-    private static bool Probieren(ProfilStand st, SuchMarkt m, SuchProfil p, Func<double, double> gebuehr, Random zufall, int[] platz)
+    /// <summary>Ein neuer Versuch eines Profils. true, wenn es ein neues bestes Paket gibt.</summary>
+    private static bool Probieren(ProfilStand st, SuchMarkt m, SuchProfil p, Func<double, double> gebuehr, Random zufall, ref SuchMarkt.Plan? platz)
     {
-        var fertig = false;
-        if (st.InSuche >= JeSuche)
-        {
-            if (st.Laufend.Count > 0) st.Fertig.Insert(0, new Ergebnis { Nr = st.Nr, Ts = Jetzt, Satz = st.Laufend[0].Satz, Note = st.Laufend[0].Note });
-            if (st.Fertig.Count > Suchen) st.Fertig.RemoveAt(Suchen);
-            (st.Nr, st.InSuche, st.Laufend, fertig) = (st.Nr + 1, 0, [], true);
-        }
+        if (st.InSuche >= JeSuche) (st.Nr, st.InSuche, st.Laufend) = (st.Nr + 1, 0, []);
         // Die Hälfte ganz neu, die Hälfte rund um die besten dieser Suche
-        var satz = st.Laufend.Count == 0 || zufall.Next(2) == 0 ? p.Wuerfeln(zufall) : p.Abwandeln(st.Laufend[zufall.Next(st.Laufend.Count)].Satz, zufall);
+        var paket = st.Laufend.Count == 0 || zufall.Next(2) == 0 ? p.Wuerfeln(zufall) : p.Abwandeln(st.Laufend[zufall.Next(st.Laufend.Count)].Paket, zufall);
         st.Versuche++; st.InSuche++;
-        (st.Zuletzt, st.ZuletztNote) = (satz, Bewerten(m, p, satz, gebuehr, platz));
-        if (st.ZuletztNote is not { } note) return fertig;
-        Einreihen(st.Laufend, satz, note);
-        var bisher = st.Beste.Count > 0 ? st.Beste[0].Note : double.MinValue;
-        if (!Einreihen(st.Beste, satz, note)) return fertig;
-        if (note > bisher) st.Seit = Jetzt;
+        (st.Zuletzt, st.ZuletztNote) = (paket, Bewerten(m, p, paket, gebuehr, ref platz));
+        if (st.ZuletztNote is not { } note) return false;
+        Einreihen(st.Laufend, paket, note);
+        if (st.Bester is { } b && note <= b.Note) return false;
+        (st.Bester, st.Seit) = (new Kandidat { Paket = paket, Note = note }, Jetzt);
         return true;
     }
 
-    /// <summary>Nimmt den Satz in eine Bestenliste auf, wenn er gut genug ist. Je Mischung von Bedingungen bleibt nur der beste.</summary>
-    private static bool Einreihen(List<Kandidat> liste, SuchSatz satz, double note)
+    /// <summary>Nimmt das Paket in die Vorlagen auf, wenn es gut genug ist. Je Mischung von Sätzen bleibt nur das beste.</summary>
+    private static void Einreihen(List<Kandidat> liste, SuchPaket paket, double note)
     {
-        if (liste.Count >= Beste && note <= liste[^1].Note) return false;
-        var gleich = liste.FirstOrDefault(x => x.Satz.Mischung == satz.Mischung);
-        if (gleich is not null && note <= gleich.Note) return false;
+        if (liste.Count >= Vorlagen && note <= liste[^1].Note) return;
+        var gleich = liste.FirstOrDefault(x => x.Paket.Mischung == paket.Mischung);
+        if (gleich is not null && note <= gleich.Note) return;
         if (gleich is not null) liste.Remove(gleich);
-        liste.Add(new Kandidat { Satz = satz, Note = note });
+        liste.Add(new Kandidat { Paket = paket, Note = note });
         liste.Sort((a, b) => b.Note.CompareTo(a.Note));
-        if (liste.Count > Beste) liste.RemoveAt(Beste);
-        return true;
+        if (liste.Count > Vorlagen) liste.RemoveAt(Vorlagen);
     }
 
     private static void Auswerten(Werk w, SuchMarkt m, Func<double, double> gebuehr)
     {
-        var a = w.A;
-        (double Fair, int Kaeufe) Pruefen(SuchSatz s)
+        var (a, letzte, pruefHalten) = (w.A, m.K.Length - 1, (m.K[m.Pruefung.Bis].Close / m.K[m.Pruefung.Von + 1].Open - 1) * 100);
+        w.Sieger = -1;
+        double bestes = double.MinValue;
+        w.Kurz = null;
+        var profile = new object[SuchProfil.Liste.Length];
+        for (var i = 0; i < profile.Length; i++)
         {
-            var buch = new List<SuchMarkt.Kauf>();
-            var (e, h, anteil) = m.Spielen(s, m.Naechste(s), m.Pruefung, Startgeld, gebuehr, buch);
-            return ((e - anteil * h) * 100, buch.Count);
-        }
-        w.Profile = [.. SuchProfil.Liste.Select((p, i) => new
-        {
-            name = p.Name, info = p.Info, vorsicht = p.Vorsicht, seit = a.Profile[i].Seit,
-            suchen = a.Profile[i].Fertig.Select(x => Pruefen(x.Satz) is var (fair, kaeufe) ? new { nr = x.Nr, ts = x.Ts, text = SuchMarkt.Text(x.Satz), note = x.Note, fair, kaeufe } : null).ToArray(),
-            saetze = a.Profile[i].Beste.Select(x =>
+            var (p, st) = (SuchProfil.Liste[i], a.Profile[i]);
+            object? paket = null;
+            if (st.Bester is { } b)
             {
-                var naechste = m.Naechste(x.Satz);
-                double ertrag = 0, halten = 0, fair = 0, imMarkt = 0; var besser = 0;
+                var plan = m.Planen(b.Paket);
+                var (gelernt, geprueft) = (new int[2 * SuchProfil.JeSeite], new int[2 * SuchProfil.JeSeite]);
+                double e = 0, h = 0, im = 0;
                 foreach (var f in m.Fenster)
                 {
-                    var (e, h, anteil) = m.Spielen(x.Satz, naechste, f, Startgeld, gebuehr);
-                    var ab = e - anteil * h;
-                    ertrag += e; halten += h; fair += ab; imMarkt += anteil;
-                    if (ab > 0) besser++;
+                    var (x, y, z) = m.Spielen(plan, f, Startgeld, gebuehr, gelernt);
+                    e += x; h += y; im += z;
                 }
-                var n = m.Fenster.Length / 100.0;
-                var buch = new List<SuchMarkt.Kauf>();
-                var (pe, ph, pa) = m.Spielen(x.Satz, naechste, m.Pruefung, Startgeld, gebuehr, buch);
-                return new
+                var n = m.Fenster.Length;
+                (e, h, im) = (e / n * 100, h / n * 100, im / n);
+                var buch = new List<SuchMarkt.Handel>();
+                var (pe, _, pim) = m.Spielen(plan, m.Pruefung, Startgeld, gebuehr, geprueft, buch);
+                pe *= 100;
+                // Auch hier der Anteil aus der Lernzeit, sonst wäre der Vergleich wieder schief (siehe oben)
+                var (lernFair, fair) = (e - im * h, pe - im * pruefHalten);
+                var verkaufen = plan.Raus[letzte];
+                var jetzt = verkaufen ? "verkaufen" : plan.Rein[letzte] == letzte ? "kaufen" : "";
+                object[] Saetze(SuchBedingung[] l, int ab) => [.. l.Select((x, j) => new { text = SuchMarkt.Text(x), jetzt = m.Trifft(x) is { } t && t[letzte], gelernt = gelernt[ab + j], geprueft = geprueft[ab + j] })];
+                paket = new
                 {
-                    text = SuchMarkt.Text(x.Satz), note = x.Note, jetzt = naechste[m.K.Length - 1] == m.K.Length - 1,
-                    lernen = new { ertrag = ertrag / n, halten = halten / n, fair = fair / n, imMarkt = imMarkt / n, besser = besser / n },
-                    pruefen = new { ertrag = pe * 100, halten = ph * 100, fair = (pe - pa * ph) * 100, imMarkt = pa * 100, kaeufe = buch },
+                    note = b.Note, jetzt, betrag = SuchMarkt.Betrag(b.Paket), kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchProfil.JeSeite),
+                    lernen = new { ertrag = e, halten = h, fair = lernFair, imMarkt = im * 100 }, pruefen = new { ertrag = pe, halten = pruefHalten, fair, imMarkt = pim * 100, handel = buch },
                 };
-            }).ToArray(),
-        })];
+                if (lernFair > bestes)
+                {
+                    (bestes, w.Sieger) = (lernFair, i);
+                    w.Kurz = new { symbol = a.Symbol, name = a.Name, halten = pruefHalten, profil = p.Name, gelernt = lernFair, fair, ertrag = pe, kaeufe = buch.Count(x => x.Kauf), verkaeufe = buch.Count(x => !x.Kauf), jetzt };
+                }
+            }
+            profile[i] = new { name = p.Name, info = p.Info, vorsicht = p.Vorsicht, seit = st.Seit, paket };
+        }
+        w.Profile = profile;
         w.Kurve = m.K[m.Pruefung.Von..].Select(x => new[] { x.Ts, x.Close }).ToArray();
-        // Eine Zeile der Übersicht: der beste Satz jedes Profils an den zwei Prüfmonaten
-        w.Kurz = new
-        {
-            symbol = a.Symbol, name = a.Name, halten = (m.K[m.Pruefung.Bis].Close / m.K[m.Pruefung.Von + 1].Open - 1) * 100,
-            profile = a.Profile.Select(p => p.Beste.Count == 0 ? null : Pruefen(p.Beste[0].Satz) is var (fair, kaeufe) ? new { fair, kaeufe, jetzt = m.Naechste(p.Beste[0].Satz)[m.K.Length - 1] == m.K.Length - 1 } : null).ToArray(),
-        };
     }
 }
