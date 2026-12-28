@@ -184,5 +184,5 @@ window.handelsbild = (() => {
       await zeigen(ziel, r.diagramm, { grundstock: r.grundstock });
     } catch (e) { text.innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
   }
-  return { platz, zeigen, fenster };
+  return { platz, zeigen, fenster, bibliothek };
 })();

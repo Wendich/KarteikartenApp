@@ -139,6 +139,7 @@
       </form>
     </div>
     ${window.laufVerlauf.html('pruef')}
+    <div id="asEntwicklung"></div>
     <div id="asPaket"></div>
     <div id="asErgebnis"></div>`;
     window.autoPruefen.zeichnen();
@@ -215,7 +216,13 @@
     $('#asHalt').onclick = () => { A.halt = true; $('#asHalt').disabled = true; };
   }
 
+  /// Die Aktien im Formular mit ihrer Zeitspanne für das Bild darunter
+  function entwicklungZeigen() {
+    const jetzt = Date.now() / 1000, tag = s => Date.parse(`${s}T00:00:00Z`) / 1000;
+    window.entwicklung.zeigen({ papiere: A.papiere.slice(), ...(eigenerZeitraum() ? { von: tag(A.vonDatum), bis: Math.min(jetzt, tag(A.bisDatum) + 86399) } : { von: jetzt - A.jahre * 365.25 * 86400, bis: jetzt }) });
+  }
   function waehlen() {
+    entwicklungZeigen();
     $('#asGewaehlt').innerHTML = A.papiere.length
       ? A.papiere.map((x, i) => `<button type="button" class="chip on" data-as-weg="${i}" title="Entfernen">${esc(x.name || x.symbol)} ✕</button>`).join('')
         + (A.papiere.length > 1 ? '<button type="button" class="chip" data-as-weg="alle">Alle entfernen</button>' : '')
@@ -373,6 +380,7 @@
 
   /* Das Paket: eine Zeile je Aktie und der Durchschnitt. Gezählt wird nur der Prüfteil des empfohlenen Plans. */
   function paketZeigen(papiere, gerade) {
+    window.entwicklung.prueftAb(A.ergebnisse.find(x => x.r)?.r.grenze);
     // Kommt das Paket aus dem Live, zählt der Meister; die eigene Suche steht in einer Spalte daneben.
     const mm = A.mitMeister, e = x => x.r?.ergebnis?.empfohlen, hat = x => !!(mm ? x.m : e(x));
     const gut = A.ergebnisse.filter(hat);
@@ -463,6 +471,7 @@
   }
 
   function zeigen(r) {
+    window.entwicklung.prueftAb(r.grenze);
     const e = r.ergebnis;
     const g = e.gleich || {};
     $('#asErgebnis').innerHTML = `${kiZeigen(r)}
@@ -607,7 +616,11 @@
 
   /// Einen Eintrag aus dem Verlauf zurückholen: Formular und Ergebnis, ohne neu zu rechnen
   window.laufVerlauf.anmelden('pruef', {
-    laden(k, { daten }) {
+    laden(k, { daten, zeilen }) {
+      if (k.offen) {   // die besten 20 Aktien des Massentests im Kursbild
+        const z = (zeilen || []).filter(x => x.bis > x.von && Number.isFinite(x.ertrag)).sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten)), t = z.slice(0, PAKET_MAX);
+        if (t.length) window.entwicklung.zeigen({ papiere: t.map(x => ({ symbol: x.symbol, name: x.name })), von: Math.min(...t.map(x => x.von)), bis: Math.max(...t.map(x => x.bis)), hinweis: `Aus „${k.titel}“${z.length > t.length ? `: die ${t.length} Aktien mit dem größten Abstand zum Halten von ${z.length}` : ''}` });
+      }
       if (k.offen) return true;   // ein Massentest: Seine Ergebnisse stehen als Tabelle unter dem Verlauf, das Formular bleibt
       if (A.laeuft) { toast('Hier läuft noch eine Prüfung', 'Bitte warte, bis sie fertig ist, oder halte sie an.', 'err'); return false; }
       const e = k.einst;

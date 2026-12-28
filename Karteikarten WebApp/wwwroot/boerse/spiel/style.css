@@ -720,3 +720,7 @@ tr.click:hover .dk-name { color: var(--accent); }
 }
 /* Alle Kurse zusammen nur gehalten (tendenz.js) */
 .tendenz { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+/* So haben sich die Aktien entwickelt (entwicklung.js) */
+.en-legende { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13px; }
+.en-legende i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.en-alt { opacity: .45; }
