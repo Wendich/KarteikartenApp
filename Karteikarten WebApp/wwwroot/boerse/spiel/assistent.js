@@ -389,7 +389,7 @@
         }
         if (s.was === 'autopruefung') {
           const l = window.autoPruefen.neuester();
-          return l?.ergebnisse.length ? { text: 'geholt', zeilen: l.ergebnisse.map(x => ({ aktie: x.name, symbol: x.symbol, info: x.taktName, ertrag: x.ertrag, halten: x.halten, handel: x.handel, fehler: x.fehler })), notiz: l.fertig ? '' : `Der Lauf rechnet noch, ${l.ergebnisse.length} von ${l.papiere.length} fertig.` } : { text: 'Es gibt noch keine automatische Prüfung in diesem Browser' };
+          return l?.ergebnisse.length ? { text: 'geholt', zeilen: l.ergebnisse.map(x => ({ aktie: x.name, symbol: x.symbol, info: x.taktName, ertrag: x.ertrag, halten: x.halten, handel: x.handel, fehler: x.fehler })), notiz: (l.monate ? 'ertrag und halten sind der Schnitt je Monat aus den letzten 4 Monaten. ' : '') + (l.fertig ? '' : `Der Lauf rechnet noch, ${l.ergebnisse.length} von ${l.papiere.length} fertig.`) } : { text: 'Es gibt noch keine automatische Prüfung in diesem Browser' };
         }
         if (s.was === 'depot') return S?.initialized ? { text: 'geholt', daten: { waehrung: base(), gesamtwert: p1(S.total), cash: p1(S.cash), eingezahlt: p1(S.netDeposits), gewinn_oder_verlust: p1(S.pnl), positionen: S.positions.slice(0, 30).map(p => ({ name: p.name, symbol: p.symbol, wert: p1(p.value), gewinn: p1(p.pnl) })) } } : { text: 'Es gibt noch kein Depot' };
         const a = lesen(PLAN + '-letzter', null);

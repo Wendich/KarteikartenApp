@@ -314,6 +314,9 @@ internal static class BoersenTief
         double? kiErtrag = null, kiLage = null;
         var fertig = d["fertig"] as JsonArray ?? [];
         d.Remove("fertig");
+        BoersenSpiel.MessZweit = d["zweit"]?.GetValue<bool>() == true;
+        d.Remove("zweit");
+        var grund = d["grundstock"]?.GetValue<double>() ?? 0;
         var seed = int.Parse(d["seed"]!.GetValue<string>());
         // Ein angefangener Durchgang behält seinen Seed.
         if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == "normal") is { } anfang) seed = (int)anfang["seed"]!;
@@ -328,8 +331,8 @@ internal static class BoersenTief
             var uhr = Stopwatch.StartNew();
             (BoersenSpiel.MessWegMerken, BoersenSpiel.MessWeg) = (true, null);
             var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
-            var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
-            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, monate = Monate(BoersenSpiel.MessWeg ?? [], d["grundstock"]?.GetValue<double>() ?? 0), zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
+            var (z, zwei, weg) = Geteilt(roh, d, grund);
+            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, monate = Monate(weg, grund), zwei, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
             zahl++;
         }
         if (d["kiMix"]?.GetValue<bool>() == true)
@@ -361,8 +364,10 @@ internal static class BoersenTief
     {
         BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
         d.Remove("bisTs");
+        BoersenSpiel.MessWegMerken = BoersenSpiel.MessZweit = d["zweit"]?.GetValue<bool>() == true;
+        d.Remove("zweit");
         var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
-        return new { pruef = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0).Pruef, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"], grundstock = roh["training"]!["grundstock"] is not null };
+        return new { pruef = Geteilt(roh, d, d["grundstock"]?.GetValue<double>() ?? 0).Z.Pruef, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"], grundstock = roh["training"]!["grundstock"] is not null };
     }
 
     /// <summary>Ein Versuch oder eine Prüfung im Massentest (BoersenMassentest). „bisTs“ ist der letzte Kurstag, „pruefTage“ die Länge des Prüfteils statt eines Drittels.</summary>
@@ -377,6 +382,14 @@ internal static class BoersenTief
         var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         var t = roh["training"]!;
         return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fair = z.Fair, teile = Teile(BoersenSpiel.MessWeg ?? [], teile), fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
+    }
+
+    /// <summary>Mit zweiter Prüfung zählt fürs Ergebnis nur der Prüfteil davor, sonst flössen die verschlossenen Tage doch ins Aussuchen ein.</summary>
+    private static (BoersenSpiel.ReihenZeile Z, BoersenZweitpruefung? Zwei, List<(double Ts, double Wert, double Anteil, double Kurs)> Weg) Geteilt(JsonNode roh, JsonObject d, double grundstock)
+    {
+        var (z, weg) = (BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0), BoersenSpiel.MessWeg ?? []);
+        if (!BoersenSpiel.MessZweit || BoersenZweitpruefung.Teilen(weg, grundstock / 100, BoersenZweitpruefung.HandelZeiten(roh["training"]?["diagramm"])) is not var (v, zwei, schnitt)) return (z, null, weg);
+        return (z with { Pruef = v.Pruef, Halten = v.Halten, Unterschied = v.Abstand, Fair = v.Fair, Handel = v.Handel, GebuehrAnteil = z.Handel > 0 ? Math.Round(z.GebuehrAnteil * v.Handel / z.Handel, 2) : 0 }, zwei, weg[..(schnitt + 1)]);
     }
 
     /// <summary>Abstand zum Halten in jedem Monat des Prüfteils, der neueste zuerst. Die Stücke sind gleich lang, rund 30 Tage. Leer, wenn es zu wenige Kurse sind.</summary>

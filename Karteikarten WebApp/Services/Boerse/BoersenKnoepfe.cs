@@ -162,7 +162,7 @@ public static class BoersenKnoepfe
         Pause / Fortsetzen | Hält sofort an und merkt sich Restzeit und angefangene Aktien. Fortsetzen nimmt geänderte Einstellungen an.
         Abbrechen {Marathon} | Beendet den Marathon, Ergebnisse bleiben.
         + Zweiten Lauf dazunehmen / Dazu starten | Startet einen zweiten Lauf neben dem ersten. Beide teilen sich die Rechenleistung. Gibt es auch in Live.
-        Jetzt auswerten | In Marathon und Live: prüft die Aktien, die bis jetzt ein Ergebnis haben, sofort auf der eingestellten Zeitspanne (30 Tage bis 3 Jahre) und öffnet das Ergebnis. Der Lauf rechnet weiter.
+        Jetzt auswerten | In Marathon und Live: prüft die Aktien, die bis jetzt ein Ergebnis haben, sofort auf der eingestellten Zeitspanne (voreingestellt der Durchschnitt der letzten 4 Monate, jeder einzeln; sonst 30 Tage bis 3 Jahre) und öffnet das Ergebnis. Der Lauf rechnet weiter.
         Differenz zum Halten | Welche Aktien geprüft werden: alle, nur die besser oder nur die schlechter als Halten waren.
         Ergebnisse ansehen | Öffnet die automatischen Prüfungen in „Auf Zeitspanne prüfen“.
         Live ansehen | Wechselt zum Meister, der im Marathon mitlernt.
@@ -170,6 +170,7 @@ public static class BoersenKnoepfe
         Live verbessern | Gibt die Aktie mit ihrer Einstellung an Live.
         Diagramm | Rechnet das Ergebnis nach und zeigt, wann wie viel ge- und verkauft wurde.
         bester von … Versuchen | Klappt die übrigen Versuche dieser Aktie auf. Jede Aktie steht nur einmal in der Liste.
+        Bestätigte zuerst {Marathon} | Sortiert nach der zweiten Prüfung. Das sind die letzten 2 Monate, die beim Aussuchen nicht zählen. Bestätigt heißt: dort besser als Halten und besser als gleich viel Geld gehalten.
         Schnitt je Monat ↓ {Marathon} | Sortiert nach dem durchschnittlichen Abstand zum Halten je Monat. Darunter steht, in wie vielen Monaten die Aktie besser als Halten war. Gibt es nur bei neuen Läufen.
         Alle als CSV speichern | Speichert alle Ergebnisse als Tabelle.
         Leeren | Löscht die Ergebnisse des Marathons.

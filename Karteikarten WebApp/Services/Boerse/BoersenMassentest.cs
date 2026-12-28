@@ -50,6 +50,8 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         public double? ImMarkt { get; init; }
         /// <summary>Dieselbe Einstellung zusätzlich im 4-Stunden-Takt über die letzten vier Monate. „Einzeln“ sind die vier Monate, der neueste zuerst; bis zum 28.12.2026 fehlt es. Zählt nicht in den Durchschnitt.</summary>
         public Ergebnis? Vier { get; init; }
+        /// <summary>Die letzten zwei Monate. Sie zählen weder beim Verbessern noch in der Differenz, nach der sortiert wird.</summary>
+        public BoersenZweitpruefung? Zwei { get; init; }
     }
     private const int VierTage = 122, VierTeile = 4;
     private const string VierTakt = "4h";
@@ -126,7 +128,9 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         /// <summary>Jede Aktie zusätzlich über vier Monate im 4-Stunden-Takt prüfen. In Läufen von vor dem Umbau aus.</summary>
         public bool MitVier { get; set; }
         /// <summary>So viele Tage vor dem Ende hören alle Versuche auf: Kein Prüfzeitraum darf beim Verbessern vorkommen, auch die vier Monate nicht.</summary>
-        [JsonIgnore] public int PruefTage => Math.Max(Tage * Teile, MitVier ? VierTage : 0);
+        [JsonIgnore] public int PruefTage => Sperre + Math.Max(Tage * Teile, MitVier ? VierTage : 0);
+        /// <summary>So viele Tage am Ende gehören nur der zweiten Prüfung (BoersenZweitpruefung). 0 in Läufen von vor dem 28.12.2026.</summary>
+        public int Sperre { get; set; }
         public int Runden { get; set; } = 5;
         public int JeRunde { get; set; } = 3;
         public int Instanzen { get; set; } = 10;
@@ -195,7 +199,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             var instanzen = (int)Math.Clamp(Z(d, "instanzen", 40), 1, MaxInstanzen);
             var neu = new Lauf
             {
-                Nutzer = nutzer, Titel = titel, Beginn = Math.Max(Jetzt, _laeufe.Select(x => x.Beginn + 1).DefaultIfEmpty().Max()), Takt = takt, Tage = tage, Teile = teile, MitVier = d["vier"] is not JsonValue mv || !mv.TryGetValue<bool>(out var vierAn) || vierAn, Geduld = (int)Math.Clamp(Z(d, "geduld", 3), 0, 50), Jahre = takt.EndsWith('h') ? 1.5 : 5,
+                Nutzer = nutzer, Titel = titel, Sperre = BoersenZweitpruefung.Tage, Beginn = Math.Max(Jetzt, _laeufe.Select(x => x.Beginn + 1).DefaultIfEmpty().Max()), Takt = takt, Tage = tage, Teile = teile, MitVier = d["vier"] is not JsonValue mv || !mv.TryGetValue<bool>(out var vierAn) || vierAn, Geduld = (int)Math.Clamp(Z(d, "geduld", 3), 0, 50), Jahre = takt.EndsWith('h') ? 1.5 : 5,
                 Bis = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero).ToUnixTimeSeconds(), Runden = (int)Math.Clamp(Z(d, "runden", 5), 1, 100), Instanzen = instanzen,
                 JeRunde = Versuche(instanzen, werte.Count), Seed = Random.Shared.Next(1, 100_000), Aktiv = true, Stunden = Math.Clamp(Z(d, "stunden", 0), 0, 168), MitKi = d["ki"] is not JsonValue ki || !ki.TryGetValue<bool>(out var an) || an,
             };
@@ -288,14 +292,14 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
                 laufend = l is not null && l == _aktiv ? _laufend.Values.OrderBy(x => x.Balken).Select(x => new { x.Symbol, x.Name, x.Was, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray() : null,
                 lauf = l is null ? null : new
                 {
-                    l.Beginn, l.Ende, l.Titel, l.Takt, taktName = BoersenTakt.Lesen(l.Takt).Name, l.Jahre, l.Tage, l.Teile, vier = l.MitVier, l.Geduld, l.Runden, l.JeRunde, l.Instanzen, l.Aktiv, l.Bis, l.Rechenzeit,
+                    l.Beginn, l.Ende, l.Titel, l.Takt, taktName = BoersenTakt.Lesen(l.Takt).Name, l.Jahre, l.Tage, l.Teile, l.Sperre, vier = l.MitVier, l.Geduld, l.Runden, l.JeRunde, l.Instanzen, l.Aktiv, l.Bis, l.Rechenzeit,
                     fertig = l.Werte.All(x => x.Vorbei), l.MitKi, l.Stunden, l.Schluss, prozent = l.Werte.Count == 0 ? 0 : Math.Min(l.Werte.All(x => x.Vorbei) ? 100 : 99, 100 * l.Werte.Average(Schritte)),
                     durchlauf = l.Werte.Where(x => !x.Fertig).Select(x => x.Runde).DefaultIfEmpty(l.Runden).Min(),
                     werte = l.Werte.Select(w => new
                     {
                         w.Symbol, w.Name, w.Runde, w.Versuche, w.Verbessert, w.Fehler, w.Fertig, w.Weg, w.Anfang, tief = w.Pruefung?.V.Tief ?? w.Beste?.V.Tief,
                         vorher = w.Beste?.Diff, ertrag = w.Pruefung?.Pruef, halten = w.Pruefung?.Halten, handel = w.Pruefung?.Handel, einzeln = w.Pruefung?.Einzeln, fair = w.Pruefung?.Fair, imMarkt = w.Pruefung?.ImMarkt,
-                        vier = w.Pruefung?.Vier is { } m4 ? new { ertrag = m4.Pruef, halten = m4.Halten, handel = m4.Handel, fair = m4.Fair, einzeln = m4.Einzeln } : null,
+                        zwei = w.Pruefung?.Zwei, vier = w.Pruefung?.Vier is { } m4 ? new { ertrag = m4.Pruef, halten = m4.Halten, handel = m4.Handel, fair = m4.Fair, einzeln = m4.Einzeln } : null,
                         ki = w.Ki.Pruefung is { } kp ? new { ertrag = kp.Pruef, halten = kp.Halten, handel = kp.Handel, fair = kp.Fair, art = kp.V.Ki } : null, kiFehler = w.Ki.Fehler,
                     }).ToArray(),
                 },
@@ -313,10 +317,12 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             w = l.Werte.FirstOrDefault(x => x.Symbol == T(d, "symbol", "")) ?? throw new BoersenFehler("Diese Aktie ist nicht in diesem Massentest");
             p = w.Pruefung ?? throw new BoersenFehler("Diese Aktie ist noch nicht geprüft");
         }
-        var r = await RufenAsync(l, w, p.V, 0, true, -1, $"massentest|einzeln|{nutzer}|{w.Symbol}", ende);
+        // Der Fonds bekommt die Regeln, die die zweite Prüfung gesehen hat; sie sind auch die neuesten.
+        var r = await RufenAsync(l, w, p.V, fonds && p.Zwei is not null ? l.Teile + 1 : 0, true, -1, $"massentest|einzeln|{nutzer}|{w.Symbol}", ende);
         if (!fonds) return new { diagramm = r["diagramm"], grundstock = r["grundstock"], pruef = (double)r["pruef"]!, w.Name, w.Symbol };
         if (r["fonds"] is not JsonObject regeln) throw new BoersenFehler("Zu diesem Ergebnis gibt es keine Regeln");
-        return Z(d, "nurRegeln", 0) > 0 ? new { fonds = regeln, ersetzt = false } : await spiel.FondsAsync(nutzer, regeln);
+        if (p.Zwei is { } zwei) regeln["notiz"] = "Aus dem Massentest. " + zwei.Text;
+        return Z(d, "nurRegeln", 0) > 0 ? new { fonds = regeln, ersetzt = false, bestaetigt = p.Zwei?.Ok } : await spiel.FondsAsync(nutzer, regeln);
     }
 
     // ───────────────────────────── Die Arbeit ─────────────────────────────
@@ -402,7 +408,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             var was = v ?? plan!.V;
             var tief = was.Tief;
             var balken = $"massentest|{nummer:00}";
-            _laufend[balken] = new(w.Symbol, w.Name, (v is null && teil == l.Teile ? "Prüfung über 4 Monate" : v is null && l.Teile > 1 ? $"Prüfung {teil + 1} von {l.Teile}" : v is null ? "Prüfung" : ki ? "Versuch" : "") is { Length: > 0 } text ? text + (ki ? " mit KI" : "") : w.Runde == 0 ? tief ? "Tiefentraining" : "Kauftraining" : $"Verbesserung {w.Runde}", balken, Jetzt);
+            _laufend[balken] = new(w.Symbol, w.Name, (v is null && teil > l.Teile ? "Zweite Prüfung" : v is null && teil == l.Teile ? "Prüfung über 4 Monate" : v is null && l.Teile > 1 ? $"Prüfung {teil + 1} von {l.Teile}" : v is null ? "Prüfung" : ki ? "Versuch" : "") is { Length: > 0 } text ? text + (ki ? " mit KI" : "") : w.Runde == 0 ? tief ? "Tiefentraining" : "Kauftraining" : $"Verbesserung {w.Runde}", balken, Jetzt);
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             Ergebnis? e = null; string? fehler = null; var nochmal = false;
             try
@@ -438,8 +444,8 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         }
     }
 
-    /// <summary>Die Nummer nach dem letzten Zeitraum (= Teile) steht für die vier Monate. Die KI rechnet sie nicht mit.</summary>
-    private static Pruefplan PlanFuer(Lauf l, Versuch v) => new() { V = v, Offen = [.. Enumerable.Range(0, l.Teile + (l.MitVier && v.Ki is null ? 1 : 0))] };
+    /// <summary>Die Nummer nach dem letzten Zeitraum (= Teile) steht für die vier Monate, die danach für die zweite Prüfung. Die KI rechnet beide nicht mit.</summary>
+    private static Pruefplan PlanFuer(Lauf l, Versuch v) => new() { V = v, Offen = [.. Enumerable.Range(0, l.Teile + 2).Where(x => x < l.Teile || v.Ki is null && (x == l.Teile ? l.MitVier : l.Sperre > 0))] };
 
     /// <summary>true, wenn damit alle Zeiträume dieser Prüfung durch sind.</summary>
     private static bool TeilFertig(Pruefplan p, int teil, Ergebnis? e)
@@ -453,10 +459,11 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     private static Ergebnis? Zusammen(Lauf l, Pruefplan p)
     {
         var vier = p.Fertig.GetValueOrDefault(l.Teile);
-        if (p.Fertig.Count == (vier is null ? 0 : 1)) return null;
+        if (!p.Fertig.Keys.Any(x => x < l.Teile)) return null;
+        var zwei = p.Fertig.GetValueOrDefault(l.Teile + 1) is { } e ? new BoersenZweitpruefung(e.Pruef, e.Halten, e.Fair ?? e.Diff, e.Handel) : null;
         var z = p.Fertig.Where(x => x.Key < l.Teile).OrderBy(x => x.Key).Select(x => x.Value).ToArray();
         return new(p.V, z.Average(x => x.Pruef), z.Average(x => x.Halten), z.Sum(x => x.Handel))
-        { Einzeln = [.. z.Select(x => x.Diff)], Fair = z.Average(x => x.Fair), ImMarkt = z.Average(x => x.ImMarkt), Vier = vier };
+        { Einzeln = [.. z.Select(x => x.Diff)], Fair = z.Average(x => x.Fair), ImMarkt = z.Average(x => x.ImMarkt), Vier = vier, Zwei = zwei };
     }
 
     private static Ergebnis Lesen(Versuch v, JsonNode r, bool stuecke)
@@ -555,10 +562,10 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     {
         // Die Prüfung lernt aus gleich vielen Jahren und bekommt die Prüftage obendrauf.
         // Die vier Monate laufen im 4-Stunden-Takt, und dafür reichen die Kurse nur zum Lernen aus anderthalb Jahren.
-        var (pruefung, vier) = (teil >= 0, teil == l.Teile);
-        var (takt, jahre, tage) = vier ? (VierTakt, 1.5, VierTage) : (l.Takt, l.Jahre, l.Tage);
+        var (pruefung, vier, zweite) = (teil >= 0, teil == l.Teile, teil > l.Teile);
+        var (takt, jahre, tage) = zweite ? (l.Takt, l.Jahre, l.Sperre) : vier ? (VierTakt, 1.5, VierTage) : (l.Takt, l.Jahre, l.Tage);
         var d = BoersenMarathon.Frage(w.Symbol, takt, pruefung ? jahre + tage / 365.0 : jahre, v.Quote, v.Grundstock, v.Seed);
-        (d["rasterWeite"], d["runden"], d["bisTs"], d["voll"]) = (v.Weite, 40.0, l.Bis - (vier ? 0 : pruefung ? teil * l.Tage : l.PruefTage) * 86400L, voll);
+        (d["rasterWeite"], d["runden"], d["bisTs"], d["voll"]) = (v.Weite, 40.0, l.Bis - (zweite ? 0 : vier ? l.Sperre : pruefung ? l.Sperre + teil * l.Tage : l.PruefTage) * 86400L, voll);
         d["teile"] = vier ? VierTeile : pruefung ? 1 : 6;
         if (pruefung) d["pruefTage"] = tage;
         if (v.Ki?.Split('-') is [var wissen, var bremse]) d["ki"] = new JsonObject { ["wissen"] = wissen == "1", ["bremse"] = bremse };

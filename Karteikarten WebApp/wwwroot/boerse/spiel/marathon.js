@@ -113,7 +113,7 @@ window.bhTakt = (() => {
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
           <td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.training - x.halten)}"><b>${proz(x.training - x.halten)}</b></td>
           <td class="r ${klasse(x.mitte)}">${proz(x.mitte)}</td><td class="r">${nf(0).format(x.besser)} %</td>${mitFair ? `<td class="r ${klasse(x.fair)}"${x.fairZahl ? ` title="Aus ${nf(0).format(x.fairZahl)} Läufen"` : ''}>${Number.isFinite(x.fair) ? proz(x.fair) : '–'}</td>` : ''}</tr>`).join('')}</table></div>
-      <small class="hint">${mitFair ? '„Gegen gleich viel“ vergleicht mit Halten bei gleich viel Geld im Markt. Nur das zeigt, ob gutes Kaufen und Verkaufen etwas brachte. ' : ''}Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${kiTafel()}${mehrfach()}${langesRechnen()}${rasterTafel()}`;
+      <small class="hint">${mitFair ? '„Gegen gleich viel“ vergleicht mit Halten bei gleich viel Geld im Markt. Nur das zeigt, ob gutes Kaufen und Verkaufen etwas brachte. ' : ''}Alles aus dem Prüfteil. Hier zählt der Durchschnitt über viele Aktien, nicht die beste einzelne. Lange Läufe und feinere Raster stehen darunter getrennt.</small></div>${zweitTafel()}${kiTafel()}${mehrfach()}${langesRechnen()}${rasterTafel()}`;
   }
 
   function bereichWahl() {
@@ -139,6 +139,17 @@ window.bhTakt = (() => {
           <td class="r ${sicher(z, g) ? klasse(z.plus) : ''}">${z.art === 'ohne' ? '–' : `${sicher(z, g) ? '<b>' : ''}${proz(z.plus)}${sicher(z, g) ? '</b>' : ''} <span class="muted">± ${nf(1, 1).format(3 * z.fehler)}</span>`}</td></tr>`).join('')}</table></div>`).join('')}
       <small class="hint">Verlässlich ist ein Vorsprung erst, wenn er größer ist als die Zahl hinter dem ±. Sie ist hier strenger als sonst, weil viele Fassungen antreten und eine davon leicht durch Glück vorn liegt.
         Als Fonds gibt es diese Ergebnisse nicht.</small>`}</div>`;
+  }
+
+  function zweitTafel() {
+    const m = st.zweit;
+    if (!m) return '';
+    const z = (name, x) => `<tr><td><b>${name}</b></td><td class="r ${klasse(x)}"><b>${proz(x)}</b></td></tr>`;
+    return `<div class="panel"><div class="panel-head"><h2>Zweite Prüfung</h2><span class="muted">Die letzten 2 Monate, beim Aussuchen verschlossen</span></div>
+      <p style="margin-top:0"><b>${nf(0).format(m.bestaetigt)} von ${nf(0).format(m.zahl)} Aktien bestätigt.</b> Bestätigt heißt: besser als Halten und auch besser als gleich viel Geld gehalten.</p>
+      <div class="table-wrap"><table class="tbl"><tr><th>Bester Versuch je Aktie</th><th class="r">Abstand zum Halten</th></tr>
+        ${z('Im Prüfteil, nach dem ausgesucht wurde', m.vorher)}${z('Danach, in den letzten 2 Monaten', m.nachher)}${z('Zum Vergleich: alle Versuche in den letzten 2 Monaten', m.alle)}</table></div>
+      <small class="hint">Die zweite Zeile ist die ehrlichste. Liegt sie nicht über der dritten, hat das Aussuchen nichts gebracht. Auch „bestätigt“ kann Glück sein, ein Teil besteht immer durch Zufall.</small></div>`;
   }
 
   function mehrfach() {
@@ -180,11 +191,13 @@ window.bhTakt = (() => {
   /// Abstand zum Halten je Monat, zusammengezählt und geteilt. Ergebnisse von vor dem 28.12.2026 haben keine Monate.
   const jeMonat = z => (z.monate?.length ? z.monate.reduce((a, x) => a + x, 0) / z.monate.length : null);
   const monatZelle = z => { const m = jeMonat(z); return m === null ? '<td class="r muted" title="Die Monate gibt es erst bei neuen Läufen">–</td>' : `<td class="r ${klasse(m)}" title="Abstand zum Halten, neuester zuerst: ${esc(z.monate.map(proz).join(', '))}"><b>${proz(m)}</b><br><span class="muted">besser in ${z.monate.filter(x => x > 0).length} von ${z.monate.length}</span></td>`; };
+  /// Die zweite Prüfung über die letzten 2 Monate, die beim Aussuchen nicht zählten
+  const zweitZelle = (b, warum) => (b ? `<td class="r" title="${esc(`Letzte 2 Monate: ${proz(b.pruef)}, nur halten ${proz(b.halten)}, gegen gleich viel gehalten ${proz(b.fair)}, ${b.handel} Handel`)}"><b class="${b.ok ? 'pos' : 'neg'}">${b.ok ? '✓ bestätigt' : '✗ nicht bestätigt'}</b><br><span class="muted">${proz(b.abstand)}</span></td>` : `<td class="r muted" title="${warum}">–</td>`);
   const zeile = (z, knopf, unter) => `<tr${unter ? ' class="fonds-unter"' : ''}><td class="muted">${unter ? dt(z.ts) : `${z.fehler ? '' : window.papierWahl.kasten('marathon', papier(z))}${dt(z.ts)}`}</td>
       <td>${unter ? `<span class="muted">↳ anderer Versuch</span>` : `${kursLink(z.symbol, z.name)}<br><span class="muted">${esc(z.symbol)}</span>${knopf ? `<br>${knopf}` : ''}`}</td>
       <td class="muted">${z.tief ? 'Tief' : 'Kauf'} · ${esc(z.taktName)}${z.versuch === 'fein' ? ` · Raster ${nf(0, 2).format(z.weite)}` : z.versuch.startsWith('ki-') ? kiName(z.versuch) : ART[z.versuch] || ''}<br>${nf(0, 1).format(z.jahre)} Jahre · ${nf(0).format(z.sekunden)} s</td>
-      ${z.fehler ? `<td colspan="6" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
-      <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td>${monatZelle(z)}<td class="r ${klasse(z.fair)}">${Number.isFinite(z.fair) ? proz(z.fair) : '–'}</td><td class="r">${nf(0).format(z.handel)}</td>`}
+      ${z.fehler ? `<td colspan="7" class="muted" style="white-space:normal">${esc(z.fehler)}</td>` : `<td class="r ${klasse(z.pruef)}"><b>${proz(z.pruef)}</b></td>
+      <td class="r ${klasse(z.halten)}">${proz(z.halten)}</td><td class="r ${klasse(z.pruef - z.halten)}"><b>${proz(z.pruef - z.halten)}</b></td>${monatZelle(z)}${zweitZelle(z.zwei, 'Gibt es bei neuen Läufen ab etwa 1 Jahr Zeitraum')}<td class="r ${klasse(z.fair)}">${Number.isFinite(z.fair) ? proz(z.fair) : '–'}</td><td class="r">${nf(0).format(z.handel)}</td>`}
       <td class="r">${unter || z.fehler ? '' : `<button type="button" class="btn ghost small" data-ma-pruef="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-t="${esc(z.taktName)}" data-j="${z.jahre}">Auf Zeitspanne prüfen</button>${kann('liveindex') ? ` <button type="button" class="btn ghost small" data-ma-live="${esc(z.symbol)}" data-n="${esc(z.name || z.symbol)}" data-w="${TAKT[z.taktName] || ''}|${z.jahre}">Live verbessern</button>` : ''}${kann('marathonfonds') && !z.versuch.startsWith('ki-') ? ` <button type="button" class="btn ghost small" data-ma-fonds="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}"${anlegen.has(`${z.symbol}|${z.ts}`) ? ' disabled' : ''}>${anlegen.has(`${z.symbol}|${z.ts}`) ? 'Wird angelegt …' : 'Als Fonds anlegen'}</button>` : ''}`}${z.fehler || !kann('handelsbild') ? '' : ` <button type="button" class="btn ghost small" data-ma-bild="${esc(JSON.stringify({ ts: z.ts, symbol: z.symbol, tief: +z.tief, versuch: z.versuch, weite: z.weite, seed: z.seed }))}" data-n="${esc(z.name || z.symbol)}" title="Rechnet dieses Ergebnis nach und zeigt, wann wie viel verkauft wurde">Diagramm</button>`}</td></tr>`;
 
   function verlauf() {
@@ -193,10 +206,10 @@ window.bhTakt = (() => {
         ? ' Langes Rechnen im 4-Stunden-Takt braucht dafür einige Minuten, im Tiefentraining auch mehr als zehn.' : ''}${st.gesamt ? ' Frühere Ergebnisse stehen unter „Alle bisherigen“.' : ''}</p></div>` : '';
     const k = (id, t) => `<button type="button" class="btn ghost small${ordnung === id ? ' gewaehlt' : ''}" data-ma-ord="${id}">${t}</button>`;
     return `<div class="panel"><div class="panel-head"><h2>Verlauf</h2><span class="muted">Liegt auf dem Server und muss nicht geleert werden</span></div>
-      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}${k('monat', 'Schnitt je Monat ↓')}${k('fair', 'Gegen gleich viel ↓')}${window.papierWahl.oberste('marathon', 'Marathon', st.zeilen.filter(x => !x.erste.fehler).map(x => papier(x.erste)), true)}</div>
+      <div class="btns" style="margin-bottom:8px">${k('neu', 'Neueste zuerst')}${k('unterschied', 'Abstand zum Halten ↓')}${k('monat', 'Schnitt je Monat ↓')}${k('zweit', 'Bestätigte zuerst')}${k('fair', 'Gegen gleich viel ↓')}${window.papierWahl.oberste('marathon', 'Marathon', st.zeilen.filter(x => !x.erste.fehler).map(x => papier(x.erste)), true)}</div>
       ${window.papierWahl.leiste('marathon', 'Marathon', true)}
-      <p class="muted" style="margin:0 0 8px">Jede Aktie steht nur einmal da, mit ihrem besten Versuch aus Kauf- und Tiefentraining. „Schnitt je Monat“ zählt die Abstände zum Halten der einzelnen Monate zusammen und teilt durch ihre Zahl. Die Auswertung oben zählt immer den ersten: Wer hinterher den besten heraussucht, zählt Glück mit.</p>
-      <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Schnitt je Monat</th><th class="r">Gegen gleich viel</th><th class="r">Handel</th><th></th></tr>
+      <p class="muted" style="margin:0 0 8px">Jede Aktie steht nur einmal da, mit ihrem besten Versuch aus Kauf- und Tiefentraining. „Schnitt je Monat“ zählt die Abstände zum Halten der einzelnen Monate zusammen und teilt durch ihre Zahl. „Zweite Prüfung“ sind die letzten 2 Monate: Sie zählen in keiner anderen Spalte mit. Die Auswertung oben zählt immer den ersten: Wer hinterher den besten heraussucht, zählt Glück mit.</p>
+      <div class="table-wrap"><table class="tbl"><tr><th>Gerechnet</th><th>Wertpapier</th><th>Training</th><th class="r">Wertsteigerung</th><th class="r">Nur halten</th><th class="r">Unterschied</th><th class="r">Schnitt je Monat</th><th class="r">Zweite Prüfung</th><th class="r">Gegen gleich viel</th><th class="r">Handel</th><th></th></tr>
         ${st.zeilen.map(({ erste: z, weitere, versuche }) => {
           const id = z.symbol, zu = !auf_.has(id);
           return zeile(z, weitere.length ? `<button type="button" class="btn ghost small" data-ma-auf="${esc(id)}" aria-expanded="${!zu}">${zu ? '▸' : '▾'} bester von ${versuche || weitere.length + 1} Versuchen</button>` : '')
@@ -231,7 +244,8 @@ window.bhTakt = (() => {
       try {
         const f = await api.post('/api/marathon/alsfonds', z);
         await refresh();
-        toast(`${f.name} angelegt`, 'Er liegt im Reiter „Eigene Fonds“. Gekauft wurde noch nichts.', 'ok');
+        const b = st.zeilen.flatMap(x => [x.erste, ...x.weitere]).find(x => x.symbol === z.symbol && x.ts === z.ts && x.seed === z.seed)?.zwei;
+        toast(`${f.name} angelegt`, (b ? `Zweite Prüfung: ${b.ok ? 'bestätigt' : 'nicht bestätigt'}. ` : '') + 'Er liegt im Reiter „Eigene Fonds“. Gekauft wurde noch nichts.', 'ok');
       } catch (e) { toast('Nicht angelegt', e.message, 'err'); }
       anlegen.delete(id);
       if (offen) zeichnen();
@@ -263,8 +277,8 @@ window.bhTakt = (() => {
     tun('maLeer', async () => { if (await fragen('Alle Ergebnisse des Marathons löschen?')) await api.post('/api/marathon/leeren', {}); });
     tun('maCsv', async () => {
       const z = (await api.get('/api/marathon/alle')).zeilen, k = v => String(v ?? '').replace('.', ',');
-      const text = [['Gerechnet', 'Kürzel', 'Name', 'Training', 'Takt', 'Jahre', 'Wertsteigerung %', 'Nur halten %', 'Unterschied', 'Schnitt je Monat', 'Lernteil %', 'Handel', 'Gebühren %', 'Seed', 'Versuch', 'Raster', 'Fehler'],
-        ...z.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol, x.name, x.tief ? 'Tief' : 'Kauf', x.taktName, k(x.jahre), k(x.pruef), k(x.halten), k(x.pruef - x.halten), k(jeMonat(x)?.toFixed(2)), k(x.lern), x.handel, k(x.gebuehr), x.seed, x.versuch, k(x.weite), x.fehler || ''])]
+      const text = [['Gerechnet', 'Kürzel', 'Name', 'Training', 'Takt', 'Jahre', 'Wertsteigerung %', 'Nur halten %', 'Unterschied', 'Schnitt je Monat', 'Zweite Prüfung', 'Lernteil %', 'Handel', 'Gebühren %', 'Seed', 'Versuch', 'Raster', 'Fehler'],
+        ...z.map(x => [new Date(x.ts * 1000).toLocaleString('de-DE'), x.symbol, x.name, x.tief ? 'Tief' : 'Kauf', x.taktName, k(x.jahre), k(x.pruef), k(x.halten), k(x.pruef - x.halten), k(jeMonat(x)?.toFixed(2)), x.zwei ? (x.zwei.ok ? 'bestätigt' : 'nicht bestätigt') : '', k(x.lern), x.handel, k(x.gebuehr), x.seed, x.versuch, k(x.weite), x.fehler || ''])]
         .map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(';')).join('\r\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = 'marathon.csv'; a.click(); URL.revokeObjectURL(a.href);

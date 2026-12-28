@@ -79,7 +79,9 @@ public sealed partial class BoersenSpiel
     {
         var g = await TrainingLadenAsync(nutzer, d);
         if (BoersenKi.Reihe(g.Kerzen, g.Sym, g.Takt.Schluessel) is not { } reihe || g.Kerzen[g.Grenze].Ts < KiUnbekanntAb || double.IsNaN(reihe[g.Grenze - 1])) return null;
-        var ki = JsonSerializer.SerializeToNode(KiPruefen(g.S, g.Sym, "", g.Kerzen, g.Grenze, g.StartGanz, g.Takt))!;
+        // Verglichen wird mit den Versuchen, und die zählen nur bis zur zweiten Prüfung.
+        var kerzen = MessZweit && BoersenZweitpruefung.Ab(g.Kerzen[g.Grenze].Ts, g.Kerzen[^1].Ts) is { } ab ? g.Kerzen.FindAll(k => k.Ts <= ab) : g.Kerzen;
+        var ki = JsonSerializer.SerializeToNode(KiPruefen(g.S, g.Sym, "", kerzen, g.Grenze, g.StartGanz, g.Takt))!;
         return ki["ertrag"] is { } e ? ((double)e, reihe[g.Grenze - 1]) : null;
     }
 }

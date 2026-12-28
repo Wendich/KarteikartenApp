@@ -145,7 +145,7 @@ window.papierWahl = (() => {
   const alsIndex = (l, titel) => { const x = einmal(l); window.eigeneIndizes.neu(name(titel, x), x.map(e => [e.s, e.n || e.s])); };
   /// Holt die Regeln der Ergebnisse und legt den Fonds an. Gibt { name, ohne, ersetzt } zurück.
   async function fondsBauen(l, stand, holen) {
-    const x = einmal(l), mit = x.filter(e => holen || e.f), ohne = x.filter(e => !holen && !e.f).map(e => e.n || e.s), teile = [], ersetzt = [];
+    const x = einmal(l), mit = x.filter(e => holen || e.f), ohne = x.filter(e => !holen && !e.f).map(e => e.n || e.s), teile = [], ersetzt = [], ja = [], nein = [];
     if (mit.length > MAX_FONDS) throw new Error(`Ein Fonds fasst höchstens ${MAX_FONDS} Aktien, gewählt sind ${mit.length}.`);
     for (const [i, e] of mit.entries()) {
       stand?.(`${i + 1} von ${mit.length}: ${e.n || e.s}`);
@@ -154,15 +154,18 @@ window.papierWahl = (() => {
         if (!r.fonds?.papiere) throw new Error('Keine Regeln');
         teile.push(r.fonds);
         if (r.ersetzt) ersetzt.push(e.n || e.s);
+        if (r.bestaetigt != null) (r.bestaetigt ? ja : nein).push(e.n || e.s);
       } catch (f) { ohne.push(`${e.n || e.s} (${f.message})`); }
     }
     if (!teile.length) throw new Error(`Zu diesen Ergebnissen sind keine Regeln gespeichert: ${ohne.join(', ')}. Als Index gehen sie.`);
-    const f = await api.post('/api/agent/fonds/zusammen', { teile, notiz: `Zusammengestellt aus ${teile.length} einzelnen Ergebnissen, jede Aktie behält ihre eigenen Regeln. Die Zahlen sind der Durchschnitt; beim größten Rückschlag zählt die schlechteste Aktie. Nachträglich ausgesucht, da ist Glück dabei.` });
+    const f = await api.post('/api/agent/fonds/zusammen', { teile, notiz: `Zusammengestellt aus ${teile.length} einzelnen Ergebnissen, jede Aktie behält ihre eigenen Regeln. Die Zahlen sind der Durchschnitt; beim größten Rückschlag zählt die schlechteste Aktie. Nachträglich ausgesucht, da ist Glück dabei.${ja.length + nein.length ? ` ${zweitText(ja, nein)}` : ''}` });
     await refresh();
     try { if (window.parent !== window) await window.parent.refresh?.(); } catch { /* fremder Rahmen */ }
-    return { name: f.name, zahl: teile.length, ohne, ersetzt };
+    return { name: f.name, zahl: teile.length, ohne, ersetzt, ja, nein };
   }
-  const fondsText = r => [`${r.zahl} ${r.zahl === 1 ? 'Aktie' : 'Aktien'}, zu finden unter „Eigene Fonds“. Gekauft wurde noch nichts.`,
+  /// Ergebnis der zweiten Prüfung über die letzten 2 Monate (Marathon und Massentest)
+  const zweitText = (ja, nein) => `Zweite Prüfung: ${ja.length} von ${ja.length + nein.length} bestätigt.${nein.length ? ` Nicht bestätigt: ${nein.join(', ')}.` : ''}`;
+  const fondsText = r => [`${r.zahl} ${r.zahl === 1 ? 'Aktie' : 'Aktien'}, zu finden unter „Eigene Fonds“. Gekauft wurde noch nichts.`, r.ja?.length || r.nein?.length ? zweitText(r.ja, r.nein) : '',
     r.ersetzt.length ? `Ohne KI übernommen, weil Agenten sie nicht haben: ${r.ersetzt.join(', ')}.` : '', r.ohne.length ? `Nicht dabei: ${r.ohne.join(', ')}.` : ''].filter(Boolean).join(' ');
   async function alsFonds(l, holen) {
     if (baut) { toast('Einen Moment', 'Es wird schon ein Fonds zusammengestellt.', 'err'); return; }

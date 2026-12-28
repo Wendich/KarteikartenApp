@@ -218,7 +218,7 @@ public sealed partial class BoersenSpiel
     /// </param>
     /// <param name="rest">Reicht das Geld nach einem Verlust nicht mehr für eine ganze Stufe, wird mit dem Rest gekauft (ab einer halben Stufe).</param>
     private MischLauf MischSpielen(BoersenStand s, IReadOnlyList<Kerze> kerzen, int von, int bis,
-        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null, BoersenHandelsBuch? buch = null, bool rest = false)
+        in MischPlan p, double start, double einsatz, string typ, double[]? signal = null, double[]? hoch = null, BoersenHandelsBuch? buch = null, bool rest = false, double[]? werte = null)
     {
         var geld = start;
         double menge = 0, kosten = 0;
@@ -301,6 +301,7 @@ public sealed partial class BoersenSpiel
             kurs = kerzen[i].Close;   // nach einem Verkauf mitten im Takt zählt der Rest zum Schlusskurs
             var wert = geld + menge * kurs;
             if (buch is not null && wert > 0) imMarkt += menge * kurs / wert;
+            if (werte is not null) werte[i - von] = wert;
             if (wert > spitze) spitze = wert;
             if (spitze > 0) rueckschlag = Math.Max(rueckschlag, (spitze - wert) / spitze * 100);
         }
@@ -456,9 +457,19 @@ public sealed partial class BoersenSpiel
             var plan = gewaehltesRaster.Plan(pk.Nummer);
             var buch = new BoersenHandelsBuch();
             var lern = MischSpielen(s, kerzen, beginn, grenze, plan, start, JeStufe(plan), typ, hoch: hoch, buch: buch, rest: fest);
-            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, JeStufe(plan), typ, hoch: hoch, buch: buch, rest: fest);
+            var werte = new double[kerzen.Count - grenze];
+            var pruef = MischSpielen(s, kerzen, grenze, kerzen.Count, plan, start, JeStufe(plan), typ, hoch: hoch, buch: buch, rest: fest, werte: werte);
+            // Der Prüfteil Monat für Monat, der neueste zuerst: gleich lange Stücke von rund 30 Tagen
+            var stuecke = Math.Clamp((int)Math.Round((kerzen[^1].Ts - kerzen[grenze].Ts) / 86400 / 30.4), 1, Math.Max(1, werte.Length / 4));
+            var monate = Enumerable.Range(0, stuecke).Reverse().Select(n =>
+            {
+                var (a, b) = (n * (werte.Length - 1) / stuecke, (n + 1) * (werte.Length - 1) / stuecke);
+                var davor = a == 0 ? start : werte[a];
+                return new { ertrag = davor > 0 && werte[b] > 0 ? (werte[b] / davor - 1) * 100 : 0, halten = kerzen[grenze + a].Close > 0 ? (kerzen[grenze + b].Close / kerzen[grenze + a].Close - 1) * 100 : 0 };
+            }).ToArray();
             return new
             {
+                monate,
                 diagramm = buch.Zeigen([("", "", kerzen)], beginn, grenze),
                 warum,
                 saetze = MischSaetze(plan),

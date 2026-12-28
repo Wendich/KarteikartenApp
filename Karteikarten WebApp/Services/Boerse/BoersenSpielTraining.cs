@@ -452,6 +452,8 @@ public sealed partial class BoersenSpiel
     internal static int MessPruefTage;
     /// <summary>Nur im Rechenprogramm des Massentests: Der Prüfteil Takt für Takt. Wert ist nur das Geld des Lerners, Anteil dessen Teil im Markt.</summary>
     internal static bool MessWegMerken;
+    /// <summary>Nur im Rechenprogramm des Marathons: Die letzten zwei Monate gehören der zweiten Prüfung (BoersenZweitpruefung).</summary>
+    internal static bool MessZweit;
     internal static List<(double Ts, double Wert, double Anteil, double Kurs)>? MessWeg;
 
     /// <summary>

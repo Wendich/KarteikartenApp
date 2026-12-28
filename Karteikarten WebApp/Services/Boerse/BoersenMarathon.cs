@@ -34,7 +34,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Abstand zu „genauso viel Geld im Markt, aber einfach gehalten“; fehlt bis zum Abend des 27.12.2026
         double? Fair = null,
         // Abstand zum Halten in jedem einzelnen Monat des Prüfteils, der neueste zuerst; fehlt bis zum 28.12.2026
-        double[]? Monate = null);
+        double[]? Monate = null,
+        // Die letzten zwei Monate, die beim Aussuchen nicht zählen; fehlt in Läufen von vor dem 28.12.2026 und bei kurzen Prüfteilen
+        BoersenZweitpruefung? Zwei = null);
 
     /// <summary>Ein fertiger Versuch einer Aktie, die noch weitere vor sich hat.</summary>
     public sealed record Halb(string Versuch, double Weite, int Seed, double Unterschied);
@@ -66,6 +68,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         public bool Duelle { get; set; }
         /// <summary>Jede Aktie mit allen Kombinationen der KI-Schalter (BoersenKi) statt mit drei Rastern.</summary>
         public bool KiMix { get; set; }
+        /// <summary>Mit zweiter Prüfung (BoersenZweitpruefung). Früher begonnene Läufe rechnen ohne weiter, sonst stünden zwei Messweisen nebeneinander.</summary>
+        public bool Zweit { get; set; }
         /// <summary>Angehalten mit dem Knopf „Pause“; Rest = Sekunden, die dann noch übrig waren.</summary>
         public bool Pausiert { get; set; }
         public long Rest { get; set; }
@@ -140,6 +144,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var start = z.Ts - (long)z.Sekunden;
         var frage = Frage(z.Symbol, takt, z.Jahre, lauf?.Quote ?? 5, lauf?.Grundstock ?? 0, z.Seed);
         (frage["rasterWeite"], frage["runden"], frage["bisTs"]) = (z.Weite, z.Versuch == "lang" || lauf?.Laenge == "lang" ? lang : 40, start - start % 86400);
+        if (z.Zwei is not null) frage["zweit"] = true;
         if (z.Versuch.Split('-') is ["ki", var wissen, var bremse]) frage["ki"] = new JsonObject { ["wissen"] = wissen == "1", ["bremse"] = bremse };
         var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), frage, KursOrdner, z.Tief, -1, $"marathon|{wofuer}|{nutzer}", ende, "nachrechnen");
         // Kommt etwas anderes heraus, lief der alte Marathon mit anderen Einstellungen. Dann stünden fremde Zahlen da.
@@ -200,8 +205,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             foreach (var x in File.ReadLines(FondsDatei(nutzer)))
                 if (x.StartsWith(Kennung(z) + "\t")) try { fonds = JsonNode.Parse(x[(x.IndexOf('\t') + 1)..]) as JsonObject; } catch (JsonException) { /* halbe Zeile */ }
         fonds ??= (JsonObject)(await NachrechnenAsync(nutzer, z, lauf, "fonds", ende))["fonds"]!.DeepClone();
-        fonds["notiz"] = $"Aus dem Marathon, {(z.Tief ? "Tiefentraining" : "Kauftraining")}, Seed {z.Seed}. Gab es mehrere Versuche, war es der beste davon, da kann Glück dabei sein.";
-        if (nurRegeln) return new { fonds, ersetzt, pruef = z.Pruef, halten = z.Halten };
+        fonds["notiz"] = $"Aus dem Marathon, {(z.Tief ? "Tiefentraining" : "Kauftraining")}, Seed {z.Seed}. Gab es mehrere Versuche, war es der beste davon, da kann Glück dabei sein. {z.Zwei?.Text}".TrimEnd();
+        if (nurRegeln) return new { fonds, ersetzt, pruef = z.Pruef, halten = z.Halten, bestaetigt = z.Zwei?.Ok };
         return await spiel.FondsAsync(nutzer, fonds);
     }
 
@@ -220,7 +225,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             if (dazu && _zweiter is { Aktiv: true }) throw new BoersenFehler("Es laufen schon zwei Marathons. Brich erst einen ab.");
             if (!dazu && _lauf is { Aktiv: true }) throw new BoersenFehler(_lauf.Nutzer != nutzer ? "Gerade läuft schon ein Marathon eines anderen Spielers"
                 : _lauf.Pausiert ? "Der Marathon ist pausiert. Setze ihn fort oder brich ihn ab." : "Der Marathon läuft schon");
-            var neu = new Lauf { Nutzer = nutzer, Beginn = Math.Max(Jetzt, Math.Max(_lauf?.Beginn ?? 0, _zweiter?.Beginn ?? 0) + 1), Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 8, Tief = 12, Klein = true, Grundstock = 50 };
+            var neu = new Lauf { Nutzer = nutzer, Beginn = Math.Max(Jetzt, Math.Max(_lauf?.Beginn ?? 0, _zweiter?.Beginn ?? 0) + 1), Seed = Random.Shared.Next(1, 1_000_000), Aktiv = true, Kauf = 8, Tief = 12, Klein = true, Grundstock = 50, Zweit = true };
             Einstellen(neu, d);
             neu.Ende = Jetzt + (long)(Math.Clamp(Z(d, "stunden", 5), 0.25, 24) * 3600);
             if (_lauf is { Aktiv: true }) _zweiter = neu; else (_lauf, _zweiter) = (neu, null);
@@ -377,7 +382,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Ein Fehler hat die Zahlen 0 und 0 und schlüge sonst jedes Minus.
         var mitBestem = gruppen.Select(x => (Beste: x.Where(y => y.Fehler is null).MaxBy(Abstand) ?? x[^1], Alle: x));
         static double? Monatlich(Zeile x) => x.Monate is { Length: > 0 } m ? m.Average() : null;
-        var zeigen = (ordnung == "monat" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Monatlich(x.Beste) ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "fair" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => x.Beste.Fair ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "unterschied" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Abstand(x.Beste)) : mitBestem.Reverse()).Take(100)
+        var zeigen = (ordnung == "zweit" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => x.Beste.Zwei is { } b ? b.Ok ? 2 : 1 : 0).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "monat" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Monatlich(x.Beste) ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "fair" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => x.Beste.Fair ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "unterschied" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Abstand(x.Beste)) : mitBestem.Reverse()).Take(100)
             .Select(x => new { erste = x.Beste, versuche = x.Alle.Count, weitere = x.Alle.Where(y => !ReferenceEquals(y, x.Beste) && (y.Fehler is null || x.Alle.Count < 5)).OrderByDescending(y => string.IsNullOrEmpty(ordnung) ? 0 : Abstand(y)).Take(40) });
         object? Lang(string name, IEnumerable<Zeile> x)
         {
@@ -409,6 +414,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         }.Where(x => x is not null).ToArray();
         // Mehrfachprüfung: Was bringt es, den besten Versuch zu nehmen? Nach dem Lernteil gewählt ist ehrlich, nach dem Prüfteil nur im Nachhinein möglich.
         var mehrfach = bloecke.Select(x => x.Where(y => y.Fehler is null && (y.Versuch is "normal" or "wieder" || Neu(x, y))).ToArray()).Where(x => x.Length > 1).ToArray();
+        // Was vom besten Versuch übrig bleibt: je Aktie eine Stimme
+        var mitZwei = ganz.Where(x => x.Zwei is not null).GroupBy(x => x.Symbol).Select(x => (Beste: x.MaxBy(Abstand)!, Alle: x.Average(y => y.Zwei!.Abstand))).ToArray();
         var langZeilen = ganz.Where(x => x.Versuch == "lang").ToArray();
         return new
         {
@@ -430,6 +437,11 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 zahl = mehrfach.Length, versuche = mehrfach.Average(x => x.Length), erster = mehrfach.Average(x => Abstand(x[0])),
                 lernteil = mehrfach.Average(x => Abstand(x.MaxBy(y => y.Lern)!)), bester = mehrfach.Average(x => x.Max(Abstand)),
                 schnitt = mehrfach.Average(x => x.Average(Abstand)),
+            },
+            zweit = mitZwei.Length == 0 ? null : new
+            {
+                zahl = mitZwei.Length, bestaetigt = mitZwei.Count(x => x.Beste.Zwei!.Ok), vorher = mitZwei.Average(x => Abstand(x.Beste)),
+                nachher = mitZwei.Average(x => x.Beste.Zwei!.Abstand), fair = mitZwei.Average(x => x.Beste.Zwei!.Fair), alle = mitZwei.Average(x => x.Alle),
             },
             raster,
             ki = KiTafel(bloecke),
@@ -616,6 +628,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         var d = Frage(symbol, takt, jahre, lauf.Quote, lauf.Grundstock, seed);
         d["laenge"] = lauf.Laenge;
         if (lauf.KiMix) d["kiMix"] = true;
+        if (lauf.Zweit) d["zweit"] = true;
         var fassung = lauf.KiMix ? KiTraining.SchaetzungVon(symbol)?["nr"]?.ToString() : null;
         for (var versuch = 0; ; versuch++)
         {
@@ -643,7 +656,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                     erster ??= z.Unterschied;
                     var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
                         (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value,
-                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung, lauf.Beginn, z.Fair, r["monate"]?.Deserialize<double[]>());
+                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung, lauf.Beginn, z.Fair, r["monate"]?.Deserialize<double[]>(), r["zwei"]?.Deserialize<BoersenZweitpruefung>(JsonSerializerOptions.Web));
                     Merken(lauf.Nutzer, neu, r["fonds"]);
                     BildSichern(lauf.Nutzer, neu, r["diagramm"]);
                     if (eigene) lock (_schloss) { fertig.Add(new(neu.Versuch, neu.Weite, neu.Seed, z.Unterschied)); Sichern(); }

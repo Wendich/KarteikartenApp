@@ -11,12 +11,13 @@ window.autoPruefen = (() => {
   const WAHL = 'bh-autopruefen', LAEUFE = 'bh-autopruefen-laeufe', MAX_AKTIEN = 100, MAX_LAEUFE = 10;
   const NAME = { kauf: 'Kauftraining', tief: 'Tiefentraining', reihe: 'Index-Reihe', marathon: 'Marathon', live: 'Live' };
   const TAKTE = [['60m', '1 Stunde'], ['90m', '1,5 Stunden'], ['2h', '2 Stunden'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag']];
-  const TAG = 1 / 365, JAHRE = [[String(30 * TAG), '30 Tage'], [String(91 * TAG), '3 Monate'], ['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
+  const TAG = 1 / 365, VIER = 'm4', JAHRE = [[VIER, 'Letzte 4 Monate einzeln, Durchschnitt'], [String(30 * TAG), '30 Tage'], [String(91 * TAG), '3 Monate'], ['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
   const DIFFERENZ = [['beide', 'positive und negative'], ['positiv', 'nur positive'], ['negativ', 'nur negative']];
   const haupt = () => (TIEF ? window.parent : window);
   const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } };
   const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-  const wahl = () => ({ takt: '90m', jahre: '1.5', differenz: 'beide', an: {}, erledigt: {}, ...lesen(WAHL, {}) });
+  /// Seit dem 28.12.2026 ist der Schnitt aus 4 einzelnen Monaten voreingestellt. Eine ältere gemerkte Zeitspanne gilt nicht mehr, eine neu gewählte schon.
+  const wahl = () => { const w = lesen(WAHL, {}); if (!w.v4) { delete w.jahre; w.v4 = 1; } return { takt: '90m', jahre: VIER, differenz: 'beide', an: {}, erledigt: {}, ...w }; };
   const aendern = f => { const w = wahl(); f(w); schreiben(WAHL, w); };
   const laeufe = () => { const l = lesen(LAEUFE, []); return Array.isArray(l) ? l : []; };
   const allein = (name, f) => (navigator.locks ? navigator.locks.request(name, f) : f());
@@ -31,7 +32,7 @@ window.autoPruefen = (() => {
     const w = wahl(), an = !!w.an[typ];
     return `<div class="ap" data-ap-feld="${typ}" data-ap-beginn="${beginn}"><label class="ap-haken"><input type="checkbox" data-ap-an="${typ}"${an ? ' checked' : ''}> <b>Danach automatisch auf Zeitspanne prüfen</b></label>
       ${an || beginn ? `<div class="ap-wahl">${auswahl('takt', 'Takt', TAKTE, w)}${auswahl('jahre', 'Zeitspanne', JAHRE, w)}${auswahl('differenz', 'Differenz zum Halten', DIFFERENZ, w)}</div>
-        <small class="muted">${w.takt === '90m' ? '1,5 Stunden gibt es nur für viele Kryptowährungen über so lange Zeit. Aktien rechnen mit 2 Stunden. ' : ''}${+w.jahre < 0.5 ? 'So kurze Zeiträume sagen wenig, bei Aktien fehlen mit 4 Stunden und mehr oft die Kurse. ' : ''}${typ === 'live' && an ? 'Startet von selbst, sobald du Live abbrichst. ' : ''}${
+        <small class="muted">${w.takt === '90m' ? '1,5 Stunden gibt es nur für viele Kryptowährungen über so lange Zeit. Aktien rechnen mit 2 Stunden. ' : ''}${w.jahre === VIER ? 'Jeder der letzten 4 Monate zählt einzeln, gezeigt wird ihr Durchschnitt. ' : ''}${+w.jahre < 0.5 ? 'So kurze Zeiträume sagen wenig, bei Aktien fehlen mit 4 Stunden und mehr oft die Kurse. ' : ''}${typ === 'live' && an ? 'Startet von selbst, sobald du Live abbrichst. ' : ''}${
           !an ? '' : typ === 'kauf' || typ === 'tief' ? 'Diese Seite muss offen bleiben.' : 'Ist die Seite dann zu, geht es beim nächsten Öffnen los.'}</small>` : ''}
       ${beginn ? `<button type="button" class="btn small" data-ap-jetzt title="Nimmt die Aktien, die bis jetzt ein Ergebnis haben. Der Lauf rechnet weiter.">Jetzt auswerten</button> ` : ''}${laeufe().length ? '<button type="button" class="btn ghost small" data-ap-zeigen>Ergebnisse ansehen</button>' : ''}</div>`;
   }
@@ -100,7 +101,7 @@ window.autoPruefen = (() => {
     // „beide“ mit zu vielen Aktien: vom oberen und vom unteren Ende gleich viele
     if (passend > MAX_AKTIEN) p = w.differenz === 'beide' ? [...p.slice(0, MAX_AKTIEN / 2), ...p.slice(-MAX_AKTIEN / 2)] : p.slice(0, MAX_AKTIEN);
     if (!p.length) { toast(`${NAME[typ]}: nichts zu prüfen`, alle ? `Keine der ${alle} Aktien hatte eine ${w.differenz === 'positiv' ? 'positive' : 'negative'} Differenz zum Halten.` : 'Der Lauf hat noch kein Ergebnis.', 'ok'); return false; }
-    const neu = { id: Math.random().toString(36).slice(2), typ, titel, ts: Math.floor(Date.now() / 1000), takt: w.takt, jahre: +w.jahre, differenz: w.differenz, geld: +localStorage.getItem('bh-zeitspanne-geld') || 10000, alle, passend, papiere: p, ergebnisse: [], fertig: false };
+    const neu = { id: Math.random().toString(36).slice(2), typ, titel, ts: Math.floor(Date.now() / 1000), takt: w.takt, jahre: w.jahre === VIER ? 1 : +w.jahre, ...(w.jahre === VIER ? { monate: 4 } : {}), differenz: w.differenz, geld: +localStorage.getItem('bh-zeitspanne-geld') || 10000, alle, passend, papiere: p, ergebnisse: [], fertig: false };
     if (!schreiben(LAEUFE, [neu, ...laeufe()].slice(0, MAX_LAEUFE))) { toast('Nicht geprüft', 'Der Speicher des Browsers ist voll.', 'err'); return false; }
     offen = neu.id;
     toast('Wird automatisch geprüft', `${NAME[typ]}: ${p.length} ${p.length === 1 ? 'Aktie' : 'Aktien'}. Das Ergebnis steht im Reiter „Auf Zeitspanne prüfen“.`, 'ok');
@@ -181,7 +182,9 @@ window.autoPruefen = (() => {
           let e = null;
           if (p) try {
             const r = await eine(l, p), v = r.ergebnis?.empfohlen;
-            e = v ? { ...p, takt: r.takt, taktName: r.taktName, ertrag: v.pruefErtrag, halten: r.haltenPruef, handel: v.pruefHandel, tage: Math.round((r.bis - r.von) / 86400), fonds: alsFonds(r, v) } : { ...p, fehler: 'Kein Plan gefunden' };
+            // Geprüft wird das letzte Drittel: Bei einem Jahr sind das genau die letzten 4 Monate.
+            const m = l.monate && v?.monate?.length ? v.monate : null, schnitt = f => m.reduce((a, x) => a + f(x), 0) / m.length;
+            e = v ? { ...p, takt: r.takt, taktName: r.taktName, ertrag: m ? schnitt(x => x.ertrag) : v.pruefErtrag, halten: m ? schnitt(x => x.halten) : r.haltenPruef, ...(m ? { monate: m.map(x => +(x.ertrag - x.halten).toFixed(2)) } : {}), handel: v.pruefHandel, tage: Math.round((r.bis - r.von) / 86400), fonds: alsFonds(r, v) } : { ...p, fehler: 'Kein Plan gefunden' };
           } catch (f) {
             // Neustart des Servers: dieselbe Aktie noch einmal, höchstens fünf Minuten lang
             if ((f.unterbrochen || f instanceof TypeError) && ++pech < 60) { await schlaf(5); continue; }
@@ -231,15 +234,15 @@ window.autoPruefen = (() => {
     ziel.innerHTML = `<div class="panel"><div class="panel-head"><h2>Automatisch geprüft</h2><span class="muted">${l.fertig ? `${l.ergebnisse.length} von ${l.papiere.length} geprüft` : `rechnet ${esc(l.papiere[l.ergebnisse.length]?.name || '')} · ${l.ergebnisse.length} von ${l.papiere.length} fertig`}</span></div>
       ${alle.length > 1 ? `<p style="margin-top:0"><select data-ap-lauf aria-label="Welcher Lauf">${alle.map(x => `<option value="${esc(x.id)}"${x === l ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></p>` : `<p class="muted" style="margin-top:0">${esc(name(l))}</p>`}
       ${l.passend > l.papiere.length ? `<p class="muted">Von ${l.passend} passenden Aktien werden ${l.papiere.length} geprüft, die mit der größten Differenz.</p>` : ''}
-      ${gut.length ? `<p>Im Schnitt <b class="${klasse(mittel(x => x.ertrag))}">${proz(mittel(x => x.ertrag))}</b>, nur halten ${proz(mittel(x => x.halten))}. Differenz <b class="${klasse(mittel(d))}">${proz(mittel(d))}</b>, besser als Halten: ${zahl.positiv} von ${gut.length}.</p>` : ''}
+      ${gut.length ? `<p>Im Schnitt${l.monate ? ' je Monat' : ''} <b class="${klasse(mittel(x => x.ertrag))}">${proz(mittel(x => x.ertrag))}</b>, nur halten ${proz(mittel(x => x.halten))}. Differenz <b class="${klasse(mittel(d))}">${proz(mittel(d))}</b>, besser als Halten: ${zahl.positiv} von ${gut.length}.</p>` : ''}
       <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}${window.papierWahl.oberste('auto', titel, oben, fonds, insFormular)}</div>
       ${oben.length ? window.papierWahl.leiste('auto', titel, fonds) : ''}
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Differenz im ${esc(NAME[l.typ] || 'Lauf')}</th><th class="r">Prüfung</th><th class="r">Nur halten</th><th class="r">Differenz</th><th class="r">Handel</th><th></th></tr>
         ${zeilen.map(x => `<tr><td>${x.fehler ? '' : window.papierWahl.kasten('auto', papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}${x.taktName ? ` · ${esc(x.taktName)}, ${nf(0).format(x.tage)} Tage` : ''}</span></td><td class="r ${klasse(x.diff)}">${proz(x.diff)}</td>
-          ${x.fehler ? `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler)}</td>` : `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(d(x))}"><b>${proz(d(x))}</b></td>
+          ${x.fehler ? `<td colspan="5" class="muted" style="white-space:normal">${esc(x.fehler)}</td>` : `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(d(x))}"${x.monate ? ` title="Differenz je Monat, neuester zuerst: ${esc(x.monate.map(proz).join(', '))}"` : ''}><b>${proz(d(x))}</b>${x.monate ? `<br><span class="muted">besser in ${x.monate.filter(y => y > 0).length} von ${x.monate.length}</span>` : ''}</td>
           <td class="r">${x.handel ? nf(0).format(x.handel) : 'keiner'}</td><td class="r"><button type="button" class="btn ghost small" data-ap-einzel="${esc(x.symbol)}">Ins Formular</button></td>`}</tr>`).join('')}</table></div>
       <div class="btns links" style="margin-top:10px">${l.fertig ? '' : '<button type="button" class="btn small" data-ap-halt>Anhalten</button>'}<button type="button" class="btn ghost small" data-ap-weg>Diesen Lauf löschen</button></div>
-      <small class="hint">Die Differenz ist der Abstand zum bloßen Halten in Prozentpunkten. Die Prüfung ist eine eigene Suche nach einem Handelsplan, gezählt wird nur das letzte Drittel der Zeitspanne.
+      <small class="hint">Die Differenz ist der Abstand zum bloßen Halten in Prozentpunkten.${l.monate ? ' Alle Zahlen sind der Durchschnitt der letzten 4 Monate: jeder Monat einzeln, zusammengezählt und durch 4 geteilt. Gesucht wird der Plan in den 8 Monaten davor.' : ''} Die Prüfung ist eine eigene Suche nach einem Handelsplan, gezählt wird nur das letzte Drittel der Zeitspanne.
         Aus dem Lauf davor kommt nur die Auswahl der Aktien. Hatte er mehrere Versuche je Aktie, steht hier ihr Schnitt.</small></div>`;
     const alles = (s, f) => ziel.querySelectorAll(s).forEach(f);
     alles('[data-ap-filter]', b => { b.onclick = () => { filter = b.dataset.apFilter; zeichnen(); }; });
