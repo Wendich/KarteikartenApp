@@ -43,11 +43,13 @@
 
   /* ───────── Profile ───────── */
   function profile() {
-    return `<div class="panel"><div class="panel-head"><h2>Fünf Profile, geprüft an den letzten zwei Monaten</h2><span class="muted">${esc(st.name)} einfach gehalten: <b class="${farbe(gehalten())}">${p1(gehalten())}</b></span></div>
+    return `<div class="panel"><div class="panel-head"><h2>Fünf Profile, geprüft an den letzten zwei Monaten</h2><span class="muted">Kurs von ${esc(st.name)} in dieser Zeit: <b class="${farbe(gehalten())}">${p1(gehalten())}</b></span></div>
+      <p class="pg-text">Die große Zahl ist <b>um den Kurs bereinigt</b>: Plus heißt, der Kaufsatz war besser als genauso viel Geld, das die ganze Zeit in der Aktie lag, auch wenn der Kurs gefallen ist.</p>
       <div class="pg-profile" role="group" aria-label="Profil wählen">${st.profile.map((p, i) => {
         const b = p.saetze[0];
         return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === wahl ? 'on' : ''}" aria-pressed="${i === wahl}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}</span>
-          ${b ? `<b class="${farbe(b.pruefen.ertrag)}">${p1(b.pruefen.ertrag)}</b><span>${b.pruefen.kaeufe.length} ${b.pruefen.kaeufe.length === 1 ? 'Kauf' : 'Käufe'}${b.jetzt ? ' · <b class="ks-jetzt">trifft jetzt zu</b>' : ''}</span>` : '<b>sucht noch</b>'}
+          ${!b ? '<b>sucht noch</b>' : `${b.pruefen.kaeufe.length ? `<b class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)} Punkte</b><span>Ertrag ${p1(b.pruefen.ertrag)}, Kurs ${p1(b.pruefen.halten)}</span>` : `<b class="muted">kein Kauf</b><span>Kurs ${p1(b.pruefen.halten)}</span>`}
+            <span class="muted">${b.pruefen.kaeufe.length} ${b.pruefen.kaeufe.length === 1 ? 'Kauf' : 'Käufe'}${b.jetzt ? ' · <span class="ks-jetzt">trifft jetzt zu</span>' : ''}</span>`}
           <small class="muted">${nf(0).format(st.versuche[i])} probiert</small></button>`;
       }).join('')}</div></div>`;
   }
@@ -67,7 +69,7 @@
         ${zeile('Ertrag mit diesem Satz', l.ertrag, q.ertrag, `Startgeld ${eur(st.startgeld)}, nur Käufe, am Ende zum Kurs bewertet, Gebühren abgezogen`, bunt)}
         ${zeile('Sofort alles gekauft', l.halten, q.halten, 'Das ganze Startgeld am ersten Tag, ohne Gebühren', bunt)}
         ${zeile('Geld angelegt', l.imMarkt, q.imMarkt, 'So viel vom Startgeld steckte im Mittel in der Aktie', x => `${nf(0).format(x)} %`)}
-        ${zeile('<b>Vorsprung durch den Zeitpunkt</b>', l.fair, q.fair, 'Punkte mehr als mit genauso viel Geld, das die ganze Zeit in der Aktie lag. Danach wird ausgesucht.', x => `<span class="${farbe(x)}">${punkte(x)} Punkte</span>`)}
+        ${zeile('<b>Bereinigt: Vorsprung durch den Zeitpunkt</b>', l.fair, q.fair, 'Punkte mehr als mit genauso viel Geld, das die ganze Zeit in der Aktie lag. Danach wird ausgesucht.', x => `<span class="${farbe(x)}">${punkte(x)} Punkte</span>`)}
       </tbody></table></div></div>`;
   }
   function bild() {
@@ -99,7 +101,7 @@
     const p = profilJetzt(), an = satzJetzt();
     if (!p.saetze.length) return '';
     return `<div class="panel"><div class="panel-head"><h2>Beste Kaufsätze von Profil ${wahl + 1}</h2><span class="muted">Bester gefunden ${wann(p.seit)}</span></div>
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>Kaufsatz</th><th class="r" title="${p.vorsicht ? 'Vorsprung im schlechtesten Viertel der Zeiträume' : 'Mittlerer Vorsprung durch den Zeitpunkt'}. Danach ist sortiert.">Gelernt${p.vorsicht ? ', schlechtestes Viertel' : ''}</th><th class="r">Geprüft: Vorsprung</th><th class="r">Geprüft: Ertrag</th><th class="r">Käufe</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Kaufsatz</th><th class="r" title="${p.vorsicht ? 'Vorsprung im schlechtesten Viertel der Zeiträume' : 'Mittlerer Vorsprung durch den Zeitpunkt'}. Danach ist sortiert.">Gelernt${p.vorsicht ? ', schlechtestes Viertel' : ''}</th><th class="r">Geprüft: bereinigt</th><th class="r">Geprüft: Ertrag</th><th class="r">Käufe</th></tr></thead><tbody>
         ${p.saetze.map((s, i) => `<tr class="click${s === an ? ' pg-an' : ''}" data-satz="${i}"><td class="ks-text"><button type="button" class="pg-link" data-fk="satz${i}">${esc(s.text)}</button>${s.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}</td>
           <td class="r ${farbe(s.note)}">${punkte(s.note)}</td><td class="r ${farbe(s.pruefen.fair)}">${s.pruefen.kaeufe.length ? punkte(s.pruefen.fair) : '–'}</td><td class="r ${farbe(s.pruefen.ertrag)}">${p1(s.pruefen.ertrag)}</td><td class="r">${s.pruefen.kaeufe.length}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
