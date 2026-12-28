@@ -8,7 +8,7 @@
   /// alles = Antwort des Servers. st = dasselbe mit den Werten der Aktie, deren Einzelheiten unten stehen (fokus). wunsch = neue Auswahl, bis der Server sie zeigt.
   let alles = null, wunsch = null, pause = null, fokus = '', st = null, offen = false, holt = false, uhr = 0, fehler = '', wahl = -1, stueck = null, alle = false, suchUhr = 0, suchNr = 0;
   const ziel = () => $('#v-kaufsuche'), zahl = Number.isFinite;
-  const eur = x => money(x, base(), 0), p1 = x => (zahl(x) ? `${x > 0.049 ? '+' : ''}${nf(1, 1).format(x)} %` : '–'), punkte = x => `${x > 0.049 ? '+' : ''}${nf(1, 1).format(Math.abs(x) < .05 ? 0 : x)}`, farbe = x => (Math.abs(x) < .05 ? '' : cls(x));
+  const eur = x => money(x, base(), 0), p1 = x => (zahl(x) ? `${x > 0.049 ? '+' : ''}${nf(1, 1).format(x)} %` : '–'), besser = x => (Math.abs(x) < .05 ? 'gleich gut' : `${nf(1, 1).format(Math.abs(x))} % ${x > 0 ? 'besser' : 'schlechter'}`), farbe = x => (Math.abs(x) < .05 ? '' : cls(x));
   const datum = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
   const wann = ts => { const s = Math.max(0, st.jetzt - ts); return s < 90 ? 'gerade eben' : s < 5400 ? `vor ${Math.round(s / 60)} Min` : s < 2 * TAG ? `vor ${Math.round(s / 3600)} Std` : `vor ${Math.round(s / TAG)} Tagen`; };
   /// wahl = −1: das Profil mit dem besten Paket, sonst das angeklickte.
@@ -83,7 +83,7 @@
       ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
       <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th><button type="button" class="pg-link" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}"><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</button><div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
         ${reihe('Ertrag', (q, a) => `<b class="ks-gross ${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
-        ${reihe('Bereinigt', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${punkte(q.pruefen.fair)} Punkte</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
+        ${reihe('Gegen Halten', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
         ${reihe('Kaufen, wenn', q => saetze(q.kauf))}
         ${reihe('Verkaufen, wenn', q => saetze(q.verkauf))}
         ${reihe('Gerade', q => signal(q.jetzt))}</tbody></table></div>
@@ -127,9 +127,9 @@
         ${zeile('Ertrag mit diesen Sätzen', l.ertrag, q.ertrag, `Startgeld ${eur(st.startgeld)}, am Ende zum Kurs bewertet, Gebühren abgezogen`, bunt)}
         ${zeile('Sofort alles gekauft und gehalten', l.halten, q.halten, 'Das ganze Startgeld am ersten Tag, ohne Gebühren', bunt)}
         ${zeile('Geld angelegt', l.imMarkt, q.imMarkt, 'So viel vom Startgeld steckte im Mittel in der Aktie', x => `${nf(0).format(x)} %`)}
-        ${zeile('<b>Bereinigt</b>', l.fair, q.fair, 'Punkte mehr als mit immer gleich viel Geld in der Aktie', x => `<span class="${farbe(x)}">${punkte(x)} Punkte</span>`)}
+        ${zeile('<b>Gegen Halten mit gleich viel Geld</b>', l.fair, q.fair, 'Unterschied im Ertrag, in Prozent vom Startgeld', x => `<span class="${farbe(x)}">${besser(x)}</span>`)}
       </tbody></table></div>
-      <p class="hint">Bereinigt heißt: mehr oder weniger, als wenn immer ${nf(0).format(l.imMarkt)} % des Geldes in der Aktie gelegen hätten. So viel legen diese Sätze im Schnitt an. Danach wird ausgesucht, damit nicht einfach gewinnt, wer am meisten kauft.</p></div>`;
+      <p class="hint">Verglichen wird damit, dass immer ${nf(0).format(l.imMarkt)} % des Geldes in der Aktie liegen. So viel legen diese Sätze im Schnitt an. Danach wird ausgesucht, damit nicht einfach gewinnt, wer am meisten kauft.</p></div>`;
   }
   function bild() {
     const el = $('#ksBild'), k = st.kurve, s = paketJetzt();
@@ -162,13 +162,13 @@
       <div class="pg-profile" role="group" aria-label="Profil wählen">${st.profile.map((p, i) => {
         const b = p.paket;
         return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === nummer() ? 'on' : ''}" aria-pressed="${i === nummer()}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}${i === st.sieger ? ' <span class="ks-beste">bestes</span>' : ''}</span>
-          ${b ? `<b class="${farbe(b.lernen.fair)}">${punkte(b.lernen.fair)} Punkte</b><span>gelernt, geprüft <span class="${farbe(b.pruefen.fair)}">${punkte(b.pruefen.fair)}</span></span>` : `<b>${ruht() ? 'noch nichts' : 'sucht noch'}</b>`}
+          ${b ? `<b class="${farbe(b.lernen.fair)}">${besser(b.lernen.fair)}</b><span>als Halten beim Lernen</span><span>geprüft: <span class="${farbe(b.pruefen.fair)}">${besser(b.pruefen.fair)}</span></span>` : `<b>${ruht() ? 'noch nichts' : 'sucht noch'}</b>`}
           <small class="muted">${nf(0).format(st.versuche[i])} probiert, Suche ${st.laufend[i].nr}${b ? `<br>neuer Bester ${wann(p.seit)}` : ''}</small></button>`;
       }).join('')}</div></div>`;
   }
   function lauf() {
-    const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' im schlechtesten Viertel' : '';
-    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${punkte(x)} Punkte</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>');
+    const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' als Halten, im schlechtesten Viertel' : ' als Halten';
+    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${besser(x)}</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>');
     return `<div class="panel"><div class="panel-head"><h2>${ruht() ? `Pausiert: „${esc(p.name)}“` : `Das probiert „${esc(p.name)}“ gerade`}</h2><span class="muted">${st.sucheDauer && !ruht() ? `Frischer Anfang in etwa ${rest} Min` : ''}</span></div>
       <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
       <dl class="ks-lauf">
@@ -184,11 +184,11 @@
     const l = st.uebersicht, da = l.filter(x => zahl(x.fair)), schnitt = f => da.reduce((s, x) => s + f(x), 0) / da.length, plus = da.filter(x => x.fair > 0).length;
     const z = (x, t = p1(x)) => `<td class="r ${farbe(x)}">${t}</td>`;
     return `<div class="panel"><div class="panel-head"><h2>Alle deine Werte: Halten die Sätze, was sie versprechen?</h2><span class="muted">Klick auf eine Zeile nimmt die Aktie in den Vergleich</span></div>
-      ${da.length > 1 ? `<p class="pg-text">In den letzten zwei Monaten war das beste Paket bei <b>${plus} von ${da.length}</b> Werten bereinigt im Plus. Bei reinem Zufall wäre es ungefähr die Hälfte. Viele deiner Werte bewegen sich ähnlich, auch ein gutes Ergebnis kann also Glück sein.${da.length < l.length ? ` ${l.length - da.length} Werte ${ruht() ? 'fehlen noch' : 'kommen noch dran'}.` : ''}</p>` : ''}
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th>Bestes Profil</th><th class="r">Kurs</th><th class="r">Ertrag</th><th class="r" title="Punkte beim Lernen, danach wurde ausgesucht">Gelernt</th><th class="r">Geprüft: bereinigt</th><th class="r">Käufe / Verkäufe</th><th>Gerade</th></tr></thead><tbody>
+      ${da.length > 1 ? `<p class="pg-text">In den letzten zwei Monaten war das beste Paket bei <b>${plus} von ${da.length}</b> Werten besser als Halten mit gleich viel Geld. Bei reinem Zufall wäre es ungefähr die Hälfte. Viele deiner Werte bewegen sich ähnlich, auch ein gutes Ergebnis kann also Glück sein.${da.length < l.length ? ` ${l.length - da.length} Werte ${ruht() ? 'fehlen noch' : 'kommen noch dran'}.` : ''}</p>` : ''}
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th>Bestes Profil</th><th class="r">Kurs</th><th class="r">Ertrag</th><th class="r" title="Beim Lernen, danach wurde ausgesucht">Gelernt: gegen Halten</th><th class="r">Geprüft: gegen Halten</th><th class="r">Käufe / Verkäufe</th><th>Gerade</th></tr></thead><tbody>
         ${l.map(x => `<tr class="click${auswahl().some(y => y.symbol === x.symbol) ? ' pg-an' : ''}" data-dazu="${esc(x.symbol)}" data-name="${esc(x.name)}"><td><button type="button" class="pg-link" data-fk="alle-${esc(x.symbol)}">${esc(x.name)}</button></td>${
-          zahl(x.fair) ? `<td>${esc(x.profil)}</td>${z(x.halten)}${z(x.ertrag)}${z(x.gelernt, punkte(x.gelernt))}${z(x.fair, punkte(x.fair))}<td class="r">${x.kaeufe} / ${x.verkaeufe}</td><td>${signal(x.jetzt)}</td>` : `<td colspan="7" class="muted">${esc(x.hinweis || (ruht() ? 'noch nichts gefunden, Suche pausiert' : 'kommt noch dran'))}</td>`}</tr>`).join('')}</tbody>
-        ${da.length > 1 ? `<tfoot><tr><td><b>Schnitt</b></td><td></td>${z(schnitt(x => x.halten))}${z(schnitt(x => x.ertrag))}${z(schnitt(x => x.gelernt), punkte(schnitt(x => x.gelernt)))}${z(schnitt(x => x.fair), punkte(schnitt(x => x.fair)))}<td></td><td></td></tr></tfoot>` : ''}</table></div></div>`;
+          zahl(x.fair) ? `<td>${esc(x.profil)}</td>${z(x.halten)}${z(x.ertrag)}${z(x.gelernt, besser(x.gelernt))}${z(x.fair, besser(x.fair))}<td class="r">${x.kaeufe} / ${x.verkaeufe}</td><td>${signal(x.jetzt)}</td>` : `<td colspan="7" class="muted">${esc(x.hinweis || (ruht() ? 'noch nichts gefunden, Suche pausiert' : 'kommt noch dran'))}</td>`}</tr>`).join('')}</tbody>
+        ${da.length > 1 ? `<tfoot><tr><td><b>Schnitt</b></td><td></td>${z(schnitt(x => x.halten))}${z(schnitt(x => x.ertrag))}${z(schnitt(x => x.gelernt), besser(schnitt(x => x.gelernt)))}${z(schnitt(x => x.fair), besser(schnitt(x => x.fair)))}<td></td><td></td></tr></tfoot>` : ''}</table></div></div>`;
   }
   function ende() {
     return `<p class="hint">Gelernt aus Kursen vom ${datum(st.lernVon)} bis ${datum(st.lernBis)}. ${st.feinAb ? `4-Stunden-Kurse gibt es erst ab ${datum(st.feinAb)}, davor sind es Tageskurse.` : 'Für dieses Papier gibt es nur Tageskurse.'}
