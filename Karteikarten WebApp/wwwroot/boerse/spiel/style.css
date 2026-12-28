@@ -753,7 +753,16 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
 .ks-vergleich th, .ks-vergleich td { vertical-align: top; text-align: left; white-space: normal; }
 .ks-vergleich td, .ks-vergleich thead th + th { min-width: 210px; }
-.ks-vergleich td.ks-hier { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--muted); }
+/* Ein Rahmen um die ganze Spalte, vom Namen bis zur letzten Zeile */
+.ks-vergleich { border-collapse: separate; border-spacing: 0; }
+.ks-vergleich .ks-hier { background: var(--panel2); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+.ks-vergleich .ks-hier.oben { border-top: 2px solid var(--accent); border-radius: 10px 10px 0 0; }
+.ks-vergleich tr:last-child td.ks-hier.unten { border-bottom: 2px solid var(--accent); border-radius: 0 0 10px 10px; }
+.tbl.ks-umbruch td { white-space: normal; }
+.ks-umbruch td.r, .ks-umbruch td:first-child { white-space: nowrap; }
+.ks-umbruch .ks-kern td { font-weight: 700; }
+.ks-umbruch .ks-neben td { padding-top: 5px; padding-bottom: 5px; }
+.ks-umbruch .ks-neben td:nth-child(2) { padding-left: 28px; }
 .ks-gross { font-size: 19px; }
 .ks-saetze { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
 .ks-saetze small { display: block; }

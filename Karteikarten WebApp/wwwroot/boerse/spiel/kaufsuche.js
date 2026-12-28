@@ -20,7 +20,7 @@
       <p class="pg-text" id="ksText"></p>
       <div class="ks-wahl"><label class="field" style="position:relative"><span>Aktie dazunehmen</span><input id="ksSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="ksTreffer" class="ks-treffer"></div></label>
         <div class="chips ks-chips" id="ksChips"></div></div></div>
-      <div id="ksVergleich"></div>      <div id="ksSatz"></div><div id="ksProfile"></div><div id="ksLauf"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
+      <div id="ksVergleich"></div>      <div id="ksSatz"></div><div id="ksVarianten"></div><div id="ksProfile"></div><div id="ksLauf"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
   const auswahl = () => wunsch?.liste || (alles?.aktien || []).map(x => ({ symbol: x.symbol, name: x.name }));
   const hoechstens = () => alles?.hoechstens || 6;
   function chips() {
@@ -78,16 +78,16 @@
   const saetze = (l, zahlen) => `<ol class="ks-saetze">${l.map(x => `<li>${esc(x.text)}${x.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}${zahlen ? `<small class="muted">${x.geprueft ? `${x.geprueft}-mal in den letzten zwei Monaten` : 'in den letzten zwei Monaten nicht gebraucht'}</small>` : ''}</li>`).join('')}</ol>`;
   function vergleich() {
     const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).pruefen.fair > siegerPaket(x).pruefen.fair ? y : x)) : null;
-    const reihe = (name, f) => `<tr><th scope="row">${name}</th>${l.map(a => `<td class="${a.symbol === fokus ? 'ks-hier' : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
+    const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
     return `<div class="panel"><div class="panel-head"><h2>${l.length} Aktien im Vergleich</h2><span class="muted">Geprüft an den letzten zwei Monaten</span></div>
       ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
-      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th><button type="button" class="pg-link" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}"><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</button><div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="pg-link" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}"><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</button><div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
         ${reihe('Ertrag', (q, a) => `<b class="ks-gross ${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
         ${reihe('Gegen Halten', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
         ${reihe('Kaufen, wenn', q => saetze(q.kauf))}
         ${reihe('Verkaufen, wenn', q => saetze(q.verkauf))}
-        ${reihe('Gerade', q => signal(q.jetzt))}</tbody></table></div>
-      <p class="hint">Klick auf einen Namen zeigt darunter die Einzelheiten dieser Aktie.</p></div>`;
+        ${reihe('Gerade', q => signal(q.jetzt), true)}</tbody></table></div>
+      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Klick auf einen anderen Namen wechselt.</p></div>`;
   }
   function vergleichBild() {
     const el = $('#ksVbild'), l = alles?.aktien ? verglichen().filter(a => a.bereit && a.kurve.length > 1).map(a => { const start = a.kurve.at(-1)[1] / (1 + kursPlus(a) / 100); return { ...a, k: a.kurve.map(p => [p[0], (p[1] / start - 1) * 100]) }; }) : [];
@@ -168,14 +168,24 @@
   }
   function lauf() {
     const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' als Halten, im schlechtesten Viertel' : ' als Halten';
-    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${besser(x)}</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>');
+    const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${besser(x)}</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>'), d = l.dran;
     return `<div class="panel"><div class="panel-head"><h2>${ruht() ? `Pausiert: „${esc(p.name)}“` : `Das probiert „${esc(p.name)}“ gerade`}</h2><span class="muted">${st.sucheDauer && !ruht() ? `Frischer Anfang in etwa ${rest} Min` : ''}</span></div>
+      <p class="pg-text">Die Suche geht der Reihe nach vor: Sie nimmt sich einen Satz vor, probiert alle Abwandlungen davon, behält die beste und geht zum nächsten. Wird es nicht mehr besser, beginnt sie an einer anderen Stelle neu.</p>
       <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
       <dl class="ks-lauf">
-        ${l.zuletzt ? `<div><dt>Zuletzt probiert</dt><dd>${erg(l.zuletzt.note)}<br>Kaufen, wenn ${l.zuletzt.kauf.map(esc).join(' <b>oder</b> ')}.<br>Verkaufen, wenn ${l.zuletzt.verkauf.map(esc).join(' <b>oder</b> ')}.</dd></div>` : ''}
+        ${d ? `<div><dt>Gerade dran</dt><dd><b>${STELLE[d.stelle]}</b>, Abwandlung ${d.nr} von ${d.von}: ${esc(d.text)}<br>${erg(d.note)}${zahl(d.basis) ? `. Bisher steht dort: ${esc(d.statt)}, ${erg(d.basis)}` : ''}</dd></div>` : ''}
         ${zahl(l.bester) ? `<div><dt>Bestes dieser Suche</dt><dd>${erg(l.bester)}</dd></div>` : ''}
         ${p.paket ? `<div><dt>Bestes von allen</dt><dd>${erg(p.paket.note)}, gefunden ${wann(p.seit)}</dd></div>` : ''}
-      </dl></div>`;
+      </dl>
+      ${l.schritte.length ? `<h3>Letzte Verbesserungen in diesem Durchgang</h3><div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Stelle</th><th>Vorher</th><th>Jetzt</th><th class="r">Beim Lernen</th></tr></thead><tbody>${l.schritte.map(x => `<tr><td>${STELLE[x.stelle]}</td><td class="muted">${esc(x.vorher)}</td><td>${esc(x.nachher)}</td><td class="r">${zahl(x.noteVorher) ? `${p1(x.noteVorher)} → ` : ''}<b class="${farbe(x.note)}">${p1(x.note)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  }
+  const STELLE = ['Kaufsatz 1', 'Kaufsatz 2', 'Kaufsatz 3', 'Verkaufssatz 1', 'Verkaufssatz 2', 'Verkaufssatz 3', 'Betrag je Kauf', 'Pause'];
+  /// Jeder Satz des besten Pakets und darunter dieselben Sätze eine Stufe daneben. Die übrigen fünf bleiben jeweils gleich.
+  function varianten() {
+    if (!st.varianten?.length || nummer() !== st.sieger) return '';
+    return `<div class="panel"><div class="panel-head"><h2>Dieselben Sätze, leicht abgewandelt</h2><span class="muted">Immer nur ein Satz geändert, die anderen fünf bleiben</span></div>
+      <p class="pg-text">Fett steht der gefundene Satz, darunter dieselbe Regel eine Stufe daneben. <b>Bleiben die Ergebnisse ähnlich, ist der Satz verlässlicher.</b> Bricht eines ein, war die genaue Zahl wohl nur Glück.</p>
+      <div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Satz</th><th></th><th class="r">Gelernt: gegen Halten</th><th class="r">Geprüft: gegen Halten</th></tr></thead><tbody>${st.varianten.map(v => v.zeilen.map((x, i) => `<tr class="${i ? 'ks-neben' : 'ks-kern'}"><td>${i ? '' : STELLE[v.stelle]}</td><td>${esc(x.text)}</td><td class="r ${farbe(x.gelernt)}">${besser(x.gelernt)}</td><td class="r ${farbe(x.fair)}">${besser(x.fair)}</td></tr>`).join('')).join('')}</tbody></table></div></div>`;
   }
 
   /* ───────── Alle Werte ───────── */
@@ -245,8 +255,8 @@
     const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = ruht() ? '▶ Weitersuchen' : '⏸ Pausieren';
     setzen('#ksChips', chips()); setzen('#ksBesitz', kreis());
     if (!$('#ksVbild .chart-tip:not(.hidden)')) { setzen('#ksVergleich', l.length > 1 ? vergleich() : ''); vergleichBild(); }
-    if (!da) { for (const x of ['#ksSatz', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
-    setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
+    if (!da) { for (const x of ['#ksSatz', '#ksVarianten', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
+    setzen('#ksVarianten', varianten()); setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
     // Wer gerade mit der Maus im Bild steht, soll seine Stelle nicht verlieren.
     if (!$('#ksBild .chart-tip:not(.hidden)')) { setzen('#ksSatz', satzTafel()); bild(); }
     setzen('#ksAlle', alleWerte()); setzen('#ksEnde', ende());

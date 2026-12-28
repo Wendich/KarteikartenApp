@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
@@ -10,11 +9,7 @@ public sealed record SuchBedingung(string Art, double Zahl, int Tage);
 
 /// <summary>Ein Versuch der Dauersuche: drei Kaufsätze und drei Verkaufssätze. Trifft einer davon zu, wird gekauft oder alles verkauft; Verkaufen geht vor.
 /// Hat nichts mit den Kaufsätzen des Trainings zu tun (BoersenKaufSatz).</summary>
-public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, double Teil, double Pause)
-{
-    /// <summary>Welche Arten von Sätzen vorkommen. Die Bestenliste behält je Mischung nur das beste Paket, sonst wären alle Vorlagen fast gleich.</summary>
-    [JsonIgnore] public string Mischung => string.Join('+', Kauf.Select(b => b.Art).Order()) + "/" + string.Join('+', Verkauf.Select(b => b.Art).Order());
-}
+public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, double Teil, double Pause);
 
 /// <summary>
 /// Ein Profil der Dauersuche: welche Kaufsätze es mischen darf, wie viel es je Kauf ausgibt und wonach es das beste Paket aussucht. Verkaufen dürfen alle gleich.
@@ -62,33 +57,51 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         return new([.. kauf.Take(JeSeite).Select(a => Eine(a, z))], [.. raus.Take(JeSeite).Select(a => Eine(a, z))], Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)]);
     }
 
-    /// <summary>Ein Nachbar eines guten Pakets: eine oder zwei Stellen verändert.</summary>
-    public SuchPaket Abwandeln(SuchPaket s, Random z)
+    /// <summary>Die Stellen eines Pakets, an denen sich etwas ändern lässt: 0–2 Kaufsätze, 3–5 Verkaufssätze, 6 Betrag je Kauf, 7 Pause.</summary>
+    public const int Stellen = 2 * JeSeite + 2;
+
+    /// <summary>Alle Abwandlungen an einer Stelle, der Reihe nach: erst derselbe Satz mit anderen Zahlen und Tagen, dann jeder andere Satz, der dort stehen darf.</summary>
+    public List<SuchPaket> Reihe(SuchPaket s, int stelle)
     {
-        var vorher = s;
-        for (var n = z.Next(1, 3); n > 0; n--)
-        {
-            var (kaufen, i) = (z.Next(2) == 0, z.Next(JeSeite));
-            var b = (kaufen ? s.Kauf : s.Verkauf)[i];
-            SuchPaket Mit(SuchBedingung neu)
-            {
-                SuchBedingung[] seite = [.. (kaufen ? s.Kauf : s.Verkauf)];
-                seite[i] = neu;
-                return kaufen ? s with { Kauf = seite } : s with { Verkauf = seite };
-            }
-            s = z.Next(6) switch
-            {
-                0 or 1 => Mit(b with { Zahl = Daneben(Auswahl[b.Art].Zahlen, b.Zahl, z) }),
-                2 => Mit(b with { Tage = Daneben(Auswahl[b.Art].Tage, b.Tage, z) }),
-                3 => s with { Teil = Teile[z.Next(Teile.Length)] },
-                4 => s with { Pause = Daneben(Pausen, s.Pause, z) },
-                _ => (kaufen ? Kern : Raus) is var arten ? Mit(Eine(arten[z.Next(arten.Length)], z)) : s,
-            };
-        }
-        return Passt(s) ? s : vorher;
+        if (stelle == 2 * JeSeite) return [.. Teile.Where(t => t != s.Teil).Select(t => s with { Teil = t })];
+        if (stelle > 2 * JeSeite) return [.. Pausen.Where(x => x != s.Pause).Select(x => s with { Pause = x })];
+        var (kaufen, i) = (stelle < JeSeite, stelle % JeSeite);
+        var alt = (kaufen ? s.Kauf : s.Verkauf)[i];
+        var belegt = s.Kauf.Concat(s.Verkauf).Select(b => b.Art).ToHashSet();
+        var aus = new List<SuchPaket>();
+        foreach (var art in (kaufen ? Kern : Raus).Where(a => !belegt.Contains(a)).Prepend(alt.Art))
+            foreach (var zahl in Auswahl[art].Zahlen)
+                foreach (var tage in Auswahl[art].Tage)
+                    if (new SuchBedingung(art, zahl, tage) is var neu && neu != alt) aus.Add(Mit(s, stelle, neu));
+        return aus;
     }
 
-    private static T Daneben<T>(T[] liste, T wert, Random z) => liste[Math.Clamp(Array.IndexOf(liste, wert) + (z.Next(2) == 0 ? -1 : 1), 0, liste.Length - 1)];
+    /// <summary>Derselbe Satz eine Stufe daneben: die nächstkleinere und nächstgrößere Zahl, ebenso bei den Tagen.</summary>
+    public static IEnumerable<SuchBedingung> Daneben(SuchBedingung b)
+    {
+        var (zahlen, tage) = Auswahl[b.Art];
+        var (z, t) = (Array.IndexOf(zahlen, b.Zahl), Array.IndexOf(tage, b.Tage));
+        if (z > 0) yield return b with { Zahl = zahlen[z - 1] };
+        if (z + 1 < zahlen.Length) yield return b with { Zahl = zahlen[z + 1] };
+        if (t > 0) yield return b with { Tage = tage[t - 1] };
+        if (t + 1 < tage.Length) yield return b with { Tage = tage[t + 1] };
+    }
+
+    public static SuchPaket Mit(SuchPaket s, int stelle, SuchBedingung neu)
+    {
+        SuchBedingung[] seite = [.. (stelle < JeSeite ? s.Kauf : s.Verkauf)];
+        seite[stelle % JeSeite] = neu;
+        return stelle < JeSeite ? s with { Kauf = seite } : s with { Verkauf = seite };
+    }
+
+    /// <summary>Ein Sprung weg von einem guten Paket: zwei Sätze ausgetauscht. Von dort aus wird wieder der Reihe nach verbessert.</summary>
+    public SuchPaket Springen(SuchPaket s, Random z)
+    {
+        for (var n = 0; n < 2; n++)
+            if (Reihe(s, z.Next(2 * JeSeite)) is { Count: > 0 } r) s = r[z.Next(r.Count)];
+        return s;
+    }
+
     private static SuchBedingung Eine(string art, Random z) => Auswahl[art] is var (zahlen, tage) ? new(art, zahlen[z.Next(zahlen.Length)], tage[z.Next(tage.Length)]) : null!;
 }
 
@@ -333,5 +346,8 @@ internal sealed class SuchMarkt
             _ => $"seit dem ersten Kauf {b.Tage} Tage vergangen sind",
         };
     }
+    /// <summary>Was an einer Stelle des Pakets steht (Stellen wie in SuchProfil.Reihe).</summary>
+    public static string Text(SuchPaket s, int stelle) => stelle < SuchProfil.JeSeite ? Text(s.Kauf[stelle]) : stelle < 2 * SuchProfil.JeSeite ? Text(s.Verkauf[stelle - SuchProfil.JeSeite])
+        : stelle == 2 * SuchProfil.JeSeite ? $"{(s.Teil * 100).ToString("0", De)} % des Startgeldes" : $"{s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")}";
     public static string Betrag(SuchPaket s) => $"Je Kauf {(s.Teil * 100).ToString("0", De)} % des Startgeldes, nach jedem Handel {s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")} Pause. Verkauft wird immer alles.";
 }
