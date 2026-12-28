@@ -24,7 +24,7 @@ public static class BoersenKnoepfe
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Live KI 30 Tage Depot Prognose | Reiter ganz links: Fünf Profile probieren auf dem Server ohne Pause Kaufsätze aus und schätzen, was in 30 Tagen aus dem Depot wird. Läuft immer, lässt sich nicht ausschalten.
+        Live KI Kaufsätze | Reiter ganz links: Für eine gewählte Aktie probieren fünf Profile auf dem Server ohne Pause Kaufsätze aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft immer, lässt sich nicht ausschalten.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
@@ -47,11 +47,13 @@ public static class BoersenKnoepfe
         Auszahlen | Nimmt Spielgeld heraus.
         Neues Spiel … | Fängt von vorn an, das alte Depot ist dann weg.
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
-        # Live KI 30 Tage Depot Prognose (prognose)
-        1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Kursbild, Kaufsatz und Auswertung darunter gelten dann für dieses Profil. Alle fünf rechnen immer gleich viel.
+        # Live KI Kaufsätze (kaufsuche)
+        Aktie suchen {Kaufsätze} | Wählt die eine Aktie, für die gesucht wird. Was für andere Aktien gefunden wurde, bleibt gespeichert.
+        Deine Aktien {Kaufsätze} | Knöpfe mit bisherigen Aktien und deinen größten Werten, Klick wechselt dorthin.
+        1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
+        Beste Kaufsätze | Klick auf eine Zeile zeigt diesen Satz mit seinen Käufen im Kursbild.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
-        Depot-Karte für 30 Tage | Je größer die Fläche, desto mehr Geld steckt darin. Die Zahl ist die Mitte der 30-Tage-Abschnitte im letzten Jahr. Klick öffnet die Kursseite.
         # Depot (overview)
         1T, 1W, 1M, 1J, Alles {Depot} | Zeitraum der Kurve unter dem Gesamtwert. Der Gewinn darüber gilt für denselben Zeitraum. Mit der Maus auf der Kurve steht oben der Wert von damals.
         So setzt es sich zusammen | Rechnung: eingezahlt, offene Positionen, Verkauftes und Dividenden ergeben den Gesamtwert. Darunter angelegtes und freies Geld.

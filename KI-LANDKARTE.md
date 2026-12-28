@@ -829,9 +829,10 @@ deployen, dann mergen.
   passend zur Öffnung im Bild (`BOGEN`, ausgemessen: 8 und 9 Bildpunkte). Nicht stärker wölben: Klicks rechnet der Browser nicht mit um, jetzt sind es in den Ecken rund 10 Punkte.
 - Reiter „Depot“: `wwwroot/boerse/spiel/depot.js` (`renderOverview`; wird **vor** `app.js` geladen, seit 27.12.2026): Gesamtwert mit Kurve je Zeitraum, Rechnung
   „So setzt es sich zusammen“, Depot-Karte (Kacheln, Fläche = Wert), Positionen (sortieren, filtern, Fonds als Marke), Fonds. Merkt sich die Auswahl in localStorage `boerse-depot-*`.
-- **Reiter „Live KI 30 Tage Depot Prognose“** (28.12.2026, Können `prognose`, ganz links, ohne Gruppe): `BoersenPrognose.cs` (Dienst, `GET /prognose`), `BoersenPrognoseSatz.cs` (Sätze, Profile, Rechnung), `prognose.js`.
-  Läuft immer und hat auf Wunsch keinen Schalter; unabhängig von „Training & KI“ (keine Rechenplätze, kein `BoersenKaufSatz`). Fünf Profile, je Runde (10 s) gleich viele Kaufsätze (`JeRunde`). Bestand wird gehalten, nur freies Geld kauft.
-  Durchgespielt an allen Starttagen des letzten Jahres über 30 Tage; ausgesucht nur an Zeiträumen vor den letzten 90 Tagen, diese sind die Gegenprobe. Einmal am Tag ein Rückblick. Je Konto eine Datei in `~/.local/share/blueprinthub/prognose` (`Boerse:PrognoseOrdner`).
+- **Reiter „Live KI Kaufsätze“** (28.12.2026, Können `kaufsuche`, ganz links, ohne Gruppe): `BoersenKaufsuche.cs` (Dienst, `GET /kaufsuche`, `POST /kaufsuche/aktie`), `BoersenKaufsucheSatz.cs` (Sätze, Profile, Rechnung), `kaufsuche.js`.
+  Läuft immer und hat auf Wunsch keinen Schalter; unabhängig von „Training & KI“ (keine Rechenplätze, kein `BoersenKaufSatz`). Eine Aktie je Konto, fünf Profile, je Runde (10 s) gleich viele Sätze (`JeRunde`). Sagt keine Kurse voraus.
+  Gelernt wird aus 10 Jahren ohne die letzten 61 Tage (jede Woche ein Zeitraum von 61 Tagen mit neuem Startgeld, Note = Abstand zu „gleich viel gehalten“), geprüft an den letzten 61 Tagen im 4-Stunden-Takt.
+  Stundenkurse reichen nur rund zwei Jahre zurück, davor sind es Tageskerzen. Je Konto eine Datei in `~/.local/share/blueprinthub/kaufsuche` (`Boerse:KaufsucheOrdner`). Dazu der Kreis „Was du besitzt“.
 - Reiterleiste: Gruppen `data-gruppe` oben, ihre Reiter in `[data-teil]` darunter (`index.html`, `app.js` → `reiterZeigen`). Ein neuer Reiter gehört in eine Gruppe.
 - Reiter Krypto / Stufe 1–3 / Tops & Flops: Oberfläche `wwwroot/boerse/spiel/markt.js`; Index-Mitglieder in `indizes.json`
   (erzeugt mit `python3 deploy/boerse/indizes_erzeugen.py [ids]` aus Wikipedia, alle paar Monate neu). Server `BoersenMarkt.cs`:
