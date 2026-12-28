@@ -31,6 +31,7 @@
      Reiter mit hidden blendet ihr Skript ein, sobald der Server die Fähigkeit meldet. -->
 <nav class="tabs" id="tabs" aria-label="Bereiche des Börsenspiels">
   <div class="tab-haupt">
+    <button data-view="prognose" hidden>Live KI 30 Tage Depot Prognose</button>
     <button data-gruppe="depot">Mein Depot <span class="badge" id="openCountGruppe" title="Offene Orders"></span></button>
     <button data-gruppe="markt">Handeln &amp; Märkte</button>
     <button data-gruppe="ki">Training &amp; KI</button>
@@ -64,6 +65,9 @@
 </nav>
 
 <main>
+  <!-- LIVE KI 30 TAGE DEPOT PROGNOSE (prognose.js) -->
+  <section class="view" id="v-prognose"></section>
+
   <!-- DEPOT -->
   <section class="view" id="v-overview">
     <!-- Gefüllt von depot.js, die Aufteilung von extras.js -->
@@ -402,6 +406,7 @@
 <script src="kitraining.js"></script>
 <script src="entwicklung.js"></script>
 <script src="autosaetze.js"></script>
+<script src="prognose.js"></script>
 <script src="firma.js"></script>
 <script src="assistent.js"></script>
 <script src="vollbild.js"></script>

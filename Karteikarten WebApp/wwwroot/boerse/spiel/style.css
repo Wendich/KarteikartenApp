@@ -724,3 +724,40 @@ tr.click:hover .dk-name { color: var(--accent); }
 .en-legende { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13px; }
 .en-legende i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
 .en-alt { opacity: .45; }
+/* Live KI 30 Tage Depot Prognose (prognose.js) */
+.pg-text { margin: 0 0 12px; max-width: 95ch; }
+.pg-live { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pg-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.pg-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pg-profile button { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pg-profile button:hover { border-color: var(--muted); }
+.pg-profile button.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.pg-profile b { font-size: 19px; }
+.pg-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.pg-bild { height: 340px; }
+.pg-satz { font-size: 17px; line-height: 1.45; margin: 4px 0 14px; max-width: 80ch; }
+.pg-zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 24px; margin: 0 0 14px; font-variant-numeric: tabular-nums; }
+.pg-zahlen dt { color: var(--muted); font-size: 12.5px; }
+.pg-zahlen dd { margin: 0; font-weight: 600; }
+.pg-probe { margin: 0; padding-top: 12px; border-top: 1px solid var(--border); max-width: 100ch; }
+.pg-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
+.pg-link:hover { color: var(--accent); }
+.pg-besitz { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.pg-kreis { width: 100%; max-width: 340px; justify-self: center; }
+.pg-stueck { cursor: pointer; }
+.pg-stueck path { stroke: var(--panel); stroke-width: 2; }
+.pg-stueck.blass { opacity: .4; }
+.pg-kreis text { text-anchor: middle; font-size: 11px; font-weight: 700; fill: #0d1117; pointer-events: none; }
+.pg-kreis text.mitte { font-size: 19px; fill: var(--text); }
+.pg-kreis text.klein { font-size: 10px; font-weight: 500; fill: var(--muted); }
+.pg-nr { display: inline-block; min-width: 20px; margin-right: 8px; padding: 0 5px; border-radius: 5px; font-size: 12px; font-weight: 700; text-align: center; color: #0d1117; }
+.pg-an td { background: var(--panel2); }
+.pg-besitz .btn { margin-top: 10px; }
+.pg-funde { list-style: none; margin: 0; padding: 0; }
+.pg-funde li { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.pg-funde li:last-child { border-bottom: 0; }
+@media (max-width: 900px) {
+  .pg-besitz { grid-template-columns: minmax(0, 1fr); }
+  .pg-bild { height: 280px; }
+  .pg-funde li { grid-template-columns: 1fr; gap: 0; }
+}
