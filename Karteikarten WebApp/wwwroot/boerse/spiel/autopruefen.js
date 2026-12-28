@@ -9,7 +9,7 @@
    Das Tiefentraining ist dieselbe Seite in einem Rahmen: Dort gibt es nur den Haken, gerechnet wird in der Hauptseite. */
 window.autoPruefen = (() => {
   const WAHL = 'bh-autopruefen', LAEUFE = 'bh-autopruefen-laeufe', MAX_AKTIEN = 100, MAX_LAEUFE = 10;
-  const NAME = { kauf: 'Kauftraining', tief: 'Tiefentraining', reihe: 'Index-Reihe', marathon: 'Marathon', live: 'Live' };
+  const NAME = { kauf: 'Kauftraining', tief: 'Tiefentraining', reihe: 'Index-Reihe', marathon: 'Marathon', live: 'Live', massentest: 'Massentest' };
   const TAKTE = [['60m', '1 Stunde'], ['90m', '1,5 Stunden'], ['2h', '2 Stunden'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag']];
   const TAG = 1 / 365, VIER = 'm4', JAHRE = [[VIER, 'Letzte 4 Monate einzeln, Durchschnitt'], [String(30 * TAG), '30 Tage'], [String(91 * TAG), '3 Monate'], ['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
   const DIFFERENZ = [['beide', 'positive und negative'], ['positiv', 'nur positive'], ['negativ', 'nur negative']];
@@ -17,6 +17,9 @@ window.autoPruefen = (() => {
   const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } };
   const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
   /// Seit dem 28.12.2026 ist der Schnitt aus 4 einzelnen Monaten voreingestellt. Eine ältere gemerkte Zeitspanne gilt nicht mehr, eine neu gewählte schon.
+  /// Der Massentest hat eigene Werte und ist von Anfang an eingeschaltet (Wunsch des Nutzers): Durchschnitt der letzten 4 Monate, Takt 4 Stunden.
+  const EIGEN = { massentest: { takt: '4h', jahre: VIER, differenz: 'beide' } };
+  const wahlFuer = typ => { const w = wahl(); return EIGEN[typ] ? { ...w, ...EIGEN[typ], ...w.eigen?.[typ], an: { [typ]: true, ...w.an } } : w; };
   const wahl = () => { const w = lesen(WAHL, {}); if (!w.v4) { delete w.jahre; w.v4 = 1; } return { takt: '90m', jahre: VIER, differenz: 'beide', an: {}, erledigt: {}, ...w }; };
   const aendern = f => { const w = wahl(); f(w); schreiben(WAHL, w); };
   const laeufe = () => { const l = lesen(LAEUFE, []); return Array.isArray(l) ? l : []; };
@@ -28,8 +31,8 @@ window.autoPruefen = (() => {
   const auswahl = (id, titel, werte, w) => `<label>${titel} <select data-ap="${id}">${werte.map(([k, t]) => `<option value="${k}"${String(w[id]) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   /// beginn: welcher Lauf gerade gezeigt wird. Nur mit ihm gibt es „Jetzt auswerten“.
   function feld(typ, beginn = 0) {
-    if (!kann('autosaetze')) return '';
-    const w = wahl(), an = !!w.an[typ];
+    if (!kann('autosaetze') || typ === 'massentest' && !kann('massentestauto')) return '';
+    const w = wahlFuer(typ), an = !!w.an[typ];
     return `<div class="ap" data-ap-feld="${typ}" data-ap-beginn="${beginn}"><label class="ap-haken"><input type="checkbox" data-ap-an="${typ}"${an ? ' checked' : ''}> <b>Danach automatisch auf Zeitspanne prüfen</b></label>
       ${an || beginn ? `<div class="ap-wahl">${auswahl('takt', 'Takt', TAKTE, w)}${auswahl('jahre', 'Zeitspanne', JAHRE, w)}${auswahl('differenz', 'Differenz zum Halten', DIFFERENZ, w)}</div>
         <small class="muted">${w.takt === '90m' ? '1,5 Stunden gibt es nur für viele Kryptowährungen über so lange Zeit. Aktien rechnen mit 2 Stunden. ' : ''}${w.jahre === VIER ? 'Jeder der letzten 4 Monate zählt einzeln, gezeigt wird ihr Durchschnitt. ' : ''}${+w.jahre < 0.5 ? 'So kurze Zeiträume sagen wenig, bei Aktien fehlen mit 4 Stunden und mehr oft die Kurse. ' : ''}${typ === 'live' && an ? 'Startet von selbst, sobald du Live abbrichst. ' : ''}${
@@ -42,14 +45,14 @@ window.autoPruefen = (() => {
     const { ap, apAn } = e.target.dataset || {};
     if (!ap && !apAn) return;
     e.stopPropagation();
-    const wert = apAn ? e.target.checked : e.target.value;
+    const wert = apAn ? e.target.checked : e.target.value, typ = e.target.closest('[data-ap-feld]')?.dataset.apFeld;
     e.target.blur();   // Marathon und Live zeichnen sich nicht neu, solange ein Feld den Fokus hat
-    if (ap) aendern(w => { w[ap] = wert; });
+    if (ap) aendern(w => { if (EIGEN[typ]) w.eigen = { ...w.eigen, [typ]: { ...w.eigen?.[typ], [ap]: wert } }; else w[ap] = wert; });
     else {
       aendern(w => { w.an[apAn] = wert; });
       // Was schon vorher zu Ende war, wird nicht nachträglich abgefertigt. Ein Lauf, der gerade rechnet, dagegen schon.
       if (wert && STAND[apAn]) try {
-        const fertig = (await STAND[apAn]()).filter(l => l && !l.aktiv).map(l => l.beginn);
+        const fertig = (await STAND[apAn]()).filter(l => l && !l.aktiv).map(kennung);
         if (fertig.length) erledigen(apAn, fertig);
       } catch { aendern(w => { w.an[apAn] = false; }); toast('Gerade nicht möglich', 'Der Server antwortet nicht. Bitte gleich noch einmal anhaken.', 'err'); }
     }
@@ -74,10 +77,19 @@ window.autoPruefen = (() => {
   /* ───────── Ein Lauf ist zu Ende ───────── */
   /// Beginn der Läufe, die schon abgefertigt sind. Marathon und Live können zwei zugleich haben.
   const erledigt = typ => [].concat(wahl().erledigt[typ] ?? []), erledigen = (typ, neu) => aendern(w => { w.erledigt[typ] = [...new Set([...[].concat(w.erledigt[typ] ?? []), ...neu])].slice(-20); });
+  /// Ein Massentest lässt sich nach dem Ende weiter verbessern: Dann zählt das neue Ende als neuer Lauf.
+  const kennung = l => l.kennung ?? l.beginn;
   /// Alle Läufe dieses Reiters, auch der letzte beendete
   const STAND = {
     marathon: async () => { const s = await api.get('/api/marathon/stand?bereich=lauf'); return s.beide || [s.lauf]; },
     live: async () => { const s = await api.get('/api/live/stand'); return s.beide || [s.lauf]; },
+    massentest: async () => {
+      if (!kann('massentestauto')) return [];
+      // Massentests, die schon vor dem Schalter fertig waren, werden nicht nachträglich geprüft.
+      if (!wahl().massentestSeit) aendern(w => { w.massentestSeit = Math.floor(Date.now() / 1000); });
+      const seit = wahl().massentestSeit;
+      return (await api.get('/api/massentest/laeufe')).laeufe.map(l => ({ ...l, kennung: `${l.beginn}-${l.ende}`, alt: l.ende < seit }));
+    },
     reihe: async () => { const s = await api.get('/api/agent/reihe/stand'); return s?.da ? [{ ...s }] : []; },
   };
   /// Alle Ergebnisse dieses Laufs: { symbol, name, diff }
@@ -85,12 +97,13 @@ window.autoPruefen = (() => {
     marathon: async l => (await api.get('/api/marathon/alle')).zeilen.filter(x => (x.lauf ? x.lauf === l.beginn : x.ts >= l.beginn) && !x.fehler && !String(x.versuch).startsWith('ki-')).map(x => ({ symbol: x.symbol, name: x.name, diff: x.pruef - x.halten })),
     live: async l => (await api.get(`/api/live/stand?liste=${encodeURIComponent(l.liste)}&zeit=${encodeURIComponent(l.zeit || '')}&alle=1&lauf=${l.beginn}`)).arenen
       .flatMap(a => a.letzte.filter(x => x.ts >= l.beginn).map(x => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name, diff: x.meister - x.halten }))),
+    massentest: async l => (await api.get(`/api/massentest/stand?beginn=${l.beginn}`)).lauf.werte.filter(x => Number.isFinite(x.ertrag) && Number.isFinite(x.halten)).map(x => ({ symbol: x.symbol, name: x.name, diff: x.ertrag - x.halten })),
     reihe: async l => l.zeilen.filter(x => !x.fehler).map(x => ({ symbol: x.symbol, name: x.name, diff: x.unterschied })),
   };
 
   /// Mehrere Versuche derselben Aktie zählen im Schnitt: Den besten herauszusuchen hieße, Glück mitzuzählen.
   function dazu(typ, titel, zeilen) {
-    const w = wahl(), je = new Map();
+    const w = wahlFuer(typ), je = new Map();
     for (const z of zeilen) if (z.symbol && Number.isFinite(z.diff)) { const x = je.get(z.symbol); if (x) { x.summe += z.diff; x.n++; } else je.set(z.symbol, { symbol: z.symbol, name: z.name || z.symbol, summe: z.diff, n: 1 }); }
     let p = [...je.values()].map(x => ({ symbol: x.symbol, name: x.name, diff: x.summe / x.n }));
     const alle = p.length;
@@ -112,13 +125,13 @@ window.autoPruefen = (() => {
   async function nachsehen() {
     if (!S?.initialized) return;   // nicht angemeldet oder noch nicht geladen
     if (laeufe().some(x => !x.fertig)) rechnen();   // nach dem Neuladen geht ein angefangener Lauf weiter
-    const an = Object.keys(STAND).filter(t => wahl().an[t]);
+    const an = Object.keys(STAND).filter(t => wahlFuer(t).an[t]);
     if (!an.length) return;
     await allein('bh-autopruefen-ende', async () => {
       for (const typ of an) try { for (const l of await STAND[typ]()) {
-        if (!l || l.aktiv || !l.beginn || erledigt(typ).includes(l.beginn) || !wahl().an[typ]) continue;
+        if (!l || l.aktiv || l.alt || !l.beginn || erledigt(typ).includes(kennung(l)) || !wahlFuer(typ).an[typ]) continue;
         const z = await ZEILEN[typ](l);
-        erledigen(typ, [l.beginn]);
+        erledigen(typ, [kennung(l)]);
         dazu(typ, l.listenName || l.indexName || '', z);
       } } catch { /* Neustart des Servers: beim nächsten Mal */ }
     });

@@ -189,6 +189,7 @@ public static class BoersenKnoepfe
         Besser als Halten / Schlechter | Filtert die Liste. Oben steht immer die größte Differenz aus Wertsteigerung minus Halten.
         Wie viele davon | Prüft mehrere aufeinanderfolgende Zeiträume einzeln und zeigt den Durchschnitt. Keiner davon wird zum Verbessern benutzt.
         Zusätzlich 4 Monate prüfen | Prüft jede Aktie außerdem über die letzten 4 Monate im Takt 4 Stunden. Die Spalte „Schnitt aus 4 Monaten“ zählt die Abstände zum Halten der einzelnen Monate zusammen und teilt durch 4.
+        Danach automatisch auf Zeitspanne prüfen {Massentest} | Von Anfang an eingeschaltet: Ist der Massentest fertig, wird für jede Aktie ein Plan gesucht und geprüft, voreingestellt mit dem Durchschnitt der letzten 4 Monate im Takt 4 Stunden. Beim Anhalten von Hand startet nichts. „Jetzt auswerten“ prüft sofort.
         Von selbst aufhören {Massentest} | Eine Aktie ist fertig, wenn drei Durchläufe hintereinander nichts Besseres fanden.
         Sortieren nach {Massentest} | Differenz, Name, Wertsteigerung, nur halten, gegen gleich viel gehalten, KI, Handel und mehr. Geht auch mit einem Klick auf die Spaltenüberschrift, ein zweiter dreht die Richtung um.
         Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.

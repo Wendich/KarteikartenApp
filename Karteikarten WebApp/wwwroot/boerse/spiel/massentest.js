@@ -95,7 +95,7 @@
   }
   function kopf() {
     const l = st.lauf, an = l?.aktiv;
-    if (!l || neuAuf) return `<div class="ma-ring" style="--p:0"><button type="button" class="ma-los mt-los" id="mtStart"${st.fremd || st.laeuft ? ' disabled' : ''}>START</button></div>
+    if (!l || neuAuf) return `<div class="ma-ring" style="--p:0"><button type="button" class="ma-los mt-los" id="mtStart"${st.fremd || st.laeuft ? ' disabled' : ''}>START</button></div>${window.autoPruefen.feld('massentest')}
       ${st.fremd ? '<p class="muted mt-text">Gerade läuft der Massentest eines anderen Spielers.</p>' : ''}${st.laeuft ? '<p class="muted mt-text">Es läuft schon ein Massentest. Halte ihn an, bevor du einen neuen startest.</p>' : ''}${formular()}
       ${l ? '<div class="btns" style="justify-content:center"><button type="button" class="btn ghost small" id="mtZurueck">Zurück zum Ergebnis</button></div>' : ''}`;
     const vorbei = an ? st.jetzt - l.beginn : 0, rest = an && l.prozent > 3 ? vorbei * (100 - l.prozent) / l.prozent : 0;
@@ -105,6 +105,7 @@
       ${an && l.schluss ? `<p class="muted mt-text">Hört spätestens um ${new Date(l.schluss * 1000).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr auf.</p>` : ''}
       ${an && st.warten > 0 ? '<p class="muted mt-text">Der Kursdienst bremst, es geht gleich weiter.</p>' : ''}
       ${an && st.laufend?.length ? `<div class="ma-laufend">${st.laufend.map(x => `<div>${kursLink(x.symbol, x.name)}<span class="muted">${esc(x.was)}</span><div class="ma-balken"><i style="width:${Math.max(2, x.stand?.prozent || 0)}%"></i></div></div>`).join('')}</div>` : ''}
+      ${window.autoPruefen.feld('massentest', l.beginn)}
       ${an ? '' : pausenFelder(l)}
       <div class="btns" style="justify-content:center">${an ? '<button type="button" class="btn" id="mtHalt">Anhalten</button>'
         : `<button type="button" class="btn primary" id="mtWeiter"${st.laeuft || st.fremd ? ' disabled' : ''}>${l.fertig ? 'Weiter verbessern' : 'Weiter'}</button><button type="button" class="btn" id="mtNeu">Neuer Massentest</button>`}

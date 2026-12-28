@@ -1259,7 +1259,7 @@ deployen, dann mergen.
 - **Feine Krypto-Kurse von Binance** (`BoersenKrypto.cs`): Stundenkurse für 43 Münzen bis 2020 zurück (USDT-Paar mal Eurokurs derselben Stunde), dauerhaft in
   `~/.local/share/blueprinthub/krypto-kurse`. Nur für Trainings und „Auf Zeitspanne prüfen“; fällt Binance aus, springt der gewöhnliche Kursdienst ein.
 - **Endlose Messreihe auf dem Mietrechner** (`lernen_dauernd.py`): sucht auf der zweiten Karte weiter nach besseren Lernverfahren. Verlauf in `lern/geschichte.txt`, Ende mit einer Datei `lern/halt`.
-- **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Index-Reihe, Marathon, Live). Endet der Lauf, gehen seine Aktien von selbst
+- **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Index-Reihe, Marathon, Live, Massentest; dort eigene Werte und von Anfang an eingeschaltet, `EIGEN`). Endet der Lauf, gehen seine Aktien von selbst
   durch „Auf Zeitspanne prüfen“ (Vorgabe 1,5 Stunden, 1,5 Jahre, wählbar nach Differenz positiv/negativ). Läuft im Browser, Stand in localStorage, Ergebnis oben im Reiter „Auf Zeitspanne prüfen“.
   1,5 Stunden gibt es so weit zurück nur bei Krypto von Binance; Aktien nehmen 2 Stunden.
 - **Verlauf ganzer Läufe** (`wwwroot/boerse/spiel/verlauf.js`): Tabelle in „Auf Zeitspanne prüfen“, Marathon und Live, sortierbar per Klick auf die Überschrift, „Laden“ holt Ergebnis und

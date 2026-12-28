@@ -276,6 +276,13 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     private Lauf? Meiner(string nutzer, long beginn) => _laeufe.FirstOrDefault(x => x.Nutzer == nutzer && x.Beginn == beginn);
     private void Entfernen(Lauf l) { _laeufe.Remove(l); try { File.Delete(Datei(l)); } catch (IOException) { /* beim nächsten Mal */ } }
 
+    /// <summary>Nur welche Läufe es gibt und ob sie zu Ende sind, für autopruefen.js. Von Hand angehalten ist nicht zu Ende.</summary>
+    public object Kurz(string nutzer)
+    {
+        lock (_schloss) return new { laeufe = _laeufe.Where(x => x.Nutzer == nutzer).OrderByDescending(x => x.Beginn)
+            .Select(x => new { x.Beginn, listenName = x.Titel, x.Ende, aktiv = x.Aktiv || !(x.Werte.All(w => w.Vorbei) || x.Schluss > 0 && x.Ende >= x.Schluss) }).ToArray() };
+    }
+
     public object Stand(string nutzer, long beginn)
     {
         lock (_schloss)
