@@ -108,6 +108,7 @@ window.bhTakt = (() => {
     const mitFair = g.some(x => Number.isFinite(x.fair));
     return `${bereichWahl()}<div class="panel"><div class="panel-head"><h2>Auswertung</h2><span class="muted">${nf(0).format(g[0].zahl)} Aktien gerechnet${
         st.fehler ? ` · ${nf(0).format(st.fehler)} ohne Ergebnis` : ''}</span></div>
+      ${window.tendenz.zeile('marathon', st.kurse)}
       <div class="table-wrap"><table class="tbl"><tr><th></th><th class="r">Läufe</th><th class="r">Training</th><th class="r">Nur halten</th><th class="r">Unterschied</th>
         <th class="r" title="Die Hälfte der Läufe liegt darüber, die Hälfte darunter">Mittlerer Lauf</th><th class="r">Besser als Halten</th>${mitFair ? '<th class="r">Gegen gleich viel</th>' : ''}</tr>
         ${g.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="r">${nf(0).format(x.zahl)}</td><td class="r ${klasse(x.training)}">${proz(x.training)}</td>
@@ -290,7 +291,7 @@ window.bhTakt = (() => {
     offen: 'Jede Aktie zählt einmal, mit ihrem ersten Versuch. Spätere Versuche mitzuzählen hieße, Glück mitzuzählen.',
     async zeilen(k) {
       const z = (await api.get('/api/marathon/alle')).zeilen.filter(x => (x.lauf ? x.lauf === k.ts : x.ts >= k.ts && x.ts <= (k.ende || Infinity)) && !x.fehler), erste = z.filter(x => x.versuch === 'normal');
-      return [...new Map((erste.length ? erste : z).slice().reverse().map(x => [x.symbol, x])).values()].reverse().map(x => ({ symbol: x.symbol, name: x.name, f: papier(x).f, info: `${x.tief ? 'Tief' : 'Kauf'} · ${x.taktName} · ${nf(0, 1).format(x.jahre)} Jahre`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
+      return [...new Map((erste.length ? erste : z).slice().reverse().map(x => [x.symbol, x])).values()].reverse().map(x => ({ symbol: x.symbol, name: x.name, f: papier(x).f, info: `${x.tief ? 'Tief' : 'Kauf'} · ${x.taktName} · ${nf(0, 1).format(x.jahre)} Jahre`, von: x.ts - x.jahre * 365 * 86400, bis: x.ts, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
     },
     laden(k) {
       const an = window.laufVerlauf.laufende(st);

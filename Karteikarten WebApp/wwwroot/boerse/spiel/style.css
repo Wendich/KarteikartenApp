@@ -718,3 +718,5 @@ tr.click:hover .dk-name { color: var(--accent); }
   .dk-karte { height: 260px; }
   .dk-suche { width: 100%; }
 }
+/* Alle Kurse zusammen nur gehalten (tendenz.js) */
+.tendenz { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }

@@ -1483,6 +1483,7 @@
       <div class="panel-head"><h2>Korb-Ergebnis: ${r.papiere.length} Wertpapiere</h2>
         <span class="muted">Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
       <p class="muted" style="margin:0 0 12px">${namen.map(x => esc(x)).join(' · ')}</p>
+      ${window.tendenz.zeile('korb', r.papiere.map(x => ({ symbol: x.symbol, von: r.von, bis: r.bis })))}
 
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zu Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 
@@ -2517,6 +2518,7 @@
     <div class="panel">
       <div class="panel-head"><h2>Ergebnis für ${esc(r.name || r.symbol)}</h2>
         <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+      ${window.tendenz.zeile('training', [{ symbol: r.symbol, von: r.von, bis: r.bis }])}
 
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px"><b>Zum Zeitraum und Takt:</b> ${esc(r.hinweis)}</p>` : ''}
 

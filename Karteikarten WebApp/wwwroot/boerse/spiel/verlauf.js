@@ -143,13 +143,21 @@ window.laufVerlauf = (() => {
 
   const NAME = { marathon: 'Marathon', live: 'Live', pruef: 'Prüfung' };
   const papier = x => ({ s: x.symbol, n: x.name || x.symbol, ...(x.f ? { f: x.f } : {}) }), fonds = z => z.some(x => x.f);
+  /// Die ganze Zeitspanne einer Zeile. Ältere Einträge kennen sie nur aus den Einstellungen oder aus dem Text („2 Jahre“).
+  function spanne(k, x) {
+    if (x.bis > x.von) return x;
+    const e = k.einst || {}, tag = s => Date.parse(`${s}T12:00:00Z`) / 1000, [a, b] = e.vonDatum ? [e.vonDatum, e.bisDatum] : String(e.zeit || '').includes('_') ? e.zeit.split('_') : [];
+    if (a && b) return { symbol: x.symbol, von: tag(a), bis: tag(b) };
+    const jahre = +e.jahre || +e.zeit || parseFloat((/([\d,]+) Jahre?/.exec(x.info || '')?.[1] || '').replace(',', '.'));
+    return jahre > 0 ? window.tendenz.jahre(x.symbol, jahre, k.ts) : null;
+  }
   function offenerLauf(typ) {
     const k = koepfe.get(auf[typ]?.id);
     const text = k?.offen || reiter[typ].offen;   // ein Massentest bringt seinen Text selbst mit (k.offen)
     if (!k || !text) return '';
     const z = sortiert(auf[typ].zeilen, ordnung(typ).offen);
     return `<div class="lv-offen"><div class="panel-head"><h3>Geladen: ${esc(k.titel)}, ${dt(k.ts)}</h3><button type="button" class="btn ghost small" data-lv-zu>Schließen</button></div>
-      ${z.length ? `<p class="muted">${esc(text)}</p><div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste(`alt-${typ}`, NAME[typ], z.map(papier), fonds(z))}</div>${window.papierWahl.leiste(`alt-${typ}`, NAME[typ], fonds(z))}<div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
+      ${z.length ? `<p class="muted">${esc(text)}</p>${window.tendenz.zeile(`alt-${typ}`, z.map(x => spanne(k, x)).filter(Boolean))}<div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste(`alt-${typ}`, NAME[typ], z.map(papier), fonds(z))}</div>${window.papierWahl.leiste(`alt-${typ}`, NAME[typ], fonds(z))}<div class="table-wrap"><table class="tbl"><tr>${kopfzeile(typ, 'offen')}</tr>
         ${z.slice(0, ZEILEN).map(x => `<tr><td>${window.papierWahl.kasten(`alt-${typ}`, papier(x))}${kursLink(x.symbol, x.name)}<br><span class="muted">${esc(x.symbol)}</span></td><td class="muted">${esc(x.info || '')}</td>${zahlen(x)}<td class="r">${x.handel >= 0 ? nf(0).format(x.handel) : '–'}</td></tr>`).join('')}</table></div>
         ${z.length > ZEILEN ? `<small class="hint">Gezeigt werden die ersten ${ZEILEN} von ${nf(0).format(z.length)} in dieser Reihenfolge.</small>` : ''}` : '<p class="muted">Dieser Lauf hat keine Ergebnisse, oder sie wurden auf dem Server geleert.</p>'}</div>`;
   }

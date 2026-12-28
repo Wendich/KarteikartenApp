@@ -181,6 +181,7 @@
         ${vierKarte(a.vier)}
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
         <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
+      ${window.tendenz.zeile(`live-${arenaId(a)}`, a.kurse)}
       ${k ? `<p><b>Kontrolle ${a.abschnittTage ? `in den neuesten ${a.abschnittTage} Tagen` : 'im neuesten Halbjahr'}</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
       ${a.ohneTitel >= 40 ? `<p><b>Hier ist wohl nichts mehr zu holen:</b> Die letzten ${nf(0).format(a.ohneTitel)} Herausforderer haben den Meister nicht geschlagen. Du kannst Live beenden und die Leistung woanders nutzen.</p>` : ''}
       ${d ? `<h3>Herausforderer Nr. ${nf(0).format(d.nr)} · ${d.endkampf ? 'Endkampf' : 'Vorkampf'}</h3>${d.buendel ? '<p class="muted">Er trägt auf einmal alles, was in den bisherigen Duellen über alle Listen hinweg vorn lag.</p>' : ''}${a.wartend ? `<p class="muted">Danach ${a.wartend === 1 ? 'kommt noch 1 übernommenes Ergebnis' : `kommen noch ${nf(0).format(a.wartend)} übernommene Ergebnisse`} dran.</p>` : ''}
@@ -195,6 +196,7 @@
   const arenaId = a => `${a.liste}|${a.takt}`;
   function gruppe() {
     return `<div class="panel"><div class="panel-head"><h2>Jede Aktie mit eigener Einstellung</h2><span class="muted">${[...new Set(st.arenen.map(a => esc(a.taktName)))].join(', ')}${st.arenen[0].zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''}</span></div>
+      ${window.tendenz.zeile('live-gruppe', st.arenen.flatMap(a => a.kurse || []))}
       <div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th>Ihr Meister</th><th class="r">Gegen gleich viel gehalten</th><th class="r">Kontrolle gegen Halten</th><th>Herausforderer</th><th></th></tr>
       ${st.arenen.map((a, i) => { const d = a.duell, k = a.kontrolle, um = k ? k.meister - k.halten : 0; return `<tr><td>${kursLink(a.liste.slice(6), a.listenName)}<br><span class="muted">${esc(a.liste.slice(6))}${st.arenen.some(b => b.takt !== a.takt) ? ` · ${esc(a.taktName)}` : ''}</span></td>
         <td style="white-space:normal">${aenderung(a.meister)}${a.titel ? `<br><small class="muted">${nf(0).format(a.titel)}. Titelwechsel</small>` : ''}</td>

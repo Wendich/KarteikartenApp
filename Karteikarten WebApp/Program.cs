@@ -1735,6 +1735,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             return new { ok = true };
         }));
     // ── Marathon: stundenlang Aktie um Aktie auf beiden CPUs (BoersenMarathon.cs) ──
+    // Alle Kurse eines Ergebnisses über die ganze Zeitspanne nur gehalten (BoersenTendenz.cs)
+    boerse.MapPost("/tendenz", (HttpContext c, IConfiguration k) => BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTendenz.RechnenAsync(await BoerseDaten(c),
+        Path.Combine(k["Boerse:MarathonOrdner"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "blueprinthub", "marathon"), "kurse"), c.RequestAborted)));
     boerse.MapGet("/marathon/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["ordnung"], c.Request.Query["bereich"], long.TryParse(c.Request.Query["lauf"], out var b) ? b : 0))));
     boerse.MapGet("/marathon/alle", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>

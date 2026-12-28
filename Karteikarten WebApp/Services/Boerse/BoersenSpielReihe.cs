@@ -63,6 +63,7 @@ public sealed partial class BoersenSpiel
         public bool Aktiv;
         public volatile bool Abbruch;
         public long Beginn;
+        public double Jahre;
         public long Ende;
         public string? Fehler;
         public readonly List<ReihenZeile> Zeilen = [];
@@ -177,6 +178,7 @@ public sealed partial class BoersenSpiel
             Gesamt = werte.Count,
             Aktiv = true,
             Beginn = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            Jahre = vorlage["jahre"]!.GetValue<double>(),
             IstGemeinsam = Text(d, "art") == "gemeinsam",
         };
         Reihen[nutzer] = stand;
@@ -317,6 +319,7 @@ public sealed partial class BoersenSpiel
         {
             da = true,
             index = stand.IndexId,
+            jahre = stand.Jahre,
             indexName = stand.IndexName,
             gesamt = stand.Gesamt,
             fertig = stand.IstGemeinsam ? stand.Geladen : zeilen.Length,

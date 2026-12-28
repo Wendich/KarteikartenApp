@@ -302,6 +302,21 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     /// <summary>Wofür es Punkte gibt: der Abstand zu „gleich viel gehalten“. Paare von vor dem Abend des 27.12.2026 kennen nur den zum Halten.</summary>
     private static (double Meister, double Gegner) Punkte(Paar p) => p is { FairMeister: { } m, FairGegner: { } g } ? (m, g) : (p.Meister - p.Halten, p.Gegner - p.Halten);
 
+    /// <summary>Jede Aktie der Arena mit der ganzen eingestellten Zeitspanne (BoersenTendenz). Eine einzelne Aktie hat viele Zeitabschnitte, zählt aber einmal über alle.</summary>
+    private static string[] Kurse(Arena a)
+    {
+        var zeit = ZeitLesen(a.Zeit);
+        var einzeln = a.Liste.StartsWith(Aktie);
+        var sonst = einzeln ? 5 : ArtenFuer(a.Liste, a.Takt, zeit).Select(x => x.Jahre).FirstOrDefault();
+        return [.. a.Letzte.GroupBy(x => x.Symbol.Split('@')[0]).Select(g =>
+        {
+            var x = g.Last();
+            if (zeit is { Von: { } von, Bis: { } bis }) return BoersenTendenz.Kurz(g.Key, (von - DateTime.UnixEpoch).TotalSeconds, (bis - DateTime.UnixEpoch).TotalSeconds);
+            var jahre = zeit.Jahre > 0 ? zeit.Jahre : !einzeln && x.Jahre > 0 ? x.Jahre : sonst > 0 ? sonst : 1.5;
+            return BoersenTendenz.Kurz(g.Key, x.Ts - jahre * 365 * 86400, x.Ts);
+        })];
+    }
+
     /// <summary>Die letzten vier Kalendermonate des Meisters, der neueste zuerst: je Monat der Schnitt aller Rechnungen, die ihn enthalten. Null = noch keine.</summary>
     private static double?[]? VierMonate(Arena a)
     {
@@ -862,6 +877,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
                         },
                         siege = a.Verlauf.Count(x => x.Sieg), duelle = a.Verlauf.Count, ohneTitel = a.Verlauf.AsEnumerable().Reverse().TakeWhile(x => !x.Sieg).Count(),
+                        kurse = Kurse(a),   // für die Vergleichszeile „alle Kurse zusammen nur gehalten“
                         // Beides nur zur Ansicht
                         haltenAbstand = a.Letzte.Where(x => x.Ts >= a.Seit).Select(x => (double?)Kappen(x.Meister - x.Halten)).Average(), vier = VierMonate(a),
                     };

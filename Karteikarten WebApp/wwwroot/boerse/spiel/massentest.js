@@ -172,6 +172,7 @@
     const mittel = f => fertig.reduce((a, w) => a + f(w), 0) / Math.max(1, fertig.length), gut = fertig.filter(w => diff(w) > 0).length;
     if (!fertig.length) return `<p class="muted">${l.aktiv ? 'Noch keine Prüfung fertig. Eine Aktie erscheint hier, sobald Kauf- und Tiefentraining durch sind.' : 'Keine Aktie wurde geprüft.'}</p>${ohne.length ? fehlerText(ohne) : ''}`;
     return `<p>Im Schnitt über alle ${nf(0).format(fertig.length)} Aktien: <b class="${klasse(mittel(w => w.ertrag))}">${proz(mittel(w => w.ertrag))}</b>, nur halten ${proz(mittel(w => w.halten))}, Differenz <b class="${klasse(mittel(diff))}">${proz(mittel(diff))}</b>. Besser als Halten: ${gut} von ${fertig.length}.</p>
+      ${window.tendenz.zeile('massentest', fertig.map(w => window.tendenz.jahre(w.symbol, l.jahre, l.beginn)))}
       ${fair.length ? `<p>Gegen gleich viel gehalten: <b class="${klasse(fair.reduce((a, w) => a + w.fair, 0) / fair.length)}">${proz(fair.reduce((a, w) => a + w.fair, 0) / fair.length)}</b>. Diese Zahl zeigt, ob gutes Kaufen und Verkaufen etwas brachte. Ohne sie sieht jede gefallene Aktie gut aus, bei der wenig Geld im Markt war.</p>` : ''}${zweitSatz(fertig)}${vierSatz(l, fertig)}${kiSatz(fertig)}
       <div class="btns links" style="margin-bottom:8px">${window.papierWahl.oberste('massentest', 'Massentest', z.map(x => papier(x.w)), true)}</div>${window.papierWahl.leiste('massentest', 'Massentest', true)}
       <div class="table-wrap"><table class="tbl"><tr><th class="r">Platz</th>${spalte('name', 'Wertpapier', false)}${spalte('ertrag', 'Wertsteigerung')}${spalte('halten', 'Nur halten')}${spalte('diff', 'Differenz')}${spalte('fair', 'Gegen gleich viel')}${mehrere ? spalte('gut', 'Besser in') : ''}${l.sperre ? spalte('zwei', 'Zweite Prüfung') : ''}${l.vier ? spalte('vier', 'Schnitt aus 4 Monaten') : ''}${l.mitKi ? spalte('ki', 'Mit KI') : ''}${spalte('handel', 'Handel')}<th>Je Durchlauf</th><th></th></tr>
@@ -255,7 +256,7 @@
   function inVerlauf(l) {
     window.laufVerlauf.nachtragen({ id: `mt-${l.beginn}`, typ: 'pruef', ts: l.beginn, titel: `Massentest ${l.titel}`, takt: l.taktName, zeit: pruefName(l), einst: { massentest: l.beginn }, fertig: !l.aktiv,
       offen: 'Aus dem Massentest: die beste gefundene Einstellung je Aktie, geprüft auf Tagen, die beim Verbessern nicht vorkamen.' },
-    l.werte.filter(geprueft).map(w => ({ symbol: w.symbol, name: w.name, info: `${w.tief ? 'Tief' : 'Kauf'} · ${l.taktName}`, ertrag: w.ertrag, halten: w.halten, handel: w.handel, f: { weg: '/api/massentest/alsfonds', d: { beginn: l.beginn, symbol: w.symbol } } })))
+    l.werte.filter(geprueft).map(w => ({ symbol: w.symbol, name: w.name, info: `${w.tief ? 'Tief' : 'Kauf'} · ${l.taktName}`, von: l.beginn - l.jahre * 365 * 86400, bis: l.beginn, ertrag: w.ertrag, halten: w.halten, handel: w.handel, f: { weg: '/api/massentest/alsfonds', d: { beginn: l.beginn, symbol: w.symbol } } })))
       .catch(() => { /* privates Fenster: dann ohne Verlauf */ });
   }
   async function holen(immer) {

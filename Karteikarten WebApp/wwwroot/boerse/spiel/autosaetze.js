@@ -313,7 +313,7 @@
         // Nach jeder Aktie: So geht auch ein halbes Paket beim Neuladen nicht verloren.
         if (A.ergebnisse.some(x => x.r || x.m)) window.laufVerlauf.speichern(kopf, A.ergebnisse.map(x => {
           const v = x.r?.ergebnis?.empfohlen, z = live ? x.m && [x.m.pruef, x.m.halten, x.m.handel] : v && [v.pruefErtrag, x.r.haltenPruef, v.pruefHandel];
-          return { symbol: x.symbol, name: x.name || x.symbol, ertrag: z?.[0], halten: z?.[1], handel: z?.[2] };
+          return { symbol: x.symbol, name: x.name || x.symbol, ertrag: z?.[0], halten: z?.[1], handel: z?.[2], ...(x.r ? { von: x.r.von, bis: x.r.bis } : {}) };
         }), { ergebnisse: A.ergebnisse.slice(), mitMeister: !!live });
       }
       if (paket) paketZeigen(papiere, null);
@@ -395,6 +395,7 @@
       <div class="panel-head"><h2>Ergebnis des Pakets${mm ? ' mit dem Meister aus dem Live' : ''}</h2><span class="muted">${gerade
         ? `rechnet ${esc(gerade.name || gerade.symbol)} · ${A.ergebnisse.length} von ${papiere.length} fertig`
         : `${A.ergebnisse.length} von ${papiere.length} Aktien geprüft`}${versteckt ? ` · ${versteckt} ausgeblendet` : ''}</span></div>
+      ${window.tendenz.zeile('paket', A.ergebnisse.filter(x => x.r).map(x => ({ symbol: x.symbol, von: x.r.von, bis: x.r.bis })))}
       ${gut.length > 1 ? `<div class="probe-karten" style="margin-bottom:10px">${geldKarten(summe(start), mittel(plan), mittel(halten), w)}
         ${karte('Besser als Halten', `${gut.filter(x => plan(x) > halten(x)).length} von ${gut.length}`, `je Aktie ${money(start(gut[0]), w)} Startgeld`)}</div>` : ''}
       <div class="btns" style="margin-bottom:8px">${knopf('neu', 'Neueste zuerst', 'Zuletzt geprüft zuerst')}${knopf('pruef', 'Wertsteigerung ↓', 'Größter Ertrag im Prüfteil zuerst')}${knopf('unterschied', 'Abstand zum Halten ↓', 'Größter Vorsprung gegenüber bloßem Halten zuerst')}
@@ -468,6 +469,7 @@
     <div class="panel">
       <div class="panel-head"><h2>Vorschläge für ${esc(r.name || r.symbol)}</h2>
         <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
+      ${window.tendenz.zeile('pruefung', [{ symbol: r.symbol, von: r.von, bis: r.bis }])}
 
       <p class="muted" style="margin:0 0 12px"><b>${nf(0).format(e.gerechnet)} vollständige Pläne</b> im Raster
         „${esc(e.raster)}“ auf ${nf(0).format(e.kerne)} Kernen durchgespielt, in

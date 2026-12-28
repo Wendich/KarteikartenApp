@@ -211,6 +211,7 @@
         Der Lerner lag im Mittel <b class="${klasse(mittel)}">${proz(mittel)}</b> gegenüber bloßem
         Halten und stand bei <b>${z0.format(vorn)} von ${z0.format(z.length)}</b> vorn.
         Nur halten ergab im Schnitt <b class="${klasse(haltenSchnitt)}">${proz(haltenSchnitt)}</b>.</p>
+      ${window.tendenz.zeile('reihe', stand.beginn ? z.map(x => window.tendenz.jahre(x.symbol, stand.jahre, stand.beginn)) : [])}
       <p style="margin:0 0 6px">Den <b>Zufallstest</b> bestanden
         <b class="${z.filter(x => x.pWert >= 0 && x.pWert <= 0.05).length > 0 ? 'pos' : 'neg'}"
           >${z0.format(z.filter(x => x.pWert >= 0 && x.pWert <= 0.05).length)} von

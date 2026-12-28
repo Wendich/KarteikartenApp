@@ -235,6 +235,7 @@ window.autoPruefen = (() => {
       ${alle.length > 1 ? `<p style="margin-top:0"><select data-ap-lauf aria-label="Welcher Lauf">${alle.map(x => `<option value="${esc(x.id)}"${x === l ? ' selected' : ''}>${esc(name(x))}</option>`).join('')}</select></p>` : `<p class="muted" style="margin-top:0">${esc(name(l))}</p>`}
       ${l.passend > l.papiere.length ? `<p class="muted">Von ${l.passend} passenden Aktien werden ${l.papiere.length} geprüft, die mit der größten Differenz.</p>` : ''}
       ${gut.length ? `<p>Im Schnitt${l.monate ? ' je Monat' : ''} <b class="${klasse(mittel(x => x.ertrag))}">${proz(mittel(x => x.ertrag))}</b>, nur halten ${proz(mittel(x => x.halten))}. Differenz <b class="${klasse(mittel(d))}">${proz(mittel(d))}</b>, besser als Halten: ${zahl.positiv} von ${gut.length}.</p>` : ''}
+      ${window.tendenz.zeile('auto', gut.map(x => window.tendenz.jahre(x.symbol, l.monate ? l.monate / 12 : l.jahre, l.ts)))}
       <div class="btns" style="margin-bottom:8px">${knopf('alle', 'Alle')}${knopf('positiv', 'Differenz positiv')}${knopf('negativ', 'Differenz negativ')}${window.papierWahl.oberste('auto', titel, oben, fonds, insFormular)}</div>
       ${oben.length ? window.papierWahl.leiste('auto', titel, fonds) : ''}
       <div class="table-wrap"><table class="tbl"><tr><th>Wertpapier</th><th class="r">Differenz im ${esc(NAME[l.typ] || 'Lauf')}</th><th class="r">Prüfung</th><th class="r">Nur halten</th><th class="r">Differenz</th><th class="r">Handel</th><th></th></tr>

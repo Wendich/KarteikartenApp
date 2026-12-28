@@ -443,6 +443,8 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                 zahl = mitZwei.Length, bestaetigt = mitZwei.Count(x => x.Beste.Zwei!.Ok), vorher = mitZwei.Average(x => Abstand(x.Beste)),
                 nachher = mitZwei.Average(x => x.Beste.Zwei!.Abstand), fair = mitZwei.Average(x => x.Beste.Zwei!.Fair), alle = mitZwei.Average(x => x.Alle),
             },
+            // Für die Vergleichszeile „alle Kurse zusammen nur gehalten“ (BoersenTendenz)
+            kurse = gut.GroupBy(x => x.Symbol).Select(x => x.Last()).Select(x => BoersenTendenz.Kurz(x.Symbol, x.Ts - x.Jahre * 365 * 86400, x.Ts)).ToArray(),
             raster,
             ki = KiTafel(bloecke),
             gruppen = new[]
