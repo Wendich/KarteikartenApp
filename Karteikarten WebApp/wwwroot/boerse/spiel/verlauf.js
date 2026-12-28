@@ -100,6 +100,8 @@ window.laufVerlauf = (() => {
         const naechster = von(k.typ).filter(x => x.ts > k.ts).at(-1);
         d = { zeilen: await reiter[k.typ].zeilen({ ...k, ende: k.ende || (naechster ? naechster.ts - 1 : Infinity) }) };
       }
+      // Ältere Marathon-Einträge enthalten eine Aktie mehrmals: Es zählt ihr erstes Ergebnis.
+      if (k.typ === 'marathon') d = { ...d, zeilen: d.zeilen.filter((x, i, z) => z.findIndex(y => y.symbol === x.symbol) === i) };
       auf[k.typ] = { id, zeilen: d.zeilen };
       if (reiter[k.typ].laden(k, d) === false) { delete auf[k.typ]; return; }
       neuZeichnen();

@@ -32,7 +32,9 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Beginn des Marathons, aus dem die Zeile stammt. 0 = von vor dem 27.12.2026, da lief immer nur einer
         long Lauf = 0,
         // Abstand zu „genauso viel Geld im Markt, aber einfach gehalten“; fehlt bis zum Abend des 27.12.2026
-        double? Fair = null);
+        double? Fair = null,
+        // Abstand zum Halten in jedem einzelnen Monat des Prüfteils, der neueste zuerst; fehlt bis zum 28.12.2026
+        double[]? Monate = null);
 
     /// <summary>Ein fertiger Versuch einer Aktie, die noch weitere vor sich hat.</summary>
     public sealed record Halb(string Versuch, double Weite, int Seed, double Unterschied);
@@ -369,9 +371,14 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         // Im Verlauf steht der beste Versuch vorn (Wunsch des Nutzers). Die Auswertung bleibt beim ersten: Der beste ist im Prüfteil
         // ausgesucht und wäre als Durchschnitt geschönt.
         static double Abstand(Zeile x) => x.Pruef - x.Halten;
-        var mitBestem = bloecke.Select(x => (Beste: x.MaxBy(Abstand)!, Alle: x));
-        var zeigen = (ordnung == "fair" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => x.Beste.Fair ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "unterschied" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Abstand(x.Beste)) : mitBestem.Reverse()).Take(100)
-            .Select(x => new { erste = x.Beste, weitere = x.Alle.Where(y => !ReferenceEquals(y, x.Beste)) });
+        // Auf der Seite (immer mit „ordnung“) steht jede Aktie nur einmal, über Kauf, Tief, Takte und Durchgänge hinweg (Wunsch des Nutzers). Der
+        // Assistent fragt ohne „ordnung“: Er zählt daran ab, was schon fertig ist, und braucht jeden Durchgang einzeln.
+        var gruppen = string.IsNullOrEmpty(ordnung) ? bloecke : [.. bloecke.SelectMany(x => x).GroupBy(x => x.Symbol).Select(x => x.ToList()).OrderBy(x => x.Max(y => y.Ts))];
+        // Ein Fehler hat die Zahlen 0 und 0 und schlüge sonst jedes Minus.
+        var mitBestem = gruppen.Select(x => (Beste: x.Where(y => y.Fehler is null).MaxBy(Abstand) ?? x[^1], Alle: x));
+        static double? Monatlich(Zeile x) => x.Monate is { Length: > 0 } m ? m.Average() : null;
+        var zeigen = (ordnung == "monat" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Monatlich(x.Beste) ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "fair" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => x.Beste.Fair ?? double.MinValue).ThenByDescending(x => Abstand(x.Beste)) : ordnung == "unterschied" ? mitBestem.Where(x => x.Beste.Fehler is null).OrderByDescending(x => Abstand(x.Beste)) : mitBestem.Reverse()).Take(100)
+            .Select(x => new { erste = x.Beste, versuche = x.Alle.Count, weitere = x.Alle.Where(y => !ReferenceEquals(y, x.Beste) && (y.Fehler is null || x.Alle.Count < 5)).OrderByDescending(y => string.IsNullOrEmpty(ordnung) ? 0 : Abstand(y)).Take(40) });
         object? Lang(string name, IEnumerable<Zeile> x)
         {
             var z = x.ToArray();
@@ -416,7 +423,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
             warten = Math.Max(0, (_warteBis - DateTimeOffset.UtcNow).TotalSeconds),
             laufend = meiner is null ? [] : _laufend.Values.Where(x => x.Lauf == meiner.Beginn).OrderBy(x => x.Tief).ThenBy(x => x.Balken)
                 .Select(x => new { x.Symbol, x.Name, x.Tief, x.TaktName, x.Seit, stand = BoersenFortschritt.Lesen(x.Balken) }).ToArray<object>(),
-            gesamt, zahl = bloecke.Count, fehler = alle.Length - ganz.Length,
+            gesamt, zahl = gruppen.Count, fehler = alle.Length - ganz.Length,
             lang = new[] { Lang("Kauftraining", langZeilen.Where(x => !x.Tief)), Lang("Tiefentraining", langZeilen.Where(x => x.Tief)) }.Where(x => x is not null),
             mehrfach = mehrfach.Length == 0 ? null : new
             {
@@ -636,7 +643,7 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
                     erster ??= z.Unterschied;
                     var neu = new Zeile(Jetzt, symbol, name, tief, taktName, jahre, z.Pruef, z.Halten, z.Lern, z.Handel, z.GebuehrAnteil, z.PWert, z.Sekunden,
                         (int)r["seed"]!, null, (string)r["versuch"]!, (double)r["weite"]!, erster.Value,
-                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung, lauf.Beginn, z.Fair);
+                        (double?)r["kiErtrag"], (double?)r["kiLage"], fassung, lauf.Beginn, z.Fair, r["monate"]?.Deserialize<double[]>());
                     Merken(lauf.Nutzer, neu, r["fonds"]);
                     BildSichern(lauf.Nutzer, neu, r["diagramm"]);
                     if (eigene) lock (_schloss) { fertig.Add(new(neu.Versuch, neu.Weite, neu.Seed, z.Unterschied)); Sichern(); }

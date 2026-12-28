@@ -169,7 +169,8 @@ public static class BoersenKnoepfe
         Auf Zeitspanne prüfen {Zeile} | Übernimmt Aktie, Takt und Zeitraum in den Reiter „Auf Zeitspanne prüfen“.
         Live verbessern | Gibt die Aktie mit ihrer Einstellung an Live.
         Diagramm | Rechnet das Ergebnis nach und zeigt, wann wie viel ge- und verkauft wurde.
-        bester von … Versuchen | Klappt die übrigen Versuche dieser Aktie auf.
+        bester von … Versuchen | Klappt die übrigen Versuche dieser Aktie auf. Jede Aktie steht nur einmal in der Liste.
+        Schnitt je Monat ↓ {Marathon} | Sortiert nach dem durchschnittlichen Abstand zum Halten je Monat. Darunter steht, in wie vielen Monaten die Aktie besser als Halten war. Gibt es nur bei neuen Läufen.
         Alle als CSV speichern | Speichert alle Ergebnisse als Tabelle.
         Leeren | Löscht die Ergebnisse des Marathons.
         # Massentest (massentest)
@@ -186,7 +187,7 @@ public static class BoersenKnoepfe
         Neuer Massentest | Öffnet das Formular mit der bisherigen Auswahl, für einen anderen Takt, eine andere Zeitspanne oder andere Aktien.
         Besser als Halten / Schlechter | Filtert die Liste. Oben steht immer die größte Differenz aus Wertsteigerung minus Halten.
         Wie viele davon | Prüft mehrere aufeinanderfolgende Zeiträume einzeln und zeigt den Durchschnitt. Keiner davon wird zum Verbessern benutzt.
-        Zusätzlich 4 Monate prüfen | Prüft jede Aktie außerdem über die letzten 4 Monate am Stück im Takt 4 Stunden, mit eigener Spalte „4 Monate“ und einem Satz in der Auswertung.
+        Zusätzlich 4 Monate prüfen | Prüft jede Aktie außerdem über die letzten 4 Monate im Takt 4 Stunden. Die Spalte „Schnitt aus 4 Monaten“ zählt die Abstände zum Halten der einzelnen Monate zusammen und teilt durch 4.
         Von selbst aufhören {Massentest} | Eine Aktie ist fertig, wenn drei Durchläufe hintereinander nichts Besseres fanden.
         Sortieren nach {Massentest} | Differenz, Name, Wertsteigerung, nur halten, gegen gleich viel gehalten, KI, Handel und mehr. Geht auch mit einem Klick auf die Spaltenüberschrift, ein zweiter dreht die Richtung um.
         Frühere Massentests | Holt einen älteren Massentest zurück. Er steht auch im Verlauf von „Auf Zeitspanne prüfen“.

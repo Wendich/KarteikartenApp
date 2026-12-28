@@ -326,9 +326,10 @@ internal static class BoersenTief
             var x = (JsonObject)d.DeepClone();
             (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
             var uhr = Stopwatch.StartNew();
+            (BoersenSpiel.MessWegMerken, BoersenSpiel.MessWeg) = (true, null);
             var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
             var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
-            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
+            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, monate = Monate(BoersenSpiel.MessWeg ?? [], d["grundstock"]?.GetValue<double>() ?? 0), zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
             zahl++;
         }
         if (d["kiMix"]?.GetValue<bool>() == true)
@@ -376,6 +377,15 @@ internal static class BoersenTief
         var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         var t = roh["training"]!;
         return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fair = z.Fair, teile = Teile(BoersenSpiel.MessWeg ?? [], teile), fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
+    }
+
+    /// <summary>Abstand zum Halten in jedem Monat des Prüfteils, der neueste zuerst. Die Stücke sind gleich lang, rund 30 Tage. Leer, wenn es zu wenige Kurse sind.</summary>
+    private static double[]? Monate(List<(double Ts, double Wert, double Anteil, double Kurs)> weg, double grundstock)
+    {
+        if (weg.Count < 2) return null;
+        var teile = Teile(weg, Math.Max(1, (int)Math.Round((weg[^1].Ts - weg[0].Ts) / 86400 / 30.4)));
+        // Der Grundstock ist selbst Halten, deshalb zählt vom Abstand nur der Teil des Lerners.
+        return teile.Length == 0 ? null : [.. teile.Reverse().Select(x => Math.Round((1 - grundstock / 100) * (x[0] - x[1]), 2))];
     }
 
     /// <summary>Den Prüfteil in gleich lange Stücke: je Stück, was der Lerner machte, was Halten brachte (Prozent) und welcher Teil seines Geldes im
