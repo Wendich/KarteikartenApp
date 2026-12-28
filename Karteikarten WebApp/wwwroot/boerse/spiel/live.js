@@ -160,6 +160,12 @@
   const strang = (teile, titel) => `<div class="li-strang" aria-label="${titel}">${teile.map(t => `<div class="${t.neu ? 'neu' : ''}"><small>${esc(t.name)}</small><b>${esc(t.wert)}</b></div>`).join('')}</div>`;
   const aenderung = teile => teile.filter(t => t.neu).map(t => `${esc(t.name)}: ${esc(t.vorher)} → <b>${esc(t.wert)}</b>`).join('<br>') || 'Ausgangseinstellung';
 
+  /// Der Meister in den letzten 4 Monaten: Abstand zum Halten je Monat, zusammengezählt und geteilt. Nur zur Ansicht, belohnt wird er nicht.
+  function vierKarte(v) {
+    const z = (v || []).filter(Number.isFinite), m = z.reduce((a, x) => a + x, 0) / z.length;
+    return `<div class="card" title="Abstand zum Halten, ${z.length ? `neuester Monat zuerst: ${v.map(x => (Number.isFinite(x) ? proz(x) : 'fehlt')).join(', ')}` : 'füllt sich, sobald Live wieder rechnet'}"><div class="l">Schnitt der letzten 4 Monate</div><div class="v ${z.length ? klasse(m) : ''}">${z.length ? proz(m) : '–'}</div>
+      <div class="s muted">${z.length === 4 ? `besser in ${z.filter(x => x > 0).length} von 4, nur zur Ansicht` : z.length ? `erst ${z.length} von 4 Monaten da` : 'noch nicht gerechnet'}</div></div>`;
+  }
   function arena(a) {
     const d = a.duell, m = a.abstand;
     const k = a.kontrolle;
@@ -169,9 +175,10 @@
         <span class="muted">${a.titel ? `Meister seit ${dt(a.seit)} · ${nf(0).format(a.titel)}. Titelwechsel` : 'noch die Ausgangseinstellung'}</span></div>
       ${strang(a.meister, 'Meister')}
       <div class="cards ma-karten">
-        <div class="card"><div class="l">Abstand zum Halten</div><div class="v ${klasse(m.mittel)}">${m.zahl ? proz(m.mittel) : '–'}</div><div class="s muted">${m.zahl > 1 ? `± ${nf(1, 1).format(2 * m.fehler)}, ` : ''}${nf(0).format(m.zahl)} Rechnungen</div></div>
+        <div class="card" title="Danach wird belohnt: Halten mit genau so viel Geld im Markt, wie der Meister hatte"><div class="l">Gegen gleich viel gehalten</div><div class="v ${klasse(m.mittel)}">${m.zahl ? proz(m.mittel) : '–'}</div><div class="s muted">${m.zahl > 1 ? `± ${nf(1, 1).format(2 * m.fehler)}, ` : ''}${nf(0).format(m.zahl)} Rechnungen</div></div>
         <div class="card"><div class="l">Besser als Halten</div><div class="v">${m.zahl ? `${nf(0).format(m.besser)} %` : '–'}</div></div>
-        ${a.fairZahl ? `<div class="card"><div class="l">Gegen gleich viel gehalten</div><div class="v ${klasse(a.fair)}">${proz(a.fair)}</div><div class="s muted">Halten mit gleich viel Geld im Markt, ${nf(0).format(a.fairZahl)} Rechnungen</div></div>` : ''}
+        ${Number.isFinite(a.haltenAbstand) ? `<div class="card"><div class="l">Abstand zum Halten</div><div class="v ${klasse(a.haltenAbstand)}">${proz(a.haltenAbstand)}</div><div class="s muted">nur zur Ansicht</div></div>` : ''}
+        ${vierKarte(a.vier)}
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
         <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
       ${k ? `<p><b>Kontrolle ${a.abschnittTage ? `in den neuesten ${a.abschnittTage} Tagen` : 'im neuesten Halbjahr'}</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
@@ -188,7 +195,7 @@
   const arenaId = a => `${a.liste}|${a.takt}`;
   function gruppe() {
     return `<div class="panel"><div class="panel-head"><h2>Jede Aktie mit eigener Einstellung</h2><span class="muted">${[...new Set(st.arenen.map(a => esc(a.taktName)))].join(', ')}${st.arenen[0].zeitText ? ` · ${esc(st.arenen[0].zeitText)}` : ''}</span></div>
-      <div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th>Ihr Meister</th><th class="r">Abstand zum Halten</th><th class="r">Kontrolle gegen Halten</th><th>Herausforderer</th><th></th></tr>
+      <div class="table-wrap"><table class="tbl"><tr><th>Aktie</th><th>Ihr Meister</th><th class="r">Gegen gleich viel gehalten</th><th class="r">Kontrolle gegen Halten</th><th>Herausforderer</th><th></th></tr>
       ${st.arenen.map((a, i) => { const d = a.duell, k = a.kontrolle, um = k ? k.meister - k.halten : 0; return `<tr><td>${kursLink(a.liste.slice(6), a.listenName)}<br><span class="muted">${esc(a.liste.slice(6))}${st.arenen.some(b => b.takt !== a.takt) ? ` · ${esc(a.taktName)}` : ''}</span></td>
         <td style="white-space:normal">${aenderung(a.meister)}${a.titel ? `<br><small class="muted">${nf(0).format(a.titel)}. Titelwechsel</small>` : ''}</td>
         <td class="r ${klasse(a.abstand.mittel)}">${a.abstand.zahl ? `<b>${proz(a.abstand.mittel)}</b><br><small class="muted">${nf(0).format(a.abstand.zahl)} Rechnungen</small>` : '–'}</td>
@@ -301,8 +308,8 @@
 
   function zeichnen() {
     if (!st) { ziel().innerHTML = '<div class="panel"><p class="muted">Lädt …</p></div>'; return; }
-    ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${window.laufVerlauf.html('live')}${st.arenen.length ? `<p class="hint">Der Abstand zum Halten zählt nur Rechnungen nach dem Titelgewinn. Ist er im Minus,
-      ist der Meister zwar die beste gefundene Einstellung, Halten war aber trotzdem besser. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
+    ziel().innerHTML = `${kopf()}${istGruppe() ? gruppe() : st.arenen.map(arena).join('')}${verlauf()}${window.laufVerlauf.html('live')}${st.arenen.length ? `<p class="hint">Belohnt wird „gegen gleich viel gehalten“: der Abstand zu Halten mit genau so viel Geld im Markt. So gewinnt niemand nur, weil er bei fallenden Kursen wenig kauft. Gezählt werden nur Rechnungen nach dem Titelgewinn. Steht dort ein Minus,
+      ist der Meister zwar die beste gefundene Einstellung, sein Kaufen und Verkaufen brachte aber nichts. Bei Stunden-Takten kommen alle Kurse aus denselben zwei Jahren, das kann in Zukunft anders aussehen.</p>` : ''}`;
     ziel().querySelectorAll('[data-li-auf]').forEach(b => b.onclick = () => { const id = arenaId(st.arenen[+b.dataset.liAuf]); if (!offeneAktien.delete(id)) offeneAktien.add(id); zeichnen(); });
     ziel().querySelectorAll('[data-zl]').forEach(b => b.onclick = () => { welcher = +b.dataset.zl; dazu = false; holen(); });
     ziel().querySelectorAll('[data-zl-dazu]').forEach(b => b.onclick = () => { dazu = !dazu; zeichnen(); });

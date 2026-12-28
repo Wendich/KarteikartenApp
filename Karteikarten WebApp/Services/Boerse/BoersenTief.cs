@@ -460,17 +460,20 @@ internal static class BoersenTief
     {
         if (d["zurueck"]!.GetValue<int>() is > 0 and var tage) BoersenSpiel.MessEnde = BoersenSpiel.MessEnde?.AddDays(-tage);
         BoersenSpiel.MessPruefTage = d["pruefTage"]?.GetValue<int>() ?? 0;
+        BoersenSpiel.MessWegMerken = true;
         async Task<BoersenSpiel.ReihenZeile> Rechnen(string wer)
         {
+            BoersenSpiel.MessWeg = null;
             var (x, tief, automatik) = BoersenMeister.Anfrage((JsonObject)d[wer]!, (string)d["symbol"]!, (string)d["takt"]!, d["jahre"]!.GetValue<double>(), d["seed"]!.GetValue<int>(), BoersenSpiel.MessPruefTage);
             An = tief;
             object roh = automatik ? await s.TrainingAutomatikAsync(nutzer, x) : new { training = await s.TrainingAsync(nutzer, x) };
             return BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         }
         var m = await Rechnen("meister");
+        var monate = Monate(BoersenSpiel.MessWeg ?? [], 0);
         await Console.Out.WriteLineAsync("Z " + JsonSerializer.Serialize(new { meister = m.Pruef, halten = m.Halten }));
         var g = await Rechnen("gegner");
-        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten, handelMeister = m.Handel, handelGegner = g.Handel, fairMeister = m.Fair, fairGegner = g.Fair };
+        return new { meister = m.Pruef, gegner = g.Pruef, halten = m.Halten, haltenGegner = g.Halten, handelMeister = m.Handel, handelGegner = g.Handel, fairMeister = m.Fair, fairGegner = g.Fair, monate };
     }
 
     /// <summary>Liest einen Auftrag von der Eingabe, rechnet ihn und schreibt Fortschritt und Ergebnis hinaus.</summary>

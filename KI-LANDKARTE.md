@@ -1216,6 +1216,7 @@ deployen, dann mergen.
 - **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
   und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
+- **Live, Belohnung** (28.12.2026): `BoersenMeister.Punkte` zählt den Abstand zu „gleich viel gehalten“ statt zum Halten. `Ablage.Fair` merkt sich die einmalige Umstellung. `VierMonate` ist nur Anzeige.
 - **Live, Bündel** (27.12.2026): `BoersenMeister.Buendeln` stellt höchstens in jedem fünften Duell einen Herausforderer auf, der von jeder Schraube den
   Wert mit den besten Ergebnissen aus allen Duellen trägt. `Ausgemustert` = Werte, die nicht mehr antreten (Raster 0,35 und 0,6); sie bleiben in `Schrauben`, weil alte Duelle sie enthalten.
 - **Gemeinsames Wissen** (`BoersenGrundwissen.cs`, Können `wissen`, Feld `#trWissen`, Schraube `wissen` in Live, aus): eine Q-Tabelle aus 240 Aktien, nur mit Kursen

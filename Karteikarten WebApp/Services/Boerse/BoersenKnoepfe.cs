@@ -196,7 +196,8 @@ public static class BoersenKnoepfe
         # Live (live)
         Live starten | Sucht die beste Einstellung, bis du beendest oder es von selbst aufhört.
         Von selbst aufhören {Live} | Hört nach 40 Duellen ohne neuen Meister auf, bei mehreren Aktien entsprechend später. „Nein“ rechnet weiter, bis du beendest.
-        Gegen gleich viel gehalten {Live} | Karte beim Meister: Vergleich mit Halten, bei dem nur so viel Geld im Markt ist wie beim Meister.
+        Gegen gleich viel gehalten {Live} | Karte beim Meister und zugleich das, wonach Live belohnt: Vergleich mit Halten, bei dem nur so viel Geld im Markt ist wie beim Meister.
+        Schnitt der letzten 4 Monate {Live} | Karte beim Meister: sein Abstand zum Halten in jedem der letzten 4 Monate, zusammengezählt und durch 4 geteilt. Nur zur Ansicht, belohnt wird danach nicht.
         Aktien {Live} | Eine Liste ab 25 Aktien, oder darunter eine einzelne Aktie suchen.
         Instanzen | Wie viele Rechenstränge zugleich: 20, 10 oder 4.
         Alle anhalten / Weiter | Hält alle Rechenstränge an, der Lauf bleibt bestehen. Angefangene Vergleiche verfallen, alles Fertige bleibt.

@@ -8,7 +8,8 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// Meister gegen Herausforderer: sucht laufend die beste Einstellung des Trainings über viele Aktien hinweg.
 ///
 /// <para>Der Meister ist die beste bisher gefundene Einstellung („Rechenstrang“). Ein Herausforderer ändert daran ein oder zwei
-/// Stellschrauben. Beide rechnen dieselbe Aktie mit demselben Seed, verglichen wird der Abstand zum Halten im Prüfteil.</para>
+/// Stellschrauben. Beide rechnen dieselbe Aktie mit demselben Seed. Verglichen wird im Prüfteil gegen „gleich viel gehalten“: Halten mit
+/// genau so viel Geld im Markt (<see cref="Punkte"/>). Bis zum 28.12.2026 zählte der Abstand zum Halten, und bei fallenden Kursen gewann, wer wenig kaufte.</para>
 ///
 /// <para><b>Zwei Runden, damit nicht das Glück gewinnt.</b> Der Vorkampf (20 Aktien) siebt nur aus. Über den Titel entscheidet allein der
 /// Endkampf auf anderen Aktien, und dort muss der Vorsprung dreimal so groß sein wie seine Unsicherheit. Wer endlos sucht, prüft
@@ -122,7 +123,9 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     // ───────────────────────────── Die Arena ─────────────────────────────
 
     /// <param name="Zurueck">So viele Tage vor dem Rechentag endeten die Kurse; -1 = nicht festgehalten (vor dem 27.12.2026).</param>
-    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0, double Jahre = 0, int Zurueck = -1, int HandelMeister = -1, int HandelGegner = -1, double? FairMeister = null, double? FairGegner = null);
+    public sealed record Paar(long Ts, string Symbol, string Name, double Meister, double Gegner, double Halten, int Nr = 0, double Jahre = 0, int Zurueck = -1, int HandelMeister = -1, int HandelGegner = -1, double? FairMeister = null, double? FairGegner = null,
+        // Abstand des Meisters zum Halten je Monat des Prüfteils, der neueste zuerst; nur zur Ansicht, belohnt wird er nicht
+        double[]? Monate = null);
     public sealed record Duell(long Ts, int Nr, Dictionary<string, string> Gegner, Dictionary<string, string> Meister, bool Endkampf, int Paare, double Vorsprung, double Fehler, bool Sieg);
 
     /// <summary>Ein Meister mit seinem laufenden Duell, je Nutzer, Aktienliste und Takt.</summary>
@@ -296,9 +299,20 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     }
     private static int Ziel(Arena a) => a.Endkampf ? Staende(a) is var s && a.Runde < s.Length ? s[a.Runde] : s[^1] : VorkampfLaenge(a);
 
+    /// <summary>Wofür es Punkte gibt: der Abstand zu „gleich viel gehalten“. Paare von vor dem Abend des 27.12.2026 kennen nur den zum Halten.</summary>
+    private static (double Meister, double Gegner) Punkte(Paar p) => p is { FairMeister: { } m, FairGegner: { } g } ? (m, g) : (p.Meister - p.Halten, p.Gegner - p.Halten);
+
+    /// <summary>Die letzten vier Kalendermonate des Meisters, der neueste zuerst: je Monat der Schnitt aller Rechnungen, die ihn enthalten. Null = noch keine.</summary>
+    private static double?[]? VierMonate(Arena a)
+    {
+        var je = a.Letzte.Where(x => x.Ts >= a.Seit).Concat(a.Kontrolle).Where(x => x is { Monate: not null, Zurueck: >= 0 })
+            .SelectMany(x => x.Monate!.Select((w, i) => (Monat: (int)Math.Round(x.Zurueck / 30.4) + i, Wert: Kappen(w)))).Where(x => x.Monat < 4).ToLookup(x => x.Monat, x => x.Wert);
+        return je.Count == 0 ? null : [.. Enumerable.Range(0, 4).Select(i => je[i].Select(x => (double?)x).Average())];
+    }
+
     /// <summary>Vorsprung des Herausforderers. Mehrere Rechnungen derselben Aktie zählen als eine: Sie sind nicht unabhängig.</summary>
     private static (double Mittel, double Fehler) Vorsprung(Arena a) =>
-        Messen([.. a.Paare.GroupBy(x => x.Symbol).Select(g => g.Average(x => Kappen(x.Gegner - x.Halten) - Kappen(x.Meister - x.Halten)))]);
+        Messen([.. a.Paare.GroupBy(x => x.Symbol).Select(g => g.Average(x => Kappen(Punkte(x).Gegner) - Kappen(Punkte(x).Meister)))]);
 
     public static (double Mittel, double Fehler) Messen(IReadOnlyCollection<double> x)
     {
@@ -404,7 +418,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         a.Gesamt++;
         a.Letzte.Add(p);
         if (a.Letzte.Count > 1000) a.Letzte.RemoveAt(0);
-        var abstand = Kappen(p.Meister - p.Halten);
+        var abstand = Kappen(Punkte(p).Meister);
         a.MeisterZahl++; a.MeisterSumme += abstand; a.MeisterQuadrat += abstand * abstand;
         if (p.Meister > p.Halten) a.MeisterBesser++;
         a.Paare.Add(p);
@@ -488,7 +502,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     }
     /// <summary>Steht auch im Wissen des Assistenten.</summary>
     public const int GeduldVorgabe = 40;
-    private sealed class Ablage { public Dictionary<string, string> Namen { get; set; } = []; public Dictionary<string, Dictionary<string, string>> Gruppen { get; set; } = []; public Lauf? Lauf { get; set; } public Lauf? Zweiter { get; set; } public Dictionary<string, Arena> Arenen { get; set; } = []; }
+    /// <summary>Fair = gerechnet wird schon gegen „gleich viel gehalten“ (seit dem 28.12.2026).</summary>
+    private sealed class Ablage { public bool Fair { get; set; } public Dictionary<string, string> Namen { get; set; } = []; public Dictionary<string, Dictionary<string, string>> Gruppen { get; set; } = []; public Lauf? Lauf { get; set; } public Lauf? Zweiter { get; set; } public Dictionary<string, Arena> Arenen { get; set; } = []; }
     private sealed record Laufend(string Nutzer, string Symbol, string Name, string Takt, string Liste, string Zeit, long Seit, bool Endkampf, string Balken, (Lauf Lauf, int Nummer)? Strang, CancellationTokenSource Stopp);
 
     private readonly string _ordner = konfiguration["Boerse:MarathonOrdner"] ?? Path.Combine(
@@ -534,6 +549,18 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 if (_ablage.Lauf is { } l) (a.Liste, a.ListenName) = (l.Liste, l.ListenName.Length > 0 ? l.ListenName : a.ListenName);
                 _ablage.Arenen.Remove(k);
                 _ablage.Arenen[$"{k}|{a.Liste}"] = a;
+            }
+            // Seit dem 28.12.2026 zählt „gegen gleich viel gehalten“. Die Meister bleiben, ihr laufendes Duell beginnt neu: Zwei Maße in einem Duell gingen nicht.
+            if (!_ablage.Fair)
+            {
+                foreach (var a in _ablage.Arenen.Values)
+                {
+                    a.Gegner = null;
+                    a.Kontrolle.Clear();   // rechnet sich von selbst neu, dann mit Monaten
+                    var seine = a.Letzte.Where(x => x.Ts >= a.Seit && x.FairMeister is not null).ToArray();
+                    (a.MeisterZahl, a.MeisterSumme, a.MeisterQuadrat, a.MeisterBesser) = (seine.Length, seine.Sum(x => Kappen(x.FairMeister!.Value)), seine.Sum(x => Math.Pow(Kappen(x.FairMeister!.Value), 2)), seine.Count(x => x.Meister > x.Halten));
+                }
+                _ablage.Fair = true;
             }
             // Ein Duell mit einem ausgemusterten Wert endet ohne Ergebnis, sobald die Liste wieder dran ist; ein wartender bekommt den Ausgangswert.
             foreach (var a in _ablage.Arenen.Values)
@@ -835,8 +862,8 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                             zahl = a.Kontrolle.Count, meister = a.Kontrolle.Average(x => x.Meister), ausgang = a.Kontrolle.Average(x => x.Gegner), halten = a.Kontrolle.Average(x => x.Halten),
                         },
                         siege = a.Verlauf.Count(x => x.Sieg), duelle = a.Verlauf.Count, ohneTitel = a.Verlauf.AsEnumerable().Reverse().TakeWhile(x => !x.Sieg).Count(),
-                        // Nur Rechnungen dieses Meisters, die den Vergleich schon haben
-                        fair = a.Letzte.Where(x => x.Ts >= a.Seit).Average(x => x.FairMeister), fairZahl = a.Letzte.Count(x => x.Ts >= a.Seit && x.FairMeister is not null),
+                        // Beides nur zur Ansicht
+                        haltenAbstand = a.Letzte.Where(x => x.Ts >= a.Seit).Select(x => (double?)Kappen(x.Meister - x.Halten)).Average(), vier = VierMonate(a),
                     };
                 }).ToArray(),
             };
@@ -988,7 +1015,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 if (aktie && AbschnittTage(zeit) is var kurz && kurz < HalbjahrTage) d["pruefTage"] = kurz;
                 var r = await BoersenTief.ImProgramm(await spiel.EinstellungenAsync(nutzer), d, Path.Combine(_ordner, "kurse"), true, platz, "duell|" + spur, beides.Token, "duell");
                 if (!kontrolle) _da[(symbol, takt, zurueck, zeit.Id)] = name;
-                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck, (int)r["handelMeister"]!, (int)r["handelGegner"]!, (double?)r["fairMeister"], (double?)r["fairGegner"]);
+                var p = new Paar(Jetzt, symbol, name, (double)r["meister"]!, (double)r["gegner"]!, (double)r["halten"]!, nr, jahre, zurueck, (int)r["handelMeister"]!, (int)r["handelGegner"]!, (double?)r["fairMeister"], (double?)r["fairGegner"], r["monate"]?.Deserialize<double[]>());
                 if (kontrolle) lock (_schloss)
                 {
                     var a = ArenaHolen(nutzer, takt, liste, zeit.Id, listenName, werte.Count);
