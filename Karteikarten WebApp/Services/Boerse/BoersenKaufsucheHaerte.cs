@@ -31,6 +31,8 @@ public sealed partial class BoersenKaufsuche
         /// <summary>Kein Kurs oder zu kurze Geschichte: erst nach dieser Zeit wieder versuchen</summary>
         public readonly Dictionary<string, double> Warten = [];
         public (string Symbol, string Name)[] Gezeigt = [];
+        /// <summary>So viele davon, die ersten, stehen gerade im Vergleich.</summary>
+        public int Gewaehlt;
     }
 
     private string HaerteDatei(string nutzer) => Path.ChangeExtension(Datei(nutzer), ".haerte.json");
@@ -57,7 +59,7 @@ public sealed partial class BoersenKaufsuche
         if (k.HaerteFuer is not { } fuer) return false;
         var h = k.Haerte ??= HaerteLaden(k.A.Nutzer);
         var jetzt = BoersenKurse.Jetzt();
-        if (!h.Gezeigt.SequenceEqual(fuer.Werte)) { h.Gezeigt = fuer.Werte; HaerteZeigen(k, h, "", 0); }
+        if (h.Gewaehlt != fuer.Gewaehlt || !h.Gezeigt.SequenceEqual(fuer.Werte)) { (h.Gezeigt, h.Gewaehlt) = (fuer.Werte, fuer.Gewaehlt); HaerteZeigen(k, h, "", 0); }
         // Wer noch keinen hat, geht vor, die gewählten Aktien stehen in der Liste vorn.
         var dran = k.Pausiert ? default : fuer.Werte.Where(x => h.Warten.GetValueOrDefault(x.Symbol) <= jetzt && (h.Werte.GetValueOrDefault(x.Symbol) is not { } w || w.Fassung != Fassung || jetzt - w.Ts > HaerteAlter))
             .OrderBy(x => h.Werte.ContainsKey(x.Symbol)).FirstOrDefault();
@@ -142,24 +144,34 @@ public sealed partial class BoersenKaufsuche
 
     private static void HaerteZeigen(Konto k, HaerteStand h, string laeuft, double anteil)
     {
-        var da = h.Gezeigt.Select(x => h.Werte.GetValueOrDefault(x.Symbol)).OfType<HaerteWert>().Where(x => x.Fassung == Fassung).ToArray();
-        var alle = da.SelectMany(w => w.Punkte.Select(p => (w.Symbol, P: p))).ToArray();
+        HaerteWert[] Da(IEnumerable<(string Symbol, string Name)> l) => [.. l.Select(x => h.Werte.GetValueOrDefault(x.Symbol)).OfType<HaerteWert>().Where(x => x.Fassung == Fassung)];
+        var (alle, wahl) = (Da(h.Gezeigt), Da(h.Gezeigt.Take(h.Gewaehlt)));
+        k.HaerteBild = new
+        {
+            laeuft, anteil, versuche = HaerteVersuche, ts = alle.Length > 0 ? alle.Max(x => x.Ts) : 0,
+            werte = alle.Length, soll = h.Gezeigt.Length, pruefungen = alle.Sum(x => x.Punkte.Count), zahlen = HaerteZahlen(alle),
+            // Die Aktien im Vergleich für sich: Zusammen mit Krypto passen die Zahlen nicht zur Tabelle darunter.
+            wahl = new { werte = wahl.Length, soll = h.Gewaehlt, pruefungen = wahl.Sum(x => x.Punkte.Count), zahlen = HaerteZahlen(wahl) },
+            aktien = alle.Select(w => new { symbol = w.Symbol, name = w.Name, ts = w.Ts, punkte = w.Punkte.Count, besser = w.Punkte.Count(x => x.Danach > 0), vorher = w.Punkte.Average(Vorher), danach = w.Punkte.Average(x => x.Danach), zufall = w.Punkte.Average(x => x.Zufall) }).ToArray(),
+        };
+    }
+    /// <summary>Die große Zahl der Seite, wie sie damals dagestanden hätte</summary>
+    private static double Vorher(HaertePunkt p) => Math.Min(p.Gelernt, p.Zuletzt);
+
+    private static object? HaerteZahlen(HaerteWert[] werte)
+    {
+        var alle = werte.SelectMany(w => w.Punkte.Select(p => (w.Symbol, P: p))).ToArray();
+        if (alle.Length == 0) return null;
         // Aktien fallen gern gemeinsam: Die Unsicherheit kommt aus den Zeitpunkten oder den Aktien, je nachdem, was mehr schwankt.
         double Unsicher(Func<HaertePunkt, double> f)
         {
             double Aus(IEnumerable<double> l) { var a = l.ToArray(); if (a.Length < 3) return 0; var m = a.Average(); return Math.Sqrt(a.Sum(x => (x - m) * (x - m)) / (a.Length - 1) / a.Length); }
             return 2 * Math.Max(Aus(alle.GroupBy(x => x.P.T).Select(g => g.Average(x => f(x.P)))), Aus(alle.GroupBy(x => x.Symbol).Select(g => g.Average(x => f(x.P)))));
         }
-        k.HaerteBild = new
+        return new
         {
-            laeuft, anteil, werte = da.Length, soll = h.Gezeigt.Length, pruefungen = alle.Length, versuche = HaerteVersuche,
-            ts = da.Length > 0 ? da.Max(x => x.Ts) : 0,
-            zahlen = alle.Length == 0 ? null : new
-            {
-                gelernt = alle.Average(x => x.P.Gelernt), zuletzt = alle.Average(x => x.P.Zuletzt), danach = alle.Average(x => x.P.Danach), zufall = alle.Average(x => x.P.Zufall),
-                unsicher = Unsicher(x => x.Danach), mehr = Unsicher(x => x.Danach - x.Zufall), besser = alle.Count(x => x.P.Danach > 0),
-            },
-            aktien = da.Select(w => new { symbol = w.Symbol, name = w.Name, ts = w.Ts, punkte = w.Punkte.Count, besser = w.Punkte.Count(x => x.Danach > 0), zuletzt = w.Punkte.Average(x => x.Zuletzt), danach = w.Punkte.Average(x => x.Danach), zufall = w.Punkte.Average(x => x.Zufall) }).ToArray(),
+            vorher = alle.Average(x => Vorher(x.P)), danach = alle.Average(x => x.P.Danach), zufall = alle.Average(x => x.P.Zufall),
+            unsicher = Unsicher(x => x.Danach), mehr = Unsicher(x => x.Danach - x.Zufall), besser = alle.Count(x => x.P.Danach > 0),
         };
     }
 

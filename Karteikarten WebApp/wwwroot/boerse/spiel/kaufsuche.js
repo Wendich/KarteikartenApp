@@ -93,11 +93,12 @@
         ${reihe('In beiden Zeiten mindestens', (q, a) => `<b class="ks-gross ${farbe(q.wert)}">${besser(q.wert)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}<div class="sub">als Halten, Profil „${esc(a.profile[a.sieger].name)}“</div>`)}
         ${reihe('10 Jahre davor', q => `<span class="${farbe(q.lernen.fair)}">${besser(q.lernen.fair)}</span>`)}
         ${reihe('Letzte zwei Monate', q => `<span class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</span>`)}
+        ${alles.haerte ? reihe('Härtetest: danach', (q, a) => haerteZelle(a)) : ''}
         ${reihe('Ertrag in zwei Monaten', q => `<b class="${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
         ${reihe('Kaufen, wenn', q => verbund(q.kaufAb, q.kauf) + saetze(q.kauf))}
         ${reihe('Verkaufen, wenn', q => verbund(q.verkaufAb, q.verkauf) + saetze(q.verkauf))}
         ${reihe('Gerade', q => signal(q.jetzt), true)}</tbody></table></div>
-      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt. <b>Die große Zahl</b> ist die kleinere aus den 10 Jahren und den letzten zwei Monaten. Ein neuer Kaufsatz ersetzt den alten nur, wenn sie steigt. Fallen kann sie nur, wenn neue Kurse dazukommen. Weil genau danach gesucht wird, ist ein Plus kein Beweis für später.</p></div>`;
+      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt. <b>Die große Zahl</b> ist die kleinere aus den 10 Jahren und den letzten zwei Monaten. Ein neuer Kaufsatz ersetzt den alten nur, wenn sie steigt. Fallen kann sie nur, wenn neue Kurse dazukommen. Weil genau danach gesucht wird, ist ein Plus kein Beweis für später. <b>Härtetest: danach</b> zeigt, was in den zwei Monaten <b>nach</b> zehn früheren Suchen herauskam. Die Zeilen darüber zeigen, wie gut der jetzige Satz zu Kursen passt, die die Suche schon kannte.</p></div>`;
   }
   function vergleichBild() {
     const el = $('#ksVbild'), l = alles?.aktien ? verglichen().filter(a => a.bereit && a.kurve.length > 1).map(a => { const start = a.kurve.at(-1)[1] / (1 + kursPlus(a) / 100); return { ...a, k: a.kurve.map(p => [p[0], (p[1] / start - 1) * 100]) }; }) : [];
@@ -211,19 +212,24 @@
     };
   }
   window.kaufHaerte = haerteUrteil;
+  /// So ging es weiter, wenn man früher nach dem jeweils besten Kaufsatz dieser Aktie gehandelt hätte
+  function haerteZelle(a) {
+    const h = alles.haerte?.aktien?.find(x => x.symbol === a.symbol);
+    return h ? `<span class="${farbe(h.danach)}">${besser(h.danach)}</span><div class="sub">im Schnitt, ${h.besser} von ${h.punkte}-mal besser</div>` : '<span class="muted">rechnet noch</span>';
+  }
   function haertetest(h) {
     if (!h) return '';
-    const z = h.zahlen, u = haerteUrteil(h), kopf = (t, r) => `<div class="panel ks-haerte${u?.klar > 0 ? ' ks-haerte-gut' : ''}"><div class="panel-head"><h2>Härtetest: ${t}</h2><span class="muted">${r}</span></div>`;
-    const lauf = h.laeuft ? `Rechnet gerade ${esc(h.laeuft)}, ${nf(0).format(h.anteil * 100)} %` : st.pausiert && h.werte < h.soll ? 'Angehalten, solange die Suche pausiert' : h.ts ? `Zuletzt gerechnet ${wann(h.ts)}` : 'Beginnt gleich';
+    const w = h.wahl || h, z = w.zahlen, u = haerteUrteil(w), g = h.zahlen, kopf = (t, r) => `<div class="panel ks-haerte${u?.klar > 0 ? ' ks-haerte-gut' : ''}"><div class="panel-head"><h2>Härtetest: ${t}</h2><span class="muted">${r}</span></div>`;
+    const lauf = h.laeuft ? `Rechnet gerade ${esc(h.laeuft)}, ${nf(0).format(h.anteil * 100)} %` : st.pausiert && w.werte < w.soll ? 'Angehalten, solange die Suche pausiert' : h.ts ? `Zuletzt gerechnet ${wann(h.ts)}` : 'Beginnt gleich';
     if (!z) return `${kopf('Wird gerade gerechnet', lauf)}<p class="pg-text">Der Server stellt für deine Aktien die Uhr zehnmal zurück, sucht nur in der Zeit davor und schaut dann, was danach kam. Die ersten Ergebnisse kommen in ein paar Minuten.</p></div>`;
     return `${kopf(u.kurz, lauf)}
       <div class="ks-haerte-zahlen"><div><b class="${farbe(z.danach)}">${besser(z.danach)}</b><span>als Halten waren die gefundenen Sätze in den zwei Monaten <b>danach</b>, Unsicherheit ± ${pp(z.unsicher)}</span></div>
         <div><b class="${farbe(z.zufall)}">${besser(z.zufall)}</b><span>waren zufällig gewürfelte Sätze</span></div>
-        <div><b>${nf(0).format(z.besser)} von ${nf(0).format(h.pruefungen)}</b><span>Prüfungen waren danach besser als Halten</span></div>
-        <div><b class="muted">${besser(Math.min(z.gelernt, z.zuletzt))}</b><span>sahen dieselben Sätze vorher aus, in beiden Zeiten mindestens</span></div></div>
+        <div><b>${nf(0).format(z.besser)} von ${nf(0).format(w.pruefungen)}</b><span>Prüfungen waren danach besser als Halten</span></div>
+        <div><b class="muted">${besser(z.vorher ?? Math.min(z.gelernt, z.zuletzt))}</b><span>standen dieselben Sätze <b>vorher</b> da, das ist die große Zahl unten</span></div></div>
       <p class="pg-text"><b>${u.das}</b></p>
-      <p class="hint">Gerechnet mit ${h.werte} von ${h.soll} deiner Werte und denselben Regeln wie die Suche, je Wert zehnmal um zwei Monate zurückgestellt. Jeder Wert wird einmal am Tag neu gerechnet, dabei ändern sich die Zahlen etwas. Der Test probiert je Profil bis zu ${nf(0).format(h.versuche)} Satzpaare, die Suche oben mehr.</p>
-      <details id="ksHaerteEinzel"${$('#ksHaerteEinzel')?.open ? ' open' : ''}><summary>Einzeln je Aktie</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Aktie</th><th class="r">Danach gegen Halten</th><th class="r">Gewürfelt</th><th class="r">Danach besser</th><th class="r">Gerechnet</th></tr></thead><tbody>${h.aktien.map(a => `<tr><td>${esc(a.name)}</td><td class="r ${farbe(a.danach)}">${besser(a.danach)}</td><td class="r ${farbe(a.zufall)}">${besser(a.zufall)}</td><td class="r">${a.besser} von ${a.punkte}</td><td class="r muted">${wann(a.ts)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Eine einzelne Aktie hat nur bis zu zehn Prüfungen. Das ist zu wenig für ein Urteil.</p></details></div>`;
+      <p class="hint">Das ist der Schnitt der Aktien im Vergleich, ${w.werte} von ${w.soll} sind gerechnet, je Aktie mit zehn früheren Zeitpunkten.${h.wahl && g && h.werte > w.werte ? ` Mit allen ${h.werte} gerechneten Werten, auch Krypto: vorher ${besser(g.vorher)}, danach ${besser(g.danach)}, Unsicherheit ± ${pp(g.unsicher)}.` : ''} Jeder Wert wird einmal am Tag neu gerechnet, dabei ändern sich die Zahlen etwas. Der Test probiert je Profil bis zu ${nf(0).format(h.versuche)} Satzpaare, die Suche oben mehr.</p>
+      <details id="ksHaerteEinzel"${$('#ksHaerteEinzel')?.open ? ' open' : ''}><summary>Einzeln je Aktie</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Aktie</th><th class="r">Vorher gegen Halten</th><th class="r">Danach gegen Halten</th><th class="r">Gewürfelt</th><th class="r">Danach besser</th><th class="r">Gerechnet</th></tr></thead><tbody>${h.aktien.map(a => `<tr><td>${esc(a.name)}</td><td class="r muted">${besser(a.vorher ?? NaN)}</td><td class="r ${farbe(a.danach)}">${besser(a.danach)}</td><td class="r ${farbe(a.zufall)}">${besser(a.zufall)}</td><td class="r">${a.besser} von ${a.punkte}</td><td class="r muted">${wann(a.ts)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Eine einzelne Aktie hat nur bis zu zehn Prüfungen. Das ist zu wenig für ein Urteil.</p></details></div>`;
   }
   /// Bekannte Handelsregeln, unverändert auf diese Aktie angewendet
   function bekannte() {

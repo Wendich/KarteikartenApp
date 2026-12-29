@@ -178,8 +178,8 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         public volatile bool Pausiert;
         public volatile object? Antwort;
         /// <summary>Für den Härtetest: alle Werte, die gewählten zuerst. Legt der Rechenfaden ab, liest der Härtetest-Faden.</summary>
-        public volatile Tuple<(string Symbol, string Name)[], Func<double, double>>? HaerteAuftrag;
-        public ((string Symbol, string Name)[] Werte, Func<double, double> Gebuehr)? HaerteFuer => HaerteAuftrag is { } x ? (x.Item1, x.Item2) : null;
+        public volatile Tuple<(string Symbol, string Name)[], Func<double, double>, int>? HaerteAuftrag;
+        public ((string Symbol, string Name)[] Werte, Func<double, double> Gebuehr, int Gewaehlt)? HaerteFuer => HaerteAuftrag is { } x ? (x.Item1, x.Item2, x.Item3) : null;
         public volatile object? HaerteBild;
         /// <summary>Nur der Härtetest-Faden</summary>
         public HaerteStand? Haerte;
@@ -353,7 +353,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         foreach (var weg in k.A.Aktien.Where(x => !k.Werke.ContainsKey(x.Symbol)).OrderByDescending(x => x.Zuletzt).Skip(Math.Max(0, HoechstensAktien - k.Werke.Count)).ToArray()) k.A.Aktien.Remove(weg);
 
         var alle = gewaehlt.Where(x => !depot.Contains(x)).Concat(depot).ToArray();
-        k.HaerteAuftrag = new([.. gewaehlt.Concat(depot).Distinct().Select(x => (x.A.Symbol, x.A.Name))], d.Gebuehr);
+        k.HaerteAuftrag = new([.. gewaehlt.Concat(depot).Distinct().Select(x => (x.A.Symbol, x.A.Name))], d.Gebuehr, gewaehlt.Length);
         if (k.A.Pausiert != k.Pausiert) (k.A.Pausiert, k.GespeichertTs) = (k.Pausiert, 0);
         if (k.Nochmal)
         {
