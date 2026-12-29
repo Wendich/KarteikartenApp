@@ -32,7 +32,7 @@ public sealed partial class BoersenSpiel
 
     private static bool MussNachholen(BoersenAgent a, double jetzt) =>
         // Der Risiko-Agent hat nichts nachzuholen: Sein Ziel hängt nur an der Schwankung von jetzt.
-        a.Active && a.Mode == "auto" && a.Art != "risiko" && a.GeprueftBis > 0 && jetzt - a.GeprueftBis > AuszeitAb;
+        a.Active && a.Mode == "auto" && a.Art is not ("risiko" or "paket") && a.GeprueftBis > 0 && jetzt - a.GeprueftBis > AuszeitAb;
 
     /// <summary>Alles, was zum Nachspielen eines Agenten nötig ist – fertig geholt und gelernt.</summary>
     internal sealed class Luecke

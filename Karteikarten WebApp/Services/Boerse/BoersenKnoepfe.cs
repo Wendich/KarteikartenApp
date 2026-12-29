@@ -24,7 +24,7 @@ public static class BoersenKnoepfe
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Live KI Kaufsätze | Reiter ganz links: Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause Pakete aus drei Kauf- und drei Verkaufssätzen aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft von selbst, bis man auf Pausieren klickt.
+        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause Pakete aus drei Kauf- und drei Verkaufssätzen aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft von selbst, bis man auf Pausieren klickt.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
@@ -47,8 +47,11 @@ public static class BoersenKnoepfe
         Auszahlen | Nimmt Spielgeld heraus.
         Neues Spiel … | Fängt von vorn an, das alte Depot ist dann weg.
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
-        # Live KI Kaufsätze (kaufsuche)
+        # Kaufsätze Bruteforce (kaufsuche)
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
+        Zurücksetzen {Kaufsätze} | Löscht probierte Pakete und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
+        Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
+        Bekannte Handelsregeln {Kaufsätze} | Acht Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend), unverändert an der Aktie gerechnet.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
         Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.

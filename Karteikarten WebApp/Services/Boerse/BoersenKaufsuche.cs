@@ -30,7 +30,7 @@ public sealed partial class BoersenSpiel
 }
 
 /// <summary>
-/// Reiter „Live KI Kaufsätze“ (kaufsuche.js): Für eine Aktie, die der Nutzer wählt, probieren fünf Profile ohne Pause massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus. Gezeigt wird je Aktie das beste. Läuft von selbst,
+/// Reiter „Kaufsätze Bruteforce“ (kaufsuche.js): Für eine Aktie, die der Nutzer wählt, probieren fünf Profile ohne Pause massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus. Gezeigt wird je Aktie das beste. Läuft von selbst,
 /// bis der Nutzer sie anhält (Pausenknopf seit 29.12.2026). Benutzt weder die Trainings noch deren Rechenplätze oder Ergebnisse. Sagt keine Kurse voraus.
 ///
 /// <para><b>Lernen:</b> die letzten zehn Jahre ohne die letzten zwei Monate. Jede Woche beginnt darin ein Zeitraum von zwei Monaten mit neuem Startgeld, denn genau so
@@ -115,7 +115,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         public object[]? Profile;
         /// <summary>Das Profil, dessen Paket beim Lernen am besten war; −1, solange keines etwas gefunden hat.</summary>
         public int Sieger = -1;
-        public object[] Varianten = [];
+        public object[] Varianten = [], Bekannte = [];
         public object? Kurve, Kurz;
         /// <summary>Wann sie zuletzt dran war und wie viele Sekunden im Mittel dazwischen liegen.</summary>
         public double Dran, Abstand;
@@ -133,6 +133,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         public volatile bool Pausiert;
         public volatile object? Antwort;
         public volatile (string Symbol, string Name)[]? Wunsch;
+        /// <summary>Diese Aktie soll von vorn anfangen, „*“ = alle. Legt die Seite ab, führt der Rechenfaden aus.</summary>
+        public volatile string? Nullen;
     }
 
     private readonly string _ordner = konfiguration["Boerse:KaufsucheOrdner"] ?? Path.Combine(
@@ -168,6 +170,18 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (d["an"] is not JsonValue v || !v.TryGetValue<bool>(out var an)) throw new BoersenFehler("Es fehlt, ob pausiert werden soll");
         if (!_konten.TryGetValue(nutzer, out var k)) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
         k.Pausiert = an;
+        try { _wecker.Release(); } catch (SemaphoreFullException) { /* ist schon geweckt */ }
+        return new { ok = true };
+    }
+
+    /// <param name="d">„symbol“: diese Aktie, „*“: alle. Verwirft Zähler, Suche und gefundene Pakete; Auswahl, Pause und angelegte Agenten bleiben.</param>
+    public object Zuruecksetzen(string nutzer, JsonObject d)
+    {
+        if (d["symbol"] is not JsonValue v || !v.TryGetValue<string>(out var symbol) || symbol.Length == 0) throw new BoersenFehler("Es fehlt, welche Aktie zurückgesetzt werden soll");
+        if (!_konten.TryGetValue(nutzer, out var k)) throw new BoersenFehler("Der Server startet gerade, bitte gleich noch einmal");
+        // Zwei verschiedene Wünsche kurz nacheinander: Der erste ist noch nicht ausgeführt und darf nicht verloren gehen.
+        if (k.Nullen is { } noch && noch != symbol && symbol != "*") throw new BoersenFehler("Es wird gerade schon etwas zurückgesetzt, bitte gleich noch einmal");
+        k.Nullen = symbol;
         try { _wecker.Release(); } catch (SemaphoreFullException) { /* ist schon geweckt */ }
         return new { ok = true };
     }
@@ -264,6 +278,15 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             k.A.Auswahl = [.. wunsch.Select(x => x.Symbol)];
             (k.ReihumAuswahl, k.Bevorzugt, k.GespeichertTs) = (Math.Max(0, dazu), 0, 0);
         }
+        if (Interlocked.Exchange(ref k.Nullen, null) is { } nullen)
+        {
+            foreach (var x in k.A.Aktien.Where(x => nullen == "*" || x.Symbol == nullen))
+            {
+                x.Profile = Neu(x.Symbol, x.Name).Profile;
+                if (k.Werke.GetValueOrDefault(x.Symbol) is { Markt: { } da } wx) Auswerten(wx, da, d.Gebuehr);
+            }
+            k.GespeichertTs = 0;
+        }
         if (k.A.Auswahl.Count == 0 && (k.A.Gewaehlt.Length > 0 ? k.A.Gewaehlt : d.Depot.FirstOrDefault().Symbol) is { Length: > 0 } erste) k.A.Auswahl.Add(erste);
         if (k.A.Auswahl.Count == 0) { Melden(k, new { bereit = false, hinweis = "Wähle eine Aktie aus, dann beginnt die Suche." }); return false; }
         var gewaehlt = k.A.Auswahl.Select(x => Werken(k, x, d.Depot.FirstOrDefault(y => y.Symbol == x).Name ?? "")).ToArray();
@@ -279,7 +302,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             Melden(k, Antworten(k, gewaehlt, alle));
             foreach (var x in gewaehlt.Concat(depot).Distinct())
             {
-                if (k.Wunsch is not null || !k.Pausiert || ende.IsCancellationRequested) break;
+                if (k.Wunsch is not null || k.Nullen is not null || !k.Pausiert || ende.IsCancellationRequested) break;
                 if (await KurseAsync(x, gewaehlt.Contains(x) ? NeueKurse : NeueKurseReihum, d.Gebuehr) && x.Profile is null) { Auswerten(x, x.Markt!, d.Gebuehr); Melden(k, Antworten(k, gewaehlt, alle)); }
             }
             Melden(k, Antworten(k, gewaehlt, alle));
@@ -294,7 +317,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         Werk? w = null;
         async Task<Werk?> Naechster(Werk[] liste, double alter, bool auswahl)
         {
-            for (var n = 0; n < liste.Length && k.Wunsch is null; n++)
+            for (var n = 0; n < liste.Length && k.Wunsch is null && k.Nullen is null; n++)
                 if (liste[(auswahl ? k.ReihumAuswahl++ : k.Reihum++) % liste.Length] is var x && await KurseAsync(x, alter, d.Gebuehr)) return x;
             return null;
         }
@@ -305,7 +328,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();
             var (neu, fertig) = (w.Profile is null, 0);
-            while (fertig < JeRunde && k.Wunsch is null && !k.Pausiert && !ende.IsCancellationRequested)
+            while (fertig < JeRunde && k.Wunsch is null && k.Nullen is null && !k.Pausiert && !ende.IsCancellationRequested)
             {
                 var anders = await Task.WhenAll(SuchProfil.Liste.Select((p, i) => Task.Factory.StartNew(() =>
                 {
@@ -344,7 +367,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (w.Markt is not { } markt || w.Profile is null) return new { bereit = false, symbol = a.Symbol, name = a.Name, hinweis = w.Hinweis.Length > 0 ? w.Hinweis : "Die Kurse werden geholt." };
         return new
         {
-            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, varianten = w.Varianten, kurve = w.Kurve,
+            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, varianten = w.Varianten, bekannte = w.Bekannte, kurve = w.Kurve,
             lernVon = markt.K[markt.Fenster[0].Von].Ts, lernBis = markt.K[markt.Fenster[^1].Bis].Ts, feinAb = markt.FeinAb < markt.K.Length ? markt.K[markt.FeinAb].Ts : (double?)null, zeitraeume = markt.Fenster.Length,
             sucheDauer = w.Abstand * JeSuche / JeRunde,
             laufend = a.Profile.Select(p => new
@@ -394,7 +417,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         return true;
     }
 
-    private static async Task<SuchMarkt> HolenAsync(string symbol, double jetzt)
+    internal static async Task<SuchMarkt> HolenAsync(string symbol, double jetzt)
     {
         // Auf die Stunde gerundet, damit derselbe Abruf im Speicher von BoersenKurse wiedergefunden wird
         double bis = Math.Floor(jetzt / 3600) * 3600 + 7200, heute = Math.Floor(jetzt / Tag) * Tag;
@@ -441,7 +464,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         var l = st.Lauf ??= st.Bester is { } da ? new Lauf { Basis = da.Paket, Note = da.Note } : new Lauf { Wuerfeln = Proben };
         SuchPaket paket;
         var starten = l.Wuerfeln > 0 || l.Basis is null || l.Note == double.MinValue && l.Reihe is null && l.OhneErfolg == 0;
-        if (starten) paket = l.Wuerfeln > 0 || l.Basis is null ? p.Wuerfeln(zufall) : l.Basis;
+        // Unter den ersten gewürfelten sind auch die bekannten Handelsregeln.
+        if (starten) paket = l.Wuerfeln > 0 || l.Basis is null ? (Proben - l.Wuerfeln is var nr && nr < SuchProfil.Vorlagen.Length ? p.Bekannt(nr, zufall) : null) ?? p.Wuerfeln(zufall) : l.Basis;
         else
         {
             l.Reihe ??= p.Reihe(l.Basis!, l.Schritt);
@@ -481,7 +505,10 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         else if (++l.OhneErfolg >= SuchProfil.Ablauf.Length)
         {
             // Abwechselnd ganz neu und mit einem Sprung vom besten Paket dieser Suche aus
-            st.Lauf = st.ImLauf is { } i && zufall.Next(4) > 0 ? new Lauf { Basis = p.Springen(i.Paket, zufall) } : new Lauf { Wuerfeln = Proben };
+            var wohin = zufall.Next(4);
+            st.Lauf = wohin > 1 && st.ImLauf is { } i ? new Lauf { Basis = p.Springen(i.Paket, zufall) }
+                // oder von einer bekannten Handelsregel aus, soweit eine zum Profil passt
+                : wohin == 1 && p.Bekannt(zufall.Next(SuchProfil.Vorlagen.Length), zufall) is { } v0 ? new Lauf { Basis = v0 } : new Lauf { Wuerfeln = Proben };
             return;
         }
         (l.Schritt, l.Pos) = ((l.Schritt + 1) % SuchProfil.Ablauf.Length, 0);
@@ -516,12 +543,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
                 pe *= 100;
                 // Auch hier der Anteil aus der Lernzeit, sonst wäre der Vergleich wieder schief (siehe oben)
                 var (lernFair, fair) = (e - im * h, pe - im * pruefHalten);
-                var verkaufen = SuchMarkt.Bit(plan.Raus[b.Paket.VerkaufAb], letzte);
+                var verkaufen = SuchMarkt.Bit(plan.Raus[0], letzte);
                 var jetzt = verkaufen ? "verkaufen" : SuchMarkt.Bit(plan.Rein, letzte) ? "kaufen" : "";
                 object[] Saetze(SuchBedingung[] l, int ab) => [.. l.Select((x, j) => new { text = SuchMarkt.Text(x), jetzt = m.Trifft(x) is { } t && SuchMarkt.Bit(t, letzte), gelernt = gelernt[ab + j], geprueft = geprueft[ab + j] })];
                 paket = new
                 {
-                    note = b.Note, jetzt, betrag = SuchMarkt.Betrag(b.Paket), kaufAb = b.Paket.KaufAb, verkaufAb = b.Paket.VerkaufAb, kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchProfil.JeSeite),
+                    note = b.Note, jetzt, roh = b.Paket, betrag = SuchMarkt.Betrag(b.Paket), kaufAb = b.Paket.KaufAb, verkaufAb = b.Paket.VerkaufAb, kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchProfil.JeSeite),
                     lernen = new { ertrag = e, halten = h, fair = lernFair, imMarkt = im * 100 }, pruefen = new { ertrag = pe, halten = pruefHalten, fair, imMarkt = pim * 100, handel = buch },
                 };
                 if (lernFair > bestes)
@@ -533,6 +560,22 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             profile[i] = new { name = p.Name, info = p.Info, vorsicht = p.Vorsicht, seit = st.Seit, paket };
         }
         w.Profile = profile;
+        // Die bekannten Handelsregeln, unverändert an derselben Aktie gerechnet: ein Maßstab, ausgesucht wird danach nicht.
+        w.Bekannte = [.. SuchProfil.Vorlagen.Select(v =>
+        {
+            var (plan, genutzt, buch) = (m.Planen(v.Paket), new int[2 * SuchProfil.JeSeite], new List<SuchMarkt.Handel>());
+            double e = 0, h = 0, im = 0;
+            foreach (var f in m.Fenster) { var r = m.Spielen(plan, f, Startgeld, gebuehr, genutzt); e += r.Ertrag; h += r.Halten; im += r.ImMarkt; }
+            var n = m.Fenster.Length;
+            im /= n;
+            var ertrag = m.Spielen(plan, m.Pruefung, Startgeld, gebuehr, genutzt, buch).Ertrag * 100;
+            return new
+            {
+                name = v.Name, info = v.Info, roh = v.Paket, betrag = SuchMarkt.Betrag(v.Paket), kaufAb = v.Paket.KaufAb, verkaufAb = v.Paket.VerkaufAb,
+                kauf = v.Paket.Kauf.Select(SuchMarkt.Text).ToArray(), verkauf = v.Paket.Verkauf.Select(SuchMarkt.Text).ToArray(),
+                gelernt = (e - im * h) / n * 100, ertrag, fair = ertrag - im * pruefHalten, imMarkt = im * 100, kaeufe = buch.Count(x => x.Kauf),
+            };
+        })];
         // Derselbe Satz eine Stufe daneben: Bricht das Ergebnis dabei ein, war die genaue Zahl nur Glück.
         w.Varianten = w.Sieger < 0 ? [] : [.. Enumerable.Range(0, 2 * SuchProfil.JeSeite).Select(j =>
         {

@@ -1,5 +1,5 @@
 'use strict';
-/* Börsenspiel – Reiter „Live KI Kaufsätze“ (Services/Boerse/BoersenKaufsuche.cs): Für bis zu sechs gewählte Aktien, nebeneinander verglichen, probieren fünf Profile auf dem Server ohne Pause
+/* Börsenspiel – Reiter „Kaufsätze Bruteforce“ (Services/Boerse/BoersenKaufsuche.cs): Für bis zu sechs gewählte Aktien, nebeneinander verglichen, probieren fünf Profile auf dem Server ohne Pause
    massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus; gezeigt wird je Aktie das beste. Gelernt wird aus zehn Jahren ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
    Die Seite zeigt nur den Stand und holt ihn alle zehn Sekunden neu; anhalten lässt sich die Suche mit dem Pausenknopf. Farben sind für Farbenblinde geprüft. */
 (() => {
@@ -16,11 +16,13 @@
 
   /* ───────── Aktie wählen ───────── */
   /// Steht einmal fest da und wird nicht neu gezeichnet, sonst verlöre man beim Tippen alle zehn Sekunden das Feld.
-  const rahmen = () => `<div class="panel"><div class="panel-head"><h2 id="ksTitel">Live KI Kaufsätze</h2><span class="ks-kopf"><span class="pg-live" id="ksLive" role="status"></span><button type="button" class="btn small" id="ksPause" hidden></button></span></div>
+  const rahmen = () => `<div class="panel"><div class="panel-head"><h2 id="ksTitel">Kaufsätze Bruteforce</h2><span class="ks-kopf"><span class="pg-live" id="ksLive" role="status"></span><button type="button" class="btn small ghost" id="ksNull" hidden>Zurücksetzen</button><button type="button" class="btn small" id="ksPause" hidden></button></span></div>
+      <div class="ks-lade" id="ksLade" hidden><div class="ks-lade-kopf"><b id="ksProzent"></b><span id="ksLadeText"></span></div>
+        <div class="ks-lade-bahn" id="ksBahn" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt dieser Suche"><i></i></div><div class="ks-lade-fuss"><span id="ksZaehler"></span><span id="ksRest"></span></div></div>
       <p class="pg-text" id="ksText"></p>
       <div class="ks-wahl"><label class="field" style="position:relative"><span>Aktie dazunehmen</span><input id="ksSuche" type="search" placeholder="Name oder Kürzel" autocomplete="off"><div id="ksTreffer" class="ks-treffer"></div></label>
         <div class="chips ks-chips" id="ksChips"></div></div></div>
-      <div id="ksVergleich"></div>      <div id="ksSatz"></div><div id="ksVarianten"></div><div id="ksProfile"></div><div id="ksLauf"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
+      <div id="ksVergleich"></div>      <div id="ksSatz"></div><div id="ksVarianten"></div><div id="ksBekannt"></div><div id="ksProfile"></div><div id="ksLauf"></div><div id="ksAlle"></div><div id="ksEnde"></div><div id="ksBesitz"></div>`;
   const auswahl = () => wunsch?.liste || (alles?.aktien || []).map(x => ({ symbol: x.symbol, name: x.name }));
   const hoechstens = () => alles?.hoechstens || 6;
   function chips() {
@@ -34,12 +36,12 @@
     $('#ksSuche').value = ''; $('#ksTreffer').innerHTML = '';
     if (bleibt || !drin) { fokus = symbol; wahl = -1; }
     if (drin && bleibt) { sicht(); zeichnen(); return; }
-    if (drin && vorher.length === 1) return toast('Live KI Kaufsätze', 'Eine Aktie muss ausgewählt bleiben. Nimm erst eine andere dazu.', 'err');
-    if (!drin && vorher.length >= hoechstens()) return toast('Live KI Kaufsätze', `Höchstens ${hoechstens()} Aktien nebeneinander. Nimm erst eine heraus.`, 'err');
+    if (drin && vorher.length === 1) return toast('Kaufsätze Bruteforce', 'Eine Aktie muss ausgewählt bleiben. Nimm erst eine andere dazu.', 'err');
+    if (!drin && vorher.length >= hoechstens()) return toast('Kaufsätze Bruteforce', `Höchstens ${hoechstens()} Aktien nebeneinander. Nimm erst eine heraus.`, 'err');
     const liste = drin ? vorher.filter(x => x.symbol !== symbol) : [...vorher, { symbol, name }], meiner = wunsch = { liste, bis: Date.now() + 30000 };
     sicht(); zeichnen();
     try { await api.post('/api/kaufsuche/aktie', { aktien: liste }); for (const t of [2000, 5000, 8000]) setTimeout(holen, t); }
-    catch (e) { if (wunsch === meiner) wunsch = null; sicht(); zeichnen(); toast('Live KI Kaufsätze', e.message, 'err'); }
+    catch (e) { if (wunsch === meiner) wunsch = null; sicht(); zeichnen(); toast('Kaufsätze Bruteforce', e.message, 'err'); }
   }
   /// Setzt st auf die Aktie im Fokus. Eine gerade erst gewählte hat noch keine Zahlen.
   function sicht() {
@@ -55,7 +57,7 @@
     const meine = pause = { an: !ruht(), bis: Date.now() + 20000 };
     zeichnen();
     try { await api.post('/api/kaufsuche/pause', { an: meine.an }); setTimeout(holen, 2500); }
-    catch (e) { if (pause === meine) pause = null; zeichnen(); toast('Live KI Kaufsätze', e.message, 'err'); }
+    catch (e) { if (pause === meine) pause = null; zeichnen(); toast('Kaufsätze Bruteforce', e.message, 'err'); }
   }
   function suchen(q) {
     clearTimeout(suchUhr);
@@ -76,7 +78,7 @@
   const signal = j => (j ? `<span class="ks-signal ${j === 'kaufen' ? 'pos' : 'neg'}">Jetzt: ${j}</span>` : '<span class="muted">Jetzt: nichts tun</span>');
   const anzahl = (n, e, m) => `${n} ${n === 1 ? e : m}`;
   const saetze = (l, zahlen) => `<ol class="ks-saetze">${l.map(x => `<li>${esc(x.text)}${x.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}${zahlen ? `<small class="muted">${x.geprueft ? `${x.geprueft}-mal in den letzten zwei Monaten` : 'in den letzten zwei Monaten nicht gebraucht'}</small>` : ''}</li>`).join('')}</ol>`;
-  const REGEL = ['', 'einer davon zutrifft', 'zwei davon zutreffen', 'alle drei zutreffen'];
+  const REGEL = ['', 'einer davon zutrifft', 'zwei davon zutreffen', 'alle drei zutreffen', ...[1, 2, 3].map(n => `Satz ${n} zutrifft und dazu einer der beiden anderen`), ...[1, 2, 3].map(n => `Satz ${n} allein zutrifft oder die beiden anderen zusammen`)];
   function vergleich() {
     const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).pruefen.fair > siegerPaket(x).pruefen.fair ? y : x)) : null;
     const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td data-fokus="${esc(a.symbol)}" class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
@@ -121,7 +123,8 @@
     const bunt = x => `<span class="${farbe(x)}">${p1(x)}</span>`;
     return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: ${nummer() === st.sieger ? 'die besten sechs Sätze' : `die sechs Sätze von „${esc(p.name)}“`}</h2>${signal(s.jetzt)}</div>
       <div class="ks-sechs"><div><h3>Kaufen, wenn ${REGEL[s.kaufAb]} …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn ${REGEL[s.verkaufAb]} …</h3>${saetze(s.verkauf, true)}</div></div>
-      <p class="pg-text">${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.</p>
+      <p class="pg-text">${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.${worte([...s.kauf, ...s.verkauf].map(x => x.text))}</p>
+      ${kann('paketagent') ? `<div class="btns ks-knoepfe"><button type="button" class="btn" data-agent="${nummer()}" data-fk="ksAgent">Als Agent anlegen</button></div>` : ''}
       <div class="chart pg-bild" id="ksBild"></div>
       <p class="hint"><span class="ks-dreieck" style="color:${FARBE[1]}">▲</span> Kauf <span class="ks-dreieck" style="color:${FARBE[2]}">▼</span> Verkauf. Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}.</p>
       <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">Gelernt<div class="sub">Schnitt aus ${nf(0).format(st.zeitraeume)} Zeiträumen</div></th><th class="r">Geprüft<div class="sub">letzte zwei Monate</div></th></tr></thead><tbody>
@@ -171,7 +174,7 @@
     const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' als Halten, im schlechtesten Viertel' : ' als Halten';
     const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${besser(x)}</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>'), d = l.dran;
     return `<div class="panel"><div class="panel-head"><h2>${ruht() ? `Pausiert: „${esc(p.name)}“` : `Das probiert „${esc(p.name)}“ gerade`}</h2><span class="muted">${st.sucheDauer && !ruht() ? `Frischer Anfang in etwa ${rest} Min` : ''}</span></div>
-      <p class="pg-text">Die Suche geht der Reihe nach vor: Sie nimmt sich einen Satz vor, probiert erst grobe, dann feine Abwandlungen, behält die beste und geht zum nächsten. Danach ändert sie je zwei Sätze zugleich. Wird es nicht mehr besser, beginnt sie an einer anderen Stelle neu.</p>
+      <p class="pg-text">Die Suche geht der Reihe nach vor: Sie nimmt sich einen Satz vor, probiert erst grobe, dann feine Abwandlungen, behält die beste und geht zum nächsten. Danach ändert sie je zwei Sätze zugleich und auch, wie die drei Sätze zusammenhängen. Wird es nicht mehr besser, beginnt sie an einer anderen Stelle neu, manchmal bei einer bekannten Handelsregel.</p>
       <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
       <dl class="ks-lauf">
         ${d ? `<div><dt>Gerade dran</dt><dd><b>${STELLE[d.stelle]}</b>${d.fein ? ' in feinen Schritten' : ''}, Abwandlung ${d.nr} von ${d.von}: ${esc(d.text)}<br>${erg(d.note)}${zahl(d.basis) ? `. Bisher steht dort: ${esc(d.statt)}, ${erg(d.basis)}` : ''}</dd></div>` : ''}
@@ -180,7 +183,59 @@
       </dl>
       ${l.schritte.length ? `<h3>Letzte Verbesserungen in diesem Durchgang</h3><div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Stelle</th><th>Vorher</th><th>Jetzt</th><th class="r">Beim Lernen</th></tr></thead><tbody>${l.schritte.map(x => `<tr><td>${STELLE[x.stelle]}</td><td class="muted">${esc(x.vorher)}</td><td>${esc(x.nachher)}</td><td class="r">${zahl(x.noteVorher) ? `${p1(x.noteVorher)} → ` : ''}<b class="${farbe(x.note)}">${p1(x.note)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   }
-  const STELLE = ['Kaufsatz 1', 'Kaufsatz 2', 'Kaufsatz 3', 'Verkaufssatz 1', 'Verkaufssatz 2', 'Verkaufssatz 3', 'Betrag je Kauf', 'Pause', 'Kaufregel', 'Verkaufsregel', 'Zwei Sätze zugleich'];
+  /// Kurze Erklärung der Fachwörter, aber nur der, die gerade dastehen
+  const WORTE = [[/RSI/, 'RSI: Zahl von 0 bis 100. Niedrig heißt, der Kurs ist zuletzt stark gefallen, hoch, er ist stark gestiegen.'], [/Bollinger/, 'Bollinger-Band: Schnitt plus oder minus die übliche Schwankung. Außerhalb ist der Kurs ungewöhnlich weit weg.'],
+    [/MACD/, 'MACD: vergleicht einen kurzen mit einem langen Schnitt. Über der Signallinie nimmt der Schwung nach oben zu.'], [/Tage-Schnitt/, 'Schnitt: der Durchschnittskurs der letzten Tage.']];
+  const worte = l => WORTE.filter(([w]) => l.some(t => w.test(t))).map(([, t]) => `<br><span class="muted">${t}</span>`).join('');
+  /// Bekannte Handelsregeln, unverändert auf diese Aktie angewendet
+  function bekannte() {
+    if (!st.bekannte?.length) return '';
+    const s = siegerPaket(st), plus = st.bekannte.filter(x => x.fair > 0).length;
+    return `<div class="panel"><div class="panel-head"><h2>Bekannte Handelsregeln bei ${esc(st.name)}</h2><span class="muted">Unverändert, wie man sie aus Büchern kennt</span></div>
+      <p class="pg-text">Die Suche nimmt diese Regeln auch als Startpunkt und wandelt sie ab. <b>Bekannt heißt nicht sicher:</b> In den letzten zwei Monaten waren hier ${plus} von ${st.bekannte.length} besser als Halten.${s ? ` Zum Vergleich das beste gefundene Paket: gelernt ${besser(s.lernen.fair)}, geprüft ${besser(s.pruefen.fair)}.` : ''}</p>
+      <div class="table-wrap"><table class="tbl ks-umbruch ks-bekannt"><thead><tr><th>Regel</th><th>Kaufen, wenn</th><th>Alles verkaufen, wenn</th><th class="r">Gelernt: gegen Halten</th><th class="r">Geprüft: gegen Halten</th><th></th></tr></thead><tbody>${st.bekannte.map((x, i) => `<tr><td><b>${esc(x.name)}</b><div class="sub">${esc(x.info)}</div></td>
+        ${[[x.kaufAb, x.kauf], [x.verkaufAb, x.verkauf]].map(([r, l]) => `<td>${REGEL[r]}:<ol class="ks-saetze">${l.map(t => `<li>${esc(t)}</li>`).join('')}</ol></td>`).join('')}
+        <td class="r ${farbe(x.gelernt)}">${besser(x.gelernt)}</td><td class="r ${farbe(x.fair)}">${besser(x.fair)}<div class="sub">${anzahl(x.kaeufe, 'Kauf', 'Käufe')}</div></td><td>${kann('paketagent') ? `<button type="button" class="btn small ghost" data-agent="b${i}" data-fk="ksB${i}">Als Agent</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  /// Fenster „Als Agent anlegen“. welches = Nummer des Profils oder b + Nummer der bekannten Regel. Angelegt wird genau das Paket, das gerade auf der Seite steht.
+  function agentAnlegen(welches) {
+    const b = welches[0] === 'b' ? st.bekannte[+welches.slice(1)] : null, q = b || st.profile[+welches]?.paket;
+    if (!q) return;
+    const { symbol, name } = st, frei = S.available ?? S.cash ?? 0, roh = q.roh, saetzeVon = l => l.map(x => `<li>${esc(x.text ?? x)}</li>`).join(''), pf = b ? b.fair : q.pruefen.fair;
+    modal(`<h2>Agent für ${esc(name)} anlegen</h2>
+      <p><b>Kaufen, wenn ${REGEL[q.kaufAb]}:</b></p><ol class="ks-saetze">${saetzeVon(q.kauf)}</ol>
+      <p><b>Alles verkaufen, wenn ${REGEL[q.verkaufAb]}:</b></p><ol class="ks-saetze">${saetzeVon(q.verkauf)}</ol>
+      <p class="muted">${esc(q.betrag)}</p>
+      <label class="field"><span>Wie viel Geld bekommt er?</span><div class="input-row"><input id="kaTopf" type="text" inputmode="decimal" value="${inNum(Math.floor(Math.max(0, Math.min(10000, frei))))}"><span class="unit">${esc(cs(base()))}</span></div>
+        <small class="hint">Verfügbar sind ${money(frei)}. <b id="kaJe"></b></small></label>
+      <label class="field"><span>Darf er selbst handeln?</span><select id="kaModus"><option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option><option value="auto">Selbst handeln – ohne Rückfrage</option></select></label>
+      <p class="hint">Er schaut alle vier Stunden nach, genau wie die Suche. Geprüft an den letzten zwei Monaten waren diese Sätze <b>${besser(pf)}</b> als Halten. Das ist nur ein Zeitraum und kein Versprechen.</p>
+      <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="kaOk">Agent anlegen</button></div>`);
+    const je = () => { const t = parseNum($('#kaTopf').value); $('#kaJe').textContent = t > 0 ? `Je Kauf ${money(t * roh.teil)}.` : ''; };
+    $('#kaTopf').oninput = je; je();
+    $('#kaOk').onclick = async () => {
+      const topf = parseNum($('#kaTopf').value), modus = $('#kaModus').value;
+      if (!(topf > 0)) return toast('Betrag fehlt', 'Trag ein, wie viel Geld der Agent bekommt', 'err');
+      if (modus === 'auto' && !await fragen('Der Agent handelt dann ohne Rückfrage. Treffen die Kaufsätze gerade zu, kauft er in den nächsten Minuten. Wirklich so?')) return;
+      try {
+        const r = await api.post('/api/kaufsuche/agent', { symbol, paket: roh, topf, modus });
+        closeModal(); await refresh();
+        toast(`Agent für ${r.name} angelegt`, 'Er steht unter „Eigene Fonds“ bei den laufenden Agenten.', 'ok');
+      } catch (e) { toast('Nicht angelegt', e.message, 'err'); }
+    };
+  }
+  /// Zähler und gefundene Pakete verwerfen, für die gezeigte Aktie oder alle
+  function nullen() {
+    const { symbol, name } = st;
+    modal(`<h2>Suche zurücksetzen?</h2><p>Alle probierten Pakete und die gefundenen Sätze werden gelöscht, die Suche fängt bei null an. <b>Das lässt sich nicht rückgängig machen.</b></p>
+      <p class="muted">Deine Auswahl, schon angelegte Agenten und dein Depot bleiben.${ruht() ? ' Die Suche ist gerade pausiert und bleibt es auch.' : ''}</p>
+      <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn ghost" data-null="*">Alle Aktien</button><button class="btn" data-null="${esc(symbol)}">Nur ${esc(name)}</button></div>`);
+    $$('#modal [data-null]').forEach(b => (b.onclick = async () => {
+      try { await api.post('/api/kaufsuche/zuruecksetzen', { symbol: b.dataset.null }); closeModal(); toast('Zurückgesetzt', b.dataset.null === '*' ? 'Alle Aktien fangen bei null an' : `${name} fängt bei null an`, 'ok'); for (const t of [2000, 5000]) setTimeout(holen, t); }
+      catch (e) { toast('Nicht zurückgesetzt', e.message, 'err'); }
+    }));
+  }
+  const STELLE = ['Kaufsatz 1', 'Kaufsatz 2', 'Kaufsatz 3', 'Verkaufssatz 1', 'Verkaufssatz 2', 'Verkaufssatz 3', 'Betrag je Kauf', 'Pause', 'Kaufregel', 'Verkaufsregel', 'Zwei Sätze zugleich', 'Verknüpfung und Satz zugleich'];
   /// Jeder Satz des besten Pakets und darunter dieselben Sätze eine Stufe daneben. Die übrigen fünf bleiben jeweils gleich.
   function varianten() {
     if (!st.varianten?.length || nummer() !== st.sieger) return '';
@@ -245,19 +300,51 @@
 
   /* ───────── Seite ───────── */
   const setzen = (id, html) => depotSetzen($(id), html);   // behält beim Neuzeichnen den Platz der Tastatur (depot.js)
+  /// Ladebalken der gezeigten Aktie: alle Profile zusammen. Er läuft in zehn Sekunden vom vorigen zum neuen echten Stand (so oft fragt die Seite nach) und rät nie voraus.
+  let lade = null, ladeBild = 0;
+  const RUHIG = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function ladebalken(da) {
+    const box = $('#ksLade');
+    box.hidden = !da;
+    if (!da) { cancelAnimationFrame(ladeBild); lade = null; return; }
+    const ziel = st.laufend.reduce((a, l) => a + l.anteil, 0) / st.laufend.length, gesamt = st.jeSuche * st.laufend.length, still = ruht();
+    box.classList.toggle('aus', still);
+    $('#ksLadeText').textContent = still ? `Pausiert bei ${st.name}` : `der laufenden Suche für ${st.name} geschafft`;
+    $('#ksRest').textContent = still || !st.sucheDauer ? 'Bei 100 % beginnt eine frische Suche, das Beste bleibt' : `Frische Suche in etwa ${Math.max(1, Math.round((1 - ziel) * st.sucheDauer / 60))} Min, das Beste bleibt`;
+    const malen = p => {
+      $('#ksBahn').style.setProperty('--p', `${(p * 100).toFixed(3)}%`);
+      $('#ksProzent').textContent = `${nf(1).format(p * 100)} %`;
+      $('#ksZaehler').textContent = `${nf(0).format(Math.round(p * gesamt))} von ${nf(0).format(gesamt)} Paketen`;
+    };
+    $('#ksBahn').setAttribute('aria-valuenow', Math.round(ziel * 100));
+    if (lade?.symbol === st.symbol && lade.ziel === ziel && lade.still === still) return;
+    // Andere Aktie, frische Suche oder zurückgesetzt: gleich dorthin springen statt rückwärts zu laufen
+    const von = lade?.symbol === st.symbol && lade.p <= ziel ? lade.p : ziel, l = lade = { symbol: st.symbol, ziel, still, p: von }, start = performance.now();
+    cancelAnimationFrame(ladeBild);
+    if (RUHIG || still || von === ziel) { l.p = ziel; malen(ziel); return; }
+    const schritt = jetzt => {
+      if (lade !== l || !offen) return;
+      const t = Math.min(1, Math.max(0, (jetzt - start) / 10000));
+      malen(l.p = von + (ziel - von) * t);
+      if (t < 1) ladeBild = requestAnimationFrame(schritt);
+    };
+    malen(von); ladeBild = requestAnimationFrame(schritt);
+  }
   function zeichnen() {
     if (!S?.initialized) return;
     if (!$('#ksChips')) ziel().innerHTML = rahmen();
     const da = !!st?.bereit && Array.isArray(st.laufend) && 'sieger' in st, l = alles ? auswahl() : [], summe = (alles?.aktien || []).flatMap(x => x.versuche || []).reduce((a, b) => a + b, 0);
-    setzen('#ksTitel', l.length ? `Live KI Kaufsätze: ${l.length > 1 ? `${l.length} Aktien` : esc(l[0].name)}` : 'Live KI Kaufsätze');
+    setzen('#ksTitel', l.length ? `Kaufsätze Bruteforce: ${l.length > 1 ? `${l.length} Aktien` : esc(l[0].name)}` : 'Kaufsätze Bruteforce');
     setzen('#ksLive', summe ? `<i${ruht() ? ' class="aus"' : ''}></i>${ruht() ? 'Pausiert' : 'Läuft'} · ${nf(0).format(summe)} Pakete probiert` : '');
     setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${ruht() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : st.tempo ? `${st.instanzen} Instanzen, eine je Profil, probieren ohne Pause rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Pakete je Sekunde, jedes mit drei Kauf- und drei Verkaufssätzen.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, geprüft wird an genau diesen zwei Monaten.`
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
     const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = ruht() ? '▶ Weitersuchen' : '⏸ Pausieren';
+    $('#ksNull').hidden = !da || !kann('paketagent');
+    ladebalken(da);
     setzen('#ksChips', chips()); setzen('#ksBesitz', kreis());
     if (!$('#ksVbild .chart-tip:not(.hidden)')) { setzen('#ksVergleich', l.length > 1 ? vergleich() : ''); vergleichBild(); }
-    if (!da) { for (const x of ['#ksSatz', '#ksVarianten', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
-    setzen('#ksVarianten', varianten()); setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
+    if (!da) { for (const x of ['#ksSatz', '#ksVarianten', '#ksBekannt', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }
+    setzen('#ksVarianten', varianten()); setzen('#ksBekannt', bekannte()); setzen('#ksProfile', profile()); setzen('#ksLauf', lauf());
     // Wer gerade mit der Maus im Bild steht, soll seine Stelle nicht verlieren.
     if (!$('#ksBild .chart-tip:not(.hidden)')) { setzen('#ksSatz', satzTafel()); bild(); }
     setzen('#ksAlle', alleWerte()); setzen('#ksEnde', ende());
@@ -267,6 +354,8 @@
   ziel().addEventListener('click', e => {
     const n = q => e.target.closest(q), a = n('[data-aktie]'), d = n('[data-dazu]'), f = n('[data-fokus]'), b = n('[data-pg]'), sym = n('[data-sym]'), t = n('[data-stueck], [data-zeile]');
     if (n('#ksPause')) pausieren();
+    else if (n('#ksNull')) nullen();
+    else if (n('[data-agent]')) agentAnlegen(n('[data-agent]').dataset.agent);
     else if (a) waehlen(a.dataset.aktie, a.dataset.name, !!n('#ksTreffer'));
     else if (d) waehlen(d.dataset.dazu, d.dataset.name, true);
     else if (f) { fokus = f.dataset.fokus; wahl = -1; sicht(); zeichnen(); $('#ksSatz').scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }
@@ -300,6 +389,6 @@
     if (auf === offen) return;
     offen = auf;
     clearInterval(uhr);
-    if (auf) { zeichnen(); holen(); uhr = setInterval(() => { if (!document.hidden) holen(); }, 10000); }
+    if (auf) { lade = null; zeichnen(); holen(); uhr = setInterval(() => { if (!document.hidden) holen(); }, 10000); }
   };
 })();

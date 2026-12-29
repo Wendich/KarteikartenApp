@@ -724,7 +724,7 @@ tr.click:hover .dk-name { color: var(--accent); }
 .en-legende { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 13px; }
 .en-legende i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
 .en-alt { opacity: .45; }
-/* Live KI Kaufsätze (kaufsuche.js) */
+/* Kaufsätze Bruteforce (kaufsuche.js) */
 .pg-text { margin: 0 0 12px; max-width: 95ch; }
 .pg-live { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pg-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
@@ -772,6 +772,29 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-umbruch .ks-neben td { padding-top: 5px; padding-bottom: 5px; }
 .ks-umbruch .ks-neben td:nth-child(2) { padding-left: 28px; }
 .ks-gross { font-size: 19px; }
+.ks-lade { margin: 6px 0 18px; --f1: var(--accent); --f2: #a371f7; --f3: var(--green); }
+.ks-lade-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; color: var(--muted); }
+.ks-lade-kopf b { min-width: 4.2em; font-size: 34px; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.ks-lade-bahn { position: relative; height: 26px; border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: var(--panel2); }
+.ks-lade-bahn i { position: absolute; inset: 0; background: linear-gradient(90deg, var(--f1), var(--f2) 55%, var(--f3)); clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0 round 13px); }
+.ks-lade-bahn i::before { content: ''; position: absolute; inset: 0 -56px 0 0; background: repeating-linear-gradient(115deg, rgba(255,255,255,.2) 0 14px, transparent 14px 28px); background-size: 100% 100%; }
+.ks-lade-bahn i::after { content: ''; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: translateX(-100%); }
+.ks-lade-bahn::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--p, 0%); width: 4px; margin-left: -4px; border-radius: 2px; background: #fff; box-shadow: 0 0 14px 5px var(--f3); }
+.ks-lade-fuss { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-top: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ks-lade.aus .ks-lade-bahn i { filter: grayscale(1); opacity: .55; }
+.ks-lade.aus .ks-lade-bahn::after { box-shadow: none; opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .ks-lade:not(.aus) .ks-lade-bahn i::before { animation: ks-streifen 1.1s linear infinite; }
+  .ks-lade:not(.aus) .ks-lade-bahn i::after { animation: ks-glanz 2.8s ease-in-out infinite; }
+  .ks-lade:not(.aus) .ks-lade-bahn::after { animation: ks-puls 1.1s ease-in-out infinite alternate; }
+}
+@keyframes ks-streifen { from { transform: translateX(-30.9px); } to { transform: none; } }
+@keyframes ks-glanz { to { transform: translateX(340%); } }
+@keyframes ks-puls { from { opacity: .65; } to { opacity: 1; } }
+.ks-knoepfe { justify-content: flex-start; margin: 0 0 14px; }
+.ks-bekannt td { vertical-align: top; min-width: 150px; }
+.ks-bekannt td:first-child { white-space: normal; }
+.ks-bekannt .ks-saetze { gap: 2px; font-size: 13px; }
 .ks-regel { margin-bottom: 6px; font-weight: 600; }
 .ks-saetze { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
 .ks-saetze small { display: block; }

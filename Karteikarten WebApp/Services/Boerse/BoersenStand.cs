@@ -449,6 +449,15 @@ public sealed class BoersenAgent
     /// <summary>Bis dahin kein neuer Vorschlag: Der Nutzer hat den letzten verworfen.</summary>
     public double RisikoRuheBis { get; set; }
 
+    // ── Nur bei Art „paket“ (aus „Kaufsätze Bruteforce“, BoersenSpielPaket.cs); der Topf steht in Topf ──
+    public SuchPaket? Paket { get; set; }
+    /// <summary>Das Paket in Worten, für die Anzeige.</summary>
+    public PaketWorte? PaketText { get; set; }
+    /// <summary>Bis zu dieser Kerze ist schon entschieden: je Kerze nur einmal, wie in der Suche.</summary>
+    public double PaketBis { get; set; }
+    /// <summary>Wann der erste Kauf der laufenden Runde war (0 = hält nichts).</summary>
+    public double RundeSeit { get; set; }
+
     public double Created { get; set; }
     public double? LastRun { get; set; }
     public string? LastNote { get; set; }
@@ -464,6 +473,9 @@ public sealed class BoersenAgent
     public List<string> OpenOrders { get; set; } = [];
     public List<BoersenAgentNotiz> Log { get; set; } = [];
 }
+
+/// <summary>Die Sätze eines Paket-Agenten zum Lesen.</summary>
+public sealed record PaketWorte(string KaufRegel, string[] Kauf, string VerkaufRegel, string[] Verkauf, string Betrag);
 
 /// <summary>
 /// Ein Fonds: das im Kauftraining antrainierte Kaufverhalten, aufgehoben und durchnummeriert.

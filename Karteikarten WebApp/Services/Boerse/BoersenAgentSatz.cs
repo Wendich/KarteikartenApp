@@ -387,7 +387,8 @@ public static partial class BoersenAgentSatz
     /// </summary>
     public static void Nachruesten(BoersenAgent a)
     {
-        if (a.Regeln.Count > 0) return;
+        // Nur Satz-Agenten: Ein Lerner ohne Notbremse hat absichtlich keine Sätze und bekam hier bis zum 29.12.2026 beim Neustart drei fremde.
+        if (a.Regeln.Count > 0 || a.Art != "saetze") return;
         var saetze = new List<string>
         {
             $"Verkaufen, wenn der Kurs {Pct(a.TakeProfitPct)} Prozent über dem Einstand liegt",

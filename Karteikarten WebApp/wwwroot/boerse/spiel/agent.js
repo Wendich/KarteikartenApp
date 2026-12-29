@@ -113,6 +113,7 @@
     if (a.pending?.length) return { text: 'wartet auf deine Entscheidung', cls: '' };
     if (a.art === 'risiko') return a.risikoHinweis ? { text: a.risikoHinweis, cls: 'muted' }
       : { text: a.sollAnteil ? 'Bestand passt – wartet' : 'wird beim nächsten Durchlauf berechnet', cls: 'muted' };
+    if (a.art === 'paket') return { text: a.heldQty > 1e-9 ? 'hält, schaut alle vier Stunden nach' : 'wartet auf ein Kaufsignal, schaut alle vier Stunden nach', cls: 'muted' };
     const regeln = a.art === 'q' ? (a.regeln || []).filter(r => r.side === 'sell') : (a.regeln || []);
     if (a.art === 'q') {
       const akt = a.q?.aktion;
@@ -158,7 +159,7 @@
           <b>${esc(a.name)}</b> <span class="muted">${esc(a.symbol)}</span>
           <span class="muted">noch ${rest} min gültig</span>
         </div>
-        ${v.satz ? `<div class="vorschlag-satz">${a.art === 'risiko' ? esc(v.satz) : `Dein Satz: „${esc(v.satz)}“`}</div>` : ''}
+        ${v.satz ? `<div class="vorschlag-satz">${a.art === 'risiko' || a.art === 'paket' ? esc(v.satz) : `Dein Satz: „${esc(v.satz)}“`}</div>` : ''}
         <div class="vorschlag-text">${esc(v.reason)}</div>
         <div class="vorschlag-zahlen">
           <span>Kurs beim Vorschlag <b>${px(v.price, base())}</b></span>
@@ -204,6 +205,8 @@
               <span class="w">Zielbestand</span> <b>${a.sollAnteil ? p2(a.sollAnteil) + ' % des Topfes' : 'noch nicht berechnet'}</b>
               <div class="satz">Topf ${money(a.topf)} · höchstens ${p2(a.maxEinbruch)} % Einbruch als Richtgröße${
                 a.jahresSchwankung ? ` · Schwankung ${p2(a.jahresSchwankung)} % im Jahr` : ''}</div></div>`
+            : a.art === 'paket' ? (t => `<div class="regel q"><span class="w">Kaufen:</span> <b>${esc(t.kaufRegel)}</b><div class="satz">${t.kauf.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</div>
+              <span class="w">Alles verkaufen:</span> <b>${esc(t.verkaufRegel)}</b><div class="satz">${t.verkauf.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</div><div class="satz">${esc(t.betrag)}</div></div>`)(a.paketText)
             : a.art === 'q' ? `<div class="regel q">
               <span class="w">Q-Lerner entscheidet</span>
               ${a.q?.aktion ? `<b>jetzt: ${esc(a.q.aktion)}</b>` : '<span class="muted">noch nicht gelernt</span>'}
@@ -219,9 +222,9 @@
             ${(a.regeln || []).filter(r => r.side === 'sell').map(r => regelZeile(a, r)).join('')}`
             : ((a.regeln || []).map(r => regelZeile(a, r)).join('') || '<span class="muted">keine Sätze</span>')}</td>
           <td class="r">${a.heldQty > 1e-9 ? `${qf(a.heldQty)}<div class="sub">Einstand ${px(ein, w)}</div>` : '<span class="muted">leer</span>'}
-            ${a.art === 'risiko' ? '' : `<div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div>`}</td>
+            ${a.art === 'risiko' || a.art === 'paket' ? '' : `<div class="sub">Stufe ${a.steps} von ${a.maxSteps}</div>`}</td>
           <td class="r"><span class="${cls(a.realized)}">${signed(a.realized)}</span><div class="sub">${a.buys} Käufe, ${a.sells} Verkäufe</div></td>
-          <td>${esc(ART[a.mode] || a.mode)}${a.art === 'risiko' ? '' : `<div class="sub">${money(a.amount)} je Stufe</div>`}
+          <td>${esc(ART[a.mode] || a.mode)}${a.art === 'risiko' ? '' : a.art === 'paket' ? `<div class="sub">Topf ${money(a.topf)}</div>` : `<div class="sub">${money(a.amount)} je Stufe</div>`}
             ${a.stufenprofil && a.naechsteStufe
               ? `<div class="sub ${a.naechsteStufeWort === 'sehr viel' || a.naechsteStufeWort === 'viel' ? 'pos'
                   : a.naechsteStufeWort === 'wenig' || a.naechsteStufeWort === 'sehr wenig' ? 'neg' : ''}"
@@ -234,7 +237,7 @@
           <td class="${n.cls}">${esc(n.text)}</td>
           <td><div class="acts">
             <button class="btn small ghost" data-act="toggle">${a.active ? 'Pausieren' : 'Fortsetzen'}</button>
-            ${a.art === 'risiko' ? '<button class="btn small ghost" data-act="einbruch">Einbruch ändern</button>' : `<button class="btn small ghost" data-act="pegeln" title="Bezugskurs auf den aktuellen Kurs setzen">Neu einpegeln</button>
+            ${a.art === 'risiko' ? '<button class="btn small ghost" data-act="einbruch">Einbruch ändern</button>' : a.art === 'paket' ? `<button class="btn small ghost" data-act="modus">${a.mode === 'auto' ? 'Nur vorschlagen lassen' : 'Selbst handeln lassen'}</button>` : `<button class="btn small ghost" data-act="pegeln" title="Bezugskurs auf den aktuellen Kurs setzen">Neu einpegeln</button>
             <button class="btn small ghost" data-act="edit">Sätze ändern</button>`}
             <button class="btn small danger" data-act="del">Löschen</button></div></td></tr>`;
       }).join('')
@@ -245,6 +248,14 @@
       tr.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
         try {
           if (b.dataset.act === 'edit') { agentDialog(a); return; }
+          if (b.dataset.act === 'modus') {
+            const mode = a.mode === 'auto' ? 'ask' : 'auto';
+            if (mode === 'auto' && !await fragen(`„${a.name}“ handelt dann ohne Rückfrage. Wirklich so?`)) return;
+            await api.post('/api/agent', { id: a.id, amount: a.amount, maxSteps: a.maxSteps, mode, active: a.active });
+            toast(mode === 'auto' ? 'Handelt jetzt selbst' : 'Macht jetzt nur Vorschläge', a.name, 'ok');
+            await refresh();
+            return;
+          }
           if (b.dataset.act === 'einbruch') {
             const t = await eingeben('Welchen Einbruch hältst du aus? (Prozent des Topfes, 3 bis 80)', inNum(a.maxEinbruch));
             if (t == null) return;
@@ -538,8 +549,9 @@
   ];
   // Der Risiko-Agent entsteht im Kauftraining (risiko.js) und steht deshalb nicht in der Auswahl.
   const RISIKO = { id: 'risiko', name: 'Bestand nach Risiko' };
-  const typVon = a => (a?.art === 'risiko' ? 'risiko' : a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
-  const typInfo = id => id === 'risiko' ? RISIKO : TYPEN.find(t => t.id === id) || TYPEN[0];
+  const PAKET = { id: 'paket', name: 'Kaufsätze Bruteforce' };     // entsteht in kaufsuche.js
+  const typVon = a => (a?.art === 'risiko' ? 'risiko' : a?.art === 'paket' ? 'paket' : a?.art === 'q' ? 'q' : a?.lernen?.aktiv ? 'lernen' : 'saetze');
+  const typInfo = id => id === 'risiko' ? RISIKO : id === 'paket' ? PAKET : TYPEN.find(t => t.id === id) || TYPEN[0];
 
   /* ───────── Einfache Zahlen ⇄ Sätze ─────────
      Die beiden Lerner brauchen nur zwei, drei Schwellen. Die schreibt die Oberfläche als ganz

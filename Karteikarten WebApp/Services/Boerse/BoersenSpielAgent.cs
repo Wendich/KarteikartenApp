@@ -264,7 +264,7 @@ public sealed partial class BoersenSpiel
 
     private static double AgentWunsch(BoersenAgent a, BoersenAgentRegel? r, double kurs)
     {
-        if (a.Art == "risiko") return a.Amount;                  // von RisikoSchritt ausgerechnet
+        if (a.Art is "risiko" or "paket") return a.Amount;       // von RisikoSchritt oder PaketSchritt ausgerechnet
         if (r?.EinsatzAnteil is double anteil && a.HeldQty > Eps && kurs > 0)
         {
             var wert = a.HeldQty * kurs * anteil / 100.0;
@@ -815,6 +815,7 @@ public sealed partial class BoersenSpiel
         var t = s.Transactions.LastOrDefault(x => x.OrderId == o.Id);
         var bezahlt = t?.Total ?? einsatz ?? a.Amount;
         var kursBasis = t is not null ? t.Price * t.Fx : a.RefPrice;
+        if (a.HeldQty <= Eps) a.RundeSeit = Uhr();
         a.HeldQty += o.Qty;
         a.HeldCost += bezahlt;
         // Ab jetzt läuft die Mindesthaltedauer. Auch ein Nachkauf setzt sie neu – wer gerade
@@ -832,7 +833,7 @@ public sealed partial class BoersenSpiel
         var wie = Math.Abs(verhaeltnis - 1) < 0.01 ? ""
             : $" – {BoersenStufen.Groessenwort(verhaeltnis)} für eine Stufe "
                 + $"({Fmt(verhaeltnis, 2)}× der gleichen Stufe, Profil „{BoersenStufen.ProfilOder(a.Stufenprofil).Name}“)";
-        return $"{(a.Art == "risiko" ? "" : $"Stufe {a.Steps}: ")}{Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft{wie}";
+        return $"{(a.Art is "risiko" or "paket" ? "" : $"Stufe {a.Steps}: ")}{Fmt(o.Qty, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {s.Settings.Currency} gekauft{wie}";
     }
 
     /// <summary>Einen ausgeführten Verkauf des Agenten buchen und die Runde abschließen.</summary>
@@ -864,7 +865,7 @@ public sealed partial class BoersenSpiel
             a.Steps = (int)Math.Floor(a.Steps * (a.HeldQty / vorher));
             return $"Teilverkauf von {Fmt(menge, 6).TrimEnd('0').TrimEnd(',')} Stück zu {Fmt(kursBasis)} {w}, "
                 + $"davon {(runde >= 0 ? "+" : "")}{Fmt(runde)} {w}; es bleiben {Fmt(a.HeldQty, 6).TrimEnd('0').TrimEnd(',')} Stück"
-                + (a.Art == "risiko" ? "" : $" (Stufe {a.Steps} von {a.MaxSteps})");
+                + (a.Art is "risiko" or "paket" ? "" : $" (Stufe {a.Steps} von {a.MaxSteps})");
         }
         a.Steps = 0;
         a.LastBuyPrice = null;
@@ -917,7 +918,7 @@ public sealed partial class BoersenSpiel
         var jetzt = BoersenKurse.Jetzt();
         var offen = new List<(string Nutzer, Eintrag E, string Agent, string Symbol, string Basis,
             double[] Fenster, BoersenLernen? Lernen, BoersenQLernen? Q, double Einsatz,
-            BoersenTakt.Info Takt, double RasterWeite, bool Risiko)>();
+            BoersenTakt.Info Takt, double RasterWeite, bool Risiko, bool Paket)>();
         foreach (var (nutzer, e) in _cache)
             lock (e)
             {
@@ -934,7 +935,7 @@ public sealed partial class BoersenSpiel
                         // anhalten – dann lieber der Tagestakt, so wie es vor dem 25.12.2026 war.
                         TaktOder(a.Takt),
                         // Die Lageeinteilung seines Q-Lerners. 0 oder Unsinn heißt: die gemessene.
-                        a.RasterWeite > 0 ? a.RasterWeite : 1, a.Art == "risiko"));
+                        a.RasterWeite > 0 ? a.RasterWeite : 1, a.Art == "risiko", a.Art == "paket"));
             }
         if (offen.Count == 0) return;
 
@@ -946,7 +947,7 @@ public sealed partial class BoersenSpiel
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Börsenspiel: Stammdaten für {Symbol} nicht verfügbar.", sym); }
         await BoersenKurse.PreiseAsync(bekannt);
 
-        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite, risiko) in offen)
+        foreach (var (nutzer, e, agentId, sym, basis, fenster, lernen, qEin, einsatzJeStufe, takt, rasterWeite, risiko, paket) in offen)
         {
             Kurs q;
             try { q = await BoersenKurse.KursAsync(sym, basis); }
@@ -1002,6 +1003,15 @@ public sealed partial class BoersenSpiel
                 }
             }
 
+            SuchMarkt? markt = null;
+            if (paket)
+            {
+                try { markt = await PaketMarktAsync(sym, jetzt); }
+                catch (KursdienstPause) { throw; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Börsenspiel: Kurse für Paket-Agent {Symbol} nicht verfügbar.", sym); }
+                if (markt is null) continue;
+            }
+
             (string, long)? auftrag = null;
             lock (e)
             {
@@ -1025,7 +1035,7 @@ public sealed partial class BoersenSpiel
                 if (a.Pending.RemoveAll(v => jetzt > v.Until) > 0)
                     AgentNotiz(a, "skip", "Vorschlag abgelaufen – der Kurs hat sich weiterbewegt");
 
-                var schrittJetzt = AgentEntscheiden(s, a, kurs, q, f => damals.GetValueOrDefault(f),
+                var schrittJetzt = a.Art == "paket" ? PaketSchritt(s, a, markt, q, jetzt) : AgentEntscheiden(s, a, kurs, q, f => damals.GetValueOrDefault(f),
                     qModell, qKerzen, (qKerzen?.Count ?? 0) - 1, qHinweis, takt, jetzt);
 
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
@@ -1052,7 +1062,7 @@ public sealed partial class BoersenSpiel
                         var stueck = schritt.Seite == "buy"
                             ? AgentStueck(s, einsatz, kurs, q.Type ?? "")
                             : a.HeldQty * anteil / 100.0;
-                        var satzText = schritt.Regel?.Satz ?? (a.Art == "risiko" ? "Bestand nach Risiko" : "Q-Lerner");
+                        var satzText = schritt.Regel?.Satz ?? (a.Art == "risiko" ? "Bestand nach Risiko" : a.Art == "paket" ? "Kaufsätze Bruteforce" : "Q-Lerner");
                         a.Pending.Add(new BoersenAgentVorschlag
                         {
                             Id = NeueId(8), Ts = jetzt, Until = jetzt + VorschlagGueltig, Side = schritt.Seite,
