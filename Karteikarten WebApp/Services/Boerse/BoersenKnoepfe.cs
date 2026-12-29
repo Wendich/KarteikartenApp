@@ -49,6 +49,7 @@ public static class BoersenKnoepfe
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
         # Kaufsätze Bruteforce (kaufsuche)
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
+        Härtetest {Kaufsätze} | Zeigt, dass gefundene Sätze in den Monaten danach nicht besser waren als Halten oder gewürfelte Sätze (gemessen 29.12.2026). Agenten daraus deshalb besser nur vorschlagen lassen.
         Zurücksetzen {Kaufsätze} | Löscht probierte Pakete und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
         Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
         Bekannte Handelsregeln {Kaufsätze} | Acht Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend), unverändert an der Aktie gerechnet.
