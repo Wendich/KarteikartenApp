@@ -195,13 +195,36 @@
     [/MACD/, 'MACD: vergleicht einen kurzen mit einem langen Schnitt. Über der Signallinie nimmt der Schwung nach oben zu.'], [/Spanne/, 'Spanne: der Abstand zwischen dem tiefsten und dem höchsten Kurs dieser Tage.'], [/Tage-Schnitt/, 'Schnitt: der Durchschnittskurs der letzten Tage.']];
   const worte = l => WORTE.filter(([w]) => l.some(t => w.test(t))).map(([, t]) => `<br><span class="muted">${t}</span>`).join('');
   /// Einmal gemessen am 29.12.2026, keine laufende Zahl: Einzelsätze an 24 Aktien, 8 Zeitpunkte über knapp vier Jahre, 192 Prüfungen, danach = zwei Monate, die weder beim Lernen noch bei der Prüfung vorkamen (Notiz in KI-LANDKARTE.md). Nach Änderungen an der Suche neu messen.
-  const HAERTE = { datum: '29.12.2026', gelernt: 2.8, zuletzt: 6.3, danach: -0.2, zufall: -0.3 };
-  const haertetest = () => `<div class="panel ks-haerte"><div class="panel-head"><h2>Härtetest: Bisher schlägt das hier Halten nicht</h2><span class="muted">Gemessen am ${HAERTE.datum}</span></div>
-      <div class="ks-haerte-zahlen"><div><b class="${farbe(HAERTE.danach)}">${besser(HAERTE.danach)}</b><span>als Halten waren die gefundenen Sätze in den zwei Monaten <b>danach</b></span></div>
-        <div><b class="${farbe(HAERTE.zufall)}">${besser(HAERTE.zufall)}</b><span>waren zufällig gewürfelte Sätze, der Unterschied ist Zufall</span></div>
-        <div><b class="muted">${besser(HAERTE.gelernt)}</b><span>sahen die gefundenen Sätze in den 10 Jahren davor aus</span></div>
-        <div><b class="muted">${besser(HAERTE.zuletzt)}</b><span>sahen sie in den zwei Monaten aus, nach denen mitgesucht wurde</span></div></div>
-      <p class="pg-text">Für den Test haben wir die Uhr achtmal zurückgestellt, nur in der Zeit davor gesucht und dann geschaut, was danach kam. Bei so vielen Versuchen passt immer ein Kaufsatz gut zu alten Kursen. Das ist wie auswendig gelernte Lösungen: In der nächsten Prüfung helfen sie nicht. <b>Ein Plus oben auf der Seite heißt deshalb nur: Das hat bisher gepasst.</b></p></div>`;
+  /// Der Server rechnet ihn laufend für die eigenen Werte. Auch der Assistent liest diese beiden Sätze.
+  const pp = x => `${nf(1, 1).format(Math.abs(x))} %`;
+  /// Ein Unterschied zählt erst, wenn er größer ist als die Unsicherheit (zwei Standardfehler).
+  function haerteUrteil(h) {
+    const z = h?.zahlen;
+    if (!z) return null;
+    if (h.pruefungen < 30) return { klar: 0, kurz: 'Noch zu wenige Prüfungen für ein Urteil', das: 'Das heißt: Warte, bis mehr gerechnet ist.' };
+    const klar = z.danach > z.unsicher ? 1 : z.danach < -z.unsicher ? -1 : 0, mehr = z.danach - z.zufall > z.mehr;
+    return {
+      klar, kurz: klar > 0 ? 'Bisher waren die Kaufsätze auch danach besser als Halten' : klar < 0 ? 'Bisher waren die Kaufsätze danach schlechter als Halten' : 'Bisher kein klarer Unterschied zu Halten',
+      das: klar > 0 ? (mehr ? 'Das heißt: Das Suchen hat bei deinen Aktien bisher geholfen. Sicher ist das für die nächsten Monate nicht.' : 'Das heißt: Gewürfelte Sätze waren aber ähnlich gut. Der Vorsprung kommt also nicht sicher vom Suchen.')
+        : klar < 0 ? 'Das heißt: Wer danach gehandelt hätte, stünde schlechter da als mit einfachem Halten.'
+          : `Das heißt: Der Abstand zu Halten ist kleiner als die Unsicherheit von ${pp(z.unsicher)}. Er kann reines Glück oder Pech sein.`,
+    };
+  }
+  window.kaufHaerte = haerteUrteil;
+  function haertetest(h) {
+    if (!h) return '';
+    const z = h.zahlen, u = haerteUrteil(h), kopf = (t, r) => `<div class="panel ks-haerte${u?.klar > 0 ? ' ks-haerte-gut' : ''}"><div class="panel-head"><h2>Härtetest: ${t}</h2><span class="muted">${r}</span></div>`;
+    const lauf = h.laeuft ? `Rechnet gerade ${esc(h.laeuft)}, ${nf(0).format(h.anteil * 100)} %` : st.pausiert && h.werte < h.soll ? 'Angehalten, solange die Suche pausiert' : h.ts ? `Zuletzt gerechnet ${wann(h.ts)}` : 'Beginnt gleich';
+    if (!z) return `${kopf('Wird gerade gerechnet', lauf)}<p class="pg-text">Der Server stellt für deine Aktien die Uhr zehnmal zurück, sucht nur in der Zeit davor und schaut dann, was danach kam. Die ersten Ergebnisse kommen in ein paar Minuten.</p></div>`;
+    return `${kopf(u.kurz, lauf)}
+      <div class="ks-haerte-zahlen"><div><b class="${farbe(z.danach)}">${besser(z.danach)}</b><span>als Halten waren die gefundenen Sätze in den zwei Monaten <b>danach</b>, Unsicherheit ± ${pp(z.unsicher)}</span></div>
+        <div><b class="${farbe(z.zufall)}">${besser(z.zufall)}</b><span>waren zufällig gewürfelte Sätze</span></div>
+        <div><b>${nf(0).format(z.besser)} von ${nf(0).format(h.pruefungen)}</b><span>Prüfungen waren danach besser als Halten</span></div>
+        <div><b class="muted">${besser(Math.min(z.gelernt, z.zuletzt))}</b><span>sahen dieselben Sätze vorher aus, in beiden Zeiten mindestens</span></div></div>
+      <p class="pg-text"><b>${u.das}</b></p>
+      <p class="hint">Gerechnet mit ${h.werte} von ${h.soll} deiner Werte und denselben Regeln wie die Suche, je Wert zehnmal um zwei Monate zurückgestellt. Jeder Wert wird einmal am Tag neu gerechnet, dabei ändern sich die Zahlen etwas. Der Test probiert je Profil bis zu ${nf(0).format(h.versuche)} Satzpaare, die Suche oben mehr.</p>
+      <details id="ksHaerteEinzel"${$('#ksHaerteEinzel')?.open ? ' open' : ''}><summary>Einzeln je Aktie</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Aktie</th><th class="r">Danach gegen Halten</th><th class="r">Gewürfelt</th><th class="r">Danach besser</th><th class="r">Gerechnet</th></tr></thead><tbody>${h.aktien.map(a => `<tr><td>${esc(a.name)}</td><td class="r ${farbe(a.danach)}">${besser(a.danach)}</td><td class="r ${farbe(a.zufall)}">${besser(a.zufall)}</td><td class="r">${a.besser} von ${a.punkte}</td><td class="r muted">${wann(a.ts)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Eine einzelne Aktie hat nur bis zu zehn Prüfungen. Das ist zu wenig für ein Urteil.</p></details></div>`;
+  }
   /// Bekannte Handelsregeln, unverändert auf diese Aktie angewendet
   function bekannte() {
     if (!st.bekannte?.length) return '';
@@ -357,7 +380,7 @@
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
     const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = haelt() ? '▶ Weitersuchen' : beendet() ? '▶ Nochmal suchen' : '⏸ Pausieren';
     $('#ksNull').hidden = !da || !kann('paketagent');
-    ladebalken(da); setzen('#ksHaerte', da ? haertetest() : '');
+    ladebalken(da); setzen('#ksHaerte', da ? haertetest(alles.haerte) : '');
     setzen('#ksChips', chips()); setzen('#ksBesitz', kreis());
     if (!$('#ksVbild .chart-tip:not(.hidden)')) { setzen('#ksVergleich', l.length > 1 ? vergleich() : ''); vergleichBild(); }
     if (!da) { for (const x of ['#ksSatz', '#ksVarianten', '#ksBekannt', '#ksProfile', '#ksLauf', '#ksAlle', '#ksEnde']) setzen(x, ''); return; }

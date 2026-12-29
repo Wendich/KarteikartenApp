@@ -25,7 +25,7 @@ public static class BoersenKnoepfe
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ✉ Nachrichten | Neben den Einstellungen: alle Nachrichten mit Datum, etwa wenn eine Suche, Live, ein Marathon oder ein Massentest fertig ist, dazu die kurzen Meldungen vom Bildschirmrand. Die Zahl zeigt neue. „Alle löschen“ leert die Liste.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
+        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
@@ -50,18 +50,18 @@ public static class BoersenKnoepfe
         Speichern {Einstellungen} | Übernimmt die Einstellungen.
         # Kaufsätze Bruteforce (kaufsuche)
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
-        Härtetest {Kaufsätze} | Zeigt, dass gefundene Sätze in den Monaten danach nicht besser waren als Halten oder gewürfelte Sätze (gemessen 29.12.2026). Agenten daraus deshalb besser nur vorschlagen lassen.
+        Härtetest {Kaufsätze} | Läuft auf dem Server mit: Für jeden deiner Werte wird die Uhr zehnmal um zwei Monate zurückgestellt, nur davor gesucht und dann geschaut, ob die Sätze danach besser waren als Halten und als gewürfelte. Jeder Wert einmal am Tag neu. Agenten daraus besser nur vorschlagen lassen.
         Nochmal suchen {Kaufsätze} | Erscheint, wenn die Suche fertig ist: Sie probiert für die ausgewählten Aktien weiter.
         In beiden Zeiten mindestens {Kaufsätze} | Die große Zahl: der kleinere Vorsprung gegen Halten aus den 10 Jahren und den letzten zwei Monaten. Genau danach wird gesucht, sie fällt nur mit neuen Kursen. Kein Beweis für später: Im Härtetest waren solche Kaufsätze in den zwei Monaten danach nicht besser als Halten.
-        Zurücksetzen {Kaufsätze} | Löscht probierte Pakete und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
+        Zurücksetzen {Kaufsätze} | Löscht probierte Satzpaare und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
         Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
         Bekannte Handelsregeln {Kaufsätze} | Zwölf Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend, Stochastik, Weinstein, Rückkehr über den Schnitt, Monatswechsel), unverändert an der Aktie gerechnet.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
-        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.
-        1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
-        Dieselben Sätze, leicht abgewandelt {Kaufsätze} | Jeder der sechs Sätze mit etwas anderen Zahlen. Bleibt das Ergebnis ähnlich, ist er verlässlicher.
-        Alle deine Werte {Kaufsätze} | Das beste Paket jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
+        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihrem Kauf- und ihrem Verkaufssatz. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.
+        1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Zeigt das Profil. Alle fünf rechnen gleichzeitig, „Mutig“ sucht doppelt so lange weiter, bevor es aufhört.
+        Dieselben Sätze, leicht abgewandelt {Kaufsätze} | Kaufsatz und Verkaufssatz mit etwas anderen Zahlen. Bleibt das Ergebnis ähnlich, ist er verlässlicher.
+        Alle deine Werte {Kaufsätze} | Der beste Kaufsatz jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
         # Depot (overview)

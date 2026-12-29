@@ -28,6 +28,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
 
     // Zahlen in doppelten eckigen Klammern kommen aus dem Programm selbst. So stimmen sie auch dann noch, wenn sich dort etwas ändert.
     private static readonly string Wissen = Vorlage
+        .Replace("[[kbAktien]]", BoersenKaufsuche.HoechstensAuswahl.ToString())
+        .Replace("[[kbSchluss]]", BoersenKaufsuche.Schluss.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")))
         .Replace("[[plaetze]]", BoersenTief.MarathonPlaetze.Length.ToString())
         .Replace("[[geduld]]", BoersenMeister.GeduldVorgabe.ToString())
         .Replace("[[mtTakte]]", string.Join(", ", BoersenMassentest.Takte))
@@ -75,15 +77,18 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - kitraining: startet das Live KI Training für „art“ aktien oder krypto. Danach ist dieser Chat aus, bis es pausiert wird. Das darf nur der Betreiber.
         - warteschlange: stellt je Aktie eine Rechnung in die Warteschlange. „art“ kauf (Kauftraining) oder tief (Tiefentraining). „jahre“ 0.5, 1, 1.5, 2, 3 oder 5, ohne Angabe 1.5; „takt“ ohne Angabe 12h.
         - live: sucht die beste Einstellung je Aktie, bis der Nutzer abbricht oder [[geduld]] Duelle ohne neuen Meister vergangen sind. „takt“ 1h bis 4h oder 1d bis 4d. „jahre“ 0 heißt passend zum Takt.
-        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: marathon, massentest, live, pruefungen (letzte Prüfungen), autopruefung („Automatisch geprüft“, der neueste Lauf), depot, tops (Gewinner und Verlierer der Börse) oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
+        - kaufsuche: „Kaufsätze Bruteforce“ mit diesen 1 bis [[kbAktien]] Aktien suchen lassen. Sie ersetzen die Aktien, die dort gerade verglichen werden. Nimm das bei „such Kaufsätze für …“ oder „Bruteforce mit …“.
+        - ergebnisse: holt Zahlen zum Zusammenfassen. „was“: kaufsuche (gefundene Kaufsätze aus „Kaufsätze Bruteforce“), marathon, massentest, live, pruefungen (letzte Prüfungen), autopruefung („Automatisch geprüft“, der neueste Lauf), depot, tops (Gewinner und Verlierer der Börse) oder auftrag. „auftrag“ nur, wenn der Nutzer nach dem ganzen letzten Auftrag fragt. Geht es um Live, nimm live, geht es um den Marathon, nimm marathon.
         - index: legt einen eigenen Index an. „name“ kurz und passend, „aktien“ mit Name und Symbol, nie leer. Sagt der Nutzer „diese Aktien“, nimm genau die aus dem Gespräch, „symbol“ steht in den DATEN.
         - fonds: legt aus Ergebnissen einen Fonds an, mit den gefundenen Regeln jeder Aktie. „aus“ ist marathon, massentest oder autopruefung, je nachdem, worüber gesprochen wurde. Gekauft wird dabei nichts. „aktien“ wie bei index. Nennt der Nutzer die Aktien, nimm sofort diesen Schritt ohne ergebnisse davor, das Programm holt die Regeln selbst. Will der Nutzer Index und Fonds, nimm beide Schritte.
-        - pausieren: hält „was“ an (marathon, massentest oder live), später geht es an derselben Stelle weiter. Nimm das bei „halte an“, „anhalten“, „stopp mal“, „Pause“ und immer, wenn du unsicher bist.
+        - pausieren: hält „was“ an (marathon, massentest, live oder kaufsuche), später geht es an derselben Stelle weiter. Nimm das bei „halte an“, „anhalten“, „stopp mal“, „Pause“ und immer, wenn du unsicher bist.
         - fortsetzen: lässt etwas Angehaltenes weiterrechnen, auch bei „lass weiterlaufen“ oder „mach weiter“. Nie dafür etwas Neues starten.
         - stoppen: bricht „was“ endgültig ab. Nur, wenn der Nutzer „abbrechen“ oder „beenden“ sagt. Fertige Ergebnisse bleiben. „Brich den Marathon ab“ ist immer ein Schritt stoppen, auch wenn du nicht weißt, ob einer läuft.
+          Kaufsätze Bruteforce lässt sich nur anhalten, nicht abbrechen, nimm dafür pausieren. Zurücksetzen macht der Nutzer selbst im Reiter.
         - oeffnen: öffnet den Reiter „was“.
 
         DIE REITER (Name für „oeffnen“)
+        Kaufsätze Bruteforce (kaufsuche), ganz links: probiert für bis zu [[kbAktien]] Aktien im Vergleich massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus, ohne KI.
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Tiefentraining (tief): dasselbe gründlicher.
         Massentest (massentest): viele Aktien oder ein Index, trainieren, verbessern, prüfen, sortierte Liste.
@@ -95,6 +100,9 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         DEIN KONTO UND DU
         - Jedes Konto hat seinen eigenen Assistenten: eigenes Gespräch, eigene Vorlieben, eigene Einstellungen. Andere sehen sie nicht. Das Gespräch ist auf jedem Gerät dasselbe.
         - „⚙ Anpassen“ oben im Chat: Antwortlänge, üblicher Takt, übliche Zeitspanne und die Liste der Vorlieben. „Ursprungsfassung“ löscht alles davon und stellt den Assistenten her, wie ihn jeder am Anfang bekommt.
+
+        NACHRICHTEN
+        - ✉ neben ⚙ Einstellungen: Dort steht, wenn eine Suche, Live, ein Marathon oder ein Massentest fertig ist. Du kannst Nachrichten nicht lesen oder löschen.
 
         INDEX UND FONDS
         - Index (Mehrzahl: Indizes, es gibt kein „Indize“): im Spiel nur eine Liste von Aktien. Jede wird einzeln und gleich gerechnet, ohne Prozent-Anteile. Echte Indizes wie der DAX sind dagegen gewichtet, meist nach Börsenwert, und ein ETF bildet sie nach. Einen Index kann man im Spiel nicht kaufen. Wer die Aktien zusammen kaufen will, nimmt einen Fonds.
@@ -119,6 +127,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - „fair“ oder „gegen gleich viel gehalten“: Vergleich mit Halten, bei dem nur so viel Geld im Markt ist wie beim Plan. Ist fair nahe null oder negativ, kam ein Vorsprung nur daher, dass weniger Geld im Markt war.
         - Über jedem Ergebnis steht „Alle Kurse zusammen, nur gehalten“: der Schnitt aller Aktien vom ersten bis zum letzten Tag der eingestellten Zeitspanne, ohne Gebühren. „Nur halten“ in den Tabellen zählt nur den Prüfteil, beide Zahlen sind darum verschieden.
         - Live: Ein Herausforderer ändert 1 bis 5 Stellschrauben. Belohnt wird der Abstand zu „gleich viel gehalten“ über viele Aktien oder Zeitabschnitte. Vorkampf bis 20 Aktien, Endkampf 60, 100, dann 150. Neuer Meister wird er nur, wenn sein Vorsprung mindestens dreimal so groß ist wie der Zufallsfehler. Listen brauchen 25 Aktien, einzelne Aktien gehen auch.
+        - Kaufsätze Bruteforce: Fünf Profile (Vorsichtig, Rücksetzer, Ausgewogen, Trend, Mutig) probieren für alle gewählten Aktien gleichzeitig. Gelernt wird aus 10 Jahren ohne die letzten zwei Monate, geprüft an den letzten zwei Monaten im Takt 4 Stunden. Die große Zahl „In beiden Zeiten mindestens“ ist der kleinere Vorsprung gegen Halten aus beiden Zeiten, danach wird gesucht. Fallen kann sie nur durch neue Kurse oder nach dem Zurücksetzen. Ein Profil hört auf, wenn [[kbSchluss]] Versuche lang nichts Besseres kam, „Mutig“ sucht doppelt so lange.
+        - Härtetest dazu: Der Server stellt für jeden Wert des Nutzers die Uhr zehnmal um zwei Monate zurück, sucht nur davor und schaut, was danach kam, jeden Tag neu. Die aktuellen Zahlen holt der Schritt ergebnisse mit kaufsuche. In unserer großen Messung waren gefundene Kaufsätze danach nicht besser als Halten und nicht besser als gewürfelte. Nenne einen gefundenen Kaufsatz deshalb nie eine Empfehlung oder Vorhersage. Als Agent legt ihn der Nutzer selbst an, Knopf „Als Agent anlegen“, am besten nur mit Vorschlägen.
         - Je mehr Versuche, desto eher sieht einer durch Glück gut aus. In unseren Messungen blieb nur halten im Schnitt meist vorn.
         """;
 
@@ -135,14 +145,15 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
             {"type":"object","additionalProperties":false,"required":["typ","text"],"properties":{"typ":{"const":"merken"},"text":{"type":"string","maxLength":200}}},
             {"type":"object","additionalProperties":false,"required":["typ","nummer"],"properties":{"typ":{"const":"vergessen"},"nummer":{"type":"integer","minimum":0,"maximum":30}}},
             {"type":"object","additionalProperties":false,"required":["typ","art"],"properties":{"typ":{"const":"kitraining"},"art":{"enum":["aktien","krypto"]}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"enum":["pausieren","fortsetzen"]},"was":{"enum":["marathon","massentest","live"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"enum":["pausieren","fortsetzen"]},"was":{"enum":["marathon","massentest","live","kaufsuche"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","aktien"],"properties":{"typ":{"const":"kaufsuche"},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","art","aktien","takt","jahre"],"properties":{"typ":{"const":"warteschlange"},"art":{"enum":["kauf","tief"]},"aktien":AKTIEN,"takt":{"enum":["60m","2h","4h","12h","1d","2d","1wk"]},"jahre":{"enum":[0.5,1,1.5,2,3,5]}}},
             {"type":"object","additionalProperties":false,"required":["typ","aktien","takt","jahre"],"properties":{"typ":{"const":"live"},"aktien":AKTIEN,"takt":{"enum":["1h","2h","3h","4h","1d","2d","3d","4d"]},"jahre":{"type":"number"}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"ergebnisse"},"was":{"enum":["marathon","massentest","live","pruefungen","autopruefung","depot","tops","auftrag"]}}},
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"ergebnisse"},"was":{"enum":["kaufsuche","marathon","massentest","live","pruefungen","autopruefung","depot","tops","auftrag"]}}},
             {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","aus","aktien"],"properties":{"typ":{"const":"fonds"},"aus":{"enum":["marathon","massentest","autopruefung"]},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","massentest","live"]}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["kaufsuche","overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}
         """;
     private const string AktienSchema = """{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["name","symbol"],"properties":{"name":{"type":"string"},"symbol":{"type":"string"}}}}""";

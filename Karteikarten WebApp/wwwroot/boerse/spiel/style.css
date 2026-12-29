@@ -805,6 +805,7 @@ tr.click:hover .dk-name { color: var(--accent); }
 @keyframes ks-glanz { to { transform: translateX(340%); } }
 @keyframes ks-puls { from { opacity: .65; } to { opacity: 1; } }
 .ks-haerte { border-color: var(--yellow); }
+.ks-haerte-gut { border-color: var(--green); }
 .ks-haerte-zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 28px; margin: 4px 0 14px; }
 .ks-haerte-zahlen > div { display: grid; gap: 4px; align-content: start; }
 .ks-haerte-zahlen > div > b { font-size: 24px; font-variant-numeric: tabular-nums; }

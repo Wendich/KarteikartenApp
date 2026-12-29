@@ -45,7 +45,7 @@ public sealed partial class BoersenSpiel
 /// höchstens 35 Fäden (Wunsch vom 29.12.2026: öfter aktualisieren, durchgehend rechnen). Nach jedem <see cref="Stueck"/> steht der neue Stand bereit.
 /// Gesucht wird der Reihe nach (<see cref="Lauf"/>): an jeder Stelle eines Pakets alle Abwandlungen, die beste bleibt, dann die nächste Stelle. Nebenher kommen reihum die Werte aus dem Depot.</para>
 /// </summary>
-public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenKaufsuche> logger) : BackgroundService
+public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenKaufsuche> logger) : BackgroundService
 {
     /// <summary>So viele Pakete probiert jedes Profil einer Aktie am Stück. Danach warten ihre fünf Fäden aufeinander, so bekommen alle gleich viel, und das Ergebnis geht auf die Seite.</summary>
     private const int Stueck = 4_000;
@@ -57,7 +57,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     private const double Spuerbar = 0.05;
     /// <summary>Nach so vielen Paketen fängt ein Profil bei einer Aktie ganz von vorn an, ohne die bisher besten als Vorlage.</summary>
     public const int JeSuche = 4_000_000;
-    private const int Pause = 10, HoechstensAktien = 60, HoechstensDepot = 30, HoechstensAuswahl = 6, MindestFenster = 40;
+    private const int Pause = 10, HoechstensAktien = 60, HoechstensDepot = 30, MindestFenster = 40;
+    public const int HoechstensAuswahl = 6;
     private const double Startgeld = 10000, NeueKurse = 1800, NeueKurseReihum = 3 * 3600, Tag = 86400;
 
     public sealed class Kandidat { public SuchPaket Paket { get; set; } = null!; public double Note { get; set; } }
@@ -176,6 +177,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         /// <summary>Setzt der Nutzer. Es wird nichts mehr probiert, Kurse und Ergebnisse bleiben aber frisch.</summary>
         public volatile bool Pausiert;
         public volatile object? Antwort;
+        /// <summary>Für den Härtetest: alle Werte, die gewählten zuerst. Legt der Rechenfaden ab, liest der Härtetest-Faden.</summary>
+        public volatile Tuple<(string Symbol, string Name)[], Func<double, double>>? HaerteAuftrag;
+        public ((string Symbol, string Name)[] Werte, Func<double, double> Gebuehr)? HaerteFuer => HaerteAuftrag is { } x ? (x.Item1, x.Item2) : null;
+        public volatile object? HaerteBild;
+        /// <summary>Nur der Härtetest-Faden</summary>
+        public HaerteStand? Haerte;
         public volatile (string Symbol, string Name)[]? Wunsch;
         /// <summary>Diese Aktie soll von vorn anfangen, „*“ = alle. Legt die Seite ab, führt der Rechenfaden aus.</summary>
         public volatile string? Nullen;
@@ -235,9 +242,11 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     protected override async Task ExecuteAsync(CancellationToken ende)
     {
         await Task.Yield();
+        var haerte = Task.CompletedTask;
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(10), ende);
+            haerte = HaerteSchleifeAsync(ende);
             while (true)
             {
                 var gerechnet = false;
@@ -249,6 +258,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         }
         catch (OperationCanceledException) { }
         foreach (var k in _konten.Values) Speichern(k);
+        await haerte;
     }
 
     private async Task<bool> RundeAsync(CancellationToken ende)
@@ -259,7 +269,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             // Konto gelöscht
             _konten.TryRemove(weg, out _);
             BoersenNachrichten.Entfernen(weg);
-            try { File.Delete(Datei(weg)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(Datei(weg)); File.Delete(HaerteDatei(weg)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         var gerechnet = false;
         foreach (var d in konten)
@@ -343,6 +353,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         foreach (var weg in k.A.Aktien.Where(x => !k.Werke.ContainsKey(x.Symbol)).OrderByDescending(x => x.Zuletzt).Skip(Math.Max(0, HoechstensAktien - k.Werke.Count)).ToArray()) k.A.Aktien.Remove(weg);
 
         var alle = gewaehlt.Where(x => !depot.Contains(x)).Concat(depot).ToArray();
+        k.HaerteAuftrag = new([.. gewaehlt.Concat(depot).Distinct().Select(x => (x.A.Symbol, x.A.Name))], d.Gebuehr);
         if (k.A.Pausiert != k.Pausiert) (k.A.Pausiert, k.GespeichertTs) = (k.Pausiert, 0);
         if (k.Nochmal)
         {
@@ -442,6 +453,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     private static object Antworten(Konto k, Werk[] gewaehlt, Werk[] alle) => new
     {
         bereit = true, pausiert = k.Pausiert, beendet = k.Beendet, schluss = Schluss, fertigZahl = alle.Count(x => x.Durch), werteZahl = alle.Length, jetzt = Jetzt, startgeld = Startgeld, tempo = k.Tempo, instanzen = SuchProfil.Liste.Length * Math.Max(1, gewaehlt.Count(x => x.A.Fertig == 0)), jeSuche = JeSuche, jeSeite = SuchProfil.JeSeite, hoechstens = HoechstensAuswahl,
+        haerte = k.HaerteBild,
         aktien = gewaehlt.Select(x => x.Bild ?? EineAktie(x)).ToArray(),
         uebersicht = alle.Select(x => x.Kurz ?? new { symbol = x.A.Symbol, name = x.A.Name, hinweis = x.Hinweis, fertig = x.A.Fertig }).ToArray(),
         andere = k.A.Aktien.Where(x => !k.Werke.ContainsKey(x.Symbol)).OrderByDescending(x => x.Zuletzt).Select(x => new { symbol = x.Symbol, name = x.Name }).ToArray(),

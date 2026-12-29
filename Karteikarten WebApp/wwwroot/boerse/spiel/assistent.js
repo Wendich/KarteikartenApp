@@ -132,7 +132,7 @@
   /// Kauf- und Tiefentraining, je Takt drei Versuche; „wechsel“ sind zwei Takte
   const marathonZahl = s => s.aktien.length * 2 * ALLE_VERSUCHE * (s.takt === 'wechsel' ? 2 : 1);
   const GRUNDSTOCK = l => (l?.grundstock > 0 ? `Im Marathon werden ${nf(0).format(l.grundstock)} % des Geldes gleich am Anfang gekauft und gehalten (Grundstock), nur der Rest wird gehandelt.` : '');
-  const WAS = { marathon: 'Marathon', live: 'Live', massentest: 'Massentest' };
+  const WAS = { marathon: 'Marathon', live: 'Live', massentest: 'Massentest', kaufsuche: 'Kaufsätze Bruteforce' };
   /// Alle geprüften Aktien eines Massentests, die größte Differenz zuerst. Ein Ergebnis je Aktie, darum ist es zugleich die Rangliste.
   const massenZeilen = l => l.werte.filter(w => Number.isFinite(w.ertrag) && Number.isFinite(w.halten)).sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten)).map(w => ({
     symbol: w.symbol, aktie: w.name, info: `${w.tief ? 'Tief' : 'Kauf'}, ${l.taktName}`, ertrag: w.ertrag, halten: w.halten, handel: w.handel,
@@ -220,6 +220,7 @@
     pausieren: {
       text: s => `${WAS[s.was]} anhalten`,
       async tun(s) {
+        if (s.was === 'kaufsuche') { const k = await api.get('/api/kaufsuche'); if (!k.bereit) throw new Error(k.hinweis); if (k.pausiert) return { text: 'war schon angehalten' }; await api.post('/api/kaufsuche/pause', { an: true }); return { text: 'angehalten, gefundene Sätze bleiben' }; }
         if (s.was === 'massentest') { const an = (await api.get('/api/massentest/stand')).laeuft; if (an) await api.post('/api/massentest/anhalten', {}); return { text: an ? 'angehalten' : 'es lief keiner' }; }
         const an = (await aktiveVon(s.was)).filter(l => !l.pausiert);
         for (const l of an) await api.post(`/api/${s.was}/pausieren`, { lauf: l.beginn });
@@ -229,6 +230,7 @@
     fortsetzen: {
       text: s => `${WAS[s.was]} fortsetzen`,
       async tun(s) {
+        if (s.was === 'kaufsuche') { const k = await api.get('/api/kaufsuche'); if (!k.bereit) throw new Error(k.hinweis); if (!k.pausiert && !k.beendet) return { text: 'läuft schon' }; await api.post('/api/kaufsuche/pause', { an: false }); return { text: 'sucht weiter' }; }
         if (s.was === 'massentest') { const l = (await api.get('/api/massentest/stand')).lauf; if (!l) throw new Error('Es gibt keinen Massentest.'); if (l.aktiv) return { text: 'läuft schon' }; await api.post('/api/massentest/weiter', { beginn: l.beginn }); return { text: 'läuft weiter' }; }
         const an = (await aktiveVon(s.was)).filter(l => l.pausiert);
         for (const l of an) await api.post(`/api/${s.was}/fortsetzen`, { lauf: l.beginn });
@@ -359,9 +361,19 @@
         return { text: 'gestartet, läuft bis du es abbrichst' };
       },
     },
+    /// Ersetzt die Auswahl. Was für andere Aktien gefunden wurde, bleibt auf dem Server gespeichert.
+    kaufsuche: {
+      text: s => `Kaufsätze Bruteforce: Kaufsätze suchen für ${namen(s)}`,
+      rechnungen: () => 'ersetzt die Aktien im Vergleich, Gefundenes bleibt gespeichert. Sucht, bis nichts Besseres mehr kommt',
+      async tun(s) {
+        await api.post('/api/kaufsuche/aktie', { aktien: s.aktien.map(a => ({ symbol: a.symbol, name: a.name })) });
+        if ((await api.get('/api/kaufsuche')).pausiert) await api.post('/api/kaufsuche/pause', { an: false });
+        return { text: 'gestartet, hört von selbst auf und schickt dann eine Nachricht' };
+      },
+    },
     ergebnisse: {
       sofort: true,
-      text: s => `Ergebnisse holen: ${{ marathon: 'letzter Marathon', massentest: 'letzter Massentest', tops: 'Gewinner und Verlierer', live: 'letzter Live-Lauf', pruefungen: 'letzte Prüfungen', depot: 'Depot', auftrag: 'letzter Auftrag' }[s.was]}`,
+      text: s => `Ergebnisse holen: ${{ marathon: 'letzter Marathon', massentest: 'letzter Massentest', kaufsuche: 'Kaufsätze Bruteforce', autopruefung: 'Automatisch geprüft', tops: 'Gewinner und Verlierer', live: 'letzter Live-Lauf', pruefungen: 'letzte Prüfungen', depot: 'Depot', auftrag: 'letzter Auftrag' }[s.was]}`,
       async tun(s) {
         if (s.was === 'marathon') {
           const m = await letzterMarathon();
@@ -372,6 +384,19 @@
         if (s.was === 'massentest') {
           const l = (await api.get('/api/massentest/stand')).lauf;
           return l ? { text: 'geholt', zeilen: massenZeilen(l), notiz: massenNotiz(l) } : { text: 'Es gab noch keinen Massentest' };
+        }
+        if (s.was === 'kaufsuche') {
+          const k = await api.get('/api/kaufsuche');
+          if (!k.bereit) return { text: k.hinweis };
+          const gegen = x => `${nf(1, 1).format(Math.abs(x))} % ${x < 0 ? 'schlechter' : 'besser'}`, saetze = l => l.map(x => x.text).join(' und '), hart = window.kaufHaerte(k.haerte);
+          return {
+            text: 'geholt', texte: k.aktien.map(a => {
+              const p = a.bereit && a.profile[a.sieger]?.paket;
+              if (!p) return `${a.name}: ${a.bereit ? 'noch kein Kaufsatz gefunden' : a.hinweis}`;
+              return `${a.name}: in beiden Zeiten mindestens ${gegen(p.wert)} als Halten (10 Jahre davor ${gegen(p.lernen.fair)}, letzte zwei Monate ${gegen(p.pruefen.fair)}). Kaufen, wenn ${saetze(p.kauf)}. Alles verkaufen, wenn ${saetze(p.verkauf)}. Profil ${a.profile[a.sieger].name}, ${a.fertig ? 'fertig gesucht' : k.pausiert ? 'angehalten' : 'sucht noch'}.`;
+            }),
+            notiz: `Danach wurde gesucht, es ist keine Vorhersage. ${hart ? `Härtetest an ${k.haerte.werte} eigenen Werten mit ${k.haerte.pruefungen} Prüfungen: In den zwei Monaten danach waren die Kaufsätze im Schnitt ${gegen(k.haerte.zahlen.danach)} als Halten, gewürfelte ${gegen(k.haerte.zahlen.zufall)}. ${hart.kurz}. ${hart.das}` : 'Der Härtetest rechnet noch.'}`,
+          };
         }
         if (s.was === 'tops') {
           const t = await api.get('/api/tops'), z = x => `${x.name} (${x.index}): 3 Tage ${gewinn(x.drei)}, heute ${gewinn(x.tag)}`;
@@ -489,7 +514,7 @@
         chat = lesen(CHAT, []);
         sagen({ rolle: 'auftrag', schritte: p.schritte.map(s => ({ ...s, ergebnis: (s.rang || s.ergebnis)?.slice(0, 60).map(({ f, ...x }) => x), rang: undefined })), daten });
         schreiben(PLAN, null);
-        if (p.schritte.some(s => s.typ !== 'oeffnen' && s.typ !== 'stoppen' && s.typ !== 'live')) await fragen_();
+        if (p.schritte.some(s => s.typ !== 'oeffnen' && s.typ !== 'stoppen' && s.typ !== 'live' && s.typ !== 'kaufsuche')) await fragen_();
       } finally { rechnetHier = false; gerade = null; zeichnen(); }
     });
   }
@@ -551,7 +576,7 @@
   }
 
   /* ───────── Anzeige ───────── */
-  const BEISPIELE = ['Wie steht Rheinmetall gerade?', 'Mach einen Massentest mit dem DAX', 'Merk dir: Ich rechne am liebsten im Takt 4 Stunden','Probiere adidas, Rheinmetall und Volkswagen im Marathon und prüfe sie danach auf 30 Tage im Takt 2 und 4 Stunden', 'Wie lief der letzte Marathon?', 'Was kannst du alles?'];
+  const BEISPIELE = ['Wie steht Rheinmetall gerade?', 'Mach einen Massentest mit dem DAX', 'Merk dir: Ich rechne am liebsten im Takt 4 Stunden','Probiere adidas, Rheinmetall und Volkswagen im Marathon und prüfe sie danach auf 30 Tage im Takt 2 und 4 Stunden', 'Wie lief der letzte Marathon?', 'Welche Kaufsätze hat Bruteforce gefunden?', 'Was kannst du alles?'];
   const fett = t => esc(t).split(/```\w*\n?/).map((x, i) => (i % 2 ? `<pre>${x}</pre>` : x.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'))).join('');
   const STAND = { fertig: '✓', fehler: '✗', laeuft: '…' };
   const liste = (schritte, lauf) => `<ol class="asi-schritte">${schritte.map(s => `<li><b>${esc(SCHRITTE[s.typ].text(s))}</b>${s.aktien ? `<br><small>${s.aktien.map(a => `${esc(a.name)} <span class="muted">${esc(a.symbol)}</span>`).join(', ')}</small>` : ''}
