@@ -51,7 +51,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     /// <summary>Eine Runde besteht aus Stücken: Nur dazwischen wird abgebrochen, so bleibt der Anteil auch beim Wechsel der Aktie gleich.</summary>
     private const int Stueck = 8_000;
     /// <summary>Nach so vielen Paketen fängt ein Profil bei einer Aktie ganz von vorn an, ohne die bisher besten als Vorlage.</summary>
-    public const int JeSuche = 400_000;
+    public const int JeSuche = 2_000_000;
     private const int Pause = 10, HoechstensAktien = 60, HoechstensDepot = 30, HoechstensAuswahl = 6, MindestFenster = 40;
     private const double Startgeld = 10000, NeueKurse = 1800, NeueKurseReihum = 3 * 3600, Tag = 86400;
 
@@ -69,8 +69,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         [System.Text.Json.Serialization.JsonIgnore] public Lauf? Lauf;
     }
     /// <summary>
-    /// Ein Durchgang der systematischen Suche. Er beginnt mit dem besten von einigen gewürfelten Paketen oder einem Sprung vom bisher besten und geht dann die acht
-    /// Stellen reihum durch. Hat eine ganze Runde nichts mehr verbessert, ist er fertig: Mit einer einzelnen Änderung geht es dort nicht besser.
+    /// Ein Durchgang der systematischen Suche. Er beginnt mit dem besten von einigen gewürfelten Paketen oder einem Sprung vom bisher besten und geht dann den
+    /// <see cref="SuchProfil.Ablauf"/> reihum durch: grob, fein, dann Paare. Hat eine ganze Runde nichts mehr verbessert, ist er fertig.
     /// </summary>
     public sealed class Lauf
     {
@@ -78,7 +78,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         public double Note = double.MinValue;
         /// <summary>So viele Pakete werden noch gewürfelt, bevor es der Reihe nach geht.</summary>
         public int Wuerfeln;
-        public int Stelle, Pos, OhneErfolg;
+        /// <summary>Nummer im Ablauf, Platz in der Reihe, Schritte seit der letzten Verbesserung</summary>
+        public int Schritt, Pos, OhneErfolg;
         public List<SuchPaket>? Reihe;
         public Kandidat? Beste;
         public double? ZuletztNote;
@@ -350,7 +351,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
             {
                 nr = p.Nr, anteil = p.InSuche / (double)JeSuche, bester = p.ImLauf?.Note,
                 dran = p.Lauf is { Basis: { } b, Reihe: { Count: > 0 } r } l && Math.Clamp(l.Pos - 1, 0, r.Count - 1) is var i
-                    ? new { stelle = l.Stelle, nr = i + 1, von = r.Count, statt = SuchMarkt.Text(b, l.Stelle), text = SuchMarkt.Text(r[i], l.Stelle), note = l.Pos > 0 ? l.ZuletztNote : null, basis = l.Note > double.MinValue ? l.Note : (double?)null } : null,
+                    && SuchProfil.Ablauf[l.Schritt] is var ab
+                    ? new { stelle = ab.Stelle, fein = ab.Fein, nr = i + 1, von = r.Count, statt = SuchMarkt.Text(b, ab.Stelle, r[i]), text = SuchMarkt.Text(r[i], ab.Stelle, b), note = l.Pos > 0 ? l.ZuletztNote : null, basis = l.Note > double.MinValue ? l.Note : (double?)null } : null,
                 schritte = p.Lauf?.Schritte.TakeLast(8).Reverse().ToArray() ?? [],
             }).ToArray(),
         };
@@ -442,8 +444,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (starten) paket = l.Wuerfeln > 0 || l.Basis is null ? p.Wuerfeln(zufall) : l.Basis;
         else
         {
-            l.Reihe ??= p.Reihe(l.Basis!, l.Stelle);
-            while (l.Pos >= l.Reihe.Count) l.Reihe = p.Reihe(l.Basis!, l.Stelle = (l.Stelle + 1) % SuchProfil.Stellen);
+            l.Reihe ??= p.Reihe(l.Basis!, l.Schritt);
+            while (l.Pos >= l.Reihe.Count) l.Reihe = p.Reihe(l.Basis!, l.Schritt = (l.Schritt + 1) % SuchProfil.Ablauf.Length);
             paket = l.Reihe[l.Pos++];
         }
         st.Versuche++; st.InSuche++;
@@ -460,7 +462,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (starten)
         {
             if (l.Wuerfeln > 0) l.Wuerfeln--;
-            else if (l.Basis is not null) l.Reihe = p.Reihe(l.Basis, l.Stelle);
+            else if (l.Basis is not null) l.Reihe = p.Reihe(l.Basis, l.Schritt);
         }
         else if (l.Pos >= l.Reihe!.Count) StelleFertig(st, l, p, zufall);
         return neuer;
@@ -472,17 +474,18 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
     {
         if (l.Beste is { } v)
         {
-            l.Schritte.Add(new(l.Stelle, SuchMarkt.Text(l.Basis!, l.Stelle), SuchMarkt.Text(v.Paket, l.Stelle), l.Note > double.MinValue ? l.Note : null, v.Note));
+            var stelle = SuchProfil.Ablauf[l.Schritt].Stelle;
+            l.Schritte.Add(new(stelle, SuchMarkt.Text(l.Basis!, stelle, v.Paket), SuchMarkt.Text(v.Paket, stelle, l.Basis!), l.Note > double.MinValue ? l.Note : null, v.Note));
             (l.Basis, l.Note, l.Beste, l.OhneErfolg) = (v.Paket, v.Note, null, 0);
         }
-        else if (++l.OhneErfolg >= SuchProfil.Stellen)
+        else if (++l.OhneErfolg >= SuchProfil.Ablauf.Length)
         {
             // Abwechselnd ganz neu und mit einem Sprung vom besten Paket dieser Suche aus
             st.Lauf = st.ImLauf is { } i && zufall.Next(4) > 0 ? new Lauf { Basis = p.Springen(i.Paket, zufall) } : new Lauf { Wuerfeln = Proben };
             return;
         }
-        (l.Stelle, l.Pos) = ((l.Stelle + 1) % SuchProfil.Stellen, 0);
-        l.Reihe = p.Reihe(l.Basis!, l.Stelle);
+        (l.Schritt, l.Pos) = ((l.Schritt + 1) % SuchProfil.Ablauf.Length, 0);
+        l.Reihe = p.Reihe(l.Basis!, l.Schritt);
     }
 
     private static void Auswerten(Werk w, SuchMarkt m, Func<double, double> gebuehr)
@@ -513,12 +516,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
                 pe *= 100;
                 // Auch hier der Anteil aus der Lernzeit, sonst wäre der Vergleich wieder schief (siehe oben)
                 var (lernFair, fair) = (e - im * h, pe - im * pruefHalten);
-                var verkaufen = plan.Raus[letzte];
-                var jetzt = verkaufen ? "verkaufen" : plan.Rein[letzte] == letzte ? "kaufen" : "";
-                object[] Saetze(SuchBedingung[] l, int ab) => [.. l.Select((x, j) => new { text = SuchMarkt.Text(x), jetzt = m.Trifft(x) is { } t && t[letzte], gelernt = gelernt[ab + j], geprueft = geprueft[ab + j] })];
+                var verkaufen = SuchMarkt.Bit(plan.Raus[b.Paket.VerkaufAb], letzte);
+                var jetzt = verkaufen ? "verkaufen" : SuchMarkt.Bit(plan.Rein, letzte) ? "kaufen" : "";
+                object[] Saetze(SuchBedingung[] l, int ab) => [.. l.Select((x, j) => new { text = SuchMarkt.Text(x), jetzt = m.Trifft(x) is { } t && SuchMarkt.Bit(t, letzte), gelernt = gelernt[ab + j], geprueft = geprueft[ab + j] })];
                 paket = new
                 {
-                    note = b.Note, jetzt, betrag = SuchMarkt.Betrag(b.Paket), kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchProfil.JeSeite),
+                    note = b.Note, jetzt, betrag = SuchMarkt.Betrag(b.Paket), kaufAb = b.Paket.KaufAb, verkaufAb = b.Paket.VerkaufAb, kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchProfil.JeSeite),
                     lernen = new { ertrag = e, halten = h, fair = lernFair, imMarkt = im * 100 }, pruefen = new { ertrag = pe, halten = pruefHalten, fair, imMarkt = pim * 100, handel = buch },
                 };
                 if (lernFair > bestes)

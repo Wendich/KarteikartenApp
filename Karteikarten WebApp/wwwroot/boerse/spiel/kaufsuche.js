@@ -76,6 +76,7 @@
   const signal = j => (j ? `<span class="ks-signal ${j === 'kaufen' ? 'pos' : 'neg'}">Jetzt: ${j}</span>` : '<span class="muted">Jetzt: nichts tun</span>');
   const anzahl = (n, e, m) => `${n} ${n === 1 ? e : m}`;
   const saetze = (l, zahlen) => `<ol class="ks-saetze">${l.map(x => `<li>${esc(x.text)}${x.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}${zahlen ? `<small class="muted">${x.geprueft ? `${x.geprueft}-mal in den letzten zwei Monaten` : 'in den letzten zwei Monaten nicht gebraucht'}</small>` : ''}</li>`).join('')}</ol>`;
+  const REGEL = ['', 'einer davon zutrifft', 'zwei davon zutreffen', 'alle drei zutreffen'];
   function vergleich() {
     const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).pruefen.fair > siegerPaket(x).pruefen.fair ? y : x)) : null;
     const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td data-fokus="${esc(a.symbol)}" class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
@@ -84,8 +85,8 @@
       <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="ks-name" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}" aria-pressed="${a.symbol === fokus}"><b><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</b><span>${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</span><span class="ks-zeigen">${a.symbol === fokus ? 'Einzelheiten stehen unten' : 'Einzelheiten zeigen'}</span></button></th>`).join('')}</tr></thead><tbody>
         ${reihe('Ertrag', (q, a) => `<b class="ks-gross ${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
         ${reihe('Gegen Halten', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
-        ${reihe('Kaufen, wenn', q => saetze(q.kauf))}
-        ${reihe('Verkaufen, wenn', q => saetze(q.verkauf))}
+        ${reihe('Kaufen, wenn', q => `<div class="ks-regel">${REGEL[q.kaufAb]}:</div>${saetze(q.kauf)}`)}
+        ${reihe('Verkaufen, wenn', q => `<div class="ks-regel">${REGEL[q.verkaufAb]}:</div>${saetze(q.verkauf)}`)}
         ${reihe('Gerade', q => signal(q.jetzt), true)}</tbody></table></div>
       <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt.</p></div>`;
   }
@@ -119,8 +120,8 @@
     const l = s.lernen, q = s.pruefen, zeile = (n, a, b, hilfe, f = p1) => `<tr><td title="${esc(hilfe)}">${n}</td><td class="r">${f(a)}</td><td class="r"><b>${f(b)}</b></td></tr>`;
     const bunt = x => `<span class="${farbe(x)}">${p1(x)}</span>`;
     return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: ${nummer() === st.sieger ? 'die besten sechs Sätze' : `die sechs Sätze von „${esc(p.name)}“`}</h2>${signal(s.jetzt)}</div>
-      <div class="ks-sechs"><div><h3>Kaufen, wenn …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn …</h3>${saetze(s.verkauf, true)}</div></div>
-      <p class="pg-text">Einer der Sätze genügt. ${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.</p>
+      <div class="ks-sechs"><div><h3>Kaufen, wenn ${REGEL[s.kaufAb]} …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn ${REGEL[s.verkaufAb]} …</h3>${saetze(s.verkauf, true)}</div></div>
+      <p class="pg-text">${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.</p>
       <div class="chart pg-bild" id="ksBild"></div>
       <p class="hint"><span class="ks-dreieck" style="color:${FARBE[1]}">▲</span> Kauf <span class="ks-dreieck" style="color:${FARBE[2]}">▼</span> Verkauf. Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}.</p>
       <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">Gelernt<div class="sub">Schnitt aus ${nf(0).format(st.zeitraeume)} Zeiträumen</div></th><th class="r">Geprüft<div class="sub">letzte zwei Monate</div></th></tr></thead><tbody>
@@ -149,7 +150,7 @@
     svg.onpointermove = svg.onpointerdown = ev => {
       const r = svg.getBoundingClientRect(), t = a + ((ev.clientX - r.left) * B / r.width - 8) / (B - rechts - 8) * (e - a);
       const p = k.reduce((x, y) => (Math.abs(y[0] - t) < Math.abs(x[0] - t) ? y : x)), x = X(p[0]) * r.width / B, da = handel.filter(c => Math.abs(X(c.ts) - X(p[0])) < 8);
-      tip.innerHTML = `${dt(p[0])}<br><b>${px(p[1])}</b> <span class="${cls(p[1] - k[0][1])}">${pct((p[1] / k[0][1] - 1) * 100)}</span>${da.map(c => `<br><b>${c.kauf ? 'Kauf' : 'Verkauf'}</b> für ${eur(c.betrag)} zu ${px(c.kurs)}<br>weil ${esc((c.kauf ? s.kauf : s.verkauf)[c.satz].text)}`).join('')}`;
+      tip.innerHTML = `${dt(p[0])}<br><b>${px(p[1])}</b> <span class="${cls(p[1] - k[0][1])}">${pct((p[1] / k[0][1] - 1) * 100)}</span>${da.map(c => `<br><b>${c.kauf ? 'Kauf' : 'Verkauf'}</b> für ${eur(c.betrag)} zu ${px(c.kurs)}<br>weil ${c.saetze.map(i => esc((c.kauf ? s.kauf : s.verkauf)[i].text)).join(' und ')}`).join('')}`;
       cx.setAttribute('x1', X(p[0])); cx.setAttribute('x2', X(p[0])); cx.setAttribute('visibility', 'visible'); tip.classList.remove('hidden');
       tip.style.left = `${x > r.width / 2 ? Math.max(0, x - tip.offsetWidth - 12) : x + 12}px`; tip.style.top = '4px';
     };
@@ -170,21 +171,21 @@
     const l = st.laufend[nummer()], p = profilJetzt(), rest = Math.max(1, Math.round((1 - l.anteil) * st.sucheDauer / 60)), art = p.vorsicht ? ' als Halten, im schlechtesten Viertel' : ' als Halten';
     const erg = x => (zahl(x) ? `<b class="${farbe(x)}">${besser(x)}</b>${art}` : '<span class="muted">verworfen: kauft zu selten, oder ein Satz wird nie gebraucht</span>'), d = l.dran;
     return `<div class="panel"><div class="panel-head"><h2>${ruht() ? `Pausiert: „${esc(p.name)}“` : `Das probiert „${esc(p.name)}“ gerade`}</h2><span class="muted">${st.sucheDauer && !ruht() ? `Frischer Anfang in etwa ${rest} Min` : ''}</span></div>
-      <p class="pg-text">Die Suche geht der Reihe nach vor: Sie nimmt sich einen Satz vor, probiert alle Abwandlungen davon, behält die beste und geht zum nächsten. Wird es nicht mehr besser, beginnt sie an einer anderen Stelle neu.</p>
+      <p class="pg-text">Die Suche geht der Reihe nach vor: Sie nimmt sich einen Satz vor, probiert erst grobe, dann feine Abwandlungen, behält die beste und geht zum nächsten. Danach ändert sie je zwei Sätze zugleich. Wird es nicht mehr besser, beginnt sie an einer anderen Stelle neu.</p>
       <div class="ks-balken" role="img" aria-label="${nf(0).format(l.anteil * 100)} % dieser Suche"><i style="width:${(l.anteil * 100).toFixed(1)}%"></i></div>
       <dl class="ks-lauf">
-        ${d ? `<div><dt>Gerade dran</dt><dd><b>${STELLE[d.stelle]}</b>, Abwandlung ${d.nr} von ${d.von}: ${esc(d.text)}<br>${erg(d.note)}${zahl(d.basis) ? `. Bisher steht dort: ${esc(d.statt)}, ${erg(d.basis)}` : ''}</dd></div>` : ''}
+        ${d ? `<div><dt>Gerade dran</dt><dd><b>${STELLE[d.stelle]}</b>${d.fein ? ' in feinen Schritten' : ''}, Abwandlung ${d.nr} von ${d.von}: ${esc(d.text)}<br>${erg(d.note)}${zahl(d.basis) ? `. Bisher steht dort: ${esc(d.statt)}, ${erg(d.basis)}` : ''}</dd></div>` : ''}
         ${zahl(l.bester) ? `<div><dt>Bestes dieser Suche</dt><dd>${erg(l.bester)}</dd></div>` : ''}
         ${p.paket ? `<div><dt>Bestes von allen</dt><dd>${erg(p.paket.note)}, gefunden ${wann(p.seit)}</dd></div>` : ''}
       </dl>
       ${l.schritte.length ? `<h3>Letzte Verbesserungen in diesem Durchgang</h3><div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Stelle</th><th>Vorher</th><th>Jetzt</th><th class="r">Beim Lernen</th></tr></thead><tbody>${l.schritte.map(x => `<tr><td>${STELLE[x.stelle]}</td><td class="muted">${esc(x.vorher)}</td><td>${esc(x.nachher)}</td><td class="r">${zahl(x.noteVorher) ? `${p1(x.noteVorher)} → ` : ''}<b class="${farbe(x.note)}">${p1(x.note)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   }
-  const STELLE = ['Kaufsatz 1', 'Kaufsatz 2', 'Kaufsatz 3', 'Verkaufssatz 1', 'Verkaufssatz 2', 'Verkaufssatz 3', 'Betrag je Kauf', 'Pause'];
+  const STELLE = ['Kaufsatz 1', 'Kaufsatz 2', 'Kaufsatz 3', 'Verkaufssatz 1', 'Verkaufssatz 2', 'Verkaufssatz 3', 'Betrag je Kauf', 'Pause', 'Kaufregel', 'Verkaufsregel', 'Zwei Sätze zugleich'];
   /// Jeder Satz des besten Pakets und darunter dieselben Sätze eine Stufe daneben. Die übrigen fünf bleiben jeweils gleich.
   function varianten() {
     if (!st.varianten?.length || nummer() !== st.sieger) return '';
     return `<div class="panel"><div class="panel-head"><h2>Dieselben Sätze, leicht abgewandelt</h2><span class="muted">Immer nur ein Satz geändert, die anderen fünf bleiben</span></div>
-      <p class="pg-text">Fett steht der gefundene Satz, darunter dieselbe Regel eine Stufe daneben. <b>Bleiben die Ergebnisse ähnlich, ist der Satz verlässlicher.</b> Bricht eines ein, war die genaue Zahl wohl nur Glück.</p>
+      <p class="pg-text">Fett steht der gefundene Satz, darunter dieselbe Regel mit etwas anderen Zahlen. <b>Bleiben die Ergebnisse ähnlich, ist der Satz verlässlicher.</b> Bricht eines ein, war die genaue Zahl wohl nur Glück.</p>
       <div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Satz</th><th></th><th class="r">Gelernt: gegen Halten</th><th class="r">Geprüft: gegen Halten</th></tr></thead><tbody>${st.varianten.map(v => v.zeilen.map((x, i) => `<tr class="${i ? 'ks-neben' : 'ks-kern'}"><td>${i ? '' : STELLE[v.stelle]}</td><td>${esc(x.text)}</td><td class="r ${farbe(x.gelernt)}">${besser(x.gelernt)}</td><td class="r ${farbe(x.fair)}">${besser(x.fair)}</td></tr>`).join('')).join('')}</tbody></table></div></div>`;
   }
 

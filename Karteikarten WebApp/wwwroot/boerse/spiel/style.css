@@ -772,6 +772,7 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-umbruch .ks-neben td { padding-top: 5px; padding-bottom: 5px; }
 .ks-umbruch .ks-neben td:nth-child(2) { padding-left: 28px; }
 .ks-gross { font-size: 19px; }
+.ks-regel { margin-bottom: 6px; font-weight: 600; }
 .ks-saetze { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
 .ks-saetze small { display: block; }
 .ks-sechs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-bottom: 14px; font-size: 16px; }

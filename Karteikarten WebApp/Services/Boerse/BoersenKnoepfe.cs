@@ -53,7 +53,7 @@ public static class BoersenKnoepfe
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
         Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.
         1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
-        Dieselben Sätze, leicht abgewandelt {Kaufsätze} | Jeder der sechs Sätze eine Stufe daneben. Bleibt das Ergebnis ähnlich, ist er verlässlicher.
+        Dieselben Sätze, leicht abgewandelt {Kaufsätze} | Jeder der sechs Sätze mit etwas anderen Zahlen. Bleibt das Ergebnis ähnlich, ist er verlässlicher.
         Alle deine Werte {Kaufsätze} | Das beste Paket jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
