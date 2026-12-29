@@ -381,7 +381,11 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             lock (_schloss)
             {
                 // Beim Herunterfahren bleibt er „aktiv“ und macht danach weiter.
-                if (!stopp.IsCancellationRequested) (l.Aktiv, l.Ende) = (false, Jetzt);
+                if (!stopp.IsCancellationRequested)
+                {
+                    if (l.Aktiv) BoersenNachrichten.Senden(l.Nutzer, $"Massentest ist fertig: {l.Titel}", "Die Ergebnisse stehen im Reiter Massentest.", "ok", "massentest");
+                    (l.Aktiv, l.Ende) = (false, Jetzt);
+                }
                 if (_aktiv == l) _aktiv = null;
                 Sichern(l);
             }

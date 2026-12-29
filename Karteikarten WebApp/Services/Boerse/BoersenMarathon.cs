@@ -552,7 +552,11 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
         {
             _stopps.Remove(lauf);
             // Beim Herunterfahren und bei „Pause“ bleibt er „aktiv“ stehen und macht später weiter; „Abbrechen“ hat das schon eingetragen.
-            if (!stopp.IsCancellationRequested) lauf.Aktiv = false;
+            if (!stopp.IsCancellationRequested)
+            {
+                if (lauf.Aktiv) BoersenNachrichten.Senden(lauf.Nutzer, $"Marathon ist fertig: {lauf.ListenName}", "Die Ergebnisse stehen im Reiter Marathon.", "ok", "marathon");
+                lauf.Aktiv = false;
+            }
             Aufruecken();
             Sichern();
             if (Rechnet(lauf)) Wecken();   // schon wieder fortgesetzt, während die Pause noch lief

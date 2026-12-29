@@ -1054,6 +1054,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                         if (l.Geduld > 0 && l.OhneTitel >= l.Geduld * teile.Length * arten.Length)
                         {
                             (l.Aktiv, l.Ende, l.Hinweis) = (false, Jetzt, $"Von selbst fertig: Nach {l.OhneTitel} Duellen gab es keinen neuen Meister. Mehr Rechnen ändert daran kaum noch etwas.");
+                            BoersenNachrichten.Senden(l.Nutzer, $"Live ist fertig: {l.ListenName}", $"Nach {l.OhneTitel} Duellen gab es keinen neuen Meister. Live hat von selbst aufgehört.", "ok", "live");
                             _ = Task.Run(() => { lock (_schloss) _stopps.GetValueOrDefault(l)?.Cancel(); }, CancellationToken.None);
                         }
                     }

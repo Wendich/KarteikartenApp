@@ -9,55 +9,68 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// höchsten Stand seit dem Kauf) und „dauer“ (Tage seit dem ersten Kauf) gibt es nur beim Verkaufen.</summary>
 public sealed record SuchBedingung(string Art, double Zahl, int Tage);
 
-/// <summary>Ein Versuch der Dauersuche: drei Kaufsätze und drei Verkaufssätze. <c>KaufAb</c> sagt, wie die Kaufsätze zusammenhängen, <c>VerkaufAb</c> dasselbe für die
-/// Verkaufssätze (Werte siehe <see cref="SuchMarkt.Gilt"/>); verkauft wird immer alles, Verkaufen geht vor.
+/// <summary>Ein Versuch der Dauersuche: <b>ein Kaufsatz und ein Verkaufssatz</b>, beide für sich allein geprüft (Wunsch vom 29.12.2026, abends; davor je drei gemeinsam). Bis zu drei je Seite rechnet
+/// <see cref="SuchMarkt"/> weiterhin: für die bekannten Handelsregeln und für Agenten von früher. Dann sagt <c>KaufAb</c>, wie die Kaufsätze zusammenhängen, <c>VerkaufAb</c> dasselbe für die
+/// Verkaufssätze (Werte siehe <see cref="SuchMarkt.Gilt"/>). Verkauft wird immer alles, Verkaufen geht vor.
 /// Hat nichts mit den Kaufsätzen des Trainings zu tun (BoersenKaufSatz).</summary>
 public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, double Teil, double Pause, int KaufAb = 1, int VerkaufAb = 1);
 
 /// <summary>
 /// Ein Profil der Dauersuche: welche Kaufsätze es mischen darf, wie viel es je Kauf ausgibt und wonach es das beste Paket aussucht. Verkaufen dürfen alle gleich.
-/// <para><b>Absichtlich kurz:</b> immer genau drei Kauf- und drei Verkaufssätze mit je einer Bedingung (Wunsch vom 29.12.2026). Die Zahlen sind auf Wunsch fein gestuft: halbe Prozent bis 10, dann ganze. Vorher gab es viele
-/// einzelne Sätze, davor krumme Zahlen mit bis zu drei Bedingungen; die passten nur zu wenigen alten Tagen.</para>
+/// <para><b>Absichtlich kurz:</b> ein Kaufsatz und ein Verkaufssatz mit je einer Bedingung. Die Zahlen sind auf Wunsch fein gestuft: Viertelprozent bis 10, halbe bis 20, dann ganze (29.12.2026 verdoppelt). Neue Stufen nur dazwischen einfügen, nie alte entfernen: Gespeicherte Pakete benutzen sie.</para>
 /// </summary>
 internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht)
 {
-    public const int JeSeite = 3;
-    private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "serieab", "serieauf", "rsiab", "rsiauf", "bandunten", "bandoben", "schnittauf", "schnittab", "macdauf", "macdab"];
-    private static readonly string[] Raus = ["gewinn", "verlust", "nachzug", "dauer", "fall", "stieg", "unter", "ueber", "hoch", "ausbruch", "boden", "rsiauf", "rsiab", "bandoben", "bandunten", "schnittab", "macdab"];
-    private static readonly double[] Mittel = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5];
+    public const int JeSeite = 1;
+    private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "serieab", "serieauf", "rsiab", "rsiauf", "bandunten", "bandoben", "schnittauf", "schnittab", "macdauf", "macdab",
+        "stochab", "stochauf", "steigt", "faellt", "kreuzauf", "kreuzab", "wendeauf", "wendeab", "monat"];
+    private static readonly string[] Raus = ["gewinn", "verlust", "nachzug", "dauer", "fall", "stieg", "unter", "ueber", "hoch", "ausbruch", "boden", "rsiauf", "rsiab", "bandoben", "bandunten", "schnittab", "macdab", "serieauf", "stochauf", "stochab", "faellt", "kreuzab", "wendeab"];
+    private static readonly double[] Mittel = Anteile(4, 20, 1);
+    /// <summary>Beträge je Kauf in Vierzigsteln des Startgeldes, also in Schritten von 2,5 %</summary>
+    private static double[] Anteile(int von, int bis, int schritt) => [.. Enumerable.Range(0, (bis - von) / schritt + 1).Select(i => (von + i * schritt) / 40.0)];
     public static readonly SuchProfil[] Liste =
     [
-        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, [0.05, 0.1, 0.15, 0.2], 0.1, true),
-        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten"], Mittel, 0.15, false),
-        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, [0.15, 0.2, 0.25, 0.3, 0.35], 0.2, false),
-        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf"], Mittel, 0.15, false),
-        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], 0.3, false),
+        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, Anteile(2, 8, 1), 0.1, true),
+        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten", "stochab", "wendeauf"], Mittel, 0.15, false),
+        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, Anteile(6, 14, 1), 0.2, false),
+        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf", "stochauf", "steigt", "kreuzauf"], Mittel, 0.15, false),
+        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, Anteile(16, 40, 2), 0.3, false),
     ];
-    private static readonly double[] Pausen = [1, 2, 3, 4, 5, 6, 7, 10, 14, 21];
-    private static readonly double[] Prozente = [.. Enumerable.Range(1, 20).Select(x => x / 2.0), .. Enumerable.Range(11, 30).Select(x => (double)x), 45, 50, 55, 60];
+    private static readonly double[] Pausen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 25, 30];
+    private static readonly double[] Prozente = [.. Enumerable.Range(2, 39).Select(x => x / 4.0), .. Enumerable.Range(21, 20).Select(x => x / 2.0), .. Enumerable.Range(21, 20).Select(x => (double)x), 42, 45, 48, 50, 55, 60, 65, 70];
     /// <summary>„Vom Hoch aus einem Tag“ oder „Schnitt aus drei Tagen“ sagt nichts: Diese Arten gibt es erst ab fünf Tagen.</summary>
     private static readonly int[] Lang = [.. SuchMarkt.TageListe.Where(t => t >= 5)];
     /// <summary>Je Art alle feinen Stufen und die wenigen groben, mit denen zuerst gesucht wird.</summary>
     private sealed record Stufen(double[] Zahlen, int[] Tage, double[] GrobZahlen, int[] GrobTage);
-    private static readonly double[] GrobProzente = [3, 5, 10, 15, 20, 30];
-    private static readonly int[] GrobTage = [1, 3, 7, 14, 30, 50, 100, 200, 365], GrobLang = [7, 14, 30, 50, 100, 200, 365];
+    private static readonly double[] GrobProzente = [2, 3, 4, 5, 7.5, 10, 12.5, 15, 20, 25, 30, 40];
+    private static readonly int[] GrobTage = [1, 2, 3, 5, 7, 10, 14, 20, 30, 40, 50, 75, 100, 150, 200, 250, 365], GrobLang = [5, 7, 10, 14, 20, 30, 40, 50, 75, 100, 150, 200, 250, 365];
     private static readonly Dictionary<string, Stufen> Auswahl = Alle.Union(Raus).ToDictionary(a => a, a => a switch
     {
-        "serieab" or "serieauf" => new Stufen([2, 3, 4, 5, 6, 7], [1], [2, 3, 4, 5], [1]),
-        "rsiab" => new Stufen([2, 5, 10, 15, 20, 25, 30, 35, 40, 45], SuchMarkt.RsiTage, [10, 20, 30, 40], [2, 5, 14]),
-        "rsiauf" => new Stufen([55, 60, 65, 70, 75, 80, 85, 90, 95, 98], SuchMarkt.RsiTage, [60, 70, 80, 90], [2, 5, 14]),
-        "bandunten" or "bandoben" => new Stufen([1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3], [10, 14, 20, 25, 30, 40, 50, 70, 100], [1, 2], [20, 50]),
-        "schnittauf" or "schnittab" => new Stufen([3, 5, 7, 10, 14, 20, 25, 30, 40, 50, 60, 70], [20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120, 150, 175, 200, 250], [5, 20, 50], [50, 100, 200]),
+        "serieab" or "serieauf" => new Stufen([2, 3, 4, 5, 6, 7, 8, 9, 10], [1], [2, 3, 4, 5, 7], [1]),
+        "wendeauf" or "wendeab" => new Stufen([1, 2, 3, 4, 5, 6, 7], [1], [1, 2, 3, 4], [1]),
+        "monat" => new Stufen([1, 2, 3, 4, 5, 6, 7], [1], [2, 4, 6], [1]),
+        "rsiab" => new Stufen([2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 22, 25, 28, 30, 32, 35, 38, 40, 42, 45, 48], SuchMarkt.RsiTage, [5, 10, 15, 20, 25, 30, 35, 40, 45], [2, 3, 5, 9, 14, 20]),
+        "rsiauf" => new Stufen([52, 55, 58, 60, 62, 65, 68, 70, 72, 75, 78, 80, 82, 85, 88, 90, 92, 94, 95, 96, 97, 98], SuchMarkt.RsiTage, [55, 60, 65, 70, 75, 80, 85, 90, 95], [2, 3, 5, 9, 14, 20]),
+        "stochab" => new Stufen([2, 5, 8, 10, 12, 15, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50], Lang, [5, 10, 20, 30, 50], GrobLang),
+        "stochauf" => new Stufen([50, 55, 60, 65, 70, 72, 75, 78, 80, 82, 85, 88, 90, 92, 95, 98], Lang, [50, 70, 80, 90, 95], GrobLang),
+        "bandunten" or "bandoben" => new Stufen([1, 1.1, 1.25, 1.4, 1.5, 1.6, 1.75, 1.9, 2, 2.1, 2.25, 2.4, 2.5, 2.75, 3, 3.5], [10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120], [1, 1.5, 2, 2.5], [10, 20, 30, 50, 100]),
+        "schnittauf" or "schnittab" => new Stufen([2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100], [15, 18, 20, 22, 25, 28, 30, 32, 35, 38, 40, 42, 45, 48, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 140, 150, 160, 175, 190, 200, 225, 250, 300], [3, 5, 10, 20, 30, 50], [20, 50, 75, 100, 150, 200, 250]),
+        // Zahl = mit welchem früheren Stand der Schnitt verglichen wird, in Tagen
+        "steigt" or "faellt" => new Stufen([3, 5, 7, 10, 14, 20, 25, 30, 40, 50], Lang, [5, 10, 20, 30], GrobLang),
+        "kreuzauf" or "kreuzab" => new Stufen([0], Lang, [0], GrobLang),
         "macdauf" or "macdab" => new Stufen([0], [1], [0], [1]),
         "gewinn" or "verlust" or "nachzug" => new Stufen(Prozente, [1], GrobProzente, [1]),
-        "dauer" => new Stufen([0], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 25, 30, 35, 40, 45], [0], [7, 14, 30]),
+        "dauer" => new Stufen([0], [2, .. Enumerable.Range(3, 28), 32, 35, 38, 40, 42, 45, 48, 50], [0], [3, 5, 7, 10, 14, 20, 30, 45]),
         "ausbruch" or "boden" => new Stufen([0], Lang, [0], GrobLang),
-        "unter" or "ueber" => new Stufen([0, .. Prozente.Where(x => x <= 30)], Lang, [0, 5, 10], GrobLang),
+        "unter" or "ueber" => new Stufen([0, .. Prozente.Where(x => x <= 30)], Lang, [0, 2, 5, 10, 15], GrobLang),
         "fall" or "stieg" => new Stufen(Prozente, SuchMarkt.TageListe, GrobProzente, GrobTage),
         _ => new Stufen(Prozente, Lang, GrobProzente, GrobLang),
     });
 
-    /// <summary>Drei und drei, auf jeder Seite jede Art nur einmal. Dieselbe Art auf beiden Seiten geht nur mit anderen Tagen („über dem 200-Tage-Schnitt kaufen, über dem
+    /// <summary>So viele Arten von Sätzen gibt es zusammen, für die Anzeige.</summary>
+    public static readonly int Arten = Auswahl.Count;
+
+    /// <summary>Auf jeder Seite jede Art nur einmal. Dieselbe Art auf beiden Seiten geht nur mit anderen Tagen („über dem 200-Tage-Schnitt kaufen, über dem
     /// 5-Tage-Schnitt verkaufen“ ist eine bekannte Regel), sonst widerspräche sich das Paket.</summary>
     public bool Passt(SuchPaket s)
     {
@@ -67,18 +80,18 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
     }
     private static bool Vertraegt(SuchPaket s)
     {
-        for (var i = 0; i < JeSeite; i++)
+        for (var i = 0; i < s.Kauf.Length; i++)
         {
             if (!Geht(s.Kauf[i]) || !Geht(s.Verkauf[i])) return false;
             for (var j = 0; j < i; j++) if (s.Kauf[i].Art == s.Kauf[j].Art || s.Verkauf[i].Art == s.Verkauf[j].Art) return false;
-            for (var j = 0; j < JeSeite; j++) if (s.Kauf[i].Art == s.Verkauf[j].Art && s.Kauf[i].Tage == s.Verkauf[j].Tage) return false;
+            for (var j = 0; j < s.Verkauf.Length; j++) if (s.Kauf[i].Art == s.Verkauf[j].Art && s.Kauf[i].Tage == s.Verkauf[j].Tage) return false;
         }
         return true;
     }
     /// <summary>Der kurze Schnitt muss deutlich kürzer sein als der lange.</summary>
     private static bool Geht(SuchBedingung b) => b.Art is not ("schnittauf" or "schnittab") || b.Zahl * 1.5 <= b.Tage;
-    /// <summary>Ein Paket von außen (Agent anlegen): nur Sätze und Stufen, die es in der Suche gibt.</summary>
-    public static bool Gueltig(SuchPaket? s) => s is { Kauf.Length: JeSeite, Verkauf.Length: JeSeite, KaufAb: >= 1 and <= SuchMarkt.Regeln, VerkaufAb: >= 1 and <= SuchMarkt.Regeln } && Liste.Any(p => p.Teile.Contains(s.Teil)) && Pausen.Contains(s.Pause)
+    /// <summary>Ein Paket von außen (Agent anlegen): nur Sätze und Stufen, die es in der Suche gibt; einer je Seite oder drei wie bei den bekannten Regeln.</summary>
+    public static bool Gueltig(SuchPaket? s) => s is { Kauf.Length: JeSeite or SuchMarkt.Plaetze, KaufAb: >= 1 and <= SuchMarkt.Regeln, VerkaufAb: >= 1 and <= SuchMarkt.Regeln } && s.Verkauf?.Length == s.Kauf.Length && Liste.Any(p => p.Teile.Contains(s.Teil)) && Pausen.Contains(s.Pause)
         && s.Kauf.All(b => b is not null && Alle.Contains(b.Art) && Da(b)) && s.Verkauf.All(b => b is not null && Raus.Contains(b.Art) && Da(b)) && Vertraegt(s);
     private static bool Da(SuchBedingung b) => Auswahl[b.Art] is var x && x.Zahlen.Contains(b.Zahl) && x.Tage.Contains(b.Tage);
 
@@ -88,14 +101,11 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         while (true)
         {
             z.Shuffle(kauf); z.Shuffle(raus);
-            var s = new SuchPaket([.. kauf.Take(JeSeite).Select(a => Eine(a, z))], [.. raus.Take(JeSeite).Select(a => Eine(a, z))], Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)], Regel(z), Regel(z));
+            var s = new SuchPaket([.. kauf.Take(JeSeite).Select(a => Eine(a, z))], [.. raus.Take(JeSeite).Select(a => Eine(a, z))], Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)]);
             if (Vertraegt(s)) return s;
         }
     }
-    /// <summary>Oft genügt ein Satz: Müssten immer alle drei zutreffen, würde fast nie gehandelt.</summary>
-    private static int Regel(Random z) => z.Next(3) == 0 ? 1 : z.Next(1, SuchMarkt.Regeln + 1);
-
-    /// <summary>Eine bekannte Handelsregel, auf drei Kauf- und drei Verkaufssätze gebracht. Startpunkt für die Suche und Maßstab auf der Seite, keine feste Vorgabe.</summary>
+    /// <summary>Eine bekannte Handelsregel, auf drei Kauf- und drei Verkaufssätze gebracht. Maßstab auf der Seite; die Suche beginnt manchmal mit ihrem ersten Kauf- und Verkaufssatz.</summary>
     public sealed record Vorlage(string Name, string Info, SuchPaket Paket);
     public static readonly Vorlage[] Vorlagen =
     [
@@ -115,22 +125,25 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
             new([new("ueber", 0, 200), new("ausbruch", 0, 50), new("stieg", 20, 100)], [new("verlust", 8, 1), new("gewinn", 20, 1), new("unter", 0, 50)], 0.5, 1, 4)),
         new("Jahrestrend", "Aus der Forschung zum „Zeitreihen-Momentum“: Was im letzten Jahr gestiegen ist, steigt eher weiter.",
             new([new("stieg", 5, 365), new("ueber", 0, 200), new("schnittauf", 20, 100)], [new("unter", 0, 200), new("nachzug", 20, 1), new("fall", 15, 30)], 0.5, 1, 4)),
+        new("Stochastik", "Nach George Lane: Kaufen, wenn der Kurs am unteren Rand seiner Spanne steht, verkaufen am oberen.",
+            new([new("stochab", 20, 14), new("steigt", 10, 50), new("wendeauf", 2, 1)], [new("stochauf", 80, 14), new("verlust", 8, 1), new("dauer", 0, 20)], 0.5, 1, 4)),
+        new("Zweite Stufe", "Nach Stan Weinstein: Kaufen, wenn der lange Schnitt steigt und der Kurs darüber nach oben ausbricht.",
+            new([new("ueber", 0, 150), new("steigt", 20, 150), new("ausbruch", 0, 50)], [new("unter", 0, 150), new("nachzug", 15, 1), new("faellt", 20, 150)], 0.5, 1, 3)),
+        new("Rückkehr über den Schnitt", "Kaufen, sobald der Kurs im langen Aufwärtstrend wieder über seinen 50-Tage-Schnitt steigt.",
+            new([new("kreuzauf", 0, 50), new("ueber", 0, 200), new("steigt", 10, 200)], [new("kreuzab", 0, 50), new("verlust", 8, 1), new("nachzug", 12, 1)], 0.5, 1, 4)),
+        new("Monatswechsel", "Viele Sparpläne und Fonds kaufen um den Monatswechsel. Die Regel kauft kurz davor oder danach und verkauft nach einer Woche.",
+            new([new("monat", 3, 1), new("ueber", 0, 200), new("serieab", 2, 1)], [new("dauer", 0, 7), new("verlust", 5, 1), new("gewinn", 5, 1)], 0.5, 1, 4)),
     ];
     /// <summary>Eine Vorlage mit einem Betrag dieses Profils; null, wenn sie nicht zu ihm passt.</summary>
-    public SuchPaket? Bekannt(int i, Random z) => Vorlagen[i].Paket with { Teil = Teile[z.Next(Teile.Length)] } is var s && Passt(s) ? s : null;
+    public SuchPaket? Bekannt(int i, Random z) => Vorlagen[i].Paket is var v && new SuchPaket([v.Kauf[0]], [v.Verkauf[0]], Teile[z.Next(Teile.Length)], v.Pause) is var s && Passt(s) ? s : null;
 
-    /// <summary>Die Stellen eines Pakets: 0–2 Kaufsätze, 3–5 Verkaufssätze, 6 Betrag je Kauf, 7 Pause, 8 und 9 wie viele Kauf- und Verkaufssätze zutreffen müssen,
-    /// 10 zwei Sätze zugleich, 11 die Verknüpfung zusammen mit einem Satz oder der Verknüpfung der anderen Seite.</summary>
-    public const int Betrag = 2 * JeSeite, PauseStelle = Betrag + 1, KaufRegel = Betrag + 2, VerkaufRegel = Betrag + 3, Paar = Betrag + 4, Verbund = Betrag + 5;
+    /// <summary>Die Stellen eines Pakets: 0 Kaufsatz, 1 Verkaufssatz, 2 Betrag je Kauf, 3 Pause, 4 beide Sätze zugleich fein, 5 beide Sätze gegen andere Arten getauscht,
+    /// 6 Betrag und Pause in allen Kombinationen, 7 der Optimalbereich (<see cref="Umkreis"/>).</summary>
+    public const int Betrag = 2 * JeSeite, PauseStelle = Betrag + 1, Paar = Betrag + 2, NeuesPaar = Betrag + 3, Einstellungen = Betrag + 4, Optimal = Betrag + 5;
 
-    /// <summary>Ein Durchgang der Reihe nach: erst jede Stelle mit groben Stufen und allen Arten von Sätzen, dann jeder Satz fein, dann alle Paare von Sätzen und jede Verknüpfung mit einem Satz zugleich.</summary>
-    public static readonly (int Stelle, bool Fein, int A, int B)[] Ablauf =
-    [
-        .. Enumerable.Range(0, Paar).Select(i => (i, false, 0, 0)),
-        .. Enumerable.Range(0, 2 * JeSeite).Select(i => (i, true, 0, 0)),
-        .. Enumerable.Range(0, 2 * JeSeite).SelectMany(a => Enumerable.Range(a + 1, 2 * JeSeite - a - 1).Select(b => (Paar, true, a, b))),
-        .. Enumerable.Range(-1, 2 * JeSeite + 1).Select(a => (Verbund, true, a, 0)),
-    ];
+    /// <summary>Ein Durchgang der Reihe nach: erst jede Stelle mit groben Stufen und allen Arten von Sätzen, dann jeder Satz fein, dann beide Sätze zugleich, erst andere Arten, dann fein, und alle
+    /// Einstellungen miteinander. Zuletzt der Optimalbereich: Der kommt nur dran, wenn alles davor nichts mehr verbessert hat (BoersenKaufsuche.ZumOptimalbereich).</summary>
+    public static readonly (int Stelle, bool Fein)[] Ablauf = [(0, false), (1, false), (Betrag, false), (PauseStelle, false), (0, true), (1, true), (NeuesPaar, false), (Paar, true), (Einstellungen, true), (Optimal, true)];
 
     /// <summary>Alle Abwandlungen eines Schritts im <see cref="Ablauf"/>, der Reihe nach.</summary>
     public List<SuchPaket> Reihe(SuchPaket s, int schritt)
@@ -141,29 +154,59 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
     }
     private List<SuchPaket> Abwandeln(SuchPaket s, int schritt)
     {
-        var (stelle, fein, a, b) = Ablauf[schritt];
+        var (stelle, fein) = Ablauf[schritt];
         switch (stelle)
         {
             case Betrag: return [.. Teile.Where(t => t != s.Teil).Select(t => s with { Teil = t })];
             case PauseStelle: return [.. Pausen.Where(x => x != s.Pause).Select(x => s with { Pause = x })];
-            case KaufRegel: return [.. Enumerable.Range(1, SuchMarkt.Regeln).Where(x => x != s.KaufAb).Select(x => s with { KaufAb = x })];
-            case VerkaufRegel: return [.. Enumerable.Range(1, SuchMarkt.Regeln).Where(x => x != s.VerkaufAb).Select(x => s with { VerkaufAb = x })];
-            case Paar: return [.. Nahe(Satz(s, a), NahPaar).SelectMany(x => Nahe(Satz(s, b), NahPaar).Select(y => Mit(Mit(s, a, x), b, y)))];
-            case Verbund when a < 0: return [.. Enumerable.Range(1, SuchMarkt.Regeln).SelectMany(k => Enumerable.Range(1, SuchMarkt.Regeln).Select(v => s with { KaufAb = k, VerkaufAb = v })).Where(x => x.KaufAb != s.KaufAb && x.VerkaufAb != s.VerkaufAb)];
-            case Verbund: return [.. Enumerable.Range(1, SuchMarkt.Regeln).Where(r => r != (a < JeSeite ? s.KaufAb : s.VerkaufAb)).SelectMany(r => Nahe(Satz(s, a), NahPaar).Select(x => Mit(a < JeSeite ? s with { KaufAb = r } : s with { VerkaufAb = r }, a, x)))];
+            case Paar: return [.. Nahe(Satz(s, 0), NahPaar).SelectMany(x => Nahe(Satz(s, 1), NahPaar).Select(y => Mit(Mit(s, 0, x), 1, y)))];
+            case Einstellungen: return [.. from t in Teile from p in Pausen select s with { Teil = t, Pause = p } into x where x != s select x];
+            case NeuesPaar: return [.. from x in Kern.SelectMany(Typisch) from y in Raus.SelectMany(Typisch) select Mit(Mit(s, 0, x), 1, y)];
         }
         var alt = Satz(s, stelle);
         if (fein) return [.. Nahe(alt, NahFein, true).Select(x => Mit(s, stelle, x))];
-        var belegt = (stelle < JeSeite ? s.Kauf : s.Verkauf).Select(x => x.Art).ToHashSet();
-        var aus = new List<SuchPaket>();
-        foreach (var art in (stelle < JeSeite ? Kern : Raus).Where(x => !belegt.Contains(x)).Prepend(alt.Art))
-            foreach (var zahl in Auswahl[art].GrobZahlen)
-                foreach (var tage in Auswahl[art].GrobTage)
-                    if (new SuchBedingung(art, zahl, tage) is var neu && neu != alt) aus.Add(Mit(s, stelle, neu));
-        return aus;
+        return [.. (stelle < JeSeite ? Kern : Raus).Prepend(alt.Art).Distinct().SelectMany(Grob).Where(neu => neu != alt).Select(neu => Mit(s, stelle, neu))];
+    }
+    private static IEnumerable<SuchBedingung> Grob(string art) => from zahl in Auswahl[art].GrobZahlen from tage in Auswahl[art].GrobTage select new SuchBedingung(art, zahl, tage);
+    private static IEnumerable<SuchBedingung> Jede(string art) => from zahl in Auswahl[art].Zahlen from tage in Auswahl[art].Tage select new SuchBedingung(art, zahl, tage);
+
+    /// <summary>„Weit hingeschaut“ um ein Paket, das sich auch in den letzten zwei Monaten bewährt: jede feine Stufe seines Kaufsatzes, jede seines Verkaufssatzes, dazu jede andere Art auf
+    /// beiden Seiten in groben Stufen. Danach kommt noch sein Optimalbereich.</summary>
+    public List<SuchPaket> Weit(SuchPaket s) => [.. new[] { 0, 1 }.SelectMany(i => (i == 0 ? Kern : Raus).SelectMany(art => art == Satz(s, i).Art ? Jede(art) : Grob(art)).Where(x => x != Satz(s, i)).Select(x => Mit(s, i, x))).Where(Passt)];
+
+    private static readonly int[] NahFein = [.. Enumerable.Range(-8, 17)], NahPaar = [-12, -8, -6, -4, -3, -2, -1, 1, 2, 3, 4, 6, 8, 12], NahOptimal = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+    /// <summary>Zwei gewöhnliche Fassungen einer Art, eine kurze und eine lange. Damit werden Arten paarweise ausgetauscht.</summary>
+    private static IEnumerable<SuchBedingung> Typisch(string art) => new[] { 1, 2 }.Select(d => Auswahl[art] is var x ? new SuchBedingung(art, x.GrobZahlen[x.GrobZahlen.Length * d / 3], x.GrobTage[x.GrobTage.Length * d / 3]) : null!).Distinct();
+
+    /// <summary>
+    /// Der Optimalbereich um ein Paket, <b>vollständig</b>: beide Sätze bis zu vier feine Stufen höher oder tiefer, Zahl und Tage auch zusammen verändert, dazu Betrag und Pause eine Stufe
+    /// daneben, alles mit allem. Bis zu 81² · 9 = 59.049 Pakete; sie entstehen erst beim Zugriff.
+    /// </summary>
+    public sealed class Umkreis : IReadOnlyList<SuchPaket>
+    {
+        private readonly SuchPaket _s;
+        private readonly SuchBedingung[][] _saetze;
+        private readonly double[] _teile, _pausen;
+        public int Count { get; }
+        public Umkreis(SuchProfil p, SuchPaket s)
+        {
+            static double[] Neben(double[] l, double x) => Array.IndexOf(l, x) is >= 0 and var i ? l[Math.Max(0, i - 1)..Math.Min(l.Length, i + 2)] : [x];
+            (_s, _teile, _pausen) = (s, Neben(p.Teile, s.Teil), Neben(Pausen, s.Pause));
+            _saetze = [.. Enumerable.Range(0, 2 * JeSeite).Select(i => Nahe(Satz(s, i), NahOptimal, true).Prepend(Satz(s, i)).ToArray())];
+            Count = _saetze.Aggregate(_teile.Length * _pausen.Length, (n, x) => n * x.Length);
+        }
+        public SuchPaket this[int i]
+        {
+            get
+            {
+                T Naechste<T>(T[] l) { var x = l[i % l.Length]; i /= l.Length; return x; }
+                return _s with { Kauf = [Naechste(_saetze[0])], Verkauf = [Naechste(_saetze[1])], Teil = Naechste(_teile), Pause = Naechste(_pausen) };
+            }
+        }
+        public IEnumerator<SuchPaket> GetEnumerator() { for (var i = 0; i < Count; i++) yield return this[i]; }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private static readonly int[] NahFein = [-4, -3, -2, -1, 0, 1, 2, 3, 4], NahPaar = [-3, -1, 1, 3];
     /// <summary>Derselbe Satz einige feine Stufen daneben. <paramref name="schraeg"/>: Zahl und Tage auch zusammen verändert, sonst immer nur eines.</summary>
     private static IEnumerable<SuchBedingung> Nahe(SuchBedingung b, int[] weit, bool schraeg = false)
     {
@@ -180,7 +223,7 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         foreach (var j in weit) if (Da(t + j, x.Tage.Length)) yield return b with { Tage = x.Tage[t + j] };
     }
     /// <summary>Derselbe Satz deutlich daneben, für die Tabelle auf der Seite: Eine einzige feine Stufe änderte fast nie etwas.</summary>
-    public static IEnumerable<SuchBedingung> Daneben(SuchBedingung b) => Nahe(b, b.Art is "serieab" or "serieauf" ? [-1, 1] : [-3, 3]);
+    public static IEnumerable<SuchBedingung> Daneben(SuchBedingung b) => Nahe(b, b.Art is "serieab" or "serieauf" or "wendeauf" or "wendeab" or "monat" ? [-1, 1] : [-6, 6]);
 
     public static SuchBedingung Satz(SuchPaket s, int stelle) => stelle < JeSeite ? s.Kauf[stelle] : s.Verkauf[stelle - JeSeite];
 
@@ -191,7 +234,7 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         return stelle < JeSeite ? s with { Kauf = seite } : s with { Verkauf = seite };
     }
 
-    /// <summary>Ein Sprung weg von einem guten Paket: zwei Sätze ausgetauscht. Von dort aus wird wieder der Reihe nach verbessert.</summary>
+    /// <summary>Ein Sprung weg von einem guten Paket: zwei Stellen ausgetauscht. Von dort aus wird wieder der Reihe nach verbessert.</summary>
     public SuchPaket Springen(SuchPaket s, Random z)
     {
         for (var n = 0; n < 2; n++)
@@ -214,7 +257,7 @@ internal sealed class SuchMarkt
     public const int LernTage = 3652, Vorlauf = 370;
     /// <summary>Alle sieben Tage beginnt beim Lernen ein neuer Zeitraum.</summary>
     private const int Schritt = 7;
-    public static readonly int[] TageListe = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120, 150, 175, 200, 250, 300, 365];
+    public static readonly int[] TageListe = [.. Enumerable.Range(1, 30), 32, 35, 38, 40, 42, 45, 48, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 120, 130, 140, 150, 160, 175, 190, 200, 210, 225, 250, 275, 300, 330, 365];
 
     public Kerze[] K { get; }
     public int FeinAb { get; }
@@ -225,6 +268,10 @@ internal sealed class SuchMarkt
     private readonly double[] _ts, _auf, _zu;
     /// <summary>Tage in Folge gefallen (negativ) oder gestiegen, je Kerze.</summary>
     private readonly int[] _serie;
+    /// <summary>Die letzte Kerze des Handelstags davor, −1 am ersten Tag</summary>
+    private readonly int[] _vortag;
+    /// <summary>Tage bis zum nächsten Monatswechsel, davor oder danach gezählt: 1 = letzter oder erster Tag des Monats</summary>
+    private readonly int[] _monat;
     private readonly int[][] _ab;
     private readonly double[][] _schnitt, _hoch, _tief;
     /// <summary>Summen der Kurse und ihrer Quadrate bis zu jeder Kerze, für die Bollinger-Bänder</summary>
@@ -232,7 +279,7 @@ internal sealed class SuchMarkt
     /// <summary>RSI nach Wilder je Tageszahl aus <see cref="RsiTage"/> und „MACD minus Signallinie“ (12, 26, 9). Gerechnet aus Tagesschlüssen, der laufende Tag zählt mit seinem jetzigen Stand.</summary>
     private readonly double[][] _rsi;
     private readonly double[] _macd;
-    public static readonly int[] RsiTage = [2, 3, 4, 5, 7, 9, 10, 12, 14, 16, 20, 25];
+    public static readonly int[] RsiTage = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 25, 28, 30];
 
     public SuchMarkt(IReadOnlyList<Kerze> tage, IReadOnlyList<Kerze> stunden)
     {
@@ -249,11 +296,12 @@ internal sealed class SuchMarkt
         for (var i = 0; i < n; i++) (summe[i + 1], quadrat[i + 1]) = (summe[i] + K[i].Close, quadrat[i] + K[i].Close * K[i].Close);
         (_summe, _quadrat) = (summe, quadrat);
         (_rsi, _macd) = ([.. RsiTage.Select(Rsi)], Macd());
-        _serie = new int[n];
+        (_serie, _vortag, _monat) = (new int[n], new int[n], [.. K.Select(k => DateTimeOffset.FromUnixTimeSeconds((long)k.Ts).UtcDateTime is var d ? Math.Min(d.Day, DateTime.DaysInMonth(d.Year, d.Month) - d.Day + 1) : 0)]);
         for (int i = 0, vortag = -1; i < n; i++)
         {
             // Gezählt werden Tage und nicht Kerzen: Sonst hieße „dreimal gefallen“ früher drei Tage und heute zwölf Stunden. Der laufende Tag zählt mit seinem jetzigen Stand.
             if (i > 0 && Math.Floor(K[i].Ts / Tag) != Math.Floor(K[i - 1].Ts / Tag)) vortag = i - 1;
+            _vortag[i] = vortag;
             if (vortag < 0) continue;
             var (richtung, davor) = (K[i].Close.CompareTo(K[vortag].Close), _serie[vortag]);
             _serie[i] = richtung == 0 ? 0 : Math.Sign(davor) == richtung ? davor + richtung : richtung;
@@ -355,6 +403,8 @@ internal sealed class SuchMarkt
         var (ab, schnitt, hoch, tief, f, tage) = (_ab[t], _schnitt[t], _hoch[t], _tief[t], b.Zahl / 100, (int)b.Zahl);
         var rsi = b.Art is "rsiab" or "rsiauf" ? _rsi[Array.IndexOf(RsiTage, b.Tage)] : [];
         var kurz = b.Art is "schnittauf" or "schnittab" ? _schnitt[Array.IndexOf(TageListe, tage)] : [];
+        // Mit welcher Zeile von _ab „vor so vielen Tagen“ nachgeschlagen wird, nur für „steigt“ und „faellt“
+        var frueher = b.Art is "steigt" or "faellt" ? _ab[Array.IndexOf(TageListe, tage)] : [];
         double Streuung(int i) => (i - ab[i], _summe[i + 1] - _summe[ab[i] + 1], _quadrat[i + 1] - _quadrat[ab[i] + 1]) is var (n, s, q) ? Math.Sqrt(Math.Max(0, q / n - s / n * (s / n))) : 0;
         for (var i = 0; i < K.Length; i++)
         {
@@ -378,6 +428,15 @@ internal sealed class SuchMarkt
                 "schnittauf" => kurz[i] > schnitt[i],
                 "schnittab" => kurz[i] < schnitt[i],
                 "macdauf" => _macd[i] > 0,
+                "stochab" => (c - tief[i]) / (hoch[i] - tief[i]) <= f,
+                "stochauf" => (c - tief[i]) / (hoch[i] - tief[i]) >= f,
+                "steigt" => frueher[i] >= 0 && schnitt[i] > schnitt[frueher[i]],
+                "faellt" => frueher[i] >= 0 && schnitt[i] < schnitt[frueher[i]],
+                "kreuzauf" => _vortag[i] is >= 0 and var v && c > schnitt[i] && _zu[v] <= schnitt[v],
+                "kreuzab" => _vortag[i] is >= 0 and var v && c < schnitt[i] && _zu[v] >= schnitt[v],
+                "wendeauf" => _vortag[i] is >= 0 and var v && _serie[i] == 1 && _serie[v] <= -tage,
+                "wendeab" => _vortag[i] is >= 0 and var v && _serie[i] == -1 && _serie[v] >= tage,
+                "monat" => _monat[i] <= tage,
                 "macdab" => _macd[i] < 0,
                 _ => throw new ArgumentException(b.Art),
             }) ja[i >> 6] |= 1UL << (i & 63);
@@ -398,6 +457,8 @@ internal sealed class SuchMarkt
     /// <summary>So viele Verknüpfungen von drei Sätzen gibt es: 1 einer genügt, 2 mindestens zwei, 3 alle drei, 4 bis 6 der erste (zweite, dritte) muss zutreffen und dazu einer der
     /// anderen, 7 bis 9 der erste (zweite, dritte) genügt allein, sonst müssen die beiden anderen zusammen zutreffen. Mehr sinnvolle gibt es bei drei Sätzen nicht.</summary>
     public const int Regeln = 9;
+    /// <summary>So viele Sätze passen auf eine Seite. Beim Zählen (genutzt) stehen die Verkaufssätze ab hier, auch wenn es weniger sind.</summary>
+    public const int Plaetze = 3;
     public static ulong Gilt(int regel, ulong a, ulong b, ulong c) => regel switch
     {
         1 => a | b | c, 2 => a & b | a & c | b & c, 3 => a & b & c,
@@ -438,8 +499,9 @@ internal sealed class SuchMarkt
             }
         var eigen = x.GewinnBit | x.VerlustBit | x.ZugBit | x.DauerBit;
         x.AmKauf = eigen != 0;
-        var (ka, kb, kc) = (x.Kauf[0], x.Kauf[1], x.Kauf[2]);
-        var (va, vb, vc) = (x.Verkauf[0] ?? Leer, x.Verkauf[1] ?? Leer, x.Verkauf[2] ?? Leer);
+        ulong[] Oder<T>(T[] l, int j) where T : class? => j < l.Length && l[j] is ulong[] da ? da : Leer;
+        var (ka, kb, kc) = (Oder(x.Kauf, 0), Oder(x.Kauf, 1), Oder(x.Kauf, 2));
+        var (va, vb, vc) = (Oder(x.Verkauf, 0), Oder(x.Verkauf, 1), Oder(x.Verkauf, 2));
         for (var m = 0; m < 8; m++)
         {
             if ((m & ~eigen) != 0) continue;
@@ -466,10 +528,10 @@ internal sealed class SuchMarkt
         int Merken(int treffer, int regel, int davor, Span<int> z)
         {
             treffer = Ausloeser(regel, treffer);
-            for (var j = 0; j < SuchProfil.JeSeite; j++) if ((treffer >> j & 1) != 0) z[davor + j]++;
+            for (var j = 0; j < Plaetze; j++) if ((treffer >> j & 1) != 0) z[davor + j]++;
             return treffer;
         }
-        static int[] Nummern(int treffer) => [.. Enumerable.Range(0, SuchProfil.JeSeite).Where(j => (treffer >> j & 1) != 0)];
+        static int[] Nummern(int treffer) => [.. Enumerable.Range(0, Plaetze).Where(j => (treffer >> j & 1) != 0)];
         while (true)
         {
             var betrag = Math.Min(start * p.P.Teil, geld);
@@ -511,8 +573,8 @@ internal sealed class SuchMarkt
             if (verkaufen)
             {
                 treffer = eigen;
-                for (var j = 0; j < SuchProfil.JeSeite; j++) if (p.Verkauf[j] is { } v && Bit(v, i)) treffer |= 1 << j;
-                treffer = Merken(treffer, p.P.VerkaufAb, SuchProfil.JeSeite, genutzt);
+                for (var j = 0; j < p.Verkauf.Length; j++) if (p.Verkauf[j] is { } v && Bit(v, i)) treffer |= 1 << j;
+                treffer = Merken(treffer, p.P.VerkaufAb, Plaetze, genutzt);
                 var wert = menge * o;
                 geld += wert - gebuehr(wert);
                 zeit -= einsatz * (ende - t);
@@ -521,7 +583,7 @@ internal sealed class SuchMarkt
             }
             else
             {
-                for (var j = 0; j < SuchProfil.JeSeite; j++) if (Bit(p.Kauf[j], i)) treffer |= 1 << j;
+                for (var j = 0; j < p.Kauf.Length; j++) if (Bit(p.Kauf[j], i)) treffer |= 1 << j;
                 treffer = Merken(treffer, p.P.KaufAb, 0, genutzt);
                 if (menge == 0) (seit, hoch) = (t, o);
                 menge += (betrag - g) / o;
@@ -568,7 +630,7 @@ internal sealed class SuchMarkt
         // Gehandelt wird kurz nach Beginn einer Kerze. Gezählt wird ab ihrem Anfang, wie in der Suche.
         (seit, handel) = (Anfang(seit), Anfang(handel));
         int Nr(ulong[]?[] l, int t) { for (var j = 0; j < l.Length; j++) if (l[j] is { } b && Bit(b, i)) t |= 1 << j; return t; }
-        static int[] Liste(int t) => [.. Enumerable.Range(0, SuchProfil.JeSeite).Where(j => (t >> j & 1) != 0)];
+        static int[] Liste(int t) => [.. Enumerable.Range(0, Plaetze).Where(j => (t >> j & 1) != 0)];
         if (einstand > 0)
         {
             // Das Hoch seit dem Kauf, ab der Kerze, in der gekauft wurde
@@ -608,6 +670,15 @@ internal sealed class SuchMarkt
             "schnittab" => $"der {p}-Tage-Schnitt unter dem {b.Tage}-Tage-Schnitt liegt",
             "macdauf" => "der MACD über seiner Signallinie liegt",
             "macdab" => "der MACD unter seiner Signallinie liegt",
+            "stochab" => $"der Kurs in den unteren {p} % seiner Spanne der letzten {b.Tage} Tage liegt",
+            "stochauf" => $"der Kurs in den oberen {(100 - b.Zahl).ToString("0.##", De)} % seiner Spanne der letzten {b.Tage} Tage liegt",
+            "steigt" => $"der {b.Tage}-Tage-Schnitt höher liegt als vor {p} Tagen",
+            "faellt" => $"der {b.Tage}-Tage-Schnitt tiefer liegt als vor {p} Tagen",
+            "kreuzauf" => $"der Kurs an diesem Tag über seinen {b.Tage}-Tage-Schnitt gestiegen ist",
+            "kreuzab" => $"der Kurs an diesem Tag unter seinen {b.Tage}-Tage-Schnitt gefallen ist",
+            "wendeauf" => b.Zahl == 1 ? "der Kurs nach einem Verlusttag wieder steigt" : $"der Kurs nach mindestens {p} Verlusttagen wieder steigt",
+            "wendeab" => b.Zahl == 1 ? "der Kurs nach einem Gewinntag wieder fällt" : $"der Kurs nach mindestens {p} Gewinntagen wieder fällt",
+            "monat" => b.Zahl == 1 ? "es der erste oder letzte Tag eines Monats ist" : $"es einer der ersten oder letzten {p} Tage eines Monats ist",
             "nachzug" => $"der Kurs {p} % unter seinem höchsten Stand seit dem Kauf liegt",
             "gewinn" => $"der Kurs {p} % über dem Kaufpreis liegt",
             "verlust" => $"der Kurs {p} % unter dem Kaufpreis liegt",
@@ -618,13 +689,12 @@ internal sealed class SuchMarkt
     public static string Text(SuchPaket s, int stelle, SuchPaket gegen) => stelle switch
     {
         < SuchProfil.Betrag => Text(SuchProfil.Satz(s, stelle)),
-        SuchProfil.Betrag => $"{(s.Teil * 100).ToString("0", De)} % des Startgeldes",
+        SuchProfil.Betrag => $"{(s.Teil * 100).ToString("0.#", De)} % des Startgeldes",
         SuchProfil.PauseStelle => $"{s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")}",
-        SuchProfil.KaufRegel => Regel(s.KaufAb),
-        SuchProfil.VerkaufRegel => Regel(s.VerkaufAb),
         _ => string.Join(" + ", Enumerable.Range(0, SuchProfil.Betrag).Where(i => SuchProfil.Satz(s, i) != SuchProfil.Satz(gegen, i)).Select(i => Text(SuchProfil.Satz(s, i)))
-            .Concat(s.KaufAb != gegen.KaufAb ? ["Kaufen: " + Regel(s.KaufAb)] : []).Concat(s.VerkaufAb != gegen.VerkaufAb ? ["Verkaufen: " + Regel(s.VerkaufAb)] : [])),
+            .Concat(s.Teil != gegen.Teil ? [Text(s, SuchProfil.Betrag, gegen) + " je Kauf"] : []).Concat(s.Pause != gegen.Pause ? [Text(s, SuchProfil.PauseStelle, gegen) + " Pause"] : [])) is { Length: > 0 } t ? t : "unverändert",
     };
-    public static string Regel(int r) => r switch { 1 => "einer der drei Sätze genügt", 2 => "mindestens zwei der drei Sätze", 3 => "alle drei Sätze zusammen", < 7 => $"Satz {r - 3} und dazu einer der beiden anderen", _ => $"Satz {r - 6} allein oder die beiden anderen zusammen" };
-    public static string Betrag(SuchPaket s) => $"Je Kauf {(s.Teil * 100).ToString("0", De)} % des Startgeldes, nach jedem Handel {s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")} Pause. Verkauft wird immer alles.";
+    /// <param name="zahl">So viele Sätze stehen auf der Seite</param>
+    public static string Regel(int r, int zahl) => zahl == 1 ? "dieser Satz" : r switch { 1 => "einer der drei Sätze genügt", 2 => "mindestens zwei der drei Sätze", 3 => "alle drei Sätze zusammen", < 7 => $"Satz {r - 3} und dazu einer der beiden anderen", _ => $"Satz {r - 6} allein oder die beiden anderen zusammen" };
+    public static string Betrag(SuchPaket s) => $"Je Kauf {(s.Teil * 100).ToString("0.#", De)} % des Startgeldes, nach jedem Handel {s.Pause.ToString("0", De)} {(s.Pause == 1 ? "Tag" : "Tage")} Pause. Verkauft wird immer alles.";
 }

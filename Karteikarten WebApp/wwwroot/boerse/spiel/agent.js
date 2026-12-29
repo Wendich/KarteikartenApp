@@ -205,8 +205,8 @@
               <span class="w">Zielbestand</span> <b>${a.sollAnteil ? p2(a.sollAnteil) + ' % des Topfes' : 'noch nicht berechnet'}</b>
               <div class="satz">Topf ${money(a.topf)} · höchstens ${p2(a.maxEinbruch)} % Einbruch als Richtgröße${
                 a.jahresSchwankung ? ` · Schwankung ${p2(a.jahresSchwankung)} % im Jahr` : ''}</div></div>`
-            : a.art === 'paket' ? (t => `<div class="regel q"><span class="w">Kaufen:</span> <b>${esc(t.kaufRegel)}</b><div class="satz">${t.kauf.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</div>
-              <span class="w">Alles verkaufen:</span> <b>${esc(t.verkaufRegel)}</b><div class="satz">${t.verkauf.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</div><div class="satz">${esc(t.betrag)}</div></div>`)(a.paketText)
+            : a.art === 'paket' ? (t => `<div class="regel q"><span class="w">Kaufen:</span> <b>${esc(t.kaufRegel)}</b><div class="satz">${t.kauf.map((x, i) => `${t.kauf.length > 1 ? `${i + 1}. ` : ''}${esc(x)}`).join('<br>')}</div>
+              <span class="w">Alles verkaufen:</span> <b>${esc(t.verkaufRegel)}</b><div class="satz">${t.verkauf.map((x, i) => `${t.verkauf.length > 1 ? `${i + 1}. ` : ''}${esc(x)}`).join('<br>')}</div><div class="satz">${esc(t.betrag)}</div></div>`)(a.paketText)
             : a.art === 'q' ? `<div class="regel q">
               <span class="w">Q-Lerner entscheidet</span>
               ${a.q?.aktion ? `<b>jetzt: ${esc(a.q.aktion)}</b>` : '<span class="muted">noch nicht gelernt</span>'}

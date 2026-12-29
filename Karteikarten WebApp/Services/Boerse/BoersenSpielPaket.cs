@@ -74,7 +74,7 @@ public sealed partial class BoersenSpiel
             {
                 Id = NeueId(), Symbol = sym, Name = meta.Name ?? sym, Currency = q.Currency, Created = jetzt, RefPrice = kurs, RefAt = jetzt, Art = "paket", Mode = modus, Active = true,
                 Topf = topf, Amount = jeKauf, MaxSteps = Math.Clamp((int)Math.Ceiling(1 / paket.Teil), 1, 10), Paket = paket,
-                PaketText = new(SuchMarkt.Regel(paket.KaufAb), [.. paket.Kauf.Select(SuchMarkt.Text)], SuchMarkt.Regel(paket.VerkaufAb), [.. paket.Verkauf.Select(SuchMarkt.Text)], SuchMarkt.Betrag(paket)),
+                PaketText = new(SuchMarkt.Regel(paket.KaufAb, paket.Kauf.Length), [.. paket.Kauf.Select(SuchMarkt.Text)], SuchMarkt.Regel(paket.VerkaufAb, paket.Verkauf.Length), [.. paket.Verkauf.Select(SuchMarkt.Text)], SuchMarkt.Betrag(paket)),
             };
             AgentNotiz(a, "info", $"Aus „Kaufsätze Bruteforce“ angelegt mit {Fmt(topf)} {s.Settings.Currency}, {Fmt(jeKauf)} je Kauf" + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
             s.Agents.Add(a);

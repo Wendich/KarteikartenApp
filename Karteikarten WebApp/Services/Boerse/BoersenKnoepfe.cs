@@ -23,8 +23,9 @@ public static class BoersenKnoepfe
         Neues Gespräch {Assistent} | Leert den Chat. Vorlieben bleiben.
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
+        ✉ Nachrichten | Neben den Einstellungen: alle Nachrichten mit Datum, etwa wenn eine Suche, Live, ein Marathon oder ein Massentest fertig ist, dazu die kurzen Meldungen vom Bildschirmrand. Die Zahl zeigt neue. „Alle löschen“ leert die Liste.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause Pakete aus drei Kauf- und drei Verkaufssätzen aus, gelernt aus 10 Jahren, geprüft an den letzten zwei Monaten. Läuft von selbst, bis man auf Pausieren klickt.
+        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren fünf Profile auf dem Server ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
@@ -50,9 +51,11 @@ public static class BoersenKnoepfe
         # Kaufsätze Bruteforce (kaufsuche)
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
         Härtetest {Kaufsätze} | Zeigt, dass gefundene Sätze in den Monaten danach nicht besser waren als Halten oder gewürfelte Sätze (gemessen 29.12.2026). Agenten daraus deshalb besser nur vorschlagen lassen.
+        Nochmal suchen {Kaufsätze} | Erscheint, wenn die Suche fertig ist: Sie probiert für die ausgewählten Aktien weiter.
+        Auch zuletzt gut {Kaufsätze} | Der beste Kaufsatz, der beim Lernen und in den letzten zwei Monaten besser war als Halten. Rund um solche Sätze rechnet die Suche besonders weit. Kein Beweis: Er wurde danach ausgesucht, im Härtetest war er in den zwei Monaten danach nicht besser als Halten.
         Zurücksetzen {Kaufsätze} | Löscht probierte Pakete und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
         Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
-        Bekannte Handelsregeln {Kaufsätze} | Acht Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend), unverändert an der Aktie gerechnet.
+        Bekannte Handelsregeln {Kaufsätze} | Zwölf Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend, Stochastik, Weinstein, Rückkehr über den Schnitt, Monatswechsel), unverändert an der Aktie gerechnet.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
         Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.

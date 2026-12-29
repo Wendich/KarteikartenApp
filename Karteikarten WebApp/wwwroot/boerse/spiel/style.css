@@ -189,6 +189,18 @@ html.vollbild main { max-width: none; }
 .toast { background: var(--panel2); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 14px; min-width: 280px; max-width: 420px; box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: tin .2s ease-out; }
 .toast.ok { border-left-color: var(--green); }
 .toast.err { border-left-color: var(--red); }
+/* Nachrichtenspeicher (nachrichten.js) */
+.na-zahl { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
+.na-liste { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; overflow-wrap: anywhere; }
+.na-liste li { padding: 10px 12px; border-left: 4px solid var(--border); border-bottom: 1px solid var(--border); }
+.na-liste li.ok { border-left-color: var(--green); }
+.na-liste li.err { border-left-color: var(--red); }
+.na-liste li.leer { border-left: 0; border-bottom: 0; color: var(--muted); }
+.na-liste p { margin: 4px 0 0; }
+.na-liste .btn { margin-top: 8px; }
+.na-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.na-kopf time { margin-left: auto; color: var(--muted); font-size: 12px; }
+.na-neu { color: var(--accent); font-size: 12px; font-weight: 600; }
 .toast b { display: block; margin-bottom: 2px; }
 /* Viele Aktien in einer Meldung: umbrechen und nach vier Zeilen kürzen, nie aus dem Bild laufen */
 .toasts { max-height: calc(100vh - 40px); max-width: calc(100vw - 40px); justify-content: flex-end; }
@@ -750,6 +762,7 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-treffer button { cursor: pointer; }
 .ks-treffer button:hover, .ks-treffer button:focus-visible { background: var(--panel2); }
 .ks-vbild { height: 280px; }
+.ks-saetze.einer { list-style: none; padding-left: 0; }
 .ks-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
 .ks-vergleich th, .ks-vergleich td { vertical-align: top; text-align: left; white-space: normal; }
 .ks-vergleich td, .ks-vergleich thead th + th { min-width: 210px; }
