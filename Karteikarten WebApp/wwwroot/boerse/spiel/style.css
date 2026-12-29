@@ -758,6 +758,14 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-vergleich .ks-hier { background: var(--panel2); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
 .ks-vergleich .ks-hier.oben { border-top: 2px solid var(--accent); border-radius: 10px 10px 0 0; }
 .ks-vergleich tr:last-child td.ks-hier.unten { border-bottom: 2px solid var(--accent); border-radius: 0 0 10px 10px; }
+.ks-vergleich thead th { padding: 6px; vertical-align: bottom; }
+.ks-name { display: grid; gap: 4px; width: 100%; min-height: 84px; padding: 12px 14px; align-content: center; background: none; border: 1px solid var(--border); border-radius: 8px; font: inherit; color: var(--muted); text-align: left; cursor: pointer; }
+.ks-name b { font-size: 17px; color: var(--text); }
+.ks-name:hover { background: var(--panel2); border-color: var(--accent); }
+.ks-hier .ks-name { border-color: transparent; }
+.ks-zeigen { color: var(--accent); }
+.ks-hier .ks-zeigen { color: var(--muted); }
+.ks-vergleich td[data-fokus]:not(.ks-hier) { cursor: pointer; }
 .tbl.ks-umbruch td { white-space: normal; }
 .ks-umbruch td.r, .ks-umbruch td:first-child { white-space: nowrap; }
 .ks-umbruch .ks-kern td { font-weight: 700; }

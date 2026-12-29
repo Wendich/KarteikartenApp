@@ -78,16 +78,16 @@
   const saetze = (l, zahlen) => `<ol class="ks-saetze">${l.map(x => `<li>${esc(x.text)}${x.jetzt ? ' <b class="ks-jetzt">trifft jetzt zu</b>' : ''}${zahlen ? `<small class="muted">${x.geprueft ? `${x.geprueft}-mal in den letzten zwei Monaten` : 'in den letzten zwei Monaten nicht gebraucht'}</small>` : ''}</li>`).join('')}</ol>`;
   function vergleich() {
     const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).pruefen.fair > siegerPaket(x).pruefen.fair ? y : x)) : null;
-    const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
+    const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td data-fokus="${esc(a.symbol)}" class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
     return `<div class="panel"><div class="panel-head"><h2>${l.length} Aktien im Vergleich</h2><span class="muted">Geprüft an den letzten zwei Monaten</span></div>
       ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
-      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="pg-link" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}"><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</button><div class="sub">${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</div></th>`).join('')}</tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="ks-name" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}" aria-pressed="${a.symbol === fokus}"><b><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</b><span>${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</span><span class="ks-zeigen">${a.symbol === fokus ? 'Einzelheiten stehen unten' : 'Einzelheiten zeigen'}</span></button></th>`).join('')}</tr></thead><tbody>
         ${reihe('Ertrag', (q, a) => `<b class="ks-gross ${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
         ${reihe('Gegen Halten', (q, a) => `<b class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}`)}
         ${reihe('Kaufen, wenn', q => saetze(q.kauf))}
         ${reihe('Verkaufen, wenn', q => saetze(q.verkauf))}
         ${reihe('Gerade', q => signal(q.jetzt), true)}</tbody></table></div>
-      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Klick auf einen anderen Namen wechselt.</p></div>`;
+      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt.</p></div>`;
   }
   function vergleichBild() {
     const el = $('#ksVbild'), l = alles?.aktien ? verglichen().filter(a => a.bereit && a.kurve.length > 1).map(a => { const start = a.kurve.at(-1)[1] / (1 + kursPlus(a) / 100); return { ...a, k: a.kurve.map(p => [p[0], (p[1] / start - 1) * 100]) }; }) : [];

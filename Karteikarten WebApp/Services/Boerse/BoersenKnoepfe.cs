@@ -51,7 +51,7 @@ public static class BoersenKnoepfe
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.
-        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen zeigt die Einzelheiten.
+        Aktien im Vergleich {Kaufsätze} | Ab zwei Aktien: gemeinsames Kursbild und je Aktie eine Spalte mit ihren drei Kauf- und drei Verkaufssätzen. Klick auf einen Namen oder seine Spalte zeigt die Einzelheiten.
         1 Vorsichtig, 2 Rücksetzer, 3 Ausgewogen, 4 Trend, 5 Mutig | Wählt das Profil. Alle fünf rechnen immer gleich viel.
         Dieselben Sätze, leicht abgewandelt {Kaufsätze} | Jeder der sechs Sätze eine Stufe daneben. Bleibt das Ergebnis ähnlich, ist er verlässlicher.
         Alle deine Werte {Kaufsätze} | Das beste Paket jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
