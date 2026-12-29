@@ -91,7 +91,11 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         /// <summary>Pakete, die rund um Treffer probiert wurden</summary>
         public long Spuerte { get; set; }
         [System.Text.Json.Serialization.JsonIgnore] public bool Offen => Treffer is not null && Gespuert != Schluessel(Treffer.Paket);
-        [System.Text.Json.Serialization.JsonIgnore] public bool Fertig => OhneNeu >= Schluss && (Bester is null || Abgesucht == Schluessel(Bester.Paket)) && !Offen;
+        /// <summary>Wert des Treffers bei der letzten spürbaren Verbesserung</summary>
+        public double SpurWert { get; set; }
+        /// <summary>Was die Seite zeigt: der Treffer, sonst das beste Paket beim Lernen. Groß steht dort die Zahl, nach der auch gesucht wird (Wunsch vom 29.12.2026).</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public SuchPaket? Gezeigt => Treffer?.Paket ?? Bester?.Paket;
+        internal bool Fertig(SuchProfil p) => OhneNeu >= (long)Schluss * p.Geduld && (Bester is null || Abgesucht == Schluessel(Bester.Paket)) && !Offen;
     }
     /// <summary>
     /// Ein Durchgang der systematischen Suche. Er beginnt mit dem besten von einigen gewürfelten Paketen oder einem Sprung vom bisher besten und geht dann den
@@ -145,8 +149,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         /// <summary>Das Profil, dessen Paket beim Lernen am besten war; −1, solange keines etwas gefunden hat.</summary>
         public int Sieger = -1;
         public object[] Varianten = [], Bekannte = [];
-        public object? Kurve, Kurz, Treffer;
-        /// <summary>Das beste Paket in den letzten zwei Monaten gegen Halten, für die Nachricht am Ende</summary>
+        public object? Kurve, Kurz;
+        /// <summary>Die große Zahl des besten Pakets, für die Nachricht am Ende</summary>
         public double? Geprueft;
         /// <summary>Für diese Aktie gibt es keine oder zu wenige Kurse: Auf sie wartet das Ende der Suche nicht.</summary>
         public bool OhneKurse;
@@ -383,21 +387,22 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (w?.Markt is { } markt)
         {
             var uhr = System.Diagnostics.Stopwatch.StartNew();
-            var (neu, fertig) = (w.Profile is null, 0);
+            var (neu, fertig, vorher) = (w.Profile is null, 0, w.A.Profile.Sum(x => x.Versuche));
             while (fertig < JeRunde && k.Wunsch is null && k.Nullen is null && !k.Pausiert && !ende.IsCancellationRequested)
             {
                 var anders = await Task.WhenAll(SuchProfil.Liste.Select((p, i) => Task.Factory.StartNew(() =>
                 {
                     var etwas = false;
-                    for (var n = 0; n < Stueck; n++) etwas |= Probieren(w.A.Profile[i], markt, p, d.Gebuehr, _zufall[i], ref _platz[i]);
+                    // Wer fertig ist, wartet auf die anderen: „Mutig“ sucht länger.
+                    for (var n = 0; n < Stueck && !w.A.Profile[i].Fertig(p); n++) etwas |= Probieren(w.A.Profile[i], markt, p, d.Gebuehr, _zufall[i], ref _platz[i]);
                     return etwas;
                 }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
                 neu |= anders.Any(x => x);
                 fertig += Stueck;
             }
-            if (fertig > 0) k.Tempo = fertig * SuchProfil.Liste.Length / uhr.Elapsed.TotalSeconds;
+            if (fertig > 0) k.Tempo = (w.A.Profile.Sum(x => x.Versuche) - vorher) / uhr.Elapsed.TotalSeconds;
             if (neu) Auswerten(w, markt, d.Gebuehr);
-            if (w.A.Profile.All(x => x.Fertig)) Beenden(k, w, gewaehlt.Contains(w));
+            if (w.A.Profile.Zip(SuchProfil.Liste).All(x => x.First.Fertig(x.Second))) Beenden(k, w, gewaehlt.Contains(w));
             var jetzt = BoersenKurse.Jetzt();
             if (w.Dran > 0) w.Abstand = w.Abstand > 0 ? 0.7 * w.Abstand + 0.3 * (jetzt - w.Dran) : jetzt - w.Dran;
             (w.Dran, w.A.Zuletzt) = (jetzt, (long)jetzt);
@@ -417,8 +422,8 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         var (titel, text) = w.Geprueft switch
         {
             null => ("nichts gefunden", "Kein Kaufsatz hat oft genug gekauft."),
-            { } g when g < 0.05 => ("nichts Besseres als Halten gefunden", Math.Abs(g) < 0.05 ? "Der beste Kaufsatz war in den letzten zwei Monaten genauso gut wie Halten." : $"Der beste Kaufsatz war in den letzten zwei Monaten {Math.Abs(g).ToString("0.0", de)} % schlechter als Halten."),
-            { } g => ("Suche fertig", $"Der beste Kaufsatz war in den letzten zwei Monaten {g.ToString("0.0", de)} % besser als Halten. Das kann Zufall sein, schau dir den Härtetest an."),
+            { } g when g < 0.05 => ("nichts Besseres als Halten gefunden", "Kein Kaufsatz war in den 10 Jahren und in den letzten zwei Monaten besser als Halten."),
+            { } g => ("Suche fertig", $"Der beste Kaufsatz war in beiden Zeiten mindestens {g.ToString("0.0", de)} % besser als Halten, in den 10 Jahren und in den letzten zwei Monaten. Das sagt wenig über später, schau dir den Härtetest an."),
         };
         BoersenNachrichten.Senden(k.A.Nutzer, $"{w.A.Name}: {titel}", $"{text} {probiert}", w.Geprueft >= 0.05 ? "ok" : "", "kaufsuche");
     }
@@ -440,12 +445,12 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (w.Markt is not { } markt || w.Profile is null) return new { bereit = false, symbol = a.Symbol, name = a.Name, hinweis = w.Hinweis.Length > 0 ? w.Hinweis : "Die Kurse werden geholt." };
         return new
         {
-            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, varianten = w.Varianten, treffer = w.Treffer, spuert = a.Profile.Count(p => p.Offen || p.Spuer is not null), gespuert = a.Profile.Sum(p => p.Spuerte), bekannte = w.Bekannte, kurve = w.Kurve,
+            bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, varianten = w.Varianten, spuert = a.Profile.Count(p => p.Offen || p.Spuer is not null), gespuert = a.Profile.Sum(p => p.Spuerte), bekannte = w.Bekannte, kurve = w.Kurve,
             lernVon = markt.K[markt.Fenster[0].Von].Ts, lernBis = markt.K[markt.Fenster[^1].Bis].Ts, feinAb = markt.FeinAb < markt.K.Length ? markt.K[markt.FeinAb].Ts : (double?)null, zeitraeume = markt.Fenster.Length,
             sucheDauer = w.Abstand * JeSuche / JeRunde, satzarten = SuchProfil.Arten, fertig = a.Fertig, ohneNeu = a.Profile.Min(p => p.OhneNeu),
             laufend = a.Profile.Select(p => new
             {
-                nr = p.Nr, anteil = p.InSuche / (double)JeSuche, bester = p.ImLauf?.Note,
+                nr = p.Nr, anteil = p.InSuche / (double)JeSuche, fertig = p.Fertig(SuchProfil.Liste[a.Profile.IndexOf(p)]), bester = p.ImLauf?.Note,
                 dran = p.Lauf is { Basis: { } b, Reihe: { Count: > 0 } r } l && Math.Clamp(l.Pos - 1, 0, r.Count - 1) is var i
                     && SuchProfil.Ablauf[l.Schritt] is var ab
                     ? new { stelle = ab.Stelle, fein = ab.Fein, nr = i + 1, von = r.Count, statt = SuchMarkt.Text(b, ab.Stelle, r[i]), text = SuchMarkt.Text(r[i], ab.Stelle, b), note = l.Pos > 0 ? l.ZuletztNote : null, basis = l.Note > double.MinValue ? l.Note : (double?)null } : null,
@@ -495,6 +500,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
                 st.Spuer = null;
                 st.Treffer = zuletzt is { } z && Math.Min(z, fair) > 0 ? new Treffer { Paket = t.Paket, Lernen = fair, Zuletzt = z } : null;
             }
+            st.SpurWert = st.Treffer?.Wert ?? 0;
         }
         return true;
     }
@@ -552,7 +558,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         if (Spueren(st, p) is { } nah) { Zaehlen(st, m, p, nah, gebuehr, ref platz, out var besser); return besser; }
         // Kommt lange nichts Besseres, wird zum Schluss der Optimalbereich um das beste Paket aller Suchen ganz durchgerechnet. Erst danach ist das Profil fertig.
         // Steht der Durchgang schon beim besten Paket, kommt er von selbst dorthin.
-        if (st.OhneNeu >= Schluss && st.Bester is { } b0 && st.Abgesucht != Schluessel(b0.Paket) && !(st.Lauf is { Basis: not null } l0 && l0.Note == b0.Note))
+        if (st.OhneNeu >= (long)Schluss * p.Geduld && st.Bester is { } b0 && st.Abgesucht != Schluessel(b0.Paket) && !(st.Lauf is { Basis: not null } l0 && l0.Note == b0.Note))
         {
             st.Lauf = new Lauf { Basis = b0.Paket, Note = b0.Note, OhneErfolg = SuchProfil.Ablauf.Length - 1 };
             ZumOptimalbereich(st, st.Lauf, p);
@@ -603,12 +609,15 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         st.Versuche++;
         if (ergebnis is not { } note) return null;
         if (st.ImLauf is not { } i || note > i.Note) st.ImLauf = new Kandidat { Paket = paket, Note = note };
-        if (st.Bester is not { } b || note > b.Note) (st.Bester, st.Seit, neuer) = (new Kandidat { Paket = paket, Note = note }, Jetzt, true);
+        if (st.Bester is not { } b || note > b.Note) (st.Bester, st.Seit, neuer) = (new Kandidat { Paket = paket, Note = note }, st.Treffer is null ? Jetzt : st.Seit, true);
         // Auch viele winzige Schritte zusammen zählen: verglichen wird mit der Note der letzten spürbaren Verbesserung.
         if (neuer && (st.Spur is not { } spur || note >= spur + Spuerbar)) (st.Spur, st.OhneNeu) = (note, 0);
         // Jedes Paket einzeln an den letzten zwei Monaten geprüft. Beim Lernen schlechter als der jetzige Treffer kann es ihn nicht ablösen.
         if (fair > (st.Treffer?.Wert ?? 0) && Zuletzt(m, platz!, imMarkt, gebuehr) is { } zuletzt && Math.Min(fair, zuletzt) > (st.Treffer?.Wert ?? 0))
-            (st.Treffer, neuer) = (new Treffer { Paket = paket, Lernen = fair, Zuletzt = zuletzt }, true);
+        {
+            (st.Treffer, st.Seit, neuer) = (new Treffer { Paket = paket, Lernen = fair, Zuletzt = zuletzt }, Jetzt, true);
+            if (st.Treffer.Wert >= st.SpurWert + Spuerbar) (st.SpurWert, st.OhneNeu) = (st.Treffer.Wert, 0);
+        }
         return note;
     }
     /// <summary>Die letzten zwei Monate gegen Halten; null, wenn es dort nie gekauft hat: Nichtstun in einem fallenden Markt ist kein Treffer.</summary>
@@ -686,9 +695,9 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         {
             var (p, st) = (SuchProfil.Liste[i], a.Profile[i]);
             object? paket = null;
-            if (st.Bester is { } b)
+            if (st.Gezeigt is { } b)
             {
-                var plan = m.Planen(b.Paket);
+                var plan = m.Planen(b);
                 var (gelernt, geprueft) = (new int[2 * SuchMarkt.Plaetze], new int[2 * SuchMarkt.Plaetze]);
                 double e = 0, h = 0, im = 0;
                 foreach (var f in m.Fenster)
@@ -703,18 +712,20 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
                 pe *= 100;
                 // Auch hier der Anteil aus der Lernzeit, sonst wäre der Vergleich wieder schief (siehe oben)
                 var (lernFair, fair) = (e - im * h, pe - im * pruefHalten);
+                var wert = Math.Min(lernFair, fair);
                 var verkaufen = SuchMarkt.Bit(plan.Raus[0], letzte);
                 var jetzt = verkaufen ? "verkaufen" : SuchMarkt.Bit(plan.Rein, letzte) ? "kaufen" : "";
                 object[] Saetze(SuchBedingung[] l, int ab) => [.. l.Select((x, j) => new { text = SuchMarkt.Text(x), jetzt = m.Trifft(x) is { } t && SuchMarkt.Bit(t, letzte), gelernt = gelernt[ab + j], geprueft = geprueft[ab + j] })];
                 paket = new
                 {
-                    note = b.Note, jetzt, roh = b.Paket, betrag = SuchMarkt.Betrag(b.Paket), kaufAb = b.Paket.KaufAb, verkaufAb = b.Paket.VerkaufAb, kauf = Saetze(b.Paket.Kauf, 0), verkauf = Saetze(b.Paket.Verkauf, SuchMarkt.Plaetze),
+                    wert, jetzt, roh = b, betrag = SuchMarkt.Betrag(b), kaufAb = b.KaufAb, verkaufAb = b.VerkaufAb, kauf = Saetze(b.Kauf, 0), verkauf = Saetze(b.Verkauf, SuchMarkt.Plaetze),
                     lernen = new { ertrag = e, halten = h, fair = lernFair, imMarkt = im * 100 }, pruefen = new { ertrag = pe, halten = pruefHalten, fair, imMarkt = pim * 100, handel = buch },
                 };
-                if (lernFair > bestes)
+                // Verglichen wird mit derselben Zahl, nach der gesucht wird. Ein Kaufsatz, der in beiden Zeiten gut war, geht immer vor.
+                if (wert > bestes)
                 {
-                    (bestes, w.Sieger, w.Geprueft) = (lernFair, i, fair);
-                    w.Kurz = new { symbol = a.Symbol, name = a.Name, halten = pruefHalten, profil = p.Name, gelernt = lernFair, fair, ertrag = pe, kaeufe = buch.Count(x => x.Kauf), verkaeufe = buch.Count(x => !x.Kauf), jetzt };
+                    (bestes, w.Sieger, w.Geprueft) = (wert, i, wert);
+                    w.Kurz = new { symbol = a.Symbol, name = a.Name, halten = pruefHalten, profil = p.Name, gelernt = lernFair, fair, wert, ertrag = pe, kaeufe = buch.Count(x => x.Kauf), verkaeufe = buch.Count(x => !x.Kauf), jetzt };
                 }
             }
             profile[i] = new { name = p.Name, info = p.Info, vorsicht = p.Vorsicht, seit = st.Seit, paket };
@@ -739,7 +750,7 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
         // Derselbe Satz eine Stufe daneben: Bricht das Ergebnis dabei ein, war die genaue Zahl nur Glück.
         w.Varianten = w.Sieger < 0 ? [] : [.. Enumerable.Range(0, 2 * SuchProfil.JeSeite).Select(j =>
         {
-            var (paket, genutzt) = (a.Profile[w.Sieger].Bester!.Paket, new int[2 * SuchMarkt.Plaetze]);
+            var (paket, genutzt) = (a.Profile[w.Sieger].Gezeigt!, new int[2 * SuchMarkt.Plaetze]);
             var satz = j < SuchProfil.JeSeite ? paket.Kauf[j] : paket.Verkauf[j - SuchProfil.JeSeite];
             return new
             {
@@ -755,19 +766,6 @@ public sealed class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration konfigur
                 }).ToArray(),
             };
         })];
-        // Der beste Treffer aller Profile: auch in den letzten zwei Monaten gut, aber danach ausgesucht
-        w.Treffer = null;
-        if (Enumerable.Range(0, a.Profile.Count).Where(i => a.Profile[i].Treffer is not null).OrderByDescending(i => a.Profile[i].Treffer!.Wert).Cast<int?>().FirstOrDefault() is { } wer)
-        {
-            var (t, buch) = (a.Profile[wer].Treffer!, new List<SuchMarkt.Handel>());
-            var plan = m.Planen(t.Paket);
-            var ertrag = m.Spielen(plan, m.Pruefung, Startgeld, gebuehr, new int[2 * SuchMarkt.Plaetze], buch).Ertrag * 100;
-            w.Treffer = new
-            {
-                profil = SuchProfil.Liste[wer].Name, roh = t.Paket, betrag = SuchMarkt.Betrag(t.Paket), kaufAb = 1, verkaufAb = 1, kauf = t.Paket.Kauf.Select(SuchMarkt.Text).ToArray(), verkauf = t.Paket.Verkauf.Select(SuchMarkt.Text).ToArray(),
-                gelernt = t.Lernen, fair = t.Zuletzt, ertrag, kaeufe = buch.Count(x => x.Kauf), verkaeufe = buch.Count(x => !x.Kauf), jetzt = SuchMarkt.Bit(plan.Raus[0], letzte) ? "verkaufen" : SuchMarkt.Bit(plan.Rein, letzte) ? "kaufen" : "",
-            };
-        }
         w.Kurve = m.K[m.Pruefung.Von..].Select(x => new[] { x.Ts, x.Close }).ToArray();
     }
 }

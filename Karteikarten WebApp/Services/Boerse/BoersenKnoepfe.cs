@@ -52,7 +52,7 @@ public static class BoersenKnoepfe
         Pausieren, Weitersuchen {Kaufsätze} | Hält die Suche an und lässt sie weiterlaufen. Gefundene Sätze bleiben, die Pause gilt auch nach einem Neustart.
         Härtetest {Kaufsätze} | Zeigt, dass gefundene Sätze in den Monaten danach nicht besser waren als Halten oder gewürfelte Sätze (gemessen 29.12.2026). Agenten daraus deshalb besser nur vorschlagen lassen.
         Nochmal suchen {Kaufsätze} | Erscheint, wenn die Suche fertig ist: Sie probiert für die ausgewählten Aktien weiter.
-        Auch zuletzt gut {Kaufsätze} | Der beste Kaufsatz, der beim Lernen und in den letzten zwei Monaten besser war als Halten. Rund um solche Sätze rechnet die Suche besonders weit. Kein Beweis: Er wurde danach ausgesucht, im Härtetest war er in den zwei Monaten danach nicht besser als Halten.
+        In beiden Zeiten mindestens {Kaufsätze} | Die große Zahl: der kleinere Vorsprung gegen Halten aus den 10 Jahren und den letzten zwei Monaten. Genau danach wird gesucht, sie fällt nur mit neuen Kursen. Kein Beweis für später: Im Härtetest waren solche Kaufsätze in den zwei Monaten danach nicht besser als Halten.
         Zurücksetzen {Kaufsätze} | Löscht probierte Pakete und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
         Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
         Bekannte Handelsregeln {Kaufsätze} | Zwölf Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend, Stochastik, Weinstein, Rückkehr über den Schnitt, Monatswechsel), unverändert an der Aktie gerechnet.

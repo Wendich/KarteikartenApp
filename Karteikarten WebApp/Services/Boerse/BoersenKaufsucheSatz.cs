@@ -19,7 +19,8 @@ public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, do
 /// Ein Profil der Dauersuche: welche Kaufsätze es mischen darf, wie viel es je Kauf ausgibt und wonach es das beste Paket aussucht. Verkaufen dürfen alle gleich.
 /// <para><b>Absichtlich kurz:</b> ein Kaufsatz und ein Verkaufssatz mit je einer Bedingung. Die Zahlen sind auf Wunsch fein gestuft: Viertelprozent bis 10, halbe bis 20, dann ganze (29.12.2026 verdoppelt). Neue Stufen nur dazwischen einfügen, nie alte entfernen: Gespeicherte Pakete benutzen sie.</para>
 /// </summary>
-internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht)
+/// <param name="Geduld">So viel länger als die anderen sucht es ohne neuen Fund weiter</param>
+internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht, int Geduld = 1)
 {
     public const int JeSeite = 1;
     private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "serieab", "serieauf", "rsiab", "rsiauf", "bandunten", "bandoben", "schnittauf", "schnittab", "macdauf", "macdab",
@@ -34,7 +35,7 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten", "stochab", "wendeauf"], Mittel, 0.15, false),
         new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, Anteile(6, 14, 1), 0.2, false),
         new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf", "stochauf", "steigt", "kreuzauf"], Mittel, 0.15, false),
-        new("Mutig", "Große Käufe, das Geld ist schnell angelegt.", Alle, Anteile(16, 40, 2), 0.3, false),
+        new("Mutig", "Große Käufe, das Geld ist schnell angelegt. Sucht am längsten weiter.", Alle, Anteile(16, 40, 2), 0.3, false, 2),
     ];
     private static readonly double[] Pausen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 25, 30];
     private static readonly double[] Prozente = [.. Enumerable.Range(2, 39).Select(x => x / 4.0), .. Enumerable.Range(21, 20).Select(x => x / 2.0), .. Enumerable.Range(21, 20).Select(x => (double)x), 42, 45, 48, 50, 55, 60, 65, 70];
