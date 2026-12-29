@@ -1194,6 +1194,13 @@ public sealed partial class BoersenSpiel
         }
 
         var schritt = AgentSchritt(s, a, kurs, q, kursVor, qEnt, pausiert);
+        // Der Lerner selbst: höchstens ein Handel je Takt, denn so hat er gelernt und so wurde er geprüft. Der Motor fragt ihn alle 20 Sekunden; bis zum 29.12.2026
+        // fehlte das, und wer ohne Bestand „kaufen“, mit Bestand „verkaufen“ gelernt hatte, tat beides im Wechsel (über 90 Runden in Fonds 19). Sätze wie die Notbremse warten nicht.
+        if (a.Art == "q" && schritt is { Regel: null } && zeit - Math.Max(a.LetzterKaufZeit, a.LetzterVerkaufZeit) < BoersenTakt.SekundenJeTakt(takt.Schluessel))
+        {
+            a.Q.Hinweis = $"Wartet: höchstens ein Handel je Takt ({takt.Name})";
+            return null;
+        }
         // Höchstens ein Schritt je Takt, wie in der Prüfung. Nur die Verlustgrenze wartet nach einem Kauf nicht, sie ist ein Schutz.
         if (a.TaktPause > 0 && schritt is { } tun
             && (zeit - a.LetzterVerkaufZeit < a.TaktPause || zeit - a.LetzterKaufZeit < a.TaktPause

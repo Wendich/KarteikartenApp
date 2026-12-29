@@ -26,7 +26,7 @@ public sealed partial class BoersenSpiel
 
     /// <summary>
     /// Höchstens ein Schritt je Takt, sonst zöge der Motor (alle 20 Sekunden) alle Stufen in einer Minute. Eigene Sätze warten
-    /// höchstens einen Tag, auch wenn der Fonds in längeren Takten gerechnet wurde. Der Lerner braucht keine Pause.
+    /// höchstens einen Tag, auch wenn der Fonds in längeren Takten gerechnet wurde. Der Lerner hat seine eigene Bremse in AgentEntscheiden.
     /// </summary>
     private static double SchrittPause(BoersenFonds f, BoersenFondsPapier p)
     {
