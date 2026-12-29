@@ -1,10 +1,10 @@
 'use strict';
 /* Börsenspiel – Reiter „Kaufsätze Bruteforce“ (Services/Boerse/BoersenKaufsuche.cs): Für bis zu sechs gewählte Aktien, nebeneinander verglichen, probieren fünf Profile auf dem Server ohne Pause
    massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus; gezeigt wird je Aktie das beste. Gelernt wird aus zehn Jahren ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
-   Die Seite zeigt nur den Stand und holt ihn alle zehn Sekunden neu; anhalten lässt sich die Suche mit dem Pausenknopf, und sie hört von selbst auf, wenn nichts Besseres mehr kommt. Farben sind für Farbenblinde geprüft. */
+   Die Seite zeigt nur den Stand und holt ihn alle TAKT Millisekunden neu; anhalten lässt sich die Suche mit dem Pausenknopf, und sie hört von selbst auf, wenn nichts Besseres mehr kommt. Farben sind für Farbenblinde geprüft. */
 (() => {
   const FARBE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-  const TAG = 86400, SICHTBAR = 7;
+  const TAG = 86400, SICHTBAR = 7, TAKT = 3000;
   /// alles = Antwort des Servers. st = dasselbe mit den Werten der Aktie, deren Einzelheiten unten stehen (fokus). wunsch = neue Auswahl, bis der Server sie zeigt.
   let alles = null, wunsch = null, pause = null, fokus = '', st = null, offen = false, holt = false, uhr = 0, fehler = '', wahl = -1, stueck = null, alle = false, suchUhr = 0, suchNr = 0;
   const ziel = () => $('#v-kaufsuche'), zahl = Number.isFinite;
@@ -16,7 +16,7 @@
   const nummer = () => (wahl >= 0 ? wahl : Math.max(0, st.sieger)), profilJetzt = () => st.profile[nummer()], paketJetzt = () => profilJetzt().paket, siegerPaket = a => a.profile[a.sieger]?.paket;
 
   /* ───────── Aktie wählen ───────── */
-  /// Steht einmal fest da und wird nicht neu gezeichnet, sonst verlöre man beim Tippen alle zehn Sekunden das Feld.
+  /// Steht einmal fest da und wird nicht neu gezeichnet, sonst verlöre man beim Tippen alle paar Sekunden das Feld.
   const rahmen = () => `<div class="panel"><div class="panel-head"><h2 id="ksTitel">Kaufsätze Bruteforce</h2><span class="ks-kopf"><span class="pg-live" id="ksLive" role="status"></span><button type="button" class="btn small ghost" id="ksNull" hidden>Zurücksetzen</button><button type="button" class="btn small" id="ksPause" hidden></button></span></div>
       <div class="ks-lade" id="ksLade" hidden><div class="ks-lade-kopf"><b id="ksProzent"></b><span id="ksLadeText"></span></div>
         <div class="ks-lade-bahn" id="ksBahn" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Fortschritt dieser Suche"><i></i></div><div class="ks-lade-fuss"><span id="ksZaehler"></span><span id="ksRest"></span></div></div>
@@ -316,7 +316,7 @@
 
   /* ───────── Seite ───────── */
   const setzen = (id, html) => depotSetzen($(id), html);   // behält beim Neuzeichnen den Platz der Tastatur (depot.js)
-  /// Ladebalken der gezeigten Aktie: alle Profile zusammen. Er läuft in zehn Sekunden vom vorigen zum neuen echten Stand (so oft fragt die Seite nach) und rät nie voraus.
+  /// Ladebalken der gezeigten Aktie: alle Profile zusammen. Er läuft im selben Takt vom vorigen zum neuen echten Stand (so oft fragt die Seite nach) und rät nie voraus.
   let lade = null, ladeBild = 0;
   const RUHIG = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function ladebalken(da) {
@@ -341,7 +341,7 @@
     if (RUHIG || still || von === ziel) { l.p = ziel; malen(ziel); return; }
     const schritt = jetzt => {
       if (lade !== l || !offen) return;
-      const t = Math.min(1, Math.max(0, (jetzt - start) / 10000));
+      const t = Math.min(1, Math.max(0, (jetzt - start) / TAKT));
       malen(l.p = von + (ziel - von) * t);
       if (t < 1) ladeBild = requestAnimationFrame(schritt);
     };
@@ -353,7 +353,7 @@
     const da = !!st?.bereit && Array.isArray(st.laufend) && 'sieger' in st, l = alles ? auswahl() : [], summe = (alles?.aktien || []).flatMap(x => x.versuche || []).reduce((a, b) => a + b, 0);
     setzen('#ksTitel', l.length ? `Kaufsätze Bruteforce: ${l.length > 1 ? `${l.length} Aktien` : esc(l[0].name)}` : 'Kaufsätze Bruteforce');
     setzen('#ksLive', summe ? `<i${ruht() ? ' class="aus"' : ''}></i>${haelt() ? 'Pausiert' : beendet() ? 'Fertig' : 'Läuft'} · ${nf(0).format(summe)} Satzpaare probiert${!beendet() && alles.fertigZahl ? ` · ${alles.fertigZahl} von ${alles.werteZahl} Aktien fertig` : ''}` : '');
-    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${haelt() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : beendet() ? '<b>Die Suche ist fertig und hat von selbst aufgehört</b>, es kam nichts Besseres mehr. „Nochmal suchen“ probiert für die ausgewählten Aktien weiter.' : st.tempo ? `${st.instanzen} Instanzen, eine je Profil, probieren ohne Pause rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Satzpaare je Sekunde, jedes ein Kaufsatz mit einem Verkaufssatz${st.satzarten ? ` aus ${st.satzarten} Satzarten` : ''}.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, und dann zählt mit, wie es in genau diesen zwei Monaten lief.`
+    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${haelt() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : beendet() ? '<b>Die Suche ist fertig und hat von selbst aufgehört</b>, es kam nichts Besseres mehr. „Nochmal suchen“ probiert für die ausgewählten Aktien weiter.' : st.tempo ? `${st.instanzen} Instanzen, eine je Aktie und Profil, rechnen gleichzeitig und ohne Unterbrechung rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Satzpaare je Sekunde, jedes ein Kaufsatz mit einem Verkaufssatz${st.satzarten ? ` aus ${st.satzarten} Satzarten` : ''}.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, und dann zählt mit, wie es in genau diesen zwei Monaten lief.`
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
     const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = haelt() ? '▶ Weitersuchen' : beendet() ? '▶ Nochmal suchen' : '⏸ Pausieren';
     $('#ksNull').hidden = !da || !kann('paketagent');
@@ -406,6 +406,6 @@
     if (auf === offen) return;
     offen = auf;
     clearInterval(uhr);
-    if (auf) { lade = null; zeichnen(); holen(); uhr = setInterval(() => { if (!document.hidden) holen(); }, 10000); }
+    if (auf) { lade = null; zeichnen(); holen(); uhr = setInterval(() => { if (!document.hidden) holen(); }, TAKT); }
   };
 })();
