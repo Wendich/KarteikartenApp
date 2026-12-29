@@ -76,9 +76,10 @@
       <div class="panel-head"><h2>Auf Zeitspanne prüfen</h2>
         <span class="muted">Eine Aktie oder ein ganzes Paket</span></div>
       <p style="margin:0 0 10px">Aktien kommen aus der Suche oder mit dem Knopf <b>„Auf Zeitspanne prüfen“</b> aus jedem Verlauf hierher.
-        Für jede sucht das Programm in den ersten zwei Dritteln der Zeitspanne den besten Handelsplan und prüft ihn am letzten Drittel.
-        Das ist eine eigene Suche: Aus einem Training kommen nur Aktien, Takt und Zeitspanne. Aus dem <b>Live</b> kommt der Meister mit und wird auf derselben Zeitspanne geprüft.</p>
+        Für jede sucht das Programm einen Handelsplan und testet ihn danach an Kursen, die es noch nicht kannte.${kann('lage') ? ' Unter <b>„Kurz gesagt“</b> steht dann, wie die Aktie gerade dasteht und was die Prüfung ergeben hat.' : ''}</p>
       <details style="margin:0 0 14px"><summary class="muted">Was wird dabei ausprobiert?</summary>
+      <p class="muted">Gesucht wird in den ersten zwei Dritteln der Zeitspanne, getestet im letzten Drittel. Aus einem Training kommen nur Aktien, Takt und Zeitspanne.
+        Aus dem <b>Live</b> kommt der Meister mit und wird auf derselben Zeitspanne geprüft.</p>
       <p class="muted" style="margin:0 0 14px">Der Agent handelt nach Sätzen, die du schreibst. Hier schreibt
         sie das Programm: Es spielt <b>vollständige Pläne</b> auf alten Kursen durch – Gewinnziel,
         Verlustgrenze, Nachkauf-Abstand, Schnellverkauf nach einem Anstieg, Stufenzahl und Verkaufsanteil, alles kreuzweise
@@ -140,6 +141,7 @@
     </div>
     ${window.laufVerlauf.html('pruef')}
     <div id="asEntwicklung"></div>
+    <div id="asKurz"></div>
     <div id="asPaket"></div>
     <div id="asErgebnis"></div>`;
     window.autoPruefen.zeichnen();
@@ -223,6 +225,7 @@
   }
   function waehlen() {
     entwicklungZeigen();
+    window.kurzfazit.zeigen(A.papiere, A.laeuft ? [] : A.ergebnisse);
     $('#asGewaehlt').innerHTML = A.papiere.length
       ? A.papiere.map((x, i) => `<button type="button" class="chip on" data-as-weg="${i}" title="Entfernen">${esc(x.name || x.symbol)} ✕</button>`).join('')
         + (A.papiere.length > 1 ? '<button type="button" class="chip" data-as-weg="alle">Alle entfernen</button>' : '')
@@ -297,6 +300,7 @@
       zeit: auftrag.vonDatum ? `${[auftrag.vonDatum, auftrag.bisDatum].map(x => x.split('-').reverse().join('.')).join(' bis ')}` : JAHRE.find(x => x[0] === A.jahre)?.[1] || '',
       einst: { papiere, jahre: A.jahre, takt: A.takt, fondsTakt: A.fondsTakt, vonDatum: auftrag.vonDatum || '', bisDatum: auftrag.bisDatum || '', geld, raster: A.raster, ki: A.ki, sofort: A.sofort, live },
     };
+    window.kurzfazit.zeigen(papiere, []);
     $('#asStart').disabled = true;
     $('#asHalt').hidden = !paket; $('#asHalt').disabled = false;
     $('#asPaket').innerHTML = '';
@@ -328,6 +332,7 @@
       A.laeuft = false;
       $('#asStart').disabled = false; $('#asHalt').hidden = true;
       waehlen();
+      if (kann('lage') && A.ergebnisse.some(x => x.r)) $('#asKurz').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
@@ -480,13 +485,13 @@
         <span class="muted">${esc(r.symbol)} · Takt ${esc(r.taktName)} · ${dt(r.von, false)} bis ${dt(r.bis, false)}</span></div>
       ${window.tendenz.zeile('pruefung', [{ symbol: r.symbol, von: r.von, bis: r.bis }])}
 
-      <p class="muted" style="margin:0 0 12px"><b>${nf(0).format(e.gerechnet)} vollständige Pläne</b> im Raster
+      <details style="margin:0 0 12px"><summary class="muted">Technische Angaben zur Rechnung</summary><p class="muted"><b>${nf(0).format(e.gerechnet)} vollständige Pläne</b> im Raster
         „${esc(e.raster)}“ auf ${nf(0).format(e.kerne)} Kernen durchgespielt, in
         ${nf(1, 1).format(e.dauerMs / 1000)} Sekunden. Jeder mit ${money(e.start, r.waehrung)}. Lernteil ${nf(0).format(r.takteLernen)} Takte,
         Prüfteil ${nf(0).format(r.taktePruefen)} Takte. „Nur halten“ hätte ${proz(r.haltenLern)} im Lernteil
         und ${proz(r.haltenPruef)} im Prüfteil gebracht.${A.raster && e.raster !== A.raster
           ? ` <b>Hinweis:</b> Gerechnet wurde im Raster „${esc(e.raster)}“ statt im gewünschten
-             „${esc(A.raster)}“ – das hätte hier zu lange gedauert.` : ''}</p>
+             „${esc(A.raster)}“ – das hätte hier zu lange gedauert.` : ''}</p></details>
 
       ${r.hinweis ? `<p class="muted" style="margin:0 0 12px">${esc(r.hinweis)}</p>` : ''}
 
@@ -577,7 +582,7 @@
     const neu = papiere.filter(x => x?.symbol).slice(0, PAKET_MAX).map(x => ({ symbol: x.symbol, name: x.name || x.symbol }));
     if (!neu.length) { toast('Kein Wertpapier', 'Hier ist keines gespeichert.', 'err'); return; }
     aufbauen();
-    A.papiere = neu;
+    A.papiere = neu; A.ergebnisse = [];
     A.live = live && kann('livepruefen') ? live : null;
 
     const anmerkungen = [];

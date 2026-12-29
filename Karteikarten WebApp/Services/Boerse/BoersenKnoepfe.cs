@@ -231,6 +231,7 @@ public static class BoersenKnoepfe
         1. Wertpapiere | Bis zu 20 Aktien. „✕“ nimmt eine heraus, „Alle entfernen“ alle.
         2. Zeitraum | Letztes halbes Jahr bis letzte 10 Jahre, oder Von und Bis mit Datum (mindestens 21 Tage). „zurück zu den Stufen“ löscht das Datum.
         So haben sich die Aktien entwickelt | Bild und Tabelle unter dem Formular, sobald Aktien gewählt oder übernommen sind: jede Aktie vom ersten Tag der Zeitspanne bis zum jetzigen Kurs nur gehalten, dazu der Durchschnitt, höchster und tiefster Stand und größter Rückschlag. Ein Klick auf eine Linie oder einen Namen hebt die Aktie hervor.
+        Kurz gesagt | Unter dem Bild, sobald Aktien gewählt sind: Wie steht die Aktie gerade da (eher günstig, gemischt, eher ungünstig), warum, und wie viel das wert ist. Nach der Prüfung auch, ob Plan oder Halten besser war und wie gerechnet wurde. Keine Vorhersage: Im Plus waren später in jeder Lage rund 60 von 100 Aktien.
         3. Takt {Prüfung} | 15 Minuten bis 1 Monat.
         4. Wie viel Geld insgesamt? | Jeder Plan bekommt genau diesen Betrag.
         5. Wie eng sollen die Schritte sein? | automatisch, grob, mittel, fein, sehr fein. Je enger, desto eher passt der beste Plan nur zufällig.

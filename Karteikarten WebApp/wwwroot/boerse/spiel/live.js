@@ -166,6 +166,21 @@
     return `<div class="card" title="Abstand zum Halten, ${z.length ? `neuester Monat zuerst: ${v.map(x => (Number.isFinite(x) ? proz(x) : 'fehlt')).join(', ')}` : 'füllt sich, sobald Live wieder rechnet'}"><div class="l">Schnitt der letzten 4 Monate</div><div class="v ${z.length ? klasse(m) : ''}">${z.length ? proz(m) : '–'}</div>
       <div class="s muted">${z.length === 4 ? `besser in ${z.filter(x => x > 0).length} von 4, nur zur Ansicht` : z.length ? `erst ${z.length} von 4 Monaten da` : 'noch nicht gerechnet'}</div></div>`;
   }
+  /// Je Zahl des Meisters ein Stichpunkt mit Schluss
+  function meisterErklaert(a) {
+    const E = window.erklaerung, m = a.abstand, k = a.kontrolle, v = (a.vier || []).filter(Number.isFinite), vm = v.reduce((s, x) => s + x, 0) / v.length;
+    if (!m.zahl) return '';
+    const unsicher = m.zahl > 1 && Math.abs(m.mittel) <= 2 * m.fehler;
+    return E.kasten([
+      E.punkt('Meister', null, 'Die beste Einstellung, die Live bis jetzt gefunden hat. Ein <b>Herausforderer</b> ist eine leicht geänderte Fassung, ein <b>Duell</b> der Vergleich zwischen beiden. Gewinnt der Herausforderer, wird er neuer Meister.'),
+      E.punkt('Gegen gleich viel gehalten', m.mittel, `Vergleich mit Halten, bei dem genauso viel Geld in der Aktie steckt wie beim Meister. Danach wird ausgesucht.${m.zahl > 1 ? ' Die Zahl hinter ± sagt, wie ungenau der Wert noch ist.' : ''}`,
+        unsicher ? 'Plus oder Minus steht noch nicht fest, der Wert kann Zufall sein.' : m.mittel > 0 ? 'Der Meister kaufte und verkaufte im Schnitt zu guten Zeitpunkten.' : 'Kaufen und Verkaufen brachte nichts.'),
+      E.punkt('Besser als Halten', `${nf(0).format(m.besser)} %`, 'In so vielen von 100 Rechnungen brachte der Meister mehr als Halten.', m.besser > 50 ? 'Er lag öfter vorn als hinten.' : 'Er lag nicht öfter vorn als hinten.'),
+      Number.isFinite(a.haltenAbstand) && E.punkt('Abstand zum Halten', a.haltenAbstand, 'Ertrag des Meisters minus Ertrag beim Halten. An anderen Stellen heißt dieselbe Zahl „Differenz“ oder „Unterschied“.', a.haltenAbstand > 0.5 ? 'Der Meister brachte mehr als Halten.' : a.haltenAbstand < -0.5 ? 'Halten brachte mehr als der Meister.' : 'Beides brachte fast dasselbe.'),
+      v.length && E.punkt('Schnitt der letzten 4 Monate', vm, 'Derselbe Abstand zum Halten, für jeden Monat einzeln gerechnet und dann gemittelt.', `In ${v.filter(x => x > 0).length} von ${v.length} Monaten war der Meister besser als Halten.`),
+      k && E.punkt('Kontrolle', k.meister, 'Ertrag des Meisters in der neuesten Zeit, die beim Aussuchen nie benutzt wurde. Das ist die ehrlichste Zahl.', `Nur halten brachte dort ${proz(k.halten)}, die Differenz ist ${proz(k.meister - k.halten)}.`),
+    ], k ? E.fazit(k.meister, k.halten) : unsicher ? 'Noch zu unsicher für ein Urteil. Mit mehr Rechnungen wird es klarer.' : m.mittel > 0 ? 'Bis jetzt sieht der Meister gut aus. Sicher ist das erst, wenn es auch in neuer Zeit so bleibt.' : 'Bis jetzt hilft der Meister nicht.');
+  }
   function arena(a) {
     const d = a.duell, m = a.abstand;
     const k = a.kontrolle;
@@ -181,6 +196,7 @@
         ${vierKarte(a.vier)}
         <div class="card"><div class="l">Duelle</div><div class="v">${nf(0).format(a.duelle)}</div><div class="s muted">${nf(0).format(a.siege)} gewonnen</div></div>
         <div class="card"><div class="l">Vergleiche gerechnet</div><div class="v">${nf(0).format(a.gesamt)}</div></div></div>
+      ${meisterErklaert(a)}
       ${window.tendenz.zeile(`live-${arenaId(a)}`, a.kurse)}
       ${k ? `<p><b>Kontrolle ${a.abschnittTage ? `in den neuesten ${a.abschnittTage} Tagen` : 'im neuesten Halbjahr'}</b> (nie zum Aussuchen benutzt, ${k.zahl} Rechnungen): Meister <b class="${klasse(k.meister)}">${proz(k.meister)}</b>${a.titel ? `, Ausgangseinstellung <b class="${klasse(k.ausgang)}">${proz(k.ausgang)}</b>` : ''}, nur halten <b class="${klasse(k.halten)}">${proz(k.halten)}</b></p>` : ''}
       ${a.ohneTitel >= 40 ? `<p><b>Hier ist wohl nichts mehr zu holen:</b> Die letzten ${nf(0).format(a.ohneTitel)} Herausforderer haben den Meister nicht geschlagen. Du kannst Live beenden und die Leistung woanders nutzen.</p>` : ''}
@@ -243,14 +259,19 @@
   const fondsKnopf = (a, p) => { const an = anlegen.has(fondsId(a, p.symbol)); return kann('livezeit') ? ` <button type="button" class="btn ghost small" data-li-fonds="${esc(JSON.stringify({ symbol: p.symbol, takt: a.takt, liste: a.liste, zeit: a.zeit || '' }))}" title="Rechnet die Aktie mit dem Meister neu, bis heute"${an ? ' disabled' : ''}>${an ? 'Wird gerechnet …' : 'Mit Meister als Fonds'}</button>` : ''; };
   const wahlPapier = (a, x) => { const p = papier(a, x); return { s: p.symbol, n: p.name, ...(kann('livezeit') ? { f: { weg: '/api/live/alsfonds', d: { symbol: p.symbol, takt: a.takt, liste: a.liste, zeit: a.zeit || '' } } } : {}) }; };
   function zusammen() {
-    const l = st.lauf, s = l?.stand;
+    const l = st.lauf, s = l?.stand, E = window.erklaerung;
     if (!s) return '';
     const karte = (t, x, u) => `<div class="card"><div class="l">${t}</div><div class="v ${klasse(x)}">${proz(x)}</div><div class="s muted">${u}</div></div>`;
     return `<h3>${l.aktiv ? 'Live-Stand' : `Endstand${l.ende ? ` vom ${dt(l.ende)}` : ''}`} · ${esc(l.listenName)}</h3>
       <div class="cards ma-karten"><div class="card"><div class="l">Vergleiche fertig</div><div class="v">${nf(0).format(s.zahl)}</div><div class="s muted">${nf(0).format(s.duelle)} Duelle, ${nf(0).format(s.titel)} neue Meister</div></div>
         ${karte('Meister im Schnitt', s.meister, `${nf(0).format(100 * s.meisterBesser / s.zahl)} % besser als Halten`)}
         ${karte('Herausforderer im Schnitt', s.gegner, `${nf(0).format(100 * s.gegnerBesser / s.zahl)} % besser als Halten`)}
-        ${karte('Nur halten', s.halten, 'dieselben Vergleiche')}</div>`;
+        ${karte('Nur halten', s.halten, 'dieselben Vergleiche')}</div>
+      ${s.zahl ? E.kasten([
+        E.ertrag('Meister', s.meister, 'Ertrag mit der besten bisher gefundenen Einstellung.'), E.ertrag('Herausforderer', s.gegner, 'Ertrag mit den leicht geänderten Einstellungen, die gegen den Meister antreten.'),
+        E.halten(s.halten), E.differenz('Differenz des Meisters', s.meister, s.halten, 'Meister'),
+        E.punkt('Unterschied', null, `Diese Spalte in der Tabelle ist dieselbe Rechnung für eine einzelne Zeile, im Moment für ${ord.wer === 'gegner' ? 'den Herausforderer' : 'den Meister'}.`),
+      ], E.fazit(s.meister, s.halten)) : ''}`;
   }
   function verlauf() {
     if (!st.arenen.length) return '';
