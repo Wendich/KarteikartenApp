@@ -293,7 +293,7 @@ public sealed partial class BoersenSpiel
                         + "Rasterweite und Stufenprofil lassen sich dann nicht mehr über den Fonds ändern – "
                         + "der Einsatz steckt in offenen Positionen, das Raster in den gelernten Tabellen, und "
                         + "die Verlustgrenze ist bei jedem Agenten eine eigene Regel mit eigener Trefferzahl. "
-                        + "Ändere sie beim Agenten selbst, oder halte den Fonds an.");
+                        + "Die Verkaufssätze änderst du unter „Wie soll er handeln?“, den Rest nach dem Anhalten.");
             if (!laeuft)
             {
                 if (Zahl(d["verlust"], "Verlustgrenze", pflicht: false, positiv: false) is double vl)
@@ -436,13 +436,12 @@ public sealed partial class BoersenSpiel
                 + "weniger als 1 je Kauf übrig");
 
         // Die Notbremse aus dem Fonds – derselbe Satz, den das Training angezeigt hat.
-        static string Notbremse(BoersenFonds r) => r.Satz.Length > 0 ? r.Satz : $"Verkaufen, wenn der Kurs {Fmt(r.Verlust)} Prozent unter dem Einstand liegt";
+        // Hat der Nutzer unter „Wie soll er handeln?“ eigene Sätze geschrieben, gelten die (BoersenSpielFondsHandeln.cs).
         // Einmal lesen, um einen falschen Satz sofort zu melden; je Agent wird gleich neu gelesen,
         // damit nicht sechs Agenten dieselben Regel-Objekte teilen (sie zählen ihre Treffer mit).
         // Die Gewinnmitnahme, falls das Training eine gefunden hat – ein zweiter Satz neben der
         // Notbremse, nicht an ihrer Stelle.
-        static string[] Saetze(BoersenFonds r) => r.Satz2.Length > 0 ? [Notbremse(r), r.Satz2] : [Notbremse(r)];
-        string[] Plan(BoersenFondsPapier p) => p.Saetze.Count > 0 ? [.. p.Saetze] : Saetze(Regeln(p));
+        string[] Plan(BoersenFondsPapier p) => Handelsweise(vorlage, p).Saetze;
         foreach (var p in vorlage.Papiere) BoersenAgentSatz.LesenAlle(Plan(p), pflicht: false);
 
         // Kurse und Namen für alle Papiere holen (einpegeln), bevor irgendetwas angelegt wird.
@@ -481,8 +480,8 @@ public sealed partial class BoersenSpiel
             foreach (var (p, name, waehrung, bezug) in vorbereitet)
             {
                 var r = Regeln(p);
-                var fest = p.Saetze.Count > 0;                   // fester Plan statt Lerner
-                var (stufen, jeStufe, satz) = (Stufen(r), JeStufe(r), fest ? "" : Notbremse(r));
+                var fest = Handelsweise(vorlage, p).Art == "saetze";   // Sätze statt Lerner
+                var (stufen, jeStufe, satz) = (Stufen(r), JeStufe(r), fest ? "" : string.Join(" / ", Plan(p)));
                 var a = new BoersenAgent
                 {
                     Id = NeueId(),
@@ -493,12 +492,13 @@ public sealed partial class BoersenSpiel
                     RefPrice = bezug,
                     RefAt = jetzt,
                     Art = fest ? "saetze" : "q",
-                    TaktPause = fest ? BoersenTakt.SekundenJeTakt(r.Takt) : 0,
+                    TaktPause = SchrittPause(vorlage, p),
                     // Der Agent denkt im Takt seines Fonds. Vorher lernte jeder Agent auf
                     // Tageskerzen, und ein Fonds aus einem feineren Takt war deshalb gar nicht
                     // kaufbar: Ein Lernfenster von 2400 Stunden-Takten hätte dort 2400 Börsentage
                     // geheißen – zehn Jahre statt vier Monaten.
-                    Takt = fest ? "" : r.Takt,
+                    // Auch bei eigenen Sätzen bleibt der Takt stehen, denn in ihm zählt die Pause nach dem Ausstieg.
+                    Takt = p.Saetze.Count > 0 ? "" : r.Takt,
                     // Dasselbe Stufenprofil wie im Training: Sonst setzte der Agent gleichmäßig,
                     // obwohl die Zahl im Fonds mit einer ganz anderen Verteilung erzielt wurde.
                     Stufenprofil = r.Stufenprofil,
@@ -534,12 +534,12 @@ public sealed partial class BoersenSpiel
                 };
                 AgentNotiz(a, "info", $"Aus {f.Name} angelegt und bei {Fmt(bezug)} {s.Settings.Currency} eingepegelt: "
                     + $"{Fmt(jeStufe)} je Stufe, {stufen} Stufen, "
-                    + (fest ? $"fester Handelsplan, höchstens ein Schritt je Takt ({BoersenTakt.Lesen(r.Takt).Name})" : $"Lernfenster {a.Q.Lernfenster}, {a.Q.Episoden} Durchgänge")
-                    + (a.PauseTage > 0 ? $", Pause {a.PauseTage} Börsentage nach dem Ausstieg" : "")
+                    + (fest ? (p.Eigen is null ? $"fester Handelsplan, höchstens ein Schritt je Takt ({BoersenTakt.Lesen(r.Takt).Name})" : "deine eigenen Sätze") : $"Lernfenster {a.Q.Lernfenster}, {a.Q.Episoden} Durchgänge")
+                    + (a.PauseTage > 0 ? $", Pause {a.PauseTage} {(a.Takt is "" or "1d" ? "Börsentage" : "Takte")} nach dem Ausstieg" : "")
                     + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
-                if (fest) AgentNotiz(a, "info", "Sätze: " + string.Join(" / ", p.Saetze));
-                if (satz.Length > 0) AgentNotiz(a, "info", "Notbremse: " + satz);
-                if (a.KaufSatz.Length > 0) AgentNotiz(a, "info", (BoersenKaufSatz.Nur(a.KaufSatz) ? "Kaufsatz als Bedingung: " : "Kaufsatz neben dem Lerner: ") + BoersenKaufSatz.Text(a.KaufSatz, [], 0));
+                if (fest) AgentNotiz(a, "info", "Sätze: " + string.Join(" / ", Plan(p)));
+                if (satz.Length > 0) AgentNotiz(a, "info", "Verkaufssätze: " + satz);
+                if (a.KaufSatz.Length > 0 && !fest) AgentNotiz(a, "info", (BoersenKaufSatz.Nur(a.KaufSatz) ? "Kaufsatz als Bedingung: " : "Kaufsatz neben dem Lerner: ") + BoersenKaufSatz.Text(a.KaufSatz, [], 0));
                 if (a.KaufAb > 0 || a.KaufBis > 0)
                     AgentNotiz(a, "info", "Kaufspanne: Gekauft wird nur "
                         + (a.KaufAb > 0 && a.KaufBis > 0

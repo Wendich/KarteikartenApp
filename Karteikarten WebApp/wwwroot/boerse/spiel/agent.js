@@ -345,6 +345,8 @@
     ['zeitraum', 'Kursdifferenz über einen Zeitraum'],
     ['einstand', 'Abstand zu meinem Einstand'],
     ['letzterkauf', 'Abstand zum letzten eigenen Kauf'],
+    ['hochkauf', 'Abstand zum höchsten Kurs seit dem Einstieg'],
+    ['hoch52', 'Abstand zum Jahreshoch'],
     ['bezug', 'Abstand zum Bezugskurs'],
     ['tag', 'Tagesveränderung (heute)'],
     ['kurs', 'Fester Kurs'],
@@ -390,6 +392,8 @@
         ? zahl('Prozent', 'Um wie viel Prozent heute?', '5', '%') + richtung('im Plus', 'im Minus')
       : mass === 'zuversicht'
         ? zahl('Prozent', 'Ab welcher Zuversicht? (0 bis 100)', '60', '%') + richtung('darüber', 'darunter')
+      : mass === 'hochkauf' || mass === 'hoch52'   // über einem Höchstkurs liegt nie etwas
+        ? zahl('Prozent', 'Um wie viel Prozent darunter?', '8', '%')
       : zahl('Prozent', 'Um wie viel Prozent?', '6', '%') + richtung('darüber', 'darunter');
 
     const was = $('#' + id + 'BauWas').value;
@@ -430,6 +434,9 @@
     if (mass === 'zuversicht' && parseNum(g('Prozent').value) >= 100)
       return { fehlt: 'Die Zuversicht liegt zwischen 0 und 100 Prozent.' };
 
+    if (mass === 'hochkauf' && was === 'kaufen')
+      return { fehlt: 'Das geht nur beim Verkaufen: Vor dem ersten Kauf gibt es noch keinen Einstieg.' };
+
     let vorn = was === 'verkaufen' ? 'Verkaufen' : 'Kaufen';
     if (was === 'verkaufen') {
       const anteil = g('Anteil').value;
@@ -461,6 +468,8 @@
       : mass === 'tag' ? `${vorn}, wenn der Kurs heute ${zahlen.Prozent} Prozent ${hoch ? 'plus' : 'minus'} macht`
       : mass === 'zuversicht' ? `${vorn}, wenn die Zuversicht ${hoch ? 'über' : 'unter'} ${zahlen.Prozent} Prozent liegt`
       : mass === 'einstand' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem Einstand liegt`
+      : mass === 'hochkauf' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent unter dem höchsten Kurs seit dem Einstieg liegt`
+      : mass === 'hoch52' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent unter dem Jahreshoch liegt`
       : mass === 'letzterkauf' ? `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem letzten Kauf liegt`
       : `${vorn}, wenn der Kurs ${zahlen.Prozent} Prozent ${hoch ? 'über' : 'unter'} dem Bezugskurs liegt`;
     return { satz };
@@ -1556,6 +1565,8 @@
     },
   };
   window.agentDialog = agentDialog;
+  /// Satzfeld, Baukasten und „So verstehe ich das“ auch für das Fenster „Wie soll er handeln?“ (fonds.js)
+  window.satzHelfer = { baukasten, baukastenVerdrahten, beispiele: BEISPIELE, beispieleVerdrahten, pruefen: saetzePruefen };
 
   window.agentAnzeigen = v => {
     if (!S?.initialized) return;

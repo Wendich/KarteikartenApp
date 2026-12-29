@@ -2880,6 +2880,15 @@ Drei Gruppen, und die Grenzen sind der eigentliche Inhalt dieser Arbeit:
 Der Server weist eine Anfrage, die ein gesperrtes Feld enthält, **zurück**, statt es still zu
 verschlucken; die Oberfläche schickt es bei laufenden Fonds gar nicht erst mit.
 
+### „Wie soll er handeln?“ (29. Dezember 2026, Können `fondshandeln`)
+
+**Vom Nutzer gewünscht.** Je Wertpapier eines Fonds entscheidet der Lerner (Sätze nur zum Verkaufen) oder allein eigene Sätze. Steht in
+`BoersenFondsPapier.Eigen`, null = wie trainiert; das Antrainierte bleibt daneben erhalten. Server: `BoersenSpielFondsHandeln.cs`
+(`Handelsweise` ist die eine Stelle, die sagt, was gilt; der Kauf fragt sie auch), GET/POST `/agent/fonds/handeln`. Oberfläche: `fonds.js` →
+`handelnZeigen`, Satzfeld und Baukasten über `window.satzHelfer` aus `agent.js`. Laufende Agenten ändern sich sofort mit, aber nur die
+mitgeschickten Papiere. Eigene Sätze machen höchstens einen Schritt je Takt, höchstens einen Tag Wartezeit (`SchrittPause`).
+Eingefrorene Fonds (`Gemeinsam`) sind gesperrt.
+
 ### „Kaufspanne nach unten muss größer 0 sein“ – zum vierten Mal dieselbe Falle (25. Dezember 2026)
 
 **Vom Nutzer gemeldet**, der Fondskauf scheiterte im Normalfall. `Zahl(..., pflicht: false)` prüft

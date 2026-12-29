@@ -641,6 +641,16 @@ public sealed class BoersenFondsPapier
     public BoersenFonds? Regeln { get; set; }
     /// <summary>Pause nach einem Ausstieg, in Takten – aus der Kurs-Analyse dieses Papiers.</summary>
     public int Pause { get; set; }
+    /// <summary>Vom Nutzer festgelegt, wie dieses Papier gehandelt wird; null = wie trainiert (BoersenSpielFondsHandeln.cs).</summary>
+    public BoersenFondsHandeln? Eigen { get; set; }
+}
+
+/// <summary>Eigene Handelsweise eines Papiers im Fonds.</summary>
+public sealed class BoersenFondsHandeln
+{
+    /// <summary>„q“ = der Lerner entscheidet, die Sätze verkaufen nur; „saetze“ = allein die Sätze.</summary>
+    public string Art { get; set; } = "q";
+    public List<string> Saetze { get; set; } = [];
 }
 
 /// <summary>Was ein Abschnitt (Lernteil oder Prüfteil) ergeben hat.</summary>

@@ -268,6 +268,7 @@ public static class BoersenKnoepfe
         Mitlauf auswerten | Rechnet nach, wie der Fonds seit dem Aufheben gelaufen wäre.
         Im Tagestakt neu rechnen | Dieselben Papiere und derselbe Zeitraum mit einer Entscheidung am Tag, als neuer Fonds.
         Ins Kauftraining laden | Holt Papiere und Einstellungen ins Formular.
+        Wie soll er handeln? | Legt je Aktie fest, wer entscheidet: der Lerner (du gibst nur Verkaufssätze als Schutz mit) oder allein deine eigenen Kauf- und Verkaufssätze. Geht auch, während der Fonds läuft. „Für alle Aktien übernehmen“ kopiert die Regeln, „Wieder wie trainiert“ stellt das Alte her.
         Bearbeiten {Fonds} | Ändert Name, Verlustgrenze, Kauffreude, Haltedauer, Sturmwarnung, Geld und Stufen.
         Löschen {Fonds} | Löscht den Fonds.
         # Agenten, unter Eigene Fonds (fonds)

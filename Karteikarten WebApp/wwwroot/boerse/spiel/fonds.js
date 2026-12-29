@@ -151,6 +151,7 @@
     alle('umrechnen', id => umrechnen(id));
     alle('as', (id, b) => zuAutoSaetzen(id, b.dataset.foSym));
     alle('aendern', id => aendernZeigen(id));
+    alle('handeln', id => handelnZeigen(id));
     alle('aendernab', id => aendernSenden(id));
     alle('aendernzu', id => { const z = $('#foAendern-' + id); if (z) z.innerHTML = ''; });
     alle('weg', id => loeschen(id));
@@ -394,7 +395,7 @@
     const vorschlag = Math.min(Math.round(imMarkt), Math.floor(geld));
     return `<div class="probe-kopf" style="margin-top:14px">
       <b>Diesen Fonds kaufen</b> – für jedes seiner ${papiere.length} Wertpapiere wird ein Agent mit
-      ${festerPlan(f) ? 'genau seinem gefundenen Handelsplan angelegt. Jede Aktie handelt für sich mit ihrem Anteil am Geld, umgeschichtet wird nicht.' : `genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
+      ${papiere.some(q => q.eigen) ? 'den Regeln aus der Tabelle oben angelegt, bei geänderten Aktien also mit deinen.' : festerPlan(f) ? 'genau seinem gefundenen Handelsplan angelegt. Jede Aktie handelt für sich mit ihrem Anteil am Geld, umgeschichtet wird nicht.' : `genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
       ${papiere.some(q => q.pause > 0) ? 'und Pause nach dem Ausstieg ' : ''}je Papier.`}
       ${belegtHinweis}
       <div class="row2" style="margin-top:10px">
@@ -408,7 +409,7 @@
         <label class="field"><span>Wie sollen die Agenten handeln?</span>
           <select id="foModus-${esc(f.id)}">
             <option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option>
-            <option value="auto">Selbst handeln – ohne Rückfrage</option>
+            <option value="auto"${f.modus === 'auto' ? ' selected' : ''}>Selbst handeln – ohne Rückfrage</option>
           </select>
           <small class="hint">„Nur vorschlagen“ ist der ehrliche Anfang: Du siehst eine Woche lang, was er
             vorhat, bevor er es darf.</small></label>
@@ -498,6 +499,10 @@
   /// Feste Handelspläne aus „Auf Zeitspanne prüfen“ statt eines Lerners
   const festerPlan = f => (f.papiere || []).length > 0 && f.papiere.every(q => q.saetze?.length);
   const regelText = q => (q.regeln ? `<br><span class="muted">Takt ${esc(q.regeln.taktName)}, ${q.regeln.stufen} Stufen, ${q.regeln.verlust ? `Notbremse ${p1(q.regeln.verlust)} %` : 'keine Notbremse'}${q.regeln.verkaufAnteil < 100 ? `, Verkauf je ${p1(q.regeln.verkaufAnteil)} %` : ''}${q.regeln.pruefung ? `, Prüfteil ${proz(q.regeln.pruefung.ertrag)} (Halten ${proz(q.regeln.pruefung.haltenErtrag)})` : ''}</span>` : '');
+  /// Vom Nutzer festgelegte Handelsweise dieses Papiers (q.eigen, Fenster „Wie soll er handeln?“)
+  const eigenText = q => (q.eigen ? `<br><b>Von dir geändert:</b> ${q.eigen.art === 'q' ? 'Der Lerner entscheidet' : 'Deine Sätze entscheiden'}<br>
+    <span class="muted">${q.eigen.saetze.length ? q.eigen.saetze.map(esc).join('<br>') : 'ohne Verkaufssätze'}</span>` : '');
+  const handelnKnopf = f => (kann('fondshandeln') ? `<button class="btn${f.laeuft ? '' : ' ghost'}" data-fo-handeln="${esc(f.id)}">Wie soll er handeln?</button>` : '');
   function karte(f) {
     if (f.gemeinsam) return karteGemeinsam(f);
     const pr = f.pruefung;
@@ -564,7 +569,7 @@
           <td>${q.abgeleitet ? '★ ' : ''}${esc(q.einstellung)}<br>
             <span class="muted">${q.saetze?.length ? q.saetze.map(esc).join('<br>') : `Lernfenster ${nf(0).format(q.lernfenster)} Takte,
             ${nf(0).format(q.episoden)} Durchgänge${q.pause > 0
-              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}`}</span>${regelText(q)}</td>
+              ? `, Pause ${nf(0).format(q.pause)} Takte` : ''}`}</span>${regelText(q)}${eigenText(q)}</td>
           <td class="r ${klasse(q.beitrag)}">${q.beitrag ? signed(q.beitrag, v => money(v, f.waehrung)) : '–'}</td>
           <td class="r">${q.haltAnteil ? p1(q.haltAnteil) + ' %' : '–'}</td>
           <td class="r">${q.schwankung ? nf(0).format(q.schwankung) + ' % Schwankung' : '–'}${q.verlustVorschlag
@@ -579,9 +584,11 @@
         ${f.angelegt ? `<br>Daraus wurden schon <b>${f.angelegt}-mal Agenten angelegt</b>.` : ''}
         ${f.notiz ? `<br><span class="muted">${esc(f.notiz)}</span>` : ''}</p>
 
+      ${papiere.some(q => q.eigen) ? '<p class="warn">Du hast geändert, wie dieser Fonds handelt. Die Zahlen oben stammen aus dem Training und gelten nur für die alten Regeln.</p>' : ''}
       ${kaufBlock(f, papiere, imMarkt)}
 
       <div class="btns" style="margin-top:14px">
+        ${handelnKnopf(f)}
         ${!kann('fondskaufen')
           ? `<button class="btn" data-fo-agenten="${esc(f.id)}">Agenten anlegen (${papiere.length})</button>`
           : ''}
@@ -722,7 +729,7 @@
     if (ziel.innerHTML) { ziel.innerHTML = ''; return; }
     if (gemischt(f)) {
       ziel.innerHTML = `<div class="lernbox" style="margin:10px 0 0"><label class="field"><span>Name</span><input id="foNa-${esc(f.id)}" type="text" maxlength="60" value="${esc(f.name || '')}"></label>
-        <p class="muted">Jede Aktie hat hier ihre eigenen Regeln, deshalb lässt sich nur der Name ändern.</p>
+        <p class="muted">Jede Aktie hat hier ihre eigenen Regeln, deshalb lässt sich an dieser Stelle nur der Name ändern.${kann('fondshandeln') ? ' Die Regeln änderst du mit dem Knopf „Wie soll er handeln?“.' : ''}</p>
         <div class="btns"><button type="button" class="btn" data-fo-name>Speichern</button></div></div>`;
       ziel.querySelector('[data-fo-name]').onclick = async () => {
         try { const r = await api.post('/api/agent/fonds/bearbeiten', { id, name: $('#foNa-' + id).value.trim() || f.name }); await refresh(); toast(`${r.name} geändert`, '', 'ok'); }
@@ -751,7 +758,7 @@
               <b>im Betrieb hier nicht änderbar.</b> Bei einem laufenden Agenten ist die Notbremse
               keine Zahl, sondern eine eigene Regel, die ihre Treffer mitzählt und im Reiter
               „Laufende Agenten“ von Hand geändert worden sein kann. Sie von hier aus zu überschreiben
-              würfe beides weg. Ändere sie beim Agenten selbst.</p></div>`
+              würfe beides weg. Du änderst sie mit „Wie soll er handeln?“.</p></div>`
           : `<label class="field"><span>Verlustgrenze (0 = aus)</span>
               <input id="foVl-${esc(f.id)}" type="number" min="0" max="90" step="0.5" value="${z(f.verlust, 0)}">
               <small class="muted">Prozent unter dem Einstand</small></label>`}
@@ -835,6 +842,110 @@
       await refresh();
       toast(`${r.name} geändert`, r.hinweis || 'Übernommen', 'ok');
     } catch (e) { toast('Nicht geändert', e.message, 'err'); }
+  }
+
+  /* ───────── „Wie soll er handeln?“ ─────────
+     Je Wertpapier: Der Lerner entscheidet (Sätze sind nur sein Schutz) oder allein die Sätze des Nutzers. Der Server sagt, was gerade
+     wirklich gilt, und bekommt nur die geänderten Papiere zurück. Satzfeld und Baukasten stammen aus agent.js. */
+  async function handelnZeigen(id) {
+    const H = window.satzHelfer;
+    let d;
+    try { d = await api.get('/api/agent/fonds/handeln?id=' + encodeURIComponent(id)); } catch (e) { toast('Fehler', e.message, 'err'); return; }
+    const P = d.papiere.map(p => ({ ...p, alt: JSON.stringify([p.art, p.saetze]) }));
+    const neu = p => JSON.stringify([p.art, p.saetze]) !== p.alt;
+    let i = 0;
+    modal(`<h2>${esc(d.name)}: Wie soll er handeln?</h2>
+      ${P.length > 1 ? '<div class="chips links" id="fhWahl"></div>' : ''}
+      <h3 class="dialog-h3" id="fhName"></h3>
+      <div class="typ-wahl" id="fhArt" style="grid-template-columns:1fr 1fr">
+        <button type="button" class="typ-karte" data-art="q"><b>Der Lerner entscheidet</b><span>Er kauft und verkauft, wie er es gelernt hat. Du gibst nur Verkaufssätze als Schutz mit.</span></button>
+        <button type="button" class="typ-karte" data-art="saetze"><b>Meine Sätze entscheiden</b><span>Du bestimmst selbst, wann gekauft und wann verkauft wird.</span></button>
+      </div>
+      <p class="muted" id="fhInfo"></p>
+      <label class="field"><span id="fhTitel"></span>
+        <textarea id="fhSaetze" rows="5" spellcheck="false"></textarea>
+        <small class="hint">Ein Satz je Zeile. Verkaufssätze haben Vorrang; greifen mehrere, gilt der oberste.</small></label>
+      <div class="satz-deutung" id="fhDeutung"></div>
+      ${H.baukasten('fh')}
+      <details class="baukasten"><summary>Beispielsätze</summary><div class="chips links" id="fhBeispiele"></div></details>
+      <div class="btns">
+        ${P.length > 1 ? `<button type="button" class="btn ghost small" id="fhAlle">Für alle ${P.length} Aktien übernehmen</button>` : ''}
+        <button type="button" class="btn ghost small" id="fhZurueck">Wieder wie trainiert</button>
+      </div>
+      <label class="field" style="margin-top:14px"><span>Darf er selbst handeln?</span><select id="fhModus">
+        ${d.modus === 'gemischt' ? '<option value="" selected>Je Aktie verschieden – so lassen</option>' : ''}
+        <option value="ask"${d.modus === 'ask' ? ' selected' : ''}>Nur vorschlagen – du bestätigst jeden Handel</option>
+        <option value="auto"${d.modus === 'auto' ? ' selected' : ''}>Selbst handeln – ohne Rückfrage</option></select></label>
+      <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="fhSpeichern">Speichern</button></div>`);
+    $('#fhBauMass option[value="zuversicht"]')?.remove();      // ein Fonds hat keinen Lern-Agenten
+    const feld = $('#fhSaetze');
+    const zeilen = () => feld.value.split('\n').map(z => z.trim()).filter(Boolean);
+    const wahl = () => {
+      if (!$('#fhWahl')) return;
+      $('#fhWahl').innerHTML = P.map((p, k) => `<button type="button" class="chip${k === i ? ' on' : ''}" data-k="${k}">${esc(p.name)}${neu(p) ? ' ✎' : ''}</button>`).join('');
+      $$('#fhWahl [data-k]').forEach(b => (b.onclick = () => { i = +b.dataset.k; zeigen(); }));
+    };
+    let warten = 0;
+    const deuten = () => {
+      clearTimeout(warten);
+      warten = setTimeout(async () => {
+        const p = P[i], regeln = await H.pruefen(feld.value, $('#fhDeutung'));
+        if (p !== P[i] || !$('#fhDeutung')) return;
+        const kauf = regeln.some(r => r.ok && r.side === 'buy'), verkauf = regeln.some(r => r.ok && r.side === 'sell');
+        const sagt = p.art === 'q' && kauf ? 'Kaufsätze wirken hier nicht: Entscheidet der Lerner, kauft nur er. Nimm den Kaufsatz heraus oder wähle „Meine Sätze entscheiden“.'
+          : p.art === 'q' && !verkauf ? 'Ohne Verkaufssatz gibt es keine Notbremse.'
+          : p.art === 'saetze' && verkauf && !kauf ? 'Ohne Kaufsatz kauft er nichts mehr, er verkauft nur noch.' : '';
+        if (sagt) $('#fhDeutung').insertAdjacentHTML('beforeend', `<p class="warn">${sagt}</p>`);
+      }, 350);
+    };
+    const geschrieben = () => { P[i].saetze = zeilen(); wahl(); deuten(); };
+    const artZeigen = () => {
+      const p = P[i], q = p.art === 'q';
+      $$('#fhArt [data-art]').forEach(b => b.classList.toggle('an', b.dataset.art === p.art));
+      $('#fhArt').hidden = p.trainiertArt === 'saetze';          // fester Plan: Es gibt keinen Lerner
+      $('#fhArt').style.display = p.trainiertArt === 'saetze' ? 'none' : '';
+      $('#fhTitel').textContent = q ? 'Verkaufssätze zum Schutz' : 'Deine Kauf- und Verkaufssätze';
+      $('#fhInfo').textContent = q ? (p.kaufSatz ? `Aus dem Training gehört dazu: ${p.kaufSatz}` : '')
+        : `Der Fonds rechnet im Takt „${p.takt}“: Je Takt macht er höchstens einen Schritt, bei längeren Takten einen am Tag. ${p.stufen > 1
+          ? `Sein Geld ist auf ${p.stufen} Käufe verteilt, danach kauft er erst nach einem Verkauf wieder.`
+          : 'Er kauft nur einmal mit seinem ganzen Geld. Nachkaufen geht erst nach einem Verkauf.'}${p.pause > 0
+          ? ` Hat er alles verkauft, wartet er ${p.pause} ${/^1 Tag$/.test(p.takt) ? 'Börsentage' : `Takte (je ${p.takt})`}, bevor er wieder kauft.` : ''}`;
+      const was = $('#fhBauWas'), kaufen = was.querySelector('[value="kaufen"]');
+      kaufen.disabled = q;
+      if (q && was.value === 'kaufen') { was.value = 'verkaufen'; was.onchange(); }
+      $('#fhBeispiele').innerHTML = H.beispiele.filter(b => !/zuversicht/i.test(b) && (!q || /verkaufen/i.test(b)))
+        .map(b => `<button type="button" class="chip" data-satz="${esc(b)}">+ ${esc(b)}</button>`).join('');
+      H.beispieleVerdrahten($('#fhBeispiele'), feld, geschrieben);
+    };
+    const zeigen = () => {
+      $('#fhName').textContent = P[i].name + (P[i].haelt ? ' (gerade im Depot)' : '');
+      feld.value = P[i].saetze.join('\n');
+      wahl(); artZeigen(); deuten();
+    };
+    H.baukastenVerdrahten('fh', feld, geschrieben);
+    feld.oninput = geschrieben;
+    $$('#fhArt [data-art]').forEach(b => (b.onclick = () => { P[i].art = b.dataset.art; wahl(); artZeigen(); deuten(); }));
+    $('#fhZurueck').onclick = () => { P[i].art = P[i].trainiertArt; P[i].saetze = [...P[i].trainiert]; zeigen(); };
+    if ($('#fhAlle')) $('#fhAlle').onclick = () => {
+      const { art, saetze } = P[i], ohne = art === 'q' ? P.filter(p => p.trainiertArt === 'saetze') : [];
+      P.forEach(p => { if (!ohne.includes(p)) { p.art = art; p.saetze = [...saetze]; } });
+      wahl();
+      toast('Für alle übernommen', ohne.length ? `Außer ${ohne.map(p => p.name).join(', ')}: ohne Lerner` : 'Gilt erst nach dem Speichern', 'ok');
+    };
+    $('#fhSpeichern').onclick = async () => {
+      const papiere = P.filter(neu).map(p => ({ symbol: p.symbol, art: p.art, saetze: p.saetze }));
+      const modus = $('#fhModus').value, anders = modus && modus !== d.modus;
+      if (!papiere.length && !anders) { closeModal(); toast('Nichts geändert', '', 'ok'); return; }
+      if (d.laeuft && modus !== 'ask' && !await fragen(`${d.name} läuft und handelt ohne Rückfrage. Trifft einer der Sätze schon jetzt zu, `
+        + 'kauft oder verkauft er vielleicht sofort. Wirklich so?')) return;
+      try {
+        const r = await api.post('/api/agent/fonds/handeln', { id, papiere, ...(anders ? { modus } : {}) });
+        closeModal();
+        await refresh();
+        toast(`${r.name} geändert`, r.agenten ? `Gilt ab sofort für ${r.agenten} ${r.agenten === 1 ? 'laufenden Agenten' : 'laufende Agenten'}` : d.laeuft ? 'Gilt ab sofort' : 'Gilt, sobald du ihn kaufst', 'ok');
+      } catch (e) { toast('Nicht geändert', e.message, 'err'); }
+    };
+    zeigen();
   }
 
   async function loeschen(id) {
