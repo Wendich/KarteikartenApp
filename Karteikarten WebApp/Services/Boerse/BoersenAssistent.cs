@@ -28,6 +28,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
 
     // Zahlen in doppelten eckigen Klammern kommen aus dem Programm selbst. So stimmen sie auch dann noch, wenn sich dort etwas ändert.
     private static readonly string Wissen = Vorlage
+        .Replace("[[caCoins]]", BoersenCoinAnalyse.Hoechstens.ToString())
         .Replace("[[kbAktien]]", BoersenKaufsuche.HoechstensAuswahl.ToString())
         .Replace("[[kbSchluss]]", BoersenKaufsuche.Schluss.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")))
         .Replace("[[plaetze]]", BoersenTief.MarathonPlaetze.Length.ToString())
@@ -88,7 +89,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         - oeffnen: öffnet den Reiter „was“.
 
         DIE REITER (Name für „oeffnen“)
-        Kaufsätze Bruteforce (kaufsuche), ganz links: probiert für bis zu [[kbAktien]] Aktien im Vergleich massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus, ohne KI.
+        Kaufsätze Bruteforce (kaufsuche), unter „Training & KI“: probiert für bis zu [[kbAktien]] Aktien im Vergleich massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus, ohne KI.
+        Coin-Analyse (coinanalyse), unter „Training & KI“: misst für bis zu [[caCoins]] Münzen, wie jede tickt, sucht dazu die passende Kauf- und Verkaufsregel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt. Die große Zahl ist der Abstand zum Halten je 30 Tage, Schnitt aus 4 Abschnitten. Starten muss der Nutzer dort selbst, du kannst den Reiter nur öffnen.
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Tiefentraining (tief): dasselbe gründlicher.
         Massentest (massentest): viele Aktien oder ein Index, trainieren, verbessern, prüfen, sortierte Liste.
@@ -153,7 +155,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
             {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","aus","aktien"],"properties":{"typ":{"const":"fonds"},"aus":{"enum":["marathon","massentest","autopruefung"]},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["marathon","massentest","live"]}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["kaufsuche","overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["kaufsuche","coinanalyse","overview","trade","orders","watch","tx","plans","training","tief","marathon","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}
         """;
     private const string AktienSchema = """{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["name","symbol"],"properties":{"name":{"type":"string"},"symbol":{"type":"string"}}}}""";

@@ -857,3 +857,8 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ze h3 { margin: 0 0 8px; font-size: 15px; }
 .ze ul { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; max-width: 80ch; }
 .ze p { margin: 0 0 10px; max-width: 80ch; line-height: 1.5; }
+
+/* Coin-Analyse (coinanalyse.js) */
+.ca-gross { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 0 14px; }
+.ca-gross > b { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ca-liste { margin: 0 0 12px; padding-left: 20px; max-width: 95ch; line-height: 1.5; }

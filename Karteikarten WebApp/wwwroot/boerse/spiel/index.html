@@ -32,7 +32,6 @@
      Reiter mit hidden blendet ihr Skript ein, sobald der Server die Fähigkeit meldet. -->
 <nav class="tabs" id="tabs" aria-label="Bereiche des Börsenspiels">
   <div class="tab-haupt">
-    <button data-view="kaufsuche" hidden>Kaufsätze Bruteforce</button>
     <button data-gruppe="depot">Mein Depot <span class="badge" id="openCountGruppe" title="Offene Orders"></span></button>
     <button data-gruppe="markt">Handeln &amp; Märkte</button>
     <button data-gruppe="ki">Training &amp; KI</button>
@@ -55,6 +54,8 @@
     <button data-view="tops">Tops &amp; Flops</button>
   </div>
   <div class="tab-unter" data-teil="ki" hidden>
+    <button data-view="kaufsuche" hidden>Kaufsätze Bruteforce</button>
+    <button data-view="coinanalyse" hidden>Coin-Analyse</button>
     <button data-view="training">Kauftraining</button>
     <button data-view="tief" hidden>Tiefentraining</button>
     <button data-view="marathon" hidden>Marathon</button>
@@ -68,6 +69,9 @@
 <main>
   <!-- LIVE KI KAUFSÄTZE (kaufsuche.js) -->
   <section class="view" id="v-kaufsuche"></section>
+
+  <!-- COIN-ANALYSE (coinanalyse.js) -->
+  <section class="view" id="v-coinanalyse"></section>
 
   <!-- DEPOT -->
   <section class="view" id="v-overview">
@@ -411,6 +415,7 @@
 <script src="kurzfazit.js"></script>
 <script src="autosaetze.js"></script>
 <script src="kaufsuche.js"></script>
+<script src="coinanalyse.js"></script>
 <script src="firma.js"></script>
 <script src="assistent.js"></script>
 <script src="vollbild.js"></script>

@@ -25,10 +25,11 @@ public static class BoersenKnoepfe
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
         ✉ Nachrichten | Neben den Einstellungen: alle Nachrichten mit Datum, etwa wenn eine Suche, Live, ein Marathon oder ein Massentest fertig ist, dazu die kurzen Meldungen vom Bildschirmrand. Die Zahl zeigt neue. „Alle löschen“ leert die Liste.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
-        Kaufsätze Bruteforce | Reiter ganz links (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
+        Kaufsätze Bruteforce | Reiter unter „Training & KI“ (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
+        Coin-Analyse | Reiter unter „Training & KI“: misst je Münze, wie sie tickt, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
-        Training & KI | Gruppe mit Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
+        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
         Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
@@ -65,6 +66,11 @@ public static class BoersenKnoepfe
         Alle deine Werte {Kaufsätze} | Der beste Kaufsatz jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
+        # Coin-Analyse (coinanalyse)
+        Münze dazunehmen {Coin-Analyse} | Sucht eine Kryptowährung und wählt sie aus, höchstens sechs auf einmal.
+        Analysieren {Coin-Analyse} | Misst jede gewählte Münze aus, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten. Dauert je Münze meist wenige Sekunden.
+        Abbrechen {Coin-Analyse} | Bricht die laufende Analyse ab. Fertige Münzen bleiben stehen.
+        Besser als Halten, je 30 Tage {Coin-Analyse} | Die große Zahl: Abstand zum Halten in vier Abschnitten zu 30 Tagen, zusammengezählt und durch 4 geteilt.
         # Depot (overview)
         1T, 1W, 1M, 1J, Alles {Depot} | Zeitraum der Kurve unter dem Gesamtwert. Der Gewinn darüber gilt für denselben Zeitraum. Mit der Maus auf der Kurve steht oben der Wert von damals.
         So setzt es sich zusammen | Rechnung: eingezahlt, offene Positionen, Verkauftes und Dividenden ergeben den Gesamtwert. Darunter angelegtes und freies Geld.
