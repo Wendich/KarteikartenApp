@@ -35,6 +35,9 @@ public static class StatistikZugriff
     public static bool IstAdm(ClaimsPrincipal benutzer) =>
         benutzer.Identity?.IsAuthenticated == true
         && string.Equals(benutzer.Identity.Name, "ADM", StringComparison.Ordinal);
+    /// <summary>Master-Cockpit: ADM und test (Wunsch vom 30.12.2026). Groß- und Kleinschreibung zählt, denn „adm“ ist ein anderes Konto.</summary>
+    public static bool DarfCockpit(ClaimsPrincipal benutzer) =>
+        benutzer.Identity is { IsAuthenticated: true, Name: "ADM" or "test" };
 }
 
 public static class StatistikSeiten

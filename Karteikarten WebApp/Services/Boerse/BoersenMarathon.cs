@@ -338,6 +338,13 @@ public sealed class BoersenMarathon(BoersenSpiel spiel, BoersenMeister meister, 
     /// <summary>Alle Ergebnisse, für die Datei zum Herunterladen.</summary>
     public object Alle(string nutzer) { lock (_schloss) return new { zeilen = Zeilen(nutzer).ToArray() }; }
 
+    internal IEnumerable<CockpitZeile> Cockpit()
+    {
+        lock (_schloss)
+            return [.. new[] { _lauf, _zweiter }.OfType<Lauf>().Where(l => l.Aktiv).Select(l => new CockpitZeile("🏃", "Marathon", l.Nutzer, l.Pausiert ? $"{l.ListenName}, angehalten" : $"{l.ListenName}, {_laufend.Values.Count(x => x.Lauf == l.Beginn)} Aktien gleichzeitig",
+                l.Pausiert || l.Ende <= l.Beginn ? -1 : Math.Clamp(100.0 * (Jetzt - l.Beginn) / (l.Ende - l.Beginn), 0, 100), l.Beginn, l.Pausiert ? "pause" : "laeuft"))];
+    }
+
     public object Stand(string nutzer, string? ordnung, string? bereich, long beginn = 0)
     {
         Zeile[] alle; Lauf? lauf, meiner; Lauf[] beide;

@@ -949,6 +949,11 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     internal static int Anteil(int eigene, int andere) => andere <= 0 ? eigene : Math.Min(eigene, Math.Max(10, 20 - andere));
     private bool Dran(Lauf lauf, int nummer) { lock (_schloss) return !lauf.Aus.Contains(nummer) && nummer < Anteil(lauf.Instanzen, Laeufe.FirstOrDefault(x => x.Aktiv && !x.Pausiert && !ReferenceEquals(x, lauf)) is { } x ? x.Instanzen - x.Aus.Count : 0); }
 
+    internal IEnumerable<CockpitZeile> Cockpit()
+    {
+        lock (_schloss)
+            return [.. Laeufe.Where(l => l.Aktiv).Select(l => new CockpitZeile("⚔️", "Live: Meister gegen Herausforderer", l.Nutzer, l.Pausiert ? $"{l.ListenName}, angehalten" : $"{l.ListenName}, {_laufend.Values.Count(x => ReferenceEquals(x.Strang?.Lauf, l))} Rechnungen gleichzeitig, {l.Duelle} Duelle", Seit: l.Beginn, Zustand: l.Pausiert ? "pause" : "laeuft"))];
+    }
     /// <summary>Der erste und, wenn einer dazugenommen wurde, der zweite Lauf. Nur unter _schloss, wie die drei darunter.</summary>
     private Lauf[] Laeufe => [.. new[] { Alles.Lauf, Alles.Zweiter }.OfType<Lauf>()];
     /// <summary>Endet der erste, rückt der zweite nach. Der beendete bleibt dahinter sichtbar.</summary>

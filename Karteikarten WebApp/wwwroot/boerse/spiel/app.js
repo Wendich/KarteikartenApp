@@ -40,7 +40,8 @@ const api = {
   // Lesen darf man gefahrlos wiederholen: Ein Neustart des Servers dauert nur Sekunden.
   async get(p) {
     for (const pause of p.includes('/fortschritt') ? [0] : [1500, 4000, 0]) {
-      try { return await antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin' })); }
+      // Der offene Reiter geht nur mit dem Stand mit, für das Master-Cockpit (Services/Cockpit.cs).
+      try { return await antwortLesen(await fetch('/boerse' + p, { credentials: 'same-origin', headers: p === '/api/state' && !document.hidden && !TIEF ? { 'X-Reiter': view } : {} })); }
       catch (e) {
         if (!pause || !(e.unterbrochen || e instanceof TypeError)) throw e;
         await new Promise(f => setTimeout(f, pause));

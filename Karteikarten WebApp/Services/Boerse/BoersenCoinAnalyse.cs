@@ -51,6 +51,9 @@ public sealed class BoersenCoinAnalyse(BoersenSpiel spiel, ILogger<BoersenCoinAn
         };
     }
 
+    internal IEnumerable<CockpitZeile> Cockpit() => _laeufe.Where(x => x.Value.Laeuft).Select(x => new CockpitZeile("🪙", "Coin-Analyse", x.Key, $"{x.Value.Gerade}: {x.Value.Schritt}".TrimStart(':', ' '),
+        100.0 * Math.Min(1, (x.Value.Fertig.Count + Volatile.Read(ref x.Value.Anteil)) / x.Value.Coins.Length), x.Value.Beginn, x.Value.Gerade == "" ? "wartet" : "laeuft"));
+
     /// <param name="d">„coins“: je Eintrag symbol und name</param>
     public async Task<object> StartenAsync(string nutzer, JsonObject d)
     {

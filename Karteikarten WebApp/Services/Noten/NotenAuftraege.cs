@@ -134,6 +134,10 @@ public class NotenAuftraege : IDisposable
 
     // ---- Aufträge ---------------------------------------------------------------------------
 
+    /// <summary>Für das Master-Cockpit, ohne Titel und Dateinamen.</summary>
+    internal IEnumerable<CockpitZeile> Cockpit() => _auftraege.Values.Where(a => a.Status is Stand.Laeuft or Stand.Wartet).OrderBy(a => a.Erstellt)
+        .Select(a => new CockpitZeile("🎵", "Noten erkennen", a.Benutzer, a.Schritt, -1, CockpitZeile.Unix(a.Erstellt), a.Status == Stand.Laeuft ? "laeuft" : "wartet"));
+
     /// <summary>Der Auftrag gehört nur seinem Konto; für alle anderen gibt es ihn nicht.</summary>
     public Auftrag? Holen(string? kennung, string benutzer)
         => kennung is not null && _auftraege.TryGetValue(kennung, out var a) && a.Benutzer == benutzer ? a : null;

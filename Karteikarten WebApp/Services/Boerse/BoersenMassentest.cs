@@ -283,6 +283,12 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             .Select(x => new { x.Beginn, listenName = x.Titel, x.Ende, aktiv = x.Aktiv || !(x.Werte.All(w => w.Vorbei) || x.Schluss > 0 && x.Ende >= x.Schluss) }).ToArray() };
     }
 
+    internal IEnumerable<CockpitZeile> Cockpit()
+    {
+        lock (_schloss)
+            return _aktiv is { } l ? [new("🧪", "Massentest", l.Nutzer, $"{l.Titel}, {l.Werte.Count(x => x.Vorbei)} von {l.Werte.Count} Aktien fertig, {_laufend.Count} Rechnungen gleichzeitig", l.Werte.Count == 0 ? -1 : 100.0 * l.Werte.Count(x => x.Vorbei) / l.Werte.Count, l.Beginn)] : [];
+    }
+
     public object Stand(string nutzer, long beginn)
     {
         lock (_schloss)

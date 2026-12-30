@@ -145,6 +145,10 @@
                                     <span class="text-white small">👤 @User.Identity.Name</span>
                                     <button type="button" id="theme-toggle" class="btn btn-outline-light btn-sm" aria-label="Design wechseln" title="Design wechseln">🎨</button>
                                 </div>
+                                @if (StatistikZugriff.DarfCockpit(User))
+                                {
+                                    <a class="btn btn-sm btn-outline-light w-100 mb-1" asp-page="/Statistik/Cockpit" title="Was läuft gerade auf dem Server?">🎛️ Master-Cockpit</a>
+                                }
                                 @if (StatistikZugriff.IstAdm(User))
                                 {
                                     <a class="btn btn-sm btn-outline-light w-100 @(statistikAktiv ? "active" : "")" asp-page="/Statistik/Index">Statistiken</a>

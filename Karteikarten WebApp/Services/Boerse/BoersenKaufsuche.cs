@@ -181,6 +181,8 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         public volatile Tuple<(string Symbol, string Name)[], Func<double, double>, int>? HaerteAuftrag;
         public ((string Symbol, string Name)[] Werte, Func<double, double> Gebuehr, int Gewaehlt)? HaerteFuer => HaerteAuftrag is { } x ? (x.Item1, x.Item2, x.Item3) : null;
         public volatile object? HaerteBild;
+        /// <summary>Zeile im Master-Cockpit; null, wenn die Suche fertig ist</summary>
+        public volatile CockpitZeile? Cockpit;
         /// <summary>Nur der Härtetest-Faden</summary>
         public HaerteStand? Haerte;
         public volatile (string Symbol, string Name)[]? Wunsch;
@@ -447,10 +449,22 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         BoersenNachrichten.Senden(k.A.Nutzer, $"{w.A.Name}: {titel}", $"{text} {probiert}", w.Geprueft >= 0.05 ? "ok" : "", "kaufsuche");
     }
 
+    internal IEnumerable<CockpitZeile> Cockpit() => _konten.Values.Select(k => k.Cockpit).OfType<CockpitZeile>();
+    private static CockpitZeile? CockpitVon(Konto k, Werk[] gewaehlt, Werk[] alle)
+    {
+        if (k.Beendet) return null;
+        var (namen, fertig) = (string.Join(", ", gewaehlt.Select(x => x.A.Name)), alle.Count(x => x.Durch));
+        return new("🔎", "Kaufsätze Bruteforce", k.A.Nutzer, k.Pausiert ? $"{namen}, angehalten" : $"{namen}, {fertig} von {alle.Length} Aktien fertig, {k.Tempo.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))} Versuche je Sekunde", 100.0 * fertig / Math.Max(1, alle.Length), Zustand: k.Pausiert ? "pause" : "laeuft");
+    }
     /// <summary>Hat der Nutzer inzwischen etwas anderes gewählt, bleibt dessen Meldung stehen.</summary>
     private static void Melden(Konto k, object antwort) { if (k.Wunsch is null) k.Antwort = antwort; }
 
-    private static object Antworten(Konto k, Werk[] gewaehlt, Werk[] alle) => new
+    private static object Antworten(Konto k, Werk[] gewaehlt, Werk[] alle)
+    {
+        k.Cockpit = CockpitVon(k, gewaehlt, alle);
+        return AntwortBauen(k, gewaehlt, alle);
+    }
+    private static object AntwortBauen(Konto k, Werk[] gewaehlt, Werk[] alle) => new
     {
         bereit = true, pausiert = k.Pausiert, beendet = k.Beendet, schluss = Schluss, fertigZahl = alle.Count(x => x.Durch), werteZahl = alle.Length, jetzt = Jetzt, startgeld = Startgeld, tempo = k.Tempo, instanzen = SuchProfil.Liste.Length * Math.Max(1, gewaehlt.Count(x => x.A.Fertig == 0)), jeSuche = JeSuche, jeSeite = SuchProfil.JeSeite, hoechstens = HoechstensAuswahl,
         haerte = k.HaerteBild,

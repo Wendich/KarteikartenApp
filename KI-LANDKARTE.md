@@ -3826,6 +3826,8 @@ der Datenschutzerklärung (`Pages/Privacy.cshtml`, Abschnitt 6).
   weg); ein einziger Hintergrundfaden schreibt sie in die Datenbank. Darum bremst die Mitschrift
   keine Anfrage und zwei Fäden schreiben nie gleichzeitig in SQLite. Geht das Schreiben schief,
   landet das im Protokoll – die KI-Funktion läuft weiter.
+- **Master-Cockpit** (30.12.2026, `/statistik/cockpit`, nur ADM und test, `StatistikZugriff.DarfCockpit`; „adm“ ist ein anderes Konto): `Pages/Statistik/Cockpit.cshtml`, `wwwroot/js/cockpit.js`, `Services/Cockpit.cs`. Zeigt alle laufenden Arbeiten, Grafikkarte, Auslastung, zuletzt benutzte Bereiche je Konto und die letzten Modellaufrufe. Jeder lange Dienst hat eine Methode `Cockpit()`, die `CockpitZeile`n liefert, ohne Inhalte; neue Dienste in `CockpitSammler` eintragen.
+  `Anwesenheit` merkt sich höchstens 24 Stunden im Arbeitsspeicher; der Reiter des Börsenspiels kommt über die Kopfzeile `X-Reiter` bei `/api/state`. Neue Reiter auch in `Anwesenheit.Reiter` eintragen. Mehr festhalten heißt: Datenschutzerklärung, Abschnitt 4b, mit ändern.
 - `Pages/Statistik/Modellnutzung.cshtml` – die Ansicht unter `/statistik/modellnutzung`,
   nur für ADM (`StatistikZugriff.IstAdm`). Zeitraum und Konto wählbar; zeigt je Konto den letzten
   Zugriff, die Anzahl, die Rechenzeit und wofür, dazu eine Aufstellung je Funktion und die

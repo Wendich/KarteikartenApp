@@ -1,0 +1,17 @@
+@page
+@model Karteikarten_WebApp.Pages.Statistik.CockpitModel
+@{
+    ViewData["Title"] = "Master-Cockpit";
+    ViewData["Robots"] = "noindex, nofollow";
+}
+<div class="container my-4" id="cockpit">
+    <h1 class="fw-bold">Master-Cockpit</h1>
+    <p class="text-muted">Was gerade auf dem Server läuft · Zugriff nur für ADM und test · <span id="ck-stand" role="status">wird geladen …</span></p>
+    <div class="row g-3 mb-4" id="ck-karten"></div>
+    <section class="card mb-3"><div class="card-body"><h2 class="h4">Läuft gerade</h2><div id="ck-laeuft"></div></div></section>
+    <section class="card mb-3"><div class="card-body"><h2 class="h4">Wer ist wo?</h2><p class="small text-muted">Angemeldete Konten der letzten 24 Stunden. Nach einem Neustart des Servers beginnt die Liste neu.</p><div id="ck-konten"></div></div></section>
+    <section class="card mb-3"><div class="card-body"><h2 class="h4">Zuletzt das Sprachmodell benutzt</h2><div id="ck-modell"></div>@if (Karteikarten_WebApp.Services.StatistikZugriff.IstAdm(User)) { <a asp-page="/Statistik/Modellnutzung">Ganze Mitschrift ansehen</a> }</div></section>
+</div>
+@section Scripts {
+    <script src="~/js/cockpit.js" asp-append-version="true"></script>
+}

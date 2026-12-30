@@ -46,6 +46,13 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NullReferenceException) { return null; }
     }
 
+    internal IEnumerable<CockpitZeile> Cockpit()
+    {
+        var titel = _art == "krypto" ? "Live KI Training (Krypto)" : "Live KI Training (Aktien)";
+        if (Karte() is { } k) yield return new("📈", titel, "Betreiber", k switch { "training" => "Lernt auf der Grafikkarte", "rueckgabe" => "Gibt die Grafikkarte zurück", _ => "Wartet auf die Grafikkarte" }, Zustand: k == "wartet" ? "wartet" : "laeuft");
+        else if (_aktiv) yield return new("📈", titel, "Betreiber", _gaeste > 0 ? "Macht Platz für die Musik" : "Startet gleich", Zustand: "wartet");
+    }
+
     internal static JsonNode? Lesen(string name)
     {
         try { return File.Exists(Datei(name)) ? JsonNode.Parse(File.ReadAllText(Datei(name))) : null; }

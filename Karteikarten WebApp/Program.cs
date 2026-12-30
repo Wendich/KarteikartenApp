@@ -197,6 +197,10 @@ builder.Services.AddHostedService(sp =>
     sp.GetRequiredService<Karteikarten_WebApp.Services.Semantik.SemantikIndex>());
 // „Wofür wird die Grafikkarte gerade benutzt?“ – das Band auf allen KI-Reitern.
 builder.Services.AddSingleton<Grafikkarte>();
+// Master-Cockpit (/statistik/cockpit, nur ADM und test): was läuft, wer ist wo (Services/Cockpit.cs)
+builder.Services.AddSingleton<Anwesenheit>();
+builder.Services.AddHostedService<AnwesenheitAufraeumer>();
+builder.Services.AddScoped<CockpitSammler>();
 
 // Login über Cookies (ohne E-Mail-Bestätigung)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -1098,6 +1102,9 @@ app.UseAuthentication();
 // Nach der Anmeldung, damit die Grenzen pro Konto zählen (User.Identity.Name) und nicht
 // alle Nutzer hinter einer IP-Adresse (z. B. Schulnetz) gemeinsam bremsen.
 app.UseRateLimiter();
+// Merkt sich je Konto den zuletzt benutzten Bereich, 24 Stunden im Arbeitsspeicher (Services/Cockpit.cs)
+app.Use((kontext, next) => string.Equals(kontext.Request.Host.Host, libreChatHost, StringComparison.OrdinalIgnoreCase)
+    ? next() : kontext.RequestServices.GetRequiredService<Anwesenheit>().MitschreibenAsync(kontext, next));
 
 // Upload-Bilder liegen aus Kompatibilitätsgründen unter wwwroot. Den direkten
 // statischen Zugriff darauf ersetzen wir durch eine Besitzer-/Freigabeprüfung.

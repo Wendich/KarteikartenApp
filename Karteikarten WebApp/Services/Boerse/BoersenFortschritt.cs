@@ -140,6 +140,20 @@ internal static class BoersenFortschritt
         if (Staende.TryGetValue(nutzer, out var st)) (st.Fremd, st.Zuletzt) = (stand, Jetzt);
     }
 
+    /// <summary>Für das Master-Cockpit: einzelne Trainings. Marathon, Massentest und Live melden sich selbst, ihre Balken beginnen mit deren Namen.</summary>
+    internal static IEnumerable<CockpitZeile> Cockpit()
+    {
+        foreach (var schluessel in Staende.Keys)
+        {
+            var teile = schluessel.Split('|');
+            if (teile.Length > 1 && teile[1] != "tief" || Lesen(schluessel) is not { } roh) continue;
+            var st = System.Text.Json.JsonSerializer.SerializeToNode(roh, System.Text.Json.JsonSerializerOptions.Web);
+            if (st is null) continue;
+            var (abschnitt, sekunden) = ((string?)st["abschnitt"] ?? "", (long?)st["sekunden"]);
+            yield return new("🎯", "Training im Börsenspiel", teile[0], $"{abschnitt}: {(string?)st["was"]}", (double?)st["prozent"] ?? -1, sekunden is { } s ? Jetzt - s : 0);
+        }
+    }
+
     public static bool Laeuft(string? nutzer) => !string.IsNullOrEmpty(nutzer) && Staende.ContainsKey(nutzer);
 
     /// <summary>Der Stand für die Seite. null, wenn gerade nichts läuft.</summary>

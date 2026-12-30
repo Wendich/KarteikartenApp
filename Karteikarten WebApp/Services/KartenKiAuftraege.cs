@@ -79,6 +79,10 @@ public sealed class KartenKiAuftraege
         return kennung;
     }
 
+    /// <summary>Für das Master-Cockpit, ohne Thema und Karten.</summary>
+    internal IEnumerable<CockpitZeile> Cockpit() => _auftraege.Values.Where(a => a.Status == Stand.Laeuft && !a.Abgebrochen).OrderBy(a => a.Erstellt)
+        .Select(a => new CockpitZeile("🗂️", "Karteikarten werden erzeugt", a.Benutzer, a.Schritt, Seit: CockpitZeile.Unix(a.Erstellt)));
+
     /// <summary>Liefert den Auftrag nur seinem eigenen Konto.</summary>
     public Auftrag? Holen(string? kennung, string benutzer)
         => kennung is not null && _auftraege.TryGetValue(kennung, out var a) && a.Benutzer == benutzer ? a : null;
