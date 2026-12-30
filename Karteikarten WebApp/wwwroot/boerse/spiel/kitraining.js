@@ -40,7 +40,7 @@
       <p class="muted" style="margin-top:0">Sie hat aus Vier-Stunden-Kursen von ${nf(0).format(a?.aktien || 0)} Kryptowährungen seit 2017 gelernt, wie stark ein Kurs am nächsten Tag und in der nächsten Woche schwankt.
         <b>Ob er steigt oder fällt, sagt sie nicht.</b></p>
       <div class="ki-stand" role="status"><b>${esc(was)}</b>${text ? `<span class="muted">${esc(text)}</span>` : ''}<span class="muted">${st.geschaetzt ? `Zuletzt neu geschätzt: ${new Date(st.geschaetzt * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}. Das passiert jede Nacht von selbst.` : 'Die ersten Schätzungen werden gerade gerechnet.'}</span></div>
-      <small class="hint">Bei jeder Kryptowährung nimmt das Spiel automatisch diese KI: in „Auf Zeitspanne prüfen“, im Marathon mit KI und im KI-Marathon unten.</small>
+      <small class="hint">Bei jeder Kryptowährung nimmt das Spiel automatisch diese KI: in „Auf Zeitspanne prüfen“, im Massentest und im KI-Marathon unten.</small>
       ${st.fehler ? `<p class="neg" style="font-weight:600">${esc(st.fehler)}</p>` : ''}${knoepfe()}${kartenHinweis}</div>${dran() ? karten(a, st.aktiv && was === 'Lernt') : ''}`;
   }
 

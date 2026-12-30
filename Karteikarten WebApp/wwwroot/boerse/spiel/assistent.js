@@ -9,11 +9,11 @@
    Auftrag im Browser unter dem Kennzeichen des Kontos. Solange das Konto nicht geladen ist, zeigt der Assistent nichts.
 
    Ein Auftrag läuft Schritt für Schritt in diesem Browser und liegt in localStorage: Nach dem Neuladen geht er weiter, auch in einem anderen Tab.
-   Der Marathon selbst rechnet auf dem Server und braucht die Seite nicht. Die Zahlen kommen immer aus den Antworten des Servers, nie vom Modell. */
+   Der Massentest selbst rechnet auf dem Server und braucht die Seite nicht. Die Zahlen kommen immer aus den Antworten des Servers, nie vom Modell. */
 (() => {
   if (TIEF) return;
   let CHAT = '', PLAN = '', konto = null, ladeFehler = '';
-  const ALLE_VERSUCHE = 3, ZEILEN = 14;
+  const ZEILEN = 14;
   const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem(k)) ?? sonst; } catch { return sonst; } };
   const schreiben = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Nicht gespeichert', 'Der Browser hat keinen Platz mehr.', 'err'); } };
   const schlaf = s => new Promise(f => setTimeout(f, s * 1000));
@@ -108,30 +108,6 @@
      text: eine Zeile für die Liste. rechnungen: wie viele Läufe das sind. tun(s, h): führt aus und gibt { text, zeilen?, notiz? } zurück.
      h.stand(text) zeigt den Fortschritt, h.merken() sichert den Auftrag, h.aus() sagt, ob abgebrochen wurde. */
   const aktiveVon = async was => window.laufVerlauf.laufende(await api.get(`/api/${was}/stand`));
-  /// Je Aktie, Training und Takt genau ein Ergebnis, und zwar das erste: Das beste zu nehmen hieße, Glück mitzuzählen.
-  const ersteVersuche = b => [...new Map(b.map(x => [x.erste, ...x.weitere].find(y => y.versuch === 'normal')).filter(x => x && !x.fehler)
-    .sort((x, y) => y.ts - x.ts).map(x => [`${x.symbol}|${x.tief}|${x.taktName}`, x])).values()]
-    .map(x => ({ symbol: x.symbol, aktie: x.name, info: `${x.tief ? 'Tief' : 'Kauf'}, ${x.taktName}`, ertrag: x.pruef, halten: x.halten, handel: x.handel }));
-  /// So wie die Seite unter „Abstand zum Halten ↓“ ordnet: der beste Versuch. Jede Aktie steht nur einmal da, mit ihrem besten Ergebnis.
-  const KI_BREMSE = { aus: '', klein: 'kauft kleiner bei Unruhe', kein: 'kauft nicht bei Unruhe', raus: 'verkauft bei Unruhe' };
-  const mitKi = v => { const [, w, b] = v.split('-'); return `mit KI (${[w === '1' ? 'als Wissen' : '', KI_BREMSE[b]].filter(Boolean).join(', ') || 'ohne Bremse'})`; };
-  function rangliste(versuche) {
-    const je = new Map();
-    for (const x of versuche) if (!x.fehler && !(je.get(x.symbol)?.abstand >= x.pruef - x.halten)) je.set(x.symbol, { x, abstand: x.pruef - x.halten });
-    return [...je.values()].sort((a, b) => b.abstand - a.abstand).map(({ x }) => ({
-      symbol: x.symbol, aktie: x.name, info: `${x.tief ? 'Tief' : 'Kauf'}, ${x.taktName}${x.versuch.startsWith('ki-') ? `, ${mitKi(x.versuch)}` : ''}`, ertrag: x.pruef, halten: x.halten, handel: x.handel,
-      f: { weg: '/api/marathon/alsfonds', d: { ts: x.ts, symbol: x.symbol, tief: +x.tief, versuch: x.versuch, weite: x.weite, seed: x.seed } } }));
-  }
-  /// Alle Versuche des letzten Marathons. Der Stand der Seite enthält nur 100 Zeilen, das reicht für eine Rangliste nicht.
-  async function letzterMarathon() {
-    const l = (await api.get('/api/marathon/stand?bereich=lauf')).lauf;
-    if (!l) return null;
-    const alle = (await api.get('/api/marathon/alle')).zeilen, seine = alle.filter(x => (x.lauf ? x.lauf === l.beginn : x.ts >= l.beginn));
-    return { l, versuche: seine };
-  }
-  /// Kauf- und Tiefentraining, je Takt drei Versuche; „wechsel“ sind zwei Takte
-  const marathonZahl = s => s.aktien.length * 2 * ALLE_VERSUCHE * (s.takt === 'wechsel' ? 2 : 1);
-  const GRUNDSTOCK = l => (l?.grundstock > 0 ? `Im Marathon werden ${nf(0).format(l.grundstock)} % des Geldes gleich am Anfang gekauft und gehalten (Grundstock), nur der Rest wird gehandelt.` : '');
   const WAS = { marathon: 'Marathon', live: 'Live', massentest: 'Massentest', kaufsuche: 'Kaufsätze Bruteforce' };
   /// Alle geprüften Aktien eines Massentests, die größte Differenz zuerst. Ein Ergebnis je Aktie, darum ist es zugleich die Rangliste.
   const massenZeilen = l => l.werte.filter(w => Number.isFinite(w.ertrag) && Number.isFinite(w.halten)).sort((a, b) => (b.ertrag - b.halten) - (a.ertrag - a.halten)).map(w => ({
@@ -162,6 +138,8 @@
     return { text: 'geholt', texte };
   };
   const SCHRITTE = {
+    /// Gibt es seit dem 30.12.2026 nicht mehr. Steht noch in alten Gesprächen, die sich sonst nicht mehr zeichnen ließen.
+    marathon: { text: () => 'Marathon (gibt es nicht mehr, nimm den Massentest)', tun() { throw new Error('Den Marathon gibt es nicht mehr. Der Massentest kann dasselbe.'); } },
     massentest: {
       text: s0 => { const s = massenPasst(s0); return `Massentest mit ${s.liste ? `„${s.index}“ (${s.anzahl} Werte)` : `${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}`}, Takt ${taktText(s.takt)}, geprüft auf ${massenTeile(s) > 1 ? `${massenTeile(s)} × ` : ''}${s.tage} Tagen, ${s.durchlaeufe} ${s.durchlaeufe === 1 ? 'Durchlauf' : 'Durchläufe'}${s.stunden ? `, höchstens ${s.stunden} Stunden` : ''}`; },
       rechnungen: () => 'rechnet auf dem Server, auch ohne offenen Browser',
@@ -195,15 +173,13 @@
       sofort: true,
       text: s => `${s.aktien.length === 1 ? s.aktien[0].name : `${s.aktien.length} Aktien`} auswerten, Takt ${taktText(s.takt)}`,
       async tun(s, h) {
-        const [marathon, massen] = await Promise.all([api.get('/api/marathon/alle').then(x => x.zeilen, () => []), api.get('/api/massentest/stand').then(x => x.lauf, () => null)]);
+        const massen = await api.get('/api/massentest/stand').then(x => x.lauf, () => null);
         return jeAktie(s, h, async a => {
           const satz = [await kursSatz(a, '1y')];
           try {
             const r = await api.post('/api/agent/kursanalyse', { symbol: a.symbol, jahre: 2, takt: s.takt, einsatz: 10000 }), x = r.analyse, tag_ = t => new Date(t * 1000).toLocaleDateString('de-DE');
             satz.push(x.schwankungJahr ? `Ausgemessen von ${tag_(r.von)} bis ${tag_(r.bis)}: Schwankung ${nf(0).format(x.schwankungJahr)} % im Jahr, Ertrag ${gewinn(x.jahresertrag)} im Jahr, ${nf(0).format(x.aufwaertsAnteil)} % der Takte aufwärts. Nach einem Kauf fiel der Kurs in jedem zehnten Fall um mehr als ${nf(1, 1).format(x.dip90)} %, schlimmstenfalls um ${nf(1, 1).format(x.dipMax)} %` : 'Zu wenige Kurse zum Ausmessen');
           } catch (e) { satz.push(`Ausmessen ging nicht: ${e.message}`); }
-          const v = ersteVersuche(marathon.filter(x => x.symbol === a.symbol).map(x => ({ erste: x, weitere: [] }))), mittel = f => v.reduce((t, x) => t + f(x), 0) / v.length;
-          if (v.length) satz.push(`Marathon, Schnitt aus ${v.length} ersten Versuchen: ${proz(mittel(x => x.ertrag))}, nur halten ${proz(mittel(x => x.halten))}`);
           const m = massen && massenZeilen(massen).find(x => x.symbol === a.symbol);
           if (m) satz.push(`Letzter Massentest: ${proz(m.ertrag)}, nur halten ${proz(m.halten)}${m.fair !== undefined ? `, gegen gleich viel gehalten ${proz(m.fair)}` : ''}`);
           return satz.join('. ') + '.';
@@ -235,48 +211,6 @@
         const an = (await aktiveVon(s.was)).filter(l => l.pausiert);
         for (const l of an) await api.post(`/api/${s.was}/fortsetzen`, { lauf: l.beginn });
         return { text: an.length ? 'läuft weiter' : 'es war nichts angehalten' };
-      },
-    },
-    marathon: {
-      text: s => `Marathon mit ${s.aktien.length} ${s.aktien.length === 1 ? 'Aktie' : 'Aktien'}, Takt ${taktText(s.takt)}, ${s.stunden > 0 ? `${s.stunden} Stunden lang` : 'bis jede einmal fertig ist'}`,
-      rechnungen: s => (s.stunden > 0 ? `mindestens ${nf(0).format(marathonZahl(s))} Rechnungen, danach geht es bis zum Zeitende von vorn los` : `${nf(0).format(marathonZahl(s))} Rechnungen`),
-      async tun(s, h) {
-        if (!s.lauf) {
-          for (;;) {
-            const st = await api.get('/api/marathon/stand'), an = window.laufVerlauf.laufende(st);
-            if (h.aus()) return {};
-            if (!st.fremd && (an.length === 0 || (an.length === 1 && kann('zweiterlauf')))) {
-              const da = (await api.get('/api/indizes/eigene')).eigene.find(i => i.name === 'Assistent');
-              // Dieselbe Liste wird wiederverwendet; ein laufender Marathon behält seine alten Aktien (BoersenIndizes.IndexSpeichern).
-              const { id } = await api.post('/api/indizes/speichern', { ...(da ? { id: da.id } : {}), name: 'Assistent', werte: s.aktien.map(a => [a.symbol, a.name]) });
-              await api.post('/api/marathon/starten', { stunden: s.stunden || 24, liste: id, kauf: 8, tief: 12, grundstock: 50, takt: s.takt, jahre: s.jahre > 0 ? Math.max(0.5, s.jahre) : 0, laenge: 'kurz', quote: 5, duelle: 0, kiMix: 0, ...(an.length ? { dazu: 1 } : {}) });
-              s.lauf = Math.max(...window.laufVerlauf.laufende(await api.get('/api/marathon/stand')).map(l => l.beginn));
-              s.seit = Date.now();
-              h.merken();
-              break;
-            }
-            h.stand(st.fremd ? 'wartet: Ein anderer Spieler rechnet gerade' : 'wartet: Es laufen schon Marathons');
-            await schlaf(30);
-          }
-        }
-        const soll = marathonZahl(s);
-        let st, letzte = -1, still = Date.now(), notiz = '';
-        for (;;) {
-          try { st = await api.get(`/api/marathon/stand?bereich=lauf&lauf=${s.lauf}`); } catch (e) { if (h.aus()) return {}; await schlaf(10); continue; }
-          if (st.lauf?.beginn !== s.lauf) throw new Error('Diesen Marathon gibt es auf dem Server nicht mehr.');
-          let fertig = 0;
-          for (const a of s.aktien) for (const tief of [false, true]) for (const { takt } of st.lauf.arten)
-            fertig += Math.max(0, ...st.zeilen.filter(({ erste: x }) => x.symbol === a.symbol && x.tief === tief && x.taktName === takt)
-              .map(b => (b.erste.fehler ? ALLE_VERSUCHE : Math.min(ALLE_VERSUCHE, 1 + b.weitere.length))));
-          if (fertig !== letzte || st.lauf.pausiert) { letzte = fertig; still = Date.now(); }
-          h.stand(st.lauf.pausiert ? 'pausiert, im Reiter „Marathon“ geht es weiter' : `${nf(0).format(fertig)} von ${nf(0).format(soll)} Rechnungen fertig`);
-          if (!st.lauf.aktiv) break;
-          if (h.aus() || (!s.stunden && fertig >= soll)) { await api.post('/api/marathon/stoppen', { lauf: s.lauf }); if (h.aus()) return {}; break; }
-          if (!s.stunden && Date.now() - still > 45 * 60000) { notiz = 'Seit 45 Minuten kam kein neues Ergebnis, deshalb habe ich den Marathon beendet.'; await api.post('/api/marathon/stoppen', { lauf: s.lauf }); break; }
-          await schlaf(10);
-        }
-        const zeilen = ersteVersuche(st.zeilen), ohne = s.aktien.filter(a => !zeilen.some(z => z.symbol === a.symbol)).map(a => a.name);
-        return { text: `fertig, ${zeilen.length} Ergebnisse`, zeilen, rang: rangliste(st.zeilen.flatMap(b => [b.erste, ...b.weitere])), notiz: [notiz, GRUNDSTOCK(st.lauf), ohne.length ? `Ohne Ergebnis: ${ohne.join(', ')}.` : ''].filter(Boolean).join(' ') };
       },
     },
     pruefen: {
@@ -345,7 +279,7 @@
           // sessionStorage gehört zum Tab: Ist er zu, ist auch die Schlange weg.
           if (!m.length) throw new Error('Die Einträge sind nicht mehr da: Der Tab wurde geschlossen oder sie wurden entfernt.');
           if (!warten.length) return { text: `fertig, ${m.length} Trainings`, texte: m.map(e => `${e.name}: ${e.kurz}`) };
-          h.stand(`${m.length - warten.length} von ${m.length} fertig${warten.every(e => e.stand === 'wartet') ? ` (wartet, siehe Reiter „${ort}“)` : ''}`);
+          h.stand(`${m.length - warten.length} von ${m.length} fertig${warten.every(e => e.stand === 'wartet') ? ` (wartet, siehe Reiter „Kauftraining“${s.art === 'tief' ? ', Schalter „Gründlich“' : ''})` : ''}`);
           await schlaf(3);
         }
       },
@@ -375,12 +309,6 @@
       sofort: true,
       text: s => `Ergebnisse holen: ${{ marathon: 'letzter Marathon', massentest: 'letzter Massentest', kaufsuche: 'Kaufsätze Bruteforce', autopruefung: 'Automatisch geprüft', tops: 'Gewinner und Verlierer', live: 'letzter Live-Lauf', pruefungen: 'letzte Prüfungen', depot: 'Depot', auftrag: 'letzter Auftrag' }[s.was]}`,
       async tun(s) {
-        if (s.was === 'marathon') {
-          const m = await letzterMarathon();
-          if (!m) return { text: 'Es gab noch keinen Marathon' };
-          const { l, versuche } = m, erste = ersteVersuche(versuche.map(x => ({ erste: x, weitere: [] })));
-          return { text: 'geholt', zeilen: erste, rang: rangliste(versuche), notiz: `Liste „${l.listenName}“, Stand: ${l.pausiert ? 'pausiert' : l.aktiv ? 'läuft noch' : 'beendet'}. ${GRUNDSTOCK(l)}` };
-        }
         if (s.was === 'massentest') {
           const l = (await api.get('/api/massentest/stand')).lauf;
           return l ? { text: 'geholt', zeilen: massenZeilen(l), notiz: massenNotiz(l) } : { text: 'Es gab noch keinen Massentest' };
@@ -441,9 +369,8 @@
           const r = await window.papierWahl.fondsBauen(s.aktien.map(a => ({ s: a.symbol, n: a.name })), h.stand, window.autoPruefen.fondsVon());
           return { text: `${r.name}: ${window.papierWahl.fondsText(r)}` };
         }
-        let rang;
-        if (s.aus === 'massentest') { const l = (await api.get('/api/massentest/stand')).lauf; rang = l ? massenZeilen(l) : []; }
-        else { const m = await letzterMarathon(); rang = m ? rangliste(m.versuche) : []; }
+        if (s.aus !== 'massentest') throw new Error('Den Marathon gibt es nicht mehr.');
+        const l = (await api.get('/api/massentest/stand')).lauf, rang = l ? massenZeilen(l) : [];
         const r = await window.papierWahl.fondsBauen(s.aktien.map(a => ({ s: a.symbol, n: a.name, f: rang.find(x => x.symbol === a.symbol)?.f })), h.stand);
         return { text: `${r.name}: ${window.papierWahl.fondsText(r)}` };
       },
@@ -465,7 +392,7 @@
   };
 
   /* ───────── Zahlen für das Modell: fertig ausgerechnet, damit es nichts selbst rechnen muss ───────── */
-  /// rang: die Rangliste des Marathons (beste Versuche, jede Aktie einmal). z sind die ersten Versuche, nur sie zählen für den Schnitt.
+  /// rang: eine fertige Rangliste, falls ein Schritt eine mitbringt (jede Aktie einmal). z sind die ersten Versuche, nur sie zählen für den Schnitt.
   function kurzfassung(z, wieviele, rang) {
     const gut = z.filter(x => !x.fehler && Number.isFinite(x.ertrag) && Number.isFinite(x.halten)), mittel = f => p1(gut.reduce((a, x) => a + f(x), 0) / gut.length);
     const eine = x => ({ aktie: x.aktie, symbol: x.symbol, einstellung: x.info, ertrag: p1(x.ertrag), halten: p1(x.halten), unterschied: p1(x.ertrag - x.halten), handel: x.handel, ...(Number.isFinite(x.fair) ? { fair: p1(x.fair) } : {}), ...(x.hinweis ? { hinweis: x.hinweis } : {}) });
@@ -534,11 +461,10 @@
   }
   async function abbrechen() {
     const p = plan();
-    if (!p || !await fragen('Den Auftrag abbrechen? Ein Marathon oder Massentest aus diesem Auftrag wird beendet, fertige Ergebnisse bleiben.')) return;
-    const mt = p.schritte.find(s => s.typ === 'massentest' && s.stand === 'laeuft' && s.lauf), m = p.schritte.find(s => s.typ === 'marathon' && s.stand === 'laeuft' && s.lauf);
+    if (!p || !await fragen('Den Auftrag abbrechen? Ein Massentest aus diesem Auftrag wird beendet, fertige Ergebnisse bleiben.')) return;
+    const mt = p.schritte.find(s => s.typ === 'massentest' && s.stand === 'laeuft' && s.lauf);
     schreiben(PLAN, null);
     try { if (mt && (await api.get('/api/massentest/stand')).laeuft === mt.lauf) await api.post('/api/massentest/anhalten', {}); } catch (e) { toast('Massentest nicht angehalten', e.message, 'err'); }
-    try { if (m) await api.post('/api/marathon/stoppen', { lauf: m.lauf }); } catch (e) { toast('Marathon nicht beendet', e.message, 'err'); }
     sagen({ rolle: 'assistent', text: 'Der Auftrag ist abgebrochen.' });
   }
 
@@ -576,7 +502,7 @@
   }
 
   /* ───────── Anzeige ───────── */
-  const BEISPIELE = ['Wie steht Rheinmetall gerade?', 'Mach einen Massentest mit dem DAX', 'Merk dir: Ich rechne am liebsten im Takt 4 Stunden','Probiere adidas, Rheinmetall und Volkswagen im Marathon und prüfe sie danach auf 30 Tage im Takt 2 und 4 Stunden', 'Wie lief der letzte Marathon?', 'Welche Kaufsätze hat Bruteforce gefunden?', 'Was kannst du alles?'];
+  const BEISPIELE = ['Wie steht Rheinmetall gerade?', 'Mach einen Massentest mit dem DAX', 'Merk dir: Ich rechne am liebsten im Takt 4 Stunden','Probiere adidas, Rheinmetall und Volkswagen im Massentest und prüfe sie danach auf 30 Tage im Takt 2 und 4 Stunden', 'Wie lief der letzte Massentest?', 'Welche Kaufsätze hat Bruteforce gefunden?', 'Was kannst du alles?'];
   const fett = t => esc(t).split(/```\w*\n?/).map((x, i) => (i % 2 ? `<pre>${x}</pre>` : x.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'))).join('');
   const STAND = { fertig: '✓', fehler: '✗', laeuft: '…' };
   const liste = (schritte, lauf) => `<ol class="asi-schritte">${schritte.map(s => `<li><b>${esc(SCHRITTE[s.typ].text(s))}</b>${s.aktien ? `<br><small>${s.aktien.map(a => `${esc(a.name)} <span class="muted">${esc(a.symbol)}</span>`).join(', ')}</small>` : ''}
@@ -590,7 +516,7 @@
     return `<div class="asi-n ${n.rolle === 'nutzer' ? 'asi-ich' : 'asi-ki'}${n.fehler ? ' neg' : ''}">${fett(n.text)}
       ${n.vorschlag ? `<div class="asi-plan">${liste(n.vorschlag)}<div class="btns links">${n.erledigt ? `<span class="muted">${esc(n.erledigt)}</span>` : `<button type="button" class="btn small" data-asi-start="${i}"${plan() ? ' disabled' : ''}>Starten</button> <button type="button" class="btn ghost small" data-asi-nein="${i}">Verwerfen</button>${plan() ? '<small class="muted">Erst muss der laufende Auftrag fertig sein.</small>' : ''}`}</div></div>` : ''}</div>`;
   }
-  const laufText = () => { const p = gerade || plan(); return p?.stand === 'laeuft' ? `<div class="asi-lauf"><b>Auftrag läuft</b>${liste(p.schritte, true)}<small class="muted">Lass diese Seite offen, sonst geht es erst beim nächsten Öffnen weiter. Marathon und Massentest rechnen auch ohne sie.</small>
+  const laufText = () => { const p = gerade || plan(); return p?.stand === 'laeuft' ? `<div class="asi-lauf"><b>Auftrag läuft</b>${liste(p.schritte, true)}<small class="muted">Lass diese Seite offen, sonst geht es erst beim nächsten Öffnen weiter. Der Massentest rechnet auch ohne sie.</small>
     <div class="btns links"><button type="button" class="btn ghost small" data-asi-aus>Auftrag abbrechen</button></div></div>` : ''; };
   function fortschritt() { const f = $('#asiLauf'); if (f) f.innerHTML = laufText(); knopf(); }
   function knopf() { const b = $('#btnAssistent'); if (b) { b.hidden = !kann('assistent'); b.textContent = plan() ? '💬 Assistent (arbeitet)' : '💬 Assistent'; b.setAttribute('aria-expanded', String(offen)); } }
@@ -604,7 +530,7 @@
     $('[data-asi-anpassen]').disabled = !konto;
     $('[data-asi-anpassen]').setAttribute('aria-expanded', String(an));
     if (!konto) { f.innerHTML = `<div class="asi-n asi-ki muted">${ladeFehler ? `Dein Assistent lädt gerade nicht: ${esc(ladeFehler)}` : 'Lädt …'}</div>`; $('#asiSenden').disabled = true; return; }
-    f.innerHTML = (chat.length ? chat.map(nachricht).join('') : `<div class="asi-n asi-ki">Sag mir, was du ausprobieren willst. Ich hole Kurse, werte Aktien aus, stelle Massentest, Marathon, Live und Trainings zusammen und fasse die Ergebnisse zusammen. Rechnungen startest du mit einem Klick. Kaufen und verkaufen kann ich nicht.<br><br>Ich gehöre nur zu deinem Konto. Sag „Merk dir …“, dann halte ich deine Vorlieben fest.</div>
+    f.innerHTML = (chat.length ? chat.map(nachricht).join('') : `<div class="asi-n asi-ki">Sag mir, was du ausprobieren willst. Ich hole Kurse, werte Aktien aus, stelle Massentest, Live und Trainings zusammen und fasse die Ergebnisse zusammen. Rechnungen startest du mit einem Klick. Kaufen und verkaufen kann ich nicht.<br><br>Ich gehöre nur zu deinem Konto. Sag „Merk dir …“, dann halte ich deine Vorlieben fest.</div>
       <div class="asi-bsp">${BEISPIELE.map(b => `<button type="button" class="btn ghost small" data-asi-bsp="${esc(b)}">${esc(b)}</button>`).join('')}</div>`)
       + (denkt ? '<div class="asi-n asi-ki muted">Denkt nach … meist 5 bis 25 Sekunden</div>' : '');
     fortschritt();

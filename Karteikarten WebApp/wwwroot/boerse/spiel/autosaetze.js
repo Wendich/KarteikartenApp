@@ -1,7 +1,7 @@
 'use strict';
 /* Börsenspiel – Reiter „Auf Zeitspanne prüfen“ (früher „Auto-Sätze“): eine Aktie oder ein ganzes Paket über eine
    Zeitspanne durchspielen und dabei Sätze für den KI-Agenten erzeugen lassen. Jeder Verlauf (Kauf- und Tiefentraining,
-   Index-Reihe, Marathon, eigene Fonds) übergibt per Knopf an window.zeitspannePruefen. Ein Paket läuft Aktie für Aktie.
+   Live, eigene Fonds) übergibt per Knopf an window.zeitspannePruefen. Ein Paket läuft Aktie für Aktie.
 
    Du sagst Wertpapier, Zeitraum, Takt und wie viel Geld insgesamt da ist. Jeder Plan bekommt genau diesen Betrag. Der Server
    (Services/Boerse/BoersenSpielMischer.cs, Betriebsart „mix“) probiert daraufhin *vollständige

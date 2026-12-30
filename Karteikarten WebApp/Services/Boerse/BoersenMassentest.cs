@@ -10,7 +10,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 
 /// <summary>
 /// Massentest: eine Aktie, mehrere oder ein ganzer Index. Jede bekommt zuerst ein Kauf- und ein Tiefentraining, danach Durchlauf für Durchlauf
-/// neue Versuche rund um ihre bisher beste Einstellung (wie im Marathon). Nach jedem Durchlauf wird die beste Einstellung einmal auf den letzten
+/// neue Versuche rund um ihre bisher beste Einstellung. Nach jedem Durchlauf wird die beste Einstellung einmal auf den letzten
 /// Tagen geprüft, deren Zahl der Nutzer wählt.
 ///
 /// <para><b>Die Prüfung ist ehrlich, weil sie andere Kurse nimmt:</b> Trainings und Versuche enden so viele Tage früher, wie die Prüfung lang ist.
@@ -142,7 +142,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
     private sealed record Laufend(string Symbol, string Name, string Was, string Balken, long Seit);
 
     public const int MaxWerte = 1000, MaxLaeufe = 20, MaxRunden = 200;
-    private static int MaxInstanzen => Math.Max(1, BoersenTief.MarathonPlaetze.Length);
+    private static int MaxInstanzen => Math.Max(1, BoersenTief.RechenPlaetze.Length);
     /// <summary>Bei wenigen Aktien mehr Versuche je Durchlauf, sonst stünden die meisten Instanzen still.</summary>
     private static int Versuche(int instanzen, int aktien) => Math.Clamp(instanzen / aktien, 3, 16);
     /// <summary>Erst ab diesem Vorsprung (Prozentpunkte) löst ein Versuch die beste Einstellung ab.</summary>
@@ -430,7 +430,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
             Ergebnis? e = null; string? fehler = null; var nochmal = false;
             try
             {
-                var platz = tief ? BoersenTief.MarathonPlaetze.Length - 1 - nummer : nummer;
+                var platz = tief ? BoersenTief.RechenPlaetze.Length - 1 - nummer : nummer;
                 var r = await RufenAsync(l, w, was, teil, false, platz, balken, ende);
                 e = Lesen(was, r, v is not null || teil == l.Teile);
                 if (teil == l.Teile && e.Einzeln is { } monate) Array.Reverse(monate);   // der neueste zuerst, wie bei den Zeiträumen
@@ -581,7 +581,7 @@ public sealed class BoersenMassentest(BoersenSpiel spiel, IConfiguration konfigu
         // Die vier Monate laufen im 4-Stunden-Takt, und dafür reichen die Kurse nur zum Lernen aus anderthalb Jahren.
         var (pruefung, vier, zweite) = (teil >= 0, teil == l.Teile, teil > l.Teile);
         var (takt, jahre, tage) = zweite ? (l.Takt, l.Jahre, l.Sperre) : vier ? (VierTakt, 1.5, VierTage) : (l.Takt, l.Jahre, l.Tage);
-        var d = BoersenMarathon.Frage(w.Symbol, takt, pruefung ? jahre + tage / 365.0 : jahre, v.Quote, v.Grundstock, v.Seed);
+        var d = BoersenArten.Frage(w.Symbol, takt, pruefung ? jahre + tage / 365.0 : jahre, v.Quote, v.Grundstock, v.Seed);
         (d["rasterWeite"], d["runden"], d["bisTs"], d["voll"]) = (v.Weite, 40.0, l.Bis - (zweite ? 0 : vier ? l.Sperre : pruefung ? l.Sperre + teil * l.Tage : l.PruefTage) * 86400L, voll);
         d["teile"] = vier ? VierTeile : pruefung ? 1 : 6;
         if (pruefung) d["pruefTage"] = tage;

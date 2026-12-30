@@ -138,6 +138,7 @@ let S = null;
 let view = TIEF ? 'training' : localStorage.getItem('boerse-view') || 'overview';
 if (view === 'agent') view = 'fonds';
 if (view === 'prognose') view = 'kaufsuche';   // hieß am 28.12.2026 kurz so
+if (view === 'marathon') view = 'massentest';
 if (view === 'trainer2') view = 'tief';   // so hieß der Reiter bis zum 26.12.2026
 const T = { symbol: localStorage.getItem('boerse-sym') || null, quote: null, range: '1d', chart: null, side: 'buy', unit: 'qty' };
 let seenTx = null;
@@ -206,6 +207,7 @@ function pnlErklaerung() {
 function setView(v) {
   // Im Rahmen gibt es nur das Training; alles andere öffnet die Hauptseite – mit frischem Stand.
   if (TIEF && v !== 'training') { window.parent.refresh(); window.parent.setView(v); return; }
+  if (v === 'marathon') v = 'massentest';   // seit dem 30.12.2026 im Massentest, alte Nachrichten verweisen noch darauf
   if (v === 'agent') v = 'fonds';   // den Reiter „KI-Agent“ gibt es seit dem 27.12.2026 nicht mehr
   const wechsel = v !== view;
   if (wechsel) scrollPos[view] = window.scrollY;
@@ -219,11 +221,13 @@ function setView(v) {
 }
 /* Die Reiter stehen in Gruppen: oben die Gruppen, darunter die Reiter der offenen Gruppe. „Eigene Fonds“ und „Rangliste“ sind
    Reiter ohne Gruppe und stehen gleich oben. Ob es einen Reiter gibt, regelt weiter dessen eigenes Skript über hidden. */
-const gruppeVon = v => $(`#tabs [data-teil] [data-view="${v}"]`)?.closest('[data-teil]').dataset.teil;
+/// Das Tiefentraining ist kein eigener Reiter, sondern die gründliche Fassung des Kauftrainings (tief.js).
+const reiterVon = v => (v === 'tief' ? 'training' : v);
+const gruppeVon = v => $(`#tabs [data-teil] [data-view="${reiterVon(v)}"]`)?.closest('[data-teil]').dataset.teil;
 function reiterZeigen(v) {
   const g = gruppeVon(v);
   $$('#tabs button').forEach(b => {
-    const an = b.dataset.gruppe ? b.dataset.gruppe === g : b.dataset.view === v;
+    const an = b.dataset.gruppe ? b.dataset.gruppe === g : b.dataset.view === reiterVon(v);
     b.classList.toggle('on', an);
     if (!b.dataset.gruppe) { if (an) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   });
@@ -236,8 +240,8 @@ $$('#tabs button').forEach(b => b.onclick = () => {
   if (b.dataset.gruppe) {
     const g = b.dataset.gruppe, da = $$(`#tabs [data-teil="${g}"] button`).filter(x => !x.hidden && x.style.display !== 'none');
     // Beim Training zurück zu dem, was zuletzt offen war; die anderen Gruppen beginnen vorn.
-    const zuletzt = g === 'ki' && gruppeVon(view) !== g && da.find(x => x.dataset.view === localStorage.getItem('boerse-ki-reiter'));
-    setView((zuletzt || da[0]).dataset.view);
+    const zuletzt = g === 'ki' && gruppeVon(view) !== g && da.find(x => x.dataset.view === reiterVon(localStorage.getItem('boerse-ki-reiter')));
+    setView(zuletzt ? localStorage.getItem('boerse-ki-reiter') : da[0].dataset.view);
   } else if (b.dataset.view === 'trade' && view === 'trade' && T.symbol) handelStart();
   else setView(b.dataset.view);
 });
@@ -245,7 +249,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', marathon: 'Marathon', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
+const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -284,11 +288,10 @@ function renderView() {
   if (window.coinAnalyseAnzeigen) window.coinAnalyseAnzeigen(view); // Reiter Coin-Analyse (coinanalyse.js)
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Agenten unter „Eigene Fonds“ (agent.js)
-  if (window.marathonAnzeigen) window.marathonAnzeigen(view); // Reiter Marathon (marathon.js)
   if (window.massentestAnzeigen) window.massentestAnzeigen(view); // Reiter Massentest (massentest.js)
   if (window.liveAnzeigen) window.liveAnzeigen(view); // Reiter Live (live.js)
   if (window.kiAnzeigen) window.kiAnzeigen(view); // Reiter Live KI Training (kitraining.js)
-  if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Reiter Tiefentraining (tief.js)
+  if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Schalter Normal / Gründlich und Tiefentraining (tief.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauftraining (training.js)
   if (window.fondsAnzeigen) window.fondsAnzeigen(view);     // Reiter Fonds (fonds.js)
   if (window.autoSaetzeAnzeigen) window.autoSaetzeAnzeigen(view); // Reiter „Auf Zeitspanne prüfen“ (autosaetze.js)

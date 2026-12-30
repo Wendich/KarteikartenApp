@@ -1,7 +1,8 @@
 namespace Karteikarten_WebApp.Services.Boerse;
 
 // Der gemeinsame Lerner: EINE Q-Tabelle für alle Wertpapiere eines Index. Nur der Rechenkern –
-// Kurse holen, Fortschritt und Ausgabe stehen in BoersenSpielGemeinsam.cs.
+// Kurse und Ausgabe stehen in BoersenSpielMitlauf.cs.
+// Gelernt wird seit dem 30.12.2026 nicht mehr (die Index-Reihe ist entfernt), nur noch weitergespielt, was schon gespeichert ist.
 //
 // ───── Warum gemeinsam ─────
 // Vierzig einzelne Lerner hatten im DAX-40-Lauf vom 25.12.2026 im Schnitt +21 % im Lernteil und
@@ -34,44 +35,7 @@ public static class BoersenGemeinsamLerner
         public double Vorsprung => Verschoben(this, 0) - Marktzeit / 100 * Schritte.Sum() - GebuehrAnteil;
     }
 
-    public sealed record Ergebnis(Einstellung Gewaehlt, (Einstellung E, double Vorsprung)[] Auswahl,
-        Lauf[] Laeufe, BoersenQModell Tabelle, BoersenGrenzen[] Grenzen, double JeLage, double PWert, double Zeitpunkte, double ZeitpunkteZufall);
-
-    /// <summary>Bewusst wenige: Jede weitere Einstellung ist ein weiteres Los in der Lotterie.</summary>
-    public static readonly Einstellung[] Kandidaten =
-        [new(20, 0), new(20, 10), new(20, 40), new(80, 0), new(80, 10), new(80, 40)];
-
-    private const int Durchgaenge = 30, Verschiebungen = 500;
-
-    public static Ergebnis Rechnen(IReadOnlyList<Papier> papiere, double start, Func<double, double> gebuehr, int kerne = 6)
-    {
-        var anteil = Math.Clamp(gebuehr(start) / start, 0, 0.05);
-        var art = new ParallelOptions { MaxDegreeOfParallelism = kerne };
-
-        // ── Auswahl: gelernt nur auf dem ersten Abschnitt, verglichen auf dem zweiten ──
-        var frueh = papiere.Select(p => Einteilen(p, p.AuswahlAb)).ToArray();
-        var weiten = Kandidaten.Select(x => x.Weitblick).Distinct().ToArray();
-        var tabellen = new BoersenQModell[weiten.Length];
-        Parallel.For(0, weiten.Length, art, w => tabellen[w] = Lernen(papiere, frueh, p => p.AuswahlAb, weiten[w], anteil));
-        var auswahl = Kandidaten.Select(k =>
-        {
-            var m = tabellen[Array.IndexOf(weiten, k.Weitblick)];
-            return (E: k, Vorsprung: papiere.Select((p, n) =>
-                Spielen(p, frueh[n], m, p.AuswahlAb, p.EndeAb, k, start, gebuehr).Vorsprung).Average());
-        }).ToArray();
-        var beste = auswahl.MaxBy(x => x.Vorsprung).E;
-
-        // ── Endprüfung: neu gelernt auf den ersten beiden Abschnitten, dann ein einziger Lauf ──
-        var spaet = papiere.Select(p => Einteilen(p, p.EndeAb)).ToArray();
-        var tabelle = Lernen(papiere, spaet, p => p.EndeAb, beste.Weitblick, anteil);
-        var laeufe = papiere.Select((p, n) =>
-            Spielen(p, spaet[n], tabelle, p.EndeAb, p.Kerzen.Count, beste, start, gebuehr)).ToArray();
-
-        var (pWert, echt, zufall) = GruppenTest(laeufe);
-        var beobachtungen = papiere.Sum(p => (double)(p.EndeAb - p.Von));
-        return new Ergebnis(beste, auswahl, laeufe, tabelle, [.. spaet.Select(g => g.Grenzen)],
-            tabelle.Lagen > 0 ? beobachtungen / tabelle.Lagen : 0, pWert, echt, zufall);
-    }
+    private const int Verschiebungen = 500;
 
     /// <summary>
     /// Eine eingefrorene Tabelle ab <c>EndeAb</c> weiterspielen; gelernt und gewählt wird nichts mehr.
@@ -88,14 +52,6 @@ public static class BoersenGemeinsamLerner
         return (laeufe, fenster.Length > 0 ? GruppenTest(fenster).PWert : null);
     }
 
-    /// <summary>
-    /// Die Marktlagen eines Papiers. Die Klassengrenzen kommen nur aus Kursen VOR
-    /// <paramref name="bis"/> – wie bewegt ein Papier „normalerweise“ ist, darf nicht aus dem
-    /// Abschnitt stammen, der erst noch geprüft wird.
-    /// </summary>
-    private static BoersenGrundlage Einteilen(Papier p, int bis) =>
-        Einteilen(p, BoersenQAgent.Grundlagen(p.Kerzen.Take(bis).ToList()).Grenzen);
-
     private static BoersenGrundlage Einteilen(Papier p, BoersenGrenzen g)
     {
         var klassen = new int[p.Kerzen.Count];
@@ -103,72 +59,6 @@ public static class BoersenGemeinsamLerner
         for (var i = 0; i < klassen.Length; i++)
             (klassen[i], bewegung[i]) = BoersenLernAgent.Merkmale(p.Kerzen, i) is double[] m ? (g.Klasse(m), m[3]) : (-1, -1);
         return new BoersenGrundlage { Klassen = klassen, Grenzen = g, Bewegung = bewegung };
-    }
-
-    /// <summary>
-    /// Eine Tabelle aus allen Papieren. Zwei Unterschiede zu <see cref="BoersenQAgent.Lernen"/>:
-    /// <para><b>Die Lernrate sinkt mit der Zahl der Besuche.</b> Bei festen 0,1 zählen praktisch nur
-    /// die letzten zehn Fälle je Lage – vierzigmal so viele Daten wären wirkungslos.</para>
-    /// <para><b>Belohnt wird in der üblichen Bewegung des Papiers</b> statt in Prozent. Sonst
-    /// bestimmten die drei wildesten Aktien, was die Tabelle über alle vierzig sagt.</para>
-    /// </summary>
-    private static BoersenQModell Lernen(IReadOnlyList<Papier> papiere, BoersenGrundlage[] grund,
-        Func<Papier, int> bis, int weitblick, double anteil)
-    {
-        var q = new double[BoersenQAgent.Lagen, BoersenQAgent.Aktionen];
-        var zuege = new int[BoersenQAgent.Lagen, BoersenQAgent.Aktionen];
-        var abzinsung = BoersenQAgent.AbzinsungAus(weitblick);
-        var zufall = new Random(12345);
-        var reihenfolge = Enumerable.Range(0, papiere.Count).ToArray();
-        var gebuehrLog = Math.Log(1 - anteil) * 100;
-        var schritte = 0;
-
-        for (var runde = 0; runde < Durchgaenge; runde++)
-        {
-            var neugier = 0.35 + (0.03 - 0.35) * runde / (Durchgaenge - 1.0);
-            zufall.Shuffle(reihenfolge);
-            foreach (var n in reihenfolge)
-            {
-                var k = papiere[n].Kerzen;
-                var g = grund[n];
-                var mass = g.Schwankung > 0 ? 1 / g.Schwankung : 1;
-                var haelt = false;
-                double einstand = 0;
-                // Der letzte Schritt endet auf dem letzten Takt des Abschnitts, nicht dahinter.
-                for (var i = papiere[n].Von; i < bis(papiere[n]) - 1; i++)
-                {
-                    double kurs = k[i].Close, naechster = k[i + 1].Close;
-                    if (kurs <= 0 || naechster <= 0) continue;
-                    if (BoersenQAgent.Lage(g, i, haelt, haelt ? (kurs / einstand - 1) * 100 : 0) is not int lage) continue;
-                    var zug = zufall.NextDouble() < neugier ? zufall.Next(BoersenQAgent.Aktionen) : Beste(q, lage);
-
-                    var lohn = 0.0;
-                    if (zug == 1 && !haelt) { haelt = true; einstand = kurs * (1 + anteil); lohn = gebuehrLog; }
-                    else if (zug == 2 && haelt) { haelt = false; lohn = gebuehrLog; }
-                    if (haelt) lohn += Math.Log(naechster / kurs) * 100;
-
-                    var zukunft = BoersenQAgent.Lage(g, i + 1, haelt, haelt ? (naechster / einstand - 1) * 100 : 0)
-                        is int nl ? q[nl, Beste(q, nl)] : 0;
-                    var rate = Math.Max(0.001, 1 / Math.Pow(1 + ++zuege[lage, zug], 0.65));
-                    q[lage, zug] += rate * (lohn * mass + abzinsung * zukunft - q[lage, zug]);
-                    schritte++;
-                }
-            }
-        }
-
-        var besuche = new int[BoersenQAgent.Lagen];
-        for (var l = 0; l < besuche.Length; l++) besuche[l] = zuege[l, 0] + zuege[l, 1] + zuege[l, 2];
-        return new BoersenQModell
-        {
-            Q = q, Besuche = besuche, Episoden = Durchgaenge, Schritte = schritte, Lagen = besuche.Count(b => b > 0),
-        };
-    }
-
-    private static int Beste(double[,] q, int lage)
-    {
-        var b = 0;
-        for (var a = 1; a < BoersenQAgent.Aktionen; a++) if (q[lage, a] > q[lage, b]) b = a;
-        return b;
     }
 
     /// <summary>

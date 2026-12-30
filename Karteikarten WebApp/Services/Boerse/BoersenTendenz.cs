@@ -8,7 +8,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <summary>
 /// Der Vergleichswert unter allen Ergebnissen: Wie haben sich alle Kurse zusammen entwickelt, wenn man jeden vom Anfang der eingestellten Zeitspanne
 /// bis zu ihrem Ende nur gehalten hätte? In jeden gleich viel Geld, ohne Gebühren. „Nur halten“ in den Tabellen zählt dagegen nur den Prüfteil.
-/// Zuerst zählen die Kurse, die Marathon und Live schon abgelegt haben: Eine Bremse des Kursdienstes träfe auch die Agenten.
+/// Zuerst zählen die Kurse, die Live schon abgelegt haben: Eine Bremse des Kursdienstes träfe auch die Agenten.
 /// </summary>
 public static partial class BoersenTendenz
 {
@@ -25,7 +25,7 @@ public static partial class BoersenTendenz
     private static readonly Lock Sperre = new();
     private static (double Ts, ILookup<string, (string Pfad, double Von, double Bis)>? Dateien) _ablage;
 
-    /// <summary>Anfang und Ende auf ganze Tage, damit derselbe Lauf nicht bei jeder Abfrage neu gerechnet wird. Für die Stände von Marathon und Live.</summary>
+    /// <summary>Anfang und Ende auf ganze Tage, damit derselbe Lauf nicht bei jeder Abfrage neu gerechnet wird. Für den Stand von Live.</summary>
     public static string Kurz(string symbol, double von, double bis) => $"{symbol}|{(long)(von / Tag)}|{(long)(bis / Tag)}";
 
     /// <param name="d">werte: Liste aus „Kürzel|erster Tag|letzter Tag“, die Tage seit 1970.</param>

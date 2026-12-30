@@ -163,7 +163,7 @@ window.papierWahl = (() => {
     try { if (window.parent !== window) await window.parent.refresh?.(); } catch { /* fremder Rahmen */ }
     return { name: f.name, zahl: teile.length, ohne, ersetzt, ja, nein };
   }
-  /// Ergebnis der zweiten Prüfung über die letzten 2 Monate (Marathon und Massentest)
+  /// Ergebnis der zweiten Prüfung über die letzten 2 Monate (Massentest)
   const zweitText = (ja, nein) => `Zweite Prüfung: ${ja.length} von ${ja.length + nein.length} bestätigt.${nein.length ? ` Nicht bestätigt: ${nein.join(', ')}.` : ''}`;
   const fondsText = r => [`${r.zahl} ${r.zahl === 1 ? 'Aktie' : 'Aktien'}, zu finden unter „Eigene Fonds“. Gekauft wurde noch nichts.`, r.ja?.length || r.nein?.length ? zweitText(r.ja, r.nein) : '',
     r.ersetzt.length ? `Ohne KI übernommen, weil Agenten sie nicht haben: ${r.ersetzt.join(', ')}.` : '', r.ohne.length ? `Nicht dabei: ${r.ohne.join(', ')}.` : ''].filter(Boolean).join(' ');

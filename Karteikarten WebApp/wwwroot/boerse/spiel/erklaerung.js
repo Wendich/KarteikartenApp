@@ -1,6 +1,6 @@
 'use strict';
 /* Börsenspiel – „Was die Zahlen bedeuten“: unter jedem Ergebnis ein Stichpunkt je Zahl (was ist das?) mit einem Schluss aus dem echten Wert
-   („Das heißt: …“) und am Ende ein Fazit. Benutzt von autopruefen.js, live.js, massentest.js, marathon.js und verlauf.js. */
+   („Das heißt: …“) und am Ende ein Fazit. Benutzt von autopruefen.js, live.js, massentest.js und verlauf.js. */
 window.erklaerung = (() => {
   const ist = Number.isFinite, GLEICH = 0.5, BETRAG = 10000;
   const proz = x => `${x > 0 ? '+' : ''}${nf(1, 1).format(x)} %`, klasse = x => (x > 0.05 ? 'pos' : x < -0.05 ? 'neg' : '');

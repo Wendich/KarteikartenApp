@@ -5,7 +5,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// <summary>
 /// Alle Knöpfe und Felder des Börsenspiels mit Name, Ort und Beschreibung: das Nachschlagewerk des Assistenten (<see cref="BoersenAssistent"/>).
 ///
-/// <para>Eine Zeile „# Name (Kennung)“ beginnt einen Bereich, danach steht je Zeile „Name | Beschreibung“. Gleiche Namen bekommen einen Zusatz, etwa „Abbrechen {Marathon}“. <b>Wer im Spiel einen Knopf hinzufügt,
+/// <para>Eine Zeile „# Name (Kennung)“ beginnt einen Bereich, danach steht je Zeile „Name | Beschreibung“. Gleiche Namen bekommen einen Zusatz, etwa „Abbrechen {Strang}“. <b>Wer im Spiel einen Knopf hinzufügt,
 /// umbenennt oder entfernt, ändert auch die Zeile hier.</b></para>
 ///
 /// <para>Das Modell liest nur rund 200 Tokens in der Sekunde. Darum bekommt es immer alle Namen (<see cref="Namen"/>), die Beschreibungen aber nur
@@ -23,13 +23,13 @@ public static class BoersenKnoepfe
         Neues Gespräch {Assistent} | Leert den Chat. Vorlieben bleiben.
         Senden, Auftrag abbrechen {Assistent} | Schickt die Frage ab. Abbrechen beendet den laufenden Auftrag, fertige Ergebnisse bleiben.
         ⛶ Vollbild | Zeigt das Börsenspiel auf dem ganzen Bildschirm, noch einmal klicken beendet es.
-        ✉ Nachrichten | Neben den Einstellungen: alle Nachrichten mit Datum, etwa wenn eine Suche, Live, ein Marathon oder ein Massentest fertig ist, dazu die kurzen Meldungen vom Bildschirmrand. Die Zahl zeigt neue. „Alle löschen“ leert die Liste.
+        ✉ Nachrichten | Neben den Einstellungen: alle Nachrichten mit Datum, etwa wenn eine Suche, Live oder ein Massentest fertig ist, dazu die kurzen Meldungen vom Bildschirmrand. Die Zahl zeigt neue. „Alle löschen“ leert die Liste.
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
         Kaufsätze Bruteforce | Reiter unter „Training & KI“ (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
         Coin-Analyse | Reiter unter „Training & KI“: misst je Münze, wie sie tickt, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
-        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Tiefentraining, Marathon, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
+        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
         Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
@@ -117,6 +117,7 @@ public static class BoersenKnoepfe
         Spätestens kaufen nach | Kauft nach so vielen Tagen auch ohne passende Grenze. 0 heißt beliebig lange warten.
         Diese Grenzen übernehmen | Trägt die Vorschläge aus der Prüfung in den Sparplan ein.
         # Kauftraining und Tiefentraining (training, tief)
+        Normal / Gründlich | Oben im Reiter Kauftraining: Gründlich ist das Tiefentraining, dieselbe Rechnung mit viel mehr Versuchen. Beide haben ein eigenes Formular, einen eigenen Verlauf und eine eigene Warteschlange und können zugleich rechnen.
         Bestand nach Risiko – empfohlen | Rechnet nicht, wann gekauft wird, sondern wie viel du halten kannst, ohne mehr als deinen genannten Einbruch zu riskieren.
         Bisheriges Training | Zeigt das Formular, das Kaufzeitpunkte sucht.
         Topf für dieses Papier | So viel Geld ist insgesamt da. Gekauft wird meist nur ein Teil davon.
@@ -147,7 +148,6 @@ public static class BoersenKnoepfe
         Training starten | Rechnet sofort mit den eingestellten Werten.
         + Training in die Warteschlange | Stellt dieses Training hinten an.
         + Automatik in die Warteschlange | Stellt einen Automatik-Lauf hinten an.
-        🎲 Zufällige Aktien in die Warteschlange | Zieht so viele Aktien wie angegeben aus der gewählten Liste und stellt sie an.
         Zum Ende kommen | Hört auf zu suchen und wertet das Beste aus, was bis jetzt gefunden ist.
         Danach automatisch auf Zeitspanne prüfen | Haken neben dem Start: Prüft die Aktien nach dem Ende von selbst, mit Takt, Zeitspanne und Differenz daneben.
         # Ergebnis eines Trainings (training, tief)
@@ -167,38 +167,6 @@ public static class BoersenKnoepfe
         Ansehen | Zeigt das ganze Ergebnis eines fertigen Eintrags.
         Nochmal | Rechnet einen gescheiterten Eintrag noch einmal.
         Fertige entfernen | Räumt fertige Einträge weg. Im Verlauf bleiben sie. ✕ nimmt einen einzelnen Eintrag heraus.
-        # Index-Reihe, ganze Listen trainieren (training)
-        Reihe starten / Reihe anhalten | Trainiert einen ganzen Index, Wertpapier für Wertpapier.
-        Höchstens so viele Wertpapiere | Begrenzt die Reihe.
-        Wie gelernt wird | Jedes Wertpapier für sich, oder ein gemeinsamer Lerner mit einer Regel für alle.
-        Übernehmen {Reihe} | Setzt dieses Wertpapier oben ins Formular.
-        Als Fonds speichern {Reihe} | Macht aus der Rangliste einen Fonds.
-        # Marathon (marathon)
-        START | Startet den Marathon mit den Feldern darunter. Rechnet auf dem Server, auch ohne offenen Browser.
-        Dauer | 1 bis 24 Stunden.
-        Aktien {Marathon} | Welche Liste gerechnet wird, auch eigene Indizes.
-        Takt {Marathon} | Ein fester Takt, oder 12 Stunden und 1 Tag im Wechsel.
-        Zeitspanne {Marathon} | Passend zum Takt oder feste Jahre.
-        Rechenlänge | Nur kurz (viele Aktien), nur lang (wenige Aktien) oder beides vergleichen.
-        Wie oft handeln | Selten, mittel oder egal.
-        Dazulernen | Die halbe Kraft rechnet „Meister gegen Herausforderer“ mit und verbessert so den Meister aus Live.
-        KI {Marathon} | Prüft jede Aktie zusätzlich in allen Kombinationen mit der KI. Geht nur mit Listen, deren Aktien die KI kennt.
-        Was rechnet | Voll (8 Kauf und 12 Tief), halb, nur Kauftraining oder nur Tiefentraining.
-        Pause / Fortsetzen | Hält sofort an und merkt sich Restzeit und angefangene Aktien. Fortsetzen nimmt geänderte Einstellungen an.
-        Abbrechen {Marathon} | Beendet den Marathon, Ergebnisse bleiben.
-        + Zweiten Lauf dazunehmen / Dazu starten | Startet einen zweiten Lauf neben dem ersten. Beide teilen sich die Rechenleistung. Gibt es auch in Live.
-        Jetzt auswerten | In Marathon und Live: prüft die Aktien, die bis jetzt ein Ergebnis haben, sofort auf der eingestellten Zeitspanne (voreingestellt der Durchschnitt der letzten 4 Monate, jeder einzeln; sonst 30 Tage bis 3 Jahre) und öffnet das Ergebnis. Der Lauf rechnet weiter.
-        Differenz zum Halten | Welche Aktien geprüft werden: alle, nur die besser oder nur die schlechter als Halten waren.
-        Ergebnisse ansehen | Öffnet die automatischen Prüfungen in „Auf Zeitspanne prüfen“.
-        Live ansehen | Wechselt zum Meister, der im Marathon mitlernt.
-        Auf Zeitspanne prüfen {Zeile} | Übernimmt Aktie, Takt und Zeitraum in den Reiter „Auf Zeitspanne prüfen“.
-        Live verbessern | Gibt die Aktie mit ihrer Einstellung an Live.
-        Diagramm | Rechnet das Ergebnis nach und zeigt, wann wie viel ge- und verkauft wurde.
-        bester von … Versuchen | Klappt die übrigen Versuche dieser Aktie auf. Jede Aktie steht nur einmal in der Liste.
-        Bestätigte zuerst {Marathon} | Sortiert nach der zweiten Prüfung. Das sind die letzten 2 Monate, die beim Aussuchen nicht zählen. Bestätigt heißt: dort besser als Halten und besser als gleich viel Geld gehalten.
-        Schnitt je Monat ↓ {Marathon} | Sortiert nach dem durchschnittlichen Abstand zum Halten je Monat. Darunter steht, in wie vielen Monaten die Aktie besser als Halten war. Gibt es nur bei neuen Läufen.
-        Alle als CSV speichern | Speichert alle Ergebnisse als Tabelle.
-        Leeren | Löscht die Ergebnisse des Marathons.
         # Massentest (massentest)
         START {Massentest} | Jede gewählte Aktie bekommt ein Kauf- und ein Tiefentraining, wird dann Durchlauf für Durchlauf verbessert und nach jedem Durchlauf geprüft. Rechnet auf dem Server, auch ohne offenen Browser.
         Was testen | Einzelne Aktien oder ein ganzer Index, auch eigene Indizes.
@@ -206,7 +174,7 @@ public static class BoersenKnoepfe
         Auf welcher Zeitspanne prüfen | 30 Tage bis 2 Jahre, in Stunden-Takten höchstens 6 Monate. Das Verbessern benutzt diese Tage nie.
         Wie oft verbessern | 1 bis 100 Durchläufe.
         Wie lange rechnen {Massentest} | Hört nach 1 Stunde bis 3 Tagen von selbst auf, auch wenn noch Durchläufe fehlen. „Weiter“ macht danach weiter.
-        Leistung | 40, 20 oder 8 Rechnungen zugleich. Laufen Live oder Marathon mit, bekommt jeder den gleichen Anteil.
+        Leistung | 40, 20 oder 8 Rechnungen zugleich. Läuft Live mit, bekommt jeder den gleichen Anteil.
         KI-Schätzungen | Rechnet nach jedem zweiten Durchlauf und am Ende auch mit der Aktien- oder Krypto-KI und zeigt sie in einer eigenen Spalte.
         Anhalten / Weiter {Massentest} | Hält an und macht später an derselben Stelle weiter. In der Pause lassen sich Durchläufe, Leistung und KI ändern.
         Weiter verbessern | Verbessert einen fertigen Massentest weiter, mit so vielen Durchläufen wie eingestellt.
@@ -230,7 +198,9 @@ public static class BoersenKnoepfe
         Abbrechen {Strang} | In der Zeile einer laufenden Rechnung unter „Verlauf“: bricht nur diesen Rechenstrang ab. Er bleibt aus.
         Abgebrochene Stränge wieder starten | Schaltet einzeln abgebrochene Rechenstränge wieder ein.
         Live beenden | Beendet den Lauf. Meister und Duelle bleiben, später geht es dort weiter.
-        Einstellungen vom Marathon übernehmen | Holt Aktien, Takt, Zeitspanne und Instanzen des letzten Marathons.
+        + Zweiten Lauf dazunehmen / Dazu starten | Startet neben dem laufenden Live ein zweites. Beide teilen sich die Rechenleistung.
+        Jetzt auswerten | In Live und Massentest: prüft die Aktien, die bis jetzt ein Ergebnis haben, sofort auf der eingestellten Zeitspanne und öffnet das Ergebnis. Der Lauf rechnet weiter.
+        Alle als CSV speichern | Speichert alle Vergleiche als Tabelle.
         Diese Liste von vorn beginnen | Vergisst den Meister und alles Gelernte dieser Liste.
         Einzelne Vergleiche / Entschiedene Duelle | Schaltet den Verlauf um.
         Meister / Herausforderer | Wessen Ergebnis im Verlauf zählt.
@@ -253,15 +223,15 @@ public static class BoersenKnoepfe
         Differenz positiv / Differenz negativ | Filtert die automatischen Prüfungen.
         Ins Formular | Übernimmt eine Aktie aus der automatischen Prüfung in das Formular.
         Diesen Lauf löschen | Löscht diese automatische Prüfung.
-        # Verlauf in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
+        # Verlauf in Live und Auf Zeitspanne prüfen (live, autosaetze)
         Spaltenüberschrift | Sortiert danach, ein zweiter Klick dreht die Reihenfolge um.
         Laden | Holt Ergebnis und Einstellungen eines früheren Laufs zurück, ohne neu zu rechnen.
         Als Index {Verlauf} | In der Zeile eines früheren Laufs: macht aus allen seinen Aktien einen eigenen Index. Vor dem Speichern kannst du den Namen ändern und Aktien entfernen.
-        # Aktien aus einem Verlauf übernehmen (training, tief, marathon, live, autosaetze)
+        # Aktien aus einem Verlauf übernehmen (training, tief, massentest, live, autosaetze)
         Die obersten … als Index anlegen | Neben „Abstand zum Halten ↓“: Zahl eintragen, dann öffnet sich ein neuer Index mit so vielen Aktien von oben. Jede Aktie kommt nur einmal hinein. Es gilt die gerade gezeigte Reihenfolge. Gibt es auch unter „Automatisch geprüft“.
         Die obersten … als Fonds | Dasselbe als Fonds: Jede Aktie bringt ihre gefundenen Regeln mit, höchstens 20. Gekauft wird noch nichts. Unter „Automatisch geprüft“ nimmt der Fonds den gefundenen festen Handelsplan jeder Aktie mit. Im Formular von „Auf Zeitspanne prüfen“ gibt es den Knopf nicht. Beim Kauf bekommt jede Aktie einen eigenen Agenten mit gleichem Anteil am Geld, umgeschichtet wird nicht. Ein Index ist nur eine Liste und lässt sich nicht kaufen.
         Haken vor der Zeile | Wählt einzelne Aktien aus. Danach erscheinen „Als Index anlegen“, „Als Fonds“ und „Auswahl aufheben“.
-        # Verlauf löschen in Marathon, Live und Auf Zeitspanne prüfen (marathon, live, autosaetze)
+        # Verlauf löschen in Live und Auf Zeitspanne prüfen (live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
         # Live KI Training (kitraining)
         Aktien / Krypto | Schaltet zwischen den zwei KIs um. Beide schätzen jeden Tag neu.
@@ -302,7 +272,7 @@ public static class BoersenKnoepfe
         Kopieren {Code} | Kopiert den Einladungscode.
         Neuen Code erzeugen | Der alte Einladungscode gilt dann nicht mehr.
         Gruppe verlassen, Gruppe löschen | Verlässt die Gruppe, oder löscht sie als Gründer.
-        # Eigene Indizes, Fenster neben den Aktienlisten in Kauftraining, Marathon und Live (training, tief, marathon, live)
+        # Eigene Indizes, Fenster neben den Aktienlisten in Massentest und Live (massentest, live)
         Eigene Indizes … | Öffnet deine eigenen Aktienlisten.
         Neuer Index | Eigene Liste anlegen: Name, Aktien suchen, Kürzel einfügen oder eine fertige Liste übernehmen, dann Speichern.
         # Krypto, Stufe 1 bis 3, Tops & Flops (krypto, stufe1, stufe2, stufe3, tops)
@@ -340,7 +310,7 @@ public static class BoersenKnoepfe
             var (name, ort, text) = (k.Name.ToLowerInvariant(), k.Bereich.ToLowerInvariant(), k.Text.ToLowerInvariant());
             var p = worte.Sum(w => (name.Contains(w) ? 6 : 0) + (text.Contains(w) ? 2 : 0));
             if (p == 0) return 0;
-            // Der ganze Name steht in der Frage; „{Marathon}“ dahinter unterscheidet nur gleiche Namen.
+            // Der ganze Name steht in der Frage; „{Live}“ dahinter unterscheidet nur gleiche Namen.
             if (name.Split('{')[0].Trim(' ', '+', '…', '↓') is { Length: > 3 } ganz && klein.Contains(ganz)) p += 10;
             return p * 4 + (worte.Any(ort.Contains) ? 6 : 0) + (reiter.Length > 0 && k.Kennung.Split(", ").Contains(reiter) ? 3 : 0);
         }

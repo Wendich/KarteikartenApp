@@ -171,7 +171,7 @@ window.handelsbild = (() => {
     if (!bild.clientWidth) { const o = new ResizeObserver(() => { if (bild.clientWidth) { o.disconnect(); requestAnimationFrame(ausschnitt); } }); o.observe(bild); }
   }
 
-  /// Marathon und Live heben die einzelnen Handel nicht auf. Hier wird nachgerechnet und in einem Fenster gezeigt.
+  /// Massentest und Live heben die einzelnen Handel nicht auf. Hier wird nachgerechnet und in einem Fenster gezeigt.
   async function fenster(titel, holen, hinweis) {
     modal(`<h2>${esc(titel)}</h2><p id="hbText">Wird gerechnet, das dauert meist unter einer Minute …</p><div class="hb" id="hbFenster"></div><div class="btns"><button type="button" class="btn" data-close>Schließen</button></div>`);
     const text = $('#hbText'), ziel = $('#hbFenster');

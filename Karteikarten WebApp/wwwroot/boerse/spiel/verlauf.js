@@ -1,12 +1,12 @@
 'use strict';
-/* Börsenspiel – der Verlauf ganzer Läufe in „Auf Zeitspanne prüfen“, Marathon und Live: sortieren, wieder laden, löschen.
+/* Börsenspiel – der Verlauf ganzer Läufe in „Auf Zeitspanne prüfen“ und Live: sortieren, wieder laden, löschen.
    Liegt in IndexedDB dieses Browsers, weil localStorage für die Ergebnisse zu klein ist. „kopf“ hält je Lauf eine kurze Zeile, „daten“ die Ergebnisse.
-   Marathon und Live rechnen auf dem Server weiter, wenn die Seite zu ist. Ihr letzter Lauf wird beim nächsten Öffnen des Reiters nachgetragen (lauf).
+   Live rechnet auf dem Server weiter, wenn die Seite zu ist. Sein letzter Lauf wird beim nächsten Öffnen des Reiters nachgetragen (lauf).
 
    Jeder Reiter meldet sich mit anmelden(typ, { laden, zeilen, offen }) an und zeichnet html(typ) mit. Eine Ergebniszeile ist überall gleich:
    { symbol, name, info, ertrag, halten, handel }. */
 window.laufVerlauf = (() => {
-  const HOECHSTENS = { pruef: 100, marathon: 50, live: 50 }, KURZ = 8, ZEILEN = 200, WEG = 'bh-verlauf-weg';
+  const HOECHSTENS = { pruef: 100, live: 50 }, KURZ = 8, ZEILEN = 200, WEG = 'bh-verlauf-weg';
   const reiter = {}, koepfe = new Map(), auf = {}, alleZeigen = {}, holt = new Set();
   const sortierung = {};   // je Reiter: { liste: [Spalte, absteigend], offen: [Spalte, absteigend] }
   const ordnung = typ => (sortierung[typ] ??= { liste: ['ts', true], offen: ['unterschied', true] });
@@ -65,7 +65,7 @@ window.laufVerlauf = (() => {
     }
   }
 
-  /* ───────── Marathon und Live: bei jeder Abfrage des Standes ───────── */
+  /* ───────── Live: bei jeder Abfrage des Standes ───────── */
   const geloescht = () => { try { return JSON.parse(localStorage.getItem(WEG)) || []; } catch { return []; } };
   async function lauf(typ, l, kopf) {
     const id = `${typ}-${l?.beginn}`;
@@ -79,7 +79,7 @@ window.laufVerlauf = (() => {
     finally { holt.delete(id); }
   }
 
-  /* ───────── Zwei Läufe zugleich (Können „zweiterlauf“): Umschalter und Knopf für Marathon und Live ───────── */
+  /* ───────── Zwei Läufe zugleich (Können „zweiterlauf“): Umschalter und Knopf für Live ───────── */
   const laufende = st => (st?.beide || []).filter(l => l.aktiv);
   /// text(l) beschreibt einen Lauf. Die Knöpfe tragen data-zl (Beginn des Laufs) oder data-zl-dazu und werden vom Reiter verdrahtet.
   function umschalter(st, text, dazuOffen) {
@@ -100,8 +100,6 @@ window.laufVerlauf = (() => {
         const naechster = von(k.typ).filter(x => x.ts > k.ts).at(-1);
         d = { zeilen: await reiter[k.typ].zeilen({ ...k, ende: k.ende || (naechster ? naechster.ts - 1 : Infinity) }) };
       }
-      // Ältere Marathon-Einträge enthalten eine Aktie mehrmals: Es zählt ihr erstes Ergebnis.
-      if (k.typ === 'marathon') d = { ...d, zeilen: d.zeilen.filter((x, i, z) => z.findIndex(y => y.symbol === x.symbol) === i) };
       auf[k.typ] = { id, zeilen: d.zeilen };
       if (reiter[k.typ].laden(k, d) === false) { delete auf[k.typ]; return; }
       neuZeichnen();
@@ -141,7 +139,7 @@ window.laufVerlauf = (() => {
   const kopfzeile = (typ, was) => { const [s, ab] = ordnung(typ)[was]; return SPALTEN[was].map(([id, t, r]) => `<th${r ? ' class="r"' : ''} aria-sort="${s !== id ? 'none' : ab ? 'descending' : 'ascending'}"><button type="button" class="lv-sort" data-lv-sort="${was}|${id}" title="Danach sortieren">${t}${s === id ? (ab ? ' ↓' : ' ↑') : ''}</button></th>`).join(''); };
   const zahlen = x => (zahl(x.ertrag) && zahl(x.halten) ? `<td class="r ${klasse(x.ertrag)}"><b>${proz(x.ertrag)}</b></td><td class="r ${klasse(x.halten)}">${proz(x.halten)}</td><td class="r ${klasse(x.ertrag - x.halten)}"><b>${proz(x.ertrag - x.halten)}</b></td>` : '<td class="r">–</td><td class="r">–</td><td class="r">–</td>');
 
-  const NAME = { marathon: 'Marathon', live: 'Live', pruef: 'Prüfung' };
+  const NAME = { live: 'Live', pruef: 'Prüfung' };
   const papier = x => ({ s: x.symbol, n: x.name || x.symbol, ...(x.f ? { f: x.f } : {}) }), fonds = z => z.some(x => x.f);
   /// Die ganze Zeitspanne einer Zeile. Ältere Einträge kennen sie nur aus den Einstellungen oder aus dem Text („2 Jahre“).
   function spanne(k, x) {

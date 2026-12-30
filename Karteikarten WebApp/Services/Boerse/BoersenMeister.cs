@@ -21,14 +21,14 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// (<see cref="AbschnittTage"/>), gelernt wird trotzdem immer im ganzen Jahr davor. Mehrere Aktien („aktie:RHM.DE,SAP.DE“) rechnen
 /// in einem Lauf, aber jede hat ihre eigene Arena und damit ihren eigenen Meister (<see cref="Teile"/>).</para>
 ///
-/// <para>Gerechnet wird im Reiter „Live“ (bis zum Abbrechen, <see cref="ExecuteAsync"/>) oder nebenher im Marathon (<see cref="DuelleAsync"/>).
+/// <para>Gerechnet wird im Reiter „Live“ (bis zum Abbrechen, <see cref="ExecuteAsync"/>).
 /// Beide spielen an derselben Arena je Nutzer, Aktienliste und Takt weiter; jeder Index hat also seinen eigenen Meister. Oberfläche: wwwroot/boerse/spiel/live.js.</para>
 /// </summary>
 public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfiguration, ILogger<BoersenMeister> logger) : BackgroundService
 {
     // ───────────────────────────── Der Rechenstrang ─────────────────────────────
 
-    /// <summary>Die Stellschrauben und ihre Werte; der erste ist der Ausgangspunkt (so rechnet der Marathon).
+    /// <summary>Die Stellschrauben und ihre Werte; der erste ist der Ausgangspunkt (das gewöhnliche Training).
     /// Der Grundstock fehlt mit Absicht: Er zieht jedes Ergebnis zum Halten hin und gewänne, ohne etwas zu können.</summary>
     private static readonly (string Id, string Name, (string Wert, string Text)[] Werte)[] Schrauben =
     [
@@ -252,7 +252,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         if (liste.StartsWith(Aktie))
         {
             var eigener = takte == "wechsel" ? "1d" : takte;
-            var (ab, hoechstens) = (BoersenMarathon.MindestJahre(eigener), AktieHoechstens(eigener));
+            var (ab, hoechstens) = (BoersenArten.MindestJahre(eigener), AktieHoechstens(eigener));
             if (z.Id.Length > 0 && z.Jahre < ab - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(eigener).Name}“ muss die Zeitspanne mindestens {Dauer(ab)} lang sein");
             if (eigener.EndsWith('h') && (z.Von is { } anfang ? (DateTime.UtcNow.Date - anfang).Days / 365.0 : z.Jahre) > hoechstens + 0.01)
                 throw new BoersenFehler($"Bei einzelnen Aktien reichen die Kurse im Takt „{BoersenTakt.Lesen(eigener).Name}“ nur für die letzten {Dauer(hoechstens)}");
@@ -265,7 +265,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         if (z.Jahre > 10.01) throw new BoersenFehler("Mehr als 10 Jahre gehen nicht");
         foreach (var (takt, _) in ArtenFuer(liste, takte, z))
         {
-            if (z.Jahre < BoersenMarathon.MindestJahre(takt) - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(takt).Name}“ muss die Zeitspanne mindestens {Dauer(BoersenMarathon.MindestJahre(takt))} lang sein");
+            if (z.Jahre < BoersenArten.MindestJahre(takt) - 0.01) throw new BoersenFehler($"Im Takt „{BoersenTakt.Lesen(takt).Name}“ muss die Zeitspanne mindestens {Dauer(BoersenArten.MindestJahre(takt))} lang sein");
             if (takt.EndsWith('h') && z.Von is { } von && (DateTime.UtcNow.Date - von).Days > StundenTage)
                 throw new BoersenFehler($"Stundenkurse gibt es erst ab {DateTime.UtcNow.Date.AddDays(-StundenTage).ToString("dd.MM.yyyy", Deutsch)}. Nimm einen späteren Anfang oder einen Takt ab 1 Tag.");
         }
@@ -283,7 +283,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     }
 
     /// <summary>Takte und Zeitraum. Bei einer Aktie 1,5 Jahre: Der Prüfteil ist das letzte Drittel, also genau ein Halbjahr.</summary>
-    private static (string Takt, double Jahre)[] ArtenFuer(string liste, string takte, Zeit zeit) => !liste.StartsWith(Aktie) ? BoersenMarathon.Arten(takte, zeit.Jahre)
+    private static (string Takt, double Jahre)[] ArtenFuer(string liste, string takte, Zeit zeit) => !liste.StartsWith(Aktie) ? BoersenArten.Arten(takte, zeit.Jahre)
         : takte == "wechsel" ? [("1d", AktieJahre(zeit))] : AktieHoechstens(takte) > 0 ? [(takte, AktieJahre(zeit))] : [];
     private static double AktieJahre(Zeit z) => AbschnittTage(z) is var t && t < HalbjahrTage ? 1 + t / 365.0 : 1.5;
 
@@ -741,7 +741,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
         lock (_schloss)
         {
             if (Laeufe.Any(l => l.Aktiv && l.Nutzer == nutzer) || _laufend.Values.Any(x => x.Nutzer == nutzer))
-                throw new BoersenFehler("Es wird noch gerechnet. Brich den Live-Modus und den Marathon erst ab.");
+                throw new BoersenFehler("Es wird noch gerechnet. Brich den Live-Modus erst ab.");
             var liste = d["liste"] is JsonValue w && w.TryGetValue<string>(out var x1) ? x1 : "";
             var zeit = d["zeit"] is JsonValue w2 && w2.TryGetValue<string>(out var x2) ? x2 : "";
             var teile = Teile(liste);
@@ -893,6 +893,9 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     protected override async Task ExecuteAsync(CancellationToken ende)
     {
         await Task.Yield();
+        // Kurse gelten einen Tag; ältere räumt jeder Start weg.
+        try { if (Directory.Exists(Path.Combine(_ordner, "kurse"))) foreach (var x in Directory.EnumerateFiles(Path.Combine(_ordner, "kurse"))) if (File.GetLastWriteTimeUtc(x) < DateTime.UtcNow.AddDays(-2)) File.Delete(x); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* beim nächsten Start */ }
         bool weiter;
         lock (_schloss) weiter = Laeufe.Any(x => x.Aktiv);
         var arbeiten = new List<Task>();
@@ -928,7 +931,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
                 while (true)
                 {
                     // Rechnet ein zweiter mit, setzt die Hälfte der Spuren aus, jeweils nach ihrem angefangenen Vergleich.
-                    if (Dran(lauf, n)) await DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, lauf.Zeit, BoersenTief.MarathonPlaetze.Length - 1 - n, long.MaxValue, stopp.Token, () => Dran(lauf, n), (lauf, n));
+                    if (Dran(lauf, n)) await DuelleAsync(lauf.Nutzer, lauf.Liste, lauf.Takt, lauf.Zeit, BoersenTief.RechenPlaetze.Length - 1 - n, long.MaxValue, stopp.Token, () => Dran(lauf, n), (lauf, n));
                     await Task.Delay(1500, stopp.Token);
                 }
             }));
@@ -962,8 +965,7 @@ public sealed class BoersenMeister(BoersenSpiel spiel, IConfiguration konfigurat
     /// <summary>Rechnet dieser Lauf an dieser Arena?</summary>
     private static bool Zustaendig(Lauf l, Arena a) => l.Zeit == a.Zeit && Teile(l.Liste).Contains(a.Liste) && ArtenFuer(l.Liste, l.Takt, ZeitLesen(l.Zeit)).Any(x => x.Takt == a.Takt);
 
-    /// <summary>Eine Spur: rechnet ein Paar nach dem anderen, bis <paramref name="bis"/> oder bis zum Abbruch. Auch der Marathon ruft das auf.</summary>
-    public Task DuelleAsync(string nutzer, string ganze, string takte, string spanne, int platz, long bis, CancellationToken ende, Func<bool>? weiter = null) => DuelleAsync(nutzer, ganze, takte, spanne, platz, bis, ende, weiter, null);
+    /// <summary>Eine Spur: rechnet ein Paar nach dem anderen, bis <paramref name="bis"/> oder bis zum Abbruch.</summary>
     private async Task DuelleAsync(string nutzer, string ganze, string takte, string spanne, int platz, long bis, CancellationToken ende, Func<bool>? weiter, (Lauf Lauf, int Nummer)? strang)
     {
         var zeit = ZeitLesen(spanne);

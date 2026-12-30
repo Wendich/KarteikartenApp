@@ -42,7 +42,7 @@ public sealed class Anwesenheit
     private static readonly Dictionary<string, string> Reiter = new()
     {
         ["kaufsuche"] = "Kaufsätze Bruteforce", ["coinanalyse"] = "Coin-Analyse", ["overview"] = "Depot", ["trade"] = "Handeln", ["orders"] = "Orders", ["watch"] = "Watchlist", ["tx"] = "Transaktionen", ["plans"] = "Sparpläne",
-        ["training"] = "Kauftraining", ["tief"] = "Tiefentraining", ["marathon"] = "Marathon", ["massentest"] = "Massentest", ["live"] = "Live", ["kitraining"] = "Live KI Training", ["autosaetze"] = "Auf Zeitspanne prüfen",
+        ["training"] = "Kauftraining", ["tief"] = "Kauftraining, gründlich", ["massentest"] = "Massentest", ["live"] = "Live", ["kitraining"] = "Live KI Training", ["autosaetze"] = "Auf Zeitspanne prüfen",
         ["fonds"] = "Eigene Fonds", ["rank"] = "Rangliste", ["krypto"] = "Krypto", ["stufe1"] = "Stufe 1", ["stufe2"] = "Stufe 2", ["stufe3"] = "Stufe 3", ["tops"] = "Tops & Flops",
     };
 
@@ -112,13 +112,13 @@ public sealed class AnwesenheitAufraeumer(Anwesenheit a) : BackgroundService
 
 /// <summary>Sammelt für das Master-Cockpit ein, was gerade läuft. Jeder Dienst meldet seine Zeilen selbst (Methode Cockpit). Ein neuer langer Dienst gehört unten in die Liste.</summary>
 public sealed class CockpitSammler(Anwesenheit anwesenheit, Grafikkarte karte, KartenKiAuftraege karten, Musik.MusikAuftraege musik, Stems.StemAuftraege stems, Noten.NotenAuftraege noten,
-    BoersenMarathon marathon, BoersenMassentest massentest, BoersenMeister meister, KiTraining ki, BoersenKaufsuche kaufsuche, BoersenCoinAnalyse coins, AppDbContext db, ILogger<CockpitSammler> logger)
+    BoersenMassentest massentest, BoersenMeister meister, KiTraining ki, BoersenKaufsuche kaufsuche, BoersenCoinAnalyse coins, AppDbContext db, ILogger<CockpitSammler> logger)
 {
     public async Task<object> StandAsync(CancellationToken abbruch)
     {
         var zeilen = new List<CockpitZeile>();
         // Fällt ein Dienst aus, zeigt das Cockpit die anderen trotzdem.
-        foreach (var quelle in new Func<IEnumerable<CockpitZeile>>[] { karten.Cockpit, musik.Cockpit, stems.Cockpit, noten.Cockpit, kaufsuche.Cockpit, coins.Cockpit, marathon.Cockpit, massentest.Cockpit, meister.Cockpit, ki.Cockpit, BoersenFortschritt.Cockpit, anwesenheit.Lange, Programme })
+        foreach (var quelle in new Func<IEnumerable<CockpitZeile>>[] { karten.Cockpit, musik.Cockpit, stems.Cockpit, noten.Cockpit, kaufsuche.Cockpit, coins.Cockpit, massentest.Cockpit, meister.Cockpit, ki.Cockpit, BoersenFortschritt.Cockpit, anwesenheit.Lange, Programme })
             try { zeilen.AddRange(quelle()); }
             catch (Exception ex) { logger.LogWarning(ex, "Cockpit: eine Quelle antwortet nicht"); }
         var jetzt = DateTime.UtcNow;

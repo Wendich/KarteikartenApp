@@ -41,6 +41,8 @@ code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 main { padding: 20px 24px 60px; max-width: 1500px; margin: 0 auto; }
 /* Tiefentraining: diese Seite noch einmal in einem Rahmen, dort nur mit dem Trainingsformular (tief.js) */
 #v-tief iframe { display: block; width: 100%; border: 0; background: var(--bg); }
+.tiefe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; }
+.tiefe .btns { margin: 0; }
 html.tief header.top, html.tief #tabs { display: none; }
 html.vollbild { background: var(--bg); overflow-y: auto; }
 html.vollbild main { max-width: none; }
@@ -487,7 +489,7 @@ code.code { font-size: 15px; letter-spacing: .12em; padding: 3px 8px; }
   text-decoration: underline dotted; text-underline-offset: 3px; }
 .kurs-link:hover, .kurs-link:focus-visible { color: var(--accent); }
 
-/* Marathon (marathon.js) */
+/* Der Ring mit Startknopf und die laufenden Rechnungen im Massentest */
 .ma-ring { --p: 0; width: 230px; height: 230px; margin: 14px auto 20px; border-radius: 50%; display: grid; place-items: center;
   background: radial-gradient(closest-side, var(--panel) 91%, transparent 92%), conic-gradient(var(--accent) calc(var(--p) * 1%), var(--border) 0); }
 .ma-los { width: 184px; height: 184px; border-radius: 50%; border: 3px solid var(--accent); background: none; font-size: 32px; font-weight: 700; letter-spacing: .06em; cursor: pointer; }

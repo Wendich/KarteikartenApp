@@ -1,14 +1,15 @@
 'use strict';
-/* Börsenspiel – automatisch abfertigen: Endet ein Kauf- oder Tiefentraining, eine Index-Reihe, ein Marathon oder ein Live-Lauf, gehen seine
+/* Börsenspiel – automatisch abfertigen: Endet ein Kauf- oder Tiefentraining, ein Massentest oder ein Live-Lauf, gehen seine
    Aktien von selbst durch „Auf Zeitspanne prüfen“. Der Haken steht neben jedem Startknopf (feld), die Ergebnisse oben im Reiter
    „Auf Zeitspanne prüfen“ (zeichnen). Gerechnet wird mit derselben Adresse wie dort, das Formular des Nutzers bleibt unberührt.
 
-   Alles liegt in localStorage: Marathon und Live laufen auf dem Server weiter, auch wenn die Seite zu ist. Abgefertigt wird dann beim
+   Alles liegt in localStorage: Massentest und Live laufen auf dem Server weiter, auch wenn die Seite zu ist. Abgefertigt wird dann beim
    nächsten Öffnen. navigator.locks sorgt dafür, dass bei mehreren offenen Tabs nur einer rechnet.
 
    Das Tiefentraining ist dieselbe Seite in einem Rahmen: Dort gibt es nur den Haken, gerechnet wird in der Hauptseite. */
 window.autoPruefen = (() => {
   const WAHL = 'bh-autopruefen', LAEUFE = 'bh-autopruefen-laeufe', MAX_AKTIEN = 100, MAX_LAEUFE = 10;
+  /// Index-Reihe und Marathon gibt es seit dem 30.12.2026 nicht mehr, ihre alten Prüfungen stehen aber noch in manchem Browser.
   const NAME = { kauf: 'Kauftraining', tief: 'Tiefentraining', reihe: 'Index-Reihe', marathon: 'Marathon', live: 'Live', massentest: 'Massentest' };
   const TAKTE = [['60m', '1 Stunde'], ['90m', '1,5 Stunden'], ['2h', '2 Stunden'], ['4h', '4 Stunden'], ['12h', '12 Stunden'], ['1d', '1 Tag']];
   const TAG = 1 / 365, VIER = 'm4', JAHRE = [[VIER, 'Letzte 4 Monate einzeln, Durchschnitt'], [String(30 * TAG), '30 Tage'], [String(91 * TAG), '3 Monate'], ['0.5', '6 Monate'], ['1', '1 Jahr'], ['1.5', '1,5 Jahre'], ['2', '2 Jahre'], ['3', '3 Jahre']];
@@ -46,7 +47,7 @@ window.autoPruefen = (() => {
     if (!ap && !apAn) return;
     e.stopPropagation();
     const wert = apAn ? e.target.checked : e.target.value, typ = e.target.closest('[data-ap-feld]')?.dataset.apFeld;
-    e.target.blur();   // Marathon und Live zeichnen sich nicht neu, solange ein Feld den Fokus hat
+    e.target.blur();   // Massentest und Live zeichnen sich nicht neu, solange ein Feld den Fokus hat
     if (ap) aendern(w => { if (EIGEN[typ]) w.eigen = { ...w.eigen, [typ]: { ...w.eigen?.[typ], [ap]: wert } }; else w[ap] = wert; });
     else {
       aendern(w => { w.an[apAn] = wert; });
@@ -75,13 +76,12 @@ window.autoPruefen = (() => {
   });
 
   /* ───────── Ein Lauf ist zu Ende ───────── */
-  /// Beginn der Läufe, die schon abgefertigt sind. Marathon und Live können zwei zugleich haben.
+  /// Beginn der Läufe, die schon abgefertigt sind. Live kann zwei zugleich haben.
   const erledigt = typ => [].concat(wahl().erledigt[typ] ?? []), erledigen = (typ, neu) => aendern(w => { w.erledigt[typ] = [...new Set([...[].concat(w.erledigt[typ] ?? []), ...neu])].slice(-20); });
   /// Ein Massentest lässt sich nach dem Ende weiter verbessern: Dann zählt das neue Ende als neuer Lauf.
   const kennung = l => l.kennung ?? l.beginn;
   /// Alle Läufe dieses Reiters, auch der letzte beendete
   const STAND = {
-    marathon: async () => { const s = await api.get('/api/marathon/stand?bereich=lauf'); return s.beide || [s.lauf]; },
     live: async () => { const s = await api.get('/api/live/stand'); return s.beide || [s.lauf]; },
     massentest: async () => {
       if (!kann('massentestauto')) return [];
@@ -90,15 +90,12 @@ window.autoPruefen = (() => {
       const seit = wahl().massentestSeit;
       return (await api.get('/api/massentest/laeufe')).laeufe.map(l => ({ ...l, kennung: `${l.beginn}-${l.ende}`, alt: l.ende < seit }));
     },
-    reihe: async () => { const s = await api.get('/api/agent/reihe/stand'); return s?.da ? [{ ...s }] : []; },
   };
   /// Alle Ergebnisse dieses Laufs: { symbol, name, diff }
   const ZEILEN = {
-    marathon: async l => (await api.get('/api/marathon/alle')).zeilen.filter(x => (x.lauf ? x.lauf === l.beginn : x.ts >= l.beginn) && !x.fehler && !String(x.versuch).startsWith('ki-')).map(x => ({ symbol: x.symbol, name: x.name, diff: x.pruef - x.halten })),
     live: async l => (await api.get(`/api/live/stand?liste=${encodeURIComponent(l.liste)}&zeit=${encodeURIComponent(l.zeit || '')}&alle=1&lauf=${l.beginn}`)).arenen
       .flatMap(a => a.letzte.filter(x => x.ts >= l.beginn).map(x => ({ symbol: x.symbol.split('@')[0], name: a.aktie ? a.listenName : x.name, diff: x.meister - x.halten }))),
     massentest: async l => (await api.get(`/api/massentest/stand?beginn=${l.beginn}`)).lauf.werte.filter(x => Number.isFinite(x.ertrag) && Number.isFinite(x.halten)).map(x => ({ symbol: x.symbol, name: x.name, diff: x.ertrag - x.halten })),
-    reihe: async l => l.zeilen.filter(x => !x.fehler).map(x => ({ symbol: x.symbol, name: x.name, diff: x.unterschied })),
   };
 
   /// Mehrere Versuche derselben Aktie zählen im Schnitt: Den besten herauszusuchen hieße, Glück mitzuzählen.

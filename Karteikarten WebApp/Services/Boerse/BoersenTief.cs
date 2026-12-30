@@ -86,10 +86,10 @@ internal static class BoersenTief
         finally { BoersenFortschritt.Fertig(balken); }
     }
 
-    /// <summary>Eine Rechnung des Marathons (BoersenMarathon) im eigenen Programm auf den Kernen seines Platzes.</summary>
-    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art = "marathon", Action<JsonNode>? teil = null)
+    /// <summary>Eine Rechnung von Massentest oder Live im eigenen Programm auf den Kernen seines Platzes.</summary>
+    public static async Task<JsonNode> ImProgramm(BoersenEinstellungen einstellungen, JsonObject d, string kurse, bool tief, int platz, string balken, CancellationToken ende, string art, Action<JsonNode>? teil = null)
     {
-        BoersenFortschritt.Starten(balken, 1, "Marathon", "startet");
+        BoersenFortschritt.Starten(balken, 1, "Rechnung", "startet");
         try { platz = await PlatzNehmenAsync(platz, art, ende); }
         catch { BoersenFortschritt.Fertig(balken); throw; }
         try
@@ -100,16 +100,16 @@ internal static class BoersenTief
                 ["einstellungen"] = JsonSerializer.SerializeToNode(einstellungen),
             };
             return await Starten(auftrag, balken, tief ? KnotenDatei : KnotenDatei.Replace("node1", "node0"), ende,
-                platz >= 0 ? MarathonPlaetze[platz] : null, teil);
+                platz >= 0 ? RechenPlaetze[platz] : null, teil);
         }
         finally { PlatzFrei(platz, art); BoersenFortschritt.Fertig(balken); }
     }
 
-    /// <summary>Kerne je Rechnung im Marathon und Kerne von CPU 1, die der Website bleiben.</summary>
+    /// <summary>Kerne je Rechnung und Kerne von CPU 1, die der Website bleiben.</summary>
     private const int KerneJePlatz = 4, KerneFuerWebsite = 16;
 
     /// <summary>
-    /// Die Plätze des Marathons, je vier Kerne: erst CPU 1 ohne die Kerne der Website, dann ganz CPU 2.
+    /// Die Plätze für Massentest und Live, je vier Kerne: erst CPU 1 ohne die Kerne der Website, dann ganz CPU 2.
     ///
     /// <para>Gemessen am 27.12.2026 auf CPU 2 (Aktien je Stunde): Kauf 2 × 24 Kerne 1469, 4 × 12 2511, 6 × 8 3391, 8 × 6 3995, 12 × 4 4797,
     /// 16 × 3 4665. Tief 2 × 24 1105, 6 × 8 2716, 12 × 4 4010. Viele kleine Rechnungen schlagen wenige große, weil jede
@@ -119,9 +119,9 @@ internal static class BoersenTief
     /// (MischLast.Kerne in ArbeiterAsync). Gemessen auf 16 Kernen: 16 Rechnungen in 20,1 statt 31,2 Sekunden, 8 × 2 Kerne 22,7, die Ergebnisse
     /// gleich. Der zweite Platz (Nummer + Hälfte) wird erst vergeben, wenn alle ersten besetzt sind.</para>
     /// </summary>
-    public static readonly string[] MarathonPlaetze = PlaetzeBauen();
+    public static readonly string[] RechenPlaetze = PlaetzeBauen();
 
-    private static readonly bool[] Belegt = new bool[MarathonPlaetze.Length];
+    private static readonly bool[] Belegt = new bool[RechenPlaetze.Length];
     private static readonly Dictionary<string, int> Rechnet = [];
     /// <summary>Wann die letzten Plätze vergeben wurden: Ein frisches Programm hat seinen Speicher noch nicht belegt.</summary>
     private static readonly List<long> Frisch = [];
@@ -141,13 +141,13 @@ internal static class BoersenTief
         catch (Exception ex) when (ex is IOException or FormatException or InvalidOperationException) { return true; }
     }
     private static readonly LinkedList<(int Wunsch, string Wer, TaskCompletionSource<int> Platz)> Schlange = [];
-    /// <summary>Marathon, Massentest und Live (mit allem, was zu ihm gehört) teilen sich die Plätze.</summary>
-    private static string Wer(string art) => art is "marathon" or "massentest" ? art : "live";
+    /// <summary>Massentest und Live (mit allem, was zu ihm gehört) teilen sich die Plätze.</summary>
+    private static string Wer(string art) => art == "massentest" ? art : "live";
 
     /// <summary>
-    /// Marathon, Massentest und Live können zugleich laufen und wünschen sich dieselben Plätze. Ist der gewünschte besetzt, gibt es den nächsten freien.
-    /// Sind alle besetzt, wird gewartet, und ein frei werdender Platz geht an den, der gerade am wenigsten rechnet. So bekommt bei zweien jeder die
-    /// Hälfte und bei dreien ein Drittel, ohne dass sich zwei Rechnungen vier Kerne teilen. Rechnet nur einer, hat er alles.
+    /// Massentest und Live können zugleich laufen und wünschen sich dieselben Plätze. Ist der gewünschte besetzt, gibt es den nächsten freien.
+    /// Sind alle besetzt, wird gewartet, und ein frei werdender Platz geht an den, der gerade am wenigsten rechnet. So bekommt jeder die
+    /// Hälfte, ohne dass sich zwei Rechnungen vier Kerne teilen. Rechnet nur einer, hat er alles.
     /// </summary>
     private static async Task<int> PlatzNehmenAsync(int wunsch, string art, CancellationToken ende)
     {
@@ -234,7 +234,7 @@ internal static class BoersenTief
         if (cpus.Length > 0 && File.Exists("/usr/bin/taskset") && File.Exists("/usr/bin/nice"))
         {
             info.FileName = "/usr/bin/taskset";
-            // Von Hand Gestartetes geht dem Marathon vor, beides dem Sprachmodell nach.
+            // Von Hand Gestartetes geht Massentest und Live vor, beides dem Sprachmodell nach.
             foreach (var a in new[] { "--cpu-list", cpus, "/usr/bin/nice", "-n", kerne is null ? "10" : "19", selbst }) info.ArgumentList.Add(a);
         }
         else info.FileName = selbst;
@@ -252,7 +252,7 @@ internal static class BoersenTief
             catch (IOException) { /* schon beim Anlaufen abgestürzt, das zeigt gleich der Code */ }
             Eingaben[balken] = p.StandardInput;
             JsonNode? ergebnis = null;
-            // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, T = ein fertiger Versuch des Marathons, E = Ergebnis, X = Fehlermeldung für den Nutzer
+            // Je Zeile ein Kennbuchstabe: F = Fortschritt, Z = Zwischenergebnis, T = ein fertiger Teil, E = Ergebnis, X = Fehlermeldung für den Nutzer
             while (await p.StandardOutput.ReadLineAsync(ende) is string zeile)
             {
                 if (zeile.StartsWith("F ")) BoersenFortschritt.Uebernehmen(balken, JsonNode.Parse(zeile[2..]));
@@ -284,91 +284,13 @@ internal static class BoersenTief
         "automatik" => s.TrainingAutomatikAsync(nutzer, d),
         "korbtraining" => s.KorbTrainingAsync(nutzer, d),
         "korbautomatik" => s.KorbAutomatikAsync(nutzer, d),
-        "marathon" => MarathonAsync(s, nutzer, d),
         "duell" => DuellAsync(s, nutzer, d),
-        "nachrechnen" => NachrechnenAsync(s, nutzer, d),
         "meisterfonds" => MeisterFondsAsync(s, nutzer, d),
         "massentest" => MassentestAsync(s, nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 
     // ───────────────────────────── Im Rechenprogramm ─────────────────────────────
-
-    /// <summary>
-    /// Eine Aktie im Marathon: immer drei Versuche, jeder in einem anderen Suchgebiet: normales Raster, feines (0,6) und noch einmal das normale („wieder“).
-    ///
-    /// <para>Bis zum 27.12.2026 waren das zwei getrennte Wege: mehrere Seeds, und feinere Raster nur nach einem Minus. An 135 Aktien lagen
-    /// die feineren Raster vorn (+5,7 ±6,4 Punkte gegen einen anderen Seed), mehrere Seeds halfen beim Aussuchen nicht (−0,3 ±1,5). Alle
-    /// Aktien bekommen alle drei: Nur schlechte nachzurechnen wäre kein fairer Vergleich, die werden beim zweiten Mal schon durch Zufall besser.</para>
-    ///
-    /// <para>Bis zum Abend des 27.12.2026 war der dritte Versuch ein sehr feines Raster (0,35). An 154 Aktien war es 4,8 Punkte (±3,7) schlechter als das
-    /// normale. Der andere Seed zeigt zugleich, wie viel vom Unterschied der Raster bloß Zufall ist.</para>
-    ///
-    /// <para>Jeder fertige Versuch geht sofort hinaus. Was nach einer Pause schon da ist, steht in „fertig“ und wird übersprungen.</para>
-    ///
-    /// <para>„beides“ rechnet dazu jede Aktie einmal kurz und einmal lang, mit demselben Seed.</para>
-    /// </summary>
-    private static async Task<object> MarathonAsync(BoersenSpiel s, string nutzer, JsonObject d)
-    {
-        var zahl = 0;
-        double? kiErtrag = null, kiLage = null;
-        var fertig = d["fertig"] as JsonArray ?? [];
-        d.Remove("fertig");
-        BoersenSpiel.MessZweit = d["zweit"]?.GetValue<bool>() == true;
-        d.Remove("zweit");
-        var grund = d["grundstock"]?.GetValue<double>() ?? 0;
-        var seed = int.Parse(d["seed"]!.GetValue<string>());
-        // Ein angefangener Durchgang behält seinen Seed.
-        if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == "normal") is { } anfang) seed = (int)anfang["seed"]!;
-        var laenge = (string)d["laenge"]!;
-        // „Lang“ ist, was die beiden Trainings früher bzw. von Hand rechnen: 800 Runden beim Kaufen, 3000 in der Tiefe.
-        double lang = Wahl(800, 3000), kurz = laenge == "lang" ? lang : 40;
-        async Task Rechnen(string versuch, double weite, int samen, double runden)
-        {
-            if (fertig.FirstOrDefault(y => (string)y!["versuch"]! == versuch && (int)y["seed"]! == samen && Math.Abs((double)y["weite"]! - weite) < 1e-6) is not null) return;
-            var x = (JsonObject)d.DeepClone();
-            (x["rasterWeite"], x["seed"], x["runden"]) = (weite, samen.ToString(), runden);
-            var uhr = Stopwatch.StartNew();
-            (BoersenSpiel.MessWegMerken, BoersenSpiel.MessWeg) = (true, null);
-            var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, x), JsonSerializerOptions.Web)!;
-            var (z, zwei, weg) = Geteilt(roh, d, grund);
-            await Console.Out.WriteLineAsync("T " + JsonSerializer.Serialize(new { versuch, weite, seed = samen, kiErtrag, kiLage, monate = Monate(weg, grund), zwei, zeile = z with { Sekunden = Math.Round(uhr.Elapsed.TotalSeconds, 1) }, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"] }, JsonSerializerOptions.Web));
-            zahl++;
-        }
-        if (d["kiMix"]?.GetValue<bool>() == true)
-        {
-            // Jede Kombination mit demselben Seed und demselben Raster: Was sich ändert, kommt von der KI. Zuerst „normal“, das ist der Vergleich.
-            d.Remove("kiMix");
-            var allein = await s.KiTeilnehmerAsync(nutzer, (JsonObject)d.DeepClone());
-            (kiErtrag, kiLage) = (allein?.Ertrag, allein?.Lage);
-            foreach (var wissen in new[] { false, true })
-                foreach (var bremse in BoersenKi.Bremsen)
-                {
-                    d["ki"] = new JsonObject { ["wissen"] = wissen, ["bremse"] = bremse };
-                    await Rechnen(BoersenKi.Name(wissen, bremse), 1, seed, kurz);
-                }
-            return new { zahl };
-        }
-        await Rechnen("normal", 1, seed, kurz);
-        // Acht Suchgebiete (SeedGebiet), je Bit: weite Notbremse, grobes Raster, viele Stufen. Der feine Versuch wechselt ein Gebiet
-        // und bleibt bei feinem Raster, „wieder“ wechselt Notbremse und Stufen. 10.000 ist durch acht teilbar, ändert also nur den Zufall.
-        var gebiet = (seed - 1) % 8;
-        await Rechnen("fein", 0.6, seed - gebiet + 10_000 + ((gebiet ^ 1) & 5), kurz);
-        await Rechnen("wieder", 1, seed - gebiet + 20_000 + (gebiet ^ 5), kurz);
-        if (laenge == "beides") await Rechnen("lang", 1, seed, lang);
-        return new { zahl };
-    }
-
-    /// <summary>Ein älteres Marathon-Ergebnis noch einmal, mit demselben Seed und demselben Ende – für „Als Fonds anlegen“.</summary>
-    private static async Task<object> NachrechnenAsync(BoersenSpiel s, string nutzer, JsonObject d)
-    {
-        BoersenSpiel.MessEnde = DateTimeOffset.FromUnixTimeSeconds(d["bisTs"]!.GetValue<long>());
-        d.Remove("bisTs");
-        BoersenSpiel.MessWegMerken = BoersenSpiel.MessZweit = d["zweit"]?.GetValue<bool>() == true;
-        d.Remove("zweit");
-        var roh = JsonSerializer.SerializeToNode(await s.TrainingAutomatikAsync(nutzer, d), JsonSerializerOptions.Web)!;
-        return new { pruef = Geteilt(roh, d, d["grundstock"]?.GetValue<double>() ?? 0).Z.Pruef, fonds = FondsDaten(roh["training"]!), diagramm = roh["training"]!["diagramm"], grundstock = roh["training"]!["grundstock"] is not null };
-    }
 
     /// <summary>Ein Versuch oder eine Prüfung im Massentest (BoersenMassentest). „bisTs“ ist der letzte Kurstag, „pruefTage“ die Länge des Prüfteils statt eines Drittels.</summary>
     private static async Task<object> MassentestAsync(BoersenSpiel s, string nutzer, JsonObject d)
@@ -382,14 +304,6 @@ internal static class BoersenTief
         var z = BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0);
         var t = roh["training"]!;
         return new { pruef = z.Pruef, halten = z.Halten, handel = z.Handel, name = z.Name, fair = z.Fair, teile = Teile(BoersenSpiel.MessWeg ?? [], teile), fonds = voll ? FondsDaten(t) : null, diagramm = voll ? t["diagramm"] : null, grundstock = t["grundstock"] is not null };
-    }
-
-    /// <summary>Mit zweiter Prüfung zählt fürs Ergebnis nur der Prüfteil davor, sonst flössen die verschlossenen Tage doch ins Aussuchen ein.</summary>
-    private static (BoersenSpiel.ReihenZeile Z, BoersenZweitpruefung? Zwei, List<(double Ts, double Wert, double Anteil, double Kurs)> Weg) Geteilt(JsonNode roh, JsonObject d, double grundstock)
-    {
-        var (z, weg) = (BoersenSpiel.ZeileLesen(roh, (string)d["symbol"]!, "", 0), BoersenSpiel.MessWeg ?? []);
-        if (!BoersenSpiel.MessZweit || BoersenZweitpruefung.Teilen(weg, grundstock / 100, BoersenZweitpruefung.HandelZeiten(roh["training"]?["diagramm"])) is not var (v, zwei, schnitt)) return (z, null, weg);
-        return (z with { Pruef = v.Pruef, Halten = v.Halten, Unterschied = v.Abstand, Fair = v.Fair, Handel = v.Handel, GebuehrAnteil = z.Handel > 0 ? Math.Round(z.GebuehrAnteil * v.Handel / z.Handel, 2) : 0 }, zwei, weg[..(schnitt + 1)]);
     }
 
     /// <summary>Abstand zum Halten in jedem Monat des Prüfteils, der neueste zuerst. Die Stücke sind gleich lang, rund 30 Tage. Leer, wenn es zu wenige Kurse sind.</summary>
@@ -482,9 +396,9 @@ internal static class BoersenTief
         MischLast.Kerne = Math.Clamp(Environment.ProcessorCount / 2, 1, 48);
         var aus = Console.Out;
         var auftrag = (JsonObject)JsonNode.Parse(await Console.In.ReadLineAsync() ?? "{}")!;
-        An = !(auftrag["kauf"]?.GetValue<bool>() ?? false);   // der Marathon rechnet hier auch das gewöhnliche Kauftraining
+        An = !(auftrag["kauf"]?.GetValue<bool>() ?? false);   // der Massentest rechnet hier auch das gewöhnliche Kauftraining
         BoersenKurse.Ablage = auftrag["kurse"]?.GetValue<string>();
-        // Marathon und Live rechnen bis Mitternacht: Endete der Zeitraum „jetzt“, wäre er jede Sekunde ein anderer, und die
+        // Live rechnet bis Mitternacht: Endete der Zeitraum „jetzt“, wäre er jede Sekunde ein anderer, und die
         // abgelegten Kurse passten nie (bis zum 27.12.2026 wurde jede Aktie bei jeder Rechnung neu geholt).
         if (BoersenKurse.Ablage is not null) BoersenSpiel.MessEnde = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
         // Schließt die Website die Leitung, ist niemand mehr da, der das Ergebnis haben will.

@@ -9,7 +9,7 @@ namespace Karteikarten_WebApp.Services.Boerse;
 /// </summary>
 public sealed partial class BoersenSpiel
 {
-    /// <param name="Weg">Gelöscht oder durch eine geänderte Fassung ersetzt. Bleibt lesbar, weil ein laufender Marathon oder ein Meister aus Live noch darauf zeigen kann.</param>
+    /// <param name="Weg">Gelöscht oder durch eine geänderte Fassung ersetzt. Bleibt lesbar, weil ein laufender Massentest oder ein Meister aus Live noch darauf zeigen kann.</param>
     private sealed record EigenerIndex(string Id, string Nutzer, string Name, List<string[]> Werte, bool Weg = false);
 
     private const int IndizesJeNutzer = 50, WerteJeIndex = 600;

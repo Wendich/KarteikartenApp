@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Karteikarten_WebApp.Services.Boerse;
 
 /// <summary>
-/// Die KI-Schätzungen in Kauf- und Tiefentraining, nur für den Vergleich im Marathon („KI in allen Kombinationen“). Zwei Schalter, frei mischbar:
+/// Die KI-Schätzungen in Kauf- und Tiefentraining, nur für den Vergleich im Massentest. Zwei Schalter, frei mischbar:
 /// <para><b>Wissen</b>: Im Kursbild des Lerners steht statt „wie stark schwankte der Kurs zuletzt“ die Erwartung der KI für die nächsten 20 Tage.
 /// Die Zahl der Kursbilder bleibt gleich, der Vergleich ist also fair.</para>
 /// <para><b>Bremse</b>: Erwartet sie Unruhe, wird kleiner gekauft (klein), gar nicht gekauft (kein) oder dazu ausgestiegen (raus).</para>
@@ -28,9 +28,6 @@ internal static class BoersenKi
         if (d["ki"] is not JsonObject k) return;   // die Automatik ruft das Training ohne die Angabe auf, dann gilt ihre weiter
         Gewollt.Value = ((bool?)k["wissen"] ?? false, Bremsen.Contains((string?)k["bremse"]) ? (string?)k["bremse"] : "aus");
     }
-
-    /// <summary>Name einer Kombination in den Ergebnissen, etwa „ki-1-klein“. „normal“ ist die ohne KI.</summary>
-    internal static string Name(bool wissen, string bremse) => !wissen && bremse == "aus" ? "normal" : $"ki-{(wissen ? 1 : 0)}-{bremse}";
 
     /// <summary>
     /// Zu jeder Kerze die Erwartung der KI: 1 = so unruhig wie im Jahr davor üblich, NaN = keine Schätzung. Bei Tageskursen steht sie am Abend fest und
@@ -68,20 +65,5 @@ internal static class BoersenKi
         var neu = (double[])m.Clone();
         neu[3] = lage < 0.85 ? g.Vola1 * 0.5 : lage < 1 ? g.Vola1 * 0.75 + g.Vola2 * 0.25 : lage < 1.18 ? g.Vola1 * 0.25 + g.Vola2 * 0.75 : g.Vola2 * 2;
         return neu;
-    }
-}
-
-public sealed partial class BoersenSpiel
-{
-    /// <summary>Was die KI allein im Prüfteil desselben Trainings gemacht hätte, und was sie am letzten Tag davor erwartete. null vor 2024, das wäre
-    /// nicht ehrlich, und bei Aktien, die sie nicht kennt.</summary>
-    internal async Task<(double Ertrag, double Lage)?> KiTeilnehmerAsync(string nutzer, JsonObject d)
-    {
-        var g = await TrainingLadenAsync(nutzer, d);
-        if (BoersenKi.Reihe(g.Kerzen, g.Sym, g.Takt.Schluessel) is not { } reihe || g.Kerzen[g.Grenze].Ts < KiUnbekanntAb || double.IsNaN(reihe[g.Grenze - 1])) return null;
-        // Verglichen wird mit den Versuchen, und die zählen nur bis zur zweiten Prüfung.
-        var kerzen = MessZweit && BoersenZweitpruefung.Ab(g.Kerzen[g.Grenze].Ts, g.Kerzen[^1].Ts) is { } ab ? g.Kerzen.FindAll(k => k.Ts <= ab) : g.Kerzen;
-        var ki = JsonSerializer.SerializeToNode(KiPruefen(g.S, g.Sym, "", kerzen, g.Grenze, g.StartGanz, g.Takt))!;
-        return ki["ertrag"] is { } e ? ((double)e, reihe[g.Grenze - 1]) : null;
     }
 }

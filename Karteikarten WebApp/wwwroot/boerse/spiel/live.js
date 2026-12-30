@@ -1,4 +1,23 @@
 'use strict';
+/* Takte und Zeitspannen für Live. Der Server kennt sie in BoersenArten.Takte und MindestJahre. */
+window.bhTakt = (() => {
+  const reihe = (bis, h, eins, viele) => Array.from({ length: bis }, (_, i) => [`${i + 1}${h}`, i ? `${i + 1} ${viele}` : eins]);
+  const namen = [...reihe(12, 'h', '1 Stunde', 'Stunden'), ...reihe(10, 'd', '1 Tag', 'Tage'), ['1wk', '1 Woche']];
+  const alt = ['4h', '12h', '1d', '2d', '1wk'];   // mehr kennt ein Server vor dem 27.12.2026 nicht
+  /// Kürzeste Spanne in Monaten
+  const ab = t => (t === '1wk' ? 36 : t.endsWith('d') ? Math.min(36, Math.max(6, parseInt(t, 10) * 6)) : 6);
+  const MONATE = [6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24, 30, 36, 42, 48, 60, 72, 84, 96, 108, 120];
+  const id = m => String(+(m / 12).toFixed(4));
+  return {
+    namen, ab, id,
+    liste: () => (kann('taktfein') ? namen : namen.filter(x => alt.includes(x[0]))),
+    /// Stundenkurse reichen 590 Tage zurück
+    bis: t => (t.endsWith('h') ? 19 : 120),
+    spannen(t) { return MONATE.filter(m => m >= ab(t) && m <= this.bis(t)).map(id); },
+    zeitName(z) { const m = Math.round(z * 12); return m === 12 ? 'Letztes Jahr' : m % 6 || m < 12 ? `Letzte ${m} Monate` : `Letzte ${String(m / 12).replace('.', ',')} Jahre`; },
+  };
+})();
+
 /* Börsenspiel – Reiter „Live“ (Services/Boerse/BoersenMeister.cs): zeigt den besten bisher gefundenen Rechenstrang (den Meister)
    und das Duell, das gerade um seinen Platz läuft. Gerechnet wird auf dem Server bis zum Abbrechen; die Seite darf zu sein. */
 (() => {
@@ -144,14 +163,13 @@
       <div class="btns"><button type="button" class="btn ghost" id="liStopp">Live beenden</button>${window.autoPruefen.feld('live', l.beginn)}</div></div>`;
     const hinweis = l?.hinweis ? `<p class="neg">${esc(l.hinweis)}</p>` : '';
     const nebenbei = st.arenen.some(a => a.laufend.length);
-    return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'Der Marathon rechnet gerade Duelle mit' : 'steht still'}</span></div>
+    return `<div class="panel"><div class="panel-head"><h2>Live</h2><span class="muted">${nebenbei ? 'beendet, die letzten Rechnungen laufen aus' : 'steht still'}</span></div>
       ${hinweis}<p class="muted">Der Server sucht laufend die beste Einstellung, bis du abbrichst. Der <b>Meister</b> ist die beste bisher. Ein <b>Herausforderer</b>
         ändert daran etwas und rechnet dieselben Aktien. Nur wer klar besser ist, wird neuer Meister.
         Wählst du einen einzelnen Index, bekommt er seinen eigenen Meister. Später machst du dort weiter, wo du aufgehört hast.
         ${aktienZahl() > 1 ? `Deine ${aktienZahl()} Aktien rechnen zusammen, aber <b>jede bekommt ihre eigene Einstellung</b> und ihren eigenen Meister. Je mehr Aktien, desto länger dauert es für jede.` : istAktie() ? 'Bei einer einzelnen Aktie treten statt vieler Aktien verschiedene Abschnitte ihres Kursverlaufs an. Der neueste bleibt nur zur Kontrolle.' : ''}</p>
       ${formular()}
       <div class="btns"><button type="button" class="btn primary" id="liStart"${st.fremd ? ' disabled' : ''}>Live starten</button>${window.autoPruefen.feld('live', l?.beginn || 0)}
-        <button type="button" class="btn ghost" id="liMarathon">Einstellungen vom Marathon übernehmen</button>
         ${st.arenen.length && !nebenbei ? '<button type="button" class="btn ghost" id="liLeer">Diese Liste von vorn beginnen</button>' : ''}</div>
       ${ergebnisHinweis()}
       ${st.fremd ? '<p class="muted">Gerade läuft der Live-Modus eines anderen Spielers.</p>' : ''}</div>`;
@@ -383,12 +401,6 @@
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = 'live.csv'; a.click(); URL.revokeObjectURL(a.href);
     });
-    if ($('#liMarathon')) tun('liMarathon', async () => {
-      const l = (await api.get('/api/marathon/stand')).lauf;
-      if (!l) throw new Error('Es gab noch keinen Marathon.');
-      window.liveWie(l);
-      toast('Übernommen', `${l.listenName}: Aktien, Takt, Zeitspanne und Instanzen. Handel und Raster sucht der Live-Modus selbst.`, 'ok');
-    });
     const starten = async mehr => { if (kann('livezeit') && wahl.zeit === 'genau' && !zeitId()) throw new Error('Bitte „Von“ und „Bis“ ausfüllen.'); await api.post('/api/live/starten', { ...mehr, zeit: zeitId(), liste: wahl.liste, name: wahl.name || undefined, takt: wahl.takt, instanzen: +wahl.instanzen, geduld: +wahl.geduld, ...(ergebnis() ? { ergebnisse: [].concat(ergebnis().werte) } : {}), ...(istAktie() && wahl.namen ? { namen: wahl.namen } : {}) }); wahl.ergebnis = null; merken(); };
     tun('liStart', () => starten({}));
     tun('liDazu', async () => {
@@ -448,7 +460,7 @@
     finally { holt = false; }
   }
 
-  /// Eine Aktie von woanders übernehmen (Knopf im Marathon-Verlauf)
+  /// Eine Aktie von woanders übernehmen (Knopf im Verlauf der Trainer)
   const spanne = jahre => (+jahre > 0 ? String(+jahre) : '');
   /// Mit ergebnis (aus dem Verlauf der beiden Trainer) tritt dessen Einstellung beim nächsten Start als erster Herausforderer an.
   window.liveAktie = (symbol, name, takt, jahre, ergebnis, woher) => window.liveAktien([{ symbol, name }], takt, jahre, ergebnis ? [ergebnis] : null, woher);
@@ -469,16 +481,6 @@
       : anders ? `Takt oder Zeitspanne gab es für einzelne Aktien nicht, eingestellt ist jetzt: ${window.bhTakt.namen.find(x => x[0] === wahl.takt)?.[1] || wahl.takt}, ${wahl.zeit ? zeitName(wahl.zeit) : 'letzte 8 Jahre'}.`
       : 'Prüf die Einstellungen und drück auf „Live starten“.', 'ok');
   };
-  /// Aktien, Takt, Zeitspanne und Stärke eines Marathons. Handel und Raster nicht: Die sucht der Live-Modus selbst.
-  window.liveWie = async l => {
-    if (!indizes.length) try { indizes = (await api.get('/api/agent/reihe/indizes')).indizes || []; } catch { /* dann ohne */ }
-    const n = l.kauf + l.tief;
-    Object.assign(wahl, { takt: l.takt, zeit: spanne(l.jahre), instanzen: n >= 20 ? '20' : n >= 10 ? '10' : '4' });
-    if (kleine().some(i => i.id === l.liste)) { kleineWaehlen(l.liste); return; }
-    if (!l.aktiv || !l.duelle) dazuOeffnen();   // „Live ansehen“ aus einem Marathon mit Duellen soll nur zeigen
-    waehlen(l.liste, l.listenName); setView('live'); window.scrollTo(0, 0);
-  };
-
   window.liveAnzeigen = v => {
     const reiter = $('#tabs [data-view=live]');
     if (!reiter || !kann('live') || TIEF) return;

@@ -842,7 +842,7 @@ deployen, dann mergen.
   Stundenkurse reichen nur rund zwei Jahre zurück, davor sind es Tageskerzen. Je Konto eine Datei in `~/.local/share/blueprinthub/kaufsuche` (`Boerse:KaufsucheOrdner`). Dazu der Kreis „Was du besitzt“.
 - **Reiter „Coin-Analyse“** (30.12.2026, Können `coinanalyse`, Gruppe „Training & KI“): `BoersenCoinAnalyse.cs` (`GET /coinanalyse`, `POST /coinanalyse/starten`, `/abbrechen`), `coinanalyse.js`. Je Münze (höchstens 6, nacheinander, rund 3 s) Schwankung, Rückgang und Muster messen, dazu passende Kauf- und Verkaufsregeln mit `SuchMarkt`/`SuchProfil` aus der Kaufsatz-Suche durchprobieren und die beste an 4 mal 30 Tagen prüfen. Große Zahl = Summe der vier Abstände zum Halten ÷ 4.
   Die letzten 120 Tage sieht die Suche nie (eigener `SuchMarkt`, der davor endet). Ausgesucht wird nach „Timing“ (Ertrag minus gleich viel Geld gehalten), nicht nach dem Abstand zum Halten: Sonst gewänne in fallenden Märkten, wer wenig anlegt. Nullprobe mit gemischten Kursen (7 Münzen × 3): Timing +0,6 ± 2,6. Stand nur im Speicher, letztes Ergebnis im Browser (`boerse-coinanalyse`).
-- **Nachrichtenspeicher** (Können `nachrichten`, 29.12.2026): Knopf neben „Einstellungen“, `nachrichten.js`. `BoersenNachrichten.Senden(nutzer, titel, text, art, reiter)` legt eine Nachricht je Konto ab (`~/.local/share/blueprinthub/boersen-nachrichten`, höchstens 200; `GET /nachrichten`, `POST /nachrichten/gelesen`, `/leeren`). Absender: Kaufsätze Bruteforce, Live, Marathon, Massentest. Die kurzen Meldungen (`toast`) merkt sich nur der Browser.
+- **Nachrichtenspeicher** (Können `nachrichten`, 29.12.2026): Knopf neben „Einstellungen“, `nachrichten.js`. `BoersenNachrichten.Senden(nutzer, titel, text, art, reiter)` legt eine Nachricht je Konto ab (`~/.local/share/blueprinthub/boersen-nachrichten`, höchstens 200; `GET /nachrichten`, `POST /nachrichten/gelesen`, `/leeren`). Absender: Kaufsätze Bruteforce, Live, Massentest. Die kurzen Meldungen (`toast`) merkt sich nur der Browser.
 - Reiterleiste: Gruppen `data-gruppe` oben, ihre Reiter in `[data-teil]` darunter (`index.html`, `app.js` → `reiterZeigen`). Ein neuer Reiter gehört in eine Gruppe.
 - Reiter Krypto / Stufe 1–3 / Tops & Flops: Oberfläche `wwwroot/boerse/spiel/markt.js`; Index-Mitglieder in `indizes.json`
   (erzeugt mit `python3 deploy/boerse/indizes_erzeugen.py [ids]` aus Wikipedia, alle paar Monate neu). Server `BoersenMarkt.cs`:
@@ -1088,7 +1088,7 @@ deployen, dann mergen.
   Tagestakt) bis 4,0 s (2 Jahre Stundentakt).
 - **„Auto-Sätze“ heißt seit 27.12.2026 „Auf Zeitspanne prüfen“** (Datei, Reiter-Kennung und Können weiter `autosaetze`). Nimmt bis zu 20 Aktien:
   Ein Paket läuft Aktie für Aktie durch dieselbe Route und zeigt eine Tabelle mit Durchschnitt. Knöpfe in den Verläufen von Kauf- und Tiefentraining,
-  Reihe, Marathon und auf der Fondskarte rufen `window.zeitspannePruefen({ papiere, takt, von, bis, jahre })` (früher `autoSaetzeFuellen`).
+  Live und auf der Fondskarte rufen `window.zeitspannePruefen({ papiere, takt, von, bis, jahre })` (früher `autoSaetzeFuellen`).
   Übernommen werden Aktien, Takt und Zeitraum, nicht die gefundene Trainingseinstellung.
 - **Reiter „Auto-Sätze“** (`wwwroot/boerse/spiel/autosaetze.js`, Reiter `autosaetze`, seit
   25.12.2026): der Satz-Mischer als **eigener Reiter**. Vorher steckte er als Knopf im
@@ -1182,7 +1182,7 @@ deployen, dann mergen.
   Modell: das Standardmodell, anders über `Boersenassistent:Modell`. Bei einem Trainingslauf auf der Grafikkarte antwortet der Chat nicht.
 - **Vollbild** im Börsenspiel (`vollbild.js`, Knopf `#btnVollbild`): echtes Vollbild des Rahmens; wo der Browser es nicht
   kann (iPhone), legt sich der Rahmen über die ganze Webseite. Klasse `vollbild` an `<html>` hebt die Breitengrenze auf.
-- **Tiefentraining** (Können `tiefkauf`, Reiter `#v-tief`): **dieselbe Rechnung wie das Kauftraining, nur gründlicher** – kein
+- **Tiefentraining** (Können `tiefkauf`, Ansicht `#v-tief`, Schalter „Gründlich“ im Kauftraining): **dieselbe Rechnung wie das Kauftraining, nur gründlicher** – kein
   eigener Rechenkern (der alte, `BoersenTrainer2.cs`, ist gelöscht). Seite: `tief.js` lädt `index.html?tief=1` in einen
   Rahmen, also dasselbe Formular samt Vorlagen; Abweichungen stehen bei `TIEF` in `app.js`/`training.js`. Neue
   Stellschrauben des Kauftrainings gibt es damit automatisch auch hier.
@@ -1194,13 +1194,13 @@ deployen, dann mergen.
   wählt überall die längere Werteliste. 200 statt 45 Kursbilder (`BoersenGrenzen.Fein`, 1600 statt 360 Lagen); `Fein` muss
   an jedem gespeicherten Modell mitwandern, sonst passt die Tabelle nicht zu den Kursbildern.
 - **Rechenlänge** (Können `runden`, Feld `#trRunden`): Runden nach dem ersten Schlagen des Haltens. Vorgabe Kauf 40
-  (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher); die Reihe über ganze Indizes rechnet mit 40. Nach Runden statt
+  (800 war im Prüfteil von 40 Aktien 4,3 Punkte schlechter), Tief 3000 (rund 4 min, 12 GB Speicher). Nach Runden statt
   Minuten, damit derselbe Seed dasselbe ergibt. `BoersenWahl.Auffuellen` hält immer zehn Ausgangspunkte.
 - **Massentest** (`BoersenMassentest.cs`, `massentest.js`, Können `massentest`, Routen `/massentest/*`, 27.12.2026): Durchlauf 0 = Kauf- und Tiefentraining je Aktie, danach je Durchlauf
   3 bis 16 Versuche rund um die beste Einstellung, dann eine Prüfung. Nach jedem zweiten und nach dem letzten rechnet die KI mit (`KiTeil`, `BoersenKi`), mit eigener Wertung.
-  Marathon, Massentest und Live teilen sich die 40 Plätze (20 mal vier Kerne, jeder doppelt) gerecht (`BoersenTief.PlatzNehmenAsync`): Wer am wenigsten rechnet, bekommt den nächsten freien. Trainings enden `Tage` vor `Lauf.Bis`, die Prüfung nimmt genau diese Tage (`MessPruefTage`): Das Verbessern darf sie nie sehen.
-  Seit dem Abend des 27.12.2026 besteht eine Prüfung aus `Teile` aufeinanderfolgenden Zeiträumen (Vorgabe 6 mal 30 Tage), jeder eine eigene Rechnung (`Pruefplan`), dazu Nummer `Teile` = die letzten 4 Monate im 4-Stunden-Takt (`MitVier`), angezeigt als Schnitt der vier einzelnen Monate (`Vier.Einzeln`, seit 28.12.2026; ältere Prüfungen rechnet der Lauf von selbst nach). Im Marathon steht dasselbe je Zeile in `Monate`, und mit `ordnung` liefert `Stand` jede Aktie nur einmal. Zweite Prüfung (`BoersenZweitpruefung.cs`, 28.12.2026): Die letzten 61 Tage zählen beim Aussuchen nicht. Im Marathon wird der Prüfteil dafür geteilt (`Zeile.Zwei`, nur Läufe mit `Lauf.Zweit`), im Massentest ist es Prüfung Nummer `Teile + 1` (`Lauf.Sperre`). Alle Versuche enden `PruefTage` vorher, das deckt beides ab.
-  `Geduld`: nach so vielen Durchläufen ohne Verbesserung ist eine Aktie fertig. `Fair` = Abstand zu „gleich viel Geld im Markt, aber gehalten“ (`gleichViel` in `BoersenSpielTraining.cs`), auch bei beiden Trainern und im Marathon.
+  Massentest und Live teilen sich die 40 Plätze (20 mal vier Kerne, jeder doppelt) gerecht (`BoersenTief.PlatzNehmenAsync`): Wer am wenigsten rechnet, bekommt den nächsten freien. Trainings enden `Tage` vor `Lauf.Bis`, die Prüfung nimmt genau diese Tage (`MessPruefTage`): Das Verbessern darf sie nie sehen.
+  Seit dem Abend des 27.12.2026 besteht eine Prüfung aus `Teile` aufeinanderfolgenden Zeiträumen (Vorgabe 6 mal 30 Tage), jeder eine eigene Rechnung (`Pruefplan`), dazu Nummer `Teile` = die letzten 4 Monate im 4-Stunden-Takt (`MitVier`), angezeigt als Schnitt der vier einzelnen Monate (`Vier.Einzeln`, seit 28.12.2026; ältere Prüfungen rechnet der Lauf von selbst nach). Zweite Prüfung (`BoersenZweitpruefung.cs`, 28.12.2026): Die letzten 61 Tage zählen beim Aussuchen nicht. Es ist Prüfung Nummer `Teile + 1` (`Lauf.Sperre`). Alle Versuche enden `PruefTage` vorher, das deckt beides ab.
+  `Geduld`: nach so vielen Durchläufen ohne Verbesserung ist eine Aktie fertig. `Fair` = Abstand zu „gleich viel Geld im Markt, aber gehalten“ (`gleichViel` in `BoersenSpielTraining.cs`), auch bei beiden Trainern.
   Je Lauf eine Datei in `~/.local/share/blueprinthub/massentest`. Jeder Lauf steht auch im Verlauf von „Auf Zeitspanne prüfen“ (`laufVerlauf.nachtragen`, Kennung `mt-…`).
 - **Live** (`BoersenMeister.cs`, `live.js`, Können `live`, Routen `/live/*`): „Meister gegen Herausforderer“, läuft bis zum Abbrechen oder bis `Geduld` (40) Duelle je Aktie und Takt keinen neuen Meister brachten, und nach
   einem Neustart weiter. Eine Arena je Nutzer, Takt, Aktienliste und Zeitspanne (`ZeitLesen`: leer, „3“ Jahre oder „von_bis“; `/live/alsfonds` rechnet eine Aktie mit dem Meister als Fonds) (jeder Index ab 25 Aktien hat
@@ -1208,33 +1208,23 @@ deployen, dann mergen.
   Den nächsten Herausforderer schlägt `BoersenMeister.Vorschlagen` vor (rechnet alle Duelle zusammen, ändert 1 bis 5 Schrauben, meidet Ähnliches). `/live/pruefen` rechnet den Meister auf einer
   gewünschten Zeitspanne; „Auf Zeitspanne prüfen“ (`autosaetze.js`, `A.live`) ruft das neben der eigenen Satzsuche auf. Deren Pläne messen den Rückgang seit 27.12.2026 am 52-Wochen-Hoch.
 - **Live anhalten** (Können `livestrang`): `/live/pausieren`, `/live/fortsetzen` (`alle` schaltet abgebrochene Stränge wieder ein), `/live/strang` bricht einen Rechenstrang ab (`Lauf.Aus`, seine Aktie
-  bleibt für andere offen). „Jetzt auswerten“ (`autopruefen.js`, `data-ap-jetzt`) prüft in Marathon und Live die bisherigen Aktien, ohne den Lauf zu beenden.
-- **Kauffreude:** `KaufFreuden` (kurz, für Raster und Kreuzungen) und `KaufFreudenFein` (60 / tief 400 Werte an 5 / 10 Einstellungen) stehen in `BoersenSpielKorb.cs`. Marathon und Live benutzen Kauf- und Tiefentraining, Änderungen dort wirken also überall.
+  bleibt für andere offen). „Jetzt auswerten“ (`autopruefen.js`, `data-ap-jetzt`) prüft in Massentest und Live die bisherigen Aktien, ohne den Lauf zu beenden.
+- **Kauffreude:** `KaufFreuden` (kurz, für Raster und Kreuzungen) und `KaufFreudenFein` (60 / tief 400 Werte an 5 / 10 Einstellungen) stehen in `BoersenSpielKorb.cs`. Massentest und Live benutzen Kauf- und Tiefentraining, Änderungen dort wirken also überall.
 - **Kaufsätze neben dem Q-Lerner** (`BoersenKaufSatz.cs`): 10 im Kauf-, 25 im Tiefentraining, `d["kaufSaetze"]=false` schaltet sie aus. Training, Korb und echter Agent
   (`BoersenAgent.KaufSatz`, bei Fonds je Papier) fragen `Anwenden`. Im Training stehen sie als Vielfache der üblichen Bewegung, bei Fonds und Agent mit fertiger Prozentzahl (negative Stärke).
   (Liste `Schrauben`), beide rechnen dieselbe Aktie mit demselben Seed (Auftrag `duell` in `BoersenTief`). Vorkampf 20 Aktien, Endkampf 60/100/150
-  andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Marathon rechnet mit „Dazulernen“ (`Duelle`) auf
-  jeder zweiten Instanz an derselben Arena mit. Der Grundstock ist keine Stellschraube: Er zöge jedes Ergebnis zum Halten hin.
-- **Marathon** (`BoersenMarathon.cs`, `marathon.js`, Können `marathon`, Reiter „Marathon“): rechnet Stunden lang Aktie um Aktie in der
-  Automatik, bis zu 20 kleine Rechnungen zugleich (voll: 8 Kauf auf CPU 1, 12 Tief auf CPU 2; je 4 Kerne, 16 Kerne von CPU 1 bleiben der
-  Website, `BoersenTief.MarathonPlaetze` samt Messwerten), jede in einem eigenen Programm
-  (`BoersenTief.ImProgramm`, Auftrag `marathon`, mit `kauf` ohne Tief). Läuft ohne Browser und macht nach einem Neustart weiter.
-  Daten in `~/.local/share/blueprinthub/marathon` (`stand.json`, je Nutzer eine `.jsonl`, `kurse/` = Kurse des Tages). Bremst der
-  Kursdienst, rechnet er vorhandene Kurse mit neuem Seed. Einstellbar sind Dauer, Liste, Takt, Zeitspanne, Rechenlänge, Handelsquote,
-  Grundstock, Nachversuche und CPUs. „Pause“ (Können `marathonpause`) bricht die laufenden Programme ab, merkt sich Restzeit und angefangene
-  Aktien (`OffenKauf`/`OffenTief`); „Fortsetzen“ nimmt geänderte Einstellungen an. Rechenlänge „beides“ (Vorgabe) rechnet jede Aktie kurz (40 Runden)
-  und mit demselben Seed lang (Kauf 800, Tief 3000 wie von Hand; Zeilen `lang`). Die Seite zeigt eine Zeile je Aktie, weitere Versuche aufklappbar:
-  Jede Aktie bekommt immer drei Versuche (`MarathonAsync` in BoersenTief.cs): Raster 1 (`normal`), 0,6 (`fein`) und wieder 1 mit anderem Seed (`wieder`, bis zum
-  27.12.2026 stattdessen 0,35: −4,8 ±3,7 Punkte), jeder in einem anderen Suchgebiet. Das ersetzt die Nachversuche nur nach einem Minus (`kontrolle`). Jeder
-  fertige Versuch wird sofort gespeichert (`T `-Zeile), `Halbe` merkt sie sich über Pause und Neustart. Vorn steht im Verlauf der beste
-  Versuch nach dem Prüfteil (Wunsch des Nutzers); die Auswertung zählt den ersten.
-- **Takte in Marathon und Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenMarathon.Takte`, `MindestJahre`; Oberfläche `bhTakt` in marathon.js,
+  andere (einzelne Aktie `aktie:SYM`: ihre 16 letzten Halbjahre statt Aktien, das neueste nur als Kontrolle; kleiner Index: ein Drittel, dann alle übrigen bis zu dreimal, gewertet je Aktie); Titel nur ab dreifachem Standardfehler. Vorschläge per Thompson-Auswahl. Der Grundstock ist keine Stellschraube: Er zöge jedes Ergebnis zum Halten hin.
+- **Ausgedünnt am 30.12.2026** (Wunsch des Nutzers): Reiter Marathon, Index-Reihe (`reihe.js`, gemeinsamer Lerner) und „Zufällige Aktien“ im Kauftraining gibt es nicht mehr,
+  der **Massentest** macht das. Nicht wieder einbauen. Das Tiefentraining ist kein eigener Reiter, sondern der Schalter „Normal / Gründlich“ (`#tiefeWahl`, `tief.js`) über dem Kauftraining;
+  intern bleibt die Ansicht `tief`. Der Ordner `~/.local/share/blueprinthub/marathon` **bleibt**: Live legt dort `meister.json` und `kurse/` ab, die alten Ergebnisse (`.jsonl`) liegen daneben.
+  `BoersenArten.cs` (Takte, Mindestjahre, Trainingsanfrage) und `BoersenSpielIndizes.cs` (`/agent/reihe/indizes`) sind die gemeinsamen Reste.
+- **Takte in Live**: 1 bis 12 Stunden, 1 bis 10 Tage, 1 Woche (`BoersenArten.Takte`, `MindestJahre`; Oberfläche `bhTakt` in live.js,
   beide gleich halten). Einzelne Aktie im Live: `BoersenMeister.AktieHoechstens`. Jeder Prüfabschnitt braucht dort 30 Kurse (`MindestKurse`, in live.js `genugKurse`)
-  und zielt auf mindestens 4 Handel (`MindestHandel`). „Einstellungen vom Marathon übernehmen“ = `liveWie` in live.js.
-- **Vergleichszeile „alle Kurse zusammen nur gehalten“** (28.12.2026, Können `tendenz`): `BoersenTendenz.cs` (`POST /tendenz`) und `tendenz.js`, eingebaut in Marathon, Massentest, Live, Kauf- und Tiefentraining, Index-Reihe, Auf Zeitspanne prüfen, Automatisch geprüft und geladene Läufe. Zählt die ganze Zeitspanne, nicht nur den Prüfteil.
+  und zielt auf mindestens 4 Handel (`MindestHandel`).
+- **Vergleichszeile „alle Kurse zusammen nur gehalten“** (28.12.2026, Können `tendenz`): `BoersenTendenz.cs` (`POST /tendenz`) und `tendenz.js`, eingebaut in Massentest, Live, Kauf- und Tiefentraining, Auf Zeitspanne prüfen, Automatisch geprüft und geladene Läufe. Zählt die ganze Zeitspanne, nicht nur den Prüfteil.
 - **„So haben sich die Aktien entwickelt“** in Auf Zeitspanne prüfen (28.12.2026, Können `entwicklung`): `BoersenEntwicklung.cs` (`POST /entwicklung`) und `entwicklung.js`. Zählt vom ersten Tag bis zum jetzigen Kurs, nicht nur bis zum Ende der Prüfung.
 - **„Kurz gesagt“** in Auf Zeitspanne prüfen (29.12.2026, Können `lage`): `BoersenLage.cs` (`POST /lage`) und `kurzfazit.js`. Ein Punkt je „über dem 200-Tage-Durchschnitt“ und „höher als vor einem Jahr“. Gemessen an 1.164 Aktien ab 2014, sechs Monate später: in jeder Lage 60 von 100 im Plus, mehr als 20 % Verlust bei 8/9/11 von 100 (günstig/gemischt/ungünstig). Regel und Zahlen gehören zusammen, nie einzeln ändern.
-- **„Was die Zahlen bedeuten“** (29.12.2026): `erklaerung.js`, je Zahl ein Stichpunkt mit „Das heißt: …“ aus dem echten Wert und ein Fazit. Eingebaut in Automatisch geprüft, Live, Massentest, Marathon und geladenen Läufen. Neue Zahlen dort bitte ebenso erklären.
+- **„Was die Zahlen bedeuten“** (29.12.2026): `erklaerung.js`, je Zahl ein Stichpunkt mit „Das heißt: …“ aus dem echten Wert und ein Fazit. Eingebaut in Automatisch geprüft, Live, Massentest und geladenen Läufen. Neue Zahlen dort bitte ebenso erklären.
 - **Live, Belohnung** (28.12.2026): `BoersenMeister.Punkte` zählt den Abstand zu „gleich viel gehalten“ statt zum Halten. `Ablage.Fair` merkt sich die einmalige Umstellung. `VierMonate` ist nur Anzeige.
 - **Live, Bündel** (27.12.2026): `BoersenMeister.Buendeln` stellt höchstens in jedem fünften Duell einen Herausforderer auf, der von jeder Schraube den
   Wert mit den besten Ergebnissen aus allen Duellen trägt. `Ausgemustert` = Werte, die nicht mehr antreten (Raster 0,35 und 0,6); sie bleiben in `Schrauben`, weil alte Duelle sie enthalten.
@@ -1268,31 +1258,29 @@ deployen, dann mergen.
 - **KI-Marathon** (`KiMarathon.cs`, `kimarathon.js`, Können `kimarathon`, Routen `/ki/marathon` und `/ki/marathon/diagramm`): Spielgeld auf alten Tageskursen ab 2024, je Aktie
   für sich, aus denselben abgelegten Schätzungen. Fünf Regeln (`KiRegeln`), Vergleich mit Halten und mit Halten bei gleich viel Geld im Markt.
   Ergebnis 27.12.2026 mit Meister 7, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
-- **KI in Kauf- und Tiefentraining, nur im Marathon** (`BoersenKi.cs`, Können `kimix`, Feld „KI“, `Lauf.KiMix`): jede Aktie achtmal mit demselben Seed, Wissen
-  (die KI-Erwartung ersetzt die Schwankung im Kursbild) × Bremse (aus, klein, kein, raus ab 1,3facher Unruhe). Dazu die KI allein (`KiTeilnehmerAsync`) und die
-  Auswahl „nur ruhige Aktien“, die ohne neue Rechnung aus `KiLage` kommt. Zeilen heißen `ki-0-klein` usw., Tabelle `KiTafel` in BoersenMarathon.cs. Gewertet wird nur,
-  wenn der Prüfteil ab 2024 beginnt, und nur die neueste Fassung des Meisters. Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
+- **KI in Kauf- und Tiefentraining, nur im Massentest** (`BoersenKi.cs`): Wissen (die KI-Erwartung ersetzt die Schwankung im Kursbild) und Bremse (aus, klein, kein, raus ab
+  1,3facher Unruhe). Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
 - **Sofortige Verlustgrenze** (`BoersenBremse.cs`, Können `bremsesofort`, Feld `bremseSofort`): Die Bremse greift mitten im Takt am Tiefstkurs statt erst zum Schlusskurs. Gilt im Kauf- und
   Tiefentraining für ein einzelnes Wertpapier und in „Auf Zeitspanne prüfen“, nicht im Korb. Standard aus: 27.12.2026 an 24 Aktien und 24 Münzen, 1d und 4h, kein belegbarer Unterschied.
 - **Feine Krypto-Kurse von Binance** (`BoersenKrypto.cs`): Stundenkurse für 43 Münzen bis 2020 zurück (USDT-Paar mal Eurokurs derselben Stunde), dauerhaft in
   `~/.local/share/blueprinthub/krypto-kurse`. Nur für Trainings und „Auf Zeitspanne prüfen“; fällt Binance aus, springt der gewöhnliche Kursdienst ein.
 - **Endlose Messreihe auf dem Mietrechner** (`lernen_dauernd.py`): sucht auf der zweiten Karte weiter nach besseren Lernverfahren. Verlauf in `lern/geschichte.txt`, Ende mit einer Datei `lern/halt`.
-- **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Index-Reihe, Marathon, Live, Massentest; dort eigene Werte und von Anfang an eingeschaltet, `EIGEN`). Endet der Lauf, gehen seine Aktien von selbst
+- **Automatisch abfertigen** (`wwwroot/boerse/spiel/autopruefen.js`): Haken neben jedem Startknopf (Kauf, Tief, Live, Massentest; dort eigene Werte und von Anfang an eingeschaltet, `EIGEN`). Endet der Lauf, gehen seine Aktien von selbst
   durch „Auf Zeitspanne prüfen“ (Vorgabe 1,5 Stunden, 1,5 Jahre, wählbar nach Differenz positiv/negativ). Läuft im Browser, Stand in localStorage, Ergebnis oben im Reiter „Auf Zeitspanne prüfen“.
   1,5 Stunden gibt es so weit zurück nur bei Krypto von Binance; Aktien nehmen 2 Stunden.
-- **Verlauf ganzer Läufe** (`wwwroot/boerse/spiel/verlauf.js`): Tabelle in „Auf Zeitspanne prüfen“, Marathon und Live, sortierbar per Klick auf die Überschrift, „Laden“ holt Ergebnis und
-  Einstellungen zurück. Liegt in IndexedDB (`bh-verlauf`) des Browsers, höchstens 100 Prüfungen und je 50 Läufe. Marathon und Live werden bei jeder Standabfrage nachgetragen.
-- **Zwei Läufe zugleich** (Können `zweiterlauf`): Marathon (`_zweiter`, `stand2.json`) und Live (`Ablage.Zweiter`) nehmen mit `dazu: 1` je einen zweiten Lauf desselben Spielers dazu. `BoersenMeister.Anteil` teilt
-  die 20 Plätze, `Dran` sagt je Spur, ob sie rechnen darf. Endet einer, rückt der andere nach (`Aufruecken`) und bekommt alles. Läufe werden über `beginn` angesprochen, Marathon-Zeilen tragen ihn in `Lauf`.
+- **Verlauf ganzer Läufe** (`wwwroot/boerse/spiel/verlauf.js`): Tabelle in „Auf Zeitspanne prüfen“ und Live, sortierbar per Klick auf die Überschrift, „Laden“ holt Ergebnis und
+  Einstellungen zurück. Liegt in IndexedDB (`bh-verlauf`) des Browsers, höchstens 100 Prüfungen und je 50 Läufe. Live wird bei jeder Standabfrage nachgetragen.
+- **Zwei Läufe zugleich** (Können `zweiterlauf`): Live (`Ablage.Zweiter`) nimmt mit `dazu: 1` je einen zweiten Lauf desselben Spielers dazu. `BoersenMeister.Anteil` teilt
+  die 20 Plätze, `Dran` sagt je Spur, ob sie rechnen darf. Endet einer, rückt der andere nach (`Aufruecken`) und bekommt alles. Läufe werden über `beginn` angesprochen.
 - **Aus einem Verlauf übernehmen** (`window.papierWahl` in `eigeneindizes.js`, Können `papierwahl` für Fonds): Haken je Zeile und „Die obersten N als Index / als Fonds“ in allen Verläufen.
-  Der Index ist nur eine Liste. Der Fonds holt je Ergebnis die Regeln (`/marathon/alsfonds` und `/live/alsfonds` mit `nurRegeln`, im Training aus der Verlaufszeile) und stellt sie mit
+  Der Index ist nur eine Liste. Der Fonds holt je Ergebnis die Regeln (`/massentest/alsfonds` und `/live/alsfonds` mit `nurRegeln`, im Training aus der Verlaufszeile) und stellt sie mit
   `/agent/fonds/zusammen` zusammen (`BoersenSpielFonds.FondsZusammenAsync`): Jedes Papier trägt eigene Regeln in `BoersenFondsPapier.Regeln`, der Kauf nimmt diese statt der des Fonds.
 - **Eigene Indizes und Krypto-Päckchen** (`BoersenIndizes.cs`, `eigeneindizes.js`, Können `eigeneindizes`): `krypto-indizes.json` (fünf Zehnerpäckchen nach Marktwert,
   erzeugt mit `deploy/boerse/krypto_indizes.py`, alle paar Monate neu laufen lassen) und selbst zusammengestellte je Spieler in
-  `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Marathon, Live, Massenabfertigung, Zufallsaktien und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.
-  Andere Aktien in einem eigenen Index ergeben eine neue Kennung, die alte bleibt lesbar (`Weg`), damit ein laufender Marathon nicht durcheinanderkommt. Live braucht für
+  `~/.local/share/blueprinthub/boersen-indizes/eigene.json`. Stehen in Massentest, Live und KI-Marathon zur Wahl, zählen aber nicht zu „alle“.
+  Andere Aktien in einem eigenen Index ergeben eine neue Kennung, die alte bleibt lesbar (`Weg`), damit ein laufender Massentest nicht durcheinanderkommt. Live braucht für
   einen gemeinsamen Meister 80 Werte; Listen bis 30 laufen dort als Gruppe, jeder Wert mit eigenem Meister.
-- **Plätze teilen**: Marathon und Live nehmen ihre Plätze über `BoersenTief.PlatzNehmen`: erst freie, sonst den mit den wenigsten Rechnungen.
+- **Plätze teilen**: Massentest und Live nehmen ihre Plätze über `BoersenTief.PlatzNehmen`: erst freie, sonst den mit den wenigsten Rechnungen.
 - **Live, jede Aktie nur einmal**: `Stand(einmal)` in BoersenMeister.cs, Knopf in live.js. Der CSV-Export enthält weiter jeden Lauf.
 - **Fonds aus „Automatisch geprüft“** (27.12.2026, Können `satzfonds`): Dort gibt es kein Q-Modell, der Fonds trägt je Aktie den festen Plan in `BoersenFondsPapier.Saetze`
   (`autopruefen.js`, `fondsVon`; ältere Läufe suchen den Plan neu). Der Kauf legt daraus Satz-Agenten mit `BoersenAgent.TaktPause` an: ein Schritt je Takt, nie mehr als der Rest
@@ -1305,7 +1293,7 @@ deployen, dann mergen.
 - **Kursdiagramm mit Verkaufslinien** (Können `handelsbild`): `BoersenHandelsBuch.cs` schreibt beim Sieger jeden Kauf und Verkauf mit
   (`diagramm` in der Antwort von Einzeltraining, Korb, „Auf Zeitspanne prüfen“ und Live-Prüfung), `handelsbild.js` zeichnet es mit
   TradingView Lightweight Charts (`wwwroot/lib/lightweight-charts`, Apache 2.0; Hinweis und Link müssen bleiben). Nie in der Suche
-  mitschreiben. Der Marathon hebt die neuesten 3000 Bilder gepackt auf (`<nutzer>-bilder/`), ältere rechnet `/marathon/diagramm` nach.
+  mitschreiben.
 - **„In Live verbessern“** im Verlauf beider Trainer: `inLive` in training.js → `liveAktie` in live.js → `BoersenMeister.AusErgebnis` (rundet auf die Werte der Schrauben). Mehrere angehakte Zeilen oder ein Korb
   werden eine Gruppe „aktie:A,B,C“ (`alleInLive` → `liveAktien`, Server `BoersenMeister.Aktien`, höchstens 30): ein Lauf, aber je Aktie eine eigene Arena mit eigenem Meister (`Teile`).
 - **„Zum Ende kommen“**: `BoersenTief.BeendenAsync` → `BoersenFortschritt.SollEnden`; die Suche hört nach der laufenden Runde auf, der Prüfteil wird normal gerechnet.
@@ -2600,9 +2588,7 @@ Mischer und Antrainieren.
 
 ### Ein gemeinsamer Lerner für den ganzen Index (25. Dezember 2026)
 
-Auswahl „Wie gelernt wird“ in `reihe.js`, Fähigkeit `gemeinsam`, Feld `art` bei `/agent/reihe/starten`.
-Rechenkern `Services/Boerse/BoersenGemeinsamLerner.cs` (ohne Spielstand, einzeln prüfbar), Kurse und
-Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit der Reihe.
+**Seit dem 30.12.2026 entfernt**, es entstehen keine neuen mehr. Schon gespeicherte Fonds laufen weiter mit (`BoersenSpielMitlauf.cs`, Rest von `BoersenGemeinsamLerner.cs`).
 
 * **Anlass:** 33 einzelne Lerner im Stundentakt: Lernteil im Schnitt +21 %, Prüfteil −3 %, p im Schnitt 0,58.
 * **Eine Q-Tabelle für alle.** Die Lernrate sinkt mit den Besuchen; mit den festen 0,1 aus
@@ -2623,9 +2609,7 @@ Ausgabe `BoersenSpielGemeinsam.cs`; Stand, Anhalten und Leeren teilt er sich mit
 
 ### Massenabfertigung: ein ganzer Index durch die Automatik (25. Dezember 2026)
 
-**Vom Nutzer gewünscht.** `Services/Boerse/BoersenSpielReihe.cs`, Oberfläche
-`wwwroot/boerse/spiel/reihe.js` (unten im Kauftraining), Fähigkeit `reihe`.
-Endpunkte `/agent/reihe/{indizes,starten,stand,stoppen,leeren}`.
+**Seit dem 30.12.2026 entfernt, der Massentest ersetzt sie.** Geblieben ist `/agent/reihe/indizes` (`BoersenSpielIndizes.cs`).
 
 Die Mitgliederlisten gab es **schon**: `wwwroot/boerse/spiel/indizes.json`, 24 Indizes von DAX 40
 bis Stoxx Europe 600, erzeugt mit `deploy/boerse/indizes_erzeugen.py` und bisher nur vom

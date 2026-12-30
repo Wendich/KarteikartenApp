@@ -62,8 +62,6 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.KiTraining>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.KiTraining>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.KiKrypto>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.KiKrypto>());
-builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarathon>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMarathon>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMassentest>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMassentest>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenKaufsuche>();
@@ -1744,30 +1742,11 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
             await s.FondsLoeschenAsync(n, d["id"]?.GetValue<string>());
             return new { ok = true };
         }));
-    // ── Marathon: stundenlang Aktie um Aktie auf beiden CPUs (BoersenMarathon.cs) ──
     boerse.MapPost("/entwicklung", (HttpContext c) => BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenEntwicklung.RechnenAsync(await BoerseDaten(c), c.RequestAborted)));
     boerse.MapPost("/lage", (HttpContext c) => BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenLage.RechnenAsync(await BoerseDaten(c), c.RequestAborted)));
     // Alle Kurse eines Ergebnisses über die ganze Zeitspanne nur gehalten (BoersenTendenz.cs)
     boerse.MapPost("/tendenz", (HttpContext c, IConfiguration k) => BoerseLang(c, async n => await Karteikarten_WebApp.Services.Boerse.BoersenTendenz.RechnenAsync(await BoerseDaten(c),
         Path.Combine(k["Boerse:MarathonOrdner"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "blueprinthub", "marathon"), "kurse"), c.RequestAborted)));
-    boerse.MapGet("/marathon/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, c.Request.Query["ordnung"], c.Request.Query["bereich"], long.TryParse(c.Request.Query["lauf"], out var b) ? b : 0))));
-    boerse.MapGet("/marathon/alle", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Alle(n))));
-    boerse.MapPost("/marathon/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, async n => m.Starten(n, await BoerseDaten(c))));
-    boerse.MapPost("/marathon/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, async n => m.Pausieren(n, await BoerseDaten(c))));
-    boerse.MapPost("/marathon/fortsetzen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, async n => m.Fortsetzen(n, await BoerseDaten(c))));
-    boerse.MapPost("/marathon/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, async n => m.Stoppen(n, await BoerseDaten(c))));
-    boerse.MapPost("/marathon/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseLang(c, async n => await m.AlsFondsAsync(n, await BoerseDaten(c), c.RequestAborted)));
-    boerse.MapPost("/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseLang(c, async n => await m.DiagrammAsync(n, await BoerseDaten(c), c.RequestAborted)));
-    boerse.MapPost("/marathon/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMarathon m) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Leeren(n))));
     // ── Massentest: Kauf- und Tiefentraining, verbessern, nach jedem Durchlauf prüfen (BoersenMassentest.cs) ──
     // ── Nachrichtenspeicher (BoersenNachrichten.cs) ──
     if (app.Configuration["Boerse:NachrichtenOrdner"] is { Length: > 0 } nachrichtenOrdner) Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Ordner = nachrichtenOrdner;
@@ -1813,25 +1792,14 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/ki/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, false))));
     boerse.MapPost("/ki/marathon", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/ki/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonBildAsync(n, await BoerseDaten(c))));
-    // ── Massenabfertigung: ein ganzer Index durch die Automatik (BoersenSpielReihe.cs) ──
-    // Starten kehrt sofort zurück, gerechnet wird im Hintergrund; die Oberfläche holt den Stand.
+    // Alle Indizes für die Auswahlfelder (BoersenSpielIndizes.cs)
     boerse.MapGet("/agent/reihe/indizes", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReihenIndizes(n))));
     // Krypto-Päckchen und selbst zusammengestellte Indizes (BoersenIndizes.cs)
     boerse.MapGet("/indizes/eigene", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, n => Task.FromResult<object?>(s.EigeneIndizes(n))));
     boerse.MapPost("/indizes/speichern", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => s.IndexSpeichern(n, await BoerseDaten(c))));
     boerse.MapPost("/indizes/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => s.IndexLoeschen(n, await BoerseDaten(c))));
-    boerse.MapPost("/agent/reihe/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => s.ReiheStarten(n, await BoerseDaten(c))));
-    boerse.MapGet("/agent/reihe/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReiheStand(n))));
-    boerse.MapPost("/agent/reihe/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReiheStoppen(n))));
-    boerse.MapPost("/agent/reihe/leeren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, n => Task.FromResult<object?>(s.ReiheLeeren(n))));
-    // Der gemeinsame Lerner als Fonds und sein Mitlauf auf neuen Kursen (BoersenSpielMitlauf.cs)
-    boerse.MapPost("/agent/reihe/alsfonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
-        BoerseAusfuehren(c, async n => await s.GemeinsamSpeichernAsync(n)));
+    // Mitlauf der eingefrorenen Fonds auf neuen Kursen (BoersenSpielMitlauf.cs)
     boerse.MapPost("/agent/fonds/mitlauf", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.MitlaufStartenAsync(n, (await BoerseDaten(c))["id"]?.GetValue<string>())));
     boerse.MapGet("/agent/fonds/mitlauf", (HttpContext c, string? id, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>

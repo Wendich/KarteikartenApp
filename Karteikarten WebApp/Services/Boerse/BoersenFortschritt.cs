@@ -140,7 +140,7 @@ internal static class BoersenFortschritt
         if (Staende.TryGetValue(nutzer, out var st)) (st.Fremd, st.Zuletzt) = (stand, Jetzt);
     }
 
-    /// <summary>Für das Master-Cockpit: einzelne Trainings. Marathon, Massentest und Live melden sich selbst, ihre Balken beginnen mit deren Namen.</summary>
+    /// <summary>Für das Master-Cockpit: einzelne Trainings. Massentest und Live melden sich selbst, ihre Balken beginnen mit deren Namen.</summary>
     internal static IEnumerable<CockpitZeile> Cockpit()
     {
         foreach (var schluessel in Staende.Keys)

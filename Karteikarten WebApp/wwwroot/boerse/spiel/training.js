@@ -41,29 +41,6 @@
       + 'halb so viele Gebühren. Beliebig weit zurück.'],
     ['1wk', '1 Woche', 'Einmal die Woche. Für lange Zeiträume und sehr ruhige Agenten.'],
   ];
-  /* Genau die Einstellungen, die ein einzelner Automatik-Lauf auch schickt – nach außen gegeben
-     für die Massenabfertigung (reihe.js). Absichtlich dieselbe Quelle statt einer zweiten Abschrift
-     im anderen Modul: Sonst liefe die Reihe irgendwann mit anderen Werten als der Einzellauf, und
-     man verglich Zahlen, die nicht vergleichbar sind. Das Wertpapier fehlt hier bewusst – das
-     setzt die Reihe je Durchgang selbst. */
-  window.trAutomatikEinstellungen = () => ({
-    jahre: T.jahre,
-    takt: T.takt === 'eigen' ? taktEigen() : T.takt,
-    takte: !!$('#trTakteSuchen')?.checked,
-    ...geldFelder(), ...handelFelder(),
-    ...(kann('grundstockeinzel') && $('#trGrundstock') ? { grundstock: Math.min(90, Math.max(0, parseNum($('#trGrundstock').value) || 0)) } : {}),
-    // Diese vier fehlten zuerst, und damit lief die Reihe mit ANDEREN Einstellungen als ein
-    // Einzellauf desselben Papiers – genau der Vergleich, für den sie gedacht ist.
-    rasterWeite: rasterWert(),
-  });
-
-  /* Ein Wertpapier von außen ins Formular setzen – gebraucht von der Rangliste der Reihe. */
-  window.trPapierSetzen = (symbol, name) => {
-    if (!symbol) return;
-    T.papiere = [{ symbol, name: name || symbol }];
-    waehlen();
-  };
-
   /* ───────── Der Fortschrittsbalken ─────────
      Die Rechnung ist eine einzige lange Anfrage; der Browser wartet, bis sie durch ist. Damit
      dabei nicht nur ein Spinner kreiselt, fragt der Balken nebenher beim Server nach, wo dessen
@@ -536,16 +513,7 @@
           ${kann('automatik') ? '<button type="button" class="btn ghost small" id="trReihenAuto">+ Automatik in die Warteschlange</button>' : ''}
         </div>
         <small class="hint">In der Warteschlange laufen mehrere Rechnungen nacheinander, auch dieselbe Aktie mit anderen
-          Werten.</small>
-        <div class="row2" style="margin-top:8px">
-          <label class="field"><span>Zufällige Aktien: wie viele?</span>
-            <input id="trZufallZahl" type="number" min="1" max="50" step="1" value="5"></label>
-          <label class="field"><span>Aus welcher Liste?</span>
-            <select id="trZufallListe"><option value="dax">DAX 40</option></select></label>
-        </div>
-        <div class="btns"><button type="button" class="btn ghost small" id="trZufall">🎲 Zufällige Aktien in die Warteschlange</button>${window.eigeneIndizes.knopf()}</div>
-        <small class="hint">Jede gezogene Aktie bekommt ein eigenes Training mit den Einstellungen von oben. Deine Auswahl in Feld 1
-          bleibt, wie sie ist.</small>
+          Werten. Ganze Listen und Indizes rechnet der Reiter „Massentest“.</small>
         ${kann('automatik') ? `<small class="hint"><b>Automatik</b> probiert die Stellschrauben einmal
           durch – Notbremse, Verkaufsanteil, Pause, Kauffreude und <b>Stufenzahl</b> in allen
           Kombinationen – und rechnet
@@ -564,8 +532,6 @@
     </div>
     <div id="trAnalyseErgebnis"></div>
     <div id="trErgebnis"></div>
-    <!-- Massenabfertigung über einen ganzen Index (reihe.js) -->
-    <div id="trReihe"></div>
     <!-- Der Verlauf wandert unter den Lernteil, sobald ein Ergebnis dasteht (verlaufEinordnen). Ganz unten die Warteschlange. -->
     <div id="trVerlauf"></div>
     <div id="trSchlange"></div>`;
@@ -576,9 +542,6 @@
     standLaden();
     waehlen();
     verlaufZeichnen();
-    // Die Massenabfertigung baut sich selbst auf und holt dabei den Stand einer eventuell noch
-    // laufenden Reihe – die läuft auf dem Server weiter, auch über ein Neuladen hinweg.
-    if (typeof window.reiheAufbauen === 'function' && !TIEF) window.reiheAufbauen();
     // Jede Änderung im Formular wird gemerkt. Ein eigener Lauscher auf dem ganzen Kasten statt
     // einer Zeile je Feld: So fallen später hinzukommende Felder von selbst mit hinein.
     const kasten = $('#trForm') || ziel;
@@ -674,8 +637,6 @@
     if ($('#trAuto')) $('#trAuto').onclick = automatik;
     schlangeBauen();
     $('#trReihen').onclick = () => anstellen(false);
-    zufallListen();
-    $('#trZufall').onclick = zufallAnstellen;
     if ($('#trSeedLeer')) $('#trSeedLeer').onclick = () => { $('#trSeed').value = ''; };
     if ($('#trReihenAuto')) $('#trReihenAuto').onclick = () => anstellen(true);
     if ($('#trTakteSuchen')) $('#trTakteSuchen').onchange = waehlen;
@@ -1291,57 +1252,6 @@
       },
     });
   }
-  /* ───────── Zufällige Aktien ─────────
-     Gezogen wird aus indizes.json, derselben Liste wie bei der Massenabfertigung. */
-  let indexListen = null;
-  async function indizesHolen() {
-    if (!indexListen) {
-      const r = await fetch('indizes.json', { credentials: 'same-origin' });
-      if (!r.ok) throw new Error('Die Aktienlisten sind gerade nicht erreichbar');
-      const gross = (await r.json()).indizes;
-      const dazu = await window.eigeneIndizes.holen().catch(() => ({ krypto: [], eigene: [] }));
-      // Krypto und eigene stehen zur Wahl, zählen aber nicht zu „Alle Listen zusammen“
-      indexListen = [...dazu.eigene, ...dazu.krypto].map(i => ({ ...i, extra: true })).concat(gross);
-    }
-    return indexListen;
-  }
-  async function zufallListen() {
-    const wahl = $('#trZufallListe');
-    let gemerkt = 'dax';
-    try { gemerkt = JSON.parse(localStorage.getItem(STAND_SCHLUESSEL) || '{}').felder?.trZufallListe || 'dax'; } catch { /* dann DAX */ }
-    try {
-      const alle = await indizesHolen();
-      wahl.innerHTML = '<option value="alle">Alle Listen zusammen</option>' + alle.map(i =>
-        `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
-      wahl.value = gemerkt === 'alle' || alle.some(i => i.id === gemerkt) ? gemerkt : 'dax';
-    } catch { /* bleibt beim DAX; der Knopf meldet den Fehler */ }
-  }
-  window.eigeneIndizes.beiAenderung(() => { indexListen = null; if ($('#trZufallListe')) zufallListen(); });
-  async function zufallAnstellen() {
-    const knopf = $('#trZufall'), id = $('#trZufallListe').value;
-    const zahl = Math.min(50, Math.max(1, Math.round(parseNum($('#trZufallZahl').value) || 1)));
-    $('#trZufallZahl').value = zahl;
-    knopf.disabled = true;
-    try {
-      const alle = await indizesHolen();
-      // Manche Aktie steht in mehreren Listen: je Kürzel nur einmal in den Topf.
-      const topf = [...new Map(alle.filter(i => id === 'alle' ? !i.extra : i.id === id).flatMap(i => i.werte)).entries()];
-      for (let i = topf.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [topf[i], topf[j]] = [topf[j], topf[i]]; }
-      const gezogen = topf.slice(0, zahl), vorher = T.papiere;
-      let drin = 0;
-      try {
-        // Die Anfrage liest das Formular; für jeden Eintrag steht dort kurz nur die gezogene Aktie.
-        for (const [symbol, name] of gezogen) {
-          T.papiere = [{ symbol, name: name || symbol }];
-          if (!anstellen(false, true)) break;
-          drin++;
-        }
-      } finally { T.papiere = vorher; }
-      if (drin) toast('In der Warteschlange', `${drin} zufällige Aktie${drin === 1 ? '' : 'n'}: ${gezogen.slice(0, Math.min(drin, 6)).map(x => x[1] || x[0]).join(', ')}${drin > 6 ? ` und ${drin - 6} weitere` : ''}`, 'ok');
-    } catch (e) { toast('Das hat nicht geklappt', e.message, 'err'); }
-    finally { knopf.disabled = false; }
-  }
-
   /// Für den Assistenten: je Aktie einen Eintrag, alles andere wie im Formular eingestellt. „marke“ findet die Einträge später wieder.
   window.trAnstellen = {
     bereit: () => { if (S?.koennen) aufbauen(); return !!schlange; },
@@ -1361,8 +1271,8 @@
     },
   };
 
-  /// true, wenn alles in der Schlange steht. „still“ lässt die Einzelmeldungen weg.
-  function anstellen(auto, still = false) {
+  /// true, wenn alles in der Schlange steht.
+  function anstellen(auto) {
     if (!erstes()) { toast('Bitte ein Wertpapier wählen', '', 'err'); return false; }
     const q = anfrage(auto), b = q.body;
     const takt = q.auto && b.takte ? 'Takt wird gesucht' : 'Takt ' + ((TAKTE.find(x => x[0] === b.takt) || [])[1] || taktName(b.takt));
@@ -1378,7 +1288,7 @@
         ...(auto ? [] : [`Notbremse ${nf(0, 1).format(b.verlust)} %`]),
         ...(b.runden ? [`${nf(0).format(b.runden)} Runden`] : []),
         ...(b.grundstock > 0 ? [`Grundstock ${nf(0, 1).format(b.grundstock)} %`] : []),
-        ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }, still) === false) return false;
+        ...(kann('seeds') ? [`Seed ${seed}`] : [])].join(' · ') }) === false) return false;
     }
     return true;
   }

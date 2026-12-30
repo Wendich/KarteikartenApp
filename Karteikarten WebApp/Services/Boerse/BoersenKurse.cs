@@ -405,7 +405,7 @@ public static partial class BoersenKurse
         var schluessel = $"{sym}|{intervall}|{(long)von}|{(long)bis}";
         var jetzt = Jetzt();
         if (VerlaufCache.TryGetValue(schluessel, out var c) && jetzt - c.Ts < ttl) return (c.Kerzen, c.Meta);
-        // Der Marathon legt die Kurse ab: Derselbe Zeitraum wird dann nur einmal am Tag geholt.
+        // Massentest und Live legen die Kurse ab: Derselbe Zeitraum wird dann nur einmal am Tag geholt.
         var ablage = Ablage is { } o ? Path.Combine(o, string.Concat(schluessel.Select(z => char.IsLetterOrDigit(z) || z is '.' or '-' ? z : '_')) + ".json") : null;
         JsonElement d;
         if (ablage is not null && File.Exists(ablage)) d = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllBytesAsync(ablage));
@@ -435,7 +435,7 @@ public static partial class BoersenKurse
         return (kerzen, meta);
     }
 
-    /// <summary>Ordner für geholte Kurse; nur im Rechenprogramm des Marathons gesetzt.</summary>
+    /// <summary>Ordner für geholte Kurse; nur im Rechenprogramm von Massentest und Live gesetzt.</summary>
     internal static string? Ablage;
 
     private static readonly ConcurrentDictionary<string, (double Ts, List<Kerze> Kerzen, BoersenMeta Meta)> VerlaufCache = new();

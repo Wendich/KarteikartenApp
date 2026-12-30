@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Karteikarten_WebApp.Services.Boerse;
 
-// Den gemeinsamen Lerner als Fonds aufheben und auf neuen Kursen mitlaufen lassen.
+// Einen eingefrorenen gemeinsamen Lerner auf neuen Kursen mitlaufen lassen. Neue solche Fonds gibt es seit dem 30.12.2026 nicht mehr,
+// sie entstanden in der entfernten Index-Reihe. Die schon gespeicherten laufen hier weiter mit.
 //
 // ───── Warum hier keine Agenten entstehen ─────
 // Ein Index hat 40 Papiere, das Spiel erlaubt 100 Agenten, und der Motor prüft jeden alle
@@ -27,72 +28,7 @@ public sealed partial class BoersenSpiel
 
     private static readonly ConcurrentDictionary<string, MitlaufStand> Mitlaeufe = new();
 
-    /// <summary>Der fertige, noch nicht gespeicherte Fonds zu einem Ergebnis des gemeinsamen Lerners.</summary>
-    private static BoersenFonds GemeinsamAlsFonds(ReihenStand stand, BoersenGemeinsamLerner.Ergebnis r,
-        List<BoersenGemeinsamLerner.Papier> papiere, List<string> namen, BoersenTakt.Info takt,
-        double start, string waehrung, double von, double endeAb, double bis)
-    {
-        var ertrag = r.Laeufe.Average(l => l.Ertrag);
-        var halten = r.Laeufe.Average(l => l.Halten);
-        return new BoersenFonds
-        {
-            Art = "gemeinsam", Takt = takt.Schluessel, TaktName = takt.Name, Waehrung = waehrung,
-            Von = von, Bis = bis, Start = start, Einsatz = start, Stufen = 1, VerkaufAnteil = 100,
-            MindestHalten = r.Gewaehlt.MindestHalten,
-            TakteLernen = papiere.Max(p => p.EndeAb - p.Von),
-            TaktePruefen = papiere.Max(p => p.Kerzen.Count - p.EndeAb),
-            Papiere = papiere.Select((p, i) => new BoersenFondsPapier
-            {
-                Symbol = p.Symbol, Name = namen[i], Einstellung = "gemeinsamer Lerner",
-                Grenzen = GrenzenSchreiben(r.Grenzen[i]),
-            }).ToList(),
-            Pruefung = new BoersenFondsZahlen
-            {
-                Ertrag = Math.Round(ertrag, 2), HaltenErtrag = Math.Round(halten, 2),
-                Endwert = Math.Round(start * (1 + ertrag / 100), 2), Halten = Math.Round(start * (1 + halten / 100), 2),
-                Rueckschlag = Math.Round(r.Laeufe.Average(l => l.Rueckschlag), 1),
-                // Er kauft und verkauft immer abwechselnd, angefangen mit einem Kauf.
-                Kaeufe = r.Laeufe.Sum(l => (l.Handel + 1) / 2), Verkaeufe = r.Laeufe.Sum(l => l.Handel / 2),
-            },
-            Gemeinsam = new BoersenFondsGemeinsam
-            {
-                Index = stand.IndexName, PWert = Math.Round(r.PWert, 4), PruefAb = endeAb, Weitblick = r.Gewaehlt.Weitblick,
-                Q = [.. r.Tabelle.Q.Cast<double>()], Besuche = [.. r.Tabelle.Besuche],
-            },
-        };
-    }
-
-    private static double[] GrenzenSchreiben(BoersenGrenzen g) =>
-        [g.Trend1, g.Trend2, g.Vola1, g.Vola2, g.Gewinn, g.Weite, g.Schwankung, g.Fest ? 1 : 0];
-
     private static BoersenGrenzen GrenzenLesen(double[] g) => new(g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7] > 0);
-
-    /// <summary>Das letzte Ergebnis des gemeinsamen Lerners als Fonds speichern. Ab hier läuft er mit.</summary>
-    public async Task<object> GemeinsamSpeichernAsync(string nutzer)
-    {
-        var (e, s) = await SpielAsync(nutzer);
-        if (!Reihen.TryGetValue(nutzer, out var stand) || stand.AlsFonds is not { } fonds)
-            throw new BoersenFehler("Es liegt kein Ergebnis des gemeinsamen Lerners mehr vor. Rechne den Index noch einmal.");
-        if (fonds.Papiere.Count > MaxGemeinsamPapiere)
-            throw new BoersenFehler($"Als Fonds gehen höchstens {MaxGemeinsamPapiere} Wertpapiere");
-        // Zusammengesetzte Takte („4 Stunden“) werden vom Ende her gebündelt: Mit jeder neuen Kerze
-        // sähe die Vergangenheit anders aus. Und 5- und 15-Minuten-Kurse reichen keine 90 Tage zurück.
-        if (fonds.Takt is not ("60m" or "1d"))
-            throw new BoersenFehler("Mitlaufen kann der Fonds nur im Takt „1 Stunde“ oder „1 Tag“");
-
-        (string, long) auftrag;
-        lock (e)
-        {
-            if (stand.FondsName is { } da) throw new BoersenFehler($"Dieses Ergebnis ist schon gespeichert ({da})");
-            fonds.Gemeinsam!.Eingefroren = BoersenKurse.Jetzt();
-            fonds.Gemeinsam.PruefBis = fonds.Gemeinsam.Eingefroren + MitlaufTage * 86400.0;
-            FondsAblegen(e, s, fonds);
-            stand.FondsName = fonds.Name;
-            auftrag = Vormerken(e);
-        }
-        await SchreibenAsync(nutzer, e, auftrag);
-        return new { id = fonds.Id, name = fonds.Name };
-    }
 
     /// <summary>Nachrechnen, was der eingefrorene Lerner seit dem Speichern getan hätte. Läuft im Hintergrund.</summary>
     public async Task<object> MitlaufStartenAsync(string nutzer, string? id)

@@ -67,7 +67,7 @@
       ${wahl.liste === EIGENE ? `<div class="mt-werte">${wahl.werte.map(([s, name]) => `<span class="mt-wert">${esc(name || s)} <button type="button" data-mt-weg="${esc(s)}" aria-label="${esc(name || s)} entfernen">×</button></span>`).join('') || '<span class="muted">Noch keine Aktie gewählt. Suche oben eine oder nimm links einen Index.</span>'}</div>` : ''}
       <div class="btns" style="justify-content:center">${window.eigeneIndizes.knopf()}</div>
       <p class="muted mt-text">${n ? `${nf(0).format(n)} ${n === 1 ? 'Aktie' : 'Aktien'}: ` : ''}Erst Kauf- und Tiefentraining, dann wird jede Aktie weiter verbessert. Nach jedem Durchlauf folgt eine Prüfung: ${esc(pruefName(wahl))}${wahl.vier === '1' ? ', dazu die letzten 4 Monate im Takt 4 Stunden' : ''}.
-        Zum Schluss kommt die zweite Prüfung über die letzten 2 Monate, alles andere endet davor. Diese Tage kennt das Verbessern nicht. Läuft Live oder ein Marathon, teilen sie sich die Leistung zu gleichen Teilen.${wahl.tage * wahl.teile <= 91 && wahl.vier !== '1' ? ' <b>Das ist kurz</b>, da entscheidet oft der Zufall.' : ''}${n > 100 ? ' Bei so vielen Aktien dauert schon der erste Durchlauf lange.' : ''}</p>`;
+        Zum Schluss kommt die zweite Prüfung über die letzten 2 Monate, alles andere endet davor. Diese Tage kennt das Verbessern nicht. Läuft Live, teilen sie sich die Leistung zu gleichen Teilen.${wahl.tage * wahl.teile <= 91 && wahl.vier !== '1' ? ' <b>Das ist kurz</b>, da entscheidet oft der Zufall.' : ''}${n > 100 ? ' Bei so vielen Aktien dauert schon der erste Durchlauf lange.' : ''}</p>`;
   }
   function suchen(q) {
     clearTimeout(suchUhr);
