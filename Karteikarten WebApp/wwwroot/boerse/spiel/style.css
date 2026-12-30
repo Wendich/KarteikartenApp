@@ -810,6 +810,10 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ks-haerte-zahlen > div { display: grid; gap: 4px; align-content: start; }
 .ks-haerte-zahlen > div > b { font-size: 24px; font-variant-numeric: tabular-nums; }
 .ks-knoepfe { justify-content: flex-start; margin: 0 0 14px; }
+.kf-liste { display: grid; gap: 8px; margin: 0 0 14px; }
+.kf-aktie { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.kf-aktie input { width: auto; margin-top: 3px; flex: none; }
+.kf-aktie small { display: block; line-height: 1.4; }
 .ks-bekannt td { vertical-align: top; min-width: 150px; }
 .ks-bekannt td:first-child { white-space: normal; }
 .ks-bekannt .ks-saetze { gap: 2px; font-size: 13px; }

@@ -259,7 +259,7 @@ public sealed partial class BoersenSpiel
             if (Text(d, "name") is { Length: > 0 } nm) f.Name = Kurz(nm, 60) ?? f.Name;
             if (d.ContainsKey("notiz")) f.Notiz = Kurz(Text(d, "notiz"), 400);
             // Zusammengestellt: Jedes Papier hat seine eigenen Regeln, ein gemeinsamer Wert würde sie alle überschreiben.
-            if (f.Papiere.Any(p => p.Regeln is not null || p.Saetze.Count > 0))
+            if (f.Papiere.Any(p => p.Regeln is not null || p.Saetze.Count > 0 || p.Paket is not null))
             {
                 auftrag = Vormerken(e);
                 antwort = new { ok = true, id = f.Id, name = f.Name, laeuft, agenten = agenten.Count, hinweis = "Name und Notiz geändert. Die Regeln gehören hier den einzelnen Papieren." };
@@ -394,6 +394,8 @@ public sealed partial class BoersenSpiel
             throw new BoersenFehler($"{vorlage.Name} läuft auf neuen Kursen mit und lässt sich nicht kaufen");
         if (vorlage.Laeuft) throw new BoersenFehler($"{vorlage.Name} läuft schon. Halte ihn erst an.");
         if (vorlage.Papiere.Count == 0) throw new BoersenFehler("Dieser Fonds hat keine Wertpapiere");
+        // Aus „Kaufsätze Bruteforce“: andere Agenten, kein Raster, keine Stufen, keine Kaufspanne (BoersenSpielPaket.cs)
+        if (vorlage.Papiere.All(p => p.Paket is not null)) return await PaketFondsKaufenAsync(nutzer, e, s, vorlage, Pflicht(d["betrag"], "Betrag"), modus);
 
         // ── Die Kaufspanne ──
         // Eingegeben wird sie in Prozent, nicht als Kurs: Ein Fonds hat bis zu sechs Wertpapiere

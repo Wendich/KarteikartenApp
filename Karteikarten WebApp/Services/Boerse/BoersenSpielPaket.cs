@@ -48,39 +48,137 @@ public sealed partial class BoersenSpiel
     {
         var (e, s) = await SpielAsync(nutzer);
         var sym = BoersenKurse.SymbolPruefen(Text(d, "symbol"));
-        SuchPaket? paket;
-        try { paket = d["paket"].Deserialize<SuchPaket>(Json); }
-        catch (JsonException) { paket = null; }
-        if (paket is null || !SuchProfil.Gueltig(paket)) throw new BoersenFehler("Diese Sätze kennt die Suche nicht. Lade die Seite neu und versuch es noch einmal.");
+        var paket = PaketLesen(d["paket"]);
         var topf = Math.Round(Pflicht(d["topf"], "Geld für den Agenten"), 2);
-        if (topf is < 100 or > 1e9) throw new BoersenFehler("Der Agent braucht mindestens 100");
+        if (topf is < PaketTopfAb or > 1e9) throw new BoersenFehler($"Der Agent braucht mindestens {PaketTopfAb}");
         var modus = Text(d, "modus") == "auto" ? "auto" : "ask";
-        var meta = await BoersenKurse.MetaAsync(sym);
-        var q = await BoersenKurse.KursAsync(sym, s.Settings.Currency);
-        if (q.PriceBase is not double kurs || kurs <= 0) throw new BoersenFehler("Für dieses Wertpapier gibt es gerade keinen Kurs. Versuch es später noch einmal.");
+        var k = await PaketKursAsync(sym, s.Settings.Currency);
 
         (string, long) auftrag;
         BoersenAgent a;
         lock (e)
         {
             if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
-            if (s.Agents.Count >= MaxAgenten) throw new BoersenFehler($"Höchstens {MaxAgenten} Agenten");
-            var frei = s.Cash - ReserviertesGeld(s);
-            if (topf > frei + 0.005) throw new BoersenFehler($"So viel Geld ist nicht frei: verfügbar sind {Fmt(frei)} {s.Settings.Currency}");
-            var jeKauf = Math.Round(topf * paket.Teil, 2);
-            if (jeKauf <= 10 * Gebuehr(s, jeKauf)) throw new BoersenFehler($"Je Kauf wären das nur {Fmt(jeKauf)} {s.Settings.Currency}, bei {Fmt(Gebuehr(s, jeKauf))} Gebühr lohnt sich das nicht. Gib ihm mehr Geld.");
-            var jetzt = BoersenKurse.Jetzt();
-            a = new BoersenAgent
-            {
-                Id = NeueId(), Symbol = sym, Name = meta.Name ?? sym, Currency = q.Currency, Created = jetzt, RefPrice = kurs, RefAt = jetzt, Art = "paket", Mode = modus, Active = true,
-                Topf = topf, Amount = jeKauf, MaxSteps = Math.Clamp((int)Math.Ceiling(1 / paket.Teil), 1, 10), Paket = paket,
-                PaketText = new(SuchMarkt.Regel(paket.KaufAb, paket.Kauf.Length), [.. paket.Kauf.Select(SuchMarkt.Text)], SuchMarkt.Regel(paket.VerkaufAb, paket.Verkauf.Length), [.. paket.Verkauf.Select(SuchMarkt.Text)], SuchMarkt.Betrag(paket)),
-            };
-            AgentNotiz(a, "info", $"Aus „Kaufsätze Bruteforce“ angelegt mit {Fmt(topf)} {s.Settings.Currency}, {Fmt(jeKauf)} je Kauf" + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
+            PaketGeldPruefen(s, 1, topf);
+            a = PaketAgentBauen(s, sym, k, paket, topf, modus, "Aus „Kaufsätze Bruteforce“ angelegt");
             s.Agents.Add(a);
             auftrag = Vormerken(e);
         }
         await SchreibenAsync(nutzer, e, auftrag);
         return new { id = a.Id, name = a.Name, jeKauf = a.Amount };
+    }
+
+    private const int PaketTopfAb = 100;
+
+    private static SuchPaket PaketLesen(JsonNode? n)
+    {
+        SuchPaket? paket;
+        try { paket = n.Deserialize<SuchPaket>(Json); }
+        catch (JsonException) { paket = null; }
+        return paket is not null && SuchProfil.Gueltig(paket) ? paket : throw new BoersenFehler("Diese Sätze kennt die Suche nicht. Lade die Seite neu und versuch es noch einmal.");
+    }
+
+    private static PaketWorte PaketInWorten(SuchPaket p) =>
+        new(SuchMarkt.Regel(p.KaufAb, p.Kauf.Length), [.. p.Kauf.Select(SuchMarkt.Text)], SuchMarkt.Regel(p.VerkaufAb, p.Verkauf.Length), [.. p.Verkauf.Select(SuchMarkt.Text)], SuchMarkt.Betrag(p));
+
+    private static async Task<(string Name, string? Waehrung, double Kurs)> PaketKursAsync(string sym, string waehrung)
+    {
+        var meta = await BoersenKurse.MetaAsync(sym);
+        var q = await BoersenKurse.KursAsync(sym, waehrung);
+        return q.PriceBase is double kurs && kurs > 0 ? (meta.Name ?? sym, q.Currency, kurs) : throw new BoersenFehler($"Für {meta.Name ?? sym} gibt es gerade keinen Kurs. Versuch es später noch einmal.");
+    }
+
+    /// <summary>Platz und freies Geld für so viele neue Agenten. Aufruf unter lock(e).</summary>
+    private static void PaketGeldPruefen(BoersenStand s, int neue, double geld)
+    {
+        if (s.Agents.Count + neue > MaxAgenten) throw new BoersenFehler($"Höchstens {MaxAgenten} Agenten");
+        var frei = s.Cash - ReserviertesGeld(s);
+        if (geld > frei + 0.005) throw new BoersenFehler($"So viel Geld ist nicht frei: verfügbar sind {Fmt(frei)} {s.Settings.Currency}");
+    }
+
+    /// <summary>Baut den Agenten, legt ihn aber noch nicht in den Spielstand.</summary>
+    private static BoersenAgent PaketAgentBauen(BoersenStand s, string sym, (string Name, string? Waehrung, double Kurs) k, SuchPaket paket, double topf, string modus, string woher)
+    {
+        var jeKauf = Math.Round(topf * paket.Teil, 2);
+        if (jeKauf <= 10 * Gebuehr(s, jeKauf)) throw new BoersenFehler($"{k.Name}: Je Kauf wären das nur {Fmt(jeKauf)} {s.Settings.Currency}, bei {Fmt(Gebuehr(s, jeKauf))} Gebühr lohnt sich das nicht. Gib mehr Geld.");
+        var jetzt = BoersenKurse.Jetzt();
+        var a = new BoersenAgent
+        {
+            Id = NeueId(), Symbol = sym, Name = k.Name, Currency = k.Waehrung ?? s.Settings.Currency, Created = jetzt, RefPrice = k.Kurs, RefAt = jetzt, Art = "paket", Mode = modus, Active = true,
+            Topf = topf, Amount = jeKauf, MaxSteps = Math.Clamp((int)Math.Ceiling(1 / paket.Teil), 1, 10), Paket = paket, PaketText = PaketInWorten(paket),
+        };
+        AgentNotiz(a, "info", $"{woher} mit {Fmt(topf)} {s.Settings.Currency}, {Fmt(jeKauf)} je Kauf" + (modus == "auto" ? " – handelt selbst" : " – macht nur Vorschläge"));
+        return a;
+    }
+
+    /* ───────── Als Fonds: je Aktie ein Agent, zusammen anzuhalten ───────── */
+
+    /// <summary>Legt aus den gefundenen Satzpaaren einen Fonds an und startet im selben Schritt je Aktie einen Agenten. Alles oder nichts.</summary>
+    /// <param name="d">papiere (symbol, name, profil, paket, lernen und pruefen mit ertrag, fair, kaeufe, verkaeufe), von, bis, betrag, modus</param>
+    public async Task<object> PaketFondsAsync(string nutzer, JsonObject d)
+    {
+        var (e, s) = await SpielAsync(nutzer);
+        var roh = (d["papiere"] as JsonArray ?? []).OfType<JsonObject>().DistinctBy(x => Text(x, "symbol")).ToList();
+        if (roh.Count is 0 or > BoersenKaufsuche.HoechstensAuswahl) throw new BoersenFehler($"Ein Fonds braucht 1 bis {BoersenKaufsuche.HoechstensAuswahl} Aktien");
+        var betrag = Pflicht(d["betrag"], "Geld für den Fonds");
+        var papiere = roh.Select(x =>
+        {
+            var paket = PaketLesen(x["paket"]);
+            return new BoersenFondsPapier
+            {
+                Symbol = BoersenKurse.SymbolPruefen(Text(x, "symbol")), Name = Kurz(Text(x, "name"), 80) ?? "", Einstellung = Kurz(Text(x, "profil"), 80) ?? "",
+                Paket = paket, PaketText = PaketInWorten(paket),
+            };
+        }).ToList();
+        // Verglichen wird wie in der Suche mit „gleich viel Geld gehalten“ (fair), sonst stünden dort und im Fonds verschiedene Abstände.
+        BoersenFondsZahlen Schnitt(string teil)
+        {
+            var z = roh.Select(x => x[teil] as JsonObject ?? []).ToList();
+            var (ertrag, fair) = (z.Average(x => Begrenzt(x["ertrag"], -1e6, 1e6)), z.Average(x => Begrenzt(x["fair"], -1e6, 1e6)));
+            return new()
+            {
+                Ertrag = Math.Round(ertrag, 4), HaltenErtrag = Math.Round(ertrag - fair, 4), Endwert = Math.Round(betrag * (1 + ertrag / 100), 2), Halten = Math.Round(betrag * (1 + (ertrag - fair) / 100), 2),
+                Kaeufe = z.Sum(x => Ganz(x["kaeufe"], 0, 100_000)), Verkaeufe = z.Sum(x => Ganz(x["verkaeufe"], 0, 100_000)),
+            };
+        }
+        var fonds = new BoersenFonds
+        {
+            Art = papiere.Count > 1 ? "korb" : "einzel", Takt = "4h", TaktName = "4 Stunden", Von = Begrenzt(d["von"], 0, 4e9), Bis = Begrenzt(d["bis"], 0, 4e9), Waehrung = s.Settings.Currency,
+            Start = Math.Round(betrag, 2), Einsatz = Math.Round(betrag / papiere.Count, 2), Stufen = 1, VerkaufAnteil = 100, Papiere = papiere, Lern = Schnitt("lernen"), Pruefung = Schnitt("pruefen"),
+        };
+        return await PaketFondsStartenAsync(nutzer, e, s, fonds, betrag, Text(d, "modus") == "auto" ? "auto" : "ask", neu: true);
+    }
+
+    /// <summary>Einen angehaltenen Fonds dieser Art wieder kaufen.</summary>
+    private Task<object> PaketFondsKaufenAsync(string nutzer, Eintrag e, BoersenStand s, BoersenFonds fonds, double betrag, string modus) => PaketFondsStartenAsync(nutzer, e, s, fonds, betrag, modus, neu: false);
+
+    private async Task<object> PaketFondsStartenAsync(string nutzer, Eintrag e, BoersenStand s, BoersenFonds fonds, double betrag, string modus, bool neu)
+    {
+        var n = fonds.Papiere.Count;
+        var topf = Math.Floor(betrag / n * 100 + 1e-6) / 100;
+        if (topf is < PaketTopfAb or > 1e9) throw new BoersenFehler($"Jede Aktie braucht mindestens {PaketTopfAb} {s.Settings.Currency}, für {n} also {Fmt((double)n * PaketTopfAb, 0)}");
+        var kurse = new List<(string Name, string? Waehrung, double Kurs)>();
+        foreach (var p in fonds.Papiere) kurse.Add(await PaketKursAsync(p.Symbol, s.Settings.Currency));
+
+        (string, long) auftrag;
+        lock (e)
+        {
+            if (e.Stand != s) throw new BoersenFehler("Spiel wurde inzwischen neu gestartet");
+            if (!neu && !s.Fonds.Contains(fonds)) throw new BoersenFehler("Fonds nicht gefunden");
+            if (fonds.Laeuft) throw new BoersenFehler($"{fonds.Name} läuft schon");
+            PaketGeldPruefen(s, n, topf * n);
+            // Erst alle bauen: Scheitert einer, ist noch nichts angelegt.
+            var agenten = fonds.Papiere.Select((p, i) => PaketAgentBauen(s, p.Symbol, kurse[i], p.Paket!, topf, modus, "Für einen Fonds aus „Kaufsätze Bruteforce“ angelegt")).ToList();
+            if (neu) FondsAblegen(e, s, fonds);
+            foreach (var a in agenten) (a.FondsId, a.Name) = (fonds.Id, $"{fonds.Name}: {a.Name}");
+            s.Agents.AddRange(agenten);
+            fonds.AgentIds.Clear();
+            fonds.AgentIds.AddRange(agenten.Select(a => a.Id));
+            (fonds.Laeuft, fonds.Gestartet, fonds.EinsatzLive, fonds.Modus) = (true, BoersenKurse.Jetzt(), Math.Round(topf * n, 2), modus);
+            fonds.Angelegt++;
+            auftrag = Vormerken(e);
+        }
+        await SchreibenAsync(nutzer, e, auftrag);
+        return new { id = fonds.Id, name = fonds.Name, agenten = n, jeAktie = topf, modus };
     }
 }

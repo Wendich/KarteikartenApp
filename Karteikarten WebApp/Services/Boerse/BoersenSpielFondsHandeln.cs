@@ -38,6 +38,8 @@ public sealed partial class BoersenSpiel
     private static BoersenFonds FondsZumHandeln(BoersenStand s, string? id)
     {
         var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
+        if (f.Papiere.Any(p => p.Paket is not null))
+            throw new BoersenFehler($"{f.Name} handelt nach den Sätzen aus „Kaufsätze Bruteforce“. Für andere Sätze leg dort einen neuen Fonds an.");
         return f.Gemeinsam is null ? f : throw new BoersenFehler($"{f.Name} ist eingefroren. Geändert wäre sein Mitlauf kein ehrlicher Test mehr.");
     }
 

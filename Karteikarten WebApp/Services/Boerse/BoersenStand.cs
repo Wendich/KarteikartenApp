@@ -637,6 +637,10 @@ public sealed class BoersenFondsPapier
     public string KaufSatz { get; set; } = "";
     /// <summary>Fester Handelsplan aus „Auf Zeitspanne prüfen“ statt eines Lerners; leer = Lerner. Beim Kauf wird daraus ein Agent mit genau diesen Sätzen.</summary>
     public List<string> Saetze { get; set; } = [];
+    /// <summary>Nur im Fonds aus „Kaufsätze Bruteforce“: das gefundene Satzpaar. Beim Kauf wird daraus ein Agent der Art „paket“ (BoersenSpielPaket.cs).</summary>
+    public SuchPaket? Paket { get; set; }
+    /// <summary>Dasselbe in Worten, für die Anzeige.</summary>
+    public PaketWorte? PaketText { get; set; }
     /// <summary>true: im Tiefentraining entstanden, also mit 200 Kursbildern gelernt.</summary>
     public bool Fein { get; set; }
     /// <summary>true: mischt das gemeinsame Wissen aus vielen Aktien dazu (BoersenGrundwissen).</summary>

@@ -55,6 +55,7 @@ public static class BoersenKnoepfe
         In beiden Zeiten mindestens {Kaufsätze} | Die große Zahl: der kleinere Vorsprung gegen Halten aus den 10 Jahren und den letzten zwei Monaten. Genau danach wird gesucht, sie fällt nur mit neuen Kursen. Kein Beweis für später: Im Härtetest waren solche Kaufsätze in den zwei Monaten danach nicht besser als Halten.
         Zurücksetzen {Kaufsätze} | Löscht probierte Satzpaare und gefundene Sätze, für eine Aktie oder alle. Auswahl, angelegte Agenten und Depot bleiben.
         Als Agent anlegen, Als Agent {Kaufsätze} | Macht aus den gezeigten Sätzen einen Agenten mit eigenem Geld, der genau danach handelt, alle vier Stunden. Er steht unter „Eigene Fonds“ bei den Agenten.
+        Als Fonds anlegen {Kaufsätze} | Macht aus den gefundenen Sätzen der verglichenen Aktien einen eigenen Fonds und startet gleich je Aktie einen Agenten. Aktien per Haken abwählbar, das Geld wird gleich verteilt. Der Fonds steht unter „Eigene Fonds“ und lässt sich dort mit einem Klick anhalten.
         Bekannte Handelsregeln {Kaufsätze} | Zwölf Regeln aus Büchern (Connors, Turtles, Goldenes Kreuz, Bollinger, RSI, MACD, O’Neil, Jahrestrend, Stochastik, Weinstein, Rückkehr über den Schnitt, Monatswechsel), unverändert an der Aktie gerechnet.
         Aktie dazunehmen {Kaufsätze} | Sucht eine Aktie und nimmt sie in den Vergleich, höchstens sechs. Was für andere Aktien gefunden wurde, bleibt gespeichert.
         Deine Aktien {Kaufsätze} | Knöpfe mit deinen Werten: Klick nimmt eine Aktie in den Vergleich oder wieder heraus.

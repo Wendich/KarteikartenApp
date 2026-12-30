@@ -113,7 +113,8 @@
         <b>Kauftraining</b> herausgekommen ist – aufgehoben, durchnummeriert und vergleichbar. Er hält fest,
         welche Wertpapiere zusammen trainiert wurden, welche Einstellung jeder Lerner bekam, nach welcher Regel
         umgeschichtet wurde und was im Prüfteil dabei herauskam. An einer Börse gibt es ihn nicht – du hast ihn
-        selbst zusammengestellt.</p>
+        selbst zusammengestellt. Auch aus <b>Kaufsätze Bruteforce</b> lassen sich Fonds anlegen, dort laufen die
+        Agenten gleich mit.</p>
       <p class="muted" style="margin:0"><b>Ein Fonds handelt nicht.</b> Er besitzt nichts und kauft nichts – er
         ist eine Aufzeichnung. Mit „Agenten anlegen“ wird daraus Wirklichkeit: ein Agent je Wertpapier, und auch
         der macht erst einmal nur Vorschläge.</p>
@@ -174,10 +175,10 @@
       <div class="panel-head"><h2>${esc(f.name)}</h2>
         <span class="muted">${papiere.length === 1 ? 'Ein Wertpapier'
           : 'Korb aus ' + papiere.length + ' Wertpapieren'} · Takt ${esc(f.taktName || f.takt)}
-          · aus dem Kauftraining, nicht von einer Börse</span></div>
+          · aus ${ausPaketen(f) ? '„Kaufsätze Bruteforce“' : 'dem Kauftraining'}, nicht von einer Börse</span></div>
       <p class="muted" style="margin:0 0 10px">${papiere.map(q => esc(q.name || q.symbol)).join(', ')}${
         f.pruefung ? ` · im Prüfteil <b class="${klasse(f.pruefung.ertrag)}">${proz(f.pruefung.ertrag)}</b>
-          gegenüber <b>${proz(f.pruefung.haltenErtrag)}</b> fürs bloße Halten` : ''}</p>
+          gegenüber <b>${proz(f.pruefung.haltenErtrag)}</b> fürs bloße Halten${ausPaketen(f) ? ' mit gleich viel Geld' : ''}` : ''}</p>
       ${kaufBlock(f, papiere, imMarkt)}
       <div class="btns" style="margin-top:12px">
         <button class="btn ghost" data-fo-ansehen="${esc(f.id)}">Alles zu diesem Fonds ansehen</button>
@@ -212,13 +213,14 @@
           <td class="r ${klasse(x.pruefung.haltenErtrag)}">${proz(x.pruefung.haltenErtrag)}</td>
           <td class="r ${klasse(x.pruefung.ertrag - x.pruefung.haltenErtrag)}">
             ${proz(x.pruefung.ertrag - x.pruefung.haltenErtrag)}</td>
-          <td class="r">${p1(x.pruefung.rueckschlag)} %</td>
+          <td class="r">${ausPaketen(x) ? '–' : `${p1(x.pruefung.rueckschlag)} %`}</td>
           <td class="r"><button class="btn ghost small" data-fo-weg="${esc(x.id)}"
             title="Diesen Fonds löschen">✕</button></td></tr>`).join('')}
       </table></div>
       <small class="hint">Sortiert nach dem <b>Unterschied zum Halten</b>, nicht nach dem Ertrag: Ein Fonds, der
         20 Prozent macht, während seine Papiere von allein 30 Prozent gestiegen sind, hat nichts geleistet.
-        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.</small>
+        Verglichen werden hier Fonds aus verschiedenen Zeiträumen und Takten – schau also auf beides.
+        Bei Fonds aus „Kaufsätze Bruteforce“ heißt „nur halten“: mit gleich viel Geld gehalten. Einen Rückschlag misst die Suche dort nicht.</small>
     </div>`;
   }
 
@@ -393,6 +395,13 @@
       : '';
     const geld = S?.available ?? S?.cash ?? 0;
     const vorschlag = Math.min(Math.round(imMarkt), Math.floor(geld));
+    if (ausPaketen(f)) return `<div class="probe-kopf" style="margin-top:14px"><b>Diesen Fonds wieder starten</b> – je Aktie wird ein neuer Agent mit den Sätzen aus der Tabelle angelegt.
+      ${belegtHinweis}
+      <div class="row2" style="margin-top:10px">
+        <label class="field"><span>Wie viel Geld soll der Fonds bekommen?</span><div class="input-row"><input id="foBetrag-${esc(f.id)}" type="text" inputmode="decimal" value="${inNum(vorschlag)}"><span class="unit">${esc(cs(f.waehrung))}</span></div>
+          <small class="hint">Wird gleich auf ${papiere.length === 1 ? 'eine Aktie' : `${papiere.length} Aktien`} verteilt. Verfügbar sind ${money(geld, f.waehrung)}.</small></label>
+        <label class="field"><span>Dürfen die Agenten selbst handeln?</span><select id="foModus-${esc(f.id)}"><option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option><option value="auto"${f.modus === 'auto' ? ' selected' : ''}>Selbst handeln – ohne Rückfrage</option></select></label></div>
+      <div class="btns" style="margin-top:10px"><button class="btn" data-fo-kaufen="${esc(f.id)}">Fonds starten</button></div></div>`;
     return `<div class="probe-kopf" style="margin-top:14px">
       <b>Diesen Fonds kaufen</b> – für jedes seiner ${papiere.length} Wertpapiere wird ein Agent mit
       ${papiere.some(q => q.eigen) ? 'den Regeln aus der Tabelle oben angelegt, bei geänderten Aktien also mit deinen.' : festerPlan(f) ? 'genau seinem gefundenen Handelsplan angelegt. Jede Aktie handelt für sich mit ihrem Anteil am Geld, umgeschichtet wird nicht.' : `genau der antrainierten Einstellung angelegt: Lernfenster, Durchgänge, Notbremse, Verkaufsanteil
@@ -466,7 +475,7 @@
     try {
       const r = await api.post('/api/agent/fonds/kaufen', { id, betrag, modus, kaufAbProz, kaufBisProz });
       await refresh();
-      toast(`${f.name} läuft`, `${r.agenten} Agenten, ${money(r.jeStufe, f.waehrung)} je Stufe`, 'ok');
+      toast(`${f.name} läuft`, r.jeAktie ? `${r.agenten} Agenten, ${money(r.jeAktie, f.waehrung)} je Aktie` : `${r.agenten} Agenten, ${money(r.jeStufe, f.waehrung)} je Stufe`, 'ok');
       aufbauen();
       // Steht derselbe Bogen gerade unter „Handeln“, zeigte er sonst weiter das Kaufformular für
       // einen Fonds, der schon läuft – der nächste Klick liefe in einen Fehler vom Server.
@@ -495,7 +504,9 @@
   }
 
   /// Aus mehreren Ergebnissen zusammengestellt: Jedes Papier hat eigene Regeln (q.regeln)
-  const gemischt = f => (f.papiere || []).some(q => q.regeln || q.saetze?.length);
+  const gemischt = f => (f.papiere || []).some(q => q.regeln || q.saetze?.length || q.paket);
+  /// Aus „Kaufsätze Bruteforce“ (kaufsuche.js → fondsAnlegen): je Aktie ein gefundenes Satzpaar, kein Lerner, keine Stufen
+  const ausPaketen = f => (f.papiere || []).length > 0 && f.papiere.every(q => q.paket);
   /// Feste Handelspläne aus „Auf Zeitspanne prüfen“ statt eines Lerners
   const festerPlan = f => (f.papiere || []).length > 0 && f.papiere.every(q => q.saetze?.length);
   const regelText = q => (q.regeln ? `<br><span class="muted">Takt ${esc(q.regeln.taktName)}, ${q.regeln.stufen} Stufen, ${q.regeln.verlust ? `Notbremse ${p1(q.regeln.verlust)} %` : 'keine Notbremse'}${q.regeln.verkaufAnteil < 100 ? `, Verkauf je ${p1(q.regeln.verkaufAnteil)} %` : ''}${q.regeln.pruefung ? `, Prüfteil ${proz(q.regeln.pruefung.ertrag)} (Halten ${proz(q.regeln.pruefung.haltenErtrag)})` : ''}</span>` : '');
@@ -503,8 +514,27 @@
   const eigenText = q => (q.eigen ? `<br><b>Von dir geändert:</b> ${q.eigen.art === 'q' ? 'Der Lerner entscheidet' : 'Deine Sätze entscheiden'}<br>
     <span class="muted">${q.eigen.saetze.length ? q.eigen.saetze.map(esc).join('<br>') : 'ohne Verkaufssätze'}</span>` : '');
   const handelnKnopf = f => (kann('fondshandeln') ? `<button class="btn${f.laeuft ? '' : ' ghost'}" data-fo-handeln="${esc(f.id)}">Wie soll er handeln?</button>` : '');
+  function kartePaket(f) {
+    const pr = f.pruefung, papiere = f.papiere, saetze = (ab, l) => `${l.length > 1 ? `<b>${esc(ab)}</b><br>` : ''}${l.map(esc).join('<br>')}`;
+    return `<div class="panel" id="fonds-${esc(f.id)}">
+      <div class="panel-head"><h2>${esc(f.name)}</h2><button class="btn ghost small" data-fo-weg="${esc(f.id)}" style="margin-left:auto">✕ Löschen</button>
+        <span class="muted" style="flex-basis:100%">Aus „Kaufsätze Bruteforce“ · ${papiere.length === 1 ? 'eine Aktie' : `${papiere.length} Aktien`} · angelegt ${dt(f.created, false)}</span></div>
+      <div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Aktie</th><th>Kaufen, wenn</th><th>Alles verkaufen, wenn</th></tr></thead><tbody>${papiere.map(q => `<tr><td><b>${esc(q.name || q.symbol)}</b><div class="sub">Profil „${esc(q.einstellung)}“</div></td>
+        <td>${saetze(q.paketText.kaufRegel, q.paketText.kauf)}</td><td>${saetze(q.paketText.verkaufRegel, q.paketText.verkauf)}<div class="sub">${esc(q.paketText.betrag)}</div></td></tr>`).join('')}</tbody></table></div>
+      ${pr ? `<div class="probe-karten" style="margin-top:12px">
+        ${karteK('Zwei Monate vor dem Anlegen', proz(pr.ertrag), `im Schnitt, ${nf(0).format(pr.kaeufe)} Käufe, ${nf(0).format(pr.verkaeufe)} Verkäufe`, klasse(pr.ertrag))}
+        ${karteK('Nur halten', proz(pr.haltenErtrag), 'mit gleich viel Geld in der Aktie', klasse(pr.haltenErtrag))}
+        ${karteK('Unterschied', proz(pr.ertrag - pr.haltenErtrag), 'danach wurde ausgesucht', klasse(pr.ertrag - pr.haltenErtrag))}</div>
+        <p class="muted" style="margin:10px 0 0">Das heißt: So hätten die Sätze in der Zeit gehandelt, nach der sie ausgesucht wurden. Ein Beweis für später ist das nicht. Was der Fonds wirklich verdient, steht bei „Gewinn / Verlust“, sobald er läuft.</p>` : ''}
+      ${kaufBlock(f, papiere, f.start)}
+      <div class="btns" style="margin-top:14px">${kann('fondsbearbeiten') ? `<button class="btn ghost" data-fo-aendern="${esc(f.id)}">Umbenennen</button>` : ''}<button class="btn ghost" data-fo-weg="${esc(f.id)}">Löschen</button></div>
+      <div id="foAendern-${esc(f.id)}"></div>
+      <small class="hint">Jeder Agent schaut alle vier Stunden nach, genau wie die Suche, und hat seinen eigenen Anteil am Geld. Umgeschichtet wird nicht. Sucht „Kaufsätze Bruteforce“ weiter, ändert das diesen Fonds nicht.</small>
+    </div>`;
+  }
   function karte(f) {
     if (f.gemeinsam) return karteGemeinsam(f);
+    if (ausPaketen(f)) return kartePaket(f);
     const pr = f.pruefung;
     const papiere = f.papiere || [];
     const imMarkt = f.einsatz * f.stufen * papiere.length;
@@ -729,7 +759,7 @@
     if (ziel.innerHTML) { ziel.innerHTML = ''; return; }
     if (gemischt(f)) {
       ziel.innerHTML = `<div class="lernbox" style="margin:10px 0 0"><label class="field"><span>Name</span><input id="foNa-${esc(f.id)}" type="text" maxlength="60" value="${esc(f.name || '')}"></label>
-        <p class="muted">Jede Aktie hat hier ihre eigenen Regeln, deshalb lässt sich an dieser Stelle nur der Name ändern.${kann('fondshandeln') ? ' Die Regeln änderst du mit dem Knopf „Wie soll er handeln?“.' : ''}</p>
+        <p class="muted">Jede Aktie hat hier ihre eigenen Regeln, deshalb lässt sich an dieser Stelle nur der Name ändern.${kann('fondshandeln') && !ausPaketen(f) ? ' Die Regeln änderst du mit dem Knopf „Wie soll er handeln?“.' : ''}</p>
         <div class="btns"><button type="button" class="btn" data-fo-name>Speichern</button></div></div>`;
       ziel.querySelector('[data-fo-name]').onclick = async () => {
         try { const r = await api.post('/api/agent/fonds/bearbeiten', { id, name: $('#foNa-' + id).value.trim() || f.name }); await refresh(); toast(`${r.name} geändert`, '', 'ok'); }

@@ -1771,6 +1771,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/kaufsuche/zuruecksetzen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenKaufsuche p) => BoerseAusfuehren(c, async n => p.Zuruecksetzen(n, await BoerseDaten(c))));
     // Ein gefundenes Paket als echter Agent (BoersenSpielPaket.cs)
     boerse.MapPost("/kaufsuche/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.PaketAgentAsync(n, await BoerseDaten(c))));
+    // Die gefundenen Satzpaare der verglichenen Aktien als Fonds, gleich mit je einem Agenten (BoersenSpielPaket.cs)
+    boerse.MapPost("/kaufsuche/fonds", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.PaketFondsAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/kaufsuche/aktie", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenKaufsuche p) => BoerseAusfuehren(c, async n => p.Waehlen(n, await BoerseDaten(c))));
     boerse.MapGet("/massentest/stand", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Stand(n, long.TryParse(c.Request.Query["beginn"], out var b) ? b : 0))));
     boerse.MapGet("/massentest/laeufe", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenMassentest m) => BoerseAusfuehren(c, n => Task.FromResult<object?>(m.Kurz(n))));

@@ -88,6 +88,7 @@
     const l = verglichen(), da = l.filter(a => a.bereit && siegerPaket(a)), beste = da.length > 1 ? da.reduce((x, y) => (siegerPaket(y).wert > siegerPaket(x).wert ? y : x)) : null;
     const reihe = (name, f, letzte) => `<tr><th scope="row">${name}</th>${l.map(a => `<td data-fokus="${esc(a.symbol)}" class="${a.symbol === fokus ? `ks-hier${letzte ? ' unten' : ''}` : ''}">${!a.bereit ? '–' : siegerPaket(a) ? f(siegerPaket(a), a) : `<span class="muted">${a.fertig ? 'nichts gefunden' : ruht() ? 'noch nichts' : 'sucht noch'}</span>`}</td>`).join('')}</tr>`;
     return `<div class="panel"><div class="panel-head"><h2>${l.length} Aktien im Vergleich</h2><span class="muted">Groß steht die Zahl, nach der gesucht wird</span></div>
+      ${da.length && kann('paketfonds') ? `<div class="btns ks-knoepfe">${fondsKnopf()}</div>` : ''}
       ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
       <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="ks-name" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}" aria-pressed="${a.symbol === fokus}"><b><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</b><span>${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</span><span class="ks-zeigen">${a.symbol === fokus ? 'Einzelheiten stehen unten' : 'Einzelheiten zeigen'}</span></button></th>`).join('')}</tr></thead><tbody>
         ${reihe('In beiden Zeiten mindestens', (q, a) => `<b class="ks-gross ${farbe(q.wert)}">${besser(q.wert)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}<div class="sub">als Halten, Profil „${esc(a.profile[a.sieger].name)}“</div>`)}
@@ -132,7 +133,7 @@
     return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: ${nummer() === st.sieger ? 'der beste Kaufsatz' : `der Kaufsatz von „${esc(p.name)}“`}</h2>${signal(s.jetzt)}</div>
       <div class="ks-sechs"><div><h3>Kaufen, wenn${wenn(s.kaufAb, s.kauf)} …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn${wenn(s.verkaufAb, s.verkauf)} …</h3>${saetze(s.verkauf, true)}</div></div>
       <p class="pg-text">${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.${worte([...s.kauf, ...s.verkauf].map(x => x.text))}</p>
-      ${kann('paketagent') ? `<div class="btns ks-knoepfe"><button type="button" class="btn" data-agent="${nummer()}" data-fk="ksAgent">Als Agent anlegen</button></div>` : ''}
+      ${kann('paketagent') ? `<div class="btns ks-knoepfe"><button type="button" class="btn" data-agent="${nummer()}" data-fk="ksAgent">Als Agent anlegen</button>${auswahl().length === 1 ? fondsKnopf() : ''}</div>` : ''}
       <div class="chart pg-bild" id="ksBild"></div>
       <p class="hint"><span class="ks-dreieck" style="color:${FARBE[1]}">▲</span> Kauf <span class="ks-dreieck" style="color:${FARBE[2]}">▼</span> Verkauf. Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}.</p>
       <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">10 Jahre davor<div class="sub">Schnitt aus ${nf(0).format(st.zeitraeume)} Zeiträumen</div></th><th class="r">Letzte zwei Monate<div class="sub">beides zählt bei der Suche</div></th></tr></thead><tbody>
@@ -269,6 +270,43 @@
       } catch (e) { toast('Nicht angelegt', e.message, 'err'); }
     };
   }
+  const fondsKnopf = () => (kann('paketfonds') ? '<button type="button" class="btn" data-fondsneu data-fk="ksFonds">Als Fonds anlegen</button>' : '');
+  /// Fenster „Als Fonds anlegen“: je Aktie das beste Satzpaar, so wie es beim Öffnen auf der Seite steht. Fonds und Agenten entstehen in einem Schritt.
+  function fondsAnlegen() {
+    const alle = verglichen(), l = alle.filter(a => a.bereit && siegerPaket(a)).map(a => ({ symbol: a.symbol, name: a.name, profil: a.profile[a.sieger].name, von: a.lernVon, q: siegerPaket(a) })), fehlt = alle.filter(a => !l.some(x => x.symbol === a.symbol));
+    if (!l.length) return toast('Noch nichts gefunden', 'Warte, bis die Suche für eine Aktie einen Kaufsatz hat.', 'err');
+    const frei = Math.max(0, S.available ?? S.cash ?? 0), urteil = haerteUrteil(alles.haerte?.wahl || alles.haerte);
+    modal(`<h2>Als Fonds anlegen</h2>
+      <p>Der Fonds bekommt für jede Aktie einen eigenen Agenten. Der kauft und verkauft genau nach diesen Sätzen.</p>
+      <div class="kf-liste">${l.map((x, i) => `<label class="kf-aktie"><input type="checkbox" data-kf="${i}" checked><span><b>${esc(x.name)}</b> <span class="${farbe(x.q.wert)}">${besser(x.q.wert)}</span> <span class="muted">als Halten, mindestens</span>
+        <small>Kaufen, wenn${wenn(x.q.kaufAb, x.q.kauf)}: ${x.q.kauf.map(s => esc(s.text)).join('; ')}</small><small>Alles verkaufen, wenn${wenn(x.q.verkaufAb, x.q.verkauf)}: ${x.q.verkauf.map(s => esc(s.text)).join('; ')}</small></span></label>`).join('')}</div>
+      ${fehlt.length ? `<p class="muted">Noch ohne Kaufsatz und deshalb nicht dabei: ${fehlt.map(x => esc(x.name)).join(', ')}.</p>` : ''}
+      <label class="field"><span>Wie viel Geld bekommt der Fonds?</span><div class="input-row"><input id="kfGeld" type="text" inputmode="decimal" value="${inNum(Math.floor(Math.min(10000, frei)))}"><span class="unit">${esc(cs(base()))}</span></div>
+        <small class="hint">Verfügbar sind ${money(frei)}. <b id="kfJe"></b></small></label>
+      <label class="field"><span>Dürfen die Agenten selbst handeln?</span><select id="kfModus"><option value="ask">Nur vorschlagen – du bestätigst jeden Handel</option><option value="auto">Selbst handeln – ohne Rückfrage</option></select></label>
+      <p class="warn"><b>Vorsicht:</b> Die Sätze wurden nach genau diesen Zahlen ausgesucht, sie sagen wenig über später.${urteil ? ` Härtetest: ${esc(urteil.kurz)}.` : ''} Lass die Agenten am besten nur vorschlagen.</p>
+      <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="kfOk"></button></div>`);
+    const an = () => $$('#modal [data-kf]').filter(x => x.checked).map(x => l[+x.dataset.kf]);
+    const je = () => {
+      const n = an().length, t = parseNum($('#kfGeld').value);
+      $('#kfJe').textContent = n && t > 0 ? `Je Aktie ${money(t / n)}, gleich verteilt.` : '';
+      $('#kfOk').textContent = n ? `Fonds mit ${anzahl(n, 'Agent', 'Agenten')} anlegen` : 'Wähle eine Aktie'; $('#kfOk').disabled = !n;
+    };
+    $('#kfGeld').oninput = je; $$('#modal [data-kf]').forEach(x => (x.onchange = je)); je();
+    $('#kfOk').onclick = async () => {
+      const w = an(), betrag = parseNum($('#kfGeld').value), modus = $('#kfModus').value, knopf = $('#kfOk');
+      if (!(betrag > 0)) return toast('Betrag fehlt', 'Trag ein, wie viel Geld der Fonds bekommt', 'err');
+      if (modus === 'auto' && !await fragen(`${anzahl(w.length, 'Agent handelt', 'Agenten handeln')} dann ohne Rückfrage. Trifft ein Kaufsatz gerade zu, wird in den nächsten Minuten gekauft. Wirklich so?`)) return;
+      const teil = t => ({ ertrag: t.ertrag, fair: t.fair, kaeufe: (t.handel || []).filter(h => h.kauf).length, verkaeufe: (t.handel || []).filter(h => !h.kauf).length });
+      knopf.disabled = true;      // sonst legt ein Doppelklick zwei Fonds an
+      try {
+        const r = await api.post('/api/kaufsuche/fonds', { betrag, modus, von: Math.min(...w.map(x => x.von)), bis: alles.jetzt ?? Date.now() / 1000, papiere: w.map(x => ({ symbol: x.symbol, name: x.name, profil: x.profil, paket: x.q.roh, lernen: teil(x.q.lernen), pruefen: teil(x.q.pruefen) })) });
+        closeModal(); await refresh();
+        toast(`${r.name} läuft`, `${anzahl(r.agenten, 'Agent', 'Agenten')}, je Aktie ${money(r.jeAktie)}`, 'ok');
+        window.fondsOeffnen?.(r.id);
+      } catch (e) { knopf.disabled = false; toast('Nicht angelegt', e.message, 'err'); }
+    };
+  }
   /// Zähler und gefundene Pakete verwerfen, für die gezeigte Aktie oder alle
   function nullen() {
     const { symbol, name } = st;
@@ -401,6 +439,7 @@
     const n = q => e.target.closest(q), a = n('[data-aktie]'), d = n('[data-dazu]'), f = n('[data-fokus]'), b = n('[data-pg]'), sym = n('[data-sym]'), t = n('[data-stueck], [data-zeile]');
     if (n('#ksPause')) pausieren();
     else if (n('#ksNull')) nullen();
+    else if (n('[data-fondsneu]')) fondsAnlegen();
     else if (n('[data-agent]')) agentAnlegen(n('[data-agent]').dataset.agent);
     else if (a) waehlen(a.dataset.aktie, a.dataset.name, !!n('#ksTreffer'));
     else if (d) waehlen(d.dataset.dazu, d.dataset.name, true);
