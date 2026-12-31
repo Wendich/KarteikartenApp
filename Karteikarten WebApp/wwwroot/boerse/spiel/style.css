@@ -864,3 +864,36 @@ tr.click:hover .dk-name { color: var(--accent); }
 .ca-gross { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 4px 0 14px; }
 .ca-gross > b { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
 .ca-liste { margin: 0 0 12px; padding-left: 20px; max-width: 95ch; line-height: 1.5; }
+
+/* Kursbereiche (kursbereiche.js) */
+.kb-bild { height: 380px; overflow: hidden; }
+.kb-bild svg { display: block; }
+.kb-bild text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.kb-bild .kb-name { fill: var(--text); font-size: 12px; font-weight: 600; pointer-events: none; }
+.kb-linie { cursor: ns-resize; touch-action: none; outline: none; }
+.kb-linie line { stroke-width: 2; }
+.kb-linie:hover line, .kb-linie:focus line { stroke-width: 3.5; }
+.kb-linie:focus-visible .kb-griff { stroke: var(--text); stroke-width: 2; }
+.kb-bild .kb-wert { fill: #0d1117; font-weight: 700; pointer-events: none; }
+.kb-liste { display: grid; gap: 8px; margin-top: 12px; }
+.kb-zeile { display: grid; grid-template-columns: 130px 130px 200px minmax(0, 1fr) auto; gap: 8px 14px; align-items: end; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--f); border-radius: 8px; }
+.kb-zeile .field { margin: 0; }
+.kb-was { align-self: center; }
+.kb-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.kb-stapel { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; align-items: start; }
+.kb-stapel h3 { margin: 0 0 12px; padding-bottom: 6px; border-bottom: 3px solid var(--f); font-size: 15px; }
+.kb-stapel h3 .muted { font-size: 12.5px; font-weight: 500; }
+.kb-karte { display: flex; flex-direction: column; gap: 6px; min-height: 252px; padding: 12px 14px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; }
+/* Die Karten darunter schauen als Kanten hervor. */
+.kb-hauf { margin-bottom: 14px; border-radius: 10px; }
+.kb-hauf[data-dick="2"] { box-shadow: 5px 5px 0 -1px var(--panel), 5px 5px 0 0 var(--border); }
+.kb-hauf[data-dick="3"] { box-shadow: 5px 5px 0 -1px var(--panel), 5px 5px 0 0 var(--border), 10px 10px 0 -1px var(--panel), 10px 10px 0 0 var(--border); }
+.kb-karte h4 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.kb-mini { display: block; width: 100%; height: 60px; }
+.kb-ertrag { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kb-regeln { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 6px; max-height: 210px; overflow-y: auto; font-variant-numeric: tabular-nums; }
+.kb-regeln li { padding-left: 9px; border-left: 3px solid var(--f); }
+.kb-tun { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.kb-fuss { display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
+.kb-leer { display: grid; place-items: center; min-height: 252px; color: var(--muted); border: 1px dashed var(--border); border-radius: 10px; }
+@media (max-width: 900px) { .kb-zeile { grid-template-columns: 1fr 1fr; } .kb-zeile .field:nth-child(3), .kb-was { grid-column: 1 / -1; } }

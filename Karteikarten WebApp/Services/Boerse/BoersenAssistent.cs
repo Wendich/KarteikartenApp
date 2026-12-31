@@ -89,6 +89,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
 
         DIE REITER (Name für „oeffnen“)
         Kaufsätze Bruteforce (kaufsuche), unter „Training & KI“: probiert für bis zu [[kbAktien]] Aktien im Vergleich massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus, ohne KI.
+        Kursbereiche (kursbereiche), unter „Handeln & Märkte“: Der Nutzer zieht am Kurs je Bereich zwei Linien und wählt, was dort geschieht (alles kaufen, in Schritten kaufen, halten, Hälfte verkaufen, alles verkaufen). Fertige Werte liegen als Karten auf Stapeln nach Ertrag. Nur Rechnung, keine Orders. Du kannst den Reiter nur öffnen.
         Coin-Analyse (coinanalyse), unter „Training & KI“: misst für bis zu [[caCoins]] Münzen, wie jede tickt, sucht dazu die passende Kauf- und Verkaufsregel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt. Die große Zahl ist der Abstand zum Halten je 30 Tage, Schnitt aus 4 Abschnitten. Starten muss der Nutzer dort selbst, du kannst den Reiter nur öffnen.
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Oben schaltet „Wie gründlich?“ zwischen Normal und Gründlich um. Gründlich ist das Tiefentraining (tief): dieselbe Rechnung, probiert viel mehr aus und dauert länger.
@@ -152,7 +153,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
             {"type":"object","additionalProperties":false,"required":["typ","name","aktien"],"properties":{"typ":{"const":"index"},"name":{"type":"string","maxLength":55},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","aus","aktien"],"properties":{"typ":{"const":"fonds"},"aus":{"enum":["massentest","autopruefung"]},"aktien":AKTIEN}},
             {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"stoppen"},"was":{"enum":["massentest","live"]}}},
-            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["kaufsuche","coinanalyse","overview","trade","orders","watch","tx","plans","training","tief","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
+            {"type":"object","additionalProperties":false,"required":["typ","was"],"properties":{"typ":{"const":"oeffnen"},"was":{"enum":["kaufsuche","coinanalyse","overview","trade","orders","watch","kursbereiche","tx","plans","training","tief","massentest","live","kitraining","autosaetze","fonds","rank","krypto","stufe1","stufe2","stufe3","tops"]}}}
           ]}}}}
         """;
     private const string AktienSchema = """{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["name","symbol"],"properties":{"name":{"type":"string"},"symbol":{"type":"string"}}}}""";

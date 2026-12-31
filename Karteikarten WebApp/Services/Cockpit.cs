@@ -41,7 +41,7 @@ public sealed class Anwesenheit
     /// <summary>Reiter des Börsenspiels, wie VIEW_NAME in app.js. Der Browser schickt nur die Kennung; Unbekanntes wird verworfen.</summary>
     private static readonly Dictionary<string, string> Reiter = new()
     {
-        ["kaufsuche"] = "Kaufsätze Bruteforce", ["coinanalyse"] = "Coin-Analyse", ["overview"] = "Depot", ["trade"] = "Handeln", ["orders"] = "Orders", ["watch"] = "Watchlist", ["tx"] = "Transaktionen", ["plans"] = "Sparpläne",
+        ["kaufsuche"] = "Kaufsätze Bruteforce", ["coinanalyse"] = "Coin-Analyse", ["overview"] = "Depot", ["trade"] = "Handeln", ["orders"] = "Orders", ["watch"] = "Watchlist", ["kursbereiche"] = "Kursbereiche", ["tx"] = "Transaktionen", ["plans"] = "Sparpläne",
         ["training"] = "Kauftraining", ["tief"] = "Kauftraining, gründlich", ["massentest"] = "Massentest", ["live"] = "Live", ["kitraining"] = "Live KI Training", ["autosaetze"] = "Auf Zeitspanne prüfen",
         ["fonds"] = "Eigene Fonds", ["rank"] = "Rangliste", ["krypto"] = "Krypto", ["stufe1"] = "Stufe 1", ["stufe2"] = "Stufe 2", ["stufe3"] = "Stufe 3", ["tops"] = "Tops & Flops",
     };

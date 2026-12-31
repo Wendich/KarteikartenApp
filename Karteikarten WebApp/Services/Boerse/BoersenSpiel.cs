@@ -36,7 +36,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
     /// Knöpfe zeigen, hinter denen noch nichts steht. Also fragt sie hier nach, statt zu raten.
     /// Neue Namen hier eintragen, sobald eine Oberfläche sie braucht; alte nur zusammen mit ihrer Funktion entfernen.
     /// </summary>
-    public static readonly string[] Koennen = ["coinanalyse", "satzfonds", "vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "live", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "eigeneindizes", "papierwahl", "zweiterlauf", "assistent", "livestrang", "kikrypto", "bremsesofort", "massentest", "tendenz", "massentestauto", "entwicklung", "kaufsuche", "fondshandeln", "paketagent", "paketfonds", "lage", "nachrichten"];
+    public static readonly string[] Koennen = ["kursbereiche", "coinanalyse", "satzfonds", "vorlagen", "kursanalyse", "korbtraining", "fonds", "pause", "fondskaufen", "firma", "autosaetze", "automatik", "fondsbearbeiten", "mitlauf", "risiko", "spargrenzen", "sparfein", "tiefkauf", "eigenestufen", "handelsquote", "stufenwahl", "kursstufen", "verkaufsuche", "seeds", "grundstock", "grundstockeinzel", "runden", "live", "liveindex", "livezeit", "livepruefen", "livekurz", "taktfein", "beenden", "liverahmen", "liveergebnis", "livemehrere", "handelsbild", "kitraining", "kipruefen", "liveeinmal", "wissen", "kimarathon", "eigeneindizes", "papierwahl", "zweiterlauf", "assistent", "livestrang", "kikrypto", "bremsesofort", "massentest", "tendenz", "massentestauto", "entwicklung", "kaufsuche", "fondshandeln", "paketagent", "paketfonds", "lage", "nachrichten"];
 
     private sealed class Eintrag
     {
@@ -582,6 +582,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
                 Watchlist = e.Stand?.Watchlist ?? [.. StandardWatchlist],
                 History = [[jetzt, kapital]],
                 Plans = e.Stand?.Plans ?? [],
+                Bereiche = e.Stand?.Bereiche ?? [],
                 DivChecked = [],
             };
             foreach (var plan in e.Stand.Plans)

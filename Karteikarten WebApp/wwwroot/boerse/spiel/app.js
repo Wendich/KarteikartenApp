@@ -249,7 +249,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
+const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', kursbereiche: 'Kursbereiche', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -286,6 +286,7 @@ function renderView() {
   else if (view === 'tx') renderTx();
   if (window.kaufsucheAnzeigen) window.kaufsucheAnzeigen(view); // Reiter Kaufsätze Bruteforce (kaufsuche.js)
   if (window.coinAnalyseAnzeigen) window.coinAnalyseAnzeigen(view); // Reiter Coin-Analyse (coinanalyse.js)
+  if (window.kursbereicheAnzeigen) window.kursbereicheAnzeigen(view); // Reiter Kursbereiche (kursbereiche.js)
   if (window.extrasAnzeigen) window.extrasAnzeigen(view);   // Sparpläne, Rangliste, Aufteilung, Dividenden (extras.js)
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Agenten unter „Eigene Fonds“ (agent.js)
   if (window.massentestAnzeigen) window.massentestAnzeigen(view); // Reiter Massentest (massentest.js)

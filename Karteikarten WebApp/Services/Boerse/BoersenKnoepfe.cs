@@ -28,7 +28,7 @@ public static class BoersenKnoepfe
         Kaufsätze Bruteforce | Reiter unter „Training & KI“ (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
         Coin-Analyse | Reiter unter „Training & KI“: misst je Münze, wie sie tickt, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
-        Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Krypto, Stufe 1 bis 3 und Tops & Flops.
+        Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Kursbereiche, Krypto, Stufe 1 bis 3 und Tops & Flops.
         Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
@@ -105,6 +105,13 @@ public static class BoersenKnoepfe
         # Watchlist (watch)
         Kaufen {Watchlist} | Öffnet die Kaufmaske.
         Entfernen | Nimmt das Wertpapier aus der Watchlist.
+        # Kursbereiche (kursbereiche)
+        Aktie oder Münze suchen {Kursbereiche} | Öffnet den Kurs. Darunter stehen als Knöpfe Werte aus Depot und Watchlist, die noch keine Karte haben.
+        + Bereich {Kursbereiche} | Legt zwei neue Linien in den Kurs, eine Obergrenze und eine Untergrenze. Linien mit Maus, Finger oder Pfeiltasten verschieben oder den Kurs eintippen.
+        Alles kaufen, In Schritten kaufen, Halten, Hälfte verkaufen, Alles verkaufen {Kursbereiche} | Das Verhalten, solange der Kurs im Bereich liegt. In Schritten heißt: jeden Handelstag ein Zehntel des Startgelds. Außerhalb aller Bereiche passiert nichts.
+        Karte ablegen {Kursbereiche} | Speichert die Bereiche. Die Karte kommt je nach Ertrag auf einen Stapel. Es werden keine echten Orders ausgelöst.
+        Letzte 12 Monate, Seit dem Zuordnen {Kursbereiche} | Welcher Ertrag die Karten sortiert. Seit dem Zuordnen ist die ehrlichere Zahl, weil man den Verlauf beim Zeichnen noch nicht kannte.
+        Umdrehen, Nächste {Kursbereiche} | Zeigt die Rückseite der obersten Karte mit ihren Bereichen, oder legt sie nach hinten.
         # Transaktionen (tx)
         CSV exportieren | Speichert alle Käufe und Verkäufe als Tabelle.
         # Sparpläne (plans)

@@ -831,6 +831,8 @@ public sealed class BoersenStand
     public List<BoersenAgent> Agents { get; set; } = [];
     /// <summary>Gespeicherte Einstellungen zum Wiederverwenden (Reiter „KI-Agent“).</summary>
     public List<BoersenVorlage> Vorlagen { get; set; } = [];
+    /// <summary>Karten des Reiters „Kursbereiche“ (BoersenSpielBereiche.cs)</summary>
+    public List<BoersenBereichKarte> Bereiche { get; set; } = [];
     /// <summary>Die gespeicherten Fonds aus dem Kauftraining (BoersenSpielFonds.cs).</summary>
     public List<BoersenFonds> Fonds { get; set; } = [];
     /// <summary>

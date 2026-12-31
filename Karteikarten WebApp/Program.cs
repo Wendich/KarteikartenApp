@@ -1753,6 +1753,12 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapGet("/nachrichten", (HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Stand(n))));
     boerse.MapPost("/nachrichten/gelesen", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Lesen(n, await BoerseDaten(c))));
     boerse.MapPost("/nachrichten/leeren", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Leeren(n, await BoerseDaten(c))));
+    // Reiter „Kursbereiche“ (Services/Boerse/BoersenSpielBereiche.cs)
+    boerse.MapGet("/bereiche", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichKartenAsync(n)));
+    boerse.MapGet("/bereiche/kurs", (string? symbol, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichKursAsync(n, symbol)));
+    boerse.MapPost("/bereiche/probe", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichProbeAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/bereiche/speichern", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichSpeichernAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/bereiche/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => { await s.BereichLoeschenAsync(n, (await BoerseDaten(c))["symbol"]?.GetValue<string>()); return null; }));
     // Reiter „Coin-Analyse“ (Services/Boerse/BoersenCoinAnalyse.cs)
     boerse.MapGet("/coinanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenCoinAnalyse p) => BoerseAusfuehren(c, n => Task.FromResult<object?>(p.Stand(n))));
     boerse.MapPost("/coinanalyse/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenCoinAnalyse p) => BoerseAusfuehren(c, async n => await p.StartenAsync(n, await BoerseDaten(c))));
