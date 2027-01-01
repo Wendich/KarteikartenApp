@@ -163,8 +163,38 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (OperationCanceledException) { /* Neustart der Website, das Training läuft weiter */ }
     }
 
+    private double _naechsteSchaetzung;
+
+    /// <summary>
+    /// Auch wenn nichts lernt, schätzt der fertige Meister nach jedem Börsentag neu: erst frische Kurse, dann aktien_taeglich.sh als eigener Dienst auf dem
+    /// Prozessor. Sonst würden die Schätzungen im Reiter „KI-Handel“ mit jedem Tag älter. Lernt die Aktien-KI gerade, macht sie beides selbst.
+    /// </summary>
+    private async Task TaeglichSchaetzenAsync(CancellationToken ende)
+    {
+        if (_aktiv && _art == "aktien" || !File.Exists(Datei("stand.pt")) || _holt is { IsCompleted: false }) return;
+        // 22:15 Uhr Weltzeit ist auch in New York Schluss. Am Wochenende gilt noch der Freitag.
+        var (jetzt, schluss) = (BoersenKurse.Jetzt(), DateTime.UtcNow.Date.AddHours(22.25));
+        if (DateTime.UtcNow < schluss) schluss = schluss.AddDays(-1);
+        while (schluss.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) schluss = schluss.AddDays(-1);
+        var kurse = Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0;
+        if (kurse < new DateTimeOffset(schluss).ToUnixTimeSeconds())
+        {
+            if (jetzt < _naechsterKursversuch) return;
+            _naechsterKursversuch = jetzt + 3600;
+            _holt = KurseHolenAsync(ende);
+        }
+        else if (jetzt >= _naechsteSchaetzung && (Lesen("schaetzung.json")?["kurse"]?.GetValue<double>() ?? 0) < kurse - 1)
+        {
+            _naechsteSchaetzung = jetzt + 2 * 3600;   // klappt es nicht, in zwei Stunden wieder
+            await AusfuehrenAsync("systemd-run", ["--user", "--collect", "--unit=blueprinthub-kiaktien", "--property=Nice=10", $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}",
+                "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "bash", Path.Combine(Path.GetDirectoryName(Skript())!, "aktien_taeglich.sh")], ende);
+        }
+    }
+
     private async Task SchrittAsync(CancellationToken ende)
     {
+        try { await TaeglichSchaetzenAsync(ende); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Aktien-KI: neu schätzen"); }
         if (!_aktiv) return;
         var karte = Karte();
         if (karte is null && Lesen("fehler.json") is { } f)

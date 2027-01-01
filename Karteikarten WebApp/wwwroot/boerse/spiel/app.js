@@ -249,7 +249,7 @@ $$('#tabs button').forEach(b => b.onclick = () => {
 /* ───────── Zurück-Navigation ───────── */
 const NAV = [];          // vorherige Menüs: { view, scroll } oder { sym } (vorher geöffneter Wert)
 const scrollPos = {};    // Scrollposition je Reiter
-const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', tagestraining: 'Tagestraining', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', kursbereiche: 'Kursbereiche', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
+const VIEW_NAME = { kaufsuche: 'Kaufsätze Bruteforce', coinanalyse: 'Coin-Analyse', tagestraining: 'Tagestraining', kihandel: 'KI-Handel', overview: 'Depot', trade: 'Handeln', orders: 'Orders', watch: 'Watchlist', kursbereiche: 'Kursbereiche', tx: 'Transaktionen', plans: 'Sparpläne', training: 'Kauftraining', tief: 'Tiefentraining', massentest: 'Massentest', live: 'Live', kitraining: 'Live KI Training', autosaetze: 'Auf Zeitspanne prüfen', fonds: 'Eigene Fonds', rank: 'Rangliste',
   krypto: 'Krypto', stufe1: 'Stufe 1', stufe2: 'Stufe 2', stufe3: 'Stufe 3', tops: 'Tops & Flops' };
 // Inhalte (z. B. Indexlisten) bauen sich teils erst nach dem Laden auf → kurz danach nochmal scrollen
 function scrollWieder(y) { requestAnimationFrame(() => window.scrollTo(0, y)); setTimeout(() => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }, 450); }
@@ -292,6 +292,7 @@ function renderView() {
   if (window.agentAnzeigen) window.agentAnzeigen(view);     // Agenten unter „Eigene Fonds“ (agent.js)
   if (window.massentestAnzeigen) window.massentestAnzeigen(view); // Reiter Massentest (massentest.js)
   if (window.liveAnzeigen) window.liveAnzeigen(view); // Reiter Live (live.js)
+  if (window.kiHandelAnzeigen) window.kiHandelAnzeigen(view); // Reiter KI-Handel (kimarathon.js)
   if (window.kiAnzeigen) window.kiAnzeigen(view); // Reiter Live KI Training (kitraining.js)
   if (window.tiefAnzeigen) window.tiefAnzeigen(view); // Schalter Normal / Gründlich und Tiefentraining (tief.js)
   if (window.trainingAnzeigen) window.trainingAnzeigen(view); // Reiter Kauftraining (training.js)

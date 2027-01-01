@@ -106,30 +106,30 @@ def main():
         HALT.unlink(missing_ok=True)
 
 
-def krypto_sperre():
+def stand_sperre():
     """Die nächtliche Schätzung schreibt in denselben Stand. Rechnet sie gerade, bricht sie ab; das Training schätzt am Anfang selbst neu."""
-    sperre, frist = open(KORDNER / "sperre", "w"), time.time() + 60
+    sperre, frist = open((KORDNER if KRYPTO else ORDNER) / "sperre", "w"), time.time() + 60
     while True:
-        docker("rm", "-f", "blueprinthub-kikrypto")
+        docker("rm", "-f", "blueprinthub-kikrypto" if KRYPTO else "blueprinthub-kiaktien")
         try:
             fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return sperre
         except BlockingIOError:
             if time.time() > frist:
-                raise RuntimeError("Die Krypto-KI schätzt gerade neu, bitte später noch einmal")
+                raise RuntimeError("Die KI schätzt gerade neu, bitte später noch einmal")
             time.sleep(1)
 
 
 def trainieren():
-    sperre = krypto_sperre() if KRYPTO else None
+    sperre = stand_sperre()
     (STAND / "halt").unlink(missing_ok=True) if KRYPTO else None
     try:
         rechnen()
     finally:
-        if sperre:
-            docker("rm", "-f", NAME)
+        docker("rm", "-f", NAME)
+        if KRYPTO:
             (STAND / "halt").unlink(missing_ok=True)
-            sperre.close()
+        sperre.close()
 
 
 def rechnen():

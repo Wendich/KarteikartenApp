@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Karteikarten_WebApp.Services.Boerse;
 
 /// <summary>
-/// KI-Marathon im Reiter „Live KI Training“: Die KI handelt mit Spielgeld auf alten Tageskursen, je Aktie für sich, ab 2024. Diese Zeit hat bei ihrem
+/// Reiter „KI-Handel“ (bis 01.01.2027 „KI-Marathon“ im Reiter „Live KI Training“): Die KI handelt mit Spielgeld auf alten Tageskursen, je Aktie für sich, ab 2024. Diese Zeit hat bei ihrem
 /// Lernen und ihrer Auswahl nie mitgezählt. Gerechnet wird aus den abgelegten Tagesschätzungen (<see cref="KiPruefen"/> beschreibt sie), das dauert
 /// Sekunden und braucht die Grafikkarte nicht. Kein Agent und kein Fonds nutzt das.
 /// <para>Verglichen wird zweimal: mit Halten und mit Halten bei gleich viel Geld im Markt. Nur das zweite zeigt, ob die KI etwas kann. Wer weniger Geld im
@@ -86,11 +86,12 @@ public sealed partial class BoersenSpiel
     /// Eine Aktie durchspielen: einmal je Woche nachsehen, umschichten erst ab 10 Punkten Unterschied. Die Schätzung steht am Abend fest, gehandelt wird
     /// zum Schlusskurs des <b>nächsten</b> Tages. Mit <paramref name="fest"/> bleibt immer derselbe Anteil im Markt.
     /// </summary>
-    private static KiLauf KiSpielen(BoersenStand s, KiPapier p, int von, string regel, double start, double? fest = null, BoersenHandelsBuch? buch = null)
+    private static KiLauf KiSpielen(BoersenStand s, KiPapier p, int von, string regel, double start, double? fest = null, BoersenHandelsBuch? buch = null, int? bis = null)
     {
         double geld = start, menge = 0, gebuehren = 0, spitze = start, rueck = 0, imMarkt = 0, gesehen = double.MinValue;
         var (handel, z, r) = (0, 0, p.Schaetzung);
-        for (var i = von; i < p.Kerzen.Count; i++)
+        var ende = bis ?? p.Kerzen.Count;
+        for (var i = von; i < ende; i++)
         {
             var (kurs, gestern) = (p.Kerzen[i].Close, Math.Floor(p.Kerzen[i - 1].Ts / 86400));
             while (z + 5 < r.Length && r[z + 3] <= gestern) z += 3;
@@ -126,24 +127,61 @@ public sealed partial class BoersenSpiel
             spitze = Math.Max(spitze, wert);
             rueck = Math.Max(rueck, (spitze - wert) / spitze * 100);
         }
-        return new((geld + menge * p.Kerzen[^1].Close - start) / start * 100, rueck, imMarkt / (p.Kerzen.Count - von), handel, gebuehren);
+        return new((geld + menge * p.Kerzen[ende - 1].Close - start) / start * 100, rueck, imMarkt / (ende - von), handel, gebuehren);
     }
 
     /// <summary>Der erste Handelstag des Zeitraums. null, wenn es zu wenige Kurse oder für den Anfang keine Schätzung gibt.</summary>
     private static int? KiBeginn(KiPapier p, double ab)
     {
         var von = p.Kerzen.FindIndex(k => k.Ts >= ab);
-        return von < 201 || p.Kerzen.Count - von < 60 || p.Schaetzung[0] > p.Kerzen[von].Ts / 86400 ? null : von;
+        return von < 201 || p.Kerzen.Count - von < 30 || p.Schaetzung[0] > p.Kerzen[von].Ts / 86400 ? null : von;
     }
+
+    /// <summary>Der Tag nach dem neuesten Kurs dieser KI. Von hier zählen die letzten zwei Monate, in Rangliste, Kursbild und Abschnitten gleich.</summary>
+    private static DateTimeOffset KiEnde(bool krypto) => DateTimeOffset.FromUnixTimeSeconds((long)KiPapiere(krypto).Values.Max(p => p.Kerzen[^1].Ts)).AddDays(1);
 
     private static (double Ab, string Regel, double Start) KiMarathonLesen(JsonObject d)
     {
         var regel = Text(d, "regel") is { } r && KiRegeln.Any(x => x.Id == r) ? r : KiRegeln[0].Id;
         var heute = DateTimeOffset.UtcNow;
-        var ab = Text(d, "zeit") switch { "jahr" => heute.AddYears(-1).ToUnixTimeSeconds(), "2025" => new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds(), _ => KiUnbekanntAb };
+        var ab = Text(d, "zeit") switch { "2monate" => double.NaN, "jahr" => heute.AddYears(-1).ToUnixTimeSeconds(), "2025" => new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds(), _ => KiUnbekanntAb };
         var start = Zahl(d["start"], "Startgeld", pflicht: false) ?? 10000;
         if (start is < 100 or > 10_000_000) throw new BoersenFehler("Startgeld: 100 bis 10.000.000");
         return (ab, regel, start);
+    }
+
+    /// <summary>
+    /// Dieselbe Regel in jedem Zwei-Monats-Abschnitt seit 2024, rückwärts ab dem neuesten Kurs. Ein einzelner Abschnitt ist Glückssache, weil fast alle Werte
+    /// gemeinsam steigen oder fallen. Deshalb kommt die Schwankung aus den Abschnitten und nicht aus den Werten.
+    /// </summary>
+    private static object KiAbschnitte(BoersenStand s, KiPapier[] papiere, string regel, double start, DateTimeOffset ende)
+    {
+        List<(double Ab, double Bis)> zeiten = [];
+        for (var i = 0; ende.AddMonths(-2 * (i + 1)).ToUnixTimeSeconds() >= KiUnbekanntAb; i++) zeiten.Add((ende.AddMonths(-2 * (i + 1)).ToUnixTimeSeconds(), ende.AddMonths(-2 * i).ToUnixTimeSeconds()));
+        var liste = zeiten.AsParallel().AsOrdered().Select(z =>
+        {
+            var l = papiere.Select(p =>
+            {
+                var (von, bis) = (p.Kerzen.FindIndex(k => k.Ts >= z.Ab), p.Kerzen.FindLastIndex(k => k.Ts < z.Bis) + 1);
+                if (von < 201 || bis - von < 30 || p.Schaetzung[0] > p.Kerzen[von].Ts / 86400) return null;
+                var ki = KiSpielen(s, p, von, regel, start, bis: bis);
+                return new { Ki = ki.Ertrag, Halten = KiSpielen(s, p, von, "", start, 1, bis: bis).Ertrag, Gleich = ki.ImMarkt < 0.005 ? 0 : KiSpielen(s, p, von, "", start, ki.ImMarkt, bis: bis).Ertrag };
+            }).Where(x => x is not null).Select(x => x!).ToArray();
+            return l.Length == 0 ? null : new { ab = z.Ab, bis = z.Bis - 86400, zahl = l.Length, ki = l.Average(x => x.Ki), halten = l.Average(x => x.Halten), gleich = l.Average(x => x.Gleich) };
+        }).Where(x => x is not null).Select(x => x!).ToArray();
+        static object Mitte(double[] x)
+        {
+            var m = x.Length > 0 ? x.Average() : 0;
+            return new { mitte = m, unsicher = x.Length < 3 ? (double?)null : 2 * Math.Sqrt(x.Sum(y => (y - m) * (y - m)) / (x.Length - 1) / x.Length), besser = x.Count(y => y > 0) };
+        }
+        return new { liste, halten = Mitte([.. liste.Select(x => x.ki - x.halten)]), gleich = Mitte([.. liste.Select(x => x.ki - x.gleich)]) };
+    }
+
+    /// <summary>Was die Regel nach dem letzten Kurs verlangt: Anteil des Geldes im Markt in Prozent. null, wenn die Schätzung zu alt ist.</summary>
+    private static double? KiJetzt(KiPapier p, string regel)
+    {
+        var (r, letzte) = (p.Schaetzung, p.Kerzen[^1]);
+        return letzte.Ts / 86400 - r[^3] > 7 ? null : Math.Round(KiAnteil(regel, r[^2], r[^1], letzte.Close > p.Schnitt200[^1]) * 100);
     }
 
     /// <summary>Alle Aktien einer Liste mit allen Regeln. Die Rangliste zeigt die gewählte Regel, die Übersicht alle nebeneinander.</summary>
@@ -153,6 +191,8 @@ public sealed partial class BoersenSpiel
         var (ab, regel, start) = KiMarathonLesen(d);
         var liste = Text(d, "liste") is { Length: > 0 } l ? l : "alle";
         var (name, werte) = liste is "alle" or "krypto" ? (liste == "alle" ? "Alle Aktien der KI" : "Alle Kryptowährungen der KI", KiPapiere(liste == "krypto").Keys.Select(x => (Symbol: x, Name: "")).ToList()) : IndexLesen(liste);
+        var ende = KiEnde(werte.Count > 0 && werte.All(w => KiKrypto.IstKrypto(w.Symbol)));
+        if (double.IsNaN(ab)) ab = ende.AddMonths(-2).ToUnixTimeSeconds();
         var papiere = werte.Select(w => KiPapierVon(w.Symbol) is { } p ? w.Name.Length > 0 ? p with { Name = w.Name } : p : null).OfType<KiPapier>().DistinctBy(x => x.Symbol)
             .Select(p => (P: p, Von: KiBeginn(p, ab))).Where(x => x.Von is not null).ToArray();
         if (papiere.Length == 0) throw new BoersenFehler("Aus dieser Liste kennt die KI kein Wertpapier. " + KiTraining.Kennt);
@@ -184,11 +224,13 @@ public sealed partial class BoersenSpiel
         return new
         {
             liste = name, regel, start, von = papiere.Min(x => x.P.Kerzen[x.Von!.Value].Ts), bis = papiere.Max(x => x.P.Kerzen[^1].Ts), ohne = werte.Count - papiere.Length, fassung = KiTraining.SchaetzungVon(papiere[0].P.Symbol),
+            abschnitte = Text(d, "zeit") == "2monate" ? KiAbschnitte(s, [.. papiere.Select(x => x.P)], regel, start, ende) : null,
             regeln = KiRegeln.Select((r, nr) => new { r.Id, r.Name, r.Text, r.Ki, alle = Schnitt(nr, null), fremd = Schnitt(nr, true) }).ToArray(),
             zeilen = zeilen.Select(x => (x.P, x.Halten, L: x.Laeufe[gewaehlt])).Select(x => new
             {
                 s = x.P.Symbol, n = x.P.Name, fremd = x.P.Fremd, ertrag = Math.Round(x.L.Ki.Ertrag, 2), halten = Math.Round(x.Halten.Ertrag, 2), gleich = Math.Round(x.L.Gleich.Ertrag, 2),
                 rueck = Math.Round(x.L.Ki.Rueckschlag, 1), haltenRueck = Math.Round(x.Halten.Rueckschlag, 1), imMarkt = Math.Round(x.L.Ki.ImMarkt * 100), handel = x.L.Ki.Handel,
+                jetzt = KiJetzt(x.P, regel), lage = Math.Round(x.P.Schaetzung[^2], 2),
             }).ToArray(),
         };
     }
@@ -198,6 +240,8 @@ public sealed partial class BoersenSpiel
     {
         var (_, s) = await SpielAsync(nutzer);
         var (ab, regel, start) = KiMarathonLesen(d);
+        var krypto = Text(d, "liste") is { } l && l != "alle" && (l == "krypto" || IndexLesen(l).Werte.All(w => KiKrypto.IstKrypto(w.Symbol)));
+        if (double.IsNaN(ab)) ab = KiEnde(krypto).AddMonths(-2).ToUnixTimeSeconds();
         if (KiPapierVon(Text(d, "symbol") ?? "") is not { } p || KiBeginn(p, ab) is not { } von) throw new BoersenFehler("Für diese Aktie und diese Zeit hat die KI keine Schätzung");
         var buch = new BoersenHandelsBuch();
         var ki = KiSpielen(s, p, von, regel, start, buch: buch);

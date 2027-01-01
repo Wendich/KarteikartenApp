@@ -1263,9 +1263,12 @@ deployen, dann mergen.
   Drüben weiterlernen und zwischendurch abholen: `hin laufend`, `start`, dann beliebig oft `her` (hier muss dafür Pause sein).
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
   geschrieben von `tagesschaetzungen` in trainieren.py). Dieselbe Regel wie der Geldtest: einmal je Woche, umschichten ab 10 Punkten.
-- **KI-Marathon** (`KiMarathon.cs`, `kimarathon.js`, Können `kimarathon`, Routen `/ki/marathon` und `/ki/marathon/diagramm`): Spielgeld auf alten Tageskursen ab 2024, je Aktie
-  für sich, aus denselben abgelegten Schätzungen. Fünf Regeln (`KiRegeln`), Vergleich mit Halten und mit Halten bei gleich viel Geld im Markt.
-  Ergebnis 27.12.2026 mit Meister 7, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
+- **Reiter „KI-Handel“** (01.01.2027, vorher „KI-Marathon“ unter Live KI Training; `KiMarathon.cs`, `kimarathon.js`, Können `kihandel`, Routen `/ki/marathon` und `/ki/marathon/diagramm`):
+  Spielgeld auf alten Tageskursen ab 2024, je Wertpapier für sich, aus den abgelegten Schätzungen. Das Netz schätzt nur die Schwankung, **kaufen und verkaufen hat es nie gelernt**, das machen
+  fünf feste Regeln (`KiRegeln`). Vorgabe „Letzte 2 Monate“, gezählt ab dem neuesten Kurs (`KiEnde`), dazu alle Zwei-Monats-Abschnitte seit 2024 (`KiAbschnitte`); der Zufallsfehler kommt aus den
+  Abschnitten, nicht aus den Aktien, weil die gemeinsam schwanken. „Jetzt im Markt“ ist nur eine Anzeige. Ergebnis 27.12.2026, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
+- **Aktien-KI schätzt jeden Börsentag neu** (01.01.2027): `KiTraining.TaeglichSchaetzenAsync` holt nach 22:15 Uhr Weltzeit die Kurse und startet dann `aktien_taeglich.sh` als Dienst
+  `blueprinthub-kiaktien` auf vier Prozessorkernen. Die Sperre `kitraining/sperre` trennt das vom Training (`stand_sperre` in `kilauf.py`).
 - **KI in Kauf- und Tiefentraining, nur im Massentest** (`BoersenKi.cs`): Wissen (die KI-Erwartung ersetzt die Schwankung im Kursbild) und Bremse (aus, klein, kein, raus ab
   1,3facher Unruhe). Ohne Schalter bleibt jede Rechnung unverändert; Fonds daraus sind gesperrt.
 - **Sofortige Verlustgrenze** (`BoersenBremse.cs`, Können `bremsesofort`, Feld `bremseSofort`): Die Bremse greift mitten im Takt am Tiefstkurs statt erst zum Schlusskurs. Gilt im Kauf- und
