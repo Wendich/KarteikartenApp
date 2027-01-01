@@ -12,6 +12,8 @@ import numpy as np
 import torch
 import trainieren as t, handeln_lernen as h, handeln_gross as g
 p = g
+if "geduld" in ORT:
+    h.KOSTEN = .0025
 if ORT.startswith("evolution"):
     import evolution as p
 GRUPPEN = (("stark gefallen", -1e9, -20), ("leicht gefallen", -20, 0), ("leicht gestiegen", 0, 20), ("stark gestiegen", 20, 1e9))

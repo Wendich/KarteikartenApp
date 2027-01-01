@@ -5,6 +5,7 @@
   reihe.py stand                                        was wartet, läuft und fertig ist
 
 ORDNER beginnt mit „gross“ (handeln_gross.py) oder „evolution“ (evolution.py), endet er auf „-gemischt“, sind die Tage gemischt (Gegenprobe).
+Enthält er „geduld“, kostet jeder Handel beim Lernen und Messen 0,25 statt 0,1 %.
 JAHRE mit Komma, „ende“ rechnet ab 2024. Die Gewichte liegen je Netz in ORDNER/netze. Wer das letzte Netz einer Gruppe fertig hat, misst den
 Durchschnitt und schreibt ORDNER/VARIANTE-JAHR.json. Ein Absturz kostet nur dieses eine Netz, es kommt noch zweimal dran.
 """
@@ -15,7 +16,7 @@ R = f"{STAND}/reihe"
 WARTET, LAEUFT, KAPUTT = f"{R}/wartet", f"{R}/laeuft", f"{R}/kaputt"
 ALLE = (2012, 2014, 2016, 2018, 2020, 2022)
 REGELN = ("gefallene", "gestiegene", "unruhige", "markttief")
-art = lambda ort: (ort.startswith("evolution"), ort.endswith("-gemischt"))
+art = lambda ort: (ort.startswith("evolution"), ort.endswith("-gemischt"), "geduld" in ort)
 
 
 def dauer(ort, v):
@@ -65,6 +66,8 @@ def arbeiter(erster):
     os.environ["KI_GEGENPROBE"] = "1" if meine[1] else "0"
     import torch, trainieren as t, handeln_lernen as h, handeln_gross as g
     p = g
+    if meine[2]:
+        h.KOSTEN = .0025
     if meine[0]:
         import evolution as p
     signal.signal(signal.SIGTERM, t.anhalten)
