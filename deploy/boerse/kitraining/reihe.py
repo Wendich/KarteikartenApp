@@ -7,7 +7,7 @@
 ORDNER beginnt mit „gross“ (handeln_gross.py) oder „evolution“ (evolution.py), endet er auf „-gemischt“, sind die Tage gemischt (Gegenprobe).
 Weitere Wörter im Namen, mit Strich verbunden: geduld = jeder Handel kostet 0,25 statt 0,1 %, lang = Kurse seit 1990 (kurse_lang.py),
 zwei / monat = nur alle zwei / vier Wochen entscheiden, rang = zusätzlich der Platz der Aktie unter allen am selben Tag.
-JAHRE mit Komma, „ende“ rechnet ab 2024. Die Gewichte liegen je Netz in ORDNER/netze. Wer das letzte Netz einer Gruppe fertig hat, misst den
+JAHRE mit Komma, „ende“ rechnet ab 2024, „heute“ lernt bis 2024, hört nach 2025/26 auf und ist für neue Tage gedacht (nichts zu messen). Die Gewichte liegen je Netz in ORDNER/netze. Wer das letzte Netz einer Gruppe fertig hat, misst den
 Durchschnitt und schreibt ORDNER/VARIANTE-JAHR.json. Ein Absturz kostet nur dieses eine Netz, es kommt noch zweimal dran.
 """
 import glob, json, os, signal, subprocess, sys, time
@@ -27,7 +27,7 @@ def dauer(ort, v):
     if v in REGELN:
         return 0
     x = v.split("-")
-    return (4 if x[2] == "32" else 3) if ort.startswith("evolution") else (1 if x[0] in ("halten", "takt") else 3) * (2 if x[2] == "gross" else 1) * {"16": 2, "64": 2, "256": 3}[x[1]]
+    return (4 if x[2] == "32" else 3) if ort.startswith("evolution") else (1 if x[0] in ("halten", "takt") else 3) * (2 if x[2] == "gross" else 1) * {"16": 2, "32": 2, "64": 2, "128": 3, "256": 3}[x[1]]
 
 
 def dazu(ort, varianten, netze, jahre=None, rang="5"):
@@ -35,7 +35,7 @@ def dazu(ort, varianten, netze, jahre=None, rang="5"):
         os.makedirs(d, exist_ok=True)
     n = 0
     for v in varianten.split(","):
-        for j in ((FRUEH + ALLE if "lang" in ort.split("-") else ALLE) if not jahre or jahre == "alle" else [2024 if x == "ende" else int(x) for x in jahre.split(",")]):
+        for j in ((FRUEH + ALLE if "lang" in ort.split("-") else ALLE) if not jahre or jahre == "alle" else [{"ende": 2024, "heute": 2027}.get(x) or int(x) for x in jahre.split(",")]):
             if os.path.exists(f"{STAND}/handeln/{ort}/{v}-{j}.json"):
                 continue
             zahl = 1 if v in REGELN else int(netze)
@@ -139,12 +139,12 @@ def arbeiter(erster):
             torch.save(dict(gewichte=e[0], note=e[1], sekunden=round(time.time() - uhr)), datei(a["s"]) + ".neu"); os.replace(datei(a["s"]) + ".neu", datei(a["s"]))
         if all(os.path.exists(datei(s)) for s in range(1, a["netze"] + 1)) and not os.path.exists(f"{ort}/{v}-{j}.json"):
             l = [torch.load(datei(s), map_location=g.G, weights_only=True) for s in range(1, a["netze"] + 1)]
-            e = g.messen(m, v, j, j == 2024, [(y["gewichte"], y["note"]) for y in l], *([p.spieler] if meine[0] else []))
+            e = dict(variante=v, jahr=j, netze=[y["note"] for y in l], test=[], fremd=[]) if j == 2027 else g.messen(m, v, j, j == 2024, [(y["gewichte"], y["note"]) for y in l], *([p.spieler] if meine[0] else []))
             e["sekunden"] = sum(y["sekunden"] for y in l)
             with open(f"{ort}/{v}-{j}.neu{os.getpid()}", "w") as f:
                 json.dump(e, f)
             os.replace(f.name, f"{ort}/{v}-{j}.json")
-            print(f"{a['ort']} {v} {j}: gegen Halten {g.guete(e['test'])[0]:+.2f} ± {g.guete(e['test'])[1]:.2f}, {e['sekunden']} s", flush=True)
+            print(f"{a['ort']} {v} {j}: fertig" if j == 2027 else f"{a['ort']} {v} {j}: gegen Halten {g.guete(e['test'])[0]:+.2f} ± {g.guete(e['test'])[1]:.2f}, {e['sekunden']} s", flush=True)
         os.remove(f"{LAEUFT}/{x}")
         x = None if t.soll_halten() else nehmen(meine)
 

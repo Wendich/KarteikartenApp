@@ -37,7 +37,7 @@ class Netz(nn.Module):
         super().__init__()
         s.ziel, blick, gross = name.split("-")
         s.blick = int(blick)
-        s.p = {16: 4, 64: 8, 256: 16}[s.blick]
+        s.p = {16: 4, 32: 4, 64: 8, 128: 8, 256: 16}[s.blick]
         b, lagen, aus = (256, 4, .2) if gross == "gross" else (96, 2, .2)
         lage = lambda: nn.TransformerEncoderLayer(b, 8, b * 3, aus, "gelu", batch_first=True, norm_first=True)
         s.ein, s.ort, s.zeit = nn.Linear(F * s.p, b), nn.Parameter(torch.randn(1, s.blick // s.p, b) * .02), nn.ModuleList(lage() for _ in range(lagen))
