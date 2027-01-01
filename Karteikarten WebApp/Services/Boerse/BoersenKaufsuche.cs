@@ -130,7 +130,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
     public sealed class Ablage
     {
         public string Nutzer { get; set; } = "";
-        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 3 = Pakete aus drei Kauf- und drei Verkaufssätzen, Note berichtigt (29.12.2026).</summary>
+        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 3 = Pakete aus drei Kauf- und drei Verkaufssätzen, Note berichtigt (29.12.2026), 5 = nur Paare, die zusammenpassen (01.01.2027).</summary>
         public int Fassung { get; set; }
         public string Gewaehlt { get; set; } = "";
         /// <summary>Die nebeneinander verglichenen Aktien, in der Reihenfolge der Auswahl. Bis zum 29.12.2026 nur <see cref="Gewaehlt"/>.</summary>
@@ -300,7 +300,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { logger.LogWarning(ex, "Kaufsatz-Suche: Datei nicht lesbar, es geht von vorn los"); }
         return new Ablage { Nutzer = nutzer, Fassung = Fassung };
     }
-    private const int Fassung = 4;
+    private const int Fassung = 5;
     private static Aktie Neu(string symbol, string name) => new() { Symbol = symbol, Name = name, Profile = [.. SuchProfil.Liste.Select(_ => new ProfilStand())] };
 
     private void Speichern(Konto k)

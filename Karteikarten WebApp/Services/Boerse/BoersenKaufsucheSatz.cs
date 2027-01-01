@@ -20,7 +20,8 @@ public sealed record SuchPaket(SuchBedingung[] Kauf, SuchBedingung[] Verkauf, do
 /// <para><b>Absichtlich kurz:</b> ein Kaufsatz und ein Verkaufssatz mit je einer Bedingung. Die Zahlen sind auf Wunsch fein gestuft: Viertelprozent bis 10, halbe bis 20, dann ganze (29.12.2026 verdoppelt). Neue Stufen nur dazwischen einfügen, nie alte entfernen: Gespeicherte Pakete benutzen sie.</para>
 /// </summary>
 /// <param name="Geduld">So viel länger als die anderen sucht es ohne neuen Fund weiter</param>
-internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht, int Geduld = 1)
+/// <param name="Passend">Nur Paare, bei denen Kauf und Verkauf derselben Idee folgen (<see cref="Zusammen"/>)</param>
+internal sealed record SuchProfil(string Name, string Info, string[] Kern, double[] Teile, double MinImMarkt, bool Vorsicht, int Geduld = 1, bool Passend = false)
 {
     public const int JeSeite = 1;
     private static readonly string[] Alle = ["fall", "stieg", "unter", "ueber", "hoch", "tief", "ausbruch", "boden", "serieab", "serieauf", "rsiab", "rsiauf", "bandunten", "bandoben", "schnittauf", "schnittab", "macdauf", "macdab",
@@ -31,11 +32,11 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
     private static double[] Anteile(int von, int bis, int schritt) => [.. Enumerable.Range(0, (bis - von) / schritt + 1).Select(i => (von + i * schritt) / 40.0)];
     public static readonly SuchProfil[] Liste =
     [
-        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, Anteile(2, 8, 1), 0.1, true),
-        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten", "stochab", "wendeauf"], Mittel, 0.15, false),
-        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, Anteile(6, 14, 1), 0.2, false),
-        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf", "stochauf", "steigt", "kreuzauf"], Mittel, 0.15, false),
-        new("Mutig", "Große Käufe, das Geld ist schnell angelegt. Sucht am längsten weiter.", Alle, Anteile(16, 40, 2), 0.3, false, 2),
+        new("Vorsichtig", "Kleine Käufe. Es zählt das schlechteste Viertel aller Zeiträume.", Alle, Anteile(2, 8, 1), 0.1, true, Passend: true),
+        new("Rücksetzer", "Kauft nur, wenn der Kurs gefallen ist.", ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten", "stochab", "wendeauf"], Mittel, 0.15, false, Passend: true),
+        new("Ausgewogen", "Darf alles mischen, mit mittleren Beträgen.", Alle, Anteile(6, 14, 1), 0.2, false, Passend: true),
+        new("Trend", "Kauft nur, wenn der Kurs steigt.", ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf", "stochauf", "steigt", "kreuzauf"], Mittel, 0.15, false, Passend: true),
+        new("Mutig", "Große Käufe, das Geld ist schnell angelegt. Sucht am längsten weiter.", Alle, Anteile(16, 40, 2), 0.3, false, 2, Passend: true),
     ];
     private static readonly double[] Pausen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 25, 30];
     private static readonly double[] Prozente = [.. Enumerable.Range(2, 39).Select(x => x / 4.0), .. Enumerable.Range(21, 20).Select(x => x / 2.0), .. Enumerable.Range(21, 20).Select(x => (double)x), 42, 45, 48, 50, 55, 60, 65, 70];
@@ -77,8 +78,17 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
     {
         if (s.Kauf.Length != JeSeite || s.Verkauf.Length != JeSeite) return false;
         foreach (var b in s.Kauf) if (!Kern.Contains(b.Art)) return false;
-        return Vertraegt(s);
+        return Vertraegt(s) && (!Passend || Zusammen(s.Kauf[0].Art, s.Verkauf[0].Art));
     }
+    /// <summary>Gekauft wird, weil der Kurs gefallen ist: Verkauft wird, wenn er sich erholt hat, oder nach fester Zeit.</summary>
+    private static readonly string[] NachFall = ["fall", "unter", "hoch", "boden", "serieab", "rsiab", "bandunten", "stochab", "wendeauf", "schnittab", "macdab", "faellt", "kreuzab"],
+        Erholt = ["gewinn", "stieg", "ueber", "ausbruch", "rsiauf", "bandoben", "serieauf", "stochauf", "wendeab", "dauer"];
+    /// <summary>Gekauft wird, weil der Kurs steigt: Verkauft wird, wenn der Anstieg bricht, oder nach fester Zeit.</summary>
+    private static readonly string[] ImTrend = ["stieg", "ueber", "tief", "ausbruch", "serieauf", "rsiauf", "bandoben", "schnittauf", "macdauf", "stochauf", "steigt", "kreuzauf"],
+        Gebrochen = ["verlust", "nachzug", "fall", "unter", "hoch", "boden", "rsiab", "bandunten", "stochab", "schnittab", "macdab", "faellt", "kreuzab", "wendeab", "dauer"];
+    /// <summary>Folgen Kauf und Verkauf derselben Idee (Wunsch vom 01.01.2027)? Vorher kamen Paare heraus wie „im Abwärtstrend kaufen, beim nächsten Rückgang verkaufen“. Der Monatswechsel ist ein
+    /// Kalendertag ohne Richtung, zu ihm passen eine feste Zeit und ein Gewinnziel.</summary>
+    public static bool Zusammen(string kauf, string verkauf) => kauf == "monat" ? verkauf is "dauer" or "gewinn" : (NachFall.Contains(kauf) ? Erholt : ImTrend.Contains(kauf) ? Gebrochen : []).Contains(verkauf);
     private static bool Vertraegt(SuchPaket s)
     {
         for (var i = 0; i < s.Kauf.Length; i++)
@@ -103,10 +113,10 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
         {
             z.Shuffle(kauf); z.Shuffle(raus);
             var s = new SuchPaket([.. kauf.Take(JeSeite).Select(a => Eine(a, z))], [.. raus.Take(JeSeite).Select(a => Eine(a, z))], Teile[z.Next(Teile.Length)], Pausen[z.Next(Pausen.Length)]);
-            if (Vertraegt(s)) return s;
+            if (Passend ? Passt(s) : Vertraegt(s)) return s;
         }
     }
-    /// <summary>Eine bekannte Handelsregel, auf drei Kauf- und drei Verkaufssätze gebracht. Maßstab auf der Seite; die Suche beginnt manchmal mit ihrem ersten Kauf- und Verkaufssatz.</summary>
+    /// <summary>Eine bekannte Handelsregel, auf drei Kauf- und drei Verkaufssätze gebracht. Maßstab auf der Seite; die Suche beginnt manchmal mit ihrem ersten Kauf- und Verkaufssatz, die zusammenpassen.</summary>
     public sealed record Vorlage(string Name, string Info, SuchPaket Paket);
     public static readonly Vorlage[] Vorlagen =
     [
@@ -136,7 +146,8 @@ internal sealed record SuchProfil(string Name, string Info, string[] Kern, doubl
             new([new("monat", 3, 1), new("ueber", 0, 200), new("serieab", 2, 1)], [new("dauer", 0, 7), new("verlust", 5, 1), new("gewinn", 5, 1)], 0.5, 1, 4)),
     ];
     /// <summary>Eine Vorlage mit einem Betrag dieses Profils; null, wenn sie nicht zu ihm passt.</summary>
-    public SuchPaket? Bekannt(int i, Random z) => Vorlagen[i].Paket is var v && new SuchPaket([v.Kauf[0]], [v.Verkauf[0]], Teile[z.Next(Teile.Length)], v.Pause) is var s && Passt(s) ? s : null;
+    public SuchPaket? Bekannt(int i, Random z) => Vorlagen[i].Paket is var v
+        ? (from x in v.Kauf from y in v.Verkauf select new SuchPaket([x], [y], Teile[z.Next(Teile.Length)], v.Pause)).FirstOrDefault(Passt) : null;
 
     /// <summary>Die Stellen eines Pakets: 0 Kaufsatz, 1 Verkaufssatz, 2 Betrag je Kauf, 3 Pause, 4 beide Sätze zugleich fein, 5 beide Sätze gegen andere Arten getauscht,
     /// 6 Betrag und Pause in allen Kombinationen, 7 der Optimalbereich (<see cref="Umkreis"/>).</summary>
