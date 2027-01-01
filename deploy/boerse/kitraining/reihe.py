@@ -79,8 +79,13 @@ def welt(ort):
     if evo:
         import evolution as p
     m = h.Markt(t.Daten())
+    # Platz auf kleinen Karten: Merkmale mit halber Genauigkeit, was nur die Schwankungs-KI braucht, fällt weg
+    m.d.H = m.d.Y = m.d.ziel = None
+    m.d.X = m.d.X.half()
     if rang:
         m.d.X = torch.cat([m.d.X, raenge(m, t, torch)], 1); m.d.F = m.d.X.shape[1]
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     return m, p, t, g
 
 
@@ -95,15 +100,15 @@ def raenge(m, t, torch):
             T[torch.from_numpy(i["d"]).to(X.device), j] = torch.arange(i["ab"], i["ab"] + i["n"], device=X.device)
         tafeln.append(T[(T >= 0).sum(1) >= 20])
     for c in range(X.shape[1]):
-        neu, T = torch.zeros(len(X), device=X.device), tafeln[0]
+        neu, T = torch.zeros(len(X), device=X.device, dtype=X.dtype), tafeln[0]
         z = T[len(T) // 2]; z = z[z >= 0]
-        if X[z, c].std() < 1e-6:
+        if X[z, c].float().std() < 1e-4:
             continue        # Gesamtmarkt und Angstindex: für alle gleich
         for T in tafeln:
             da = T >= 0
-            w = torch.where(da, X[T.clamp(min=0), c], torch.inf)
+            w = torch.where(da, X[T.clamp(min=0), c].float(), torch.inf)
             r = w.argsort(1).argsort(1).float() / (da.sum(1, keepdim=True) - 1).clamp(min=1) * 2 - 1
-            neu[T[da]] = r[da]
+            neu[T[da]] = r[da].to(X.dtype)
         aus.append(neu)
     return torch.stack(aus, 1)
 

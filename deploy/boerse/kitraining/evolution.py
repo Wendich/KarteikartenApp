@@ -23,8 +23,8 @@ ELTERN = VOLK // 8
 def sehen(X, Z):
     """Heute, Schnitt der letzten Woche und vor einem Monat. Mehr Vorgeschichte steckt schon in den Merkmalen (bis 250 Tage)."""
     z = Z.clamp(min=30)
-    woche = sum(X[z - i] for i in range(5)) / 5
-    return torch.cat([X[z], woche, X[z - 20]], -1).clamp(-5, 5)
+    woche = sum(X[z - i].float() for i in range(5)) / 5
+    return torch.cat([X[z].float(), woche, X[z - 20].float()], -1).clamp(-5, 5)
 
 
 class Volk:
@@ -57,8 +57,9 @@ class Volk:
     def note(s, m, w, bis):
         """Ein Jahr handeln. Zurück: Vorsprung im Geldzuwachs (log), bei „ruhe“ dazu der halbe Unterschied im tiefsten Rückschlag."""
         for _ in range(200):
-            k = m.tafeln[int(w.integers(len(m.tafeln)))]
-            ab = int(w.integers(0, max(1, int(np.searchsorted(k["tage"], bis)) - WOCHEN * W - 2)))
+            l = g.lernbar(m, bis, WOCHEN * W)
+            k, ende = l[int(w.integers(len(l)))]
+            ab = int(w.integers(0, ende))
             Z = k["T"][ab:ab + WOCHEN * W:W]
             gut = torch.nonzero((Z >= 0).all(0))[:, 0]
             if len(gut) >= 20:

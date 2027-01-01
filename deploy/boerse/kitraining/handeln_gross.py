@@ -49,7 +49,7 @@ class Netz(nn.Module):
     def forward(s, X, Z):
         """Z: Wochen x Aktien, Zeilen in den Merkmalen. Heraus kommt das Geld je Aktie, 1 = so viel wie beim Halten."""
         da = Z >= 0
-        x = X[Z.clamp(min=s.blick)[..., None] + s.fern]
+        x = X[Z.clamp(min=s.blick)[..., None] + s.fern].float()
         g, n = Z.shape
         with torch.autocast("cuda", torch.bfloat16, enabled=G == "cuda"):
             z = s.ein(x.reshape(g * n, s.blick // s.p, -1)) + s.ort
@@ -79,11 +79,17 @@ def nur(m, fremd):
     return n
 
 
+def lernbar(m, bis, tage):
+    """Regionen mit genug Tagen vor der Grenze. Europa beginnt später: Ohne diese Auswahl reichte ein Stück in die Prüfjahre hinein."""
+    l = [(k, int(np.searchsorted(k["tage"], bis)) - tage - 2) for k in m.tafeln]
+    return [x for x in l if x[1] > 50]
+
+
 def verlust(netz, m, w, bis):
-    k = m.tafeln[int(w.integers(len(m.tafeln)))]
-    ende = int(np.searchsorted(k["tage"], bis)) - WOCHEN * W - 2
+    l = lernbar(m, bis, WOCHEN * W)
+    k, ende = l[int(w.integers(len(l)))]
     for _ in range(200):
-        ab = int(w.integers(0, max(1, ende)))
+        ab = int(w.integers(0, ende))
         Z = k["T"][ab:ab + WOCHEN * W:W]
         gut = torch.nonzero((Z >= 0).all(0))[:, 0]
         if len(gut) >= 20:
@@ -132,6 +138,8 @@ def lauf(m, wahl, von, bis, ab=0, schwelle=0.):
     for k in m.tafeln:
         Z = k["T"][np.searchsorted(k["tage"], von) + ab:np.searchsorted(k["tage"], bis):W]
         tage = k["tage"][np.searchsorted(k["tage"], von) + ab:np.searchsorted(k["tage"], bis):W]
+        if len(Z) < 2 or tage[0] - von > 45:
+            continue        # diese Region gibt es in den Kursen erst später
         da = Z >= 0
         a = torch.cat([wahl(z, z >= 0) for z in Z.split(8)])
         if schwelle:
