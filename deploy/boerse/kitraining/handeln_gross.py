@@ -6,6 +6,7 @@ Hier ist volles Halten der Startpunkt und das Maß, gelernt werden nur Abweichun
   auswahl   immer alles angelegt, das Netz verteilt es auf die Aktien (ein Drittel bis das Dreifache des Üblichen)
   beides    verteilen und herausnehmen
   stark     wie auswahl, aber ein Zehntel bis das Zehnfache: wenige Aktien tragen dann den größten Teil
+  takt      jede Aktie für sich: Wann rein, wann raus? Maß ist hier dieselbe Aktie mit gleich viel Geld durchgehend gehalten, nichts wird verschoben
 Dazu Blick zurück (16, 64, 256 Tage) und Größe (klein, gross). Jede Variante lernt sechsmal neu: lernen bis J−3, aufhören nach J−2 und J−1,
 geprüft an J und J+1, J = 2012, 2014 … 2022. Über die Variante entscheiden nur diese zwölf Jahre. Erst die gewählte rechnet „ende“: ab 2024.
 
@@ -40,7 +41,7 @@ class Netz(nn.Module):
         b, lagen, aus = (256, 4, .2) if gross == "gross" else (96, 2, .2)
         lage = lambda: nn.TransformerEncoderLayer(b, 8, b * 3, aus, "gelu", batch_first=True, norm_first=True)
         s.ein, s.ort, s.zeit = nn.Linear(F * s.p, b), nn.Parameter(torch.randn(1, s.blick // s.p, b) * .02), nn.ModuleList(lage() for _ in range(lagen))
-        s.quer = nn.ModuleList(lage() for _ in range(2)) if s.ziel != "halten" else []
+        s.quer = nn.ModuleList(lage() for _ in range(2)) if s.ziel not in ("halten", "takt") else []
         s.norm, s.aus = nn.LayerNorm(b), nn.Linear(b, 2)
         nn.init.zeros_(s.aus.weight); nn.init.zeros_(s.aus.bias)
         s.fern = torch.arange(-s.blick + 1, 1, device=G)
@@ -59,8 +60,8 @@ class Netz(nn.Module):
                 z = b(z, src_key_padding_mask=~(da | ~da.any(1, keepdim=True)))
             o = s.aus(s.norm(z))
         o = o.float()
-        drin = torch.sigmoid(o[..., 0] + 2)
-        if s.ziel == "halten":
+        drin = torch.sigmoid(o[..., 0] + (0 if s.ziel == "takt" else 2))
+        if s.ziel in ("halten", "takt"):
             return drin
         v = verteilen(torch.exp(torch.tanh(o[..., 1]) * math.log(10 if s.ziel == "stark" else 3)), da)
         return v if s.ziel in ("auswahl", "stark") else v * drin
@@ -91,6 +92,10 @@ def verlust(netz, m, w, bis):
         raise RuntimeError("Zu wenige Aktien in den Lernjahren")
     Z = Z[:, gut[torch.from_numpy(w.permutation(len(gut))[:ZAHL]).to(G)]]
     a, s = netz(m.d.X, Z), (m.d.basis[Z][..., 1].exp() * math.sqrt(W)).clamp(min=.005)
+    if netz.ziel == "takt":
+        # Je Aktie über ein halbes Jahr: mehr Geld in den guten Wochen als in den schlechten. Die kleine Strafe hält es davon ab, sich früh festzulegen
+        x = a - a.mean(0, keepdim=True)
+        return -(x * m.R[Z] / s).mean() + ((a[1:] - a[:-1]).abs() / s[1:]).mean() * h.KOSTEN + .02 * (x ** 2).mean()
     return ((1 - a) * m.R[Z] / s).mean() + ((a[1:] - a[:-1]).abs() / s[1:]).mean() * h.KOSTEN
 
 
@@ -140,7 +145,7 @@ def lernen(m, name, jahr, s):
         nn.utils.clip_grad_norm_(netz.parameters(), 1.); o.step()
         if n % JE == 0:
             netz.eval()
-            x, f = guete(punkte(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef))
+            x, f = guete(punkte(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef), 3 if netz.ziel == "takt" else 2)
             if x / max(f, .05) > note:
                 bestes, note, wann = {k: v.detach().clone() for k, v in netz.state_dict().items()}, x / max(f, .05), n
             elif n - wann >= GEDULD * JE:
@@ -155,6 +160,22 @@ def spieler(m, name, gewichte):
     return lambda Z, da: netz(m.d.X, Z)
 
 
+@torch.no_grad()
+def jeaktie(m, wahl, von, bis):
+    """Jede Aktie für sich über die ganzen Testjahre, je Liste in Prozent: Gewinn der KI nach Gebühren, und Vorsprung vor gleich viel Geld durchgehend."""
+    ki, vor = [], []
+    for k in m.tafeln:
+        ab, ende = np.searchsorted(k["tage"], von), np.searchsorted(k["tage"], bis)
+        Z = k["T"][ab:ende:W]
+        a = torch.cat([wahl(z, z >= 0) for z in Z.split(8)])
+        da = Z >= 0
+        gut = da.float().mean(0) > .8
+        a, R = a * da, torch.nan_to_num(m.R[Z]) * da
+        x = (a * R).sum(0) - h.KOSTEN * (a[1:] - a[:-1]).abs().sum(0)
+        ki += (x[gut] * 100).tolist(); vor += ((x - a.sum(0) / da.sum(0).clamp(min=1) * R.sum(0))[gut] * 100).tolist()
+    return [[round(y, 2) for y in x] for x in (ki, vor)]
+
+
 def messen(m, name, jahr, ende, netze, spieler=spieler):
     """Der Durchschnitt aller Netze an den Testjahren. netze: Liste aus (Gewichte, [Schritt, Note])."""
     bekannt, neu, (_, test) = nur(m, False), nur(m, True), zeiten(m, jahr, ende)
@@ -163,7 +184,10 @@ def messen(m, name, jahr, ende, netze, spieler=spieler):
     else:
         alle = [spieler(m, name, g) if g is not None else lambda Z, da: torch.ones(Z.shape, device=G) for g, _ in netze]
         wahl = lambda x: lambda Z, da: sum(a(Z, da) for a in alle) / len(alle)
-    return dict(variante=name, jahr=jahr, netze=[x for _, x in netze], test=punkte(bekannt, wahl(bekannt), *test), fremd=punkte(neu, wahl(neu), *test))
+    e = dict(variante=name, jahr=jahr, netze=[x for _, x in netze], test=punkte(bekannt, wahl(bekannt), *test), fremd=punkte(neu, wahl(neu), *test))
+    if name.startswith("takt") or name == "markttief":
+        e["jeaktie"] = jeaktie(m, wahl(m), *test)
+    return e
 
 
 def tabelle():

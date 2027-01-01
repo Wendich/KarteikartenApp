@@ -23,7 +23,7 @@ def dauer(ort, v):
     if v in REGELN:
         return 0
     x = v.split("-")
-    return (4 if x[2] == "32" else 3) if ort.startswith("evolution") else (1 if x[0] == "halten" else 3) * (2 if x[2] == "gross" else 1) * {"16": 2, "64": 2, "256": 3}[x[1]]
+    return (4 if x[2] == "32" else 3) if ort.startswith("evolution") else (1 if x[0] in ("halten", "takt") else 3) * (2 if x[2] == "gross" else 1) * {"16": 2, "64": 2, "256": 3}[x[1]]
 
 
 def dazu(ort, varianten, netze, jahre=None, rang="5"):
