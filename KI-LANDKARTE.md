@@ -1259,8 +1259,9 @@ deployen, dann mergen.
 - **Live KI Training auf einem Mietrechner**: `deploy/boerse/kitraining/vast.sh` (verbinden, hin, start, test, stand, halt, her). Ein Stand von
   dort geht immer erst durch `stand_pruefen.py` und wird nur mit `weights_only=True` geladen. Nie auf beiden Rechnern zugleich weiterlernen.
   `vast.sh hin kurse` schickt nur Kurse und Programm zum Messen. `lernen_messen.py` misst ein Lernverfahren, `lernen_runde.py` viele auf allen Karten.
-  `vast.sh handeln` sucht auf allen Karten Netze, die selbst handeln (`handeln_gross.py`): volles Halten ist Start und Maß, 18 Varianten, geprüft an 2012 bis 2023;
-  erst die gewählte rechnet mit `handeln ende VARIANTE` ab 2024. Noch nicht auf einer Grafikkarte gelaufen, nicht in der Website.
+  Netze, die selbst handeln, lernen über die Warteschlange `reihe.py` (`vast.sh handeln dazu/start/stand/her`): je Netz ein Auftrag, Langes zuerst.
+  `handeln_gross.py` = Handels-KI (Transformer), `evolution.py` = Evolutions-KI (genetischer Algorithmus). Volles Halten ist Start und Maß, geprüft an 2012 bis
+  2023, „-gemischt“ ist die Gegenprobe. Ergebnisse in `~/.local/share/blueprinthub/kitraining/handeln/`. Noch nicht in der Website.
   Sieger aus 75: nur die letzten 16 Tage sehen (`kurz`), zwei Beispiele überblenden (`misch`), 2 Lagen zu 192, siehe `aufbau` in trainieren.py.
   Drüben weiterlernen und zwischendurch abholen: `hin laufend`, `start`, dann beliebig oft `her` (hier muss dafür Pause sein).
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,

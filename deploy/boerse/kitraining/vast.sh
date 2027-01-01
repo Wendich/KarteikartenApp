@@ -7,8 +7,9 @@
 #   vast.sh hin laufend                       Wie „hin“, aber das Training hier darf weiterlaufen. Dann später: vast.sh her ersetzen
 #   vast.sh start                             Training auf der ersten Karte starten
 #   vast.sh test ["ohne,vix,alle"]            Eingaben einzeln messen, auf der zweiten Karte
-#   vast.sh handeln [ende VARIANTE]           Netze suchen, die selbst handeln, auf allen Karten (handeln_gross.py). Vorher: hin kurse
-#   vast.sh handeln stand | her               Zwischenstand zeigen | Ergebnisse hierher holen
+#   vast.sh handeln dazu ORDNER VARIANTEN NETZE [JAHRE] [RANG]   Netze einreihen, die selbst handeln (reihe.py). Vorher: hin kurse
+#   vast.sh handeln start | stand [ORDNER] | her   Warteschlange auf allen Karten abarbeiten | Zwischenstand | Ergebnisse holen
+#                                             Zweiter Mietrechner: BLUEPRINTHUB_VAST=anderer Ordner davorsetzen
 #   vast.sh stand                             Wie weit ist es?
 #   vast.sh halt                              Training drüben sichern und anhalten
 #   vast.sh her                               Stand holen, prüfen und hier einsetzen. Drüben darf es weiterlaufen
@@ -84,17 +85,19 @@ test)
   fern "$PY; k=\$(\$p -c 'import torch; print(1 if torch.cuda.device_count() > 1 else 0)'); $LAEUFT && [ \$k = 0 ] && echo 'Nur eine Karte: Training und Test bremsen sich gegenseitig.'; cd $F && { VAR='$var' CUDA_VISIBLE_DEVICES=\$k KI_STAND=$F/stand KI_KURSE=$F/stand/kurse PYTHONDONTWRITEBYTECODE=1 nohup setsid \$p -u k/eingaben_messen.py ki > test.txt 2>&1 < /dev/null & }; sleep 1"
   echo "Test gestartet. Ergebnis mit: vast.sh stand" ;;
 handeln)
-  adresse; U="KI_STAND=$F/stand KI_KURSE=$F/stand/kurse PYTHONDONTWRITEBYTECODE=1"
+  adresse; A=${3:-${KI_HANDELN:-gross}}; U="KI_STAND=$F/stand KI_KURSE=$F/stand/kurse PYTHONDONTWRITEBYTECODE=1"
+  [[ "$*" =~ ^[a-z0-9,\ -]*$ ]] || nein "Nur Kleinbuchstaben, Zahlen, Komma und Strich"
   case "${2:-}" in
-  stand) fern "$PY; $LAEUFT && echo läuft || echo steht; cd $F; grep -v 'Warn\|warn' handeln.txt | tail -4; ls stand/handeln/gross/*.json 2>/dev/null | wc -l; $U \$p k/handeln_gross.py tabelle; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader"; exit 0 ;;
-  her) mkdir -p "$O/handeln/gross"; kopie --include '*.json' --include '*.pt' --exclude '*' "$WER:$F/stand/handeln/gross/" "$O/handeln/gross/"; echo "Liegt in $O/handeln/gross"; exit 0 ;;
-  ende) [[ "${3:-}" =~ ^[a-z]+-[0-9]+-[a-z]+$ ]] || nein "Welche Variante? Zum Beispiel: vast.sh handeln ende beides-64-gross"; was="ende $3" ;;
-  "") was= ;;
-  *) nein "So: vast.sh handeln [ende VARIANTE | stand | her]" ;;
-  esac
-  fern "$LAEUFT" && nein "Drüben läuft schon etwas. Erst: vast.sh halt"
-  fern "$PY; cd $F && rm -f stand/halt && { $U KI_JE=${KI_JE:-3} nohup setsid \$p -u k/handeln_gross.py $was > handeln.txt 2>&1 < /dev/null & echo \$! > pid; }; sleep 5; $LAEUFT || { tail -5 handeln.txt; exit 1; }"
-  echo "Gestartet. Zwischenstand mit: vast.sh handeln stand" ;;
+  dazu) [ $# -ge 5 ] || nein "So: vast.sh handeln dazu ORDNER VARIANTEN NETZE [JAHRE|alle|ende] [RANG]"
+    [[ "$3" =~ ^(gross|evolution) ]] || nein "Der Ordner beginnt mit gross oder evolution"
+    shift 2; fern "$PY; cd $F; $U \$p k/reihe.py dazu $*" ;;
+  start) fern "$LAEUFT" && nein "Drüben läuft schon etwas. Neue Aufträge mit „handeln dazu“ kommen von selbst dran."
+    fern "$PY; cd $F && rm -f stand/halt && { $U nohup setsid \$p -u k/reihe.py laufen ${KI_JE:-2} > handeln.txt 2>&1 < /dev/null & echo \$! > pid; }; sleep 3; $LAEUFT || { tail -5 handeln.txt; exit 1; }"
+    echo "Gestartet. Zwischenstand mit: vast.sh handeln stand" ;;
+  stand) fern "$PY; $LAEUFT && echo läuft || echo steht; cd $F; [ -f k/reihe.py ] && { $U \$p k/reihe.py stand; grep -A3 ABGEBROCHEN handeln.txt | tail -12; }; [ -f k/reihe.py ] && T=$A || T=tabelle; $U \$p k/handeln_gross.py \$T; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader | sort | uniq -c" ;;
+  her) mkdir -p "$O/handeln"; kopie --include '*/' --include '*.json' --include '*-2024-*.pt' --exclude '*' "$WER:$F/stand/handeln/" "$O/handeln/"; echo "Liegt in $O/handeln" ;;
+  *) nein "So: vast.sh handeln dazu … | start | stand [ORDNER] | her" ;;
+  esac ;;
 stand)
   adresse
   fern "$LAEUFT && echo 'Training: läuft' || echo 'Training: steht'; tail -3 $F/training.txt 2>/dev/null; echo ---; cat $F/stand/anzeige.json 2>/dev/null; echo; echo ---; grep -v 'Warn\|attn' $F/test.txt 2>/dev/null | tail -60" | python3 -c '
@@ -122,5 +125,5 @@ her)
   cp "$N/stand.pt" "$O/stand.pt.neu"; mv "$O/stand.pt.neu" "$O/stand.pt"
   summe "$O/stand.pt" > "$V/geschickt"; summe "$N/fremd.pt" > "$V/geholt"
   echo "Eingesetzt. Beim nächsten Start auf der Seite schätzt der Meister alle Aktien neu." ;;
-*) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
 esac

@@ -5,6 +5,7 @@ Hier ist volles Halten der Startpunkt und das Maß, gelernt werden nur Abweichun
   halten    jede Aktie voll drin, das Netz darf Geld herausnehmen
   auswahl   immer alles angelegt, das Netz verteilt es auf die Aktien (ein Drittel bis das Dreifache des Üblichen)
   beides    verteilen und herausnehmen
+  stark     wie auswahl, aber ein Zehntel bis das Zehnfache: wenige Aktien tragen dann den größten Teil
 Dazu Blick zurück (16, 64, 256 Tage) und Größe (klein, gross). Jede Variante lernt sechsmal neu: lernen bis J−3, aufhören nach J−2 und J−1,
 geprüft an J und J+1, J = 2012, 2014 … 2022. Über die Variante entscheiden nur diese zwölf Jahre. Erst die gewählte rechnet „ende“: ab 2024.
 
@@ -12,11 +13,9 @@ Achtung: Es gibt in den Kursen nur Firmen, die heute noch leben. „auswahl“ s
 Und ab 2024 wurde schon oft gemessen: Ein ehrlicher letzter Beweis sind nur neue Tage nach dem Training.
 Die Umrechnung der Schwankung (d.basis) kennt Jahre bis 2021. Sie gewichtet nur die Lernbeispiele, das Netz sieht sie nicht.
 
-  handeln_gross.py                 alle Varianten auf allen Karten, KI_JE Arbeiter je Karte. Fertiges wird übersprungen, Abbrechen ist erlaubt
-  handeln_gross.py ende VARIANTE   die gewählte Variante ab 2024, acht Netze, Gewichte werden aufgehoben
-  handeln_gross.py tabelle         Ergebnis als Tabelle
+Gelernt wird über die Warteschlange in reihe.py. Hier: handeln_gross.py [ORDNER] zeigt ein Ergebnis als Tabelle.
 """
-import copy, glob, json, math, os, signal, subprocess, sys, time
+import copy, glob, json, math, os, sys
 import numpy as np
 import torch
 import torch.nn as nn
@@ -24,11 +23,11 @@ import trainieren as t
 import handeln_lernen as h
 
 G, W = t.G, h.WOCHE
-ORT = f"{t.STAND}/handeln/gross"
+ORT = f"{t.STAND}/handeln/gross" + ("-gemischt" if t.GEGENPROBE else "")   # Gegenprobe wie in evolution.py
 JAHRE = [int(x) for x in os.environ.get("KI_JAHRE", "2012,2014,2016,2018,2020,2022").split(",")]
 VARIANTEN = os.environ.get("KI_VARIANTEN", ",".join(f"{z}-{b}-{g}" for g in ("klein", "gross") for b in (16, 64, 256) for z in ("halten", "auswahl", "beides"))).split(",")
 REGELN = ("gefallene", "gestiegene", "unruhige", "markttief")
-NETZE, SCHRITTE, JE, GEDULD = int(os.environ.get("KI_NETZE", 3)), int(os.environ.get("KI_SCHRITTE", 3000)), int(os.environ.get("KI_PRUEFEN", 100)), 8
+SCHRITTE, JE, GEDULD = int(os.environ.get("KI_SCHRITTE", 3000)), int(os.environ.get("KI_PRUEFEN", 100)), 8
 STUECKE, WOCHEN, ZAHL = int(os.environ.get("KI_STUECKE", 6)), 26, 64
 
 
@@ -63,8 +62,8 @@ class Netz(nn.Module):
         drin = torch.sigmoid(o[..., 0] + 2)
         if s.ziel == "halten":
             return drin
-        v = verteilen(torch.exp(torch.tanh(o[..., 1]) * math.log(3)), da)
-        return v if s.ziel == "auswahl" else v * drin
+        v = verteilen(torch.exp(torch.tanh(o[..., 1]) * math.log(10 if s.ziel == "stark" else 3)), da)
+        return v if s.ziel in ("auswahl", "stark") else v * drin
 
 
 def verteilen(v, da):
@@ -120,66 +119,51 @@ def regel(m, was):
     return lambda Z, da: verteilen(r(Z, da), da)
 
 
-def auftrag(m, name, jahr, netze, ende):
-    bekannt, neu = nur(m, False), nur(m, True)
-    pruef, test = (t.tag(jahr - 2), t.tag(jahr - 1, 11, 25)), (t.tag(jahr), t.tag(jahr + 2) if not ende else int(m.d.tage.max()) + 1)
-    uhr, einzeln, mannschaft = time.time(), [], []
+def zeiten(m, jahr, ende):
+    return (t.tag(jahr - 2), t.tag(jahr - 1, 11, 25)), (t.tag(jahr), t.tag(jahr + 2) if not ende else int(m.d.tage.max()) + 1)
+
+
+def lernen(m, name, jahr, s):
+    """Ein Netz. Zurück: Gewichte (None = lag in den Auswahljahren nie vor dem Halten, also hält es) und [Schritt, Note]. Bei „halt“ nur None."""
+    bekannt, (pruef, _) = nur(m, False), zeiten(m, jahr, False)
+    torch.manual_seed(s * 1000 + jahr); w = np.random.default_rng([s, jahr])
+    netz = Netz(m.d.F, name).to(G)
+    o = torch.optim.AdamW(netz.parameters(), 2e-4, weight_decay=.05)
+    bestes, note, wann = None, 0., 0
+    for n in range(1, SCHRITTE + 1):
+        netz.train()
+        for p in o.param_groups:
+            p["lr"] = 2e-4 * min(1, n / 200)
+        o.zero_grad(set_to_none=True)
+        for _ in range(STUECKE):
+            (verlust(netz, bekannt, w, t.tag(jahr - 3, 11, 25)) / STUECKE).backward()
+        nn.utils.clip_grad_norm_(netz.parameters(), 1.); o.step()
+        if n % JE == 0:
+            netz.eval()
+            x, f = guete(punkte(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef))
+            if x / max(f, .05) > note:
+                bestes, note, wann = {k: v.detach().clone() for k, v in netz.state_dict().items()}, x / max(f, .05), n
+            elif n - wann >= GEDULD * JE:
+                break
+            if t.soll_halten():
+                return None
+    return bestes, [wann, round(note, 3)]
+
+
+def spieler(m, name, gewichte):
+    netz = Netz(m.d.F, name).to(G); netz.load_state_dict(gewichte); netz.eval()
+    return lambda Z, da: netz(m.d.X, Z)
+
+
+def messen(m, name, jahr, ende, netze, spieler=spieler):
+    """Der Durchschnitt aller Netze an den Testjahren. netze: Liste aus (Gewichte, [Schritt, Note])."""
+    bekannt, neu, (_, test) = nur(m, False), nur(m, True), zeiten(m, jahr, ende)
     if name in REGELN:
         wahl = lambda x: regel(x, name)
     else:
-        for s in range(1, netze + 1):
-            torch.manual_seed(s * 1000 + jahr); w = np.random.default_rng([s, jahr])
-            netz = Netz(m.d.F, name).to(G)
-            o = torch.optim.AdamW(netz.parameters(), 2e-4, weight_decay=.05)
-            bestes, note, wann = None, 0., 0   # wer in den Auswahljahren nie vor dem Halten liegt, hält
-            for n in range(1, SCHRITTE + 1):
-                netz.train()
-                for p in o.param_groups:
-                    p["lr"] = 2e-4 * min(1, n / 200)
-                o.zero_grad(set_to_none=True)
-                for _ in range(STUECKE):
-                    (verlust(netz, bekannt, w, t.tag(jahr - 3, 11, 25)) / STUECKE).backward()
-                nn.utils.clip_grad_norm_(netz.parameters(), 1.); o.step()
-                if n % JE == 0:
-                    netz.eval()
-                    x, f = guete(punkte(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef))
-                    if x / max(f, .05) > note:
-                        bestes, note, wann = {k: v.detach().clone() for k, v in netz.state_dict().items()}, x / max(f, .05), n
-                    elif n - wann >= GEDULD * JE:
-                        break
-                    if t.soll_halten():
-                        return None
-            if bestes:
-                netz.load_state_dict(bestes)
-                if ende:
-                    torch.save(dict(variante=name, F=m.d.F, gewichte={k: v.cpu() for k, v in bestes.items()}), f"{ORT}/ende-{name}-{s}.pt")
-            mannschaft.append(netz.eval() if bestes else None); einzeln.append([wann, round(note, 3)])
-        wahl = lambda x: lambda Z, da: sum(n(m.d.X, Z) if n else torch.ones(Z.shape, device=G) for n in mannschaft) / len(mannschaft)
-    return dict(variante=name, jahr=jahr, netze=einzeln, sekunden=round(time.time() - uhr), test=punkte(bekannt, wahl(bekannt), *test), fremd=punkte(neu, wahl(neu), *test))
-
-
-def arbeiter(liste, netze, ende):
-    signal.signal(signal.SIGTERM, t.anhalten)
-    torch.set_num_threads(4)
-    torch.backends.cuda.matmul.allow_tf32 = True
-    m = h.Markt(t.Daten())
-    for name, jahr in liste:
-        ziel = f"{ORT}/{'ende-' if ende else ''}{name}-{jahr}"
-        if t.soll_halten():
-            return
-        if os.path.exists(ziel + ".json"):
-            continue
-        try:
-            os.close(os.open(ziel + ".nimmt", os.O_CREAT | os.O_EXCL))
-        except FileExistsError:
-            continue
-        e = auftrag(m, name, jahr, netze, ende)
-        if e is None:
-            return
-        with open(ziel + ".neu", "w") as f:
-            json.dump(e, f)
-        os.replace(ziel + ".neu", ziel + ".json")
-        print(f"{name} {jahr}: gegen Halten {guete(e['test'])[0]:+.2f} ± {guete(e['test'])[1]:.2f}, {e['sekunden']} s", flush=True)
+        alle = [spieler(m, name, g) if g is not None else lambda Z, da: torch.ones(Z.shape, device=G) for g, _ in netze]
+        wahl = lambda x: lambda Z, da: sum(a(Z, da) for a in alle) / len(alle)
+    return dict(variante=name, jahr=jahr, netze=[x for _, x in netze], test=punkte(bekannt, wahl(bekannt), *test), fremd=punkte(neu, wahl(neu), *test))
 
 
 def tabelle():
@@ -194,28 +178,6 @@ def tabelle():
         print(f"{n:24}{z(a['test']):>16}{z(a['fremd']):>16}{z(a['test'], 3):>18}{np.mean([x[4] for x in a['test']]):>10.0%}{sum(x > 0 for x in a['jahre']):>12} / {len(a['jahre'])}")
 
 
-def main():
-    if sys.argv[1:2] == ["tabelle"]:
-        return tabelle()
-    ende = sys.argv[2] if sys.argv[1:2] == ["ende"] else None
-    if ende and ende not in VARIANTEN:
-        sys.exit("Diese Variante gibt es nicht: " + ende)
-    liste = [(n, 2024) for n in (*REGELN, ende)] if ende else [(n, j) for n in (*REGELN, *VARIANTEN) for j in JAHRE]
-    netze = 8 if ende else NETZE
-    if os.environ.get("KI_ARBEITER"):
-        return arbeiter(liste, netze, bool(ende))
-    os.makedirs(ORT, exist_ok=True)
-    for f in glob.glob(f"{ORT}/*.nimmt"):
-        os.remove(f)
-    karten, je = torch.cuda.device_count(), int(os.environ.get("KI_JE", 3))
-    w = [subprocess.Popen([sys.executable, "-u", *sys.argv], env={**os.environ, "KI_ARBEITER": "1", **({"CUDA_VISIBLE_DEVICES": str(k)} if karten else {})})
-         for _ in range(je) for k in range(max(1, karten))]
-    signal.signal(signal.SIGTERM, lambda *_: [x.terminate() for x in w])
-    schlecht = sum(x.wait() != 0 for x in w)
-    tabelle()
-    offen = sum(not os.path.exists(f"{ORT}/{'ende-' if ende else ''}{n}-{j}.json") for n, j in liste)
-    print("Fertig" if not offen else f"Noch {offen} offen, {schlecht} Arbeiter mit Fehler. Derselbe Aufruf macht weiter.", flush=True)
-
-
 if __name__ == "__main__":
-    main()
+    ORT = f"{t.STAND}/handeln/{sys.argv[1]}" if len(sys.argv) > 1 else ORT
+    tabelle()
