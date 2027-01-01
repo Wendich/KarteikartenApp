@@ -287,6 +287,7 @@ internal static class BoersenTief
         "duell" => DuellAsync(s, nutzer, d),
         "meisterfonds" => MeisterFondsAsync(s, nutzer, d),
         "massentest" => MassentestAsync(s, nutzer, d),
+        "tagestraining" => s.TagesschrittAsync(nutzer, d),
         _ => throw new BoersenFehler("Unbekannte Rechnung"),
     };
 

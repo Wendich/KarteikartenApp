@@ -109,6 +109,7 @@
     const k = kurs(a);
     if (k == null) return { text: 'Kurs gerade nicht verfügbar', cls: 'muted' };
     if (!a.active) return { text: 'pausiert', cls: 'muted' };
+    if (a.auslaufen) return { text: 'läuft aus, kauft nicht mehr', cls: 'muted' };
     if (a.openOrders?.length) return { text: 'eigene Order offen – wartet auf die Börsenöffnung', cls: '' };
     if (a.pending?.length) return { text: 'wartet auf deine Entscheidung', cls: '' };
     if (a.art === 'risiko') return a.risikoHinweis ? { text: a.risikoHinweis, cls: 'muted' }

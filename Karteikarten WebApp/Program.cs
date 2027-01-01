@@ -66,6 +66,8 @@ builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMassent
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenMassentest>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenKaufsuche>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenCoinAnalyse>();
+builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenTagestraining>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenTagestraining>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Karteikarten_WebApp.Services.Boerse.BoersenKaufsuche>());
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenMarkt>();
 builder.Services.AddSingleton<Karteikarten_WebApp.Services.Boerse.BoersenGemeinschaft>();
@@ -1759,6 +1761,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/bereiche/probe", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichProbeAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/bereiche/speichern", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichSpeichernAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/bereiche/loeschen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => { await s.BereichLoeschenAsync(n, (await BoerseDaten(c))["symbol"]?.GetValue<string>()); return null; }));
+    // Reiter „Tagestraining“ (Services/Boerse/BoersenTagestraining.cs)
+    boerse.MapGet("/tagestraining", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenTagestraining p) => BoerseAusfuehren(c, n => Task.FromResult<object?>(p.Stand(n))));
+    boerse.MapPost("/tagestraining/aktien", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenTagestraining p) => BoerseAusfuehren(c, async n => await p.WaehlenAsync(n, await BoerseDaten(c))));
     // Reiter „Coin-Analyse“ (Services/Boerse/BoersenCoinAnalyse.cs)
     boerse.MapGet("/coinanalyse", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenCoinAnalyse p) => BoerseAusfuehren(c, n => Task.FromResult<object?>(p.Stand(n))));
     boerse.MapPost("/coinanalyse/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenCoinAnalyse p) => BoerseAusfuehren(c, async n => await p.StartenAsync(n, await BoerseDaten(c))));
@@ -1821,6 +1826,7 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // Einen Fonds kaufen: je Wertpapier einen Agenten mit der antrainierten Einstellung
     boerse.MapPost("/agent/fonds/kaufen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.FondsKaufenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/agent/fonds/aufloesen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.FondsAufloesenAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/agent/fonds/stoppen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n =>
         {

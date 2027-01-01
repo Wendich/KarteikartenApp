@@ -429,6 +429,8 @@ public sealed class BoersenAgent
     /// macht ihn mit einem Griff wieder abschaltbar.
     /// </summary>
     public string? FondsId { get; set; }
+    /// <summary>Läuft aus: kauft nicht mehr, verkauft nach seinen Regeln und verschwindet, sobald er nichts mehr hält (BoersenSpielFondsAufloesen.cs).</summary>
+    public bool Auslaufen { get; set; }
 
     /// <summary>
     /// Bis wann der Motor diesen Agenten geprüft hat (Unix-Sekunden, 0 = noch nie). Liegt das nach

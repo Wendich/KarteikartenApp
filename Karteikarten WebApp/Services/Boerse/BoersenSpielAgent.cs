@@ -1037,6 +1037,7 @@ public sealed partial class BoersenSpiel
 
                 var schrittJetzt = a.Art == "paket" ? PaketSchritt(s, a, markt, q, jetzt) : AgentEntscheiden(s, a, kurs, q, f => damals.GetValueOrDefault(f),
                     qModell, qKerzen, (qKerzen?.Count ?? 0) - 1, qHinweis, takt, jetzt);
+                if (a.Auslaufen && schrittJetzt is { Seite: "buy" }) schrittJetzt = null;
 
                 if (a.Pending.Count == 0 && a.OpenOrders.Count == 0
                     && schrittJetzt is { } schritt
@@ -1072,8 +1073,9 @@ public sealed partial class BoersenSpiel
                         AgentNotiz(a, "ask", $"Vorschlag: {(schritt.Seite == "buy" ? "kaufen" : "verkaufen")} zu {Fmt(kurs)} {basis} – {schritt.Grund}");
                     }
                 }
+                var ausgelaufen = AuslaufenPruefen(s, a, nutzer);
                 // Nur speichern, wenn sich wirklich etwas getan hat – der Motor läuft alle 20 Sekunden.
-                if ((a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count,
+                if (ausgelaufen || (a.Steps, a.HeldQty, a.Pending.Count, a.RefPrice, a.Log.Count,
                     Treffer: a.Regeln.Sum(r => r.Treffer)) != vorher)
                 {
                     a.LastRun = jetzt;

@@ -158,6 +158,7 @@
     alle('weg', id => loeschen(id));
     alle('kaufen', id => fondsKaufen(id));
     alle('stop', id => fondsStoppen(id));
+    alle('aufloesen', id => aufloesenZeigen(id));
     alle('mitlauf', id => mitlaufAuswerten(id));
     alle('agentenzeigen', () => $('#agentPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
     alle('ansehen', id => window.fondsOeffnen && window.fondsOeffnen(id));
@@ -377,10 +378,12 @@
           unten auf dieser Seite auf deine Bestätigung.</p>` : ''}
         ${spanneZeile(st.ag, f.waehrung)}
         <div class="btns" style="margin-top:12px">
+          ${kann('fondsaufloesen') ? `<button class="btn" data-fo-aufloesen="${esc(f.id)}">Fonds auflösen …</button>` : ''}
           <button class="btn ghost" data-fo-stop="${esc(f.id)}">Fonds anhalten</button>
           <button class="btn ghost" data-fo-agentenzeigen="${esc(f.id)}">Seine Agenten ansehen</button>
         </div>
-        <small class="hint">Anhalten entfernt die Agenten. <b>Die gekauften Stücke bleiben im Depot
+        ${st.ag.some(a => a.auslaufen) ? `<p class="muted" style="margin:10px 0 0"><b>Läuft aus:</b> ${st.ag.filter(a => a.auslaufen).map(a => esc(a.name)).join(', ')}. Diese Agenten kaufen nicht mehr und hören auf, sobald sie verkauft haben.</p>` : ''}
+        <small class="hint"><b>Auflösen</b> lässt dich je Aktie wählen: verkaufen, auslaufen lassen oder behalten. Anhalten entfernt nur die Agenten. <b>Die gekauften Stücke bleiben im Depot
           liegen</b> – sie gehören dir, nicht dem Fonds. Verkaufen kannst du sie danach von Hand unter
           „Handeln“.</small>
       </div>`;
@@ -484,6 +487,77 @@
     } catch (e) {
       toast('Nicht gekauft', e.message, 'err');
     }
+  }
+
+  /* ───────── Fonds auflösen ─────────
+     Je Aktie eine eigene Entscheidung (Server: BoersenSpielFondsAufloesen.cs). Oben steht immer, was dabei ungefähr herauskommt. */
+  const AUFLOESEN = {
+    verkaufen: ['Jetzt verkaufen', 'Verkauft sofort. Bei geschlossener Börse zur nächsten Öffnung. Bei weniger als 100 % bleibt der Rest in deinem Depot, und der Agent hört auf.'],
+    auslaufen: ['Auslaufen lassen', 'Der Agent kauft nichts mehr. Er verkauft nach seinen eigenen Regeln und hört danach von selbst auf. Wann das ist, steht nicht fest.'],
+    ziel: ['Zum Wunschkurs verkaufen', 'Legt eine Limit-Order an und beendet den Agenten. Verkauft wird erst, wenn der Kurs erreicht ist. Die Order steht unter „Orders“.'],
+    behalten: ['Im Depot behalten', 'Der Agent hört auf, alle Stücke bleiben bei dir.'],
+    weiter: ['Im Fonds weiterlaufen', 'Für diese Aktie ändert sich nichts. Der Fonds läuft mit ihr weiter.'],
+  };
+  function aufloesenZeigen(id) {
+    const f = alle().find(x => x.id === id);
+    if (!f) return;
+    const P = seineAgenten(f).map(a => {
+      const q = S?.quotes?.[a.symbol], kurs = q?.priceBase ?? null;
+      return { a, q, kurs, wert: kurs ? a.heldQty * kurs : null, haelt: a.heldQty > 1e-9, was: a.auslaufen ? 'auslaufen' : a.heldQty > 1e-9 ? 'verkaufen' : 'behalten', anteil: '100', ziel: '' };
+    });
+    if (!P.length) return toast('Fonds auflösen', 'Dieser Fonds hat keine Agenten mehr.', 'err');
+    const wahl = p => Object.entries(AUFLOESEN).filter(([k]) => p.haelt || k === 'behalten' || k === 'weiter').map(([k, [n]]) => `<option value="${k}"${p.was === k ? ' selected' : ''}>${!p.haelt && k === 'behalten' ? 'Agent beenden' : n}</option>`).join('');
+    modal(`<h2>${esc(f.name)} auflösen</h2><p class="muted">Entscheide für jede Aktie einzeln, oder gleich für alle:</p>
+      <div class="chips" id="faAlle">${['verkaufen', 'auslaufen', 'behalten', 'weiter'].map(k => `<button type="button" class="chip" data-k="${k}">Alle: ${AUFLOESEN[k][0]}</button>`).join('')}</div>
+      <div style="max-height:46vh;overflow:auto;margin-top:12px">${P.map((p, i) => `<div style="padding:10px 0;border-top:1px solid var(--border)">
+        <b>${esc(p.a.name)}</b> <span class="muted">${!p.haelt ? 'hält gerade nichts' : `${qf(p.a.heldQty)} Stück${p.wert == null ? ', gerade kein Kurs' : ` · ${money(p.wert, f.waehrung)} · <span class="${cls(p.wert - p.a.heldCost)}">${signed(p.wert - p.a.heldCost, v => money(v, f.waehrung))}</span>`}`}</span>
+        <div class="row2" style="margin-top:6px"><label class="field"><span>Was soll passieren?</span><select data-was="${i}">${wahl(p)}</select></label>
+          <label class="field" data-feld="${i}"><span></span><input inputmode="decimal" data-zahl="${i}" autocomplete="off"></label></div>
+        <small class="hint" data-hint="${i}"></small></div>`).join('')}</div>
+      <p id="faSumme" style="margin:12px 0" role="status"></p>
+      <label class="check"><input type="checkbox" id="faWeg"> Fonds danach auch löschen, mit seinen gespeicherten Regeln</label>
+      <div class="btns"><button class="btn ghost" data-close>Abbrechen</button><button class="btn" id="faLos"></button></div>`);
+    const verkauft = p => p.haelt && (p.was === 'verkaufen' || p.was === 'ziel');
+    const feld = i => {
+      const p = P[i], el = $(`#modal [data-feld="${i}"]`), ein = $(`#modal [data-zahl="${i}"]`);
+      el.style.visibility = verkauft(p) ? '' : 'hidden';
+      el.querySelector('span').textContent = p.was === 'ziel' ? `Wunschkurs in ${p.q?.currency || f.waehrung}${p.q?.price ? ` (jetzt ${nf(2, 2).format(p.q.price)})` : ''}` : 'Wie viel Prozent?';
+      ein.value = p.was === 'ziel' ? p.ziel : p.anteil;
+      $(`#modal [data-was="${i}"]`).value = p.was;
+      $(`#modal [data-hint="${i}"]`).textContent = !p.haelt && p.was === 'behalten' ? 'Der Agent hört auf. Zu verkaufen gibt es nichts.' : AUFLOESEN[p.was][1] + (p.was === 'auslaufen' && p.a.mode !== 'auto' ? ' Er macht nur Vorschläge: Den Verkauf musst du selbst bestätigen.' : '');
+    };
+    const summe = () => {
+      let erloes = 0, gewinn = 0, geb = 0, ohne = 0;
+      for (const p of P) if (p.haelt && p.was === 'verkaufen') {
+        const t = (parseNum(p.anteil) || 0) / 100;
+        if (p.wert == null) { ohne++; continue; }
+        const g = fee(p.wert * t); geb += g; erloes += p.wert * t - g; gewinn += (p.wert - p.a.heldCost) * t - g;
+      }
+      const bleibt = P.some(p => p.was === 'weiter' || p.was === 'auslaufen');
+      $('#faSumme').innerHTML = erloes || ohne ? `Sofort verkauft bringt das etwa <b>${money(erloes, f.waehrung)}</b>, davon <span class="${cls(gewinn)}">${signed(gewinn, v => money(v, f.waehrung))}</span> Gewinn oder Verlust. Gebühren: ${money(geb, f.waehrung)}.${ohne ? ` Für ${ohne} Aktien fehlt gerade der Kurs.` : ''}` : 'Es wird jetzt nichts verkauft.';
+      $('#faWeg').disabled = bleibt; if (bleibt) $('#faWeg').checked = false;
+      $('#faLos').textContent = P.every(p => p.was === 'weiter') ? 'Nichts ändern' : bleibt ? 'So übernehmen' : 'Fonds auflösen';
+    };
+    P.forEach((p, i) => {
+      $(`#modal [data-was="${i}"]`).onchange = e => { p.was = e.target.value; feld(i); summe(); };
+      $(`#modal [data-zahl="${i}"]`).oninput = e => { if (p.was === 'ziel') p.ziel = e.target.value; else p.anteil = e.target.value; summe(); };
+      feld(i);
+    });
+    $$('#faAlle [data-k]').forEach(b => (b.onclick = () => { P.forEach((p, i) => { p.was = p.haelt || b.dataset.k === 'weiter' ? b.dataset.k : 'behalten'; p.anteil = '100'; feld(i); }); summe(); }));
+    summe();
+    $('#faLos').onclick = async () => {
+      for (const p of P.filter(verkauft)) {
+        const x = parseNum(p.was === 'ziel' ? p.ziel : p.anteil);
+        if (!(x > 0) || (p.was === 'verkaufen' && (x < 1 || x > 100))) return toast(p.a.name, p.was === 'ziel' ? 'Gib einen Wunschkurs ein.' : 'Der Anteil muss zwischen 1 und 100 Prozent liegen.', 'err');
+      }
+      $('#faLos').disabled = true;
+      try {
+        const r = await api.post('/api/agent/fonds/aufloesen', { id, loeschen: $('#faWeg').checked, papiere: P.map(p => ({ agent: p.a.id, was: p.was, ...(!verkauft(p) ? (p.was === 'ziel' || p.was === 'verkaufen' ? { was: 'behalten' } : {}) : p.was === 'ziel' ? { kurs: parseNum(p.ziel) } : { anteil: parseNum(p.anteil) }) })) });
+        closeModal(); await refresh(); aufbauen();
+        const t = [[r.sofort, 'verkauft'], [r.wartend, 'werden zur Börsenöffnung verkauft'], [r.ziele, 'warten auf den Wunschkurs'], [r.auslaufend, 'laufen aus'], [r.behalten, 'bleiben im Depot']].filter(x => x[0]).map(x => `${x[0]} ${x[1]}`);
+        toast(r.laeuft ? `${r.name} geändert` : `${r.name} aufgelöst${r.geloescht ? ' und gelöscht' : ''}`, [t.join(', '), ...r.hinweise].filter(Boolean).join('. ') || 'Keine Aktien betroffen', r.hinweise.length ? '' : 'ok');
+      } catch (e) { $('#faLos') && ($('#faLos').disabled = false); toast('Nicht aufgelöst', e.message, 'err'); }
+    };
   }
 
   async function fondsStoppen(id) {

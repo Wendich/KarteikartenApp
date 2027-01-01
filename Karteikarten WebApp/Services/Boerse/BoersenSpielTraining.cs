@@ -159,7 +159,9 @@ public sealed partial class BoersenSpiel
         // satzTrifft: der Kaufsatz neben dem Lerner, je Takt; satzNur: als Bedingung statt als zusätzlicher Grund (BoersenKaufSatz).
         bool[]? satzTrifft = null, bool satzNur = false,
         // buch: schreibt jeden Handel mit, nur für den Sieger (BoersenHandelsBuch).
-        BoersenHandelsBuch? buch = null)
+        BoersenHandelsBuch? buch = null,
+        // bestand: was der Lerner aus dem Abschnitt davor mitbringt; am Ende steht darin, was er weitergibt (BoersenSpielTagestraining.cs).
+        TagesBestand? bestand = null)
     {
         // Einmal auflösen statt bei jedem Handel zu fragen.
         var geb = gebuehrErsatz ?? (x => Gebuehr(s, x));
@@ -211,6 +213,21 @@ public sealed partial class BoersenSpiel
         double hoechst = 0;
         var kursAbhaengig = BoersenStufen.ProfilOder(stufenProfil).Kurs != 0;
         var verkaufNachKurs = BoersenStufen.ProfilOder(stufenProfil).Verk != 0;
+        if (bestand is not null && von > 0)
+        {
+            var vor = kerzen[von - 1].Close;
+            pauseBis = von + bestand.Pause;
+            if (bestand.Anteil > 0.001 && vor > 0)
+            {
+                menge = start * bestand.Anteil / vor;
+                geld = start * (1 - bestand.Anteil);
+                kosten = menge * vor * bestand.Einstand;
+                hoechst = vor * bestand.Hoechst;
+                letzterKauf = von - bestand.SeitKauf;
+                // Der neue Plan kann andere Stufen haben: gezogen sind so viele, wie Geld im Markt ist.
+                stufe = Math.Clamp((int)Math.Round(bestand.Anteil * stufen), 1, stufen);
+            }
+        }
 
         for (var i = von; i < bis; i++)
         {
@@ -403,6 +420,16 @@ public sealed partial class BoersenSpiel
         // Hält er am Ende noch, bleibt die letzte Spanne offen. Sie hier zu schließen ist wichtig:
         // Bei einem Lerner, der zum Schluss im Markt sitzt, ist das oft die längste von allen.
         if (spannen is not null && spanneAb >= 0) spannen.Add((spanneAb, bis - 1));
+        if (bestand is not null && kerzen[bis - 1].Close is > 0 and var schluss)
+        {
+            var wert = geld + menge * schluss;
+            var haelt = menge > Eps && wert > 0;
+            bestand.Anteil = haelt ? menge * schluss / wert : 0;
+            bestand.Einstand = haelt ? kosten / menge / schluss : 0;
+            bestand.Hoechst = haelt ? hoechst / schluss : 0;
+            bestand.SeitKauf = haelt ? Math.Min(bis - letzterKauf, 100_000) : 0;
+            bestand.Pause = (int)Math.Clamp((long)pauseBis - bis, 0, 1000);
+        }
         var haltenStueck = (start - geb(start)) / kerzen[von].Close;
         return new TrainingLauf(geld + menge * kerzen[bis - 1].Close, haltenStueck * kerzen[bis - 1].Close,
             rueckschlag, kaeufe, verkaeufe, notbremsen, modelle.Length > 0 ? modelle[^1].Modell.Lagen : 0, pausiert,
@@ -442,6 +469,13 @@ public sealed partial class BoersenSpiel
             grenze = kerzen.FindIndex(k => k.Ts >= ab);
             if (grenze < beginn + 40 || kerzen.Count - grenze < 4) throw new BoersenFehler("In diesem Abschnitt gibt es zu wenige Kurse");
         }
+        if (MessPruefAb > 0)
+        {
+            // „Heute“ prüft genau die letzte Kerze, gelernt wird aus allen davor.
+            grenze = double.IsInfinity(MessPruefAb) ? kerzen.Count - 1 : kerzen.FindIndex(k => k.Ts >= MessPruefAb);
+            if (grenze < 0) throw new BoersenFehler(NochKeineKurse);
+            if (grenze < beginn + 250) throw new BoersenFehler("Zu wenige Kurse: Zum Lernen ist mindestens ein Jahr nötig");
+        }
         BoersenKi.Anhaengen(kerzen, sym, takt.Schluessel);
         return (kerzen, meta, beginn, grenze, hinweis);
     }
@@ -450,6 +484,9 @@ public sealed partial class BoersenSpiel
     internal static DateTimeOffset? MessEnde;
     /// <summary>Nur im eigenen Programm eines Live-Duells an einer einzelnen Aktie: Der Prüfteil sind genau die letzten so vielen Tage statt eines Drittels.</summary>
     internal static int MessPruefTage;
+    /// <summary>Nur im Rechenprogramm des Tagestrainings: Ab diesem Zeitpunkt wird gehandelt statt gelernt, unendlich = nur die letzte Kerze. 0 = aus.</summary>
+    internal static double MessPruefAb;
+    internal const string NochKeineKurse = "In diesem Zeitraum gibt es noch keine Kurse";
     /// <summary>Nur im Rechenprogramm des Massentests: Der Prüfteil Takt für Takt. Wert ist nur das Geld des Lerners, Anteil dessen Teil im Markt.</summary>
     internal static bool MessWegMerken;
     internal static List<(double Ts, double Wert, double Anteil, double Kurs)>? MessWeg;

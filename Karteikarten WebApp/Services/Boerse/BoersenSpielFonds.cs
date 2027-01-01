@@ -589,6 +589,7 @@ public sealed partial class BoersenSpiel
             var f = s.Fonds.FirstOrDefault(x => x.Id == id) ?? throw new BoersenFehler("Fonds nicht gefunden");
             var seine = s.Agents.Where(a => a.FondsId == f.Id).ToList();
             offen = seine.Sum(a => a.HeldQty * a.RefPrice);
+            foreach (var a in seine) AgentOrdersStreichen(s, a, "Fonds angehalten");
             weg = s.Agents.RemoveAll(a => a.FondsId == f.Id);
             f.Laeuft = false;
             f.AgentIds.Clear();

@@ -27,9 +27,10 @@ public static class BoersenKnoepfe
         ⚙ Einstellungen | Öffnet Gebühren, Handelsregeln, Spielername, Einzahlen, Auszahlen und Neues Spiel.
         Kaufsätze Bruteforce | Reiter unter „Training & KI“ (hieß bis 29.12.2026 Live KI Kaufsätze, es rechnet aber keine KI, es wird nur massenhaft probiert): Für bis zu sechs Aktien im Vergleich probieren je fünf Profile auf dem Server gleichzeitig und ohne Pause einzelne Kaufsätze mit je einem Verkaufssatz aus, gelernt aus 10 Jahren, jeder einzeln geprüft an den letzten zwei Monaten im 4-Stunden-Takt. Hört von selbst auf, wenn nichts Besseres mehr kommt, und schickt dann eine Nachricht.
         Coin-Analyse | Reiter unter „Training & KI“: misst je Münze, wie sie tickt, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten im 4-Stunden-Takt.
+        Tagestraining | Reiter unter „Training & KI“: lernt für jeden der letzten 12 Monate neu, prüft jeden Monat einzeln und zeigt jeden Tag, was die Lerner jetzt tun würden.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Kursbereiche, Krypto, Stufe 1 bis 3 und Tops & Flops.
-        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
+        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Tagestraining, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
         Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
@@ -66,6 +67,10 @@ public static class BoersenKnoepfe
         Alle deine Werte {Kaufsätze} | Der beste Kaufsatz jedes Depotwerts, geprüft an den letzten zwei Monaten, mit Schnitt. Klick auf eine Zeile nimmt die Aktie in den Vergleich.
         Kreis „Was du besitzt“ | Klick auf ein Stück oder eine Zeile zeigt den Wert in der Mitte, noch ein Klick hebt es auf. Klick auf den Namen öffnet die Kursseite.
         Alle Werte zeigen | Klappt die kleinen Werte in der Tabelle neben dem Kreis auf.
+        # Tagestraining (tagestraining)
+        Aktie dazunehmen {Tagestraining} | Sucht ein Wertpapier und nimmt es auf, höchstens sechs. Der Server rechnet sofort los und danach jede Nacht von selbst.
+        ✕ vor einer Aktie {Tagestraining} | Nimmt die Aktie heraus und löscht ihre Ergebnisse, nach Rückfrage.
+        Was die Lerner jetzt tun würden {Tagestraining} | Je Aktie Kaufen, Verkaufen, Behalten, Abwarten oder Uneinig, dazu wie viele der drei Lerner das sagen. Gehandelt wird nichts. Klick auf den Namen zeigt die Einzelheiten.
         # Coin-Analyse (coinanalyse)
         Münze dazunehmen {Coin-Analyse} | Sucht eine Kryptowährung und wählt sie aus, höchstens sechs auf einmal.
         Analysieren {Coin-Analyse} | Misst jede gewählte Münze aus, sucht mit älteren Kursen die passende Regel und prüft sie an den letzten 4 Monaten. Dauert je Münze meist wenige Sekunden.
@@ -254,6 +259,7 @@ public static class BoersenKnoepfe
         Wie viel Geld soll der Fonds bekommen? | Betrag, der auf die Wertpapiere verteilt wird.
         Wie sollen die Agenten handeln? | Nur vorschlagen: du bestätigst jeden Handel. Selbst handeln: ohne Rückfrage.
         Kaufspanne | In welchem Kursbereich überhaupt gekauft werden darf, freiwillig.
+        Fonds auflösen | Öffnet ein Fenster, in dem du je Aktie wählst: jetzt verkaufen (ganz oder ein Anteil in Prozent), auslaufen lassen (kauft nicht mehr, verkauft nach seinen Regeln und hört dann auf), zum Wunschkurs verkaufen, im Depot behalten oder im Fonds weiterlaufen lassen. Zeigt vorher, was der Verkauf ungefähr bringt. Auf Wunsch wird der Fonds danach gelöscht.
         Fonds anhalten | Entfernt die Agenten. Die gekauften Stücke bleiben im Depot.
         Seine Agenten ansehen | Springt zu den Agenten dieses Fonds.
         Alles zu diesem Fonds ansehen | Öffnet alle Zahlen und Einstellungen.

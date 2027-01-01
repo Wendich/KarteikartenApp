@@ -10,6 +10,7 @@ internal sealed class BoersenHandelsBuch
     private readonly List<(int Papier, int Takt, bool Kauf, double Kurs, double Betrag, double Anteil, string Grund)> _liste = [];
 
     public int Zahl => _liste.Count;
+    public IEnumerable<(int Takt, bool Kauf, double Kurs, string Grund)> Liste => _liste.Select(x => (x.Takt, x.Kauf, x.Kurs, x.Grund));
 
     /// <param name="papier">Nummer im Korb, bei einem einzelnen Papier 0.</param>
     /// <param name="betrag">Der gehandelte Wert ohne Gebühr.</param>

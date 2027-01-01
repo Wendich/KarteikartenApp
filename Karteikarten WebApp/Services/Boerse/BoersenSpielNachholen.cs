@@ -166,7 +166,7 @@ public sealed partial class BoersenSpiel
                 var kurs = vor.Close * fx;
                 var schritt = AgentEntscheiden(s, a, kurs, KursZu(vor.Close), KursVor, qm,
                     l.Takte.Count > 0 ? l.Takte : null, takt, null, l.Takt, ts);
-                if (schritt is not { } tun || a.OpenOrders.Count > 0) continue;
+                if (schritt is not { } tun || a.OpenOrders.Count > 0 || a.Auslaufen && tun.Seite == "buy") continue;
                 if (tun.Seite == "buy" && AgentEinsatz(a, tun.Regel, kurs) <= 0) continue;
                 if (tun.Regel is { } r) { r.Treffer++; r.Zuletzt = ts; }
                 var anteil = tun.Regel is { Side: "sell" } rr && rr.Anteil < 100
