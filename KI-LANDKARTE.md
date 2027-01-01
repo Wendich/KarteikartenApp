@@ -1267,6 +1267,8 @@ deployen, dann mergen.
   Spielgeld auf alten Tageskursen ab 2024, je Wertpapier für sich, aus den abgelegten Schätzungen. Das Netz schätzt nur die Schwankung, **kaufen und verkaufen hat es nie gelernt**, das machen
   fünf feste Regeln (`KiRegeln`). Vorgabe „Letzte 2 Monate“, gezählt ab dem neuesten Kurs (`KiEnde`), dazu alle Zwei-Monats-Abschnitte seit 2024 (`KiAbschnitte`); der Zufallsfehler kommt aus den
   Abschnitten, nicht aus den Aktien, weil die gemeinsam schwanken. „Jetzt im Markt“ ist nur eine Anzeige. Ergebnis 27.12.2026, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
+- **Versuch: ein Netz, das selbst handelt** (01.01.2027, `handeln_lernen.py`, Start `KI_PROGRAMM=handeln_lernen.py kilauf.py`): lernt direkt am Ertrag, wie viel Geld je Aktie im Markt sein soll.
+  Kleiner Vorsprung gegen gleich viel Geld, aber die Regel „mehr anlegen, wenn der Markt unter seinem 50-Tage-Schnitt liegt“ ist besser und volles Halten liegt vorn. Auf der Website nicht eingebaut.
 - **Aktien-KI schätzt jeden Börsentag neu** (01.01.2027): `KiTraining.TaeglichSchaetzenAsync` holt nach 22:15 Uhr Weltzeit die Kurse und startet dann `aktien_taeglich.sh` als Dienst
   `blueprinthub-kiaktien` auf vier Prozessorkernen. Die Sperre `kitraining/sperre` trennt das vom Training (`stand_sperre` in `kilauf.py`).
 - **KI in Kauf- und Tiefentraining, nur im Massentest** (`BoersenKi.cs`): Wissen (die KI-Erwartung ersetzt die Schwankung im Kursbild) und Bremse (aus, klein, kein, raus ab

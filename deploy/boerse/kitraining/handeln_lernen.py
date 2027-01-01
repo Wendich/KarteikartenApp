@@ -10,10 +10,11 @@ Achtung: In den Kursen stehen nur Firmen, die es heute noch gibt. Wer abgestürz
 („gefallene“, „unruhige“, „gestiegene“): Erst ein Vorsprung vor ihnen ist Können.
 
   handeln_lernen.py            alle Arten und Startwerte nacheinander, Ergebnis je Zeile in /stand/handeln/<Lauf>.jsonl
-  KI_LAEUFE=gegenprobe,versuch Voreinstellung: erst gemischte Kurse (dann muss rund 0 herauskommen), danach die echten
+  KI_LAEUFE=gegenprobe,versuch Voreinstellung: erst gemischte Kurse (dann muss rund 0 herauskommen), danach die echten; „mannschaft“ lernt nichts, sondern prüft
+                               den Durchschnitt aller Netze aus „versuch“, auch mit mehr Geld im Markt
 Auf der Grafikkarte: KI_PROGRAMM=handeln_lernen.py kilauf.py, das tauscht Sprachmodell gegen Training und zurück.
 """
-import json, math, os, signal, sys, time
+import glob, json, math, os, signal, time
 import numpy as np
 import torch
 import torch.nn as nn
@@ -207,13 +208,50 @@ def lauf(NAME):
             raus(art=art, startwert=s, schritte=wann, sekunden=round(time.time() - uhr), **alles(netzwahl(netz, m)))
 
 
+def mannschaft():
+    """Der Durchschnitt aller Netze der Art „einzeln“. Dazu dieselben Entscheidungen mit mehr Geld: Anteil mal Faktor, höchstens alles. Die Faktoren stehen
+    vorher fest, an den Testjahren wird nichts eingestellt. Und einfache Regeln für den Zeitpunkt: Erst ein Vorsprung vor ihnen ist etwas Gelerntes."""
+    d = t.Daten(); m = Markt(d)
+    ende = int(d.tage.max())
+    netze = []
+    for f in sorted(glob.glob(f"{t.STAND}/handeln/versuch-einzeln-*.pt")):
+        x = torch.load(f, map_location=G, weights_only=True)
+        n = Netz(x["F"], x["art"]).to(G); n.load_state_dict(x["gewichte"]); n.eval()
+        netze.append(n)
+    print(len(netze), "Netze", flush=True)
+    merken = {}
+    def schnitt(Z, da):
+        k = (int(Z.max()), Z.shape)
+        if k not in merken:
+            x = m.sehen(Z)
+            merken[k] = sum(n(x, da) for n in netze) / len(netze)
+        return merken[k]
+    zeiten = dict(pruef=(t.PRUEF_AB, t.PRUEF_BIS, False), test=(t.TEST_AB, ende - 62, False), fremd=(t.TEST_AB, ende - 62, True))
+    if SCHLUSS:
+        zeiten["schluss"] = (ende - 62, ende + 1, None)
+    def zeile(name, wahl):
+        aus = dict(art=name)
+        for k, (von, bis, fr) in zeiten.items():
+            l = spielen(m, wahl, von, bis, fr)
+            aus[k] = l if k == "schluss" else zahlen(l)
+        with open(f"{t.STAND}/handeln/mannschaft.jsonl", "a") as f:
+            f.write(json.dumps(aus) + "\n")
+        print(json.dumps(aus), flush=True)
+    zeile("schnitt", schnitt)
+    for c in (3, 12):
+        zeile(f"Faktor {c}", lambda Z, da, c=c: (schnitt(Z, da) * c).clamp(max=1))
+    # Spalten der Merkmale in trainieren.py: 6 = Abstand der Aktie zum 20-Tage-Schnitt, 21 = Markt unruhiger als im Jahr davor, 22 = Markt zum 50-Tage-Schnitt
+    for name, nr, v in (("Aktie unter 20-Tage-Schnitt", 6, -1), ("Aktie über 20-Tage-Schnitt", 6, 1), ("Markt unruhig", 21, 1), ("Markt unter 50-Tage-Schnitt", 22, -1), ("Markt über 50-Tage-Schnitt", 22, 1)):
+        zeile("Regel: " + name, lambda Z, da, nr=nr, v=v: (d.X[Z.clamp(min=0)][..., nr] * v > 0).float() * .8 + .1)
+
+
 def main():
     signal.signal(signal.SIGTERM, t.anhalten)
     torch.set_num_threads(4)
     for name in os.environ.get("KI_LAEUFE", "gegenprobe,versuch").split(","):
         print("Lauf", name, flush=True)
         t.GEGENPROBE = name.startswith("gegenprobe")
-        lauf(name)
+        mannschaft() if name == "mannschaft" else lauf(name)
         torch.cuda.empty_cache()
     print("Angehalten" if t.soll_halten() else "Fertig", flush=True)
 
