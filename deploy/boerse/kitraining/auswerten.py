@@ -5,17 +5,13 @@
 Ein Fall ist eine Aktie in einem Zeitraum von zwei Jahren. „investiert“: Anteil von Zeit und Geld, 50 % heißt halb drin oder die halbe Zeit ganz.
 „je Jahr im Markt“: Gewinn geteilt durch die Zeit, in der das Geld wirklich drin war. So lässt sich kurz Investiertes mit Dauerhalten vergleichen.
 """
-import glob, json, math, os, sys
+import json, os, sys
 ORT, NAME = sys.argv[1:3]
-os.environ["KI_GEGENPROBE"] = "1" if ORT.endswith("-gemischt") else "0"
 import numpy as np
 import torch
-import trainieren as t, handeln_lernen as h, handeln_gross as g
-p = g
-if "geduld" in ORT:
-    h.KOSTEN = .0025
-if ORT.startswith("evolution"):
-    import evolution as p
+import reihe
+m, p, t, g = reihe.welt(ORT)
+import handeln_lernen as h
 GRUPPEN = (("stark gefallen", -1e9, -20), ("leicht gefallen", -20, 0), ("leicht gestiegen", 0, 20), ("stark gestiegen", 20, 1e9))
 
 
@@ -53,7 +49,7 @@ def zeile(name, l):
 
 def main():
     jahre = [int(x) for x in sys.argv[3].split(",")] if len(sys.argv) > 3 else [2012, 2014, 2016, 2018, 2020, 2022]
-    m, alle = h.Markt(t.Daten()), []
+    alle = []
     for j in jahre:
         if NAME in g.REGELN:
             wahl = g.regel(m, NAME)

@@ -20,7 +20,7 @@ import torch
 import torch.nn as nn
 import trainieren as t
 
-G, KOSTEN, WOCHE, TAGE, STUECK = t.G, .001, 5, 16, 4
+G, KOSTEN, WOCHE, TAGE, STUECK = t.G, .001, int(os.environ.get("KI_TAKT", 5)), 16, 4
 SCHRITTE, JE, GEDULD = int(os.environ.get("KI_SCHRITTE", 2000)), 100, 6
 ARTEN, STARTWERTE = os.environ.get("KI_ARTEN", "einzeln,alle").split(","), [int(x) for x in os.environ.get("KI_STARTWERTE", "1,2,3").split(",")]
 SCHLUSS = os.environ.get("KI_SCHLUSS") == "1"

@@ -5,7 +5,8 @@
   reihe.py stand                                        was wartet, läuft und fertig ist
 
 ORDNER beginnt mit „gross“ (handeln_gross.py) oder „evolution“ (evolution.py), endet er auf „-gemischt“, sind die Tage gemischt (Gegenprobe).
-Enthält er „geduld“, kostet jeder Handel beim Lernen und Messen 0,25 statt 0,1 %.
+Weitere Wörter im Namen, mit Strich verbunden: geduld = jeder Handel kostet 0,25 statt 0,1 %, lang = Kurse seit 1990 (kurse_lang.py),
+zwei / monat = nur alle zwei / vier Wochen entscheiden, rang = zusätzlich der Platz der Aktie unter allen am selben Tag.
 JAHRE mit Komma, „ende“ rechnet ab 2024. Die Gewichte liegen je Netz in ORDNER/netze. Wer das letzte Netz einer Gruppe fertig hat, misst den
 Durchschnitt und schreibt ORDNER/VARIANTE-JAHR.json. Ein Absturz kostet nur dieses eine Netz, es kommt noch zweimal dran.
 """
@@ -15,8 +16,10 @@ STAND = os.environ.get("KI_STAND", "/stand")
 R = f"{STAND}/reihe"
 WARTET, LAEUFT, KAPUTT = f"{R}/wartet", f"{R}/laeuft", f"{R}/kaputt"
 ALLE = (2012, 2014, 2016, 2018, 2020, 2022)
+FRUEH = (2000, 2002, 2004, 2006, 2008, 2010)   # nur mit „lang“
 REGELN = ("gefallene", "gestiegene", "unruhige", "markttief")
-art = lambda ort: (ort.startswith("evolution"), ort.endswith("-gemischt"), "geduld" in ort)
+ZUSATZ = ("gemischt", "geduld", "lang", "rang", "zwei", "monat")
+art = lambda ort: (ort.startswith("evolution"), *(x in ort.split("-") for x in ZUSATZ))
 
 
 def dauer(ort, v):
@@ -32,7 +35,7 @@ def dazu(ort, varianten, netze, jahre=None, rang="5"):
         os.makedirs(d, exist_ok=True)
     n = 0
     for v in varianten.split(","):
-        for j in (ALLE if not jahre or jahre == "alle" else [2024 if x == "ende" else int(x) for x in jahre.split(",")]):
+        for j in ((FRUEH + ALLE if "lang" in ort.split("-") else ALLE) if not jahre or jahre == "alle" else [2024 if x == "ende" else int(x) for x in jahre.split(",")]):
             if os.path.exists(f"{STAND}/handeln/{ort}/{v}-{j}.json"):
                 continue
             zahl = 1 if v in REGELN else int(netze)
@@ -60,19 +63,60 @@ def nehmen(meine):
     return None
 
 
-def arbeiter(erster):
-    with open(f"{LAEUFT}/{erster}") as f:
-        meine = art(json.load(f)["ort"])
-    os.environ["KI_GEGENPROBE"] = "1" if meine[1] else "0"
+def welt(ort):
+    """Kurse und Programme so laden, wie es der Name des Ordners verlangt. Zurück: Markt, Programm (Handels-KI oder Evolutions-KI), trainieren, handeln_gross."""
+    evo, gemischt, geduld, lang, rang, zwei, monat = art(ort)
+    os.environ["KI_GEGENPROBE"] = "1" if gemischt else "0"
+    os.environ["KI_TAKT"] = "20" if monat else "10" if zwei else "5"
+    if lang:
+        os.environ["KI_KURSE"] = os.environ.get("KI_KURSE", f"{STAND}/kurse").rstrip("/").removesuffix("-lang") + "-lang"
+    elif "KI_KURSE" in os.environ:
+        os.environ["KI_KURSE"] = os.environ["KI_KURSE"].removesuffix("-lang")
     import torch, trainieren as t, handeln_lernen as h, handeln_gross as g
     p = g
-    if meine[2]:
+    if geduld:
         h.KOSTEN = .0025
-    if meine[0]:
+    if evo:
         import evolution as p
+    m = h.Markt(t.Daten())
+    if rang:
+        m.d.X = torch.cat([m.d.X, raenge(m, t, torch)], 1); m.d.F = m.d.X.shape[1]
+    return m, p, t, g
+
+
+def raenge(m, t, torch):
+    """Je Tag und Region: Wo steht die Aktie unter allen? −1 = am niedrigsten, 1 = am höchsten. Nur für Merkmale, in denen sich Aktien unterscheiden."""
+    X, aus = m.d.X, []
+    tafeln = []
+    for reg in ("US", "EU"):
+        nr = [i for i in m.d.info if t.region(i["symbol"]) == reg]
+        T = torch.full((t.TAFEL, len(nr)), -1, device=X.device)
+        for j, i in enumerate(nr):
+            T[torch.from_numpy(i["d"]).to(X.device), j] = torch.arange(i["ab"], i["ab"] + i["n"], device=X.device)
+        tafeln.append(T[(T >= 0).sum(1) >= 20])
+    for c in range(X.shape[1]):
+        neu, T = torch.zeros(len(X), device=X.device), tafeln[0]
+        z = T[len(T) // 2]; z = z[z >= 0]
+        if X[z, c].std() < 1e-6:
+            continue        # Gesamtmarkt und Angstindex: für alle gleich
+        for T in tafeln:
+            da = T >= 0
+            w = torch.where(da, X[T.clamp(min=0), c], torch.inf)
+            r = w.argsort(1).argsort(1).float() / (da.sum(1, keepdim=True) - 1).clamp(min=1) * 2 - 1
+            neu[T[da]] = r[da]
+        aus.append(neu)
+    return torch.stack(aus, 1)
+
+
+def arbeiter(erster):
+    with open(f"{LAEUFT}/{erster}") as f:
+        a = json.load(f)
+    meine = art(a["ort"])
+    import torch
+    m, p, t, g = welt(a["ort"])
     signal.signal(signal.SIGTERM, t.anhalten)
     torch.set_num_threads(2); torch.backends.cuda.matmul.allow_tf32 = True
-    m, x = h.Markt(t.Daten()), erster
+    x = erster
     while x:
         with open(f"{LAEUFT}/{x}") as f:
             a = json.load(f)

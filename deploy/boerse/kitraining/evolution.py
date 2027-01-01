@@ -16,7 +16,7 @@ import handeln_gross as g
 
 G, W = t.G, h.WOCHE
 VOLK, GENERATIONEN, JE, GEDULD = int(os.environ.get("KI_VOLK", 512)), int(os.environ.get("KI_GENERATIONEN", 3000)), int(os.environ.get("KI_PRUEFEN", 50)), 16
-JAHRE, WOCHEN, ZAHL = 8, 52, 64   # acht Spieljahre je Generation
+JAHRE, WOCHEN, ZAHL = 8, 260 // W, 64   # acht Spieljahre je Generation
 ELTERN = VOLK // 8
 
 
@@ -106,7 +106,7 @@ def lernen(m, name, jahr, s):
     for n in range(1, GENERATIONEN + 1):
         e = v.generation(bekannt, w, t.tag(jahr - 3, 11, 25))
         if n % JE == 0:
-            x, f = g.guete(g.punkte(bekannt, v.wahl(m.d.X, e), *pruef))
+            x, f = g.lohn(g.lauf(bekannt, v.wahl(m.d.X, e), *pruef), h.KOSTEN)
             if x / max(f, .05) > note:
                 bestes, note, wann = e.clone(), x / max(f, .05), n
             elif n - wann >= GEDULD * JE:

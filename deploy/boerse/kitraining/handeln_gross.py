@@ -124,6 +124,44 @@ def regel(m, was):
     return lambda Z, da: verteilen(r(Z, da), da)
 
 
+@torch.no_grad()
+def lauf(m, wahl, von, bis, ab=0, schwelle=0.):
+    """Ohne Unterbrechung durch die Testjahre handeln, auch jeder Wechsel zwischen den Abschnitten kostet. Je 40 Handelstage und im Schnitt der Regionen:
+    Tag, Ertrag vor Kosten, volles Halten, Anteil im Markt, umgeschichtet (Kosten = Umgeschichtet mal Satz). Geändert wird nur über der Schwelle."""
+    teile = {}
+    for k in m.tafeln:
+        Z = k["T"][np.searchsorted(k["tage"], von) + ab:np.searchsorted(k["tage"], bis):W]
+        tage = k["tage"][np.searchsorted(k["tage"], von) + ab:np.searchsorted(k["tage"], bis):W]
+        da = Z >= 0
+        a = torch.cat([wahl(z, z >= 0) for z in Z.split(8)])
+        if schwelle:
+            b = [a[0]]
+            for i in range(1, len(a)):
+                b.append(torch.where(((a[i] - b[-1]).abs() <= schwelle) & da[i - 1], b[-1], a[i]))
+            a = torch.stack(b)
+        a, R, n = a * da, torch.nan_to_num(m.R[Z]) * da, da.sum(1).clamp(min=1)
+        um = torch.cat([torch.zeros(1, device=G), ((a[1:] - a[:-1]).abs() * da[1:] * da[:-1]).sum(1) / n[1:]])
+        x = torch.stack([(a * R).sum(1) / n * 100, R.sum(1) / n * 100, a.sum(1) / n, um * 100], 1).cpu().numpy()
+        je = 40 // W
+        for i in range(0, len(x) - je + 1, je):
+            y = x[i:i + je]
+            teile.setdefault(i, []).append([int(tage[i]), y[:, 0].sum(), y[:, 1].sum(), y[:, 2].mean(), y[:, 3].sum()])
+    return [[round(float(v), 4) for v in np.mean(x, 0)] for _, x in sorted(teile.items())]
+
+
+def staffel(m, wahl, von, bis, schwelle=0.):
+    """Das Geld in vier Töpfen, die an verschiedenen Tagen handeln: weniger Zufall durch den Wochentag."""
+    l = [lauf(m, wahl, von, bis, ab, schwelle) for ab in range(0, W, max(1, W // 4))][:4]
+    return [[round(float(v), 4) for v in np.mean(x, 0)] for x in zip(*l)]
+
+
+def lohn(l, kosten, gegen=2):
+    """Vorsprung je Abschnitt und doppelter Fehler. gegen=2 volles Halten, gegen=3 gleich viel Geld gehalten."""
+    x = np.array(l)
+    v = x[:, 1] - kosten * x[:, 4] - x[:, 2] * (1 if gegen == 2 else x[:, 3].mean())
+    return float(v.mean()), float(2 * v.std(ddof=1) / math.sqrt(len(v)))
+
+
 def zeiten(m, jahr, ende):
     return (t.tag(jahr - 2), t.tag(jahr - 1, 11, 25)), (t.tag(jahr), t.tag(jahr + 2) if not ende else int(m.d.tage.max()) + 1)
 
@@ -145,7 +183,7 @@ def lernen(m, name, jahr, s):
         nn.utils.clip_grad_norm_(netz.parameters(), 1.); o.step()
         if n % JE == 0:
             netz.eval()
-            x, f = guete(punkte(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef), 3 if netz.ziel == "takt" else 2)
+            x, f = lohn(lauf(bekannt, lambda Z, da: netz(m.d.X, Z), *pruef), h.KOSTEN, 3 if netz.ziel == "takt" else 2)
             if x / max(f, .05) > note:
                 bestes, note, wann = {k: v.detach().clone() for k, v in netz.state_dict().items()}, x / max(f, .05), n
             elif n - wann >= GEDULD * JE:
@@ -185,6 +223,8 @@ def messen(m, name, jahr, ende, netze, spieler=spieler):
         alle = [spieler(m, name, g) if g is not None else lambda Z, da: torch.ones(Z.shape, device=G) for g, _ in netze]
         wahl = lambda x: lambda Z, da: sum(a(Z, da) for a in alle) / len(alle)
     e = dict(variante=name, jahr=jahr, netze=[x for _, x in netze], test=punkte(bekannt, wahl(bekannt), *test), fremd=punkte(neu, wahl(neu), *test))
+    for s in (0, .5):
+        e[f"staffel{s}"], e[f"staffelfremd{s}"] = staffel(bekannt, wahl(bekannt), *test, s), staffel(neu, wahl(neu), *test, s)
     if name.startswith("takt") or name == "markttief":
         e["jeaktie"] = jeaktie(m, wahl(m), *test)
     return e

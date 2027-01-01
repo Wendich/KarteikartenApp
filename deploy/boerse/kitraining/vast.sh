@@ -66,6 +66,7 @@ hin)
   fern "mkdir -p $F/stand/kurse $F/k" || nein "Der Rechner ist nicht erreichbar. Läuft die Instanz noch?"
   kopie --delete --exclude __pycache__ --include '*.py' --exclude '*' "$HIER/" "$WER:$F/k/"
   kopie --delete --include '*.v6' --include kurse.json --exclude '*' "$O/kurse/" "$WER:$F/stand/kurse/"
+  [ -d "$O/kurse-lang" ] && kopie --delete --include '*.v6' --exclude '*' "$O/kurse-lang/" "$WER:$F/stand/kurse-lang/"   # seit 1990, nur für reihe.py
   [ "${2:-}" = kurse ] && { rm -f "$V/geschickt"; echo "Kurse und Programm sind da, der gelernte Stand blieb hier."; exit 0; }
   if [ -f "$O/stand.pt" ]; then
     # Ein Stand drüben, den es hier nicht gibt, wird nicht überschrieben
