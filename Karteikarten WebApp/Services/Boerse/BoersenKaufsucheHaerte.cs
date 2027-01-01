@@ -3,19 +3,23 @@ using System.Text.Json;
 namespace Karteikarten_WebApp.Services.Boerse;
 
 /// <summary>
-/// Der Härtetest läuft mit (Wunsch vom 29.12.2026, vorher eine feste Zahl aus einer einmaligen Messung an fremden Aktien): Für jeden Wert des Nutzers wird die Uhr zehnmal
+/// Der Härtetest läuft mit (Wunsch vom 29.12.2026, vorher eine feste Zahl aus einer einmaligen Messung an fremden Aktien): Für jeden Wert des Nutzers wird die Uhr zwanzigmal
 /// zurückgestellt, nur mit den Kursen bis dahin gesucht, mit denselben Regeln wie auf der Seite, und dann mit den zwei Monaten danach verglichen. Einmal am Tag neu.
 /// </summary>
 public sealed partial class BoersenKaufsuche
 {
-    /// <summary>So oft wird die Uhr zurückgestellt, immer um zwei Monate: Die Monate „danach“ überschneiden sich nicht, und für alle gibt es 4-Stunden-Kurse.</summary>
-    private const int HaertePunkte = 10;
+    /// <summary>So oft wird die Uhr zurückgestellt: zuerst um zwei Monate, dann jeweils einen weiter (seit 01.01.2027, vorher zehnmal zwei). Für alle gibt es 4-Stunden-Kurse. Zwei Nachbarn teilen sich
+    /// einen Monat „danach“, die Unsicherheit zählt sie deshalb zusammen als einen.</summary>
+    private const int HaertePunkte = 20;
+    private const double HaerteSchritt = 30.5;
+    /// <summary>So viele Tage liegt der Zeitpunkt zurück, an dem gesucht wurde.</summary>
+    private static double HaerteTage(int t) => Math.Floor(SuchMarkt.PruefTage + t * HaerteSchritt);
     /// <summary>Satzpaare je Profil und Zeitpunkt. Die richtige Suche probiert mehr.</summary>
     internal const int HaerteVersuche = 250_000;
-    private const int HaerteFaeden = 24;
+    private const int HaerteFaeden = 24, HaerteWuerfe = 20;
     private const double HaerteAlter = 20 * 3600;
 
-    /// <summary>Alles in Prozentpunkten gegen Halten. T = wie viele Zweimonatsschritte zurück</summary>
+    /// <summary>Alles in Prozentpunkten gegen Halten. T = Nummer des Zeitpunkts, 0 = vor zwei Monaten, „danach“ sind dort also genau die letzten zwei Monate</summary>
     public sealed record HaertePunkt(int T, double Gelernt, double Zuletzt, double Danach, double Zufall);
     public sealed class HaerteWert
     {
@@ -84,7 +88,7 @@ public sealed partial class BoersenKaufsuche
     private static async Task<List<HaertePunkt>?> HaerteRechnenAsync(string symbol, double jetzt, Func<double, double> gebuehr, Action<double> stand, Func<bool> abbruch, int versuche = HaerteVersuche)
     {
         double bis = Math.Floor(jetzt / 3600) * 3600 + 7200, heute = Math.Floor(jetzt / Tag) * Tag;
-        var tage = (await BoersenKurse.VerlaufAsync(symbol, heute - (SuchMarkt.LernTage + (HaertePunkte + 1) * SuchMarkt.PruefTage + SuchMarkt.Vorlauf) * Tag, bis, "1d")).Kerzen;
+        var tage = (await BoersenKurse.VerlaufAsync(symbol, heute - (SuchMarkt.LernTage + HaertePunkte * 31 + SuchMarkt.PruefTage + SuchMarkt.Vorlauf) * Tag, bis, "1d")).Kerzen;
         List<Kerze> stunden = [];
         try { stunden = (await BoersenKurse.VerlaufAsync(symbol, heute - 725 * Tag, bis, "60m")).Kerzen; }
         catch (ArgumentException) { /* Fonds ohne Stundenkurse */ }
@@ -98,8 +102,8 @@ public sealed partial class BoersenKaufsuche
         // Geschnitten wird um Mitternacht (Weltzeit): Dort beginnt auch jede 4-Stunden-Kerze, keine reicht über den Schnitt.
         var maerkte = Enumerable.Range(0, HaertePunkte).AsParallel().AsOrdered().Select(t =>
         {
-            var schnitt = heute - (t + 1) * SuchMarkt.PruefTage * Tag;
-            var m = new SuchMarkt([.. tage.Where(k => k.Ts < schnitt)], [.. stunden.Where(k => k.Ts < schnitt)]);
+            var schnitt = heute - HaerteTage(t) * Tag;
+            var m = new SuchMarkt([.. tage.Where(k => k.Ts < schnitt)], [.. stunden.Where(k => k.Ts < schnitt)], aehnlich: true);
             var f = (Von: Array.FindLastIndex(voll.K, k => k.Ts < schnitt), Bis: Array.FindLastIndex(voll.K, k => k.Ts < schnitt + SuchMarkt.PruefTage * Tag));
             return (T: t, M: m, F: f);
         }).Where(x => x.M.Fenster.Length >= MindestFenster && x.F.Bis - x.F.Von >= 20).ToArray();
@@ -124,10 +128,11 @@ public sealed partial class BoersenKaufsuche
                 if (n % 2000 == 0 && (halt || abbruch())) { halt = true; return; }
                 Probieren(st, m, p, gebuehr, zufall, ref platz);
             }
-            // Zum Vergleich ein gewürfeltes Paket, das nur oft genug kauft
-            double wurf = double.NaN;
-            for (var n = 0; n < 4000 && double.IsNaN(wurf); n++)
-                if (p.Wuerfeln(zufall) is var s && Bewerten(m, p, s, gebuehr, ref platz, out _, out var anteil) is not null) wurf = Danach(s, anteil)!.Value;
+            // Zum Vergleich gewürfelte Pakete, die nur oft genug kaufen: im Schnitt, ein einzelnes schwankt zu sehr
+            var (wuerfe, summe) = (0, 0.0);
+            for (var n = 0; n < 4000 && wuerfe < HaerteWuerfe; n++)
+                if (p.Wuerfeln(zufall) is var s && Bewerten(m, p, s, gebuehr, ref platz, out _, out var anteil) is not null) { summe += Danach(s, anteil)!.Value; wuerfe++; }
+            var wurf = wuerfe > 0 ? summe / wuerfe : double.NaN;
             if (st.Gezeigt is { } g && Bewerten(m, p, g, gebuehr, ref platz, out var fair, out var im) is not null)
             {
                 var (e, h, _) = m.Spielen(platz!, m.Pruefung, Startgeld, gebuehr, new int[2 * SuchMarkt.Plaetze]);
@@ -148,15 +153,19 @@ public sealed partial class BoersenKaufsuche
         var (alle, wahl) = (Da(h.Gezeigt), Da(h.Gezeigt.Take(h.Gewaehlt)));
         k.HaerteBild = new
         {
-            laeuft, anteil, versuche = HaerteVersuche, ts = alle.Length > 0 ? alle.Max(x => x.Ts) : 0,
+            laeuft, anteil, versuche = HaerteVersuche, punkte = HaertePunkte, verlauf = HaerteVerlauf(wahl), ts = alle.Length > 0 ? alle.Max(x => x.Ts) : 0,
             werte = alle.Length, soll = h.Gezeigt.Length, pruefungen = alle.Sum(x => x.Punkte.Count), zahlen = HaerteZahlen(alle),
             // Die Aktien im Vergleich für sich: Zusammen mit Krypto passen die Zahlen nicht zur Tabelle darunter.
             wahl = new { werte = wahl.Length, soll = h.Gewaehlt, pruefungen = wahl.Sum(x => x.Punkte.Count), zahlen = HaerteZahlen(wahl) },
-            aktien = alle.Select(w => new { symbol = w.Symbol, name = w.Name, ts = w.Ts, punkte = w.Punkte.Count, besser = w.Punkte.Count(x => x.Danach > 0), vorher = w.Punkte.Average(Vorher), danach = w.Punkte.Average(x => x.Danach), zufall = w.Punkte.Average(x => x.Zufall) }).ToArray(),
+            aktien = alle.Select(w => new { symbol = w.Symbol, name = w.Name, ts = w.Ts, punkte = w.Punkte.Count, letzte = w.Punkte.FirstOrDefault(x => x.T == 0)?.Danach, besser = w.Punkte.Count(x => x.Danach > 0), vorher = w.Punkte.Average(Vorher), danach = w.Punkte.Average(x => x.Danach), zufall = w.Punkte.Average(x => x.Zufall) }).ToArray(),
         };
     }
     /// <summary>Die große Zahl der Seite, wie sie damals dagestanden hätte</summary>
     private static double Vorher(HaertePunkt p) => Math.Min(p.Gelernt, p.Zuletzt);
+
+    /// <summary>Je Zeitpunkt der Schnitt der Aktien, der älteste zuerst. Der letzte Eintrag ist die Suche von vor zwei Monaten.</summary>
+    private static object[] HaerteVerlauf(HaerteWert[] werte) => [.. werte.SelectMany(w => w.Punkte.Select(p => (P: p, Von: Math.Floor(w.Ts / Tag) * Tag - HaerteTage(p.T) * Tag))).GroupBy(x => x.P.T).OrderByDescending(g => g.Key)
+        .Select(g => new { t = g.Key, von = g.Max(x => x.Von), bis = g.Max(x => x.Von) + SuchMarkt.PruefTage * Tag, aktien = g.Count(), vorher = g.Average(x => Vorher(x.P)), danach = g.Average(x => x.P.Danach), zufall = g.Average(x => x.P.Zufall) })];
 
     private static object? HaerteZahlen(HaerteWert[] werte)
     {
@@ -166,7 +175,7 @@ public sealed partial class BoersenKaufsuche
         double Unsicher(Func<HaertePunkt, double> f)
         {
             double Aus(IEnumerable<double> l) { var a = l.ToArray(); if (a.Length < 3) return 0; var m = a.Average(); return Math.Sqrt(a.Sum(x => (x - m) * (x - m)) / (a.Length - 1) / a.Length); }
-            return 2 * Math.Max(Aus(alle.GroupBy(x => x.P.T).Select(g => g.Average(x => f(x.P)))), Aus(alle.GroupBy(x => x.Symbol).Select(g => g.Average(x => f(x.P)))));
+            return 2 * Math.Max(Aus(alle.GroupBy(x => x.P.T / 2).Select(g => g.Average(x => f(x.P)))), Aus(alle.GroupBy(x => x.Symbol).Select(g => g.Average(x => f(x.P)))));
         }
         return new
         {

@@ -321,7 +321,7 @@
             text: 'geholt', texte: k.aktien.map(a => {
               const p = a.bereit && a.profile[a.sieger]?.paket;
               if (!p) return `${a.name}: ${a.bereit ? 'noch kein Kaufsatz gefunden' : a.hinweis}`;
-              return `${a.name}: in beiden Zeiten mindestens ${gegen(p.wert)} als Halten (10 Jahre davor ${gegen(p.lernen.fair)}, letzte zwei Monate ${gegen(p.pruefen.fair)}). Kaufen, wenn ${saetze(p.kauf)}. Alles verkaufen, wenn ${saetze(p.verkauf)}. Profil ${a.profile[a.sieger].name}, ${a.fertig ? 'fertig gesucht' : k.pausiert ? 'angehalten' : 'sucht noch'}.`;
+              return `${a.name}: in beiden Zeiten mindestens ${gegen(p.wert)} als Halten (ähnliche Zeiten davor ${gegen(p.lernen.fair)}, letzte zwei Monate ${gegen(p.pruefen.fair)}). Kaufen, wenn ${saetze(p.kauf)}. Alles verkaufen, wenn ${saetze(p.verkauf)}. Profil ${a.profile[a.sieger].name}, ${a.fertig ? 'fertig gesucht' : k.pausiert ? 'angehalten' : 'sucht noch'}.`;
             }),
             notiz: `Danach wurde gesucht, es ist keine Vorhersage. ${hart ? `Härtetest an diesen Aktien mit ${hh.pruefungen} Prüfungen: In den zwei Monaten danach waren die Kaufsätze im Schnitt ${gegen(hh.zahlen.danach)} als Halten, gewürfelte ${gegen(hh.zahlen.zufall)}. ${hart.kurz}. ${hart.das}` : 'Der Härtetest rechnet noch.'}`,
           };

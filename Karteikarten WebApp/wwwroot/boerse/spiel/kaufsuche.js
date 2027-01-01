@@ -1,6 +1,6 @@
 'use strict';
 /* Börsenspiel – Reiter „Kaufsätze Bruteforce“ (Services/Boerse/BoersenKaufsuche.cs): Für bis zu sechs gewählte Aktien, nebeneinander verglichen, probieren fünf Profile auf dem Server ohne Pause
-   massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus; gezeigt wird je Aktie das beste. Gelernt wird aus zehn Jahren ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
+   massenhaft einzelne Kaufsätze mit je einem Verkaufssatz aus; gezeigt wird je Aktie das beste. Gelernt wird aus ähnlichen Zeiten der zehn Jahre ohne die letzten zwei Monate, geprüft an diesen zwei Monaten im 4-Stunden-Takt.
    Die Seite zeigt nur den Stand und holt ihn alle TAKT Millisekunden neu; anhalten lässt sich die Suche mit dem Pausenknopf, und sie hört von selbst auf, wenn nichts Besseres mehr kommt. Farben sind für Farbenblinde geprüft. */
 (() => {
   const FARBE = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
@@ -92,14 +92,14 @@
       ${l.some(a => a.bereit) ? `<div class="chart ks-vbild" id="ksVbild"></div><p class="hint">Kurs in Prozent, gerechnet ab dem ersten möglichen Kauf zu Beginn der zwei Monate.</p>` : ''}
       <div class="table-wrap"><table class="tbl ks-vergleich"><thead><tr><th></th>${l.map(a => `<th class="${a.symbol === fokus ? 'ks-hier oben' : ''}"><button type="button" class="ks-name" data-fokus="${esc(a.symbol)}" data-fk="vg-${esc(a.symbol)}" aria-pressed="${a.symbol === fokus}"><b><span class="ks-punkt" style="background:${a.farbe}"></span>${esc(a.name)}</b><span>${a.bereit ? `Kurs <span class="${farbe(kursPlus(a))}">${p1(kursPlus(a))}</span>` : esc(a.hinweis)}</span><span class="ks-zeigen">${a.symbol === fokus ? 'Einzelheiten stehen unten' : 'Einzelheiten zeigen'}</span></button></th>`).join('')}</tr></thead><tbody>
         ${reihe('In beiden Zeiten mindestens', (q, a) => `<b class="ks-gross ${farbe(q.wert)}">${besser(q.wert)}</b>${a === beste ? ' <span class="ks-beste">am besten</span>' : ''}<div class="sub">als Halten, Profil „${esc(a.profile[a.sieger].name)}“</div>`)}
-        ${reihe('10 Jahre davor', q => `<span class="${farbe(q.lernen.fair)}">${besser(q.lernen.fair)}</span>`)}
+        ${reihe('Ähnliche Zeiten davor', q => `<span class="${farbe(q.lernen.fair)}">${besser(q.lernen.fair)}</span>`)}
         ${reihe('Letzte zwei Monate', q => `<span class="${farbe(q.pruefen.fair)}">${besser(q.pruefen.fair)}</span>`)}
         ${alles.haerte ? reihe('Härtetest: danach', (q, a) => haerteZelle(a)) : ''}
         ${reihe('Ertrag in zwei Monaten', q => `<b class="${farbe(q.pruefen.ertrag)}">${p1(q.pruefen.ertrag)}</b><div class="sub">${q.pruefen.handel.length ? `${anzahl(q.pruefen.handel.filter(h => h.kauf).length, 'Kauf', 'Käufe')}, ${anzahl(q.pruefen.handel.filter(h => !h.kauf).length, 'Verkauf', 'Verkäufe')}` : 'nie gekauft'}</div>`)}
         ${reihe('Kaufen, wenn', q => verbund(q.kaufAb, q.kauf) + saetze(q.kauf))}
         ${reihe('Verkaufen, wenn', q => verbund(q.verkaufAb, q.verkauf) + saetze(q.verkauf))}
         ${reihe('Gerade', q => signal(q.jetzt), true)}</tbody></table></div>
-      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt. <b>Die große Zahl</b> ist die kleinere aus den 10 Jahren und den letzten zwei Monaten. Ein neuer Kaufsatz ersetzt den alten nur, wenn sie steigt. Fallen kann sie nur, wenn neue Kurse dazukommen. Weil genau danach gesucht wird, ist ein Plus kein Beweis für später. <b>Härtetest: danach</b> zeigt, was in den zwei Monaten <b>nach</b> zehn früheren Suchen herauskam. Die Zeilen darüber zeigen, wie gut der jetzige Satz zu Kursen passt, die die Suche schon kannte.</p></div>`;
+      <p class="hint">Die umrahmte Aktie steht darunter mit allen Einzelheiten. Ein Klick auf eine andere Spalte wechselt. <b>Die große Zahl</b> ist die kleinere aus den ähnlichen Zeiten davor und den letzten zwei Monaten. Ein neuer Kaufsatz ersetzt den alten nur, wenn sie steigt. Fallen kann sie nur, wenn neue Kurse dazukommen. Weil genau danach gesucht wird, ist ein Plus kein Beweis für später. <b>Härtetest: danach</b> zeigt, was in den zwei Monaten <b>nach</b> ${alles.haerte?.punkte || 20} früheren Suchen herauskam. Die Zeilen darüber zeigen, wie gut der jetzige Satz zu Kursen passt, die die Suche schon kannte.</p></div>`;
   }
   function vergleichBild() {
     const el = $('#ksVbild'), l = alles?.aktien ? verglichen().filter(a => a.bereit && a.kurve.length > 1).map(a => { const start = a.kurve.at(-1)[1] / (1 + kursPlus(a) / 100); return { ...a, k: a.kurve.map(p => [p[0], (p[1] / start - 1) * 100]) }; }) : [];
@@ -131,12 +131,13 @@
     const l = s.lernen, q = s.pruefen, zeile = (n, a, b, hilfe, f = p1) => `<tr><td title="${esc(hilfe)}">${n}</td><td class="r">${f(a)}</td><td class="r"><b>${f(b)}</b></td></tr>`;
     const bunt = x => `<span class="${farbe(x)}">${p1(x)}</span>`;
     return `<div class="panel"><div class="panel-head"><h2>${esc(st.name)}: ${nummer() === st.sieger ? 'der beste Kaufsatz' : `der Kaufsatz von „${esc(p.name)}“`}</h2>${signal(s.jetzt)}</div>
+      ${lage()}
       <div class="ks-sechs"><div><h3>Kaufen, wenn${wenn(s.kaufAb, s.kauf)} …</h3>${saetze(s.kauf, true)}</div><div><h3>Alles verkaufen, wenn${wenn(s.verkaufAb, s.verkauf)} …</h3>${saetze(s.verkauf, true)}</div></div>
       <p class="pg-text">${esc(s.betrag)} Treffen Kauf und Verkauf zugleich zu, geht Verkaufen vor.${worte([...s.kauf, ...s.verkauf].map(x => x.text))}</p>
       ${kann('paketagent') ? `<div class="btns ks-knoepfe"><button type="button" class="btn" data-agent="${nummer()}" data-fk="ksAgent">Als Agent anlegen</button>${auswahl().length === 1 ? fondsKnopf() : ''}</div>` : ''}
       <div class="chart pg-bild" id="ksBild"></div>
       <p class="hint"><span class="ks-dreieck" style="color:${FARBE[1]}">▲</span> Kauf <span class="ks-dreieck" style="color:${FARBE[2]}">▼</span> Verkauf. Kurs der letzten zwei Monate${st.feinAb ? ' im 4-Stunden-Takt' : ' (für dieses Papier gibt es nur Tageskurse)'}.</p>
-      <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">10 Jahre davor<div class="sub">Schnitt aus ${nf(0).format(st.zeitraeume)} Zeiträumen</div></th><th class="r">Letzte zwei Monate<div class="sub">beides zählt bei der Suche</div></th></tr></thead><tbody>
+      <div class="table-wrap"><table class="tbl ks-zahlen"><thead><tr><th></th><th class="r">Ähnliche Zeiten davor<div class="sub">${nf(0).format(st.zeitraeume)} von ${nf(0).format(st.zeitraeumeAlle)} Zeiträumen aus 10 Jahren</div></th><th class="r">Letzte zwei Monate<div class="sub">beides zählt bei der Suche</div></th></tr></thead><tbody>
         ${zeile('Ertrag mit diesen Sätzen', l.ertrag, q.ertrag, `Startgeld ${eur(st.startgeld)}, am Ende zum Kurs bewertet, Gebühren abgezogen`, bunt)}
         ${zeile('Sofort alles gekauft und gehalten', l.halten, q.halten, 'Das ganze Startgeld am ersten Tag, ohne Gebühren', bunt)}
         ${zeile('Geld angelegt', l.imMarkt, q.imMarkt, 'So viel vom Startgeld steckte im Mittel in der Aktie', x => `${nf(0).format(x)} %`)}
@@ -175,7 +176,7 @@
       <div class="pg-profile" role="group" aria-label="Profil wählen">${st.profile.map((p, i) => {
         const b = p.paket;
         return `<button type="button" data-pg="${i}" data-fk="pg${i}" class="${i === nummer() ? 'on' : ''}" aria-pressed="${i === nummer()}" title="${esc(p.info)}"><span class="pg-name">${i + 1} ${esc(p.name)}${i === st.sieger ? ' <span class="ks-beste">vorn</span>' : ''}</span>
-          ${b ? `<b class="${farbe(b.wert)}">${besser(b.wert)}</b><span>als Halten, mindestens</span><small class="muted">10 Jahre davor ${besser(b.lernen.fair)}, letzte zwei Monate ${besser(b.pruefen.fair)}</small><small>Kaufen, wenn ${esc(b.kauf[0].text)}. Verkaufen, wenn ${esc(b.verkauf[0].text)}.</small>` : `<b>${fertigJetzt() ? 'nichts gefunden' : ruht() ? 'noch nichts' : 'sucht noch'}</b>`}
+          ${b ? `<b class="${farbe(b.wert)}">${besser(b.wert)}</b><span>als Halten, mindestens</span><small class="muted">ähnliche Zeiten davor ${besser(b.lernen.fair)}, letzte zwei Monate ${besser(b.pruefen.fair)}</small><small>Kaufen, wenn ${esc(b.kauf[0].text)}. Verkaufen, wenn ${esc(b.verkauf[0].text)}.</small>` : `<b>${fertigJetzt() ? 'nichts gefunden' : ruht() ? 'noch nichts' : 'sucht noch'}</b>`}
           <small class="muted">${nf(0).format(st.versuche[i])} probiert, Suche ${st.laufend[i].nr}${b ? `<br>neuer Bester ${wann(p.seit)}` : ''}</small></button>`;
       }).join('')}</div></div>`;
   }
@@ -203,7 +204,7 @@
   function haerteUrteil(h) {
     const z = h?.zahlen;
     if (!z) return null;
-    if (h.pruefungen < 30) return { klar: 0, kurz: 'Noch zu wenige Prüfungen für ein Urteil', das: 'Das heißt: Warte, bis mehr gerechnet ist.' };
+    if (h.pruefungen < 60) return { klar: 0, kurz: 'Noch zu wenige Prüfungen für ein Urteil', das: 'Das heißt: Warte, bis mehr gerechnet ist.' };
     const klar = z.danach > z.unsicher ? 1 : z.danach < -z.unsicher ? -1 : 0, mehr = z.danach - z.zufall > z.mehr;
     return {
       klar, kurz: klar > 0 ? 'Bisher waren die Kaufsätze auch danach besser als Halten' : klar < 0 ? 'Bisher waren die Kaufsätze danach schlechter als Halten' : 'Bisher kein klarer Unterschied zu Halten',
@@ -218,19 +219,36 @@
     const h = alles.haerte?.aktien?.find(x => x.symbol === a.symbol);
     return h ? `<span class="${farbe(h.danach)}">${besser(h.danach)}</span><div class="sub">im Schnitt, ${h.besser} von ${h.punkte}-mal besser</div>` : '<span class="muted">rechnet noch</span>';
   }
+  /// Ein Balken je früherem Zeitpunkt, der Schnitt der Aktien im Vergleich. Der letzte ist die Suche von vor zwei Monaten: So gut liefen ihre Sätze in genau den letzten zwei Monaten.
+  function haerteVerlauf(l) {
+    if (!l?.length) return '';
+    const B = 720, H = 170, M = 84, max = Math.max(1, ...l.map(x => Math.abs(x.danach))), b = B / Math.max(8, l.length), x0 = (B - b * l.length) / 2, y = v => v / max * 60, neu = l.find(x => x.t === 0);
+    const wert = x => `Gesucht am ${datum(x.von)}, danach bis ${datum(x.bis)}: ${besser(x.danach)} als Halten, gewürfelte Sätze ${besser(x.zufall)}`;
+    return `${neu ? `<h3>Die letzten zwei Monate</h3><p class="pg-text">Hättest du am ${datum(neu.von)} gesucht und danach gehandelt, wärst du bis ${datum(neu.bis)} <b class="${farbe(neu.danach)}">${besser(neu.danach)}</b> als mit Halten gefahren. Gewürfelte Sätze: ${besser(neu.zufall)}. Das ist nur eine Prüfung${neu.aktien > 1 ? ` mit ${neu.aktien} Aktien` : ''}, kein Beweis.</p>` : ''}
+      <svg class="ks-haerte-bild" viewBox="0 0 ${B} ${H}" role="img" aria-label="So liefen die gefundenen Sätze nach ${l.length} früheren Suchen gegen Halten"><line x1="0" x2="${B}" y1="${M}" y2="${M}"/>
+        ${l.map((x, i) => `<rect x="${(x0 + i * b + 3).toFixed(1)}" y="${(x.danach > 0 ? M - y(x.danach) : M).toFixed(1)}" width="${(b - 6).toFixed(1)}" height="${Math.max(1, y(Math.abs(x.danach))).toFixed(1)}" fill="${x.danach > 0 ? FARBE[2] : FARBE[1]}"${x.t ? ' opacity=".6"' : ''}><title>${wert(x)}</title></rect><text x="${(x0 + (i + .5) * b).toFixed(1)}" y="${(x.danach > 0 ? M - y(x.danach) - 5 : M + y(-x.danach) + 14).toFixed(1)}">${nf(1, 1).format(x.danach)}</text>`).join('')}</svg>
+      <p class="hint">Jeder Balken ist eine frühere Suche, links ${datum(l[0].von)}, rechts ${datum(l[l.length - 1].von)}. Nach oben: In den zwei Monaten danach besser als Halten, nach unten: schlechter, in Prozent. Der kräftige Balken rechts sind die letzten zwei Monate. Ein Tipp auf einen Balken zeigt die Zahlen.</p>`;
+  }
+  /// Wonach die ähnlichen Zeiten ausgesucht wurden
+  function lage() {
+    const g = st.lage;
+    if (!g) return '';
+    const r = x => `${nf(1, 1).format(Math.abs(x))} %`;
+    return `<p class="pg-text"><b>Die letzten zwei Monate von ${esc(st.name)}:</b> Der Kurs ist ${Math.abs(g.kurs) < .05 ? 'fast gleich geblieben' : `um ${r(g.kurs)} ${g.kurs > 0 ? 'gestiegen' : 'gefallen'}`}${zahl(g.schnitt) ? ` und liegt ${r(g.schnitt)} ${g.schnitt >= 0 ? 'über' : 'unter'} seinem 200-Tage-Schnitt` : ''}. An einem Tag bewegt er sich meist um rund ${r(g.tag)}, das ist ${g.ruhiger > 66 ? 'unruhiger als sonst' : g.ruhiger < 34 ? 'ruhiger als sonst' : 'ganz normal für ihn'}. <b>Das heißt:</b> Die Suche lernt nur aus den ${nf(0).format(st.zeitraeume)} von ${nf(0).format(st.zeitraeumeAlle)} früheren Zeiträumen, vor denen es am ähnlichsten aussah.</p>`;
+  }
   function haertetest(h) {
     if (!h) return '';
     const w = h.wahl || h, z = w.zahlen, u = haerteUrteil(w), g = h.zahlen, kopf = (t, r) => `<div class="panel ks-haerte${u?.klar > 0 ? ' ks-haerte-gut' : ''}"><div class="panel-head"><h2>Härtetest: ${t}</h2><span class="muted">${r}</span></div>`;
     const lauf = h.laeuft ? `Rechnet gerade ${esc(h.laeuft)}, ${nf(0).format(h.anteil * 100)} %` : st.pausiert && w.werte < w.soll ? 'Angehalten, solange die Suche pausiert' : h.ts ? `Zuletzt gerechnet ${wann(h.ts)}` : 'Beginnt gleich';
-    if (!z) return `${kopf('Wird gerade gerechnet', lauf)}<p class="pg-text">Der Server stellt für deine Aktien die Uhr zehnmal zurück, sucht nur in der Zeit davor und schaut dann, was danach kam. Die ersten Ergebnisse kommen in ein paar Minuten.</p></div>`;
+    if (!z) return `${kopf('Wird gerade gerechnet', lauf)}<p class="pg-text">Der Server stellt für deine Aktien die Uhr ${h.punkte}-mal zurück, sucht nur in der Zeit davor und schaut dann, was danach kam. Die ersten Ergebnisse kommen in ein paar Minuten.</p></div>`;
     return `${kopf(u.kurz, lauf)}
       <div class="ks-haerte-zahlen"><div><b class="${farbe(z.danach)}">${besser(z.danach)}</b><span>als Halten waren die gefundenen Sätze in den zwei Monaten <b>danach</b>, Unsicherheit ± ${pp(z.unsicher)}</span></div>
         <div><b class="${farbe(z.zufall)}">${besser(z.zufall)}</b><span>waren zufällig gewürfelte Sätze</span></div>
         <div><b>${nf(0).format(z.besser)} von ${nf(0).format(w.pruefungen)}</b><span>Prüfungen waren danach besser als Halten</span></div>
         <div><b class="muted">${besser(z.vorher ?? Math.min(z.gelernt, z.zuletzt))}</b><span>standen dieselben Sätze <b>vorher</b> da, das ist die große Zahl unten</span></div></div>
-      <p class="pg-text"><b>${u.das}</b></p>
-      <p class="hint">Das ist der Schnitt der Aktien im Vergleich, ${w.werte} von ${w.soll} sind gerechnet, je Aktie mit zehn früheren Zeitpunkten.${h.wahl && g && h.werte > w.werte ? ` Mit allen ${h.werte} gerechneten Werten, auch Krypto: vorher ${besser(g.vorher)}, danach ${besser(g.danach)}, Unsicherheit ± ${pp(g.unsicher)}.` : ''} Jeder Wert wird einmal am Tag neu gerechnet, dabei ändern sich die Zahlen etwas. Der Test probiert je Profil bis zu ${nf(0).format(h.versuche)} Satzpaare, die Suche oben mehr.</p>
-      <details id="ksHaerteEinzel"${$('#ksHaerteEinzel')?.open ? ' open' : ''}><summary>Einzeln je Aktie</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Aktie</th><th class="r">Vorher gegen Halten</th><th class="r">Danach gegen Halten</th><th class="r">Gewürfelt</th><th class="r">Danach besser</th><th class="r">Gerechnet</th></tr></thead><tbody>${h.aktien.map(a => `<tr><td>${esc(a.name)}</td><td class="r muted">${besser(a.vorher ?? NaN)}</td><td class="r ${farbe(a.danach)}">${besser(a.danach)}</td><td class="r ${farbe(a.zufall)}">${besser(a.zufall)}</td><td class="r">${a.besser} von ${a.punkte}</td><td class="r muted">${wann(a.ts)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Eine einzelne Aktie hat nur bis zu zehn Prüfungen. Das ist zu wenig für ein Urteil.</p></details></div>`;
+      <p class="pg-text"><b>${u.das}</b></p>${haerteVerlauf(h.verlauf)}
+      <p class="hint">Das ist der Schnitt der Aktien im Vergleich, ${w.werte} von ${w.soll} sind gerechnet, je Aktie mit bis zu ${h.punkte} früheren Zeitpunkten, jeweils einen Monat auseinander.${h.wahl && g && h.werte > w.werte ? ` Mit allen ${h.werte} gerechneten Werten, auch Krypto: vorher ${besser(g.vorher)}, danach ${besser(g.danach)}, Unsicherheit ± ${pp(g.unsicher)}.` : ''} Jeder Wert wird einmal am Tag neu gerechnet, dabei ändern sich die Zahlen etwas. Der Test probiert je Profil bis zu ${nf(0).format(h.versuche)} Satzpaare, die Suche oben mehr.</p>
+      <details id="ksHaerteEinzel"${$('#ksHaerteEinzel')?.open ? ' open' : ''}><summary>Einzeln je Aktie</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Aktie</th><th class="r">Vorher gegen Halten</th><th class="r">Danach gegen Halten</th><th class="r">Davon letzte zwei Monate</th><th class="r">Gewürfelt</th><th class="r">Danach besser</th><th class="r">Gerechnet</th></tr></thead><tbody>${h.aktien.map(a => `<tr><td>${esc(a.name)}</td><td class="r muted">${besser(a.vorher ?? NaN)}</td><td class="r ${farbe(a.danach)}">${besser(a.danach)}</td>${zahl(a.letzte) ? `<td class="r ${farbe(a.letzte)}">${besser(a.letzte)}</td>` : '<td class="r muted">–</td>'}<td class="r ${farbe(a.zufall)}">${besser(a.zufall)}</td><td class="r">${a.besser} von ${a.punkte}</td><td class="r muted">${wann(a.ts)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Eine einzelne Aktie hat nur bis zu ${h.punkte} Prüfungen, und benachbarte überschneiden sich. Das ist zu wenig für ein Urteil.</p></details></div>`;
   }
   /// Bekannte Handelsregeln, unverändert auf diese Aktie angewendet
   function bekannte() {
@@ -238,7 +256,7 @@
     const s = siegerPaket(st), plus = st.bekannte.filter(x => x.fair > 0).length;
     return `<div class="panel"><div class="panel-head"><h2>Bekannte Handelsregeln bei ${esc(st.name)}</h2><span class="muted">Unverändert, wie man sie aus Büchern kennt</span></div>
       <p class="pg-text">Sie bestehen aus je drei Sätzen. Die Suche probiert daraus auch je einen Kauf- und einen Verkaufssatz, die zusammenpassen. <b>Bekannt heißt nicht sicher:</b> An 1.167 Aktien war seit Ende 2013 keine dieser Regeln verlässlich besser als Halten. In den letzten zwei Monaten waren hier ${plus} von ${st.bekannte.length} besser als Halten.${s ? ` Zum Vergleich der gefundene Kaufsatz: in dieser Zeit ${besser(s.pruefen.fair)}.` : ''}</p>
-      <div class="table-wrap"><table class="tbl ks-umbruch ks-bekannt"><thead><tr><th>Regel</th><th>Kaufen, wenn</th><th>Alles verkaufen, wenn</th><th class="r">Letzte zwei Monate gegen Halten</th><th class="r">10 Jahre davor</th><th></th></tr></thead><tbody>${st.bekannte.map((x, i) => `<tr><td><b>${esc(x.name)}</b><div class="sub">${esc(x.info)}</div></td>
+      <div class="table-wrap"><table class="tbl ks-umbruch ks-bekannt"><thead><tr><th>Regel</th><th>Kaufen, wenn</th><th>Alles verkaufen, wenn</th><th class="r">Letzte zwei Monate gegen Halten</th><th class="r">Ähnliche Zeiten davor</th><th></th></tr></thead><tbody>${st.bekannte.map((x, i) => `<tr><td><b>${esc(x.name)}</b><div class="sub">${esc(x.info)}</div></td>
         ${[[x.kaufAb, x.kauf], [x.verkaufAb, x.verkauf]].map(([r, l]) => `<td>${REGEL[r]}:<ol class="ks-saetze">${l.map(t => `<li>${esc(t)}</li>`).join('')}</ol></td>`).join('')}
         <td class="r ${farbe(x.fair)}">${besser(x.fair)}<div class="sub">${anzahl(x.kaeufe, 'Kauf', 'Käufe')}</div></td><td class="r muted">${besser(x.gelernt)}</td><td>${kann('paketagent') ? `<button type="button" class="btn small ghost" data-agent="b${i}" data-fk="ksB${i}">Als Agent</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
@@ -324,7 +342,7 @@
     if (!st.varianten?.length || nummer() !== st.sieger) return '';
     return `<div class="panel"><div class="panel-head"><h2>Dieselben Sätze, leicht abgewandelt</h2><span class="muted">Immer nur einer der beiden Sätze geändert</span></div>
       <p class="pg-text">Fett steht der gefundene Satz, darunter dieselbe Regel mit etwas anderen Zahlen. <b>Bleiben die Ergebnisse ähnlich, ist der Satz verlässlicher.</b> Bricht eines ein, war die genaue Zahl wohl nur Glück.</p>
-      <div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Satz</th><th></th><th class="r">Letzte zwei Monate</th><th class="r">10 Jahre davor</th></tr></thead><tbody>${st.varianten.map(v => v.zeilen.map((x, i) => `<tr class="${i ? 'ks-neben' : 'ks-kern'}"><td>${i ? '' : STELLE[v.stelle]}</td><td>${esc(x.text)}</td><td class="r ${farbe(x.fair)}">${besser(x.fair)}</td><td class="r muted">${besser(x.gelernt)}</td></tr>`).join('')).join('')}</tbody></table></div></div>`;
+      <div class="table-wrap"><table class="tbl ks-umbruch"><thead><tr><th>Satz</th><th></th><th class="r">Letzte zwei Monate</th><th class="r">Ähnliche Zeiten davor</th></tr></thead><tbody>${st.varianten.map(v => v.zeilen.map((x, i) => `<tr class="${i ? 'ks-neben' : 'ks-kern'}"><td>${i ? '' : STELLE[v.stelle]}</td><td>${esc(x.text)}</td><td class="r ${farbe(x.fair)}">${besser(x.fair)}</td><td class="r muted">${besser(x.gelernt)}</td></tr>`).join('')).join('')}</tbody></table></div></div>`;
   }
 
   /* ───────── Alle Werte ───────── */
@@ -333,14 +351,14 @@
     const l = st.uebersicht, da = l.filter(x => zahl(x.fair)), schnitt = f => da.reduce((s, x) => s + f(x), 0) / da.length, plus = da.filter(x => x.wert >= .05).length;
     const z = (x, t = p1(x)) => `<td class="r ${farbe(x)}">${t}</td>`;
     return `<div class="panel"><div class="panel-head"><h2>Alle deine Werte</h2><span class="muted">Klick auf eine Zeile nimmt die Aktie in den Vergleich</span></div>
-      ${da.length > 1 ? `<p class="pg-text">Bei <b>${plus} von ${da.length}</b> Werten gibt es einen Kaufsatz, der in den 10 Jahren und in den letzten zwei Monaten besser war als Halten. Danach wird gesucht, fast überall ein Plus ist deshalb normal und kein Beweis.${da.length < l.length ? ` ${l.length - da.length} Werte ${ruht() ? 'fehlen noch' : 'kommen noch dran'}.` : ''}</p>` : ''}
-      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th>Bestes Profil</th><th class="r">Kurs</th><th class="r">Ertrag</th><th class="r">In beiden Zeiten mindestens</th><th class="r">Letzte zwei Monate</th><th class="r">10 Jahre davor</th><th class="r">Käufe / Verkäufe</th><th>Gerade</th></tr></thead><tbody>
+      ${da.length > 1 ? `<p class="pg-text">Bei <b>${plus} von ${da.length}</b> Werten gibt es einen Kaufsatz, der in den ähnlichen Zeiten davor und in den letzten zwei Monaten besser war als Halten. Danach wird gesucht, fast überall ein Plus ist deshalb normal und kein Beweis.${da.length < l.length ? ` ${l.length - da.length} Werte ${ruht() ? 'fehlen noch' : 'kommen noch dran'}.` : ''}</p>` : ''}
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>Wert</th><th>Bestes Profil</th><th class="r">Kurs</th><th class="r">Ertrag</th><th class="r">In beiden Zeiten mindestens</th><th class="r">Letzte zwei Monate</th><th class="r">Ähnliche Zeiten davor</th><th class="r">Käufe / Verkäufe</th><th>Gerade</th></tr></thead><tbody>
         ${l.map(x => `<tr class="click${auswahl().some(y => y.symbol === x.symbol) ? ' pg-an' : ''}" data-dazu="${esc(x.symbol)}" data-name="${esc(x.name)}"><td><button type="button" class="pg-link" data-fk="alle-${esc(x.symbol)}">${esc(x.name)}</button></td>${
           zahl(x.fair) ? `<td>${esc(x.profil)}</td>${z(x.halten)}${z(x.ertrag)}${z(x.wert, `<b>${besser(x.wert)}</b>`)}${z(x.fair, besser(x.fair))}<td class="r muted">${besser(x.gelernt)}</td><td class="r">${x.kaeufe} / ${x.verkaeufe}</td><td>${signal(x.jetzt)}</td>` : `<td colspan="8" class="muted">${esc(x.hinweis || (x.fertig ? 'fertig, nichts gefunden' : ruht() ? 'noch nichts gefunden, Suche pausiert' : 'kommt noch dran'))}</td>`}</tr>`).join('')}</tbody>
         ${da.length > 1 ? `<tfoot><tr><td><b>Schnitt</b></td><td></td>${z(schnitt(x => x.halten))}${z(schnitt(x => x.ertrag))}<td></td>${z(schnitt(x => x.fair), besser(schnitt(x => x.fair)))}<td class="r muted">${besser(schnitt(x => x.gelernt))}</td><td></td><td></td></tr></tfoot>` : ''}</table></div></div>`;
   }
   function ende() {
-    return `<p class="hint">Gelernt aus Kursen vom ${datum(st.lernVon)} bis ${datum(st.lernBis)}. ${st.feinAb ? `4-Stunden-Kurse gibt es erst ab ${datum(st.feinAb)}, davor sind es Tageskurse.` : 'Für dieses Papier gibt es nur Tageskurse.'}
+    return `<p class="hint">Gelernt aus ähnlichen Zeiten zwischen dem ${datum(st.lernVon)} und dem ${datum(st.lernBis)}. ${st.feinAb ? `4-Stunden-Kurse gibt es erst ab ${datum(st.feinAb)}, davor sind es Tageskurse.` : 'Für dieses Papier gibt es nur Tageskurse.'}
       Ein Kaufsatz zählt nur, wenn er in mindestens der Hälfte aller Zeiträume kauft und auch der Verkaufssatz gebraucht wird. Dein Depot bleibt unberührt. Dividenden zählen nicht mit.</p>`;
   }
 
@@ -420,7 +438,7 @@
     const da = !!st?.bereit && Array.isArray(st.laufend) && 'sieger' in st, l = alles ? auswahl() : [], summe = (alles?.aktien || []).flatMap(x => x.versuche || []).reduce((a, b) => a + b, 0);
     setzen('#ksTitel', l.length ? `Kaufsätze Bruteforce: ${l.length > 1 ? `${l.length} Aktien` : esc(l[0].name)}` : 'Kaufsätze Bruteforce');
     setzen('#ksLive', summe ? `<i${ruht() ? ' class="aus"' : ''}></i>${haelt() ? 'Pausiert' : beendet() ? 'Fertig' : 'Läuft'} · ${nf(0).format(summe)} Satzpaare probiert${!beendet() && alles.fertigZahl ? ` · ${alles.fertigZahl} von ${alles.werteZahl} Aktien fertig` : ''}` : '');
-    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${haelt() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : beendet() ? '<b>Die Suche ist fertig und hat von selbst aufgehört</b>, es kam nichts Besseres mehr. „Nochmal suchen“ probiert für die ausgewählten Aktien weiter.' : st.tempo ? `${st.instanzen} Instanzen, eine je Aktie und Profil, rechnen gleichzeitig und ohne Unterbrechung rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Satzpaare je Sekunde, jedes ein Kaufsatz mit einem Verkaufssatz${st.satzarten ? ` aus ${st.satzarten} Satzarten` : ''}. <b>Beide müssen zusammenpassen</b>: nach einem Rückgang kaufen und bei der Erholung verkaufen, oder im Anstieg kaufen und verkaufen, wenn er bricht.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, und dann zählt mit, wie es in genau diesen zwei Monaten lief.`
+    setzen('#ksText', da ? `Tippe die Aktien an, die du vergleichen willst, höchstens ${hoechstens()}. ${haelt() ? '<b>Die Suche ist pausiert.</b> Was schon gefunden wurde, bleibt.' : beendet() ? '<b>Die Suche ist fertig und hat von selbst aufgehört</b>, es kam nichts Besseres mehr. „Nochmal suchen“ probiert für die ausgewählten Aktien weiter.' : st.tempo ? `${st.instanzen} Instanzen, eine je Aktie und Profil, rechnen gleichzeitig und ohne Unterbrechung rund ${nf(0).format(Math.round(st.tempo / 1000) * 1000)} Satzpaare je Sekunde, jedes ein Kaufsatz mit einem Verkaufssatz${st.satzarten ? ` aus ${st.satzarten} Satzarten` : ''}. <b>Beide müssen zusammenpassen</b>: nach einem Rückgang kaufen und bei der Erholung verkaufen, oder im Anstieg kaufen und verkaufen, wenn er bricht.` : ''} Gelernt wird aus den letzten 10 Jahren <b>ohne die letzten zwei Monate</b>, und zwar nur aus Zeiten, vor denen sich der Kurs ähnlich entwickelt hatte wie zuletzt. Dann zählt mit, wie es in genau diesen zwei Monaten lief.`
       : `<span class="${fehler ? 'neg' : ''}">${esc(fehler || st?.hinweis || 'Wird geladen …')}</span>`);
     const knopf = $('#ksPause'); knopf.hidden = !alles?.aktien; knopf.textContent = haelt() ? '▶ Weitersuchen' : beendet() ? '▶ Nochmal suchen' : '⏸ Pausieren';
     $('#ksNull').hidden = !da || !kann('paketagent');

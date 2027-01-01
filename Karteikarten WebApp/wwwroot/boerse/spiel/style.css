@@ -897,3 +897,6 @@ tr.click:hover .dk-name { color: var(--accent); }
 .kb-fuss { display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
 .kb-leer { display: grid; place-items: center; min-height: 252px; color: var(--muted); border: 1px dashed var(--border); border-radius: 10px; }
 @media (max-width: 900px) { .kb-zeile { grid-template-columns: 1fr 1fr; } .kb-zeile .field:nth-child(3), .kb-was { grid-column: 1 / -1; } }
+.ks-haerte-bild { width: 100%; max-width: 900px; display: block; }
+.ks-haerte-bild line { stroke: currentColor; opacity: .35; }
+.ks-haerte-bild text { font-size: 11px; text-anchor: middle; fill: currentColor; }

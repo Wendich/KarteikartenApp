@@ -33,7 +33,8 @@ public sealed partial class BoersenSpiel
 /// Reiter „Kaufsätze Bruteforce“ (kaufsuche.js): Für eine Aktie, die der Nutzer wählt, probieren fünf Profile ohne Pause massenhaft Pakete aus drei Kauf- und drei Verkaufssätzen aus. Gezeigt wird je Aktie das beste. Läuft von selbst,
 /// bis der Nutzer sie anhält (Pausenknopf seit 29.12.2026). Benutzt weder die Trainings noch deren Rechenplätze oder Ergebnisse. Sagt keine Kurse voraus.
 ///
-/// <para><b>Lernen:</b> die letzten zehn Jahre ohne die letzten zwei Monate. Jede Woche beginnt darin ein Zeitraum von zwei Monaten mit neuem Startgeld, denn genau so
+/// <para><b>Lernen:</b> die letzten zehn Jahre ohne die letzten zwei Monate, davon nur das Fünftel der Zeiträume, vor denen es ähnlich aussah wie jetzt (Wunsch vom 01.01.2027: stärker auf die letzten
+/// zwei Monate eingehen; SuchMarkt.Aehnliche). Jede Woche beginnt ein Zeitraum von zwei Monaten mit neuem Startgeld, denn genau so
 /// lang ist auch die Prüfung. Die Note ist der mittlere Ertrag minus dem, was „immer gleich viel Geld gehalten“ gebracht hätte: Sonst gewänne immer, wer am schnellsten kauft.</para>
 ///
 /// <para><b>Falle (bis 29.12.2026 falsch):</b> „Gleich viel“ ist der mittlere Anteil über <b>alle</b> Lernzeiträume, nie der des einzelnen Zeitraums. Wer nach einem Rutsch kauft,
@@ -130,7 +131,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
     public sealed class Ablage
     {
         public string Nutzer { get; set; } = "";
-        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 3 = Pakete aus drei Kauf- und drei Verkaufssätzen, Note berichtigt (29.12.2026), 5 = nur Paare, die zusammenpassen (01.01.2027).</summary>
+        /// <summary>Steigt, wenn alte Sätze nicht mehr zu lesen sind. 3 = Pakete aus drei Kauf- und drei Verkaufssätzen, Note berichtigt (29.12.2026), 5 = nur Paare, die zusammenpassen, 6 = gelernt nur aus ähnlichen Zeiten (beides 01.01.2027).</summary>
         public int Fassung { get; set; }
         public string Gewaehlt { get; set; } = "";
         /// <summary>Die nebeneinander verglichenen Aktien, in der Reihenfolge der Auswahl. Bis zum 29.12.2026 nur <see cref="Gewaehlt"/>.</summary>
@@ -300,7 +301,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { logger.LogWarning(ex, "Kaufsatz-Suche: Datei nicht lesbar, es geht von vorn los"); }
         return new Ablage { Nutzer = nutzer, Fassung = Fassung };
     }
-    private const int Fassung = 5;
+    private const int Fassung = 6;
     private static Aktie Neu(string symbol, string name) => new() { Symbol = symbol, Name = name, Profile = [.. SuchProfil.Liste.Select(_ => new ProfilStand())] };
 
     private void Speichern(Konto k)
@@ -443,8 +444,8 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         var (titel, text) = w.Geprueft switch
         {
             null => ("nichts gefunden", "Kein Kaufsatz hat oft genug gekauft."),
-            { } g when g < 0.05 => ("nichts Besseres als Halten gefunden", "Kein Kaufsatz war in den 10 Jahren und in den letzten zwei Monaten besser als Halten."),
-            { } g => ("Suche fertig", $"Der beste Kaufsatz war in beiden Zeiten mindestens {g.ToString("0.0", de)} % besser als Halten, in den 10 Jahren und in den letzten zwei Monaten. Das sagt wenig über später, schau dir den Härtetest an."),
+            { } g when g < 0.05 => ("nichts Besseres als Halten gefunden", "Kein Kaufsatz war in ähnlichen Zeiten der 10 Jahre und in den letzten zwei Monaten besser als Halten."),
+            { } g => ("Suche fertig", $"Der beste Kaufsatz war in beiden Zeiten mindestens {g.ToString("0.0", de)} % besser als Halten, in ähnlichen Zeiten der 10 Jahre und in den letzten zwei Monaten. Das sagt wenig über später, schau dir den Härtetest an."),
         };
         BoersenNachrichten.Senden(k.A.Nutzer, $"{w.A.Name}: {titel}", $"{text} {probiert}", w.Geprueft >= 0.05 ? "ok" : "", "kaufsuche");
     }
@@ -480,7 +481,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         return new
         {
             bereit = true, symbol = a.Symbol, name = a.Name, kurseTs = w.KurseTs, versuche = a.Profile.Select(p => p.Versuche).ToArray(), profile = w.Profile, sieger = w.Sieger, varianten = w.Varianten, spuert = a.Profile.Count(p => p.Offen || p.Spuer is not null), gespuert = a.Profile.Sum(p => p.Spuerte), bekannte = w.Bekannte, kurve = w.Kurve,
-            lernVon = markt.K[markt.Fenster[0].Von].Ts, lernBis = markt.K[markt.Fenster[^1].Bis].Ts, feinAb = markt.FeinAb < markt.K.Length ? markt.K[markt.FeinAb].Ts : (double?)null, zeitraeume = markt.Fenster.Length,
+            lernVon = markt.K[markt.Alle[0].Von].Ts, lernBis = markt.K[markt.Alle[^1].Bis].Ts, feinAb = markt.FeinAb < markt.K.Length ? markt.K[markt.FeinAb].Ts : (double?)null, zeitraeume = markt.Fenster.Length, zeitraeumeAlle = markt.Alle.Length, lage = markt.Lage is { } g ? new { kurs = g.Kurs, schnitt = g.Schnitt, tag = g.Tagesbewegung, ruhiger = g.Ruhiger } : null,
             sucheDauer = w.JeSekunde > 0 ? JeSuche / w.JeSekunde : 0, satzarten = SuchProfil.Arten, fertig = a.Fertig, ohneNeu = a.Profile.Min(p => p.OhneNeu),
             laufend = a.Profile.Select(p => new
             {
@@ -547,7 +548,7 @@ public sealed partial class BoersenKaufsuche(BoersenSpiel spiel, IConfiguration 
         List<Kerze> stunden = [];
         try { stunden = (await BoersenKurse.VerlaufAsync(symbol, heute - 725 * Tag, bis, "60m")).Kerzen; }
         catch (ArgumentException) { /* Fonds ohne Stundenkurse: dann nur Tageskurse, die Seite sagt es dazu */ }
-        return new SuchMarkt(tage, stunden);
+        return new SuchMarkt(tage, stunden, aehnlich: true);
     }
 
     /// <summary>Punkte je Zeitraum, nur aus der Lernzeit: Ertrag minus „immer so viel gehalten, wie dieses Paket im Mittel anlegt“. null, wenn es zu selten kauft (in weniger

@@ -293,7 +293,8 @@ internal sealed class SuchMarkt
     private readonly double[] _macd;
     public static readonly int[] RsiTage = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 25, 28, 30];
 
-    public SuchMarkt(IReadOnlyList<Kerze> tage, IReadOnlyList<Kerze> stunden)
+    /// <param name="aehnlich">Nur aus dem Fünftel der Zeiträume lernen, vor denen es ähnlich aussah wie jetzt (<see cref="Aehnliche"/>)</param>
+    public SuchMarkt(IReadOnlyList<Kerze> tage, IReadOnlyList<Kerze> stunden, bool aehnlich = false)
     {
         var fein = Vierstunden(stunden);
         // An dem Tag, an dem die Stundenkurse beginnen, wäre der Tageskurs doppelt.
@@ -353,7 +354,39 @@ internal sealed class SuchMarkt
             if (bis - von >= 20) f.Add((von, bis));
         }
         f.Reverse();
-        Fenster = [.. f];
+        Alle = [.. f];
+        Fenster = aehnlich && Alle.Length > 0 ? Aehnliche(Alle) : Alle;
+    }
+    /// <summary>So viel der Lernzeit zählt als ähnlich, mindestens aber <see cref="MindestAehnlich"/> Zeiträume.</summary>
+    private const double Aehnlich = 0.2;
+    private const int MindestAehnlich = 40;
+    /// <summary>Wie es zuletzt aussah: Kursänderung der zwei Monate und Abstand zum 200-Tage-Schnitt in Prozent (null, wenn er fehlt), übliche Bewegung an einem Tag, und wie viel Prozent der Zeiträume ruhiger begannen.</summary>
+    public (double Kurs, double? Schnitt, double Tagesbewegung, double Ruhiger)? Lage { get; private set; }
+    /// <summary>Alle Zeiträume der Lernzeit; <see cref="Fenster"/> sind die davon, aus denen gelernt wird.</summary>
+    public (int Von, int Bis)[] Alle { get; } = [];
+    /// <summary>
+    /// Die Zeiträume, vor denen es ähnlich aussah wie jetzt: Kursänderung und Schwankung der zwei Monate davor und Abstand zum 200-Tage-Schnitt, jeweils gemessen an ihrer üblichen Streuung.
+    /// Verglichen wird nur, was vor dem Zeitraum schon bekannt war. „Jetzt“ ist der letzte abgeschlossene Tag, damit die Auswahl nicht mit jedem neuen Kurs wechselt.
+    /// </summary>
+    private (int Von, int Bis)[] Aehnliche((int Von, int Bis)[] alle)
+    {
+        var jetzt = K.Length - 1;
+        while (jetzt > 0 && Math.Floor(_ts[jetzt] / Tag) == Math.Floor(_ts[^1] / Tag)) jetzt--;
+        var t200 = Array.IndexOf(TageListe, 200);
+        double[] Messen(int i)
+        {
+            var a = Math.Max(0, Bei(_ts[i] - PruefTage * Tag));
+            // Tagesschritte, damit Tages- und 4-Stunden-Kerzen dieselbe Schwankung ergeben
+            double q = 0; var (z, v) = (0, a);
+            for (var j = a + 1; j <= i; j++) if (j == i || Math.Floor(_ts[j + 1] / Tag) != Math.Floor(_ts[j] / Tag)) { var r = Math.Log(_zu[j] / _zu[v]); q += r * r; z++; v = j; }
+            var s = _schnitt[t200][i];
+            return [Math.Log(_zu[i] / _zu[a]), Math.Log(Math.Sqrt(q / Math.Max(1, z)) + 1e-4), double.IsNaN(s) ? 0 : Math.Log(_zu[i] / s)];
+        }
+        var (hier, l) = (Messen(jetzt), alle.Select(f => Messen(f.Von)).ToArray());
+        var streu = Enumerable.Range(0, hier.Length).Select(k => { var m = l.Average(x => x[k]); return Math.Sqrt(l.Average(x => (x[k] - m) * (x[k] - m))) + 1e-9; }).ToArray();
+        var zahl = Math.Max(Math.Min(alle.Length, MindestAehnlich), (int)(alle.Length * Aehnlich));
+        Lage = ((Math.Exp(hier[0]) - 1) * 100, double.IsNaN(_schnitt[t200][jetzt]) ? null : (Math.Exp(hier[2]) - 1) * 100, Math.Exp(hier[1]) * 100, 100.0 * l.Count(x => x[1] < hier[1]) / l.Length);
+        return [.. alle.Select((f, i) => (f, D: l[i].Select((x, k) => (x - hier[k]) / streu[k]).Sum(x => x * x))).OrderBy(x => x.D).Take(zahl).Select(x => x.f).OrderBy(f => f.Von)];
     }
 
     /// <summary>Geht Tag für Tag vor: <paramref name="wert"/> rechnet aus dem Stand des Vortags und dem Kurs jetzt, <paramref name="fertig"/> übernimmt den letzten Kurs eines Tages.</summary>
