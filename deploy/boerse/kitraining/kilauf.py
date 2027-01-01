@@ -22,7 +22,10 @@ KRYPTO = os.environ.get("KI_ART") == "krypto"   # die zweite KI hat ihren eigene
 KORDNER = Path(os.environ.get("BLUEPRINTHUB_KIKRYPTO", Path.home() / ".local/share/blueprinthub/kikrypto"))
 STAND = KORDNER / "stand" if KRYPTO else ORDNER
 LLAMA, NAME = os.environ.get("BLUEPRINTHUB_LLAMA_CONTAINER", "llama"), "blueprinthub-kitraining"
+PROGRAMM = os.environ.get("KI_PROGRAMM", "trainieren.py")   # handeln_lernen.py = der Versuch mit dem Netz, das selbst handelt
 MARKE, HALT, FEHLER = ORDNER / "grafikkarte.json", ORDNER / "halt", ORDNER / "fehler.json"
+
+PROTOKOLL = "protokoll.txt" if PROGRAMM == "trainieren.py" else PROGRAMM.removesuffix(".py") + ".txt"
 
 
 def docker(*a, **k):
@@ -135,11 +138,11 @@ def trainieren():
 def rechnen():
     gruppen = [x for g in ("render", "video") if (n := subprocess.run(["getent", "group", g], capture_output=True, text=True).stdout.split(":"))[2:] for x in ("--group-add", n[2])]
     (STAND / "zwischen").mkdir(exist_ok=True)
-    protokoll = open(ORDNER / "protokoll.txt", "w")
+    protokoll = open(ORDNER / PROTOKOLL, "w")
     p = subprocess.Popen(["docker", "run", "--rm", "--name", NAME, "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/stand/zwischen", "-e", "PYTHONDONTWRITEBYTECODE=1",
                           "--network", "none", "--device", "/dev/kfd", "--device", "/dev/dri", *gruppen, "--security-opt", "seccomp=unconfined", "--ipc=host", "--cpus", "4",
-                          "-v", f"{HIER}:/k:ro", "-v", f"{STAND}:/stand", *(("-v", f"{KORDNER}/kurse:/stand/kurse:ro", "-e", "KI_ART=krypto") if KRYPTO else ()), *(x for n in ("KI_SEKUNDEN", "KI_GEDULD") if n in os.environ for x in ("-e", n)),
-                          "--entrypoint", "python3", ABBILD, "/k/trainieren.py"], stdout=protokoll, stderr=subprocess.STDOUT)
+                          "-v", f"{HIER}:/k:ro", "-v", f"{STAND}:/stand", *(("-v", f"{KORDNER}/kurse:/stand/kurse:ro", "-e", "KI_ART=krypto") if KRYPTO else ()), *(x for n in ("KI_SEKUNDEN", "KI_GEDULD", "KI_LAEUFE", "KI_ARTEN", "KI_STARTWERTE", "KI_SCHRITTE", "KI_SCHLUSS") if n in os.environ for x in ("-e", n)),
+                          "--entrypoint", "python3", ABBILD, f"/k/{PROGRAMM}"], stdout=protokoll, stderr=subprocess.STDOUT)
     seit = None
     while p.poll() is None:
         time.sleep(1)
@@ -149,7 +152,7 @@ def rechnen():
             if time.time() - seit > 60:   # Es sichert sonst in wenigen Sekunden; die letzte Sicherung ist höchstens eine Minute alt
                 docker("stop", "-t", "10", NAME)
     if p.returncode != 0 and not HALT.exists():
-        zeilen = [z for z in (ORDNER / "protokoll.txt").read_text(errors="replace").splitlines() if z.strip()]
+        zeilen = [z for z in (ORDNER / PROTOKOLL).read_text(errors="replace").splitlines() if z.strip()]
         raise RuntimeError("Das Training ist abgebrochen: " + (zeilen[-1] if zeilen else f"Code {p.returncode}"))
 
 
