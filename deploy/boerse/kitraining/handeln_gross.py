@@ -193,6 +193,8 @@ def messen(m, name, jahr, ende, netze, spieler=spieler):
 def tabelle():
     alle = {}
     for f in sorted(glob.glob(f"{ORT}/*.json")):
+        if os.path.basename(f).startswith("aktien-"):
+            continue
         e = json.load(open(f))
         a = alle.setdefault(("ENDE " if os.path.basename(f).startswith("ende-") else "") + e["variante"], dict(test=[], fremd=[], jahre=[]))
         a["test"] += e["test"]; a["fremd"] += e["fremd"]; a["jahre"].append(guete(e["test"])[0])

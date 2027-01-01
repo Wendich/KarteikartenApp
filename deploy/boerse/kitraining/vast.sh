@@ -95,8 +95,9 @@ handeln)
     fern "$PY; cd $F && rm -f stand/halt && { $U nohup setsid \$p -u k/reihe.py laufen ${KI_JE:-2} > handeln.txt 2>&1 < /dev/null & echo \$! > pid; }; sleep 3; $LAEUFT || { tail -5 handeln.txt; exit 1; }"
     echo "Gestartet. Zwischenstand mit: vast.sh handeln stand" ;;
   stand) fern "$PY; $LAEUFT && echo läuft || echo steht; cd $F; [ -f k/reihe.py ] && { $U \$p k/reihe.py stand; grep -A3 ABGEBROCHEN handeln.txt | tail -12; }; [ -f k/reihe.py ] && T=$A || T=tabelle; $U \$p k/handeln_gross.py \$T; nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader | sort | uniq -c" ;;
+  aktien) [ $# -ge 4 ] || nein "So: vast.sh handeln aktien ORDNER VARIANTE [JAHRE]"; shift 2; fern "$PY; cd $F; $U \$p k/auswerten.py $*" ;;
   her) mkdir -p "$O/handeln"; kopie --include '*/' --include '*.json' --include '*-2024-*.pt' --exclude '*' "$WER:$F/stand/handeln/" "$O/handeln/"; echo "Liegt in $O/handeln" ;;
-  *) nein "So: vast.sh handeln dazu … | start | stand [ORDNER] | her" ;;
+  *) nein "So: vast.sh handeln dazu … | start | stand [ORDNER] | aktien ORDNER VARIANTE | her" ;;
   esac ;;
 stand)
   adresse
