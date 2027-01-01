@@ -131,6 +131,7 @@ def arbeiter(erster):
         print("NIMMT", x, flush=True)
         ort, v, j, uhr = f"{STAND}/handeln/{a['ort']}", a["variante"], a["jahr"], time.time()
         datei = lambda s: f"{ort}/netze/{v}-{j}-{s}.pt"
+        os.makedirs(f"{ort}/netze", exist_ok=True)
         if not os.path.exists(datei(a["s"])):
             e = (None, []) if v in REGELN else p.lernen(m, v, j, a["s"])
             if e is None:
