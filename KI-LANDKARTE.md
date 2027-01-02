@@ -1261,7 +1261,9 @@ deployen, dann mergen.
   `vast.sh hin kurse` schickt nur Kurse und Programm zum Messen. `lernen_messen.py` misst ein Lernverfahren, `lernen_runde.py` viele auf allen Karten.
   Netze, die selbst handeln, lernen über die Warteschlange `reihe.py` (`vast.sh handeln dazu/start/stand/her`): je Netz ein Auftrag, Langes zuerst.
   `handeln_gross.py` = Handels-KI (Transformer), `evolution.py` = Evolutions-KI (genetischer Algorithmus). Volles Halten ist Start und Maß, geprüft an 2012 bis
-  2023, „-gemischt“ ist die Gegenprobe. `auswerten.py` zeigt es je Aktie (fallend bis steigend, wie lange investiert). Ergebnisse in `~/.local/share/blueprinthub/kitraining/handeln/`. Noch nicht in der Website.
+  2023, „-gemischt“ ist die Gegenprobe. `auswerten.py` zeigt es je Aktie (fallend bis steigend, wie lange investiert).
+  `pleiten.py` prüft streng: abgestürzte Aktien nicht bevorzugen, Obergrenze je Aktie, erfundene Pleiten, auch für Teams aus mehreren Fassungen.
+  `kurse_lang.py` holt Kurse ab 1990. Wörter im Ordnernamen (`-lang`, `-geduld`, `-sicher` …) schalten Kurse und Regeln, erklärt am Anfang von `reihe.py`. Ergebnisse in `~/.local/share/blueprinthub/kitraining/handeln/`. Noch nicht in der Website.
   Sieger aus 75: nur die letzten 16 Tage sehen (`kurz`), zwei Beispiele überblenden (`misch`), 2 Lagen zu 192, siehe `aufbau` in trainieren.py.
   Drüben weiterlernen und zwischendurch abholen: `hin laufend`, `start`, dann beliebig oft `her` (hier muss dafür Pause sein).
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
