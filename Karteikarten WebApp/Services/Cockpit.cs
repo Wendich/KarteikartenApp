@@ -42,7 +42,7 @@ public sealed class Anwesenheit
     private static readonly Dictionary<string, string> Reiter = new()
     {
         ["kaufsuche"] = "Kaufsätze Bruteforce", ["coinanalyse"] = "Coin-Analyse", ["tagestraining"] = "Tagestraining", ["overview"] = "Depot", ["trade"] = "Handeln", ["orders"] = "Orders", ["watch"] = "Watchlist", ["kursbereiche"] = "Kursbereiche", ["tx"] = "Transaktionen", ["plans"] = "Sparpläne",
-        ["training"] = "Kauftraining", ["tief"] = "Kauftraining, gründlich", ["massentest"] = "Massentest", ["live"] = "Live", ["kihandel"] = "KI-Handel", ["kitraining"] = "Live KI Training", ["autosaetze"] = "Auf Zeitspanne prüfen",
+        ["training"] = "Kauftraining", ["tief"] = "Kauftraining, gründlich", ["massentest"] = "Massentest", ["live"] = "Live", ["kiteam"] = "KI-Team", ["kihandel"] = "KI-Handel", ["kitraining"] = "Live KI Training", ["autosaetze"] = "Auf Zeitspanne prüfen",
         ["fonds"] = "Eigene Fonds", ["rank"] = "Rangliste", ["krypto"] = "Krypto", ["stufe1"] = "Stufe 1", ["stufe2"] = "Stufe 2", ["stufe3"] = "Stufe 3", ["tops"] = "Tops & Flops",
     };
 

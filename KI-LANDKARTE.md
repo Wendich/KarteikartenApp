@@ -1263,7 +1263,7 @@ deployen, dann mergen.
   `handeln_gross.py` = Handels-KI (Transformer), `evolution.py` = Evolutions-KI (genetischer Algorithmus). Volles Halten ist Start und Maß, geprüft an 2012 bis
   2023, „-gemischt“ ist die Gegenprobe. `auswerten.py` zeigt es je Aktie (fallend bis steigend, wie lange investiert).
   `pleiten.py` prüft streng: abgestürzte Aktien nicht bevorzugen, Obergrenze je Aktie, erfundene Pleiten, auch für Teams aus mehreren Fassungen.
-  `kurse_lang.py` holt Kurse ab 1990. Wörter im Ordnernamen (`-lang`, `-geduld`, `-sicher` …) schalten Kurse und Regeln, erklärt am Anfang von `reihe.py`. Ergebnisse in `~/.local/share/blueprinthub/kitraining/handeln/`. Noch nicht in der Website.
+  `kurse_lang.py` holt Kurse ab 1990. Wörter im Ordnernamen (`-lang`, `-geduld`, `-sicher` …) schalten Kurse und Regeln, erklärt am Anfang von `reihe.py`. Ergebnisse in `~/.local/share/blueprinthub/kitraining/handeln/`. Das beste Team daraus führt das Depot im Reiter „KI-Team“.
   Sieger aus 75: nur die letzten 16 Tage sehen (`kurz`), zwei Beispiele überblenden (`misch`), 2 Lagen zu 192, siehe `aufbau` in trainieren.py.
   Drüben weiterlernen und zwischendurch abholen: `hin laufend`, `start`, dann beliebig oft `her` (hier muss dafür Pause sein).
 - **Die KI in „Auf Zeitspanne prüfen“**: `KiPruefung.cs` spielt den Prüfteil mit den Tagesschätzungen des Meisters (Ordner `schaetzung`,
@@ -1274,6 +1274,11 @@ deployen, dann mergen.
   Abschnitten, nicht aus den Aktien, weil die gemeinsam schwanken. „Jetzt im Markt“ ist nur eine Anzeige. Ergebnis 27.12.2026, 1.144 Aktien: Halten +57,6 %, beste KI-Regel +46,0 %. Kein Agent nutzt das.
 - **Versuch: ein Netz, das selbst handelt** (01.01.2027, `handeln_lernen.py`, Start `KI_PROGRAMM=handeln_lernen.py kilauf.py`): lernt direkt am Ertrag, wie viel Geld je Aktie im Markt sein soll.
   Kleiner Vorsprung gegen gleich viel Geld, aber die Regel „mehr anlegen, wenn der Markt unter seinem 50-Tage-Schnitt liegt“ ist besser und volles Halten liegt vorn. Auf der Website nicht eingebaut.
+- **Reiter „KI-Team“** (02.01.2027; `deploy/boerse/kitraining/team.py`, `kiteam.js`, Können `kiteam`, Route `/ki/team`): 24 Netze (je zwölf `stark-64-klein` und `stark-128-klein`), die selbst
+  handeln gelernt haben, führen ein gemeinsames Depot mit 10.000 € Spielgeld, halb USA, halb Europa. Alle fünf Handelstage ein neuer Beschluss, gehandelt zum nächsten Schlusskurs, 0,25 % je Handel.
+  Sicherungen: über 50 % Gefallene nie bevorzugen, höchstens 5 % je Aktie und Region. `KiTraining.TeamRechnenAsync` startet nach jedem Kursabruf `team_taeglich.sh` (Dienst `blueprinthub-kiteam`,
+  vier Kerne, zehn Sekunden). Alles in `kitraining/team`: `beschluesse.json` **nie ändern oder löschen**, daran hängt der ehrliche Test; `anzeige.json` entsteht jedes Mal neu;
+  `rueckblick.json` (ab 2024 mit `netze-2024`) entsteht nur mit `team_taeglich.sh rueckblick`. Geprüft 2000 bis 2023: +1,0 ± 0,3 Punkte je zwei Monate gegen Halten, ab 2024 bei gleichem Risiko nicht bewiesen.
 - **Aktien-KI schätzt jeden Börsentag neu** (01.01.2027): `KiTraining.TaeglichSchaetzenAsync` holt nach 22:15 Uhr Weltzeit die Kurse und startet dann `aktien_taeglich.sh` als Dienst
   `blueprinthub-kiaktien` auf vier Prozessorkernen. Die Sperre `kitraining/sperre` trennt das vom Training (`stand_sperre` in `kilauf.py`).
 - **KI in Kauf- und Tiefentraining, nur im Massentest** (`BoersenKi.cs`): Wissen (die KI-Erwartung ersetzt die Schwankung im Kursbild) und Bremse (aus, klein, kein, raus ab

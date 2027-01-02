@@ -30,7 +30,7 @@ public static class BoersenKnoepfe
         Tagestraining | Reiter unter „Training & KI“: lernt für jeden der letzten 12 Monate neu, prüft jeden Monat einzeln und zeigt jeden Tag, was die Lerner jetzt tun würden.
         Mein Depot | Gruppe mit den Reitern Depot, Orders, Transaktionen und Sparpläne.
         Handeln & Märkte | Gruppe mit den Reitern Handeln, Watchlist, Kursbereiche, Krypto, Stufe 1 bis 3 und Tops & Flops.
-        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Tagestraining, KI-Handel, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
+        Training & KI | Gruppe mit Kaufsätze Bruteforce, Coin-Analyse, Kauftraining, Tagestraining, KI-Team, KI-Handel, Massentest, Live, Live KI Training und Auf Zeitspanne prüfen. Öffnet den zuletzt benutzten Reiter.
         # Tasten am Röhrenmonitor unter dem Spiel (monitor)
         Zeilen {Monitor} | Schaltet die feinen Bildzeilen ein und aus.
         Hell {Monitor} | Helligkeit des Bildes: jeder Druck eine Stufe dunkler, danach wieder ganz hell.
@@ -245,6 +245,11 @@ public static class BoersenKnoepfe
         Haken vor der Zeile | Wählt einzelne Aktien aus. Danach erscheinen „Als Index anlegen“, „Als Fonds“ und „Auswahl aufheben“.
         # Verlauf löschen in Live und Auf Zeitspanne prüfen (live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
+        # KI-Team (kiteam)
+        So arbeitet das Team | Klappt die Regeln auf: wie oft umgeschichtet wird, was ein Handel kostet und welche Grenzen gelten.
+        Aktie suchen {KI-Team} | Zeigt, wie viel Geld das Team einer Aktie gibt. Das 1-Fache ist so viel, als bekäme jede Aktie gleich viel.
+        Alle … zeigen {KI-Team} | Zeigt alle Aktien des Depots statt nur der 20 größten.
+        Alle Zwei-Monats-Abschnitte | Klappt im Rückblick ab 2024 jeden Abschnitt einzeln auf, mit dem Unterschied zum Halten.
         # KI-Handel (kihandel)
         Handeln lassen | Die trainierte KI handelt mit einer Regel auf alten Kursen: Weniger bei Unruhe, Bei Sturm raus, Gleiches Risiko, Unruhe und Trend, oder nur Trend ohne KI. Verglichen wird mit Halten. Geht mit Aktienlisten und Krypto-Listen.
         Zeitraum {KI-Handel} | Letzte 2 Monate, letzte 12 Monate, seit 2025 oder seit 2024. Bei „Letzte 2 Monate“ stehen alle früheren Zwei-Monats-Abschnitte daneben, damit man Glück von Können unterscheiden kann.

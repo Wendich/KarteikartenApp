@@ -94,6 +94,9 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     internal static JsonNode? SchaetzungVon(string symbol = "") => KiKrypto.IstKrypto(symbol) ? KiKrypto.Lesen("schaetzung.json") : Lesen("schaetzung.json");
     internal const string Kennt = "Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600, die Krypto-KI aus den Münzen der Börse Binance.";
 
+    /// <summary>Reiter „KI-Team“: das Spielgeld-Depot der handelnden Netze und der Rückblick ab 2024, beides fertig gerechnet von team.py.</summary>
+    public object Team() => new { anzeige = Lesen("team/anzeige.json"), rueckblick = Lesen("team/rueckblick.json") };
+
     public object? Prognosen() => Lesen("prognosen.json");
 
     public object Schalten(string nutzer, bool an, string? art = null)
@@ -163,7 +166,19 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (OperationCanceledException) { /* Neustart der Website, das Training läuft weiter */ }
     }
 
-    private double _naechsteSchaetzung;
+    private double _naechsteSchaetzung, _naechstesTeam;
+
+    /// <summary>Gibt es neue Kurse, rechnet das KI-Team sein Spielgeld-Depot nach und entscheidet einmal je Woche neu: team_taeglich.sh, auf dem Prozessor. Läuft auch, während etwas lernt.</summary>
+    private async Task TeamRechnenAsync(CancellationToken ende)
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        if (jetzt < _naechstesTeam || _holt is { IsCompleted: false } || !Directory.Exists(Datei("team/netze"))) return;
+        var kurse = Lesen("kurse/kurse.json")?["ts"]?.GetValue<double>() ?? 0;
+        if (kurse == 0 || (Lesen("team/anzeige.json")?["kurse"]?.GetValue<double>() ?? 0) >= kurse - 1) { _naechstesTeam = jetzt + 60; return; }
+        _naechstesTeam = jetzt + 3600;   // klappt es nicht, in einer Stunde wieder
+        await AusfuehrenAsync("systemd-run", ["--user", "--collect", "--unit=blueprinthub-kiteam", "--property=Nice=10", $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}",
+            "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "bash", Path.Combine(Path.GetDirectoryName(Skript())!, "team_taeglich.sh")], ende);
+    }
 
     /// <summary>
     /// Auch wenn nichts lernt, schätzt der fertige Meister nach jedem Börsentag neu: erst frische Kurse, dann aktien_taeglich.sh als eigener Dienst auf dem
@@ -195,6 +210,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     {
         try { await TaeglichSchaetzenAsync(ende); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Aktien-KI: neu schätzen"); }
+        try { await TeamRechnenAsync(ende); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "KI-Team"); }
         if (!_aktiv) return;
         var karte = Karte();
         if (karte is null && Lesen("fehler.json") is { } f)

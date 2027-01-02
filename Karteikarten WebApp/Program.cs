@@ -1717,8 +1717,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/assistent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenAssistent a) =>
         BoerseAusfuehren(c, async n => await a.FragenAsync(n, await BoerseDaten(c), c.RequestAborted)));
     // Der Assistent je Konto: Einstellungen, Vorlieben und Gespräch (Services/Boerse/BoersenAssistentKonto.cs)
-    boerse.MapGet("/assistent/konto", (HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Stand(n))));
-    boerse.MapPost("/assistent/konto", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Aendern(n, await BoerseDaten(c))));
+    boerse.MapGet("/assistent/konto", (Delegate)((HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Stand(n)))));
+    boerse.MapPost("/assistent/konto", (Delegate)((HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Aendern(n, await BoerseDaten(c)))));
     // Firmentexte: Profil, Lage und Zeitleiste je Wertpapier (Services/Boerse/BoersenFirma.cs).
     // Lesen darf jeder Spieler; auffrischen nur, wer für das eigene Sprachmodell freigeschaltet ist.
     boerse.MapGet("/firma", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenFirma f) =>
@@ -1752,9 +1752,9 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     // ── Massentest: Kauf- und Tiefentraining, verbessern, nach jedem Durchlauf prüfen (BoersenMassentest.cs) ──
     // ── Nachrichtenspeicher (BoersenNachrichten.cs) ──
     if (app.Configuration["Boerse:NachrichtenOrdner"] is { Length: > 0 } nachrichtenOrdner) Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Ordner = nachrichtenOrdner;
-    boerse.MapGet("/nachrichten", (HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Stand(n))));
-    boerse.MapPost("/nachrichten/gelesen", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Lesen(n, await BoerseDaten(c))));
-    boerse.MapPost("/nachrichten/leeren", (HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Leeren(n, await BoerseDaten(c))));
+    boerse.MapGet("/nachrichten", (Delegate)((HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Stand(n)))));
+    boerse.MapPost("/nachrichten/gelesen", (Delegate)((HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Lesen(n, await BoerseDaten(c)))));
+    boerse.MapPost("/nachrichten/leeren", (Delegate)((HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenNachrichten.Leeren(n, await BoerseDaten(c)))));
     // Reiter „Kursbereiche“ (Services/Boerse/BoersenSpielBereiche.cs)
     boerse.MapGet("/bereiche", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichKartenAsync(n)));
     boerse.MapGet("/bereiche/kurs", (string? symbol, HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.BereichKursAsync(n, symbol)));
@@ -1801,6 +1801,7 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapGet("/ki/prognosen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, Karteikarten_WebApp.Services.Boerse.KiKrypto kk) => BoerseAusfuehren(c, _ => Task.FromResult(c.Request.Query["art"] == "krypto" ? kk.Prognosen() : k.Prognosen())));
     boerse.MapPost("/ki/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, System.Text.Json.Nodes.JsonObject d) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, true, d["art"]?.ToString()))));
     boerse.MapPost("/ki/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, false))));
+    boerse.MapGet("/ki/team", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, _ => Task.FromResult<object?>(k.Team())));
     boerse.MapPost("/ki/marathon", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/ki/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonBildAsync(n, await BoerseDaten(c))));
     // Alle Indizes für die Auswahlfelder (BoersenSpielIndizes.cs)
