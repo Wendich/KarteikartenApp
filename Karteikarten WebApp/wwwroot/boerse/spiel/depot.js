@@ -116,7 +116,7 @@ function depotKopf(neu) {
   const vortag = S.positionsValue - S.dayChange;
   $('#dkHeute').innerHTML = `Heute <b class="${cls(S.dayChange)}">${signed(S.dayChange)}${vortag > 0 ? ` (${pct(S.dayChange / vortag * 100)})` : ''}</b>`;
 
-  const div = S.dividendsTotal || 0, rest = S.pnl - S.unrealized - S.realized - div;
+  const div = S.dividendsTotal || 0, kt = S.kiTeamGewinn || 0, rest = S.pnl - S.unrealized - S.realized - div - kt;
   const zeile = (l, w, k = '', hilfe = '') => `<div class="${k}"${hilfe ? ` title="${esc(hilfe)}"` : ''}><dt>${l}</dt><dd>${w}</dd></div>`;
   const farbig = w => `<span class="${cls(w)}">${signed(w)}</span>`;
   const angelegt = S.total > 0 ? Math.max(0, Math.min(100, S.positionsValue / S.total * 100)) : 0;
@@ -125,12 +125,14 @@ function depotKopf(neu) {
       ${zeile('Offene Positionen', farbig(S.unrealized), '', 'Gewinn oder Verlust auf das, was jetzt im Depot liegt. Kaufgebühren sind abgezogen.')}
       ${zeile('Verkauftes', farbig(S.realized), '', `Gewinn oder Verlust aus Verkäufen. Gebühren insgesamt: ${money(S.fees)}`)}
       ${zeile('Dividenden', farbig(div))}
+      ${S.kiTeam || Math.abs(kt) >= 0.01 ? zeile('KI-Team', farbig(kt), '', 'Gewinn oder Verlust des Geldes, das du dem KI-Team gegeben hast. Nachgerechnet nach jedem Börsentag.') : ''}
       ${Math.abs(rest) >= 0.01 ? zeile('Sonstiges', farbig(rest)) : ''}
       ${zeile('Gesamtwert', money(S.total), 'summe')}
     </dl>
     <div class="dk-balken" role="img" aria-label="${nf(0).format(angelegt)} % angelegt"><i style="width:${angelegt.toFixed(1)}%"></i></div>
     <dl>
       ${zeile('Angelegt', `${money(S.positionsValue)} <small>${nf(0).format(angelegt)} %</small>`)}
+      ${S.kiTeam ? zeile('Davon beim KI-Team', money(S.kiTeam)) : ''}
       ${S.reserved > 0.005 ? zeile('Für Orders reserviert', money(S.reserved)) : ''}
       ${zeile('Frei verfügbar', money(S.available))}
     </dl>`);

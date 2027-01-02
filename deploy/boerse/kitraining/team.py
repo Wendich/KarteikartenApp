@@ -2,8 +2,13 @@
 
   team.py              nach Börsenschluss: wenn fünf Handelstage um sind, neu entscheiden, danach das Depot mit den Kursen bis heute nachrechnen
   team.py rueckblick   einmalig: dasselbe Depot ab 2024 mit den Netzen, die nur Kurse bis 2023 kannten
+  team.py verlauf 2000,2002   einmalig für „Auf Zeitspanne prüfen“: jede Woche dieser Zwei-Jahres-Stücke entscheiden, immer mit Netzen, die nur ältere Kurse kannten (Kurse ab 1990)
+  team.py verlauf fertig      die Stücke zusammenlegen
 
-Die Mannschaft ist seit dem 02.01.2027 festgelegt (Auswahl mit reihe.py und pleiten.py): je zwölf Netze „stark“ mit 64 und mit 128 Tagen Rückblick.
+Daneben gibt es das „lernende Team“: dieselben 24 Netze am Anfang, aber jede Nacht ersetzt team_lernen.py eines durch ein frisch gelerntes. Es entscheidet am selben
+Abend, seine Beschlüsse stehen in beschluesse-lernend.json. Das feste Team bleibt davon unberührt, nur so lässt sich messen, ob das Weiterlernen hilft.
+
+Die feste Mannschaft ist seit dem 02.01.2027 festgelegt (Auswahl mit reihe.py und pleiten.py): je zwölf Netze „stark“ mit 64 und mit 128 Tagen Rückblick.
 Zwei Sicherungen: Wer in 250 Handelstagen über die Hälfte verlor, bekommt höchstens den üblichen Anteil, und keine Aktie mehr als 5 % ihrer Region.
 
 Alles in /stand/team: netze/ (Gewichte), beschluesse.json (jede Entscheidung mit Zeitpunkt, wird nur ergänzt, nie geändert), anzeige.json und
@@ -166,6 +171,54 @@ def abschnitte(kurve, laenge=42):
     return aus
 
 
+def ablegen(name, r, ab, arten):
+    """Für die Website (BoersenKiTeam.cs): Kopf als JSON in einer Zeile, danach je Art eine Tafel Tag x Aktie aus 32-Bit-Zahlen."""
+    with open(f"{O}/{name}.neu", "wb") as f:
+        f.write((json.dumps(dict(region=r.name, symbole=r.symbole, tage=[int(x) for x in r.tage[ab:]], arten=list(arten))) + "\n").encode())
+        for x in arten.values():
+            f.write(np.asarray(x, np.float32).tobytes())
+    os.replace(f"{O}/{name}.neu", f"{O}/{name}")
+
+
+def verlauf(X, fiel, regionen, was):
+    """Die Wünsche je Woche, mitten im Jahr geht es im selben Takt weiter. Zeilen ohne Entscheidung sind −1."""
+    os.makedirs(f"{O}/stuecke", exist_ok=True)
+    takte = {r.name: range(int(np.searchsorted(r.tage, t.tag(2000))), len(r.tage), TAKT) for r in regionen}
+    if was == "fertig":
+        for r in regionen:
+            w = np.full((len(r.tage), len(r.symbole)), -1, np.float32)
+            for f in glob.glob(f"{O}/stuecke/{r.name}-*.npy"):
+                x = np.load(f); w[x[:, 0].astype(int)] = x[:, 1:]
+            if any(w[i, 0] < 0 for i in takte[r.name]):
+                raise SystemExit(f"{r.name}: Es fehlen Wochen")
+            ab = takte[r.name][0]
+            ablegen(f"verlauf-{r.name}.bin", r, ab, dict(wuchs=r.wuchs[ab:], wunsch=w[ab:]))
+        return
+    for j in [int(x) for x in was.split(",")]:
+        gruppen = netze(f"{t.STAND}/handeln/gross12-lang-geduld/netze", j, X.shape[1])
+        for r in regionen:
+            l = [i for i in takte[r.name] if t.tag(j) <= r.tage[i] < (t.tag(j + 2) if j < 2024 else t.TAFEL)]
+            if l:
+                np.save(f"{O}/stuecke/{r.name}-{j}.npy", np.stack([np.concatenate([[i], wunsch(X, fiel, gruppen, r.zeile[i])]) for i in l]))
+        print(j, "fertig", flush=True)
+
+
+def entscheiden(X, fiel, regionen, ordner, datei):
+    """Wenn fünf Handelstage um sind, ein neuer Beschluss je Region. Zurück: alle Beschlüsse und die neuen."""
+    pfad, gruppen, neu = f"{O}/{datei}", None, []
+    alle = json.load(open(pfad)) if os.path.exists(pfad) else []
+    for r in regionen:
+        bisher = [b["tag"] for b in alle if b["region"] == r.name]
+        if not bisher or (r.tage > max(bisher)).sum() >= TAKT:
+            gruppen = gruppen or netze(f"{O}/{ordner}", 2027, X.shape[1])
+            w = wunsch(X, fiel, gruppen, r.zeile[-1])
+            neu.append(dict(region=r.name, tag=int(r.tage[-1]), ts=time.time(), wunsch={s: round(float(w[j]), 4) for j, s in enumerate(r.symbole) if w[j] > 0}))
+    if neu:
+        alle += neu
+        t.schreiben(f"team/{datei}", alle)
+    return alle, neu
+
+
 def main():
     uhr = time.time()
     os.makedirs(O, exist_ok=True)
@@ -180,6 +233,9 @@ def main():
     regionen = [Region(x, info) for x in ("US", "EU")]
     geld = START / len(regionen)
 
+    if sys.argv[1:2] == ["verlauf"]:
+        verlauf(X, fiel, regionen, sys.argv[2])
+        return
     if sys.argv[1:] == ["rueckblick"]:
         gruppen, teile, letzte = netze(f"{O}/netze-2024", 2024, X.shape[1]), [], []
         for r in regionen:
@@ -191,27 +247,23 @@ def main():
         print(f"Rückblick: KI {e['wert']:.0f}, Halten {e['halten']:.0f}, Kosten {e['kosten']:.0f}, {time.time() - uhr:.0f} s")
         return
 
-    gruppen = netze(f"{O}/netze", 2027, X.shape[1])
-    datei = f"{O}/beschluesse.json"
-    alle = json.load(open(datei)) if os.path.exists(datei) else []
-    neu = []
-    for r in regionen:
-        bisher = [b["tag"] for b in alle if b["region"] == r.name]
-        if not bisher or (r.tage > max(bisher)).sum() >= TAKT:
-            w = wunsch(X, fiel, gruppen, r.zeile[-1])
-            neu.append(dict(region=r.name, tag=int(r.tage[-1]), ts=time.time(), wunsch={s: round(float(w[j]), 4) for j, s in enumerate(r.symbole) if w[j] > 0}))
-    if neu:
-        alle += neu
-        t.schreiben("team/beschluesse.json", alle)
+    alle, neu = entscheiden(X, fiel, regionen, "netze", "beschluesse.json")
+    lernend, auch = entscheiden(X, fiel, regionen, "netze-lernend", "beschluesse-lernend.json") if os.path.isdir(f"{O}/netze-lernend") else ([], [])
     teile, letzte, naechste = [], [], []
     for r in regionen:
         l = [(b["tag"], np.array([b["wunsch"].get(s, 0) for s in r.symbole])) for b in alle if b["region"] == r.name]
         teile.append(fuehren(r, l, geld)); letzte.append(l[-1])
         naechste.append(dict(region=r.name, beschluss=int(l[-1][0]), ts=max(b["ts"] for b in alle if b["region"] == r.name), noch=int(TAKT - (r.tage > l[-1][0]).sum()), offen=bool(r.tage[-1] <= l[-1][0]), kurs=int(r.tage[-1])))
+    for r in regionen:      # für die eigenen Depots und „Auf Zeitspanne prüfen“; was in verlauf-….bin steht, geht dort vor
+        ab = int(np.searchsorted(r.tage, t.TEST_AB))
+        ablegen(f"kurse-{r.name}.bin", r, ab, dict(wuchs=r.wuchs[ab:]))
     e = bericht(regionen, teile, kurse["namen"], letzte)
     e.update(ts=time.time(), kurse=kurse["ts"], regionen=naechste, beschluesse=len(alle), abschnitte=abschnitte(e["kurve"]))
-    t.schreiben("team/anzeige.json", e)
-    print(f"{len(neu)} neue Beschlüsse, {len(e['aktien'])} Aktien, KI {e['wert']:.2f}, Halten {e['halten']:.2f}, {time.time() - uhr:.0f} s")
+    if lernend:
+        x = zusammen([fuehren(r, [(b["tag"], np.array([b["wunsch"].get(s, 0) for s in r.symbole])) for b in lernend if b["region"] == r.name], geld) for r in regionen])
+        e["lernend"] = dict(wert=x[-1][1], halten=x[-1][2], ab=x[0][0], kurve=x)
+    t.schreiben("team/anzeige.json", e)      # als Letztes: Daran erkennt die Website, dass alles andere neu ist
+    print(f"{len(neu)}+{len(auch)} neue Beschlüsse, {len(e['aktien'])} Aktien, KI {e['wert']:.2f}, Halten {e['halten']:.2f}, {time.time() - uhr:.0f} s")
 
 
 if __name__ == "__main__":

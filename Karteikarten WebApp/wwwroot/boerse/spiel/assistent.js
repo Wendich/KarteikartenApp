@@ -609,6 +609,8 @@
     if (an) $('#asiText').focus(); else $('#btnAssistent').focus();
   }
   $('#btnAssistent').onclick = () => zeigen(!offen);
+  /// Für Knöpfe wie „Gemma erklären lassen“: öffnet den Chat und stellt die Frage.
+  window.assistentFragen = text => { if (!offen) zeigen(true); $('#asiText').value = text; if (konto) senden(); };
   // Rechnet ein anderer Tab, kommt sein Stand hier an.
   window.addEventListener('storage', e => { if (!konto) return; if (e.key === CHAT) { chat = lesen(CHAT, []); zeichnen(); } else if (e.key === PLAN) (plan() ? fortschritt() : zeichnen()); });
   setInterval(() => { knopf(); if (S?.koennen && kann('assistent')) { if (konto) abarbeiten(); else kontoLaden(); } }, 4000);

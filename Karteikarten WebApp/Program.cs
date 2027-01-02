@@ -1714,8 +1714,8 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/agent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
         BoerseAusfuehren(c, async n => await s.AgentAsync(n, await BoerseDaten(c))));
     // Der Chat im Spiel: macht aus einem Satz eine Liste von Schritten, die erst die Seite nach einem Klick ausführt (Services/Boerse/BoersenAssistent.cs)
-    boerse.MapPost("/assistent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenAssistent a) =>
-        BoerseAusfuehren(c, async n => await a.FragenAsync(n, await BoerseDaten(c), c.RequestAborted)));
+    boerse.MapPost("/assistent", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenAssistent a, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) =>
+        BoerseAusfuehren(c, async n => await a.FragenAsync(n, await BoerseDaten(c), s.KiTeamFuerGemmaAsync, c.RequestAborted)));
     // Der Assistent je Konto: Einstellungen, Vorlieben und Gespräch (Services/Boerse/BoersenAssistentKonto.cs)
     boerse.MapGet("/assistent/konto", (Delegate)((HttpContext c) => BoerseAusfuehren(c, n => Task.FromResult<object?>(Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Stand(n)))));
     boerse.MapPost("/assistent/konto", (Delegate)((HttpContext c) => BoerseAusfuehren(c, async n => Karteikarten_WebApp.Services.Boerse.BoersenAssistentKonto.Aendern(n, await BoerseDaten(c)))));
@@ -1802,6 +1802,10 @@ app.MapPost("/api/modelle/listen", async (ModelleAnfrage anfrage, HttpContext ko
     boerse.MapPost("/ki/starten", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k, System.Text.Json.Nodes.JsonObject d) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, true, d["art"]?.ToString()))));
     boerse.MapPost("/ki/pausieren", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, n => Task.FromResult<object?>(k.Schalten(n, false))));
     boerse.MapGet("/ki/team", (HttpContext c, Karteikarten_WebApp.Services.Boerse.KiTraining k) => BoerseAusfuehren(c, _ => Task.FromResult<object?>(k.Team())));
+    boerse.MapGet("/ki/team/depots", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiTeamDepotsAsync(n)));
+    boerse.MapPost("/ki/team/einzahlen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiTeamEinzahlenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/ki/team/auszahlen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiTeamAuszahlenAsync(n, await BoerseDaten(c))));
+    boerse.MapPost("/ki/team/pruefen", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiTeamPruefenAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/ki/marathon", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonAsync(n, await BoerseDaten(c))));
     boerse.MapPost("/ki/marathon/diagramm", (HttpContext c, Karteikarten_WebApp.Services.Boerse.BoersenSpiel s) => BoerseAusfuehren(c, async n => await s.KiMarathonBildAsync(n, await BoerseDaten(c))));
     // Alle Indizes für die Auswahlfelder (BoersenSpielIndizes.cs)

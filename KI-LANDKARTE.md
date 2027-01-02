@@ -1279,6 +1279,13 @@ deployen, dann mergen.
   Sicherungen: über 50 % Gefallene nie bevorzugen, höchstens 5 % je Aktie und Region. `KiTraining.TeamRechnenAsync` startet nach jedem Kursabruf `team_taeglich.sh` (Dienst `blueprinthub-kiteam`,
   vier Kerne, zehn Sekunden). Alles in `kitraining/team`: `beschluesse.json` **nie ändern oder löschen**, daran hängt der ehrliche Test; `anzeige.json` entsteht jedes Mal neu;
   `rueckblick.json` (ab 2024 mit `netze-2024`) entsteht nur mit `team_taeglich.sh rueckblick`. Geprüft 2000 bis 2023: +1,0 ± 0,3 Punkte je zwei Monate gegen Halten, ab 2024 bei gleichem Risiko nicht bewiesen.
+- **KI-Team: eigenes Geld, Zeitspanne, Lernen** (02.01.2027): `BoersenKiTeam.cs` rechnet ein Depot für beliebige Listen, Zeiträume und Buchungen (dieselbe Rechnung wie `fuehren` in `team.py`,
+  Änderungen immer an beiden Stellen). Dateien: `team/verlauf-US.bin`/`-EU.bin` (Kurse und Wochenentscheidungen 2000 bis 31.12.2026, einmalig mit `team.py verlauf …`), `team/kurse-….bin` (täglich).
+  `BoersenSpielKiTeam.cs`: Ein- und Auszahlen (`/ki/team/einzahlen`, `/auszahlen`, `/depots`), gespeichert werden nur die Buchungen (`KiDepots` im Stand), der Wert wird nach jedem Börsentag neu
+  gerechnet und zählt zum Gesamtwert (`KiTeamWert`). Gehandelt wird zum nächsten Schlusskurs, ab 15 Uhr Weltzeit erst am Folgetag. `/ki/team/pruefen`: Zeitspanne ab 2000, verglichen mit Halten und
+  mit „gleich verteilt ohne KI“ (nimmt auch spätere Börsengänge auf, sonst wäre der Vergleich in langen Zeiträumen unfair).
+  Lernendes Team: `team_lernen.py` (Dienst `blueprinthub-kiteam-lernen`, acht Kerne, eine bis fünf Stunden) lernt nach jedem Börsentag ein Netz und ersetzt das älteste in `team/netze-lernend`; Buch in
+  `team/lernen.json`, Entscheidungen in `beschluesse-lernend.json` (**nie ändern**). Abschalten: Ordner `netze-lernend` umbenennen. Der Assistent bekommt den Stand über `KiTeamFuerGemmaAsync`.
 - **Aktien-KI schätzt jeden Börsentag neu** (01.01.2027): `KiTraining.TaeglichSchaetzenAsync` holt nach 22:15 Uhr Weltzeit die Kurse und startet dann `aktien_taeglich.sh` als Dienst
   `blueprinthub-kiaktien` auf vier Prozessorkernen. Die Sperre `kitraining/sperre` trennt das vom Training (`stand_sperre` in `kilauf.py`).
 - **KI in Kauf- und Tiefentraining, nur im Massentest** (`BoersenKi.cs`): Wissen (die KI-Erwartung ersetzt die Schwankung im Kursbild) und Bremse (aus, klein, kein, raus ab

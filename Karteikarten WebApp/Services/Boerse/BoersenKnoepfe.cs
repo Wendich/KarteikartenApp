@@ -246,10 +246,17 @@ public static class BoersenKnoepfe
         # Verlauf löschen in Live und Auf Zeitspanne prüfen (live, autosaetze)
         Löschen / Verlauf leeren | Löscht einen Eintrag oder alle. Der Verlauf liegt nur in diesem Browser.
         # KI-Team (kiteam)
+        Geld einzahlen {KI-Team} | Gibt dem Team Geld aus deinem Spiel, für alle Aktien oder nur die einer Liste. Gekauft wird zum nächsten Börsenschluss, das kostet 0,25 %.
+        Fehlendes Geld neu einzahlen {KI-Team} | Ist dein Guthaben kleiner als der Betrag, kommt der Rest als neue Einzahlung ins Spiel. So geht jeder Betrag.
+        Festes Team / Lernendes Team | Wer dein Geld verwaltet. Das feste Team bleibt immer gleich. Beim lernenden ersetzt nach jedem Börsentag ein neu gelerntes Netz das älteste.
+        Dazulegen {KI-Team} | Legt Geld zu einem bestehenden KI-Depot dazu.
+        Teil auszahlen / Alles auszahlen {KI-Team} | Verkauft zum nächsten Börsenschluss. Das Geld ist danach auf deinem Guthaben. Ist noch nichts gekauft, kommt es sofort und ohne Gebühr zurück.
+        Prüfen {KI-Team} | Auf Zeitspanne prüfen: rechnet nach, was das Team in einem Zeitraum ab 2000 gemacht hätte. In jedem Jahr entscheiden Netze, die nur ältere Kurse kannten. Zeigt Jahre, fallende und steigende Aktien getrennt und jede Aktie einzeln.
+        Viel Geld drin {KI-Team} | Spalte: in wie viel Prozent der Zeit das Team einer Aktie mehr Geld gab als dem Durchschnitt.
+        Gemma erklären lassen {KI-Team} | Öffnet den Assistenten, er erklärt den Stand des Teams und deines Geldes in einfachen Worten.
         So arbeitet das Team | Klappt die Regeln auf: wie oft umgeschichtet wird, was ein Handel kostet und welche Grenzen gelten.
         Aktie suchen {KI-Team} | Zeigt, wie viel Geld das Team einer Aktie gibt. Das 1-Fache ist so viel, als bekäme jede Aktie gleich viel.
-        Alle … zeigen {KI-Team} | Zeigt alle Aktien des Depots statt nur der 20 größten.
-        Alle Zwei-Monats-Abschnitte | Klappt im Rückblick ab 2024 jeden Abschnitt einzeln auf, mit dem Unterschied zum Halten.
+        Alle … zeigen {KI-Team} | Zeigt alle Aktien statt nur der ersten 20.
         # KI-Handel (kihandel)
         Handeln lassen | Die trainierte KI handelt mit einer Regel auf alten Kursen: Weniger bei Unruhe, Bei Sturm raus, Gleiches Risiko, Unruhe und Trend, oder nur Trend ohne KI. Verglichen wird mit Halten. Geht mit Aktienlisten und Krypto-Listen.
         Zeitraum {KI-Handel} | Letzte 2 Monate, letzte 12 Monate, seit 2025 oder seit 2024. Bei „Letzte 2 Monate“ stehen alle früheren Zwei-Monats-Abschnitte daneben, damit man Glück von Können unterscheiden kann.

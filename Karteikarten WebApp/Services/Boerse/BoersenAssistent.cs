@@ -15,9 +15,11 @@ namespace Karteikarten_WebApp.Services.Boerse;
 ///
 /// <para>Ändert sich im Spiel ein Knopf, ein Takt oder eine Rechenregel, gehört das auch in <see cref="Wissen"/>.</para>
 /// </summary>
-public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift, IConfiguration einstellungen, ILogger<BoersenAssistent> protokoll)
+public sealed partial class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift, IConfiguration einstellungen, ILogger<BoersenAssistent> protokoll)
 {
     private static readonly SemaphoreSlim Bremse = new(1);
+    [System.Text.RegularExpressions.GeneratedRegex(@"\bKI[- ]?(Team|Depot)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex KiTeamFrage();
     private const int Sekunden = 75, NachrichtenHoechstens = 16, ZeichenJeNachricht = 6000, ZeichenGesamt = 30_000;
 
     /// <summary>Leer heißt: das Standardmodell der Website, dann muss die Grafikkarte nicht umladen.</summary>
@@ -95,7 +97,7 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         Depot (overview): Gesamtwert und Positionen. Handeln (trade): suchen, kaufen, verkaufen. Orders (orders). Watchlist (watch). Transaktionen (tx). Sparpläne (plans). ⚙ Einstellungen oben rechts: Gebühren, Geld, neues Spiel.
         Kauftraining (training): sucht für eine Aktie oder einen Korb den besten Handelsplan; Seed, Zeitspanne, Takt und Rechenlänge sind wählbar, „In die Warteschlange“ stellt hinten an. Oben schaltet „Wie gründlich?“ zwischen Normal und Gründlich um. Gründlich ist das Tiefentraining (tief): dieselbe Rechnung, probiert viel mehr aus und dauert länger.
         Tagestraining (tagestraining), unter „Training & KI“: dieselbe Rechnung wie das Kauftraining im Tagestakt, aber für bis zu [[ttAktien]] Aktien und jeden der letzten 12 Monate neu gelernt, immer nur aus den Jahren davor. Drei Lerner mit je einem Drittel des Geldes. Jede Nacht kommt dazu, was sie jetzt tun würden. Das ist nur eine Anzeige, gehandelt wird nichts. Aktien wählt der Nutzer dort selbst, du kannst den Reiter nur öffnen.
-        KI-Team (kiteam), unter „Training & KI“: 24 Netze, die selbst gelernt haben zu handeln, führen ein Depot mit 10.000 € Spielgeld in rund 1.200 Aktien aus den USA und Europa. Sie schichten einmal je Woche um, jeden Abend wird mit dem Halten verglichen. Dazu ein Rückblick ab 2024. In der Prüfung 2000 bis 2023 lag das Team vorn, für die Zeit ab 2024 ist der Vorsprung nicht sicher, vor einem Crash schützt es nicht. Nur Spielgeld, keine Orders. Du kannst den Reiter nur öffnen.
+        KI-Team (kiteam), unter „Training & KI“: 24 Netze, die selbst gelernt haben zu handeln, verteilen Geld auf rund 1.200 Aktien aus den USA und Europa und schichten einmal je Woche um. Der Nutzer kann dort eigenes Spielgeld einzahlen (alle Aktien oder eine Liste, zum Beispiel DAX oder ein eigener Index), dazulegen und auszahlen, und mit „Auf Zeitspanne prüfen“ jeden Zeitraum ab 2000 nachrechnen. Das feste Team ändert sich nie, das lernende Team bekommt nach jedem Börsentag ein neu gelerntes Netz. In der Prüfung 2000 bis 2023 lag das Team vorn, für die Zeit ab 2024 ist der Vorsprung nicht sicher, vor einem Crash schützt es nicht. Fragt jemand danach, bekommst du den STAND DES KI-TEAMS mitgeschickt. Ein- und auszahlen muss der Nutzer selbst, du kannst den Reiter nur öffnen.
         KI-Handel (kihandel), unter „Training & KI“: das selbst trainierte Transformer-Netz im Test mit Spielgeld, auch über die letzten 2 Monate und alle Zwei-Monats-Abschnitte seit 2024. Das Netz schätzt nur, wie stark Kurse schwanken. Es hat nicht gelernt zu kaufen oder zu verkaufen, das macht eine feste Regel. Nur Anzeige, keine Orders. Du kannst den Reiter nur öffnen.
         Massentest (massentest): viele Aktien oder ein Index, trainieren, verbessern, prüfen, sortierte Liste.
         Live (live): Meister gegen Herausforderer; „Alle anhalten“ und „Weiter“, einzelne Rechenstränge abbrechen (Knopf in der Zeile unter „Verlauf“). „Jetzt auswerten“ in Massentest und Live prüft die bisherigen Aktien sofort auf der eingestellten Zeitspanne, der Lauf rechnet dabei weiter.
@@ -171,8 +173,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
     private static readonly System.Text.RegularExpressions.Regex Vollzug = new(@"\b(ich habe|habe ich)\b[^.!?]*\b(gestartet|gestoppt|abgebrochen|beendet|angehalten|pausiert|fortgesetzt|vorbereitet|gemerkt|vergessen|gelöscht|angelegt)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
 
-    /// <summary>d.verlauf = [{ rolle: "nutzer" | "assistent", text }], das Neueste zuletzt.</summary>
-    public async Task<object> FragenAsync(string nutzer, JsonObject d, CancellationToken abbruch)
+    /// <summary>d.verlauf = [{ rolle: "nutzer" | "assistent", text }], das Neueste zuletzt. <paramref name="kiTeam"/> liefert den Stand des KI-Teams, wenn danach gefragt wird.</summary>
+    public async Task<object> FragenAsync(string nutzer, JsonObject d, Func<string, string, Task<string>> kiTeam, CancellationToken abbruch)
     {
         if (!lokal.DarfNutzen(nutzer) || Modell.Length == 0) throw new BoersenFehler("Das eigene Sprachmodell ist hier nicht freigeschaltet.");
         var verlauf = new List<(string Rolle, string Inhalt)>();
@@ -195,6 +197,8 @@ public sealed class BoersenAssistent(LokaleKi lokal, Modellmitschrift mitschrift
         var reiter = d["reiter"] is JsonValue rv && rv.TryGetValue<string>(out var rt) && rt.Length <= 20 ? rt : "";
         if (!frage.StartsWith("DATEN", StringComparison.Ordinal) && BoersenKnoepfe.Passend(frage, reiter) is { Length: > 0 } knoepfe)
             verlauf[^1] = ("user", $"{frage}\n\nKNOPFLISTE, zum Nachschlagen (offener Reiter: {reiter}):{knoepfe}");
+        if (!frage.StartsWith("DATEN", StringComparison.Ordinal) && (reiter == "kiteam" || KiTeamFrage().IsMatch(frage)) && await kiTeam(nutzer, frage) is { Length: > 0 } team)
+            verlauf[^1] = ("user", $"{verlauf[^1].Inhalt}\n\nSTAND DES KI-TEAMS, vom Spiel gerechnet. Antworte damit einfach und kurz, ohne Fachwörter. Warum ein Netz eine Aktie bevorzugt, weiß niemand genau: Nenn nur, was hier steht, und erfinde keinen Grund.\n{team}");
         var uhr = System.Diagnostics.Stopwatch.StartNew();
         void Festhalten(AiAntwort? a, string? fehler) => mitschrift.Festhalten(nutzer, Modellmitschrift.DienstBoersenassistent, LokaleKi.Kennung, Modell,
             a?.TokensEin ?? 0, a?.TokensAus ?? 0, uhr.ElapsedMilliseconds, fehler is null, fehler ?? "");

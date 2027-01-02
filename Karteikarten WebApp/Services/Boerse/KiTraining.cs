@@ -94,8 +94,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
     internal static JsonNode? SchaetzungVon(string symbol = "") => KiKrypto.IstKrypto(symbol) ? KiKrypto.Lesen("schaetzung.json") : Lesen("schaetzung.json");
     internal const string Kennt = "Sie lernt aus DAX, MDAX, SDAX, TecDAX, S&P 500, Nasdaq 100 und Stoxx Europe 600, die Krypto-KI aus den Münzen der Börse Binance.";
 
-    /// <summary>Reiter „KI-Team“: das Spielgeld-Depot der handelnden Netze und der Rückblick ab 2024, beides fertig gerechnet von team.py.</summary>
-    public object Team() => new { anzeige = Lesen("team/anzeige.json"), rueckblick = Lesen("team/rueckblick.json") };
+    /// <summary>Reiter „KI-Team“: das Muster-Depot der handelnden Netze, fertig gerechnet von team.py.</summary>
+    public object Team() => new { anzeige = Lesen("team/anzeige.json"), lernen = Lesen("team/lernen.json"), lerntGerade = _teamLernt };
 
     public object? Prognosen() => Lesen("prognosen.json");
 
@@ -166,7 +166,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (OperationCanceledException) { /* Neustart der Website, das Training läuft weiter */ }
     }
 
-    private double _naechsteSchaetzung, _naechstesTeam;
+    private double _naechsteSchaetzung, _naechstesTeam, _naechstesLernen;
+    private bool _teamLernt;
 
     /// <summary>Gibt es neue Kurse, rechnet das KI-Team sein Spielgeld-Depot nach und entscheidet einmal je Woche neu: team_taeglich.sh, auf dem Prozessor. Läuft auch, während etwas lernt.</summary>
     private async Task TeamRechnenAsync(CancellationToken ende)
@@ -178,6 +179,28 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         _naechstesTeam = jetzt + 3600;   // klappt es nicht, in einer Stunde wieder
         await AusfuehrenAsync("systemd-run", ["--user", "--collect", "--unit=blueprinthub-kiteam", "--property=Nice=10", $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}",
             "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "bash", Path.Combine(Path.GetDirectoryName(Skript())!, "team_taeglich.sh")], ende);
+    }
+
+    /// <summary>
+    /// Das lernende Team (team_lernen.py): Nach jedem Börsentag lernt ein neues Netz und ersetzt das älteste. Läuft auf dem Prozessor mit niedrigem Vorrang, das Sprachmodell
+    /// bleibt dabei geladen. Die feste Mannschaft und ihre Beschlüsse bleiben unberührt.
+    /// </summary>
+    private async Task TeamLernenAsync(CancellationToken ende)
+    {
+        var jetzt = BoersenKurse.Jetzt();
+        if (jetzt < _naechstesLernen || _holt is { IsCompleted: false } || !Directory.Exists(Datei("team/netze-lernend"))) return;
+        _naechstesLernen = jetzt + 120;
+        bool laeuft;
+        try { await AusfuehrenAsync("systemctl", ["--user", "is-active", "--quiet", "blueprinthub-kiteam-lernen"], ende); laeuft = true; }
+        catch (InvalidOperationException) { laeuft = false; }   // „is-active“ meldet „nein“ als Fehler
+        _teamLernt = laeuft;
+        var tag = (Lesen("team/anzeige.json")?["regionen"] as JsonArray)?.Max(r => r?["kurs"]?.GetValue<double>()) ?? 0;
+        var gelernt = (Lesen("team/lernen.json") as JsonArray)?.LastOrDefault()?["kurse"]?.GetValue<double>() ?? 0;
+        if (laeuft || tag <= gelernt) return;
+        _naechstesLernen = jetzt + 6 * 3600;   // klappt es nicht, in sechs Stunden wieder
+        _teamLernt = true;
+        await AusfuehrenAsync("systemd-run", ["--user", "--collect", "--unit=blueprinthub-kiteam-lernen", "--property=Nice=15", $"--setenv=BLUEPRINTHUB_KITRAINING={Ordner}",
+            "--setenv=PATH=/usr/bin:/bin:/usr/local/bin", "bash", Path.Combine(Path.GetDirectoryName(Skript())!, "team_taeglich.sh"), "lernen"], ende);
     }
 
     /// <summary>
@@ -212,6 +235,8 @@ public sealed class KiTraining(BoersenSpiel spiel, ILogger<KiTraining> logger) :
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Aktien-KI: neu schätzen"); }
         try { await TeamRechnenAsync(ende); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "KI-Team"); }
+        try { await TeamLernenAsync(ende); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "KI-Team lernen"); }
         if (!_aktiv) return;
         var karte = Karte();
         if (karte is null && Lesen("fehler.json") is { } f)

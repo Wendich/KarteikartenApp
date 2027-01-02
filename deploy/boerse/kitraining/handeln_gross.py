@@ -184,9 +184,9 @@ def zeiten(m, jahr, ende):
     return (t.tag(jahr - 2), t.tag(jahr - 1, 11, 25)), (t.tag(jahr), t.tag(jahr + 2) if not ende else int(m.d.tage.max()) + 1)
 
 
-def lernen(m, name, jahr, s):
-    """Ein Netz. Zurück: Gewichte (None = lag in den Auswahljahren nie vor dem Halten, also hält es) und [Schritt, Note]. Bei „halt“ nur None."""
-    bekannt, (pruef, _) = nur(m, False), zeiten(m, jahr, False)
+def lernen(m, name, jahr, s, grenzen=None):
+    """Ein Netz. grenzen: Tage (lernen bis, auswählen von, auswählen bis) statt der festen Jahre (team_lernen.py). Zurück: Gewichte (None = lag in den Auswahljahren nie vor dem Halten, also hält es) und [Schritt, Note]. Bei „halt“ nur None."""
+    bekannt, pruef, bis = nur(m, False), *((grenzen[1:], grenzen[0]) if grenzen else (zeiten(m, jahr, False)[0], t.tag(jahr - 3, 11, 25)))
     torch.manual_seed(s * 1000 + jahr); w = np.random.default_rng([s, jahr])
     netz = Netz(m.d.F, name).to(G)
     o = torch.optim.AdamW(netz.parameters(), 2e-4, weight_decay=.05)
@@ -197,7 +197,7 @@ def lernen(m, name, jahr, s):
             p["lr"] = 2e-4 * min(1, n / 200)
         o.zero_grad(set_to_none=True)
         for _ in range(STUECKE):
-            (verlust(netz, bekannt, w, t.tag(jahr - 3, 11, 25)) / STUECKE).backward()
+            (verlust(netz, bekannt, w, bis) / STUECKE).backward()
         nn.utils.clip_grad_norm_(netz.parameters(), 1.); o.step()
         if n % JE == 0:
             netz.eval()

@@ -835,6 +835,8 @@ public sealed class BoersenStand
     public List<BoersenVorlage> Vorlagen { get; set; } = [];
     /// <summary>Karten des Reiters „Kursbereiche“ (BoersenSpielBereiche.cs)</summary>
     public List<BoersenBereichKarte> Bereiche { get; set; } = [];
+    /// <summary>Geld, das das KI-Team verwaltet (BoersenSpielKiTeam.cs).</summary>
+    public List<KiTeamDepot> KiDepots { get; set; } = [];
     /// <summary>Die gespeicherten Fonds aus dem Kauftraining (BoersenSpielFonds.cs).</summary>
     public List<BoersenFonds> Fonds { get; set; } = [];
     /// <summary>

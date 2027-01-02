@@ -425,6 +425,8 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         try { await AgentenAusfuehrenAsync(); }
         catch (KursdienstPause) { }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: KI-Agenten fehlgeschlagen."); }
+        try { await KiTeamNachrechnenAsync(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: KI-Team-Depots fehlgeschlagen."); }
         try { await DividendenPruefenAsync(); }
         catch (KursdienstPause) { }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Börsenspiel: Dividenden fehlgeschlagen."); }
@@ -512,7 +514,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         lock (e)
         {
             if (e.Stand is not { } s || e.Geloescht) return;
-            if (!erzwingen && (s.Positions.Count == 0 || (s.History.Count > 0 && BoersenKurse.Jetzt() - s.History[^1][0] < VerlaufAbstand)))
+            if (!erzwingen && (s.Positions.Count == 0 && KiTeamWert(s) == 0 || (s.History.Count > 0 && BoersenKurse.Jetzt() - s.History[^1][0] < VerlaufAbstand)))
                 return;
             symbole = s.Positions.Keys.ToList();
             basis = s.Settings.Currency;
@@ -522,7 +524,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         lock (e)
         {
             if (e.Stand is not { } s || e.Geloescht) return;
-            var wert = s.Cash;
+            var wert = s.Cash + KiTeamWert(s);
             foreach (var (sym, p) in s.Positions)
                 wert += kurse.TryGetValue(sym, out var q) && q.PriceBase is double pb ? p.Qty * pb : p.Cost;
             s.History.Add([BoersenKurse.Jetzt(), Math.Round(wert, 2)]);
@@ -1221,7 +1223,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             lock (e)
             {
                 if (e.Stand is not { } s || e.Geloescht) continue;
-                var wert = s.Positions.Count == 0 || s.History.Count == 0 ? s.Cash : s.History[^1][1];
+                var wert = s.Positions.Count == 0 && KiTeamWert(s) == 0 || s.History.Count == 0 ? s.Cash : s.History[^1][1];
                 liste.Add(new SpielerDaten(nutzer, AnzeigeName(nutzer, s), s.Settings.Ranking, s.Created, wert,
                     [.. s.History], [.. s.Deposits]));
             }
@@ -1258,7 +1260,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
             // noch nichts gekauft hat und das Wertpapier sonst nirgends vorkommt.
             .Concat(s.Agents.Select(a => a.Symbol));
         var kurse = await BoersenKurse.KurseAsync(symbole, basis);
-        double posWert = 0;
+        var posWert = KiTeamWert(s);
         var positionen = new List<(BoersenPosition P, Kurs Q, double Wert)>();
         foreach (var (sym, p) in s.Positions)
         {
@@ -1283,7 +1285,7 @@ public sealed partial class BoersenSpiel(IServiceScopeFactory scopes, ILogger<Bo
         {
             initialized = true, settings = s.Settings, created = s.Created,
             cash = s.Cash, reserved = reserviert, available = s.Cash - reserviert,
-            positionsValue = posWert, total = gesamt, deposits = s.Deposits, netDeposits = einsatz,
+            kiTeam = KiTeamWert(s), kiTeamGewinn = s.KiDepots.Sum(x => x.Gewinn), positionsValue = posWert, total = gesamt, deposits = s.Deposits, netDeposits = einsatz,
             pnl = gesamt - einsatz, pnlPct = einsatz != 0 ? (gesamt - einsatz) / einsatz * 100 : 0,
             realized = s.Transactions.Sum(t => t.Realized ?? 0), unrealized = positionen.Sum(x => x.Wert - x.P.Cost),
             fees = s.Transactions.Sum(t => t.Fee), dayChange = tagAenderung,
