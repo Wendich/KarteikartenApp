@@ -5,6 +5,7 @@
 Mehrere mit Komma sind ein Team: Jede Fassung für sich gemittelt, dann der Schnitt daraus. Alle brauchen dieselben Kurse und denselben Takt.
 
 „ohne Abgestürzte“: Aktien, die in 250 Tagen über 30 oder 50 % verloren haben, bekommen höchstens so viel Geld wie beim Halten.
+„dazu höchstens“: dieselbe Sperre ab 50 % und eine Obergrenze je Aktie.
 „mit Pleiten“: Von den über 50 % Gefallenen verschwindet je Jahr zusätzlich ein Anteil ganz (Totalverlust), beim Halten ebenso.
 """
 import glob, math, sys
@@ -46,15 +47,20 @@ with torch.no_grad():
                 merken[k] = sum(sum(x(Z, da) for x in n) / len(n) for n in gruppen) / len(gruppen)
             return merken[k]
 
-        def ohne(grenze):
+        def ohne(grenze, hoechstens=1.):
             def w(Z, da):
                 a = wahl(Z, da)
-                return g.verteilen(torch.where(m.L[Z.clamp(min=0)] < math.log(1 - grenze), a.clamp(max=1), a), da)
+                a = g.verteilen(torch.where(m.L[Z.clamp(min=0)] < math.log(1 - grenze), a.clamp(max=1), a), da)
+                for _ in range(20 if hoechstens < 1 else 0):      # was über der Grenze liegt, verteilt sich auf die anderen
+                    a = g.verteilen(torch.minimum(a, hoechstens * da.sum(1, keepdim=True)), da)
+                return a
             return w
         messen("alles", wahl, j)
         messen("ohne über 50 % Gefallene", ohne(.5), j); messen("ohne über 30 % Gefallene", ohne(.3), j)
+        for x in (.05, .03, .02):
+            messen(f"dazu höchstens {x:.0%} je Aktie", ohne(.5, x), j)
         tief = m.L < math.log(.5)
-        for rate in (.05, .1, .2):
+        for rate in (.1,):
             messen(f"mit Pleiten {rate:.0%} je Jahr", wahl, j, torch.where(tief, (1 + m.R) * (1 - rate) ** (W / 252) - 1, m.R))
         for k in m.tafeln:
             Z = k["T"][np.searchsorted(k["tage"], t.tag(j)):np.searchsorted(k["tage"], t.tag(j + 2)):W]

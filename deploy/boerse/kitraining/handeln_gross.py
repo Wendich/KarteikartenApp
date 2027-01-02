@@ -32,6 +32,10 @@ SCHRITTE, JE, GEDULD = int(os.environ.get("KI_SCHRITTE", 3000)), int(os.environ.
 STUECKE, WOCHEN, ZAHL = int(os.environ.get("KI_STUECKE", 6)), 26, 64
 
 
+SPERRE = None      # Kursänderung in 250 Tagen je Zeile: Wer über die Hälfte verloren hat, bekommt höchstens den üblichen Anteil (reihe.py, „sicher“)
+RUHIG = False      # Lernziel ohne den Teil des Ertrags, der nur vom stärkeren Mitgehen mit dem Markt kommt (reihe.py, „ruhig“)
+
+
 class Netz(nn.Module):
     def __init__(s, F, name):
         super().__init__()
@@ -64,6 +68,9 @@ class Netz(nn.Module):
         if s.ziel in ("halten", "takt"):
             return drin
         v = verteilen(torch.exp(torch.tanh(o[..., 1]) * math.log(10 if s.ziel == "stark" else 3)), da)
+        if SPERRE is not None:
+            for _ in range(2):
+                v = verteilen(torch.where(SPERRE[Z.clamp(min=0)] < math.log(.5), v.clamp(max=1), v), da)
         return v if s.ziel in ("auswahl", "stark") else v * drin
 
 
@@ -102,7 +109,10 @@ def verlust(netz, m, w, bis):
         # Je Aktie über ein halbes Jahr: mehr Geld in den guten Wochen als in den schlechten. Die kleine Strafe hält es davon ab, sich früh festzulegen
         x = a - a.mean(0, keepdim=True)
         return -(x * m.R[Z] / s).mean() + ((a[1:] - a[:-1]).abs() / s[1:]).mean() * h.KOSTEN + .02 * (x ** 2).mean()
-    return ((1 - a) * m.R[Z] / s).mean() + ((a[1:] - a[:-1]).abs() / s[1:]).mean() * h.KOSTEN
+    R = m.R[Z]
+    if RUHIG:
+        R = R - s / s.mean(1, keepdim=True) * R.mean(1, keepdim=True)
+    return ((1 - a) * R / s).mean() + ((a[1:] - a[:-1]).abs() / s[1:]).mean() * h.KOSTEN
 
 
 def punkte(m, wahl, von, bis):

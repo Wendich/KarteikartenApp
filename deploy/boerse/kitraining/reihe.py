@@ -6,7 +6,8 @@
 
 ORDNER beginnt mit „gross“ (handeln_gross.py) oder „evolution“ (evolution.py), endet er auf „-gemischt“, sind die Tage gemischt (Gegenprobe).
 Weitere Wörter im Namen, mit Strich verbunden: geduld = jeder Handel kostet 0,25 statt 0,1 %, lang = Kurse seit 1990 (kurse_lang.py),
-zwei / monat = nur alle zwei / vier Wochen entscheiden, rang = zusätzlich der Platz der Aktie unter allen am selben Tag.
+zwei / monat = nur alle zwei / vier Wochen entscheiden, rang = zusätzlich der Platz der Aktie unter allen am selben Tag,
+sicher = über die Hälfte gefallene Aktien nie bevorzugen, ruhig = belohnt wird nur, was nicht bloß von mehr Risiko kommt (beides nur gross).
 JAHRE mit Komma, „ende“ rechnet ab 2024, „heute“ lernt bis 2024, hört nach 2025/26 auf und ist für neue Tage gedacht (nichts zu messen). Die Gewichte liegen je Netz in ORDNER/netze. Wer das letzte Netz einer Gruppe fertig hat, misst den
 Durchschnitt und schreibt ORDNER/VARIANTE-JAHR.json. Ein Absturz kostet nur dieses eine Netz, es kommt noch zweimal dran.
 """
@@ -18,7 +19,7 @@ WARTET, LAEUFT, KAPUTT = f"{R}/wartet", f"{R}/laeuft", f"{R}/kaputt"
 ALLE = (2012, 2014, 2016, 2018, 2020, 2022)
 FRUEH = (2000, 2002, 2004, 2006, 2008, 2010)   # nur mit „lang“
 REGELN = ("gefallene", "gestiegene", "unruhige", "markttief")
-ZUSATZ = ("gemischt", "geduld", "lang", "rang", "zwei", "monat")
+ZUSATZ = ("gemischt", "geduld", "lang", "rang", "zwei", "monat", "sicher", "ruhig")
 art = lambda ort: (ort.startswith("evolution"), *(x in ort.split("-") for x in ZUSATZ))
 
 
@@ -65,7 +66,7 @@ def nehmen(meine):
 
 def welt(ort):
     """Kurse und Programme so laden, wie es der Name des Ordners verlangt. Zurück: Markt, Programm (Handels-KI oder Evolutions-KI), trainieren, handeln_gross."""
-    evo, gemischt, geduld, lang, rang, zwei, monat = art(ort)
+    evo, gemischt, geduld, lang, rang, zwei, monat, sicher, ruhig = art(ort)
     os.environ["KI_GEGENPROBE"] = "1" if gemischt else "0"
     os.environ["KI_TAKT"] = "20" if monat else "10" if zwei else "5"
     if lang:
@@ -79,6 +80,7 @@ def welt(ort):
     if evo:
         import evolution as p
     m = h.Markt(t.Daten())
+    g.SPERRE, g.RUHIG = m.L if sicher else None, ruhig
     # Platz auf kleinen Karten: Merkmale mit halber Genauigkeit, was nur die Schwankungs-KI braucht, fällt weg
     m.d.H = m.d.Y = m.d.ziel = None
     m.d.X = m.d.X.half()
